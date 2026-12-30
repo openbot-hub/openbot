@@ -77,9 +77,12 @@ export interface TurnUsageTotals {
   costSource: "reported" | "provider-rate" | "estimate" | "mixed" | null;
 }
 
-const CHANGE_VERSION_SQL =
-  "SELECT total_changes() AS changes, (SELECT data_version FROM pragma_data_version) AS version";
+const DATA_VERSION_SQL = "SELECT data_version AS version FROM pragma_data_version";
+const USAGE_MUTATION_FUNCTION = "openbot_note_usage_mutation";
+const USAGE_MUTATION_TABLES = ["agent_usage_records", "agent_usage_activity", "agent_usage_skill_loads"] as const;
 const connectionIds = new WeakMap<DatabaseSync, number>();
+const usageVersions = new WeakMap<DatabaseSync, number>();
+const trackedConnections = new WeakSet<DatabaseSync>();
 let lastConnectionId = 0;
 
 function connectionId(db: DatabaseSync): number {
@@ -89,6 +92,32 @@ function connectionId(db: DatabaseSync): number {
     connectionIds.set(db, id);
   }
   return id;
+}
+
+function bumpUsageVersion(db: DatabaseSync): void {
+  usageVersions.set(db, (usageVersions.get(db) ?? 0) + 1);
+}
+
+function noteUsageMutation(db: DatabaseSync, changes: number | bigint): void {
+  if (!trackedConnections.has(db) && Number(changes) > 0) bumpUsageVersion(db);
+}
+
+function ensureUsageMutationTriggers(db: DatabaseSync): void {
+  if (trackedConnections.has(db)) return;
+  db.function(USAGE_MUTATION_FUNCTION, () => {
+    bumpUsageVersion(db);
+    return null;
+  });
+  for (const table of USAGE_MUTATION_TABLES) {
+    for (const event of ["INSERT", "UPDATE", "DELETE"] as const) {
+      db.exec(
+        `CREATE TEMP TRIGGER IF NOT EXISTS openbot_usage_mut_${table}_${event.toLowerCase()}
+         AFTER ${event} ON ${table}
+         BEGIN SELECT ${USAGE_MUTATION_FUNCTION}(); END`,
+      );
+    }
+  }
+  trackedConnections.add(db);
 }
 
 function restartedBelow(saved: UsageTokens, earlier: UsageTokens): boolean {
@@ -147,7 +176,7 @@ function addToMergedRecord(
   const stored = databaseRow(JSON.parse(requiredStringColumn(row, "tokens_json")));
   const tokens = decodeUsageTokens(stored);
   for (const key of TOKEN_KEYS) tokens[key] = (tokens[key] ?? 0) + (delta[key] ?? 0);
-  cachedStatement(
+  const result = cachedStatement(
     db,
     "UPDATE agent_usage_records SET tokens_json = ?, estimated_cost_usd = ?, recorded_at = ? WHERE agent_id = ? AND record_id = ?",
   ).run(
@@ -157,6 +186,7 @@ function addToMergedRecord(
     agentId,
     recordId,
   );
+  noteUsageMutation(db, result.changes);
   return true;
 }
 
@@ -171,10 +201,12 @@ export class AgentUsage {
   }
 
   reroute(agentId: string, sessionId: string, turnId: string, model: string): void {
-    cachedStatement(
-      this.#core.connection,
+    const db = this.#core.connection;
+    const result = cachedStatement(
+      db,
       "UPDATE agent_usage_activity SET model = ? WHERE agent_id = ? AND activity_id = ?",
     ).run(model, agentId, `turn:${sessionId}:${turnId}`);
+    noteUsageMutation(db, result.changes);
   }
 
   turnModel(agentId: string, sessionId: string, turnId: string): string | null {
@@ -326,7 +358,10 @@ export class AgentUsage {
         const merges = mergedTurnAt !== null && !emptyDelta && reported === null && cost !== null;
         const recordId = merges ? mergedRecordId(sample, mergedTurnAt, estimate.basis) : digest;
         if (merges && addToMergedRecord(db, sample.agentId, recordId, delta, cost, digest)) return null;
-        cachedStatement(db, "INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+        const result = cachedStatement(
+          db,
+          "INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).run(
           sample.agentId,
           recordId,
           sample.sessionId,
@@ -339,6 +374,7 @@ export class AgentUsage {
           estimate.basis,
           new Date().toISOString(),
         );
+        noteUsageMutation(db, result.changes);
         return null;
       },
     );
@@ -384,8 +420,9 @@ export class AgentUsage {
             null,
             sample.occurredAt,
           ).cost;
-    cachedStatement(
-      this.#core.connection,
+    const db = this.#core.connection;
+    const result = cachedStatement(
+      db,
       "INSERT OR IGNORE INTO agent_usage_skill_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(
       sample.agentId,
@@ -399,15 +436,18 @@ export class AgentUsage {
       cost,
       sample.occurredAt,
     );
+    noteUsageMutation(db, result.changes);
   }
 
   startTurn(agentId: string, sessionId: string, turnId: string, provider: string, model: string): void {
-    cachedStatement(
-      this.#core.connection,
+    const db = this.#core.connection;
+    const result = cachedStatement(
+      db,
       `INSERT INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, 'turn', ?)
         ON CONFLICT(agent_id, activity_id) DO UPDATE SET provider = excluded.provider, model = excluded.model
         WHERE agent_usage_activity.kind = 'turn' AND agent_usage_activity.model <> excluded.model`,
     ).run(agentId, `turn:${sessionId}:${turnId}`, sessionId, turnId, provider, model, new Date().toISOString());
+    noteUsageMutation(db, result.changes);
   }
 
   readTurn(agentId: string, turnId: string, since: string): TurnModelUsage[] {
@@ -517,9 +557,10 @@ export class AgentUsage {
   changeVersion(): string | null {
     const db = this.#core.connection;
     if (db.isTransaction) return null;
-    const row = databaseRow(cachedStatement(db, CHANGE_VERSION_SQL).get());
+    ensureUsageMutationTriggers(db);
+    const row = databaseRow(cachedStatement(db, DATA_VERSION_SQL).get());
     if (!row) return null;
-    return `${connectionId(db)}:${requiredNumberColumn(row, "changes")}:${requiredNumberColumn(row, "version")}`;
+    return `${connectionId(db)}:${usageVersions.get(db) ?? 0}:${requiredNumberColumn(row, "version")}`;
   }
 
   readHost(raw: HostAnalyticsInput): HostAnalytics {
@@ -560,11 +601,13 @@ export function noteThreadRun(
     const oldest = runs.keys().next().value;
     if (oldest !== undefined) runs.delete(oldest);
   }
-  for (const messageId of messageIds)
-    cachedStatement(
+  for (const messageId of messageIds) {
+    const result = cachedStatement(
       db,
       "UPDATE agent_usage_activity SET provider = ?, model = ? WHERE agent_id = ? AND activity_id = ?",
     ).run(provider, model, agentId, `message:${messageId}`);
+    noteUsageMutation(db, result.changes);
+  }
 }
 
 export function isCountedUsageMessage(message: ConversationMessage): boolean {
@@ -656,7 +699,7 @@ function recordUsageMessage(
 ): void {
   const appliedAt = migration15AppliedAt(db);
   if (appliedAt === null || message.createdAt < appliedAt) return;
-  cachedStatement(db, "INSERT OR IGNORE INTO agent_usage_activity VALUES (?, ?, '', ?, ?, ?, ?, ?)").run(
+  const result = cachedStatement(db, "INSERT OR IGNORE INTO agent_usage_activity VALUES (?, ?, '', ?, ?, ?, ?, ?)").run(
     agentId,
     `message:${message.id}`,
     message.turnId ?? "",
@@ -665,6 +708,7 @@ function recordUsageMessage(
     message.author,
     message.createdAt,
   );
+  noteUsageMutation(db, result.changes);
 }
 
 function reportedCostBasis(provider: string) {

@@ -21658,6 +21658,38 @@ try {
         }),
       summary(memberList),
     );
+    providerAccountUsageLimits = memberAccountLimits;
+    let adminLists: Awaited<ReturnType<typeof call>>[] = [];
+    try {
+      adminLists = await Promise.all([
+        call("POST", USAGE_CREDITS_ROUTES.list, {
+          token: adaToken,
+          json: {},
+          capabilities: [USAGE_CREDITS_CAPABILITY],
+        }),
+        call("POST", USAGE_CREDITS_ROUTES.list, {
+          token: adaToken,
+          json: {},
+          capabilities: [USAGE_CREDITS_CAPABILITY],
+        }),
+      ]);
+    } finally {
+      providerAccountUsageLimits = PROVIDER_ACCOUNT_USAGE_LIMITS;
+    }
+    check(
+      "an admin reads own sign-in and extra account credit states, including concurrent requests",
+      adminLists.every(
+        (response) =>
+          response.status === 200 &&
+          isDeepStrictEqual(response.body, {
+            accounts: [
+              { provider: "codex", accountId: "default", available: true },
+              { provider: "claude", accountId: CLAUDE_B, available: true },
+            ],
+          }),
+      ),
+      adminLists.map(summary),
+    );
   }
 
   {

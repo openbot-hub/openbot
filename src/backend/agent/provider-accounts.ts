@@ -213,6 +213,7 @@ export class ProviderAccounts {
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
   readonly #stoppedUsage = new PacedUsageReads();
+  readonly #modelUsage = new PacedUsageReads();
   readonly #usageFailures = new Map<string, UsageReadFailure>();
   readonly #usageForgets = new Map<string, number>();
   readonly #models = new Map<string, AgentModelOption[]>();
@@ -1158,7 +1159,11 @@ export class ProviderAccounts {
   }
 
   endUsageFailureWaits(provider: AgentProviderId): void {
-    for (const account of this.#store.list(provider)) this.#usageGates.get(account.id)?.endFailureWait();
+    for (const account of this.#store.list(provider)) {
+      this.#usageGates.get(account.id)?.endFailureWait();
+      this.#modelUsage.endFailureWaits(stoppedUsageKey(account.id, ""));
+      this.#stoppedUsage.endFailureWaits(stoppedUsageKey(account.id, ""));
+    }
   }
 
   #accountUsage(
@@ -1246,8 +1251,38 @@ export class ProviderAccounts {
   #forgetUsage(accountId: string): void {
     this.#usage.delete(accountId);
     this.#stoppedUsage.forget(stoppedUsageKey(accountId, ""));
+    this.#modelUsage.forget(stoppedUsageKey(accountId, ""));
     this.#usageFailures.delete(accountId);
     this.#usageForgets.set(accountId, (this.#usageForgets.get(accountId) ?? 0) + 1);
+  }
+
+  forgetModelUsage(accountId: string): void {
+    this.#modelUsage.forget(stoppedUsageKey(accountId, ""));
+    this.#stoppedUsage.forget(stoppedUsageKey(accountId, ""));
+  }
+
+  forgetModelUsageForProvider(provider: AgentProviderId): void {
+    for (const account of this.#store.list(provider)) this.forgetModelUsage(account.id);
+  }
+
+  cachedUsage(provider: AgentProviderId): AccountUsageLimit[] {
+    if (!this.#support(provider)) return [];
+    const limits: AccountUsageLimit[] = [];
+    for (const account of this.#store.list(provider)) {
+      if (this.#planless(account)) continue;
+      const state = this.#states.get(account.id)?.state;
+      if (state === "checking" || state === "error") {
+        const limit = this.#uncheckedUsage(account);
+        if (limit) limits.push(limit);
+        continue;
+      }
+      if (state !== "connected") continue;
+      const reading = this.#usage.get(account.id)?.limit ?? null;
+      const kept = reading && !usageWindowResetSince(reading, this.#usageGate(account.id).readAt) ? reading : null;
+      const limit = this.#keptOrFailedUsage(account, kept);
+      if (limit) limits.push(limit);
+    }
+    return limits;
   }
 
   readonly usageFor = Effect.fn("ProviderAccounts.usageFor")(function* (
@@ -1258,7 +1293,11 @@ export class ProviderAccounts {
   ) {
     const client = this.#host.agentClients(provider, accountId)[0];
     const account = this.account(provider, accountId);
-    const read = client ? this.#host.readUsage(client, model) : account && this.#stoppedUsageFor(account, model);
+    const read = client
+      ? this.#modelUsage.run(stoppedUsageKey(accountId, model), this.#host.readUsage(client, model), {
+          retriesSoon: asksForAccountVerification,
+        })
+      : account && this.#stoppedUsageFor(account, model);
     if (read)
       return yield* this.#usageGate(accountId).unlessWaiting({
         read,
@@ -1290,6 +1329,7 @@ export class ProviderAccounts {
         }),
         this.#checkPermits.withPermit,
       ),
+      { retriesSoon: asksForAccountVerification },
     );
   }
 
@@ -1321,6 +1361,7 @@ export class ProviderAccounts {
     const reset = (client: AgentClient) =>
       Effect.gen({ self: this }, function* () {
         const outcome = yield* this.#host.consumeUsageReset(client);
+        this.forgetModelUsage(accountId);
         const limit = yield* this.#host.readUsage(client, model).pipe(
           Effect.flatMap((usage) => this.#storeUsage(account, client, usage)),
           Effect.catch(() => Effect.succeed(null)),

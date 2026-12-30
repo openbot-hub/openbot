@@ -53,7 +53,7 @@ import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
-import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Result, Schema, Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
 import { geminiAccountWithoutModels, geminiRefusedAccount } from "../acp-flavor-antigravity";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
@@ -104,6 +104,7 @@ import type { RunningProcess } from "../process-launch";
 import { ProcessLimitStartError, processLimitStart, processLimitStartOf } from "../process-limit-start";
 import {
   type AccountLoginCompletedResult,
+  type AccountRateLimitsReadResult,
   type AccountReadResult,
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CODEX_MODEL_PROVIDER_ACCOUNT_TYPE,
@@ -203,7 +204,7 @@ import {
 } from "./provider-status";
 import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { runAccountKey, runAccountOf } from "./usage-limit-gate";
-import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
+import { PacedUsageReads, USAGE_READ_INTERVAL_MS, UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 const EMPTY_SHARED_MODELS: ReadonlyMap<string, Readonly<AgentModelOption>> = new Map();
@@ -216,6 +217,7 @@ const START_ACCOUNT_READ_TIMEOUT_MS = 5_000;
 const CODEX_START_ACCOUNT_READ_TIMEOUT_MS = 20_000;
 const CUSTOM_AGENT_USAGE_REUSE_MS = 60_000;
 const CUSTOM_AGENT_USAGE_WAKE_MS = 60 * 60_000;
+const HOST_USAGE_READ_WAIT_MS = 1_000;
 const USAGE_RESET_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["codex"]);
 
 const accountReadDecoder = (provider: AgentProvider) =>
@@ -664,7 +666,23 @@ export class ProviderRuntime implements ProviderPort {
   readonly #resetCredits = new WeakMap<AgentClient, number | null>();
   readonly #ownResetCredits = new Map<AgentProvider, number | null>();
   readonly #creditsAvailable = new WeakMap<AgentClient, boolean>();
-  readonly #codexRoutesToOpenai = new WeakMap<AgentClient, boolean>();
+  readonly #codexRoutesToOpenai = new WeakMap<
+    AgentClient,
+    { readonly routesToOpenai: boolean; readonly readAt: number }
+  >();
+  readonly #codexAccountReadAt = new WeakMap<AgentClient, number>();
+  readonly #lastCodexRateLimits = new WeakMap<
+    AgentClient,
+    { readonly rateLimits: AccountRateLimitsReadResult; readonly readAt: number }
+  >();
+  readonly #inFlightUsage = new Map<
+    AgentProvider,
+    { readonly startedAt: number; readonly done: Deferred.Deferred<AccountUsage["limits"][number] | null> }
+  >();
+  readonly #inFlightAccountUsage = new Map<
+    AgentProvider,
+    { readonly startedAt: number; readonly done: Deferred.Deferred<AccountUsage["limits"]> }
+  >();
   readonly #usageUnreported = new Set<AgentProvider>();
   readonly #usageReadFailed = new Map<AgentProvider, UsageReadFailure>();
   readonly #usageSignInExpired = new Set<AgentProvider>();
@@ -675,6 +693,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
   readonly #usageGates = new Map<AgentProvider, UsageReadGate>();
   readonly #releasedUsage = new PacedUsageReads();
+  readonly #modelUsage = new PacedUsageReads();
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
   #readingCustomAgentUsage = false;
@@ -959,6 +978,7 @@ export class ProviderRuntime implements ProviderPort {
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
           changed: () => {
+            this.#inFlightAccountUsage.clear();
             this.#setStatus({});
             this.#hooks.onAccountsChanged?.();
           },
@@ -967,7 +987,10 @@ export class ProviderRuntime implements ProviderPort {
               Effect.forkIn(this.#scope),
               Effect.asVoid,
             ),
-          signedIn: (provider, accountId) => this.#hooks.onAccountSignedIn?.(provider, accountId) ?? Effect.void,
+          signedIn: (provider, accountId) => {
+            this.#inFlightAccountUsage.delete(provider);
+            return this.#hooks.onAccountSignedIn?.(provider, accountId) ?? Effect.void;
+          },
           usageChanged: (limit) => this.#emit({ type: "usage-changed", usage: { limits: [structuredClone(limit)] } }),
           redact: (text) => this.#redactMcp(redactText(text)),
         })
@@ -1764,8 +1787,9 @@ export class ProviderRuntime implements ProviderPort {
             }
           }
           const limit = usage.limits[0];
+          if ((this.#usageForgets.get(provider) ?? 0) !== forgets) return null;
           if (!limit || !accountUsageHasReading(limit)) {
-            if ((this.#usageForgets.get(provider) ?? 0) === forgets) this.#usageUnreported.add(provider);
+            this.#usageUnreported.add(provider);
             this.#usageReadFailed.delete(provider);
             this.#usageSignInExpired.delete(provider);
             return null;
@@ -1773,10 +1797,18 @@ export class ProviderRuntime implements ProviderPort {
           this.#keepUsage(provider, usage);
           return { ...limit, id: provider };
         });
-      const readDefault = (provider: AgentProvider) =>
+      const hasCachedReading =
+        only === undefined &&
+        !asked &&
+        providers.some(
+          (provider) =>
+            (available.has(provider) && keptReading(provider) !== null) ||
+            (this.#providerAccounts?.cachedUsage(provider).length ?? 0) > 0,
+        );
+      const runDefaultRead = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
           const forgets = this.#usageForgets.get(provider) ?? 0;
-          const limit = yield* this.#usageGate(provider)
+          return yield* this.#usageGate(provider)
             .run({
               read: readOwn(provider),
               asked,
@@ -1785,6 +1817,7 @@ export class ProviderRuntime implements ProviderPort {
                 const kept = this.#lastUsage.get(provider);
                 return kept !== undefined && usageWindowResetSince(kept, readAt);
               },
+              shouldRecord: () => (this.#usageForgets.get(provider) ?? 0) === forgets,
               retriesSoon: asksForAccountVerification,
               startsNoWait: foundExpiredSignIn,
             })
@@ -1801,9 +1834,55 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             );
+        });
+      const readDefault = (provider: AgentProvider) =>
+        Effect.gen({ self: this }, function* () {
+          let limit: AccountUsage["limits"][number] | null;
+          if (only === undefined && !asked) {
+            const gate = this.#usageGate(provider);
+            const stale = (readAt: number) => {
+              const kept = this.#lastUsage.get(provider);
+              return kept !== undefined && usageWindowResetSince(kept, readAt);
+            };
+            const existing = this.#inFlightUsage.get(provider);
+            if (!existing && !gate.isDue({ asked: false, stale })) {
+              limit = keptReading(provider);
+            } else {
+              let inFlight = existing;
+              if (!inFlight) {
+                const done = Deferred.makeUnsafe<AccountUsage["limits"][number] | null>();
+                const started = { startedAt: performance.now(), done };
+                inFlight = started;
+                this.#inFlightUsage.set(provider, started);
+                yield* runDefaultRead(provider).pipe(
+                  Effect.onExit((exit) => {
+                    const active = this.#inFlightUsage.get(provider) === started;
+                    if (active) this.#inFlightUsage.delete(provider);
+                    const value = Exit.isSuccess(exit) ? exit.value : keptReading(provider);
+                    if (active && Exit.isSuccess(exit) && value)
+                      this.#emit({ type: "usage-changed", usage: { limits: [structuredClone(value)] } });
+                    return Deferred.succeed(done, value).pipe(Effect.asVoid);
+                  }),
+                  Effect.forkIn(this.#scope, { startImmediately: true }),
+                );
+              }
+              if (hasCachedReading || keptReading(provider) !== null) {
+                const remaining = inFlight.startedAt + HOST_USAGE_READ_WAIT_MS - performance.now();
+                if (remaining <= 0) limit = keptReading(provider);
+                else {
+                  const waited = yield* Deferred.await(inFlight.done).pipe(Effect.timeoutOption(remaining));
+                  limit = Option.isSome(waited) ? waited.value : keptReading(provider);
+                }
+              } else {
+                limit = yield* Deferred.await(inFlight.done);
+              }
+            }
+          } else {
+            limit = yield* runDefaultRead(provider);
+          }
           if (!limit) return;
           collected.set(provider, limit);
-          if (only === undefined)
+          if (only === undefined && asked)
             this.#emit({
               type: "usage-changed",
               usage: { limits: [...collected.values()] },
@@ -1811,7 +1890,7 @@ export class ProviderRuntime implements ProviderPort {
         });
       const readAccounts = (provider: AgentProvider) =>
         Effect.gen({ self: this }, function* () {
-          const accountLimits = yield* this.#accountLimits(provider, asked);
+          const accountLimits = yield* this.#readAccountLimits(provider, asked, only === undefined && hasCachedReading);
           if (accountLimits.length === 0) return;
           for (const accountLimit of accountLimits)
             collected.set(`${provider}:${accountLimit.accountId ?? ""}`, accountLimit);
@@ -1826,8 +1905,13 @@ export class ProviderRuntime implements ProviderPort {
               if (kept && !usageWindowHasReset(kept)) collected.set(provider, kept);
               return;
             }
-            if (available.has(provider)) yield* readDefault(provider).pipe(logFailure(provider));
-            yield* readAccounts(provider).pipe(logFailure(provider));
+            yield* Effect.all(
+              [
+                available.has(provider) ? readDefault(provider).pipe(logFailure(provider)) : Effect.void,
+                readAccounts(provider).pipe(logFailure(provider)),
+              ],
+              { concurrency: "unbounded", discard: true },
+            );
           }),
         { concurrency: "unbounded", discard: true },
       );
@@ -1842,12 +1926,21 @@ export class ProviderRuntime implements ProviderPort {
         .pipe(toProviderOperationFailed);
     const client = this.#clients.get(scope.provider);
     const releasedCli = client ? undefined : this.#releasedUsageCli(scope.provider);
+    if (client && scope.provider === "codex" && !this.#usageGate(scope.provider).waitsAfterFailure) {
+      const cached = this.#freshCodexRateLimits(client);
+      if (cached) return structuredClone(normalizeAccountUsage(cached, scope.model));
+    }
     const read = client
-      ? this.#refreshUsage(client, scope.model, false)
+      ? this.#modelUsage.run(
+          releasedUsageKey(scope.provider, scope.model),
+          this.#refreshUsage(client, scope.model, false).pipe(usageReadDeadline),
+          { retriesSoon: asksForAccountVerification, startsNoWait: foundExpiredSignIn },
+        )
       : releasedCli
         ? this.#releasedUsage.run(
             releasedUsageKey(scope.provider, scope.model),
             this.#readReleasedUsage(scope.provider, releasedCli, scope.model).pipe(usageReadDeadline),
+            { retriesSoon: asksForAccountVerification, startsNoWait: foundExpiredSignIn },
           )
         : undefined;
     if (!read) return { limits: [] };
@@ -1863,6 +1956,8 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
   ) {
+    this.#invalidateCachedUsage(provider);
+    this.#providerAccounts?.forgetModelUsageForProvider(provider);
     yield* this.usage(undefined, provider, true);
     const ownUnread =
       (this.#usageGates.get(provider)?.waitsAfterFailure === true || this.#usageSignInExpired.has(provider)) &&
@@ -1888,6 +1983,7 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
   ) {
     const { readAt } = this.#usageGate("kimi");
+    this.#modelUsage.forget(releasedUsageKey("kimi", ""));
     yield* this.usage(undefined, "kimi", true, false);
     if (this.#usageGate("kimi").readAt !== readAt && !this.#usageUnreported.has("kimi")) this.#emitOwnUsage();
   });
@@ -1957,7 +2053,7 @@ export class ProviderRuntime implements ProviderPort {
     const limits = yield* Effect.forEach(
       providers,
       (provider) =>
-        this.#accountLimits(provider).pipe(
+        this.#readAccountLimits(provider, false, false).pipe(
           this.#logUsageFailure(provider),
           Effect.map((read) => read ?? []),
         ),
@@ -1965,6 +2061,49 @@ export class ProviderRuntime implements ProviderPort {
     );
     return { limits: limits.flat() };
   }).bind(this);
+
+  #readAccountLimits(provider: AgentProvider, asked: boolean, boundedWait: boolean) {
+    if (
+      !this.#providerAccounts ||
+      !ProviderAccounts.support(provider) ||
+      !agentProviderDescriptor(provider).reportsUsage
+    )
+      return Effect.succeed<AccountUsage["limits"]>([]);
+    if (asked) return this.#accountLimits(provider, true);
+    const existing = this.#inFlightAccountUsage.get(provider);
+    if (existing) {
+      if (!boundedWait) return Deferred.await(existing.done);
+      const remaining = existing.startedAt + HOST_USAGE_READ_WAIT_MS - performance.now();
+      if (remaining <= 0) return Effect.succeed(this.#providerAccounts.cachedUsage(provider));
+      return Deferred.await(existing.done).pipe(
+        Effect.timeoutOption(remaining),
+        Effect.map((waited) =>
+          Option.isSome(waited) ? waited.value : (this.#providerAccounts?.cachedUsage(provider) ?? []),
+        ),
+      );
+    }
+    return Effect.gen({ self: this }, function* () {
+      const done = Deferred.makeUnsafe<AccountUsage["limits"]>();
+      const started = { startedAt: performance.now(), done };
+      this.#inFlightAccountUsage.set(provider, started);
+      yield* this.#accountLimits(provider, false).pipe(
+        Effect.onExit((exit) => {
+          const active = this.#inFlightAccountUsage.get(provider) === started;
+          if (active) this.#inFlightAccountUsage.delete(provider);
+          const value = Exit.isSuccess(exit) ? exit.value : (this.#providerAccounts?.cachedUsage(provider) ?? []);
+          if (active && Exit.isSuccess(exit) && value.length > 0)
+            this.#emit({ type: "usage-changed", usage: { limits: structuredClone(value) } });
+          return Deferred.succeed(done, value).pipe(Effect.asVoid);
+        }),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      );
+      if (!boundedWait) return yield* Deferred.await(done);
+      const remaining = started.startedAt + HOST_USAGE_READ_WAIT_MS - performance.now();
+      if (remaining <= 0) return this.#providerAccounts?.cachedUsage(provider) ?? [];
+      const waited = yield* Deferred.await(done).pipe(Effect.timeoutOption(remaining));
+      return Option.isSome(waited) ? waited.value : (this.#providerAccounts?.cachedUsage(provider) ?? []);
+    });
+  }
 
   #accountLimits(provider: AgentProvider, asked = false) {
     if (
@@ -2009,9 +2148,11 @@ export class ProviderRuntime implements ProviderPort {
     yield* providerStep(() => this.requireProviderOn(provider));
     if (accountId !== DEFAULT_PROVIDER_ACCOUNT_ID) {
       const accounts = yield* this.#requireAccounts(provider);
+      this.#inFlightAccountUsage.delete(provider);
       const { outcome, limit } = yield* accounts
         .resetUsage(provider, accountId, defaultUsageModel(provider))
         .pipe(toProviderOperationFailed);
+      this.#inFlightAccountUsage.delete(provider);
       if (limit) this.#emit({ type: "usage-changed", usage: { limits: [structuredClone(limit)] } });
       return outcome;
     }
@@ -2024,6 +2165,8 @@ export class ProviderRuntime implements ProviderPort {
         ),
       });
     const outcome: ProviderUsageResetOutcome = yield* this.#consumeUsageReset(client);
+    this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
+    this.#invalidateCachedUsage(provider);
     const usage = yield* this.#refreshUsage(client, defaultUsageModel(provider), false).pipe(
       this.#logUsageFailure(provider),
     );
@@ -2139,6 +2282,26 @@ export class ProviderRuntime implements ProviderPort {
     return this.#lastUsage.get(provider) ?? (failure ? readFailedUsageLimit(provider, failure) : null);
   }
 
+  #invalidateCachedUsage(provider: AgentProvider): void {
+    this.#modelUsage.forget(releasedUsageKey(provider, ""));
+    this.#inFlightUsage.delete(provider);
+    this.#inFlightAccountUsage.delete(provider);
+    const client = this.#clients.get(provider);
+    if (client) {
+      this.#lastCodexRateLimits.delete(client);
+      this.#codexRoutesToOpenai.delete(client);
+      this.#codexAccountReadAt.delete(client);
+    }
+  }
+
+  #freshCodexRateLimits(client: AgentClient): AccountRateLimitsReadResult | null {
+    const cached = this.#lastCodexRateLimits.get(client);
+    if (!cached) return null;
+    if (Date.now() - cached.readAt >= USAGE_READ_INTERVAL_MS) return null;
+    if (rateLimitsWindowResetSince(cached.rateLimits, cached.readAt)) return null;
+    return cached.rateLimits;
+  }
+
   #forgetUsage(provider: AgentProvider): void {
     this.#usageGate(provider).reset();
     this.#lastUsage.delete(provider);
@@ -2148,16 +2311,22 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
     this.#ownResetCredits.delete(provider);
     this.#releasedUsage.forget(releasedUsageKey(provider, ""));
+    this.#invalidateCachedUsage(provider);
   }
 
   #retryUsageAfterRecovery(provider: AgentProvider): void {
-    if (requireProviderDriver(provider).retriesUsageAfterRecovery) this.#usageGates.get(provider)?.endFailureWait();
+    if (!requireProviderDriver(provider).retriesUsageAfterRecovery) return;
+    this.#usageGates.get(provider)?.endFailureWait();
+    this.#modelUsage.endFailureWaits(releasedUsageKey(provider, ""));
+    this.#releasedUsage.endFailureWaits(releasedUsageKey(provider, ""));
   }
 
   #retryUsageAfterWake(provider: AgentProvider): void {
     this.#retryUsageAfterRecovery(provider);
     if (!requireProviderDriver(provider).retriesUsageAfterWake) return;
     this.#usageGates.get(provider)?.endFailureWait();
+    this.#modelUsage.endFailureWaits(releasedUsageKey(provider, ""));
+    this.#releasedUsage.endFailureWaits(releasedUsageKey(provider, ""));
     this.#providerAccounts?.endUsageFailureWaits(provider);
   }
 
@@ -3431,7 +3600,9 @@ export class ProviderRuntime implements ProviderPort {
     accountId: string,
   ) {
     const accounts = yield* this.#requireAccounts(provider);
+    this.#inFlightAccountUsage.delete(provider);
     yield* accounts.remove(provider, accountId).pipe(toProviderOperationFailed);
+    this.#inFlightAccountUsage.delete(provider);
     if (this.#ownSignedOut.has(provider) && !this.#runsWithoutOwnSignIn(provider)) {
       if (this.#hooks.isProviderBusy(provider)) yield* this.#restartWhenIdle(provider, false);
       else yield* this.#endWithoutAccounts(provider, this.#cli.get(provider)?.version);
@@ -4936,9 +5107,12 @@ export class ProviderRuntime implements ProviderPort {
 
   applyPushedUsage(source: AgentClient, params: unknown): void {
     const provider = source.provider;
-    if (this.#clients.get(provider) !== source || this.#codexRoutesToOpenai.get(source) === false) return;
+    if (this.#clients.get(provider) !== source || this.#codexRoutesToOpenai.get(source)?.routesToOpenai === false)
+      return;
     const pushed = pushedUsageLimit(provider, params);
     if (!pushed) return;
+    this.#modelUsage.forget(releasedUsageKey(provider, ""));
+    this.#lastCodexRateLimits.delete(source);
     const kept = this.#lastUsage.get(provider);
     const limit = {
       ...kept,
@@ -4975,7 +5149,12 @@ export class ProviderRuntime implements ProviderPort {
     source: AgentClient,
   ) {
     if (!agentProviderDescriptor(source.provider).reportsUsage) return;
+    this.#modelUsage.forget(releasedUsageKey(source.provider, ""));
+    this.#lastCodexRateLimits.delete(source);
+    const accountId = this.#clientAccount(source)?.id;
+    if (accountId) this.#providerAccounts?.forgetModelUsage(accountId);
     const client = this.#clients.get(source.provider);
+    if (client) this.#lastCodexRateLimits.delete(client);
     if (!client || this.#usageLimitRefreshes.has(client)) return;
     this.#usageLimitRefreshes.add(client);
     yield* this.#refreshUsage(client, undefined, false).pipe(
@@ -7319,15 +7498,21 @@ export class ProviderRuntime implements ProviderPort {
     emit = true,
     released = false,
   ) {
+    const forgets = this.#usageForgets.get(client.provider) ?? 0;
+    const startedAsOwn = this.#clients.get(client.provider) === client;
     if (client.provider === "codex" && !(yield* this.#readCodexRoute(client))) {
-      if (this.#clients.get(client.provider) === client) {
+      if (this.#clients.get(client.provider) === client && (this.#usageForgets.get(client.provider) ?? 0) === forgets) {
         this.#lastUsage.delete(client.provider);
         this.#ownResetCredits.delete(client.provider);
         this.#usageUnreported.add(client.provider);
       }
       return { limits: [] } satisfies AccountUsage;
     }
-    const rateLimits = yield* client
+    const readsCodexAccount =
+      client.provider === "codex" &&
+      (model === defaultUsageModel("codex") || !this.#codexAccountReadAt.has(client)) &&
+      Date.now() - (this.#codexAccountReadAt.get(client) ?? 0) >= USAGE_READ_INTERVAL_MS;
+    const rateLimitsRead = client
       .request(
         "account/rateLimits/read",
         client.provider === "codex" ? undefined : { model },
@@ -7337,28 +7522,44 @@ export class ProviderRuntime implements ProviderPort {
         toProviderOperationFailed,
         Effect.catch((failure) => this.#checkRefusedSignIn(client, failure, released)),
       );
+    const rateLimits = readsCodexAccount
+      ? (yield* Effect.all(
+          [
+            rateLimitsRead,
+            client.request("account/read", { refreshToken: false }, accountReadDecoder("codex"), 5_000).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  this.#codexAccountReadAt.set(client, Date.now());
+                  if (this.#clients.get("codex") === client) this.#noteOwnPlan(client);
+                }),
+              ),
+              Effect.ignore,
+            ),
+          ],
+          { concurrency: "unbounded" },
+        ))[0]
+      : yield* rateLimitsRead;
     if (rateLimits.signedInEmail) yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
-    if (client.provider === "codex") {
-      yield* client
-        .request("account/read", { refreshToken: false }, accountReadDecoder("codex"), 5_000)
-        .pipe(Effect.ignore);
-      if (this.#clients.get("codex") === client) this.#noteOwnPlan(client);
-    }
+    const isOwnCurrent =
+      this.#clients.get(client.provider) === client && (this.#usageForgets.get(client.provider) ?? 0) === forgets;
+    if (client.provider === "codex" && (!startedAsOwn || isOwnCurrent))
+      this.#lastCodexRateLimits.set(client, { rateLimits, readAt: Date.now() });
     if (rateLimits.rateLimitResetCredits !== undefined) {
       const available = rateLimits.rateLimitResetCredits?.availableCount ?? null;
       this.#resetCredits.set(client, available);
-      if (this.#clients.get(client.provider) === client) this.#ownResetCredits.set(client.provider, available);
+      if (isOwnCurrent) this.#ownResetCredits.set(client.provider, available);
     }
     const usage = normalizeAccountUsage(rateLimits, client.provider === "codex" ? model : undefined);
     this.#noteCredits(
       client,
       usage.limits.find((limit) => limit.id === client.provider),
     );
-    if (this.#clients.get(client.provider) === client && model === defaultUsageModel(client.provider)) {
+    if (isOwnCurrent && model === defaultUsageModel(client.provider)) {
       this.#keepUsage(client.provider, usage);
       this.#usageGate(client.provider).succeeded();
     }
-    if (emit) this.#emit({ type: "usage-changed", usage: { limits: structuredClone(usage.limits) } });
+    if (emit && (!startedAsOwn || isOwnCurrent))
+      this.#emit({ type: "usage-changed", usage: { limits: structuredClone(usage.limits) } });
     return structuredClone(usage);
   });
 
@@ -7468,12 +7669,16 @@ export class ProviderRuntime implements ProviderPort {
   });
 
   #readCodexRoute(client: AgentClient) {
+    const cached = this.#codexRoutesToOpenai.get(client);
+    if (cached && Date.now() - cached.readAt < USAGE_READ_INTERVAL_MS) return Effect.succeed(cached.routesToOpenai);
     return readCodexRoutesToOpenai(client, providerCheckTimeoutMs(5_000)).pipe(
-      Effect.tap((routesToOpenai) => Effect.sync(() => this.#codexRoutesToOpenai.set(client, routesToOpenai))),
+      Effect.tap((routesToOpenai) =>
+        Effect.sync(() => this.#codexRoutesToOpenai.set(client, { routesToOpenai, readAt: Date.now() })),
+      ),
       Effect.catch(() =>
         Effect.sync(() => {
           logger.warn("Codex did not give its model route. OpenBot reads the ChatGPT usage.");
-          return this.#codexRoutesToOpenai.get(client) ?? true;
+          return this.#codexRoutesToOpenai.get(client)?.routesToOpenai ?? true;
         }),
       ),
     );
@@ -7622,6 +7827,24 @@ function accountChanged(
 
 function codexRefusedSignIn(provider: AgentProvider, failure: { readonly cause: unknown }): boolean {
   return provider === "codex" && classifyUserError(failure.cause) === "auth";
+}
+
+function rateLimitsWindowResetSince(rateLimits: AccountRateLimitsReadResult, sinceMs: number): boolean {
+  const now = Date.now() / 1_000;
+  const since = sinceMs / 1_000;
+  const windows = [
+    rateLimits.rateLimits?.primary,
+    rateLimits.rateLimits?.secondary,
+    rateLimits.tertiary,
+    ...(rateLimits.rateLimitsByLimitId
+      ? Object.values(rateLimits.rateLimitsByLimitId).flatMap((entry) =>
+          entry ? [entry.primary, entry.secondary] : [],
+        )
+      : []),
+    ...(rateLimits.groups ?? []).flatMap((group) => [group.primary, group.secondary]),
+    ...(rateLimits.modelWindows ?? []).flatMap((group) => [group.primary, group.secondary]),
+  ];
+  return windows.some((window) => window?.resetsAt != null && window.resetsAt > since && window.resetsAt <= now);
 }
 
 export { toProviderOperationFailed };
