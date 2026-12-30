@@ -17,6 +17,8 @@ import {
   type AppInfo,
   AUTOMATIC_UPDATE_REFUSALS,
   type CentralAuthUser,
+  GLIDE_INPUTS,
+  type GlideInput,
   isAgentModel,
   type ServerConnectionState,
   SPEECH_VOICES,
@@ -27,6 +29,12 @@ import {
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
+import {
+  PAGE_RAIL_OPEN_SOURCES,
+  PAGE_RAIL_PINNABLE_PAGES,
+  type PageRailOpenSource,
+  type PageRailPinnablePage,
+} from "@openbot/ui/features/window/rail-pages";
 import { OpenPanelBase } from "@openpanel/web";
 import {
   ANALYTICS_SCHEMA_VERSION,
@@ -41,7 +49,7 @@ import {
   ONBOARDING_FOCUSES,
   type OnboardingFocus,
 } from "./features/onboarding/first-run-profile";
-import { marketplacePlugins } from "./features/settings/marketplace-plugin-source";
+import { isKnownMarketplacePluginSlug } from "./features/settings/marketplace-plugin-source";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const OPENPANEL_CLIENT_ID = "6c989975-87ef-4f0c-857e-ab449a65b5c2";
@@ -159,6 +167,19 @@ const HELP_DESTINATIONS = [
   "changelog",
   "credits-explainer",
   "credit-prices",
+] as const;
+
+const GLIDE_SETTINGS_KEYS = [
+  "model",
+  "fast_mode",
+  "input",
+  "screen",
+  "reply_size",
+  "reply_color",
+  "speak_replies",
+  "shortcut",
+  "talk_key",
+  "microphone_permission",
 ] as const;
 
 const GAME_STUDIO_ACTIONS = [
@@ -467,6 +488,13 @@ interface DesktopAnalyticsEvents {
     failure_code?: string;
   };
   computer_use_action: { action: "permission_opened"; permission: "screen-recording" | "accessibility" };
+  glide_settings_action: {
+    setting: (typeof GLIDE_SETTINGS_KEYS)[number];
+    input_mode?: GlideInput;
+    on?: boolean;
+    model?: AgentModelId | "automatic";
+    reply_size?: number;
+  };
   help_link_opened: {
     destination: (typeof HELP_DESTINATIONS)[number];
   };
@@ -480,6 +508,7 @@ interface DesktopAnalyticsEvents {
     result: AnalyticsOutcome;
     failure_code?: string;
   };
+  rail_page_opened: { page: PageRailPinnablePage; source: PageRailOpenSource };
   usage_viewed: { scope: "agent" | "server"; range?: "7d" | "30d" | "90d" | "1y"; filtered?: boolean };
   analytics_preference_changed: { enabled: false };
 }
@@ -617,9 +646,11 @@ const EVENT_PROPERTY_ALLOWLIST = {
   mobile_connect_action: ["action", "result", "failure_code"],
   connector_action: ["connector", "action", "result", "failure_code"],
   computer_use_action: ["action", "permission"],
+  glide_settings_action: ["setting", "input_mode", "on", "model", "reply_size"],
   help_link_opened: ["destination"],
   channel_action: ["action", "result", "failure_code"],
   server_transfer_action: ["action", "result", "failure_code"],
+  rail_page_opened: ["page", "source"],
   usage_viewed: ["scope", "range", "filtered"],
   analytics_preference_changed: ["enabled"],
 } as const satisfies Record<AnalyticsEventName, readonly string[]>;
@@ -794,11 +825,13 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   sales_contact_clicked: { entry_point: ["add_server", "license", "license_reminder", "members"] },
   billing_return_viewed: { kind: ["plan", "license", "portal"] },
   agent_template_action: { entry_point: ["deep_link", "in_app"] },
+  rail_page_opened: { page: PAGE_RAIL_PINNABLE_PAGES, source: PAGE_RAIL_OPEN_SOURCES },
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
   game_studio_action: { problem: GAME_STUDIO_PROBLEMS },
   first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
+  glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS },
 };
 
 const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
@@ -911,7 +944,10 @@ function sanitizeDesktopProperty(
   if (key === "action") return safeEnum(value, EVENT_ACTIONS[name]);
   if (key === "provider" || key === "preferred_provider") return safeEnum(value, AGENT_PROVIDERS);
   if (key === "reasoning_effort") return safeEnum(value, AGENT_REASONING_EFFORTS);
-  if (key === "model" || key === "to_model") return isAgentModel(value) ? reportedModel(value) : undefined;
+  if (key === "model" || key === "to_model") {
+    if (name === "glide_settings_action" && value === "automatic") return value;
+    return isAgentModel(value) ? reportedModel(value) : undefined;
+  }
   if (key === "attachment_kinds") {
     if (!Array.isArray(value)) return undefined;
     return [...new Set(value.filter((item) => safeEnum(item, ATTACHMENT_KINDS) !== undefined))];
@@ -931,6 +967,7 @@ function sanitizeDesktopProperty(
     return isString(value) && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/u.test(value) ? value : undefined;
   }
   if (key === "attachment_count" || key === "goal_count" || key === "agent_count") return safeInteger(value, 0, 100);
+  if (key === "reply_size") return safeInteger(value, 10, 128);
   if (key === "delivery_count") return safeInteger(value, 0, 1_000);
   if (key === "result_count") return safeInteger(value, 0, 1_000_000);
   if (key === "turn_count") return safeInteger(value, 0, 100_000);
@@ -952,6 +989,7 @@ function sanitizeDesktopProperty(
       "goal_typed",
       "resumed",
       "in_setup",
+      "on",
     ].includes(key)
   ) {
     return isBoolean(value) ? value : undefined;
@@ -960,7 +998,7 @@ function sanitizeDesktopProperty(
 }
 
 function listingSlug(value: string): string | undefined {
-  if (marketplacePlugins().some((plugin) => plugin.slug === value)) return value;
+  if (isKnownMarketplacePluginSlug(value)) return value;
   return CURATED_LISTING_PATTERN.exec(value)?.[1];
 }
 

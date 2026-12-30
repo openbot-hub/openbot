@@ -144,7 +144,7 @@ process.stdin.on("data", (chunk) => {
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...served().answer, ...served().answers?.[VERSION]?.[folder === ${JSON.stringify(claudeHome)} ? "own" : "added"] } } });
     } else if (message.type === "user") {
-      fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other", model, process: process.pid }) + NL);
+      fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other", model, account: folder === ${JSON.stringify(claudeHome)} ? "own" : "added", process: process.pid }) + NL);
       const answer = () => {
       const missing = served().refused === model ? "There's an issue with the selected model (" + model + "). It may not exist or you may not have access to it." : null;
       const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
@@ -184,6 +184,7 @@ interface TurnLog {
   readonly text: string;
   readonly key: "absent" | "saved" | "other";
   readonly model: string | null;
+  readonly account: "own" | "added";
   readonly process: number;
 }
 
@@ -253,7 +254,7 @@ async function callKeyRoute(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => {},
         agentLevel: notUsed,
         json: reply,
@@ -520,6 +521,41 @@ async function endedPlan() {
       back,
     );
   } finally {
+    await service.close();
+  }
+}
+
+async function localCommandKeepsSignInNotice() {
+  writeSignIn("rt-local-command");
+  let service = await openService("local-command", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Local", "LOCAL-FIRST");
+    const signInNotices = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith(SIGN_IN_FAILURE_ITEM_TYPE_PREFIX),
+      ).length;
+    writeFileSync(refusalFile, "Failed to authenticate. API Error: 401 OAuth access token is invalid.");
+    const refused = await service.send(agent, "LOCAL-REFUSED");
+    await runCauseEffect(service.agents.cancelQueuedMessage(agent, refused.deliveryId));
+    await service.close();
+    service = await openService("local-command", null);
+    await runCauseEffect(service.agents.initialize());
+    const local = await service.send(agent, "LOCAL-COMMAND");
+    const noticesAfterCommand = await signInNotices();
+    await rm(refusalFile);
+    const works = await service.send(agent, "LOCAL-WORKS");
+    const noticesAfterWork = await signInNotices();
+    pass(
+      "After a restart, a command that Claude Code answers itself keeps the sign-in notice, and an answer removes it",
+      local.status === "completed" &&
+        noticesAfterCommand === 1 &&
+        works.status === "completed" &&
+        noticesAfterWork === 0,
+      { local, noticesAfterCommand, works, noticesAfterWork },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
     await service.close();
   }
 }
@@ -829,6 +865,10 @@ async function refusedPlan() {
   try {
     await runCauseEffect(service.agents.initialize());
     const agent = await service.create("Refused", "REFUSED-FIRST");
+    const signInNotices = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith(SIGN_IN_FAILURE_ITEM_TYPE_PREFIX),
+      ).length;
     pass("Before a refusal, the default account is connected", ownRow(service).state === "connected", ownRow(service));
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
@@ -879,6 +919,7 @@ async function refusedPlan() {
       local.status === "completed" && showsRefusal(service, EXPIRED),
       { local, row: ownRow(service) },
     );
+    const noticesWhileRefused = await signInNotices();
     await rm(refusalFile);
     const works = await service.send(agent, "REFUSED-WORKS");
     pass(
@@ -886,11 +927,18 @@ async function refusedPlan() {
       works.status === "completed" && ownRow(service).state === "connected",
       { works, row: ownRow(service) },
     );
+    const noticesAfterWork = await signInNotices();
+    pass(
+      "The chat keeps its sign-in notices while Claude refuses the sign-in, and loses them after a turn that works",
+      noticesWhileRefused > 0 && noticesAfterWork === 0,
+      { noticesWhileRefused, noticesAfterWork },
+    );
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
     const waitsBefore = service.signInWaits.length;
     const beforeLogin = await service.send(agent, "REFUSED-LOGIN");
     assert.ok(showsRefusal(service, EXPIRED));
+    const noticesBeforeLogin = await signInNotices();
     await restart(service);
     pass(
       "A refused sign-in keeps its wait open, also after a restart of Claude Code",
@@ -918,6 +966,12 @@ async function refusedPlan() {
       "After the sign-in, the message that waited runs one time",
       beforeLogin.status === "waiting" && turnsWith("REFUSED-LOGIN").length === beforeLogin.turns.length + 1,
       { beforeLogin, turns: turnsWith("REFUSED-LOGIN") },
+    );
+    const noticesAfterLogin = await signInNotices();
+    pass(
+      "A new refusal shows one new sign-in notice, and the answer after the sign-in removes it",
+      noticesBeforeLogin === 1 && noticesAfterLogin === 0,
+      { noticesBeforeLogin, noticesAfterLogin },
     );
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
@@ -1444,6 +1498,92 @@ async function addedAccountModels() {
     process.env.OPENBOT_CLAUDE_PATH = executable;
     await service.close();
     await rm(servedFile, { force: true });
+  }
+}
+
+async function threadModelOnPoolAccount() {
+  const newer = [OPUS, HAIKU];
+  const cases = [
+    { name: "pool-signed-out", state: "is signed out", own: newer, signsOut: true },
+    { name: "pool-older-list", state: "does not list the model", own: [OLDER_OPUS, HAIKU], signsOut: false },
+  ];
+  for (const { name, state, own, signsOut } of cases) {
+    writeSignIn(`rt-${name}`);
+    serveAccounts({ "2.1.354": { own, added: newer } });
+    const service = await openService(name, null, {}, { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 });
+    const { agents } = service;
+    try {
+      const added = await service.addPlanAccount();
+      await runCauseEffect(agents.initialize());
+      await waitFor("the added account to connect", () => service.account(added)?.state === "connected");
+      const agentId = await service.create("Pool", `POOL-FIRST-${name}`, HAIKU);
+      const { id: taskId } = await runCauseEffect(agents.startTask({ agentId, text: `POOL-THREAD-${name}` }));
+      await waitFor("the thread to start", () => turnsWith(`POOL-THREAD-${name}`).length > 0);
+      if (signsOut) {
+        await rm(join(claudeHome, ".credentials.json"), { force: true });
+        await restart(service);
+        await waitFor(
+          "only the added account to be connected",
+          () =>
+            service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "signed-out" &&
+            service.account(added)?.state === "connected",
+        );
+      }
+      const picked = { provider: "claude" as const, model: OPUS, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID };
+      const choose = (model: string) => {
+        try {
+          return agents.setTaskModel({ agentId, taskId, model: { ...picked, model } })?.providerAccountId;
+        } catch (error) {
+          return userErrorMessage(error, "no reason");
+        }
+      };
+      const refused = sourceText("error.agent.modelUnavailable");
+      const withoutPool = choose(OPUS);
+      pass(`With no pool, a thread refuses a model when its account ${state}`, withoutPool === refused, withoutPool);
+      await runCauseEffect(agents.setProviderAccountPool("claude", true, [added]));
+      const leftOut = choose(OPUS);
+      pass(`A thread uses no account that the pool leaves out when the first ${state}`, leftOut === refused, leftOut);
+      await runCauseEffect(agents.setProviderAccountPool("claude", true, []));
+      const unlisted = choose("claude-opus-0-0");
+      pass(`A thread refuses a model of no pool account when the first ${state}`, unlisted === refused, unlisted);
+      const pooled = choose(OPUS);
+      pass(`A thread takes a pool account that has the model when the first ${state}`, pooled === added, pooled);
+      const { id: routineId } = agents.createRoutine({
+        agentId,
+        name: "Pool",
+        instruction: "Check for changes.",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "03:00" },
+      });
+      const routine = agents.setRoutineModel({ agentId, routineId, model: picked })?.providerAccountId;
+      pass(`A routine takes a pool account that has the model when the first ${state}`, routine === added, routine);
+      const turnInThread = async (text: string) => {
+        await waitFor(
+          "the thread to be idle",
+          () => agents.listTasks(agentId).tasks.find(({ id }) => id === taskId)?.state === "idle",
+        );
+        await runCauseEffect(agents.sendMessage({ agentId, taskId, text }));
+        const { model, account } = await waitFor(`"${text}" to run`, () => turnsWith(text).at(-1));
+        return { model, account };
+      };
+      const inPool = await turnInThread(`POOL-ON-${name}`);
+      pass(
+        `The thread runs the model on that account when the first ${state}`,
+        inPool.model === OPUS && inPool.account === "added",
+        inPool,
+      );
+      await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
+      const afterPool = await turnInThread(`POOL-OFF-${name}`);
+      pass(
+        `The thread keeps the model and the account with the pool off when the first ${state}`,
+        afterPool.model === OPUS && afterPool.account === "added",
+        afterPool,
+      );
+    } finally {
+      await service.close();
+      await rm(servedFile, { force: true });
+    }
   }
 }
 
@@ -2102,6 +2242,7 @@ try {
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  await localCommandKeepsSignInNotice();
   claudeFolderPathsInTheChat();
   await brokenClaudeFolder();
   await refusedSavedKey();
@@ -2122,6 +2263,7 @@ try {
   await opusOnProPlan();
   await plansWithTheirOwnList();
   await addedAccountModels();
+  await threadModelOnPoolAccount();
   await programReplacedOutsideOpenBot();
   await signInChangesWhileStopped();
   report.passed = true;

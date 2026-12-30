@@ -21,6 +21,7 @@ import {
   type WorkflowFoldersSnapshot,
   workflowAssetClipMedia,
   workflowAssetType,
+  workflowEmailFolders,
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { WORKFLOWS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
@@ -158,24 +159,7 @@ export async function workflowEmailMailboxes(
   overview: () => Promise<EmailOverview>,
 ): Promise<WorkflowEmailMailbox[]> {
   if (!(await settings()).enabled) return [];
-  const { accounts, folders, rules, domainRules = [] } = await overview();
-  return accounts.map((account) => {
-    const watched = new Set(
-      [...rules, ...domainRules].filter((rule) => rule.accountId === account.id).map((rule) => rule.folderPath),
-    );
-    return {
-      accountId: account.id,
-      address: account.address,
-      folders: folders
-        .filter(
-          (folder) =>
-            folder.accountId === account.id &&
-            folder.selectable &&
-            (folder.role === "inbox" || folder.path.toUpperCase() === "INBOX" || watched.has(folder.path)),
-        )
-        .map((folder) => ({ path: folder.path, name: folder.name })),
-    };
-  });
+  return workflowEmailFolders(await overview());
 }
 
 export function keptPicture(fileId: string, file: File, mimeType: string, previewUrl: string | null): StoredFileRow {

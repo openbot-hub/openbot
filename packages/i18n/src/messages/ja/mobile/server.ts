@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
+  "mobile.server.incomingMcp.action.apps": "エージェントの接続済みアプリを使う",
+  "mobile.server.incomingMcp.short.apps": "アプリ",
   "mobile.server.drawer.local": "ローカル",
   "mobile.server.remoteDesktop.title": "コンピューターを操作",
   "mobile.server.remoteDesktop.unlockPrompt": "ロックを解除してコンピューターを操作",
@@ -357,6 +359,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "元に戻す",
   "mobile.server.threads.reopen": "復元",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
+  "mobile.server.threads.queuedCount": { other: "待機中のメッセージ {count} 件" },
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",
   "mobile.server.threads.messagePlaceholder": "スレッドにメッセージ",

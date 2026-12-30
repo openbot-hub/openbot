@@ -41,6 +41,7 @@ const DAY = 24 * 60 * MINUTE;
 const SITE_CHECK_MS = 5 * MINUTE;
 const KEEP_AFTER_END_MS = 7 * DAY;
 const ROOM_SEEN_MS = 12 * MINUTE;
+const ROOM_PRUNE_MS = MINUTE;
 const KNOWN_VISITORS = 5_000;
 const KNOWN_ROOMS = 100;
 const WATCHER = "watcher";
@@ -81,6 +82,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
   #account: string | null = null;
   #waiting: number | undefined;
   #checked = { at: 0, open: true };
+  #nextRoomPruneAt = 0;
 
   constructor(ctx: DurableObjectState, env: LiveEnv) {
     super(ctx, env);
@@ -135,18 +137,24 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#dropOldRooms(now);
     const found = this.#sql
       .exec<{ code: string }>(
-        "SELECT code FROM rooms WHERE open = 1 AND max = ? AND players < max ORDER BY players DESC, code LIMIT 1",
+        "SELECT code FROM rooms WHERE open = 1 AND max = ? AND players < max AND seen > ? ORDER BY players DESC, code LIMIT 1",
         max,
+        now - ROOM_SEEN_MS,
       )
       .toArray()[0];
-    if (!found && this.#roomTotals().rooms >= KNOWN_ROOMS) return liveRefusal(429, "limit");
+    if (!found && this.#roomTotals().rooms >= KNOWN_ROOMS) {
+      this.#dropOldRooms(now, true);
+      if (this.#roomTotals().rooms >= KNOWN_ROOMS) return liveRefusal(429, "limit");
+    }
     const code = found?.code ?? newOpenRoomCode();
     if (!found) this.#seeRoom({ code, max }, 0, now);
     return new Response(code);
   }
 
-  #dropOldRooms(now: number): void {
+  #dropOldRooms(now: number, force = false): void {
+    if (!force && now < this.#nextRoomPruneAt) return;
     this.#sql.exec("DELETE FROM rooms WHERE seen <= ?", now - ROOM_SEEN_MS);
+    this.#nextRoomPruneAt = now + ROOM_PRUNE_MS;
   }
 
   #roomTotals(): { rooms: number; players: number } {
@@ -180,9 +188,16 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (this.#isPlayedOut(now)) return { reason: "limit", pause: playPause(now) };
     if (wish === "return") return { reason: "ok" };
     this.#dropOldRooms(now);
-    if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) return { reason: "limit" };
+    if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) {
+      this.#dropOldRooms(now, true);
+      if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) return { reason: "limit" };
+    }
     const here = this.#sql
-      .exec<{ players: number }>("SELECT players FROM rooms WHERE code = ?", place.code)
+      .exec<{ players: number }>(
+        "SELECT players FROM rooms WHERE code = ? AND seen > ?",
+        place.code,
+        now - ROOM_SEEN_MS,
+      )
       .toArray()[0];
     this.#seeRoom(place, (here?.players ?? 0) + 1, now);
     return { reason: "ok" };
@@ -223,7 +238,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
       for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
       if (await this.#isOver(now)) return this.#forget();
     }
-    this.#dropOldRooms(now);
+    this.#dropOldRooms(now, true);
     this.#sql.exec("DELETE FROM play WHERE month < ?", month(now));
     await this.#plan(now);
   }
@@ -316,6 +331,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#name = undefined;
     this.#account = null;
     this.#waiting = undefined;
+    this.#nextRoomPruneAt = 0;
   }
 
   #allowed(kind: AllowanceKind, visitor: string): boolean {
@@ -554,7 +570,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
           LIVE_LIMITS.topScores,
         )
         .toArray();
-    this.#dropOldRooms(now);
+    this.#dropOldRooms(now, true);
     const { players } = this.#roomTotals();
     return { shared: this.#shared(), scores, players, seconds: Math.round(this.#playSeconds(now)) };
   }

@@ -38,13 +38,19 @@
 
 .server-menu.server-menu-accounts,
 .agent-context-menu.account-list {
-  width: 300px;
-  max-width: 300px;
+  width: min(300px, calc(100vw - var(--openbot-space-4)));
+  max-width: min(300px, calc(100vw - var(--openbot-space-4)));
 }
 
 .agent-context-menu.account-list {
   max-height: min(480px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 480px));
   overflow-y: auto;
+}
+
+.ui-action-menu:not([data-menu-layout="grid"]) .account-selector[role="menuitem"],
+.ui-action-menu.account-list:not([data-menu-layout="grid"]) [role="menuitem"] {
+  height: var(--openbot-control-lg);
+  min-height: var(--openbot-control-lg);
 }
 
 .account-list .server-menu-add-circle {

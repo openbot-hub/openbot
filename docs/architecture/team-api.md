@@ -342,6 +342,10 @@ joined server use it for Mark unread. After it, the open chat does not read itse
 opens again. The chat shows a NEW line above the first unread message. The line keeps the message
 that the host had as first unread when the chat opened, because the open chat then reads itself.
 Mobile external links enter through Expo Router's `+native-intent` and the links feature.
+iOS and Android keep the link that opened the app when only the JavaScript restarts. `reloadAppOnce`
+clears Expo's copy before the restart, so the app does not open that link again. On Android the router
+reads the launch intent instead, so `+native-intent` ignores a launch link when Expo's copy is empty.
+A share is the exception: `expo-sharing` writes its link after Expo saves its copy.
 Invitation and Mobile Connect tokens stay in a bounded memory store; navigation carries only a
 local request ID. Invitations wait through sign-in and show a verified host preview before an
 explicit join. Mobile Connect links require confirmation and cannot replace a signed-in account.
@@ -513,7 +517,9 @@ Each child peer has 11 minutes for this (`CLIENT_RECONFIRM_MS` in `team-webrtc.t
 client reconnect grace of Signal and 1 minute more. The time counts only while the host has a ready
 Signal socket, so a Signal outage does not close healthy peers. Signal confirms a client at once when
 the client socket is connected and Signal maps it to the resumed host socket. A client that is away
-from Signal is confirmed when it comes back. Host frames use their own Signal rate key
+from Signal is confirmed when it comes back. A `peer-ready` with `resumed: true` does not prove that the
+client still has its old WebRTC connection. When its offer has another DTLS fingerprint, the host
+closes the child peer and makes a new one, and the client signs in again. Host frames use their own Signal rate key
 (`host:<hostId>`, 10 times the per-user limit), so the traffic of an owner's client cannot close the
 host socket. Older hosts ignore `sessions-ended`.
 
@@ -760,7 +766,10 @@ on, as the `approval` event carries it. A runtime snapshot cuts each text of an 
 characters and sets `truncated`, so a client that did not get the event (a phone that connects
 later, a desktop after a restart) reads the whole copy here before it offers Allow. Each client keeps
 the whole copy when the next snapshot comes (`keepWholeApprovals` in
-`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only.
+`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only. The desktop, the web
+client and the Chrome extension follow these reads with `createWholeApprovalReads`
+(`packages/team-client/src/whole-approval-reads.ts`): the card says that the read runs, that it failed
+(with Try again), or that the host is too old.
 `src/main/team-api/route-pending-approval.ts` owns the authorization: a hidden or missing agent gets
 404, a member needs `chat` on the agent (else 403), and a request that no longer waits, or a request of
 another agent, gets 409.

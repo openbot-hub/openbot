@@ -46,8 +46,9 @@ export const messages = {
     "OpenBot пока не может прочитать настройки голоса. Разблокируйте телефон и попробуйте снова.",
   "mobile.car.voice.needsUnlockShort": "Разблокируйте телефон и попробуйте снова",
   "mobile.car.voice.needsVoiceMatch":
-    "Чтобы говорить в машине, откройте OpenBot на телефоне и включите {setting} в разделе Настройки > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "Включите {setting} в OpenBot на телефоне",
+    "Чтобы говорить в машине, включите {setting} в OpenBot на телефоне: нажмите на своё имя внизу боковой панели, затем {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort":
+    "Включите {setting} в OpenBot на телефоне: нажмите на своё имя на боковой панели",
   "mobile.car.voice.needsReplyVoice":
     "Выберите голос ответов в OpenBot на телефоне: Настройки > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Выберите голос ответов в OpenBot на телефоне",

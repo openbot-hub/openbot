@@ -61,10 +61,10 @@ as in a container, start it with `--appimage-extract-and-run`.
 
 ## Remote desktop is missing on Linux
 
-Remote desktop on Linux needs the x64 AppImage and an X11 session. Sunshine captures the X11 screen
+Remote desktop on Linux needs the x64 or arm64 AppImage and an X11 session. Sunshine captures the X11 screen
 and sends mouse and keyboard input through the XTest extension. Under Wayland, or with no `DISPLAY`,
 remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
-under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
+under `xvfb-run` on a server.
 
 ## Voice prompts fail on an older Linux
 
@@ -177,7 +177,8 @@ island or the dock shows, OpenBot runs a short KWin script that puts only these 
 rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
 always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
 
-On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+On XWayland, the island and the dock are windows of their own. Each time one of them shows, OpenBot asks the desktop to
+keep it off the taskbar. If a taskbar still shows them, a window rule can use their titles, such as "OpenBot — Agent dock".
 
 On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
 such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
@@ -318,6 +319,24 @@ your old chats and can be large. Delete them when you do not need them.
    the database is empty.
 4. Report the app version, the time of the restart and the values from that log entry. Older versions
    can have no entry. Keep your database, private paths, full logs and chat text out of the report.
+
+## The Shared folder is a link to Shared-data
+
+A different app that is also named OpenBot (CopilotKit/OpenBot) keeps its files in the same `OpenBot`
+folder. Its update deletes a folder named `shared`. macOS and Windows usually ignore upper and lower
+case, so this is also your `Shared` folder.
+
+When OpenBot finds the record file of that app (`.openbot-deployment`), at a start or while it runs, it
+moves your files to `OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old
+place. Do not delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
+`OpenBot/Shared`. When the update takes the link, OpenBot puts it back.
+
+- `Shared-data/OpenBot` also has links to the folders beside `Shared`, such as `Agents`. They keep relative
+  paths from your shared files correct.
+- When two Shared folders have a file with the same name, the newer folder's file is in
+  `Shared/Recovered files`.
+- Files that an update deleted before this do not come back. Restore them from a backup.
+- To copy or move your files to a different computer, copy the whole `OpenBot` folder.
 
 ## OpenBot will not start and names a stored agent profile
 

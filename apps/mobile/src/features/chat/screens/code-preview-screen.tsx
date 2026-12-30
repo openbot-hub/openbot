@@ -31,7 +31,8 @@ import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mer
 import { webLink } from "@/features/chat/model/message-file-target";
 import { textPreviewParts } from "@/features/chat/model/text-preview-parts";
 import { openEmailLink } from "@/features/links/model/open-email-link";
-import { ChartView, chartScrolls, clearChartTooltips } from "@/shared/components/chart-view";
+import { clearChartTooltips } from "@/shared/components/chart-tooltips";
+import { ChartView, chartScrolls } from "@/shared/components/chart-view";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";

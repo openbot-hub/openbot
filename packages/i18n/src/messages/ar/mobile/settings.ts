@@ -832,7 +832,8 @@ export const messages = {
     "المحادثات الصوتية في {car} تحتاج إلى هذا. يستمع OpenBot إلى صوتك فقط من ميكروفون السيارة، فلا يدخل صوت الوكيل من مكبرات الصوت ولا أصوات الآخرين في السيارة إلى رسالتك.",
   "mobile.settings.voice.carPlay.needsProfile":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك بميكروفون السيارة. يسمع ميكروفون السيارة صوتك بشكل مختلف عن الهاتف، لذا يحتفظ OpenBot بتسجيل منفصل للسيارة.",
-  "mobile.settings.voice.carPlay.connect": "صِل هذا الهاتف بـ {car} لتسجّل بميكروفون السيارة. افعل ذلك والسيارة متوقفة.",
+  "mobile.settings.voice.carPlay.connect":
+    "صِل هذا الهاتف بـ {car} وافتح OpenBot على شاشة السيارة. ثم سجّل هنا بميكروفون السيارة والسيارة متوقفة.",
   "mobile.settings.voice.carPlay.deleteBody":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك في السيارة مرة أخرى.",
 } as const satisfies PartialTranslation<typeof source>;

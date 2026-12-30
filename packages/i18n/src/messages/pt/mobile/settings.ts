@@ -809,7 +809,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "As conversas por voz no {car} ficam desativadas até você gravar sua voz com o microfone do carro. Esse microfone ouve sua voz de um jeito diferente do telefone, então o OpenBot guarda uma gravação separada para o carro.",
   "mobile.settings.voice.carPlay.connect":
-    "Conecte este telefone ao {car} para gravar com o microfone do carro. Faça isso com o carro parado.",
+    "Conecte este telefone ao {car} e abra o OpenBot na tela do carro. Depois, grave aqui com o microfone do carro, com o carro parado.",
   "mobile.settings.voice.carPlay.deleteBody":
     "As conversas por voz no {car} ficam desativadas até você gravar sua voz no carro de novo.",
 } as const satisfies PartialTranslation<typeof source>;

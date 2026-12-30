@@ -892,7 +892,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.carPlay.needsProfile":
     "Voice conversations in {car} stay off until you record your voice with the car microphone. The car microphone hears your voice differently from the phone, so OpenBot keeps a separate recording for the car.",
   "mobile.settings.voice.carPlay.connect":
-    "Connect this phone to {car} to record with the car microphone. Do it while the car is parked.",
+    "Connect this phone to {car} and open OpenBot on the car screen. Then record here with the car microphone while the car is parked.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Voice conversations in {car} stay off until you record your voice in the car again.",
 });

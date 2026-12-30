@@ -16,7 +16,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { openProvidersButton } from "@/features/agents/components/provider-setup-failure";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { getLiveVoiceWebRtc, hasWebRtcNativeModule } from "@/features/voice/model/live-voice-webrtc";
 import { stopActiveReading } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { retryNotSent } from "@/features/workspace/model/connection-waits";
@@ -117,7 +117,7 @@ export function useGptLiveConversation(input: GptLiveConversationInput): LiveCon
     exit: state.exit,
     speakerId: null,
     spoke: false,
-    available: input.active && liveVoiceWebRtc !== null && codexMissingServer !== input.serverId,
+    available: input.active && hasWebRtcNativeModule && codexMissingServer !== input.serverId,
     micOpen: state.connected && state.phase === "listening",
     level,
     presence,
@@ -377,7 +377,7 @@ function createController({
   }
 
   async function connect(): Promise<void> {
-    const webRtc = liveVoiceWebRtc;
+    const webRtc = getLiveVoiceWebRtc();
     if (!webRtc) return;
     release();
     const own = generation;
@@ -578,7 +578,7 @@ function createController({
     },
     start(): void {
       const { active, enabled, online } = input();
-      if (open || !active || !enabled || !liveVoiceWebRtc) return;
+      if (open || !active || !enabled || !hasWebRtcNativeModule) return;
       open = true;
       exiting = false;
       muted = false;

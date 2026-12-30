@@ -125,6 +125,11 @@ export function useDashboard(serverId: string) {
     [change],
   );
 
+  const place = useCallback(
+    (card: DashboardCard, tabId: string | null) => change({ type: "place", cardId: card.id, tabId }),
+    [change],
+  );
+
   const askUpdate = useCallback(
     (card: DashboardCard) => {
       appendComposerDraft({ kind: "agent", serverId, id: card.agentId }, dashboardUpdatePrompt(card));
@@ -164,5 +169,5 @@ export function useDashboard(serverId: string) {
     [serverId, refreshDashboardCard, queryClient, queryScope],
   );
 
-  return { server, online, supported, query, remove, move, askUpdate, messageAgent, canRefresh, refreshCard };
+  return { server, online, supported, query, remove, move, place, askUpdate, messageAgent, canRefresh, refreshCard };
 }

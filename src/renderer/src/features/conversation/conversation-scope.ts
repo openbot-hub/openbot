@@ -15,11 +15,11 @@ import {
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
-  multilingualVoiceModelId,
   type RetryTurnInput,
   relayableSignInLink,
   type UpdateAgentInput,
   type VoiceSettings,
+  voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -43,6 +43,11 @@ import {
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -200,9 +205,13 @@ function isAnswer(row: AgentMessage): boolean {
   return row.author === "agent" && row.kind === "text" && row.itemType !== "commentary";
 }
 
-function answerStartOffset(element: HTMLDivElement, messageId: string): number | undefined {
+function answerRow(element: HTMLDivElement, messageId: string): HTMLElement | null {
   const marker = element.querySelector<HTMLElement>(`[data-chat-search-message="${CSS.escape(messageId)}"]`);
-  const row = marker?.closest<HTMLElement>(".virtual-chat-row") ?? marker;
+  return marker?.closest<HTMLElement>(".virtual-chat-row") ?? marker;
+}
+
+function answerStartOffset(element: HTMLDivElement, messageId: string): number | undefined {
+  const row = answerRow(element, messageId);
   if (!row) return undefined;
   const top = row.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
   return Math.max(0, top - ANSWER_START_GAP_PX);
@@ -372,6 +381,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     setComposerErrors((current) => (current[key] === error ? current : { ...current, [key]: error }));
   };
+  const composerErrorOf = (target: ConversationTarget) => untrack(composerErrors)[composerDraftKey(target)];
   const panels = createPanelsStore({
     props,
     rightPanels,
@@ -384,7 +394,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setBrowserWindowBounds,
     sidebarFilePreview,
     setSidebarFilePreview,
-    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
+    composerErrorOf,
     setComposerError: setScopedComposerError,
     nextFilePreviewGeneration: () => {
       resources.filePreviewRequestGeneration += 1;
@@ -755,6 +765,8 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const browser = createBrowserStore({
     props,
+    browserErrors: resources.browserErrors,
+    composerErrorOf,
     browserOpenRequests: resources.browserOpenRequests,
     browserAddress,
     setBrowserAddress,
@@ -1646,7 +1658,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const { t, errorMessage } = currentText();
     const inVoiceConversation = voiceConversationOpen();
     if (inVoiceConversation) forgetVoiceLanguageNotice();
-    const modelId = multilingualVoiceModelId([language]);
+    const modelId = voiceModelForSpokenLanguage(language);
     let replaced: VoiceSettings;
     try {
       replaced = await voice.getSettings();
@@ -2006,6 +2018,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let browserVisibilityGeneration = 0;
   let stickToLatest = true;
   let lengthHold: ChatLengthHold | undefined;
+  let cardHold: WaitingCardHold | undefined;
   let turnRuns = false;
   let lastConversationIdentity: string | undefined;
   let lastLoaded: boolean | undefined;
@@ -2013,6 +2026,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let chatGlideAfter = Number.POSITIVE_INFINITY;
   let sentMessagePinUntil = 0;
   let answerStartFrame: number | undefined;
+  let placeDrawnAnswer: (() => void) | undefined;
   let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
     readingPlace.forget();
@@ -2039,6 +2053,9 @@ export function createConversationViewScope(props: ConversationProps) {
     lengthHold?.noteScroll(stickToLatest);
     messageVirtualizer.noteOpeningScrollWrite();
   }
+  function naturalStyle(): boolean {
+    return untrack(() => props.responseStyle === "natural");
+  }
   function glideConversationBottom(element: HTMLDivElement): void {
     if (answerStartFrame !== undefined) return;
     keepChatLength();
@@ -2048,12 +2065,15 @@ export function createConversationViewScope(props: ConversationProps) {
       followConversationBottom(element, target);
       return;
     }
-    if (pushConversationBottom(element, target)) return;
     if (chatGlideFrame !== undefined && !followAtOnce()) return;
+    if (cardHold?.rests() && statusInView(element)) return;
+    if (pushConversationBottom(element, target)) return;
     const distance = target - element.scrollTop;
-    if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) {
+    const glides = naturalStyle() && !followAtOnce() && !prefersReducedMotion();
+    if (!glides || distance <= 1 || distance > element.clientHeight) {
       stopChatGlides();
       followConversationBottom(element, target);
+      cardHold?.noteRest();
       return;
     }
     let last = performance.now();
@@ -2065,6 +2085,7 @@ export function createConversationViewScope(props: ConversationProps) {
       const left = stepTarget - current;
       if (left <= 0.5) {
         if (left > 0) followConversationBottom(element, stepTarget);
+        cardHold?.noteRest();
         chatGlideFrame = undefined;
         return;
       }
@@ -2080,23 +2101,42 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     chatGlideFrame = requestAnimationFrame(step);
   }
+  function statusInView(element: HTMLDivElement): boolean {
+    const status = agentActivitySlot?.querySelector(".agent-activity-label") ?? agentActivitySlot;
+    return !status || status.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom;
+  }
   let chatPush: Animation | undefined;
   function pushConversationBottom(element: HTMLDivElement, target?: number): boolean {
-    const list = virtualRoot;
-    if (props.responseStyle !== "natural" || !list) return false;
+    if (props.responseStyle !== "natural" || !virtualRoot) return false;
     if (!agentActivitySlot?.querySelector(".agent-activity-entry")) return false;
     const resolvedTarget = target ?? latestScrollTop(element);
     const distance = resolvedTarget - element.scrollTop;
     if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) return false;
-    stopChatGlides();
     const before = element.scrollTop;
     followConversationBottom(element, resolvedTarget);
-    const moved = element.scrollTop - before;
-    if (moved <= 0) return true;
+    slideRows(element.scrollTop - before);
+    cardHold?.noteRest();
+    return true;
+  }
+  const runningCard = createRunningCardWatch(() => virtualRoot);
+  let grownAboveCard = 0;
+  function noteRunningCard(): number {
+    const grown = runningCard.note();
+    grownAboveCard += grown;
+    return grown;
+  }
+  function slideRows(moved: number): void {
+    const list = virtualRoot;
+    if (moved <= 0 || !list) return;
+    noteRunningCard();
+    const cardMoved = Math.max(0, moved - grownAboveCard);
+    grownAboveCard = 0;
     list.dataset.pushing = "";
     let push: Animation | undefined;
     for (const row of list.children) {
-      push = row.animate([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], {
+      const from = row === runningCard.row() ? cardMoved : moved;
+      if (from === 0) continue;
+      push = row.animate([{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], {
         duration: CHAT_PUSH_DURATION_MS,
         easing: CHAT_PUSH_EASING,
         composite: "add",
@@ -2110,7 +2150,6 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     push?.finished.then(finish, finish);
     if (!push) finish();
-    return true;
   }
   function followAtOnce(): boolean {
     const now = performance.now();
@@ -2415,13 +2454,18 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement !== undefined && scrollElement.scrollHeight - scrollElement.clientHeight > lastMaxScrollTop;
       const readerAbove = scrollElement !== undefined && readerAboveShrinkingContent(scrollElement);
       if (scrollElement && stickToLatest) {
-        if (!readerAbove) glideConversationBottom(scrollElement);
+        if (!readerAbove) {
+          placeDrawnAnswer?.();
+          glideConversationBottom(scrollElement);
+        }
       } else if (scrollElement && unreadOpening.holding) {
         if (unreadOpening.settled && contentGrew && props.activeTurnId) {
           setStickToLatest(true);
           glideConversationBottom(scrollElement);
         } else scrollToUnreadDivider(scrollElement);
       }
+      noteRunningCard();
+      grownAboveCard = 0;
       updateScrollFade();
       scheduleUnreadDividerVisibilityUpdate();
     });
@@ -2845,12 +2889,13 @@ export function createConversationViewScope(props: ConversationProps) {
       readerDragging || sentMessagePinUntil > revealedAt || (readerIntent?.at ?? 0) >= revealedAt;
     const place = (settle: boolean) => {
       if (answerStartFrame !== undefined) cancelAnimationFrame(answerStartFrame);
-      answerStartFrame = requestAnimationFrame(() => {
+      const placeAnswer = () => {
         keepChatLength();
         answerStartFrame = undefined;
+        placeDrawnAnswer = undefined;
         const element = scrollElement;
         if (!element) return;
-        const cardWaits = requiredInteractionScrollTop(element) !== undefined;
+        const cardWaits = requiredInteractionScrollTop(element) !== undefined || cardHold?.inView() === true;
         const start = readerMoved() || cardWaits ? undefined : answerStartOffset(element, messageId);
         if (settle) {
           if (!stickToLatest && start !== undefined) readingPlace.showAnswerStart(element, start);
@@ -2863,7 +2908,23 @@ export function createConversationViewScope(props: ConversationProps) {
         } else if (stickToLatest) glideConversationBottom(element);
         updateScrollFade(element);
         updateUnreadDividerVisibility();
-      });
+      };
+      const frame = requestAnimationFrame(placeAnswer);
+      answerStartFrame = frame;
+      placeDrawnAnswer = settle
+        ? undefined
+        : () => {
+            const row = scrollElement && answerRow(scrollElement, messageId);
+            if (!row) return;
+            placeDrawnAnswer = undefined;
+            const measuredRow = new ResizeObserver(() => {
+              measuredRow.disconnect();
+              if (answerStartFrame !== frame) return;
+              cancelAnimationFrame(frame);
+              placeAnswer();
+            });
+            measuredRow.observe(row);
+          };
     };
     place(false);
   }
@@ -3346,6 +3407,10 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const setScrollElement = (element: HTMLDivElement) => {
     scrollElement = element;
+    cardHold = createWaitingCardHold(element, (target) => {
+      if (lengthHold) lengthHold.scrollForCard(target);
+      else element.scrollTop = target;
+    });
     scrollFades.adopt(element);
     updateVirtualScrollMargin();
   };
@@ -3397,14 +3462,16 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement,
         agentActivitySlot,
         () => untrack(() => answeredPrompt.untilRecorded() !== undefined),
-        () => stickToLatest && !readerMovesUp() && !untrack(waitsForUser),
+        (keepsCard) => stickToLatest && !readerMovesUp() && !untrack(waitsForUser) && !(keepsCard && runningCard.row()),
       );
     }
     return lengthHold;
   }
   function keepChatLength(): void {
     const following = stickToLatest || answerStartFrame !== undefined;
-    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
+    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce(), noteRunningCard());
+    const moved = cardHold?.keep(readerScrolls()) ?? 0;
+    if (following && props.responseStyle === "natural" && !followAtOnce() && !prefersReducedMotion()) slideRows(moved);
   }
   function readerDragsChat(): boolean {
     return readerDragging && !readerHoldsButton;
@@ -3412,6 +3479,11 @@ export function createConversationViewScope(props: ConversationProps) {
   function readerMovesUp(): boolean {
     const intent = readerIntent;
     return readerDragsChat() || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
+  }
+  function readerScrolls(): boolean {
+    return (
+      readerDragging || (readerIntent !== undefined && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS)
+    );
   }
   function contentHeight(element: HTMLDivElement): number {
     return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
@@ -3422,12 +3494,17 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   createEffect(
     () => messageVirtualizer.getTotalSize(),
-    () => {
+    (size, previousSize = size) => {
+      if (size > previousSize && !naturalStyle() && stickToLatest && scrollElement) {
+        glideConversationBottom(scrollElement);
+        return;
+      }
       keepChatLength();
     },
   );
   function readerClick(event: MouseEvent) {
     lengthHold?.noteReaderAction(event);
+    cardHold?.noteReaderAction(event);
   }
   createEffect(
     () => Boolean(props.activeTurnId) || (channel?.workers().length ?? 0) > 0,
@@ -3486,6 +3563,7 @@ export function createConversationViewScope(props: ConversationProps) {
       answerStop = undefined;
     }
     lengthHold?.noteScroll(stickToLatest);
+    cardHold?.noteScroll();
     readingPlace.remember(element);
   };
   function noteReaderIntent(up: boolean) {
@@ -3744,6 +3822,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadFocusRequest,
     besideFocusRequest,
     requestThreadFocus,
+    requestDraftFocus,
     branchThread,
     startNewThread,
     threadVoice,

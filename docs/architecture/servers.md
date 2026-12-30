@@ -138,7 +138,7 @@ before any request. The instance transfer does not carry the folders.
 The optional `dashboard-v1` capability (`team-protocol/dashboard-v1.ts`, protocol 10 only) adds
 `POST /v1/dashboard` and `POST /v1/dashboard/actions` for the Dashboard, one grid of cards for each
 host. Only agents add cards and change their content, with the deferred `openbot.dashboard` tool. Users
-move, resize and remove cards. The host keeps the cards in `openbot-dashboard-v1.json` in its user
+move, resize and remove cards, and sort them into [tabs](#dashboard-card-tabs). The host keeps the cards in `openbot-dashboard-v1.json` in its user
 data (`src/backend/dashboard-store.ts`), and `src/main/dashboard-service.ts` applies each change for
 the `storage:get-dashboard` and `storage:change-dashboard` IPC of this computer and for the route.
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
@@ -211,7 +211,8 @@ by default. A trend without settings keeps the two-column default. An update kee
 A client with `dashboard-number-forms-v1` also
 needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
 and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
-and version 1 for plain cards. A card with buttons uses version 4. Older apps keep a file with a newer version intact. A refresh command
+and version 1 for plain cards. A card with buttons uses version 4, and a Dashboard with card tabs uses
+version 5. Older apps keep a file with a newer version intact. A refresh command
 returns the full number form in one JSON object with `number` or `numbers`. The value text of the
 desktop card scales with the card size.
 
@@ -225,6 +226,37 @@ not know the form shows the label as text. A click opens a box with the message,
 change the text and the agent. Nothing goes to an agent before the user presses **Send**. The phone
 app shows all buttons under the card, and a tap opens the chat of the agent with the message as a
 draft. A member needs `chat` access to the agent of the card to see its buttons.
+
+### Dashboard card tabs
+
+A Dashboard can sort its cards into up to 40 named tabs (`tabs` in the snapshot, `tabId` on a card). A
+card with no `tabId` is in **Overview**, which users cannot rename or delete. All members share the tabs.
+`POST /v1/dashboard/actions` also takes `add-tab`, `rename-tab`, `move-tab`, `remove-tab` and `place` (a
+card into a tab, or `null` for Overview). To delete a tab moves its cards to Overview. An agent gives
+`tab`, a name, when it adds or updates a card, and the host makes the tab when no tab has that name.
+
+`dashboard-card-tabs-v1` is a client-only capability, because the host list of protocol 10 is full. The
+host sends `tabs`, also when it is empty, and `tabId` only to a client that has it. Released clients
+refuse an unknown card field. A client shows the tabs only when the snapshot has `tabs`, so with an older
+host the Dashboard keeps one grid. An action on tabs without the capability gets 400.
+
+Any member can add a tab. To rename, move or delete a tab, a member needs `chat` access to the agent of
+each card in it; otherwise the answer is 403. A tab that holds only cards of agents that the member
+cannot see is not in the snapshot, and an action on it gets 404. The tabs stay when an agent is removed.
+
+The desktop and the web client show the tabs and the pages in a list at the left
+(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. A
+click in the list also opens the view in the tab row of the header, where users close, reorder and rename
+it (`DashboardTabs.tsx`); the open tabs stay on the client. Below 721 px the list is hidden, and the "+"
+menu of the row has all views and **New tab**. The phone shows the tabs in its tab row and can move a card; users make
+and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
+enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
+
+The search field above that list opens a dialog with the same parts as the global search
+(`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
+no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
+
+### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages
@@ -249,7 +281,8 @@ the cards or a page, and the phone remembers the last view of each server in its
 notes of a request, for the desktop and the phone. The phone draws the parts with native views. It
 shows an HTML page in a WebView (`features/chat/model/html-page-document.ts`), and page messages only
 fill the request field. On the phone, a comment applies to a full part, not to selected text, and the
-card size does not change the layout. Run `bun run test:mobile-dashboard-pages` to check the parts,
+card size does not change the layout. A link to a shared file on a Markdown page or a text card opens the
+file as in the chat (`SharedFileLinks`). Run `bun run test:mobile-dashboard-pages` to check the parts,
 the request text and the HTML page bridge.
 
 The `publish` action makes a page public as a hosted site (`src/main/dashboard-page-publisher.ts`). Only
@@ -634,6 +667,13 @@ waits, and the answer replaces both. A replaced update does not count as said. T
 the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
 Answers and question cards are never replaced.
 
+When an approval card opens in the turn of a spoken request, the voice says that the agent waits for an
+approval and that the card is in the chat. It says this again after each new request while a card of that
+chat waits, because the agent cannot answer before the card is answered (#44526). A second card that opens
+while an announced card still waits gets no notice of its own. Just before it speaks,
+the host checks that the card still waits. The voice does not read the text of the card, and it does not
+say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
+
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
@@ -791,6 +831,12 @@ nothing. An answer that only announces the next step is not sent early. In a sid
 open until the check ends, so the voice waits there.
 When Google refuses `willContinue`, the client resumes the session, keeps the parts and sends each answer as
 one result after the check. This was not tested with a real `gemini-4-live` call.
+
+While an approval card waits, the host uses the same open call for a notice (`LIVE_VOICE_APPROVAL_NOTICE`, with
+`more: true`) that the agent waits for an approval. The newest request of the turn gets it when the card
+opens, and each new request gets it while the card waits. The notice is not an answer: the call still gets the
+answer later. A client that joins the parts leaves the notice out, because it is old by then. A client
+without the capability gets no notice.
 
 A client without the capability gets one answer event, after the check and the work that follows it. That event has
 the earlier answers of the request that the agent is told not to repeat, and the last answer, in order. For
@@ -1369,6 +1415,9 @@ routes are `POST /v1/crm/<name>`: `overview`, `customers`, `payments`, `activity
   off by default. The routes answer while it is off, but the clients hide the CRM page and the CRM
   button, so the switch is data and not a capability. A change sends `crm-changed`, so each owner and
   admin client reads the switch again.
+- The `overview` of a new host has `trustedAgentIds`. An older client drops the field. A client shows
+  the "Edit customers" access level, and sends the `agent-level` change, only when the host sent the field. This needs no
+  capability: the protocol 10 capability lists are full.
 - A host without the CRM service, or a client without the capability, gets 400 `serverTooOld`. The
   client hides the CRM page until the host confirms `crm-v1`. Mobile does not show the CRM.
 
@@ -1539,6 +1588,15 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+The same capability carries `maxChoices` beside the `detail` of a multi-select question of an app form
+that accepts fewer answers than it lists. `/v1/agent-prompts/list` always carries it. It has no capability
+of its own because a web client already sends 256 names, the most that a released host accepts, and a
+released client drops the field. The `detail` starts with the limit, so such a client also shows it. A client
+makes the other choices inactive at the limit. A typed answer counts as one choice, but not when
+`typedTextApart: true` says that the form has its own field for it. The host refuses an
+answer above the limit with status 400 and keeps the question open. The watch apps get a question with a
+limit above one as a wait to answer on the phone.
+
 ### Prompt close reason
 
 `prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an
@@ -1557,6 +1615,15 @@ it when a teammate answers with `openbot.answer_teammate_question`. The frozen c
 host adds it back, and each client copies it, in the same places as `prompt-close-reason-v1`. A client
 shows "{name} answered this question" in the card. Both sides keep only a nonempty string of at most
 `INPUT_LIMITS.identifier` characters. Without the capability the card shows the answer with no name.
+
+### Prompt that a teammate can answer
+
+`prompt-teammate-asked-v1` (protocol 10) carries `teammateAsked: true` on a `prompt` event and on a
+`pendingPrompts` entry of the runtime snapshot (see `team-protocol/prompt-teammate-asked-v1.ts`). It says
+that the agent that gave the work also got the question, so a client waits before it notifies
+([Agents](agents.md)). The frozen codecs leave it out. The host adds it back for a client that sends the
+name, and the client copies it for the same request. The host does not send the name
+(`TEAM_CLIENT_ONLY_CAPABILITIES`). A client or a host without it notifies at once, as before.
 
 ### Reasoning efforts
 
@@ -1800,6 +1867,14 @@ next commit. A second prompt after that try shows `refused: true`. A navigation 
 closes the prompt, and a cancel keeps the page. The desktop and the web client show the sign-in in a
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
+
+A background request (`fetch` or `XMLHttpRequest`) to the origin of the page also opens this prompt (#44707). Here the
+host holds the request (`#holdSignIn`) and does not load the page again: the answer goes to each request that waits
+for the same origin and realm, and the requests continue. At most 4 requests wait, because a waiting request can keep one
+of the few connections to the site; the others get their `401`. A cancel, a page load, a closed or sleeping tab, or 10 minutes
+gives the page its `401`. After a cancel, the prompt stays closed for that origin until the next page load. The prompt closes when the page
+ends its requests. During a secure fill it shows only after the fill ends. An image, a frame or a request to another
+origin still gets no prompt. The wire format is the same, so older clients show and answer it.
 
 `browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
 local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
@@ -3232,6 +3307,10 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
   server, it only resumes a pending key change. The wait does not hold the account step lock.
+  The desktop sends `publish` one time, so the child does the later retries: when the first publish
+  fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
+  `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the
+  desktop app's own server. After `unpublish`, it does nothing (#45355).
 - **Server key.** The child signs the change with both keys. The desktop checks the server ID,
   the saved key and both signatures. It submits the change with its owner session and the server
   credential. Only the child holds the private keys. The registry records the pending public key,
@@ -3268,6 +3347,11 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
   server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
   Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.
+- **Install commands.** `create_server_install_command` on an extra server takes the same way (#44263). The
+  child asks the owner first. It then sends `POST /v2/server-claims`, which `LocalServers` permits only with no query
+  and no body. The desktop app makes the claim with its own `HostedServerDesktopService`, so its watch for the
+  new server also starts. A used claim signs a computer in to the account, so do not permit more paths below
+  `/v2/server-claims`. While the desktop app is signed out, the tool asks for a sign-in.
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.

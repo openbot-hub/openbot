@@ -65,7 +65,7 @@ interface AppDrawerContextValue {
 const AppDrawerContext = createContext<AppDrawerContextValue | null>(null);
 const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
-const NAVIGATE_AT_PROGRESS = 0.05;
+const NAVIGATE_AT_PROGRESS = 0.5;
 const DRAWER_SURFACE_ELEVATION = 16;
 const PAGE_TOUCH_PROGRESS = 0.02;
 const DRAWER_CONTENT_SCALE = 0.97;
@@ -127,14 +127,16 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
   const drawerOpenOnUI = useSharedValue(false);
   const drawerClosing = useSharedValue(false);
+  const closingForPage = useSharedValue(false);
   const moveDrawer = useCallback(
     (open: boolean, finish: (finished?: boolean) => void, velocity = 0) => {
       "worklet";
       drawerClosing.set(!open);
+      closingForPage.set(false);
       if (open) drawerOpenOnUI.set(true);
       drawerProgress.set(withSpring(open ? 1 : 0, { ...drawerSpring, velocity }, finish));
     },
-    [drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
+    [closingForPage, drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
   );
   useAnimatedReaction(
     () => drawerClosing.get() && drawerProgress.get() <= PAGE_TOUCH_PROGRESS,
@@ -407,12 +409,24 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         navigate(href);
         return;
       }
+      if (drawerClosing.get() && closingForPage.get()) return;
       pendingHref.current = href;
       navigatePending.set(true);
       triggerDrawerHaptic();
       moveDrawer(false, finishClosingAndNavigate);
+      closingForPage.set(true);
     },
-    [closeDrawer, drawerOpenOnUI, finishClosingAndNavigate, moveDrawer, navigate, navigatePending, reducedMotion],
+    [
+      closeDrawer,
+      closingForPage,
+      drawerClosing,
+      drawerOpenOnUI,
+      finishClosingAndNavigate,
+      moveDrawer,
+      navigate,
+      navigatePending,
+      reducedMotion,
+    ],
   );
 
   const selectServerAndClose = useCallback(

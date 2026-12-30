@@ -47,8 +47,8 @@ export const messages = {
   "mobile.car.voice.needsUnlock": "لا يستطيع OpenBot قراءة إعدادات الصوت بعد. افتح قفل هاتفك، ثم حاول مرة أخرى.",
   "mobile.car.voice.needsUnlockShort": "افتح قفل هاتفك، ثم حاول مرة أخرى",
   "mobile.car.voice.needsVoiceMatch":
-    "للتحدث في السيارة، افتح OpenBot على هاتفك وفعّل {setting} في الإعدادات > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "فعّل {setting} في OpenBot على هاتفك",
+    "للتحدث في السيارة، فعّل {setting} في OpenBot على هاتفك: اضغط على اسمك أسفل الشريط الجانبي، ثم {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort": "فعّل {setting} في OpenBot على هاتفك: اضغط على اسمك في الشريط الجانبي",
   "mobile.car.voice.needsReplyVoice": "اختر صوت رد في OpenBot على هاتفك: الإعدادات > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "اختر صوت رد في OpenBot على هاتفك",
   "mobile.car.voice.needsVoiceModel": "نزّل نموذج الصوت في OpenBot على هاتفك: الإعدادات > {section} > {setting}.",
