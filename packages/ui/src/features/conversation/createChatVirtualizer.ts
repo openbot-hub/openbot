@@ -45,6 +45,7 @@ const LATEST_ROWS_FIRST = 10;
 const EARLIER_ROWS_PER_FRAME = 5;
 const SCROLL_END_THRESHOLD = 80;
 const SMOOTH_JUMP_SETTLE_FRAMES = 4;
+const NEXT_JUMP_START_MS = 150;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
   options: ChatVirtualizerOptions<TScrollElement, TItemElement>,
@@ -133,6 +134,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let smoothJumpPending = false;
   let wasScrolling = false;
   let settleFrame: number | undefined;
+  let settleNotBefore = 0;
   const measureRenderedRows = (): void => {
     syncScrollEndThreshold(virtualizer);
     const sizes = [...virtualizer.elementsCache.values()]
@@ -144,7 +146,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     settleFrame = requestAnimationFrame(() => {
       settleFrame = undefined;
       if (virtualizer.isScrolling) return;
-      if (frames > 1) {
+      if (frames > 1 || performance.now() < settleNotBefore) {
         settleSmoothJump(frames - 1);
         return;
       }
@@ -156,6 +158,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const restartPendingSettle = (): void => {
     if (settleFrame === undefined) return;
     cancelAnimationFrame(settleFrame);
+    settleNotBefore = performance.now() + NEXT_JUMP_START_MS;
     settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
   };
   const measureRowsAfterSmoothJump = (): void => {
@@ -741,6 +744,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         }
       }
       virtualizer.scrollToOffset(offset, { align: "start", behavior: "auto" });
+      restartPendingSettle();
     },
     firstDrawnIndex: () => drawFrom,
     drawAllRows: () => drawAllRows(),
