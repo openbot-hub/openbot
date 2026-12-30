@@ -1,4 +1,5 @@
 import { Effect, Fiber, Option } from "effect";
+import { cleanAgentName } from "../agent/openbot-personality";
 import type { MessagingAdapterError } from "./messaging-types";
 
 const NAME_LOOKUPS = 20;
@@ -31,4 +32,25 @@ export function withMentionNames(text: string, names: ReadonlyMap<string, string
     const name = names.get(id);
     return name ? `@${name}` : mention;
   });
+}
+
+const NAMED_AGENTS = 3;
+
+function spacedWords(text: string): string {
+  return ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()} `;
+}
+
+export function namedAgents(text: string, agentNames: readonly string[]): string[] {
+  let words = spacedWords(text);
+  const named: string[] = [];
+  for (const name of [...new Set(agentNames.map(cleanAgentName))].sort((a, b) => b.length - a.length)) {
+    const spaced = spacedWords(name);
+    if (spaced.trim() === "" || !words.includes(spaced)) continue;
+    named.push(name);
+    words = words.replaceAll(spaced, " | ");
+  }
+  return named.slice(0, NAMED_AGENTS);
 }

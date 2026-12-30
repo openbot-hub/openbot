@@ -378,6 +378,7 @@ export class MessagingService {
     this.#threads.setEveryMessageSource(
       (link) => this.#whatsapp?.everyMessageGroup(link.connectionId, link.platformChannelId) === true,
     );
+    this.#threads.setAgentNameSource(() => this.#agents.listAgents().map((agent) => agent.name));
     this.#threads.setHistorySource((link, scope, limit, filter) => this.#recentMessages(link, scope, limit, filter));
     this.#threads.setOutbound({
       liveState: (connectionId) => {
@@ -430,6 +431,7 @@ export class MessagingService {
     this.#threads.setContextSource(null);
     this.#threads.setOwnerPostSource(null);
     this.#threads.setEveryMessageSource(null);
+    this.#threads.setAgentNameSource(null);
     this.#threads.setHistorySource(null);
     this.#threads.setOutbound(null);
     this.#ingress?.handle(null);

@@ -1032,7 +1032,9 @@ In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status
 reactions there, so the group does not see 👀 on each message. A message that checks if the agent works,
 such as “test”, is a request and gets one short answer; greetings, thanks and chat between people get
-none (#46167). The WhatsApp page says this on the row of the group, and `messaging_list_places` marks the
+none (#46167). When a message has the name of an agent of the host in it (`namedAgents` in
+`messaging-mentions.ts`), the prompt says that this name is an agent, so “Mia, …” is a request and not a
+message to another person. The WhatsApp page says this on the row of the group, and `messaging_list_places` marks the
 group with `everyMessage` and a note, so an agent can explain the silence. The optional capability
 `whatsapp-every-message-v1`
 ([`whatsapp-every-message-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-every-message-v1.ts),
