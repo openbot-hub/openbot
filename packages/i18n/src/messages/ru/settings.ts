@@ -827,6 +827,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Ваши входы на всех компьютерах и телефонах",
   "settings.profile.deletion.dialog.deletedServers":
     "Подключение ваших серверов к OpenBot, ваши членства и ваши открытые приглашения",
+  "settings.profile.deletion.dialog.deletedSites": "Ваши сайты и приложения в разделе «Обзор»",
   "settings.profile.deletion.dialog.kept": "Сохраняется",
   "settings.profile.deletion.dialog.keptLocal":
     "Агенты, чаты и файлы на ваших компьютерах и серверах. Они никогда их не покидали.",
@@ -904,6 +905,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Все участники сервера с входом в аккаунт могут запросить обновление, когда этот компьютер простаивает. Владельцы и администраторы могут также принудительно перезапустить его.",
   "settings.hostedSites.title": "Размещённые сайты",
+  "settings.hostedSites.edits": "Новые правки",
+  "settings.hostedSites.paused": "Приостановлен",
+  "settings.hostedSites.manage": "Управлять",
+  "settings.hostedSites.manageLabel": "Управлять: {title}",
+  "settings.hostedSites.delete": "Удалить сайт",
   "settings.hostedSites.unavailable": "Хостинг сайтов недоступен.",
   "settings.hostedSites.usage": {
     one: "Сайтов: {used} из {count}",
@@ -911,11 +917,9 @@ export const messages = {
     many: "Сайтов: {used} из {count}",
     other: "Сайтов: {used} из {count}",
   },
-  "settings.hostedSites.expiryNote":
-    "Сайты истекают через 30 дней после публикации. Попросите агента опубликовать или обновить сайт.",
   "settings.hostedSites.empty": "На этом сервере ещё нет размещённых сайтов. Попросите агента опубликовать сайт.",
-  "settings.hostedSites.expires": "Действует до {date}",
-  "settings.hostedSites.expiryUnavailable": "Срок недоступен",
+  "settings.hostedSites.limitSaveFailed": "Не удалось сохранить лимит.",
+  "settings.hostedSites.slotBuyFailed": "Не удалось добавить место для сайта.",
   "settings.hostedSites.blocked": "Блокирован",
   "settings.hostedSites.unlinked": "Без привязки к серверу",
   "settings.hostedSites.openLabel": "Перейти на {hostname}",

@@ -81,7 +81,8 @@ export const messages = {
   "composer.voice.textAfterStop": "ข้อความจะแสดงที่นี่เมื่อคุณหยุดบันทึก",
   "composer.voice.start": "สร้างพรอมต์ด้วยเสียง",
   "composer.voice.blocked": "การเข้าถึงไมโครโฟนถูกบล็อก อนุญาตให้ OpenBot ใช้ไมโครโฟนในการตั้งค่าระบบ",
-  "composer.voice.noMicrophone": "ไม่มีไมโครโฟนให้ใช้",
+  "composer.voice.noMicrophone":
+    "OpenBot ไม่พบไมโครโฟน เชื่อมต่อไมโครโฟนแล้วเลือกในการตั้งค่าเสียง หากไมโครโฟนใช้ได้ในแอปอื่น ให้อนุญาต OpenBot ในซอฟต์แวร์รักษาความปลอดภัย แล้วลองอีกครั้ง",
   "composer.voice.startFailed": "OpenBot ไม่สามารถเริ่มบันทึกเสียงได้",
   "composer.voice.microphoneUnavailable":
     "OpenBot ไม่สามารถเปิดไมโครโฟนได้ ปิดแอปอื่นที่ใช้ไมโครโฟนอยู่ ตรวจสอบว่าไมโครโฟนเชื่อมต่อแล้วและได้รับอนุญาตในการตั้งค่าระบบ แล้วลองอีกครั้ง",

@@ -79,6 +79,7 @@ import {
 } from "./session-truth";
 import { checkSignalEntry, SIGNAL_ENTRY_CRON, type SignalEntryBindings } from "./signal-entry-failover";
 import { flushSigninD1Counts, pruneSigninD1, type SigninD1Settings } from "./signin-d1";
+import { StudioExploreService } from "./studio-explore";
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { withStrictTransportSecurity } from "./transport-security";
 import { flushTruthCounts } from "./truth-counters";
@@ -871,7 +872,12 @@ function tickHostedServers(
 function tickAccountDeletion(
   bindings: RemoteAuthEventBindings &
     AppsD1ModeBindings &
-    Partial<Pick<WorkerBindings, HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS" | "SKILLS">>,
+    Partial<
+      Pick<
+        WorkerBindings,
+        HostedServerTickBindingKey | SessionTruthBindingKey | "AVATARS" | "SKILLS" | "SITES" | "CATALOG_CACHE"
+      >
+    >,
   now: number,
 ) {
   const scheduled: Effect.Effect<void, unknown>[] = [];
@@ -893,6 +899,26 @@ function tickAccountDeletion(
     },
     avatars: bindings.AVATARS ?? null,
     templates: bindings.SKILLS ? new AgentTemplates({ DB: appsD1(bindings), SKILLS: bindings.SKILLS }) : null,
+    sites: bindings.SITES
+      ? new HostedSiteService(
+          appsD1(bindings),
+          bindings.SITES,
+          Date.now,
+          undefined,
+          undefined,
+          false,
+          appsD1Main(bindings),
+          hostD1Rows(bindings),
+          bindings.CATALOG_CACHE,
+        )
+      : null,
+    explore: bindings.SKILLS
+      ? new StudioExploreService({
+          DB: appsD1(bindings),
+          SKILLS: bindings.SKILLS,
+          ...(bindings.CATALOG_CACHE ? { CATALOG_CACHE: bindings.CATALOG_CACHE } : {}),
+        })
+      : null,
     profileChanged: (userId) => notifyAccountProfileChanged(bindings, userId, later),
   });
   return deletion.tick(now).pipe(

@@ -573,6 +573,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "ไม่มีโมเดลในที่นี้ที่รู้จักทุกภาษาของคุณดี",
   "mobile.settings.voice.models.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
+  "mobile.settings.voice.models.gptLiveOn":
+    "เสียงสด GPT เปิดอยู่ เมื่อเซิร์ฟเวอร์รองรับ การสนทนาด้วยเสียงกับเอเจนต์จะใช้เสียงสด GPT ไม่ใช่เสียงตอบกลับนี้ หากต้องการใช้เสียงตอบกลับ ให้ปิดเสียงสด GPT ใน การตั้งค่า > เสียง",
   "mobile.settings.voice.models.gradeUnknown": "ขึ้นอยู่กับเซิร์ฟเวอร์",
   "mobile.settings.voice.models.notSupported": "ไม่รองรับ",
   "mobile.settings.voice.models.allLanguages": "ทั้งหมด",

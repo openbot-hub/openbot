@@ -2198,7 +2198,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.sites": "Sites",
   "mobile.server.settings.siteCount": { other: "{count} of {limit}" },
   "mobile.server.sites.usage": { one: "{used} of {count} site", other: "{used} of {count} sites" },
-  "mobile.server.sites.expiryNote": "Sites expire 30 days after publication. Ask an agent to publish or update a site.",
+  "mobile.server.sites.expiryNote":
+    "Sites stay online until you delete them. Ask an agent to publish or update a site.",
   "mobile.server.sites.empty": "This server does not have a hosted site yet. Ask an agent to publish one.",
   "mobile.server.sites.loading": "Loading sites…",
   "mobile.server.sites.loadFailed": "Could not load hosted sites.",

@@ -769,6 +769,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.deletion.dialog.deletedSessions": "Your sign-ins on all computers and phones",
   "settings.profile.deletion.dialog.deletedServers":
     "The connection of your servers to OpenBot, your memberships and your open invitations",
+  "settings.profile.deletion.dialog.deletedSites": "Your websites and your apps in Explore",
   "settings.profile.deletion.dialog.kept": "Kept",
   "settings.profile.deletion.dialog.keptLocal":
     "Agents, chats and files on your computers and servers. They never left them.",
@@ -843,13 +844,16 @@ export const messages = defineMessages("settings", {
   "settings.updates.allowRemote.description":
     "All signed-in server members can request an update when this computer is idle. Owners and admins can also force a restart.",
   "settings.hostedSites.title": "Published sites",
+  "settings.hostedSites.edits": "New edits",
+  "settings.hostedSites.paused": "Paused",
+  "settings.hostedSites.manage": "Manage",
+  "settings.hostedSites.manageLabel": "Manage {title}",
+  "settings.hostedSites.delete": "Delete site",
   "settings.hostedSites.unavailable": "Site hosting is unavailable.",
   "settings.hostedSites.usage": { one: "{used} of {count} site", other: "{used} of {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Sites expire 30 days after publication. Ask an agent to publish or update a site.",
   "settings.hostedSites.empty": "This server does not have a hosted site yet. Ask an agent to publish one.",
-  "settings.hostedSites.expires": "Expires {date}",
-  "settings.hostedSites.expiryUnavailable": "Expiry unavailable",
+  "settings.hostedSites.limitSaveFailed": "Could not save the limit.",
+  "settings.hostedSites.slotBuyFailed": "Could not add a site slot.",
   "settings.hostedSites.blocked": "Blocked",
   "settings.hostedSites.unlinked": "Not linked to a server",
   "settings.hostedSites.openLabel": "Open {hostname}",

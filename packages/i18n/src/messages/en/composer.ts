@@ -85,7 +85,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.textAfterStop": "Your text appears here when you stop recording.",
   "composer.voice.start": "Create prompt with voice",
   "composer.voice.blocked": "Microphone access is blocked. Allow OpenBot to use the microphone in system settings.",
-  "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.noMicrophone":
+    "OpenBot found no microphone. Connect one and select it in your sound settings. If it works in other apps, allow OpenBot in your security software, then try again.",
   "composer.voice.startFailed": "OpenBot could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "OpenBot could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",

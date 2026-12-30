@@ -542,6 +542,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "لا يوجد هنا نموذج يعرف كل لغاتك جيدًا.",
   "mobile.settings.voice.models.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice قيد التشغيل. عندما يدعمه الخادم، تستخدم المحادثات الصوتية مع الوكيل GPT Live Voice وليس صوت الرد هذا. لاستخدام صوت الرد فيها، أوقف GPT Live Voice في الإعدادات > الصوت.",
   "mobile.settings.voice.models.gradeUnknown": "يعتمد على الخادم",
   "mobile.settings.voice.models.notSupported": "غير مدعومة",
   "mobile.settings.voice.models.allLanguages": "الكل",

@@ -446,7 +446,7 @@ list. The optional `limitReason` tells why that limit can be lower than the buck
 `shared` for a server in the shared pool, `account` when the account cap is full. The desktop uses it
 only for the text of a `site_limit` error; the Team API list does not send it. A server that adopts unlinked sites at registration takes only the free slots of its bucket.
 A downgrade deletes nothing: a server above its limit cannot
-create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
+create a site, but it can replace one, and the extra sites stay online until the user deletes them. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
 revokes the machine token, but the sites keep their `server_id`. So with no token, `HostedSiteDesktopService.list` first reads
 the account's list. Only when a site there has this server's own ID, it registers the host again (`HostService.register`,
 `automatic`: sharing stays off, and a removed server stays removed) and lists in the server scope. When a step fails, it lists the
@@ -810,8 +810,11 @@ comma or other clause end, or at most 48 characters.
 host by Gemini 4 Live (`gemini-4-live`), with a Gemini API key of the host. An owner or admin saves the
 key in Server Settings → Agent defaults (`/v1/admin/gemini-live-voice/key`); on the host computer it is in
 Settings → Voice. The key is encrypted in `gemini-live-key.json` and never leaves the host.
-`/v1/gemini-live-voice/status` tells each member if the host has a key. When the host has no key, the
-desktop app uses Codex live voice or the normal voice conversation. The web client has no other voice
+`/v1/gemini-live-voice/status` tells each member if the host has a key. When Gemini live voice is on but
+cannot start, the desktop app uses the normal voice conversation and shows a notice with the reason: the host
+has no `gemini-live-voice-v1`, the chat is a thread and the host has no `live-voice-threads-v1`, there is no
+key, or the status check failed. The same reason shows once for each server until it changes, until Gemini
+live voice starts there, or until the app restarts (`live-voice-fallback.ts`). The web client has no other voice
 kind while Gemini live voice is on (its switch turns Codex live voice off), so the voice pill shows
 `error.voice.geminiLive.serverKeyRequired`, which names the next step.
 

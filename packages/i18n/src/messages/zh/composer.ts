@@ -80,7 +80,8 @@ export const messages = {
   "composer.voice.textAfterStop": "停止录音后，文字会显示在这里。",
   "composer.voice.start": "用语音创建指令",
   "composer.voice.blocked": "麦克风权限已被阻止。请在系统设置中允许 OpenBot 使用麦克风。",
-  "composer.voice.noMicrophone": "找不到可用的麦克风。",
+  "composer.voice.noMicrophone":
+    "OpenBot 找不到麦克风。请连接麦克风，并在声音设置中选择它。如果它在其他应用中可以使用，请在安全软件中允许 OpenBot，然后重试。",
   "composer.voice.startFailed": "OpenBot 无法开始语音录制。",
   "composer.voice.microphoneUnavailable":
     "OpenBot 无法打开麦克风。请关闭正在使用麦克风的其他应用，确认麦克风已连接并在系统设置中允许使用，然后重试。",

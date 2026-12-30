@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Réessayez.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Impossible de démarrer le micro. Un appel ou une autre app l’utilise peut-être. Mettez-y fin, puis réessayez.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Le micro n’a pas démarré. Fermez les autres apps qui utilisent le micro ou modifient le son de ce téléphone, puis réessayez. Si cela ne suffit pas, redémarrez le téléphone.",
   "mobile.chat.dictation.unavailable": "La dictée n’est pas disponible",
   "mobile.chat.dictation.languageUnsupported": "La reconnaissance vocale ne prend pas en charge votre langue.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -283,6 +285,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Le message n’a pas été envoyé. Parlez à nouveau.",
   "mobile.chat.liveVoice.offline": "Le serveur n’est pas connecté. La conversation reprend quand il se reconnecte.",
   "mobile.chat.liveVoice.speakFailed": "La réponse n’a pas pu être lue à voix haute.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Le haut-parleur n’a pas démarré. Fermez les autres apps qui diffusent ou modifient le son de ce téléphone, puis réessayez. Si cela ne suffit pas, redémarrez le téléphone.",
   "mobile.chat.liveVoice.voiceNotReady": "Choisissez une voix dans Réglages > Voix.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voix de réponse n’est pas prête",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -293,6 +297,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Il manque une autorisation à la clé ElevenLabs. Vérifiez-la dans Réglages > Voix.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs a besoin d’une connexion réseau.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs n’a pas répondu. Vérifiez votre connexion, puis réessayez.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Votre serveur vocal n’a pas pu lire la réponse. Vérifiez-le dans Réglages > Voix.",
   "mobile.chat.liveVoice.gptUnsupported":

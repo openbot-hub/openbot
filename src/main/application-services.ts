@@ -13,6 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
+import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -76,6 +77,7 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { isStudioExploreApp, type StudioExploreApp } from "@openbot/contracts/studio-explore";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
@@ -440,7 +442,7 @@ import {
 } from "./hosted-server-bootstrap";
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
-import { HostedSiteDesktopService } from "./hosted-site-service";
+import { HOSTED_SITE_ACTIVATE_TIMEOUT_MS, HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
@@ -2625,18 +2627,60 @@ export async function createApplicationServices({
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
   });
+  const exploreAuth = localServerChild ? localServerMarketplace : centralAuth;
+  const exploreServerHeaders = (): Record<string, string> => {
+    if (localServerChild) return {};
+    const hostId = teamStore.getIdentity()?.serverId;
+    const credential = hostId ? centralAuth.hostSiteCredential(hostId) : null;
+    return credential
+      ? { [HOSTED_SITE_HOST_ID_HEADER]: credential.hostId, [HOSTED_SITE_HOST_TOKEN_HEADER]: credential.machineToken }
+      : {};
+  };
+  const decodeExploreApp = (value: unknown): StudioExploreApp => {
+    if (isStudioExploreApp(value)) return value;
+    throw new Error("The App Studio explore response is invalid.");
+  };
   const gameSharing = new StudioGameSharing({
     store: sharedGames,
     agent: (agentId) => store.get(agentId),
     sites: hostedSites,
     folder: join(workspaceData, SHARED_GAME_FOLDER),
     localSites: !app.isPackaged,
-    signedIn: () => centralAuth.hasSession(),
+    signedIn: () => (localServerChild ? localServerMarketplace.signedIn() : centralAuth.hasSession()),
     saveAnswers: (agentId, answers) => store.studioAppData.addAnswers(agentId, answers),
+    exploreApi: {
+      publish: (input) =>
+        exploreAuth.requestAuthorized(
+          "/v1/studio/explore/apps",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...exploreServerHeaders() },
+            body: JSON.stringify(input),
+          },
+          decodeExploreApp,
+          HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
+        ),
+      find: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          { method: "GET", headers: exploreServerHeaders() },
+          decodeExploreApp,
+        ),
+      unpublish: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          {
+            method: "DELETE",
+            headers: exploreServerHeaders(),
+          },
+          () => undefined,
+        ),
+    },
   });
-  centralAuth.on("changed", gameSharing.resumeDeletes);
+  centralAuth.on("changed", gameSharing.signInChanged);
+  localServerMarketplace.onSignedIn(gameSharing.signInChanged);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
-    centralAuth.off("changed", gameSharing.resumeDeletes);
+    centralAuth.off("changed", gameSharing.signInChanged);
     return Effect.runPromise(gameSharing.stop());
   });
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;

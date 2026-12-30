@@ -761,6 +761,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "プロフィール、名前、写真",
   "settings.profile.deletion.dialog.deletedSessions": "すべてのコンピューターとスマートフォンでのサインイン",
   "settings.profile.deletion.dialog.deletedServers": "サーバーと OpenBot の接続、メンバーシップ、未承認の招待",
+  "settings.profile.deletion.dialog.deletedSites": "ウェブサイトと「見つける」のアプリ",
   "settings.profile.deletion.dialog.kept": "残るもの",
   "settings.profile.deletion.dialog.keptLocal":
     "コンピューターとサーバー上のエージェント、チャット、ファイル。これらが外部に出たことはありません。",
@@ -839,13 +840,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "サインインしているすべてのサーバーメンバーは、このコンピューターがアイドル状態のときにアップデートを要求できます。オーナーと管理者は再起動を強制することもできます。",
   "settings.hostedSites.title": "公開済みのサイト",
+  "settings.hostedSites.edits": "新しい変更",
+  "settings.hostedSites.paused": "一時停止中",
+  "settings.hostedSites.manage": "管理",
+  "settings.hostedSites.manageLabel": "{title} を管理",
+  "settings.hostedSites.delete": "サイトを削除",
   "settings.hostedSites.unavailable": "サイトのホスティングは利用できません。",
   "settings.hostedSites.usage": { other: "{used} / {count} サイト" },
-  "settings.hostedSites.expiryNote":
-    "サイトは公開から 30 日後に期限切れになります。サイトの公開や更新はエージェントに依頼してください。",
   "settings.hostedSites.empty": "このサーバーには公開サイトがまだありません。エージェントに公開を依頼してください。",
-  "settings.hostedSites.expires": "有効期限 {date}",
-  "settings.hostedSites.expiryUnavailable": "有効期限は不明です",
+  "settings.hostedSites.limitSaveFailed": "上限を保存できませんでした。",
+  "settings.hostedSites.slotBuyFailed": "サイト枠を追加できませんでした。",
   "settings.hostedSites.blocked": "ブロック済み",
   "settings.hostedSites.unlinked": "サーバーに未リンク",
   "settings.hostedSites.openLabel": "{hostname} を開く",

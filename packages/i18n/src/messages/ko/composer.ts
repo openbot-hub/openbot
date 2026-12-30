@@ -87,7 +87,8 @@ export const messages = {
   "composer.voice.textAfterStop": "녹음을 멈추면 여기에 텍스트가 표시됩니다.",
   "composer.voice.start": "음성으로 프롬프트 만들기",
   "composer.voice.blocked": "마이크 접근이 차단되어 있어요. 시스템 설정에서 OpenBot의 마이크 사용을 허용해 주세요.",
-  "composer.voice.noMicrophone": "사용할 수 있는 마이크가 없어요.",
+  "composer.voice.noMicrophone":
+    "OpenBot이 마이크를 찾지 못했어요. 마이크를 연결하고 소리 설정에서 선택해 주세요. 다른 앱에서는 작동한다면 보안 프로그램에서 OpenBot을 허용한 뒤 다시 시도해 주세요.",
   "composer.voice.startFailed": "OpenBot이 음성 녹음을 시작하지 못했어요.",
   "composer.voice.microphoneUnavailable":
     "OpenBot이 마이크를 열지 못했어요. 마이크를 사용하는 다른 앱을 닫고, 마이크가 연결되어 있고 시스템 설정에서 허용되어 있는지 확인한 뒤 다시 시도해 주세요.",

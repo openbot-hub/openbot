@@ -1793,7 +1793,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} van {limit}" },
   "mobile.server.sites.usage": { one: "{used} van {count} site", other: "{used} van {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Sites verlopen 30 dagen na publicatie. Vraag een agent een site te publiceren of bij te werken.",
+    "Sites blijven online tot je ze verwijdert. Vraag een agent om een site te publiceren of bij te werken.",
   "mobile.server.sites.empty": "Deze server heeft nog geen gehoste site. Vraag een agent er een te publiceren.",
   "mobile.server.sites.loading": "Sites laden…",
   "mobile.server.sites.loadFailed": "Kan gehoste sites niet laden.",

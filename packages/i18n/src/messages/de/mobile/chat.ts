@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Versuche es erneut.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Das Mikrofon konnte nicht gestartet werden. Möglicherweise wird es von einem Anruf oder einer anderen App verwendet. Beende den Anruf oder die App und versuche es erneut.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Das Mikrofon ist nicht gestartet. Schließe andere Apps, die das Mikrofon verwenden oder den Ton dieses Telefons verändern, und versuche es erneut. Wenn das nicht hilft, starte das Telefon neu.",
   "mobile.chat.dictation.unavailable": "Diktat ist nicht verfügbar",
   "mobile.chat.dictation.languageUnsupported": "Die Spracherkennung unterstützt deine Sprache nicht.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -283,6 +285,8 @@ export const messages = {
   "mobile.chat.liveVoice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",
   "mobile.chat.liveVoice.speakFailed": "Die Antwort konnte nicht vorgelesen werden.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Der Lautsprecher ist nicht gestartet. Schließe andere Apps, die Ton auf diesem Telefon abspielen oder verändern, und versuche es erneut. Wenn das nicht hilft, starte das Telefon neu.",
   "mobile.chat.liveVoice.voiceNotReady": "Wähle eine Antwortstimme unter Einstellungen > Stimme.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Die Antwortstimme ist nicht bereit",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -293,6 +297,8 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Dem ElevenLabs-Schlüssel fehlt eine Berechtigung. Prüfe sie unter Einstellungen > Stimme.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs braucht eine Netzwerkverbindung.",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Dein Sprachserver konnte die Antwort nicht vorlesen. Prüfe ihn unter Einstellungen > Sprache.",
   "mobile.chat.liveVoice.gptUnsupported":

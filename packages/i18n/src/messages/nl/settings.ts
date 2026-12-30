@@ -785,6 +785,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Je aanmeldingen op alle computers en telefoons",
   "settings.profile.deletion.dialog.deletedServers":
     "De verbinding van je servers met OpenBot, je lidmaatschappen en je openstaande uitnodigingen",
+  "settings.profile.deletion.dialog.deletedSites": "Je websites en je apps in ‘Ontdekken’",
   "settings.profile.deletion.dialog.kept": "Behouden",
   "settings.profile.deletion.dialog.keptLocal":
     "Agents, chats en bestanden op je computers en servers. Ze hebben die nooit verlaten.",
@@ -861,13 +862,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Alle ingelogde serverleden kunnen een update aanvragen wanneer deze computer inactief is. Eigenaars en beheerders kunnen ook een herstart afdwingen.",
   "settings.hostedSites.title": "Gepubliceerde sites",
+  "settings.hostedSites.edits": "Nieuwe wijzigingen",
+  "settings.hostedSites.paused": "Gepauzeerd",
+  "settings.hostedSites.manage": "Beheren",
+  "settings.hostedSites.manageLabel": "{title} beheren",
+  "settings.hostedSites.delete": "Site verwijderen",
   "settings.hostedSites.unavailable": "Sitehosting is niet beschikbaar.",
   "settings.hostedSites.usage": { one: "{used} van {count} site", other: "{used} van {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Sites verlopen 30 dagen na publicatie. Vraag een agent om een site te publiceren of bij te werken.",
   "settings.hostedSites.empty": "Deze server heeft nog geen gehoste site. Vraag een agent er een te publiceren.",
-  "settings.hostedSites.expires": "Verloopt op {date}",
-  "settings.hostedSites.expiryUnavailable": "Vervaldatum niet beschikbaar",
+  "settings.hostedSites.limitSaveFailed": "Kan de limiet niet opslaan.",
+  "settings.hostedSites.slotBuyFailed": "Kan geen siteplek toevoegen.",
   "settings.hostedSites.blocked": "Geblokkeerd",
   "settings.hostedSites.unlinked": "Niet gekoppeld aan een server",
   "settings.hostedSites.openLabel": "Open {hostname}",

@@ -36,6 +36,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.dictation.tryAgain": "Try again.",
   "mobile.chat.dictation.microphoneUnavailable":
     "The microphone could not start. A call or another app may be using it. End it, then try again.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "The microphone did not start. Close other apps that use the microphone or change the sound of this phone, then try again. If this does not help, restart the phone.",
   "mobile.chat.dictation.unavailable": "Dictation is not available",
   "mobile.chat.dictation.languageUnsupported": "Speech recognition does not support your language.",
   "mobile.chat.dictation.serviceUnavailable": "Speech recognition is off or not available on this device.",
@@ -304,6 +306,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.liveVoice.notSent": "The message was not sent. Speak again.",
   "mobile.chat.liveVoice.offline": "The server is not connected. The conversation continues when it connects again.",
   "mobile.chat.liveVoice.speakFailed": "The reply could not be read aloud.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "The speaker did not start. Close other apps that play or change the sound of this phone, then try again. If this does not help, restart the phone.",
   "mobile.chat.liveVoice.voiceNotReady": "Choose a reply voice in Settings > Voice.",
   "mobile.chat.liveVoice.voiceMissingTitle": "The reply voice is not ready",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -314,6 +318,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "The ElevenLabs key is missing a permission. Check it in Settings > Voice.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs needs a network connection.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs did not answer. Check your connection, then try again.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Your voice server could not read the reply. Check it in Settings > Voice.",
   "mobile.chat.liveVoice.gptUnsupported":

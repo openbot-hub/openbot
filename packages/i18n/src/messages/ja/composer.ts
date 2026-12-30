@@ -91,7 +91,8 @@ export const messages = {
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で OpenBot にマイクの使用を許可してください。",
-  "composer.voice.noMicrophone": "使用できるマイクがありません。",
+  "composer.voice.noMicrophone":
+    "OpenBot はマイクを見つけられませんでした。マイクを接続し、サウンド設定で選んでください。他のアプリで使える場合は、セキュリティソフトで OpenBot を許可してから、もう一度お試しください。",
   "composer.voice.startFailed": "OpenBot は音声の録音を開始できませんでした。",
   "composer.voice.microphoneUnavailable":
     "OpenBot はマイクを開けませんでした。マイクを使用している他のアプリを閉じ、マイクが接続され、システム設定で許可されていることを確認してから、もう一度お試しください。",

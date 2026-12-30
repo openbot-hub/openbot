@@ -790,6 +790,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Deine Anmeldungen auf allen Computern und Telefonen",
   "settings.profile.deletion.dialog.deletedServers":
     "Die Verbindung deiner Server zu OpenBot, deine Mitgliedschaften und deine offenen Einladungen",
+  "settings.profile.deletion.dialog.deletedSites": "Deine Websites und deine Apps in „Entdecken“",
   "settings.profile.deletion.dialog.kept": "Bleibt erhalten",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenten, Chats und Dateien auf deinen Computern und Servern. Sie haben diese nie verlassen.",
@@ -868,17 +869,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Alle angemeldeten Servermitglieder können ein Update anfordern, wenn dieser Computer inaktiv ist. Eigentümer und Administratoren können auch einen Neustart erzwingen.",
   "settings.hostedSites.title": "Veröffentlichte Websites",
+  "settings.hostedSites.edits": "Neue Änderungen",
+  "settings.hostedSites.paused": "Pausiert",
+  "settings.hostedSites.manage": "Verwalten",
+  "settings.hostedSites.manageLabel": "{title} verwalten",
+  "settings.hostedSites.delete": "Website löschen",
   "settings.hostedSites.unavailable": "Website-Hosting ist nicht verfügbar.",
   "settings.hostedSites.usage": {
     one: "{used} von {count} Website",
     other: "{used} von {count} Websites",
   },
-  "settings.hostedSites.expiryNote":
-    "Websites laufen 30 Tage nach der Veröffentlichung ab. Bitte einen Agenten, eine Website zu veröffentlichen oder zu aktualisieren.",
   "settings.hostedSites.empty":
     "Dieser Server hat noch keine gehostete Website. Bitte einen Agenten, eine zu veröffentlichen.",
-  "settings.hostedSites.expires": "Läuft am {date} ab",
-  "settings.hostedSites.expiryUnavailable": "Ablaufdatum nicht verfügbar",
+  "settings.hostedSites.limitSaveFailed": "Das Limit konnte nicht gespeichert werden.",
+  "settings.hostedSites.slotBuyFailed": "Der Website-Platz konnte nicht hinzugefügt werden.",
   "settings.hostedSites.blocked": "Gesperrt",
   "settings.hostedSites.unlinked": "Mit keinem Server verknüpft",
   "settings.hostedSites.openLabel": "{hostname} öffnen",

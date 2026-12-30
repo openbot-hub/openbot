@@ -844,6 +844,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "ملفك الشخصي واسمك وصورتك",
   "settings.profile.deletion.dialog.deletedSessions": "عمليات تسجيل دخولك على جميع أجهزة الحاسوب والهواتف",
   "settings.profile.deletion.dialog.deletedServers": "اتصال خوادمك بـ OpenBot، وعضوياتك، ودعواتك المفتوحة",
+  "settings.profile.deletion.dialog.deletedSites": "مواقعك وتطبيقاتك في «استكشاف»",
   "settings.profile.deletion.dialog.kept": "يُحتفظ به",
   "settings.profile.deletion.dialog.keptLocal":
     "الوكلاء والدردشات والملفات على أجهزة الحاسوب والخوادم الخاصة بك. لم تغادرها أبدًا.",
@@ -917,6 +918,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "يمكن لكل أعضاء الخادم المسجّلين طلب تحديث عندما يكون هذا الحاسوب في وضع الخمول. ويمكن للمالكين والمسؤولين أيضًا فرض إعادة التشغيل.",
   "settings.hostedSites.title": "المواقع المنشورة",
+  "settings.hostedSites.edits": "تعديلات جديدة",
+  "settings.hostedSites.paused": "متوقف مؤقتًا",
+  "settings.hostedSites.manage": "إدارة",
+  "settings.hostedSites.manageLabel": "إدارة {title}",
+  "settings.hostedSites.delete": "حذف الموقع",
   "settings.hostedSites.unavailable": "استضافة المواقع غير متاحة.",
   "settings.hostedSites.usage": {
     zero: "{used} من {count} موقع",
@@ -926,10 +932,9 @@ export const messages = {
     many: "{used} من {count} موقعًا",
     other: "{used} من {count} موقع",
   },
-  "settings.hostedSites.expiryNote": "تنتهي صلاحية المواقع بعد 30 يومًا من نشرها. اطلب من وكيل نشر موقع أو تحديثه.",
   "settings.hostedSites.empty": "لا يحتوي هذا الخادم على موقع مستضاف بعد. اطلب من وكيل نشر موقع.",
-  "settings.hostedSites.expires": "تنتهي الصلاحية في {date}",
-  "settings.hostedSites.expiryUnavailable": "تاريخ انتهاء الصلاحية غير متاح",
+  "settings.hostedSites.limitSaveFailed": "تعذّر حفظ الحد.",
+  "settings.hostedSites.slotBuyFailed": "تعذّرت إضافة مكان لموقع.",
   "settings.hostedSites.blocked": "محظور",
   "settings.hostedSites.unlinked": "غير مرتبط بخادم",
   "settings.hostedSites.openLabel": "فتح {hostname}",

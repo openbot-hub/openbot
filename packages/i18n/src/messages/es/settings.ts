@@ -802,6 +802,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Tus inicios de sesión en todos los ordenadores y teléfonos",
   "settings.profile.deletion.dialog.deletedServers":
     "La conexión de tus servidores con OpenBot, tus membresías y tus invitaciones pendientes",
+  "settings.profile.deletion.dialog.deletedSites": "Tus sitios web y tus apps en «Explorar»",
   "settings.profile.deletion.dialog.kept": "Se conserva",
   "settings.profile.deletion.dialog.keptLocal":
     "Agentes, chats y archivos en tus ordenadores y servidores. Nunca salieron de ellos.",
@@ -880,16 +881,19 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Todos los miembros con sesión iniciada pueden solicitar una actualización cuando este equipo esté inactivo. Los propietarios y administradores también pueden forzar un reinicio.",
   "settings.hostedSites.title": "Sitios publicados",
+  "settings.hostedSites.edits": "Cambios nuevos",
+  "settings.hostedSites.paused": "En pausa",
+  "settings.hostedSites.manage": "Gestionar",
+  "settings.hostedSites.manageLabel": "Gestionar {title}",
+  "settings.hostedSites.delete": "Eliminar sitio",
   "settings.hostedSites.unavailable": "El alojamiento de sitios no está disponible.",
   "settings.hostedSites.usage": {
     one: "{used} de {count} sitio",
     other: "{used} de {count} sitios",
   },
-  "settings.hostedSites.expiryNote":
-    "Los sitios caducan 30 días después de su publicación. Pide a un agente que publique o actualice un sitio.",
   "settings.hostedSites.empty": "Este servidor aún no tiene un sitio alojado. Pide a un agente que publique uno.",
-  "settings.hostedSites.expires": "Caduca el {date}",
-  "settings.hostedSites.expiryUnavailable": "Fecha de caducidad no disponible",
+  "settings.hostedSites.limitSaveFailed": "No se pudo guardar el límite.",
+  "settings.hostedSites.slotBuyFailed": "No se pudo añadir un espacio para sitio.",
   "settings.hostedSites.blocked": "Bloqueado",
   "settings.hostedSites.unlinked": "Sin vincular a un servidor",
   "settings.hostedSites.openLabel": "Abrir {hostname}",

@@ -178,6 +178,10 @@ export const messages = {
   "conversation.voice.downloading": "正在准备 {progress}%",
   "conversation.voice.liveCodexMissing.title": "无法启动 GPT 实时语音",
   "conversation.voice.liveCodexMissing.description": "运行该助手的电脑上未下载 ChatGPT。此对话使用 OpenBot 的语音。",
+  "conversation.voice.geminiFallback.title": "此对话使用 OpenBot 的语音",
+  "conversation.voice.geminiFallback.threads":
+    "该服务器不支持在话题中使用 Gemini 实时语音，请更新运行它的电脑上的 OpenBot。",
+  "conversation.voice.geminiFallback.unchecked": "OpenBot 无法检查该助手能否使用 Gemini 实时语音。请稍后重试。",
   "conversation.voice.spaceKey": "空格键",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

@@ -771,6 +771,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Tüm bilgisayar ve telefonlardaki oturumlarınız",
   "settings.profile.deletion.dialog.deletedServers":
     "Sunucularınızın OpenBot bağlantısı, üyelikleriniz ve açık davetleriniz",
+  "settings.profile.deletion.dialog.deletedSites": "Web siteleriniz ve “Keşfet” bölümündeki uygulamalarınız",
   "settings.profile.deletion.dialog.kept": "Kalanlar",
   "settings.profile.deletion.dialog.keptLocal":
     "Bilgisayarlarınızdaki ve sunucularınızdaki ajanlar, sohbetler ve dosyalar. Bunlar oradan hiç ayrılmadı.",
@@ -845,13 +846,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Oturum açmış tüm sunucu üyeleri, bu bilgisayar boştayken güncelleme isteyebilir. Sahipler ve yöneticiler yeniden başlatmayı da zorlayabilir.",
   "settings.hostedSites.title": "Yayımlanan siteler",
+  "settings.hostedSites.edits": "Yeni düzenlemeler",
+  "settings.hostedSites.paused": "Duraklatıldı",
+  "settings.hostedSites.manage": "Yönet",
+  "settings.hostedSites.manageLabel": "{title} sitesini yönet",
+  "settings.hostedSites.delete": "Siteyi sil",
   "settings.hostedSites.unavailable": "Site barındırma şu an yapılamıyor.",
   "settings.hostedSites.usage": { one: "{count} siteden {used} tanesi", other: "{count} siteden {used} tanesi" },
-  "settings.hostedSites.expiryNote":
-    "Siteler yayımlandıktan 30 gün sonra sona erer. Bir ajandan siteyi yayımlamasını veya güncellemesini isteyin.",
   "settings.hostedSites.empty": "Bu sunucunun henüz barındırılan bir sitesi yok. Bir ajandan yayımlamasını isteyin.",
-  "settings.hostedSites.expires": "{date} tarihinde sona erer",
-  "settings.hostedSites.expiryUnavailable": "Bitiş tarihi kullanılamıyor",
+  "settings.hostedSites.limitSaveFailed": "Sınır kaydedilemedi.",
+  "settings.hostedSites.slotBuyFailed": "Site yeri eklenemedi.",
   "settings.hostedSites.blocked": "Erişime kapalı",
   "settings.hostedSites.unlinked": "Bir sunucuya bağlı değil",
   "settings.hostedSites.openLabel": "Aç: {hostname}",

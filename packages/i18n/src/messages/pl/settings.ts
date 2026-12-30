@@ -828,6 +828,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Twoje logowania na wszystkich komputerach i telefonach",
   "settings.profile.deletion.dialog.deletedServers":
     "Połączenie Twoich serwerów z OpenBot, Twoje członkostwa i otwarte zaproszenia",
+  "settings.profile.deletion.dialog.deletedSites": "Twoje strony i aplikacje w sekcji „Odkrywaj”",
   "settings.profile.deletion.dialog.kept": "Zachowane",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenci, czaty i pliki na Twoich komputerach i serwerach. Nigdy ich nie opuściły.",
@@ -906,6 +907,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Wszyscy zalogowani członkowie serwera mogą poprosić o aktualizację, gdy ten komputer jest bezczynny. Właściciele i administratorzy mogą też wymusić ponowne uruchomienie.",
   "settings.hostedSites.title": "Opublikowane witryny",
+  "settings.hostedSites.edits": "Nowe zmiany",
+  "settings.hostedSites.paused": "Wstrzymana",
+  "settings.hostedSites.manage": "Zarządzaj",
+  "settings.hostedSites.manageLabel": "Zarządzaj: {title}",
+  "settings.hostedSites.delete": "Usuń stronę",
   "settings.hostedSites.unavailable": "Hosting witryn jest niedostępny.",
   "settings.hostedSites.usage": {
     one: "{used} z {count} witryny",
@@ -913,11 +919,9 @@ export const messages = {
     many: "{used} z {count} witryn",
     other: "{used} z {count} witryny",
   },
-  "settings.hostedSites.expiryNote":
-    "Witryny wygasają 30 dni po publikacji. Poproś agenta o opublikowanie lub aktualizację witryny.",
   "settings.hostedSites.empty": "Ten serwer nie ma jeszcze hostowanej witryny. Poproś agenta o jej opublikowanie.",
-  "settings.hostedSites.expires": "Wygasa {date}",
-  "settings.hostedSites.expiryUnavailable": "Data wygaśnięcia niedostępna",
+  "settings.hostedSites.limitSaveFailed": "Nie udało się zapisać limitu.",
+  "settings.hostedSites.slotBuyFailed": "Nie udało się dodać miejsca na stronę.",
   "settings.hostedSites.blocked": "Zablokowana",
   "settings.hostedSites.unlinked": "Niepowiązana z serwerem",
   "settings.hostedSites.openLabel": "Otwórz {hostname}",

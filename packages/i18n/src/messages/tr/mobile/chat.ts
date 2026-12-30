@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Yeniden deneyin.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Mikrofon başlatılamadı. Bir arama veya başka bir uygulama mikrofonu kullanıyor olabilir. Sonlandırıp yeniden deneyin.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon başlamadı. Mikrofonu kullanan veya bu telefonun sesini değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.dictation.unavailable": "Dikte şu anda yapılamıyor",
   "mobile.chat.dictation.languageUnsupported": "Ses tanıma, kullandığınız dili desteklemiyor.",
   "mobile.chat.dictation.serviceUnavailable": "Konuşma tanıma kapalı veya bu cihazda kullanılamıyor.",
@@ -277,6 +279,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Mesaj gönderilmedi. Yeniden konuş.",
   "mobile.chat.liveVoice.offline": "Sunucu bağlı değil. Yeniden bağlandığında konuşma devam eder.",
   "mobile.chat.liveVoice.speakFailed": "Yanıt sesli okunamadı.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Hoparlör başlamadı. Bu telefonda ses çalan veya sesi değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.liveVoice.voiceNotReady": "Ayarlar > Ses bölümünden bir yanıt sesi seç.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Yanıt sesi hazır değil",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -287,6 +291,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "ElevenLabs anahtarında bir izin eksik. Ayarlar > Ses bölümünden kontrol et.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs için ağ bağlantısı gerekir.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "mobile.chat.liveVoice.voiceServerFailed": "Ses sunucunuz yanıtı okuyamadı. Ayarlar > Ses bölümünden kontrol edin.",
   "mobile.chat.liveVoice.gptUnsupported":
     "Bu sunucu GPT Live Voice'u desteklemiyor. Onu çalıştıran bilgisayarda OpenBot'u güncelleyin.",

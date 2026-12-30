@@ -520,6 +520,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Nenhum modelo aqui conhece bem todos os seus idiomas.",
   "mobile.settings.voice.models.gradeHelp":
     "As notas são a estimativa do OpenBot de quão bem um modelo conhece cada um dos seus idiomas, de A (a melhor) a C. Com 3 ou mais idiomas, a linha mostra a nota mais baixa. Um traço significa que o modelo não suporta o idioma.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "O GPT Live Voice está ativado. Quando um servidor oferece suporte, as conversas por voz com um agente usam o GPT Live Voice, e não esta voz de resposta. Para usar a voz de resposta nelas, desative o GPT Live Voice em Ajustes > Voz.",
   "mobile.settings.voice.models.gradeUnknown": "depende do servidor",
   "mobile.settings.voice.models.notSupported": "não suportado",
   "mobile.settings.voice.models.allLanguages": "Todos",

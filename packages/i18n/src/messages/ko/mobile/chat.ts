@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "다시 시도해 주세요.",
   "mobile.chat.dictation.microphoneUnavailable":
     "마이크를 시작하지 못했어요. 통화나 다른 앱에서 마이크를 사용 중일 수 있어요. 종료한 뒤 다시 시도해 주세요.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "마이크가 시작되지 않았어요. 마이크를 사용하거나 이 휴대폰의 소리를 바꾸는 다른 앱을 닫은 뒤 다시 시도해 주세요. 그래도 안 되면 휴대폰을 다시 시작하세요.",
   "mobile.chat.dictation.unavailable": "음성 입력을 사용할 수 없어요",
   "mobile.chat.dictation.languageUnsupported": "음성 인식이 사용 중인 언어를 지원하지 않아요.",
   "mobile.chat.dictation.serviceUnavailable": "이 기기에서 음성 인식이 꺼져 있거나 사용할 수 없어요.",
@@ -276,6 +278,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "메시지를 보내지 못했어요. 다시 말씀해 주세요.",
   "mobile.chat.liveVoice.offline": "서버에 연결되지 않았어요. 다시 연결되면 대화를 이어갈게요.",
   "mobile.chat.liveVoice.speakFailed": "답변을 소리 내어 읽지 못했어요.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "스피커가 시작되지 않았어요. 이 휴대폰에서 소리를 재생하거나 바꾸는 다른 앱을 닫은 뒤 다시 시도해 주세요. 그래도 안 되면 휴대폰을 다시 시작하세요.",
   "mobile.chat.liveVoice.voiceNotReady": "설정 > 음성에서 답변 목소리를 선택하세요.",
   "mobile.chat.liveVoice.voiceMissingTitle": "답변 목소리가 준비되지 않았습니다",
   "mobile.chat.liveVoice.voiceModelMissing": "음성 대화를 시작하려면 설정 > 음성에서 음성 모델을 다운로드하세요.",
@@ -284,6 +288,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs가 API 키를 받아들이지 않았어요.",
   "mobile.chat.liveVoice.elevenLabsPermission": "ElevenLabs 키에 권한이 없어요. 설정 > 음성에서 확인하세요.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs에는 네트워크 연결이 필요해요.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs가 응답하지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.",
   "mobile.chat.liveVoice.voiceServerFailed": "음성 서버가 답장을 읽지 못했어요. 설정 > 음성에서 확인하세요.",
   "mobile.chat.liveVoice.gptUnsupported":
     "이 서버는 GPT Live Voice를 지원하지 않습니다. 서버를 실행하는 컴퓨터에서 OpenBot을 업데이트하세요.",

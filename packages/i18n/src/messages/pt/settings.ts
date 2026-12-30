@@ -800,6 +800,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Seus acessos em todos os computadores e celulares",
   "settings.profile.deletion.dialog.deletedServers":
     "A conexão dos seus servidores com o OpenBot, suas participações e seus convites pendentes",
+  "settings.profile.deletion.dialog.deletedSites": "Seus sites e seus apps em “Explorar”",
   "settings.profile.deletion.dialog.kept": "Mantido",
   "settings.profile.deletion.dialog.keptLocal":
     "Agentes, chats e arquivos nos seus computadores e servidores. Eles nunca saíram de lá.",
@@ -876,16 +877,19 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Todos os membros do servidor que estiverem conectados podem pedir uma atualização quando este computador estiver ocioso. Donos e admins também podem forçar uma reinicialização.",
   "settings.hostedSites.title": "Sites no ar",
+  "settings.hostedSites.edits": "Novas edições",
+  "settings.hostedSites.paused": "Pausado",
+  "settings.hostedSites.manage": "Gerenciar",
+  "settings.hostedSites.manageLabel": "Gerenciar {title}",
+  "settings.hostedSites.delete": "Excluir site",
   "settings.hostedSites.unavailable": "A hospedagem de sites não está disponível.",
   "settings.hostedSites.usage": {
     one: "{used} de {count} site em uso",
     other: "{used} de {count} sites em uso",
   },
-  "settings.hostedSites.expiryNote":
-    "Os sites expiram 30 dias após a publicação. Peça a um agente que publique ou atualize um site.",
   "settings.hostedSites.empty": "Este servidor ainda não tem um site hospedado. Peça a um agente que publique um.",
-  "settings.hostedSites.expires": "Válido até {date}",
-  "settings.hostedSites.expiryUnavailable": "Expiração indisponível",
+  "settings.hostedSites.limitSaveFailed": "Não foi possível salvar o limite.",
+  "settings.hostedSites.slotBuyFailed": "Não foi possível adicionar uma vaga de site.",
   "settings.hostedSites.blocked": "Bloqueado",
   "settings.hostedSites.unlinked": "Sem vínculo com um servidor",
   "settings.hostedSites.openLabel": "Ir para {hostname}",

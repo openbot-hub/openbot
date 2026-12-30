@@ -38,6 +38,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Coba lagi.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Mikrofon tidak dapat dimulai. Panggilan atau aplikasi lain mungkin sedang menggunakannya. Akhiri dulu, lalu coba lagi.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara ponsel ini, lalu coba lagi. Jika tidak membantu, mulai ulang ponsel.",
   "mobile.chat.dictation.unavailable": "Dikte tidak tersedia",
   "mobile.chat.dictation.languageUnsupported": "Pengenalan ucapan tidak mendukung bahasa Anda.",
   "mobile.chat.dictation.serviceUnavailable": "Pengenalan ucapan nonaktif atau tidak tersedia di perangkat ini.",
@@ -305,6 +307,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "mobile.chat.liveVoice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "mobile.chat.liveVoice.speakFailed": "Gagal membacakan balasan.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Speaker tidak mulai. Tutup aplikasi lain yang memutar atau mengubah suara ponsel ini, lalu coba lagi. Jika tidak membantu, mulai ulang ponsel.",
   "mobile.chat.liveVoice.voiceNotReady": "Pilih suara balasan di Pengaturan > Suara.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Suara balasan belum siap",
   "mobile.chat.liveVoice.voiceModelMissing": "Untuk memulai percakapan suara, unduh model suara di Pengaturan > Suara.",
@@ -314,6 +318,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Kunci ElevenLabs belum memiliki izin yang diperlukan. Periksa di Pengaturan > Suara.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs memerlukan koneksi jaringan.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs tidak merespons. Periksa koneksi Anda, lalu coba lagi.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Server suara Anda gagal membacakan balasan. Periksa di Pengaturan > Suara.",
   "mobile.chat.liveVoice.gptUnsupported":

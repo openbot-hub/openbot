@@ -153,6 +153,9 @@ export const messages = {
     "アプリの「クレジット」で、自分用またはサーバー用のパックを購入できます。毎月、ライセンスを持つ人それぞれに {amount} クレジットが付きます。ライセンスの未使用クレジットは毎月失効します。",
   "sitePage.credits.googleAppsBody":
     "OpenBot 経由で Google にログインすると、サーバーごとに Gmail、Google カレンダー、Google ドライブを合わせて月 {free} 回まで無料で呼び出せます。超過分は 1 クレジットで {perCredit} 回呼び出せます。Gmail のスレッド検索と下書き一覧の取得は、それぞれ 1 回につき {search} 回分の呼び出しとして数えます。",
+  "sitePage.credits.hosting": "アプリホスティングとライブデータ",
+  "sitePage.credits.hostingBody":
+    "公開されたウェブサイトやアプリは有効期限なしで公開され、静的ページにはクレジットを消費しません。ライブ機能（マルチプレイヤー、アンケート、ランキング、共有ステート）にはアカウントごとに毎月の小さな無料枠が含まれます。それ以降はアプリごとに月額上限付きでクレジットを有効化でき、1クレジットでマルチプレイヤー約50分または保存・回答約2,000件をカバーします。追加サイト枠は1枠あたり{slotCredits}クレジットです。",
   "sitePage.credits.unavailable": "現在、モデルの料金を表示できません。",
   "sitePage.credits.search": "モデル名や開発元で検索",
   "sitePage.credits.categories": "モデルの種類",

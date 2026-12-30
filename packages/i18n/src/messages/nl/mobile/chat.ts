@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Probeer opnieuw.",
   "mobile.chat.dictation.microphoneUnavailable":
     "De microfoon kon niet starten. Mogelijk gebruikt een gesprek of een andere app de microfoon. Beëindig dat en probeer opnieuw.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze telefoon aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.dictation.unavailable": "Dicteren is niet beschikbaar",
   "mobile.chat.dictation.languageUnsupported": "Spraakherkenning ondersteunt je taal niet.",
   "mobile.chat.dictation.serviceUnavailable": "Spraakherkenning staat uit of is niet beschikbaar op dit apparaat.",
@@ -253,9 +255,13 @@ export const messages = {
   "mobile.chat.composer.suggestionUse": "Spatie om te gebruiken",
   "mobile.chat.composer.suggestionHint": "Voorgesteld bericht: {text}. Typ een spatie om het te gebruiken.",
   "mobile.chat.voice.listening": "Luisteren…",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "De luidspreker is niet gestart. Sluit andere apps die geluid op deze telefoon afspelen of aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.liveVoice.voiceMissingTitle": "De antwoordstem is niet klaar",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs antwoordde niet. Controleer je verbinding en probeer het opnieuw.",
   "mobile.chat.liveVoice.wordsKept":
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice kon niet starten",

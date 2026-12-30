@@ -801,6 +801,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "I tuoi accessi su tutti i computer e telefoni",
   "settings.profile.deletion.dialog.deletedServers":
     "Il collegamento dei tuoi server a OpenBot, le tue iscrizioni e i tuoi inviti aperti",
+  "settings.profile.deletion.dialog.deletedSites": "I tuoi siti web e le tue app in “Esplora”",
   "settings.profile.deletion.dialog.kept": "Conservato",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenti, chat e file sui tuoi computer e server. Non li hanno mai lasciati.",
@@ -878,17 +879,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Tutti i membri del server con l’accesso effettuato possono richiedere un aggiornamento quando questo computer è inattivo. Proprietari e amministratori possono anche forzare un riavvio.",
   "settings.hostedSites.title": "Siti online",
+  "settings.hostedSites.edits": "Nuove modifiche",
+  "settings.hostedSites.paused": "In pausa",
+  "settings.hostedSites.manage": "Gestisci",
+  "settings.hostedSites.manageLabel": "Gestisci {title}",
+  "settings.hostedSites.delete": "Elimina sito",
   "settings.hostedSites.unavailable": "L’hosting dei siti non è disponibile.",
   "settings.hostedSites.usage": {
     one: "{used} su {count} sito",
     many: "{used} su {count} di siti",
     other: "{used} su {count} siti",
   },
-  "settings.hostedSites.expiryNote":
-    "I siti scadono dopo 30 giorni dalla pubblicazione. Chiedi a un agente di pubblicare o aggiornare un sito.",
   "settings.hostedSites.empty": "Questo server non ha ancora siti ospitati. Chiedi a un agente di pubblicarne uno.",
-  "settings.hostedSites.expires": "Scadenza: {date}",
-  "settings.hostedSites.expiryUnavailable": "Scadenza non nota",
+  "settings.hostedSites.limitSaveFailed": "Impossibile salvare il limite.",
+  "settings.hostedSites.slotBuyFailed": "Impossibile aggiungere uno spazio per sito.",
   "settings.hostedSites.blocked": "Bloccato",
   "settings.hostedSites.unlinked": "Senza collegamento a un server",
   "settings.hostedSites.openLabel": "Vai a {hostname}",

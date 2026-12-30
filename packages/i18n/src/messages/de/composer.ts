@@ -92,7 +92,8 @@ export const messages = {
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube OpenBot in den Systemeinstellungen den Zugriff auf das Mikrofon.",
-  "composer.voice.noMicrophone": "Kein Mikrofon verfügbar.",
+  "composer.voice.noMicrophone":
+    "OpenBot hat kein Mikrofon gefunden. Schließe eines an und wähle es in den Toneinstellungen aus. Wenn es in anderen Apps funktioniert, erlaube OpenBot in deiner Sicherheitssoftware und versuche es erneut.",
   "composer.voice.startFailed": "OpenBot konnte die Sprachaufnahme nicht starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot konnte das Mikrofon nicht öffnen. Schließe andere Apps, die es verwenden, prüfe, ob es angeschlossen und in den Systemeinstellungen erlaubt ist, und versuche es erneut.",

@@ -91,7 +91,8 @@ export const messages = {
   "composer.voice.start": "Criar comando por voz",
   "composer.voice.blocked":
     "O acesso ao microfone está bloqueado. Nas configurações do sistema, permita que o OpenBot use o microfone.",
-  "composer.voice.noMicrophone": "Não há nenhum microfone disponível.",
+  "composer.voice.noMicrophone":
+    "O OpenBot não encontrou nenhum microfone. Conecte um e escolha-o nas configurações de som. Se ele funciona em outros apps, permita o OpenBot no seu software de segurança e tente de novo.",
   "composer.voice.startFailed": "O OpenBot não pôde iniciar a gravação de voz.",
   "composer.voice.microphoneUnavailable":
     "O OpenBot não conseguiu abrir o microfone. Feche outros apps que o usam, confira se ele está conectado e permitido nas configurações do sistema e tente de novo.",

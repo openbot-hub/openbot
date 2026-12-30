@@ -186,6 +186,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "GPT-Live-Sprache kann nicht starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT ist auf dem Computer, auf dem dieser Agent läuft, nicht heruntergeladen. Dieses Gespräch nutzt die OpenBot-Stimme.",
+  "conversation.voice.geminiFallback.title": "Dieses Gespräch nutzt die OpenBot-Stimme",
+  "conversation.voice.geminiFallback.threads":
+    "Dieser Server unterstützt keine Gemini-Live-Sprache in Threads. Aktualisiere OpenBot auf dem Computer, auf dem er läuft.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot konnte nicht prüfen, ob dieser Agent die Gemini-Live-Sprache nutzen kann. Versuche es später erneut.",
   "conversation.voice.spaceKey": "Leertaste",
   "conversation.voice.key.ctrl": "Strg",
   "conversation.voice.key.alt": "Alt",

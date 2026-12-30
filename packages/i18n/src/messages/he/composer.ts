@@ -84,7 +84,8 @@ export const messages = {
   "composer.voice.textAfterStop": "הטקסט יופיע כאן כשתעצרו את ההקלטה.",
   "composer.voice.start": "יצירת הנחיה בקול",
   "composer.voice.blocked": "הגישה למיקרופון חסומה. יש לאפשר ל-OpenBot להשתמש במיקרופון בהגדרות המערכת.",
-  "composer.voice.noMicrophone": "אין מיקרופון זמין.",
+  "composer.voice.noMicrophone":
+    "OpenBot לא מצא מיקרופון. יש לחבר מיקרופון ולבחור אותו בהגדרות הקול. אם הוא פועל באפליקציות אחרות, יש לאפשר את OpenBot בתוכנת האבטחה ולנסות שוב.",
   "composer.voice.startFailed": "OpenBot לא הצליח להתחיל הקלטת קול.",
   "composer.voice.microphoneUnavailable":
     "OpenBot לא הצליח לפתוח את המיקרופון. יש לסגור אפליקציות אחרות שמשתמשות בו, לוודא שהוא מחובר ומותר בהגדרות המערכת, ולנסות שוב.",

@@ -92,7 +92,8 @@ export const messages = {
   "composer.voice.start": "İstemi sesle oluştur",
   "composer.voice.blocked":
     "Mikrofon erişimi engellenmiş. Sistem ayarlarından OpenBot'un mikrofonu kullanmasına izin verin.",
-  "composer.voice.noMicrophone": "Mikrofon bulunamadı.",
+  "composer.voice.noMicrophone":
+    "OpenBot mikrofon bulamadı. Bir mikrofon bağlayın ve ses ayarlarında seçin. Diğer uygulamalarda çalışıyorsa güvenlik yazılımınızda OpenBot’a izin verin, sonra tekrar deneyin.",
   "composer.voice.startFailed": "Ses kaydı OpenBot tarafından başlatılamadı.",
   "composer.voice.microphoneUnavailable":
     "OpenBot mikrofonu açamadı. Mikrofonu kullanan diğer uygulamaları kapatın, bağlı olduğundan ve sistem ayarlarında izin verildiğinden emin olun, sonra tekrar deneyin.",

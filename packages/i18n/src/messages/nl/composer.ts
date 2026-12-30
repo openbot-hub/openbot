@@ -93,7 +93,8 @@ export const messages = {
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef OpenBot toegang tot de microfoon in de systeeminstellingen.",
-  "composer.voice.noMicrophone": "Er is geen microfoon beschikbaar.",
+  "composer.voice.noMicrophone":
+    "OpenBot heeft geen microfoon gevonden. Sluit er een aan en kies hem in de geluidsinstellingen. Werkt hij in andere apps, sta OpenBot dan toe in je beveiligingssoftware en probeer het opnieuw.",
   "composer.voice.startFailed": "OpenBot kan de spraakopname niet starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot kan de microfoon niet openen. Sluit andere apps die hem gebruiken, controleer of hij is aangesloten en is toegestaan in de systeeminstellingen, en probeer het opnieuw.",

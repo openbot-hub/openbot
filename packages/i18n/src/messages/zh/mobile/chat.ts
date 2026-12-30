@@ -8,6 +8,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "再试一次。",
   "mobile.chat.dictation.microphoneUnavailable":
     "无法启动麦克风。通话或其他应用可能正在使用麦克风。请先结束，然后重试。",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "麦克风没有启动。请关闭正在使用麦克风或更改此手机声音的其他应用，然后重试。如果仍然无效，请重启手机。",
   "mobile.chat.dictation.unavailable": "当前无法使用听写",
   "mobile.chat.dictation.languageUnsupported": "语音识别暂不支持你使用的语言。",
   "mobile.chat.dictation.serviceUnavailable": "语音识别已关闭，或在此设备上不可用。",
@@ -271,6 +273,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "消息未发送。请再说一次。",
   "mobile.chat.liveVoice.offline": "服务器未连接。重新连接后，对话会继续。",
   "mobile.chat.liveVoice.speakFailed": "无法朗读回复。",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "扬声器没有启动。请关闭正在播放或更改此手机声音的其他应用，然后重试。如果仍然无效，请重启手机。",
   "mobile.chat.liveVoice.voiceNotReady": "请在“设置 > 语音”中选择回复语音。",
   "mobile.chat.liveVoice.voiceMissingTitle": "回复语音尚未就绪",
   "mobile.chat.liveVoice.voiceModelMissing": "要开始语音对话，请在“设置 > 语音”中下载语音模型。",
@@ -278,6 +282,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs 不接受此 API 密钥。",
   "mobile.chat.liveVoice.elevenLabsPermission": "ElevenLabs 密钥缺少权限。请在“设置 > 语音”中检查。",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs 需要网络连接。",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs 没有响应。请检查网络连接，然后重试。",
   "mobile.chat.liveVoice.voiceServerFailed": "你的语音服务器无法朗读回复。请在“设置 > 语音”中检查。",
   "mobile.chat.liveVoice.gptUnsupported": "此服务器不支持 GPT Live Voice。请在运行它的电脑上更新 OpenBot。",
   "mobile.chat.liveVoice.gptFailed": "无法启动 GPT Live Voice。取消静音以重试。",

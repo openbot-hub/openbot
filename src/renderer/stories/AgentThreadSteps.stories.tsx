@@ -50,7 +50,7 @@ function ThreadSteps(props: ThreadStepsArgs) {
         activeSteps={activeSteps()}
         stepsAbove={(messageId) => (messageId === props.answerId ? props.steps : undefined)}
         factsAbove={(messageId) =>
-          messageId === props.answerId ? { durationMs: 26_000, failed: 1, closesTurn: true } : undefined
+          messageId === props.answerId ? { durationMs: 26_000, failed: 1, failedApps: [], closesTurn: true } : undefined
         }
         traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
         stepsOpenByDefault={props.stepsOpen}

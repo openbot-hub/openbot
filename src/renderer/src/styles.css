@@ -120,6 +120,8 @@
 @import "@openbot/ui/features/dashboard/dashboard.css";
 @import "@openbot/ui/features/email/email.css";
 @import "@openbot/ui/features/game-studio/game-studio.css";
+@import "@openbot/ui/features/game-studio/site-modal.css";
+@import "@openbot/ui/features/game-studio/studio-explore-cover.css";
 @import "@openbot/ui/features/wrapped/wrapped-promo.css";
 @import "@openbot/ui/features/wrapped/wrapped.css";
 @import "@openbot/ui/styles/reference-chip.css";

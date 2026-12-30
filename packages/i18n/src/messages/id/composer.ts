@@ -91,7 +91,8 @@ export const messages = {
   "composer.voice.textAfterStop": "Teks Anda muncul di sini saat Anda menghentikan rekaman.",
   "composer.voice.start": "Buat prompt dengan suara",
   "composer.voice.blocked": "Akses mikrofon diblokir. Izinkan OpenBot menggunakan mikrofon di pengaturan sistem.",
-  "composer.voice.noMicrophone": "Tidak ada mikrofon yang tersedia.",
+  "composer.voice.noMicrophone":
+    "OpenBot tidak menemukan mikrofon. Hubungkan mikrofon dan pilih di pengaturan suara. Jika mikrofon berfungsi di aplikasi lain, izinkan OpenBot di perangkat lunak keamanan Anda, lalu coba lagi.",
   "composer.voice.startFailed": "OpenBot tidak dapat memulai rekaman suara.",
   "composer.voice.microphoneUnavailable":
     "OpenBot tidak dapat mengakses mikrofon. Tutup aplikasi lain yang menggunakannya, pastikan mikrofon terhubung dan diizinkan di pengaturan sistem, lalu coba lagi.",

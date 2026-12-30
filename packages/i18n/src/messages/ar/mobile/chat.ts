@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "حاول مرة أخرى.",
   "mobile.chat.dictation.microphoneUnavailable":
     "تعذّر تشغيل الميكروفون. قد تكون هناك مكالمة أو تطبيق آخر يستخدمه. أنهِ ذلك، ثم حاول مرة أخرى.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "لم يبدأ تشغيل الميكروفون. أغلق التطبيقات الأخرى التي تستخدم الميكروفون أو تغيّر صوت هذا الهاتف، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.dictation.unavailable": "الإملاء غير متاح",
   "mobile.chat.dictation.languageUnsupported": "لا يدعم التعرّف على الكلام لغتك.",
   "mobile.chat.dictation.serviceUnavailable": "التعرّف على الكلام متوقف أو غير متاح على هذا الجهاز.",
@@ -377,6 +379,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "لم يتم إرسال الرسالة. تحدّث مرة أخرى.",
   "mobile.chat.liveVoice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "mobile.chat.liveVoice.speakFailed": "تعذّرت قراءة الرد بصوت عالٍ.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "لم يبدأ تشغيل مكبر الصوت. أغلق التطبيقات الأخرى التي تشغّل صوت هذا الهاتف أو تغيّره، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.liveVoice.voiceNotReady": "اختر صوت الرد في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.voiceMissingTitle": "صوت الرد غير جاهز",
   "mobile.chat.liveVoice.voiceModelMissing": "لبدء محادثة صوتية، نزّل نموذج الصوت من الإعدادات > الصوت.",
@@ -385,6 +389,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "لم يقبل ElevenLabs مفتاح API.",
   "mobile.chat.liveVoice.elevenLabsPermission": "ينقص مفتاح ElevenLabs إذنٌ. تحقق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.networkNeeded": "يحتاج ElevenLabs إلى اتصال بالشبكة.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "لم يرد ElevenLabs. تحقّق من اتصالك، ثم حاول مرة أخرى.",
   "mobile.chat.liveVoice.voiceServerFailed": "تعذّر على خادم الصوت قراءة الرد. تحقّق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.gptUnsupported": "هذا الخادم لا يدعم GPT Live Voice. حدّث OpenBot على الكمبيوتر الذي يشغّله.",
   "mobile.chat.liveVoice.gptFailed": "تعذّر بدء GPT Live Voice. ألغِ كتم الميكروفون للمحاولة مرة أخرى.",

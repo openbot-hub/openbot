@@ -81,7 +81,8 @@ export const messages = {
   "composer.voice.textAfterStop": "停止錄音後，文字會顯示在這裡。",
   "composer.voice.start": "用語音建立指令",
   "composer.voice.blocked": "麥克風權限已被阻止。請在系統設定中允許 OpenBot 使用麥克風。",
-  "composer.voice.noMicrophone": "找不到可用的麥克風。",
+  "composer.voice.noMicrophone":
+    "OpenBot 找不到麥克風。請連線麥克風，並在聲音設定中選擇它。如果它在其他應用中可以使用，請在安全軟體中允許 OpenBot，然後重試。",
   "composer.voice.startFailed": "OpenBot 無法開始語音錄製。",
   "composer.voice.microphoneUnavailable":
     "OpenBot 無法開啟麥克風。請關閉正在使用麥克風的其他應用，確認麥克風已連線並在系統設定中允許使用，然後重試。",

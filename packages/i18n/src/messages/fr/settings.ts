@@ -813,6 +813,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Vos connexions sur tous les ordinateurs et téléphones",
   "settings.profile.deletion.dialog.deletedServers":
     "La connexion de vos serveurs à OpenBot, vos adhésions et vos invitations en attente",
+  "settings.profile.deletion.dialog.deletedSites": "Vos sites web et vos apps dans « Explorer »",
   "settings.profile.deletion.dialog.kept": "Conservé",
   "settings.profile.deletion.dialog.keptLocal":
     "Les agents, discussions et fichiers sur vos ordinateurs et serveurs. Ils ne les ont jamais quittés.",
@@ -890,13 +891,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Tous les membres connectés du serveur peuvent demander une mise à jour quand cet ordinateur est inactif. Les propriétaires et les administrateurs peuvent aussi forcer un redémarrage.",
   "settings.hostedSites.title": "Sites publiés",
+  "settings.hostedSites.edits": "Modifications",
+  "settings.hostedSites.paused": "En pause",
+  "settings.hostedSites.manage": "Gérer",
+  "settings.hostedSites.manageLabel": "Gérer {title}",
+  "settings.hostedSites.delete": "Supprimer le site",
   "settings.hostedSites.unavailable": "L’hébergement de sites n’est pas disponible.",
   "settings.hostedSites.usage": { one: "{used} sur {count} site", other: "{used} sur {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Les sites expirent 30 jours après leur publication. Demandez à un agent de publier ou de mettre à jour un site.",
   "settings.hostedSites.empty": "Ce serveur n’a pas encore de site hébergé. Demandez à un agent d’en publier un.",
-  "settings.hostedSites.expires": "Expire le {date}",
-  "settings.hostedSites.expiryUnavailable": "Date d’expiration indisponible",
+  "settings.hostedSites.limitSaveFailed": "Impossible d’enregistrer la limite.",
+  "settings.hostedSites.slotBuyFailed": "Impossible d’ajouter un emplacement de site.",
   "settings.hostedSites.blocked": "Bloqué",
   "settings.hostedSites.unlinked": "Non lié à un serveur",
   "settings.hostedSites.openLabel": "Ouvrir {hostname}",
