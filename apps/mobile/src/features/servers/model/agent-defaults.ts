@@ -25,8 +25,8 @@ import { haptics } from "@/shared/lib/haptics";
 import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 
-export const AGENT_DEFAULT_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "on", "off"];
-export const AGENT_AUTOMATION_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "off", "view", "on"];
+const AGENT_DEFAULT_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "on", "off"];
+const AGENT_AUTOMATION_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "off", "view", "on"];
 export const AGENT_AUTOMATION_LEVEL_ORDER: readonly AgentAutomationLevel[] = ["off", "view", "full"];
 
 export function hasAutomationLevelSupport(overview: AgentDefaultsOverview): boolean {

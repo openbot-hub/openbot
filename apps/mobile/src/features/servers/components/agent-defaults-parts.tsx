@@ -28,7 +28,7 @@ export function agentAutomationLevelLabel(t: MobileTranslate, level: AgentAutoma
   return t("mobile.settings.agents.off");
 }
 
-export function agentDefaultValueLabel(t: MobileTranslate, setting: AgentDefaultSetting, on: boolean): string {
+function agentDefaultValueLabel(t: MobileTranslate, setting: AgentDefaultSetting, on: boolean): string {
   if (setting === "busyMessageMode") return t(on ? "mobile.agent.busyMessage.steer" : "mobile.agent.busyMessage.queue");
   return t(on ? "mobile.settings.agents.on" : "mobile.settings.agents.off");
 }
