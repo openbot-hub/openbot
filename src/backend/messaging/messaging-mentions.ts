@@ -40,9 +40,10 @@ const NAMED_AGENTS = 3;
 export function namedAgents(text: string, agentNames: readonly string[]): string[] {
   const named: string[] = [];
   for (const name of [...new Set(agentNames.map(cleanAgentName))].sort((a, b) => b.length - a.length)) {
-    if (!requestWords(name) || !includesWords(text, name) || named.some((longer) => includesWords(longer, name)))
-      continue;
-    named.push(name);
+    const rest = named
+      .filter((longer) => includesWords(longer, name))
+      .reduce((left, longer) => left.replaceAll(requestWords(longer), " "), requestWords(text));
+    if (requestWords(name) && includesWords(rest, name)) named.push(name);
   }
   return named.slice(0, NAMED_AGENTS);
 }
