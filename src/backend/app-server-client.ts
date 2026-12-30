@@ -144,7 +144,7 @@ const CODEX_STOP_GRACE_MS = 10_000;
 const NEWEST_TURN_PAGE_SIZE = 5;
 const CODEX_STEER_GRACE_MS = 1_000;
 
-const SILENT_CODEX_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "reasoning"]);
+const SILENT_CODEX_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "reasoning", "contextCompaction"]);
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
 const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;

@@ -1119,13 +1119,13 @@ try {
       const shown = limitedCount("browser-takeover-requested");
       const waiting = callOn(patient, tool, turnId);
       await cardShown(shown, () => limitedCount("browser-takeover-requested"));
-      patient.releaseForUserMessage(AGENT, THREAD, "other-turn");
+      patient.releaseTakeoversForUserMessage(AGENT, THREAD, "other-turn");
       assert.equal(
         patient.hasAttentionForTurn(THREAD, turnId),
         true,
         "a message to a different turn released the card",
       );
-      patient.releaseForUserMessage(AGENT, THREAD, turnId);
+      patient.releaseTakeoversForUserMessage(AGENT, THREAD, turnId);
       await withinFiveSeconds(
         waiting.then(() => undefined),
         "the message did not release the agent",
@@ -1143,10 +1143,43 @@ try {
     }
     assert.equal(releasedAnswers.length, late + 2, "a late answer did not reach the agent once");
 
+    const beforeQueued = limitedCount("browser-takeover-requested");
+    const queuedCall = callOn(patient, "request_takeover", "turn-message-3");
+    await cardShown(beforeQueued, () => limitedCount("browser-takeover-requested"));
+    patient.releaseForUserMessage(AGENT, THREAD, "turn-message-3");
+    assert.equal(patient.hasAttentionForTurn(THREAD, "turn-message-3"), true, "a queued message released the card");
+    patient.clearForTurn(THREAD, "turn-message-3", false);
+    await queuedCall;
+
+    for (const refused of [true, false]) {
+      const prepared = Deferred.makeUnsafe<PreparedBrowserSecret, ReturnType<typeof browserFailure>>();
+      const preparing = limitedRegistry(() => ({}), {
+        userAnswerLimitMs: 60_000,
+        browser: { ...quietBrowser, prepareSecret: () => Deferred.await(prepared) },
+      });
+      const turnId = `turn-early-${refused}`;
+      const early = callOn(preparing, "submit_secret", turnId);
+      await new Promise((done) => setTimeout(done, 20));
+      preparing.releaseTakeoversForUserMessage(AGENT, THREAD, turnId);
+      await runCauseEffect(
+        refused
+          ? Deferred.fail(prepared, browserFailure(new Error("No field.")))
+          : Deferred.succeed(prepared, preparedSecret()),
+      );
+      await withinFiveSeconds(
+        early.then(() => undefined),
+        "a message before the card left the agent waiting",
+      );
+      const answer = answerOf(await early);
+      assert.equal(answer.success, !refused, "a message before the card hid the refusal from the agent");
+      assert.equal(preparing.runtimeAttention().pendingBrowserTakeovers.length, refused ? 0 : 1);
+      preparing.clearForTurn(THREAD, turnId, false);
+    }
+
     const shown = limitedCount("browser-takeover-requested");
     const routineCall = callOn(patient, "request_takeover", "routine-message-1");
     await cardShown(shown, () => limitedCount("browser-takeover-requested"));
-    patient.releaseForUserMessage(AGENT, THREAD, "routine-message-1");
+    patient.releaseTakeoversForUserMessage(AGENT, THREAD, "routine-message-1");
     assert.equal(patient.hasAttentionForTurn(THREAD, "routine-message-1"), true, "a message released a routine run");
     patient.clearForTurn(THREAD, "routine-message-1", false);
     await routineCall;

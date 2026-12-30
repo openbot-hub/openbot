@@ -6,6 +6,7 @@ const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake"
 const open = new Map<string, AcpRequest>();
 const waiting = new Set<string>();
 const explaining = new Set<string>();
+const reporting = new Set<string>();
 const coding = new Map<string, string>();
 const CODE_PROMPT_SENDS_IDS = new Map([
   ["code", false],
@@ -124,6 +125,7 @@ serveFakeAcpAgent(
         });
         return;
       }
+      if (previous && reporting.has(sessionId)) return;
       if (previous) {
         open.delete(sessionId);
         answer(peer, previous);
@@ -209,6 +211,12 @@ serveFakeAcpAgent(
         runSubagentCommand(peer, sessionId, "after-reply");
         sayStep(peer, sessionId, "The helper is done.", "step-3");
         answer(peer, request);
+        return;
+      }
+      if (text === "long report") {
+        open.set(sessionId, request);
+        reporting.add(sessionId);
+        setInterval(() => peer.say(sessionId, "The report goes on. "), 100);
         return;
       }
       if (text === "explain") {
