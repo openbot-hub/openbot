@@ -226,6 +226,7 @@ import {
   type AppServerNotification,
   type AppServerRequest,
   calledToolName,
+  type DynamicToolCallParams,
   type DynamicToolResult,
   decodeRequestedTurnId,
   getArray,
@@ -821,15 +822,6 @@ function takeUnusedGenerations<T>(entry: SharedRelay<T>): RelayGeneration<T>[] {
 interface RelayedMcpServers {
   own: readonly string[];
   byName: ReadonlyMap<string, StdioMcpRelay>;
-}
-
-interface DynamicToolCall {
-  threadId: string;
-  turnId: string;
-  callId: string;
-  namespace: string;
-  tool: string;
-  arguments: unknown;
 }
 
 interface AcpThread {
@@ -9924,7 +9916,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   readonly #withBackgroundTurn = Effect.fn("AcpAgentClient.withBackgroundTurn")(function* (
     this: AcpAgentClient,
-    call: DynamicToolCall,
+    call: DynamicToolCallParams,
   ) {
     const thread = this.#threads.get(call.threadId);
     const until = Date.now() + ACP_BACKGROUND_TURN_OPEN_MS;
@@ -9935,7 +9927,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   readonly #callDynamicTool = Effect.fn("AcpAgentClient.callDynamicTool")(function* (
     this: AcpAgentClient,
-    call: DynamicToolCall,
+    call: DynamicToolCallParams,
     signal: AbortSignal,
     detachAfterMs: number | undefined,
     subagent: boolean,
