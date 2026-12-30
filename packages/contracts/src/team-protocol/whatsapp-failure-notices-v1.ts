@@ -28,6 +28,7 @@ const noticeFields = {
     "ru",
     "th",
     "tr",
+    "uz",
     "zh",
     "zh-Hant",
   ),

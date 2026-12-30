@@ -22558,7 +22558,7 @@ try {
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    for (const language of ["id", "system"]) {
+    for (const language of ["id", "uz", "system"]) {
       const changeLanguage = await call("POST", update, {
         ...admin,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
