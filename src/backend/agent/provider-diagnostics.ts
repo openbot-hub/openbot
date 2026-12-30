@@ -456,12 +456,45 @@ const IMAGE_COUNT_LIMIT =
 const IMAGE_QUOTA_PERIOD =
   /\b(?:per|a|each|every) (?:second|minute|hour|day|week|month)\b|\b(?:hourly|daily|weekly|monthly|quota)\b/iu;
 
+const IMAGE_COUNT_DIRECT_LIMIT =
+  /\b(?:at most|a maximum of) (\d+) image(?:s|\(s\))? may be provided\b|\b\d+ images\b[^.\n]{0,40}\bexceed\w* (?:the )?maximum of (\d+)(?! ?(?:[kmg]i?b|bytes?|px|pixels?)\b)(?: images| allowed)?\b|\b(?:request|prompt|message) (?:has|contains) more images than (?:the )?(?:limit|maximum) of (\d+)\b/iu;
+
+const IMAGE_COUNT_CLAUSE_LIMIT =
+  /\b(?:at most|no more than|(?:a )?maximum of) (\d+) image(?:s|\(s\))?(?![\w-])|\bnum(?:ber)? of images? is (?:larger|greater|more) than the limit:? (\d+)\b|\bmaximum number of images\b[^.\n]{0,20}(?:\bis|:)\s*(\d+)\b/iu;
+
+function positiveIntegerMatch(match: RegExpExecArray | null): number | null {
+  if (!match) return null;
+  for (let index = 1; index < match.length; index += 1) {
+    const raw = match[index];
+    if (!raw) continue;
+    const value = Number.parseInt(raw, 10);
+    if (Number.isFinite(value) && value >= 1) return value;
+  }
+  return null;
+}
+
+const IMAGE_COUNT_DIRECT =
+  /\b(?:at most|a maximum of) \d+ image(?:s|\(s\))? may be provided\b|\btoo many images in (?:the |this |one )?(?:request|prompt|message)\b|\b\d+ images\b[^.\n]{0,40}\bexceed\w* (?:the )?maximum of \d+(?! ?(?:[kmg]i?b|bytes?|px|pixels?)\b)(?: images| allowed)?\b|\b(?:request|prompt|message) (?:has|contains) more images than (?:the )?(?:limit|maximum) of \d+\b/iu;
+
 export function isImageCountDiagnostic(message: string): boolean {
-  return (
-    /\b(?:at most|a maximum of) \d+ image(?:s|\(s\))? may be provided\b|\btoo many images in (?:the |this |one )?(?:request|prompt|message)\b|\b\d+ images\b[^.\n]{0,40}\bexceed\w* (?:the )?maximum of \d+(?! ?(?:[kmg]i?b|bytes?|px|pixels?)\b)(?: images| allowed)?\b|\b(?:request|prompt|message) (?:has|contains) more images than (?:the )?(?:limit|maximum) of \d+\b/iu.test(
-      message,
-    ) || message.split(/[.;\n]/u).some((clause) => IMAGE_COUNT_LIMIT.test(clause) && !IMAGE_QUOTA_PERIOD.test(clause))
-  );
+  return message
+    .split(/[.;\n]/u)
+    .some(
+      (clause) =>
+        !IMAGE_QUOTA_PERIOD.test(clause) && (IMAGE_COUNT_DIRECT.test(clause) || IMAGE_COUNT_LIMIT.test(clause)),
+    );
+}
+
+export function imageCountDiagnosticLimit(message: string): number | null {
+  if (!isImageCountDiagnostic(message)) return null;
+  for (const clause of message.split(/[.;\n]/u)) {
+    if (IMAGE_QUOTA_PERIOD.test(clause)) continue;
+    const matched =
+      positiveIntegerMatch(IMAGE_COUNT_DIRECT_LIMIT.exec(clause)) ??
+      positiveIntegerMatch(IMAGE_COUNT_CLAUSE_LIMIT.exec(clause));
+    if (matched !== null) return matched;
+  }
+  return null;
 }
 
 const INPUT_TOKEN_CAP_ZH = /输入[^\n]{0,30}超过[^\n]{0,30}token ?上限/iu;

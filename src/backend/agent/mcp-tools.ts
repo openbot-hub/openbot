@@ -22,6 +22,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentClient } from "../agent-client";
 import type { CodexLeftOutTools } from "../codex-mcp-tools";
+import { capDynamicToolResultImages, MAX_IMAGES_PER_TOOL_RESULT } from "../image-context-compaction";
 import type { McpSignInAddressOutcome, McpSignInOffer } from "../mcp-oauth-provider";
 import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
@@ -333,7 +334,8 @@ export function mcpToolCallResponse(answer: McpToolCallResult, copiesItsData = f
     contentItems.push({ type: "inputText", text: note });
   }
   if (contentItems.length === 0) contentItems.push({ type: "inputText", text: "{}" });
-  return { success: result.isError !== true, contentItems };
+  const boundedItems = capDynamicToolResultImages(contentItems, MAX_IMAGES_PER_TOOL_RESULT);
+  return { success: result.isError !== true, contentItems: boundedItems };
 }
 
 export function mcpServersFromGateway(

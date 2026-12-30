@@ -19,6 +19,7 @@ import { isString } from "@openbot/contracts/runtime-values";
 import { Deferred, Effect, Exit } from "effect";
 import { ChunkedServerResponse } from "./chunked-server-response";
 import { runCauseEffect } from "./effect-boundary";
+import { capDynamicToolResultImages, MAX_IMAGES_PER_TOOL_RESULT } from "./image-context-compaction";
 import { type McpOperationError, mcpCall, mcpFailure, mcpResult, mcpSync } from "./mcp-effects";
 import { type DynamicToolResult, isRecord, PROVIDER_STOPPED_WAITING } from "./protocol";
 import { type ProviderClientOperationError, providerFailure } from "./provider-client-effects";
@@ -599,7 +600,7 @@ export class LocalMcpBridge {
             ),
           );
           const content: CallToolResult["content"] = [];
-          for (const item of result.contentItems) {
+          for (const item of capDynamicToolResultImages(result.contentItems, MAX_IMAGES_PER_TOOL_RESULT)) {
             if (item.type === "inputText") {
               content.push({ type: "text", text: item.text });
               continue;

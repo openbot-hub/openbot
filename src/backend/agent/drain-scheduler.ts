@@ -44,6 +44,7 @@ import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
 import { BusyDatabasePeriods, isDatabaseBusy } from "../database/busy-database";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
+import { prunePromptImages } from "../image-context-compaction";
 import {
   channelLane,
   type DeliveryContext,
@@ -2005,9 +2006,29 @@ export class DrainScheduler {
         const preface = [handoff, note, missed, execution?.preface]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
-        if (!preface) return input;
-        const withPreface = prependPromptText(handoff ? joinCompactCommand(input) : input, preface);
-        if (!handoff || input.some((item) => item.type === "localImage")) return withPreface;
+        const rawImageLimit = this.#threads.refusedImageLimit(agent.id, providerThreadId);
+        const imageLimit =
+          rawImageLimit !== null &&
+          rawImageLimit.deliveryIds !== undefined &&
+          batch.some(({ delivery }) => rawImageLimit.deliveryIds?.includes(delivery.id))
+            ? rawImageLimit
+            : null;
+        const applyImageLimit = (items: typeof input) => {
+          if (imageLimit === null) return items;
+          const imageCount = items.filter((item) => item.type === "localImage").length;
+          if (imageCount === 0) return items;
+          const keep =
+            imageLimit.limit !== null
+              ? Math.max(1, imageLimit.limit)
+              : imageCount > 1
+                ? Math.max(1, Math.floor(imageCount / 2))
+                : imageCount;
+          return [...prunePromptImages(items, keep)];
+        };
+        if (!preface) return applyImageLimit(input);
+        const withPreface = applyImageLimit(prependPromptText(handoff ? joinCompactCommand(input) : input, preface));
+        if (!handoff || imageLimit !== null || withPreface.some((item) => item.type === "localImage"))
+          return withPreface;
         const failedTurnImages = this.#threads.failedTurnImages(agent.id, providerThreadId);
         const shownImages = failedTurnImages.slice(0, INPUT_LIMITS.inlineMessagePictures);
         return [...withPreface, ...shownImages.map((path) => ({ type: "localImage" as const, path }))];

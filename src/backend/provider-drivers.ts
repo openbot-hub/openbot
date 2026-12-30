@@ -151,6 +151,7 @@ import {
 import { OPENCODE_DISCOVERED_MODELS_PLUGIN } from "./opencode-discovered-models-plugin";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import type { OpenCodeHost } from "./opencode-host";
+import { OPENCODE_IMAGE_COMPACTION_PLUGIN } from "./opencode-image-compaction-plugin";
 import {
   OPENCODE_MEDIA_PROVIDER_PLUGIN,
   OPENCODE_SENDS_NO_PROVIDER_TEXT_SINCE,
@@ -1304,6 +1305,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                   cli.version,
                 ),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                imageCompaction: writeOpenCodePlugin(
+                  OPENCODE_IMAGE_COMPACTION_PLUGIN,
+                  context.providerStateDirectory,
+                  cli.version,
+                ),
                 thinkingLimit: thinkingLimitPlugin(cli, context),
                 mediaProvider: mediaProviderPlugin(cli, context),
                 discoveredModels: discoveredModelsPlugin(cli, context, processEnv),

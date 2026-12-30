@@ -63,6 +63,7 @@ import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait }
 import { CLAUDE_REASONING_SUFFIX, newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
+import type { ImageCountRetryLimit } from "../image-context-compaction";
 import {
   AUTO_RESULT_KEY_PREFIX,
   channelLane,
@@ -203,6 +204,7 @@ import {
   codexWorkspaceCreditsText,
   GEMINI_CREDITS_DEPLETED,
   GEMINI_INVALID_CREDENTIALS,
+  imageCountDiagnosticLimit,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
   isGeminiAccountDisabled,
@@ -732,6 +734,7 @@ export interface TurnHooks {
     externalThreadId: string,
     failedTurnImages?: readonly string[],
     refusedFiles?: readonly string[],
+    imageLimit?: ImageCountRetryLimit,
   ): Effect.Effect<void, TurnOperationFailed>;
   restoreHandoff(
     externalThreadId: string,
@@ -6406,6 +6409,14 @@ export class TurnLifecycle {
         !refusedPicture && refusesUnreadableFile(running?.client.provider, refusedFailure)
           ? (running?.readFiles ?? [])
           : [];
+      const refusedImageLimit =
+        running !== undefined &&
+        status === "failed" &&
+        reportedError !== undefined &&
+        reportedError !== running.promptBlock &&
+        isImageCountDiagnostic(reportedError)
+          ? { limit: imageCountDiagnosticLimit(reportedError) }
+          : undefined;
       const refusedSound = refusesUnreadableSound(running?.client.provider, refusedFailure);
       if (status === "completed") this.#hooks.forgetRefusedInput(agentId, threadId);
       else if (refusedSound) this.#hooks.keepRefusedSound(agentId, threadId);
@@ -6544,7 +6555,17 @@ export class TurnLifecycle {
               severity: "warning",
             },
           );
-        yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
+        if (refusedImageLimit !== undefined) this.#noteImageLimit(imageLimitChat, status, reportedError);
+        yield* this.#retryRefusedTurn(
+          agentId,
+          threadId,
+          turnId,
+          snapshot,
+          deliveries,
+          undefined,
+          undefined,
+          refusedImageLimit,
+        );
         this.#forgetItemTurns(turnId);
         return;
       }
@@ -6576,7 +6597,17 @@ export class TurnLifecycle {
         (yield* this.#channelsKeepDeliveries(deliveries, true));
       if (chatAppRunsInNewSession || channelRunsInNewSession) {
         if (chatAppRunsInNewSession) this.#hooks.sendChatAppHistoryAgain(publicThreadId);
-        yield* this.#retryRefusedTurn(agentId, threadId, turnId, snapshot, deliveries);
+        if (refusedImageLimit !== undefined) this.#noteImageLimit(imageLimitChat, status, reportedError);
+        yield* this.#retryRefusedTurn(
+          agentId,
+          threadId,
+          turnId,
+          snapshot,
+          deliveries,
+          undefined,
+          undefined,
+          refusedImageLimit,
+        );
         this.#forgetItemTurns(turnId);
         return;
       }
@@ -6843,6 +6874,7 @@ export class TurnLifecycle {
           deliveries.filter((context) => !answeredBeforeRefusal.includes(context)),
           yield* continuedWork,
           refusedFiles,
+          refusedImageLimit,
         );
         return;
       }
@@ -7052,7 +7084,7 @@ export class TurnLifecycle {
           safetyFailure ??
           (shownError !== undefined && shownError.message === reportedError ? shownError.shown : reportedError));
       if (refused && !keepsNewSession)
-        yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
+        yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles, refusedImageLimit);
       if (refused || safetyFailure !== null) {
         const refusedContext =
           refused && failureCause === "context_too_long"
@@ -8336,6 +8368,7 @@ export class TurnLifecycle {
     deliveries: readonly DeliveryContext[],
     continuation?: UsageLimitContinuation,
     refusedFiles?: readonly string[],
+    imageLimit?: ImageCountRetryLimit,
   ) {
     const alone = deliveries.some(({ delivery }) => this.#refusedRetries.has(delivery.id));
     for (const { delivery } of deliveries) this.#refusedRetries.set(delivery.id, alone ? "alone" : "together");
@@ -8351,7 +8384,13 @@ export class TurnLifecycle {
       undefined,
       !alone,
     );
-    yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
+    yield* this.#hooks.dropRefusedSession(
+      agentId,
+      threadId,
+      undefined,
+      refusedFiles,
+      imageLimit ? { ...imageLimit, deliveryIds: deliveries.map(({ delivery }) => delivery.id) } : undefined,
+    );
     this.#hooks.scheduleDrain(agentId);
   }, Effect.uninterruptible);
 

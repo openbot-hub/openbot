@@ -71,6 +71,7 @@ import type { CustomProviderSource } from "./opencode-config";
 import type { ModelServiceTiers } from "./openrouter-service-tiers";
 import { PendingServerRequests } from "./pending-server-requests";
 import { createPiCustomEndpointExtension, piCustomEndpointSecrets } from "./pi-custom-endpoints";
+import { writePiImageCompactionExtension } from "./pi-image-compaction";
 import { createPiKeyExtension, writePiServiceTier } from "./pi-key-providers";
 import {
   createPiMcpExtension,
@@ -404,6 +405,7 @@ interface PiThread {
   preparedInstalled: boolean;
   preparing: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
   handoff: Semaphore.Semaphore;
+  maxContextImages: number | undefined;
   launch: { args: readonly string[]; environment: Record<string, string>; refusedMcpServers: ReadonlySet<string> };
 }
 interface ClientEvents {
@@ -1263,6 +1265,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       });
       const startsOnSession = resume && requestedId && (yield* piSessionOpensAtStart(requestedId));
       const switchesSession = resume && requestedId && !startsOnSession;
+      const maxContextImages =
+        isRecord(params) &&
+        typeof params.maxContextImages === "number" &&
+        Number.isFinite(params.maxContextImages) &&
+        params.maxContextImages >= 1
+          ? Math.floor(params.maxContextImages)
+          : undefined;
       const args = keyExtension ? ["--extension", keyExtension.path] : [];
       const withExtensions = modelKey !== undefined && extensionModels.has(modelKey);
       const dialogGuard = ["--extension", yield* writePiStartupDialogGuard(dirname(extension.path))];
@@ -1275,6 +1284,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               extension.path,
               "--extension",
               yield* writePiNulTextExtension(dirname(extension.path)),
+              "--extension",
+              yield* writePiImageCompactionExtension(dirname(extension.path), maxContextImages),
             ]),
       );
       if (!this.options.profileGeneration && process.platform === "win32")
@@ -1344,6 +1355,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         preparedInstalled: false,
         preparing: null,
         handoff: Semaphore.makeUnsafe(1),
+        maxContextImages,
         launch: { args, environment, refusedMcpServers },
       };
       yield* rpc.keepSessionChildren();
@@ -2420,6 +2432,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       extension ? extension.close().pipe(Effect.ignore) : Effect.void,
     );
     const nulText = yield* writePiNulTextExtension(folder);
+    const imageCompaction = yield* writePiImageCompactionExtension(folder, thread.maxContextImages);
     const rpc = new PiRpc(this.#redact, this.provider);
     let stopping = false;
     rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
@@ -2437,6 +2450,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             ...(keyExtension ? ["--extension", keyExtension.path] : []),
             "--extension",
             nulText,
+            "--extension",
+            imageCompaction,
             "--session-dir",
             sessionFolder,
             "--fork",

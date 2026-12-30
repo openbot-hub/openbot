@@ -3588,8 +3588,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#drain.releaseTaskQueue(agentId, taskId, turnDeliveryIds),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
-        dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
-          this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
+        dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles, imageLimit) =>
+          this.#threads.dropRefusedProviderSession(
+            agentId,
+            externalThreadId,
+            failedTurnImages,
+            refusedFiles,
+            imageLimit,
+          ),
         restoreHandoff: (externalThreadId, sent, note) => this.#threads.restoreHandoff(externalThreadId, sent, note),
         forgetKeptToolPromises: (agentId, externalThreadId) => {
           Effect.runFork(

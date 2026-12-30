@@ -53,6 +53,7 @@ import {
   skillFolderNames,
   userSkillFolderNames,
 } from "../home-skills";
+import { IMAGE_COMPACTION_HIGH_WATER, type ImageCountRetryLimit } from "../image-context-compaction";
 import type { MailboxStore } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import { MCP_PROBE_TOOL_NAME_LENGTH } from "../mcp-probe";
@@ -476,6 +477,8 @@ export class ThreadLifecycle {
   readonly #failedTurnImages = new Map<string, readonly string[]>();
   readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #refusedSounds = new Set<string>();
+  readonly #refusedImageLimits = new Map<string, ImageCountRetryLimit>();
+  readonly #sessionImageLimits = new Map<string, number>();
   readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
@@ -982,6 +985,10 @@ export class ThreadLifecycle {
     return files && provider === "antigravity" ? refusedFilesNote(files) : null;
   }
 
+  refusedImageLimit(agentId: string, providerThreadId: string): ImageCountRetryLimit | null {
+    return this.#refusedImageLimits.get(this.#conversation.publicThreadId(agentId, providerThreadId)) ?? null;
+  }
+
   keepRefusedSound(agentId: string, providerThreadId: string): void {
     this.#refusedSounds.add(this.#conversation.publicThreadId(agentId, providerThreadId));
   }
@@ -990,6 +997,7 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(agentId, providerThreadId);
     this.#refusedFiles.delete(publicThreadId);
     this.#refusedSounds.delete(publicThreadId);
+    this.#refusedImageLimits.delete(publicThreadId);
   }
 
   readonly deletePendingHandoff = Effect.fn("ThreadLifecycle.deletePendingHandoff")(function* (
@@ -1094,6 +1102,8 @@ export class ThreadLifecycle {
     this.#failedTurnImages.clear();
     this.#refusedFiles.clear();
     this.#refusedSounds.clear();
+    this.#refusedImageLimits.clear();
+    this.#sessionImageLimits.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
     this.#sessionsWithRetiredApps.clear();
@@ -1587,11 +1597,18 @@ export class ThreadLifecycle {
         this.#conversation.isExecutionThread(publicThreadId),
       ),
       ...(this.#agentContextUpdates(client) ? { agentContextInSession: true, instructionsFileInSession: true } : {}),
+      ...this.#imageLimitParam(client, publicThreadId),
       serviceName: "openbot",
       ...this.#directToolsParams(agent, client, publicThreadId),
     };
     return { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params };
   });
+
+  #imageLimitParam(client: AgentClient, publicThreadId: string): DynamicRecord {
+    if (!runsOnPiClient(client.provider)) return {};
+    const maxContextImages = this.#sessionImageLimits.get(publicThreadId);
+    return maxContextImages === undefined ? {} : { maxContextImages };
+  }
 
   readonly #startProviderThread = Effect.fn("ThreadLifecycle.prepareProviderThread")(function* (
     this: ThreadLifecycle,
@@ -2660,13 +2677,25 @@ export class ThreadLifecycle {
     externalThreadId: string,
     failedTurnImages: readonly string[] = [],
     refusedFiles: readonly string[] = [],
+    imageLimit?: ImageCountRetryLimit,
   ) {
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const agent = this.#savedAgentOn(agentId, publicThreadId);
     if (!agent) return;
     yield* this.#releaseProviderSession(externalThreadId);
     this.retireProviderSession(agent, externalThreadId);
-    if (failedTurnImages.length > 0) this.#failedTurnImages.set(publicThreadId, failedTurnImages);
+    if (imageLimit !== undefined) {
+      this.#failedTurnImages.delete(publicThreadId);
+      if (imageLimit.deliveryIds && imageLimit.deliveryIds.length > 0)
+        this.#refusedImageLimits.set(publicThreadId, imageLimit);
+      else this.#refusedImageLimits.delete(publicThreadId);
+      const previous = this.#sessionImageLimits.get(publicThreadId) ?? IMAGE_COMPACTION_HIGH_WATER;
+      const tightened =
+        imageLimit.limit !== null
+          ? Math.max(1, Math.min(imageLimit.limit, IMAGE_COMPACTION_HIGH_WATER))
+          : Math.max(1, Math.floor(previous / 2));
+      this.#sessionImageLimits.set(publicThreadId, tightened);
+    } else if (failedTurnImages.length > 0) this.#failedTurnImages.set(publicThreadId, failedTurnImages);
     else this.#failedTurnImages.delete(publicThreadId);
     if (refusedFiles.length > 0)
       this.#refusedFiles.set(publicThreadId, newestFiles(this.#refusedFiles.get(publicThreadId) ?? [], refusedFiles));
@@ -2952,6 +2981,8 @@ export class ThreadLifecycle {
     this.#failedTurnImages.delete(threadId);
     this.#refusedFiles.delete(threadId);
     this.#refusedSounds.delete(threadId);
+    this.#refusedImageLimits.delete(threadId);
+    this.#sessionImageLimits.delete(threadId);
     yield* this.endSessions(this.deactivateSessions(threadId));
   }, Effect.uninterruptible);
 
