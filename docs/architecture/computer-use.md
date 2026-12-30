@@ -697,7 +697,12 @@ the project files changed. Run `bun scripts/browser-godot-game-e2e.ts` to check 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
 that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
-full frame rate. Do not stop it or start a second screencast in this window. Run
+full frame rate. Do not stop it or start a second screencast in this window.
+
+The system makes a window that is larger than the display smaller, also a hidden one. A server shows OpenBot on
+a 1280x800 display. For this reason, the test sets the page size through the debugger, and the picture and
+the input positions agree. It does this on a blank page before the app loads, because an app can read the size
+only at its start, and the command does not answer in a window that has no page. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
 ### App Studio saved data and errors
