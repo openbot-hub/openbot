@@ -123,7 +123,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
         ? "full"
         : "off"
       : undefined;
-  if (savedAutomation === "off") update.automationLevel = "off";
+  if (savedAutomation !== undefined) update.automationLevel = "off";
   if (savedAutomation === "view" || savedAutomation === "full")
     warnings.push(sourceText("error.import.transferLocalScripts", { name }));
   if (value.allowNewChat !== undefined) update.allowNewChat = false;
