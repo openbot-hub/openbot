@@ -412,10 +412,6 @@ export class LocalServers {
     this.#spawn = options.spawn ?? spawnProcess;
   }
 
-  get defaultServerDeleted(): boolean {
-    return this.#options.defaultServer?.state.deleted ?? false;
-  }
-
   get cleanupPending(): boolean {
     return this.#options.defaultServer?.state.cleanupPending ?? false;
   }

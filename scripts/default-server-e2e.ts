@@ -228,7 +228,7 @@ function localService(state: DefaultServer, options: Partial<ConstructorParamete
 }
 const local = localService(before);
 await runCauseEffect(local.load());
-setLocalServerAvailable(() => !local.defaultServerDeleted);
+setLocalServerAvailable(() => !before.deleted);
 const routes = { local: () => "desktop", remote: (id: string) => id };
 assert.equal(await routeToServer(LOCAL_SERVER_ID, routes), "desktop");
 await assert.rejects(runCauseEffect(local.delete(LOCAL_SERVER_ID)), /agents/u);
@@ -611,8 +611,17 @@ assert.equal(rejoined.state.deleted, false);
 user = owner;
 const beside = await sharedDesktop();
 assert.equal(beside.team.sharedWithAnotherAccount, true, "a restored account must keep its data safe");
+await runCauseEffect(beside.service.delete(LOCAL_SERVER_ID));
+const ownerLeft = await sharedDesktop();
+await runCauseEffect(ownerLeft.service.recoverDefault("restore"));
+const bothRestored = await sharedDesktop();
+assert.ok(bothRestored.state.shouldRegister(owner.id, firstHost.serverId));
+assert.ok(bothRestored.state.shouldRegister(other.id, secondHost.serverId), "each restored server must register again");
+await runCauseEffect(bothRestored.state.registered(firstHost.serverId));
 user = other;
 const again = await sharedDesktop();
+assert.ok(!again.state.shouldRegister(owner.id, firstHost.serverId));
+assert.ok(again.state.shouldRegister(other.id, secondHost.serverId));
 await runCauseEffect(again.service.delete(LOCAL_SERVER_ID));
 removals.length = 0;
 user = owner;
@@ -650,6 +659,8 @@ for (const { service } of [
   online,
   rejoined,
   beside,
+  ownerLeft,
+  bothRestored,
   again,
   last,
   gone,
