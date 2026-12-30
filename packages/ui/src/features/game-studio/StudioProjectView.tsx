@@ -110,6 +110,7 @@ export function StudioProjectView(props: {
   const messages = createMemo(() => props.messages.filter(isDockMessage));
   const rows = createMemo(() => props.messages.flatMap(studioRow));
   const waiting = () => props.approval || props.prompt;
+  const settling = () => !props.failed && (!props.loaded || props.hasGame === undefined);
   const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
   const answeredApproval = createHeldApproval<AgentApproval>(() => props.id);
   const shownApproval = () => props.approval ?? answeredApproval.held() ?? undefined;
@@ -282,7 +283,7 @@ export function StudioProjectView(props: {
         data-history-open={props.historyOpen ? "" : undefined}
         style={{ "--studio-chat-size": `${chatSize()}px` }}
       >
-        <div id={`studio-chat-${props.id}`} class="studio-discussion">
+        <div id={`studio-chat-${props.id}`} class="studio-discussion" data-settling={settling() ? "" : undefined}>
           <ChatRunDock dock={runDock} onReveal={revealCard} />
           <div
             class="studio-log"

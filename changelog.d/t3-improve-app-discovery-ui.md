@@ -28,3 +28,4 @@
 ### Fixed
 
 - **Escape** closes a window also when the focus is on one of its tabs.
+- The chat in App Studio moves smoothly when you change to a different app.

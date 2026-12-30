@@ -1180,6 +1180,20 @@
   padding: var(--openbot-space-4);
   scroll-padding: var(--openbot-space-8) var(--openbot-space-4);
 }
+.studio-discussion[data-settling] > .studio-log {
+  animation: studio-log-wait 0s 400ms forwards;
+  opacity: 0;
+}
+@keyframes studio-log-wait {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-log {
+    transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  }
+}
 .studio-log:focus-visible {
   mask-image: none;
   outline: 1px solid var(--openbot-border-focus);

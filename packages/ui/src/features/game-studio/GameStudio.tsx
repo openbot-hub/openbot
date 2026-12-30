@@ -21,9 +21,10 @@ import {
   Trash2,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, flush, Show } from "solid-js";
 import appWindow from "../../assets/game-studio/app-window.webp";
 import { useText } from "../../text";
+import { prefersReducedMotion } from "../../utils";
 import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { TabShape } from "../conversation/TabShape";
@@ -63,6 +64,24 @@ const SHARE_LABELS = {
   edits: "app.gameStudio.shareUpdate",
   paused: "settings.hostedSites.paused",
 } as const;
+
+const CHAT_MOTION = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+
+function moveChat(panel: HTMLElement, composer: HTMLElement, from: DOMRect) {
+  const to = composer.getBoundingClientRect();
+  const rtl = getComputedStyle(composer).direction === "rtl";
+  const shift = rtl ? from.right - to.right : from.left - to.left;
+  if (Math.abs(shift) < 1 && Math.abs(from.width - to.width) < 1) return;
+  composer.animate(
+    [
+      { width: `${from.width}px`, translate: `${shift}px 0` },
+      { width: `${to.width}px`, translate: "0 0" },
+    ],
+    CHAT_MOTION,
+  );
+  for (const part of panel.querySelectorAll(".studio-log, .studio-ideas-row, .studio-stage"))
+    part.animate([{ opacity: 0 }, { opacity: 1 }], CHAT_MOTION);
+}
 
 export type { CaptureStudioCover, ExploreShareHost } from "./ShareGameDialog";
 export type { StudioSharedProjectState } from "./StudioProjectList";
@@ -168,6 +187,23 @@ export function StudioFrame(
     if (listOnly()) return undefined;
     return exploreActive() ? STUDIO_EXPLORE_TAB : studioTabKey(props.selected);
   };
+  let page: HTMLElement | undefined;
+  const shownPanel = () => page?.querySelector<HTMLElement>(".studio-panel:not([hidden])") ?? undefined;
+  const chatComposer = (panel = shownPanel()) =>
+    panel?.querySelector<HTMLElement>(".studio-discussion .agent-dock-composer") ?? undefined;
+  createEffect(
+    () => ({ tab: currentTab(), from: chatComposer()?.getBoundingClientRect() }),
+    ({ from }) => {
+      if (!from?.width || prefersReducedMotion()) return;
+      queueMicrotask(() => {
+        flush();
+        const panel = shownPanel();
+        const composer = chatComposer(panel);
+        if (panel && composer) moveChat(panel, composer, from);
+      });
+    },
+    { defer: true },
+  );
   const newLabel = () => t("app.gameStudio.newProject");
   const panelHidden = (id: string | null) => exploreActive() || props.selected !== id || listOnly();
   const panelLabel = (id: string | null) => find(id)?.name ?? newLabel();
@@ -183,7 +219,13 @@ export function StudioFrame(
   const slot = (id: string | null) =>
     !exploreActive() && id !== null && props.selected === id && !props.historyOpen ? gameActions() : undefined;
   return (
-    <Tabs.Root as="main" class="studio-page" data-list={listShown() ? "" : undefined} value={currentTab() ?? ""}>
+    <Tabs.Root
+      as="main"
+      ref={(element: HTMLElement) => (page = element)}
+      class="studio-page"
+      data-list={listShown() ? "" : undefined}
+      value={currentTab() ?? ""}
+    >
       <PageHeader title={t("app.rail.gameStudio")} hideTitle frame="window" class="studio-header">
         <Show when={hasList()}>
           <IconButton
