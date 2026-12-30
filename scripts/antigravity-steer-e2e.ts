@@ -423,7 +423,8 @@ try {
   );
 
   report.readLate = {};
-  for (const prompt of ["old step", "old answer", "open answer"]) {
+  for (const prompt of ["old step", "old answer", "open answer", "fast reply on an old CLI"]) {
+    const oldCli = prompt === "fast reply on an old CLI";
     const { items, stop } = collectCompletedItems(client, thread);
     const readTurn = await startTurn(client, thread, log, prompt);
     await waitFor("the first command to end", () => items.some((item) => item.type === "toolCall"), 10_000);
@@ -456,12 +457,12 @@ try {
     report.readLate[prompt] = { items, reply };
     assert.deepEqual(
       reply,
-      ["It is slow because the disk is full."],
+      [`${oldCli ? "The first request is done.\n\n" : ""}It is slow because the disk is full.`],
       `A text that Gemini was already writing must not count as the reply to a later message (${prompt}).`,
     );
     assert.deepEqual(
       items.filter((item) => item.phase === "final_answer").map((item) => item.text?.trim()),
-      [...(prompt === "old step" ? [] : ["The first request is done."]), "All done."],
+      [...(prompt === "old step" || oldCli ? [] : ["The first request is done."]), "All done."],
       `Only a finished answer stays a reply of its own (${prompt}).`,
     );
   }

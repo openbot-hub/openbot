@@ -5819,7 +5819,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#markEmptyNote(turn);
   }
 
-  #noteSteersRead(thread: AcpThread, turn: AcpTurn, update: SessionUpdate, lateText: boolean): void {
+  #noteSteersRead(thread: AcpThread, turn: AcpTurn, update: SessionUpdate): void {
     const steers = turn.steersAfterResponse;
     if (steers === null) return;
     if (update.sessionUpdate === "tool_call") {
@@ -5829,14 +5829,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "agent_thought_chunk") return;
-    const text = update.content.type === "text" ? update.content.text.trim() : "";
-    if (!steers.ended || !text) return;
     const messageId = contentMessageId(update);
-    if (messageId !== null && turn.textMessageId !== null) {
-      if (messageId === turn.textMessageId) return;
-    } else if (lateText) return;
+    const unknownEnd = update.sessionUpdate === "agent_message_chunk" && messageId === null;
+    if (!unknownEnd) {
+      const text = update.content.type === "text" ? update.content.text.trim() : "";
+      if (!steers.ended || !text || (messageId !== null && messageId === turn.textMessageId)) return;
+    }
     turn.steersAfterResponse = null;
-    if (turn.text.trim()) this.#closeReplyBeforeSteer(thread, turn);
+    if (turn.text.trim() && !unknownEnd) this.#closeReplyBeforeSteer(thread, turn);
     this.#markEmptyNote(turn);
   }
 
@@ -6862,7 +6862,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       delete turn.retrying;
       this.#emitTurnProgress(thread, turn, recovered);
     }
-    this.#noteSteersRead(thread, turn, update, lateText);
+    this.#noteSteersRead(thread, turn, update);
     this.#applyTurnUpdate(thread, turn, update);
     if (lateText) this.#noteReplyEnd(thread, turn);
     else if ((turn.quietNoUpdate || turn.channelResultPosted) && turn.replyEnd === null)
