@@ -29,7 +29,7 @@ import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortc
 import { useAgents } from "../agents/agents-context";
 import { setVoiceTalkKey, useVoiceTalkKey, watchDesktopFnKey } from "../conversation/voice-talk-key";
 import { changeGlidePreferences, glidePreferences } from "../screen-ask/glide-preference";
-import { MacVoicePermissions, SettingsSelect } from "./voice-settings-shared";
+import { MacVoicePermissions, SettingsSelect, talkKeyAnalyticsKind } from "./voice-settings-shared";
 
 const AUTOMATIC_COLOR = "automatic";
 const COLOR_VALUES = [AUTOMATIC_COLOR, ...GLIDE_REPLY_COLORS] as const;
@@ -151,6 +151,7 @@ export function SettingsGlideTab(props: {
   const preferences = glidePreferences;
   const color = () => preferences().replyColor ?? AUTOMATIC_COLOR;
   const mac = () => props.platform === "darwin";
+  const watchFnKey = () => (mac() ? watchDesktopFnKey : undefined);
   const talkKey = useVoiceTalkKey(() => props.platform, "glide");
 
   return (
@@ -181,16 +182,10 @@ export function SettingsGlideTab(props: {
                   setVoiceTalkKey(key, talkKey().platform, "glide");
                   desktopAnalytics.track("glide_settings_action", {
                     setting: "talk_key",
-                    talk_key_kind: !key
-                      ? "reset"
-                      : key.code === "Fn" && !key.ctrl && !key.alt && !key.shift && !key.meta
-                        ? "fn"
-                        : key.code === null
-                          ? "modifier_chord"
-                          : "key",
+                    talk_key_kind: talkKeyAnalyticsKind(key),
                   });
                 }}
-                watchFnKey={mac() ? watchDesktopFnKey : undefined}
+                watchFnKey={watchFnKey()}
               />
             </ItemActions>
           </Item>

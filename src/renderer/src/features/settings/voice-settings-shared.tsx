@@ -20,10 +20,12 @@ import {
   SelectTrigger,
   SelectValue,
   SettingsSection,
+  toast,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, onSettled } from "solid-js";
+import type { TalkKeyAnalyticsKind } from "../../analytics";
 import { MacPermissionRow, PermissionRow } from "../computer-use/ComputerUseSetup";
 import { computerUsePort } from "../computer-use/computer-use-port";
 import { screenAskPort } from "../screen-ask/screen-ask-port";
@@ -37,6 +39,14 @@ import {
   parakeetLanguageModel,
   shownVoiceLanguage,
 } from "./voice-model-catalog";
+
+export function talkKeyAnalyticsKind(
+  key: { code: string | null; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean } | null,
+): TalkKeyAnalyticsKind {
+  if (!key) return "reset";
+  if (key.code === "Fn" && !key.ctrl && !key.alt && !key.shift && !key.meta) return "fn";
+  return key.code === null ? "modifier_chord" : "key";
+}
 
 export function SettingsSelect(props: {
   value: string;
@@ -75,7 +85,7 @@ export function MacVoicePermissions(props: {
   onOpenPermission?: ((permission: MacPermissionId | "microphone") => void) | undefined;
   onMicrophoneAccess?: ((access: MicrophoneAccess) => void) | undefined;
 }): JSX.Element {
-  const { t } = useText();
+  const { t, errorMessage } = useText();
   const [permissions, setPermissions] = createSignal<ComputerUseState["permissions"]>([]);
   const [microphone, setMicrophone] = createSignal<MicrophoneAccess>("unknown");
   const [busy, setBusy] = createSignal<MacPermissionId | "microphone" | null>(null);
@@ -121,7 +131,8 @@ export function MacVoicePermissions(props: {
       if (permission === "microphone") {
         showMicrophone(await screenAskPort().screenAsk.requestMicrophone());
       } else {
-        show(await computerUsePort().computerUse.openPermissionPane(permission));
+        const state = await computerUsePort().computerUse.openPermissionPane(permission);
+        if (!disposed) setPermissions(state.permissions);
       }
     } catch {
       load();
@@ -134,7 +145,10 @@ export function MacVoicePermissions(props: {
     setResetting(permission);
     try {
       show(await computerUsePort().computerUse.resetPermission(permission));
-    } catch {
+    } catch (cause) {
+      toast.error(errorMessage(cause, t("computerUse.help.resetFailed")), {
+        report: { operation: "settings", source: "system", cause_code: "unknown" },
+      });
       load();
     } finally {
       if (!disposed) setResetting(null);
@@ -296,6 +310,17 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     if (languageChoosesModel()) store().useModelForLanguage(parakeetLanguageModel(language), language);
     else store().setLanguage(language);
   };
+  const tinyAsrControls = createMemo(() => {
+    if (serverDictates() || settings()?.modelId !== "tinyasr") return undefined;
+    return {
+      downloadedPacks: store().state.tinyAsrPacks,
+      downloading: store().state.statuses.tinyasr?.phase === "downloading",
+      onDownloadLanguage: (language: Parameters<SettingsVoiceStore["downloadTinyAsrLanguage"]>[0]) =>
+        store().downloadTinyAsrLanguage(language, listen.chosenLanguages()),
+      onRemoveLanguage: (language: Parameters<SettingsVoiceStore["removeTinyAsrLanguage"]>[0]) =>
+        store().removeTinyAsrLanguage(language, listen.chosenLanguages()),
+    };
+  });
 
   return {
     ...listen,
@@ -305,5 +330,6 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     languageDescription,
     languageLocked,
     chooseLanguage,
+    tinyAsrControls,
   };
 }

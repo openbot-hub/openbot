@@ -45,6 +45,7 @@ interface RecordedAudio {
 interface WarmMicController {
   setDevice: (deviceId: string | null) => void;
   activeDeviceId: () => string | null;
+  isBusy: () => boolean;
   warm: () => Promise<void>;
   beginCapture: () => number;
   startRecording: (captureId: number) => Promise<boolean>;
@@ -474,6 +475,7 @@ function createWarmMic(): WarmMicController {
   return {
     setDevice,
     activeDeviceId,
+    isBusy: () => recording || starting,
     warm,
     beginCapture,
     startRecording,
@@ -535,6 +537,29 @@ export function WisperSurface() {
     let lastTimerTenth = -1;
     let tickFrame: number | undefined;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    let pendingDeviceRecheck = false;
+
+    const handleDeviceChange = () => {
+      if (disposed || !keepMicWarm || suspended || !microphoneId) return;
+      if (mic.isBusy()) {
+        pendingDeviceRecheck = true;
+        return;
+      }
+      pendingDeviceRecheck = false;
+      if (mic.activeDeviceId() === microphoneId) return;
+      const wanted = microphoneId;
+      void navigator.mediaDevices
+        ?.enumerateDevices()
+        .then((devices) => {
+          if (disposed || !keepMicWarm || suspended || mic.isBusy() || microphoneId !== wanted) return;
+          if (devices.some((device) => device.kind === "audioinput" && device.deviceId === wanted)) {
+            mic.release();
+            void mic.warm().catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
+    };
 
     function warmResources(): void {
       if (suspended) return;
@@ -679,6 +704,7 @@ export function WisperSurface() {
         if (!started) {
           finishedId = event.id;
           mic.cancelRecording(captureId, keepMicWarm && !suspended);
+          if (pendingDeviceRecheck) handleDeviceChange();
           glideSync.set(false);
           showBriefError(event.id, t("settings.wisper.error.microphone"));
           return;
@@ -687,6 +713,7 @@ export function WisperSurface() {
         if (currentId !== event.id || finishedId === event.id) return;
         finishedId = event.id;
         mic.cancelRecording(captureId, keepMicWarm && !suspended);
+        if (pendingDeviceRecheck) handleDeviceChange();
         glideSync.set(false);
         const denied =
           cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "SecurityError");
@@ -708,6 +735,7 @@ export function WisperSurface() {
 
       try {
         const { samples, liveSamples } = await mic.stopRecording(captureId, keepMicWarm && !suspended);
+        if (pendingDeviceRecheck) handleDeviceChange();
         if (id !== currentId) return;
         if (liveSamples < VOICE_AUDIO_LIMITS.sampleRate * 0.15 || samplesAreSilent(samples)) {
           settleToIdle(id);
@@ -759,6 +787,7 @@ export function WisperSurface() {
       if (id !== currentId || finishedId === id) return;
       finishedId = id;
       mic.cancelRecording(activeCaptureId, keepMicWarm && !suspended);
+      if (pendingDeviceRecheck) handleDeviceChange();
       glideSync.set(false);
       settleToIdle(id);
     }
@@ -800,23 +829,6 @@ export function WisperSurface() {
       cancelSession(event.id);
     });
 
-    let disposed = false;
-
-    const handleDeviceChange = () => {
-      if (disposed || !keepMicWarm || suspended || phase() === "recording" || !microphoneId) return;
-      if (mic.activeDeviceId() === microphoneId) return;
-      const wanted = microphoneId;
-      void navigator.mediaDevices
-        ?.enumerateDevices()
-        .then((devices) => {
-          if (disposed || !keepMicWarm || suspended || phase() === "recording" || microphoneId !== wanted) return;
-          if (devices.some((device) => device.kind === "audioinput" && device.deviceId === wanted)) {
-            mic.release();
-            void mic.warm().catch(() => undefined);
-          }
-        })
-        .catch(() => undefined);
-    };
     navigator.mediaDevices?.addEventListener("devicechange", handleDeviceChange);
 
     void port.wisper.overlayReady().catch(() => undefined);

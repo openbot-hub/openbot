@@ -354,6 +354,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       ...(openProviders ? [{ text: t("conversation.voice.signInAgainLink"), onOpen: openProviders }] : []),
     ];
   });
+  const watchFnKey = () => (props.platform === "darwin" ? watchDesktopFnKey : undefined);
   return (
     <Show when={pillAgent()}>
       {(agent) => (
@@ -370,7 +371,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
           {...controls}
           onTalkLost={talkLost}
           talkKey={talkKey()}
-          watchFnKey={props.platform === "darwin" ? watchDesktopFnKey : undefined}
+          watchFnKey={watchFnKey()}
           onInterrupt={conversation.interrupt}
           onEnd={endVoiceConversation}
           speed={replySpeed()}

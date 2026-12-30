@@ -192,6 +192,7 @@ interface SettingsVoiceTabProps {
 export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const { t } = useText();
   const talkKey = useVoiceTalkKey(() => props.platform);
+  const watchFnKey = () => (props.platform === "darwin" ? watchDesktopFnKey : undefined);
   const [panel, setPanel] = createStore<{ sheet: ModelKind | null; languages: boolean; server: boolean }>({
     sheet: null,
     languages: false,
@@ -214,6 +215,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     languageDescription,
     languageLocked,
     chooseLanguage,
+    tinyAsrControls,
   } = useVoiceLanguageState(() => props.store);
   const serverSpeaks = () => server()?.routes.speech === true;
   const serverSpeakNote = () => {
@@ -222,17 +224,6 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       ? t("settings.voice.speech.serverSpeaks")
       : t("settings.voice.speech.serverVoice");
   };
-  const tinyAsrControls = createMemo(() => {
-    if (serverDictates() || settings()?.modelId !== "tinyasr") return undefined;
-    return {
-      downloadedPacks: props.store.state.tinyAsrPacks,
-      downloading: props.store.state.statuses.tinyasr?.phase === "downloading",
-      onDownloadLanguage: (language: Parameters<SettingsVoiceStore["downloadTinyAsrLanguage"]>[0]) =>
-        props.store.downloadTinyAsrLanguage(language, chosenLanguages()),
-      onRemoveLanguage: (language: Parameters<SettingsVoiceStore["removeTinyAsrLanguage"]>[0]) =>
-        props.store.removeTinyAsrLanguage(language, chosenLanguages()),
-    };
-  });
 
   const speech = () => props.store.state.speech;
   const geminiLiveKeyKnown = () => Boolean(speech().settings?.geminiLive) && props.store.state.geminiLiveKey !== null;
@@ -538,7 +529,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               <TalkKeyRecorder
                 binding={talkKey()}
                 onChange={(key) => setVoiceTalkKey(key, talkKey().platform)}
-                watchFnKey={props.platform === "darwin" ? watchDesktopFnKey : undefined}
+                watchFnKey={watchFnKey()}
               />
             </ItemActions>
           </Item>

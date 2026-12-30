@@ -35,7 +35,7 @@ import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
-import { desktopAnalytics, type TalkKeyAnalyticsKind } from "../../analytics";
+import { desktopAnalytics } from "../../analytics";
 import {
   defaultScopeTalkKey,
   setVoiceTalkKey,
@@ -56,7 +56,12 @@ import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { VoiceModelSheet } from "./VoiceModelPicker";
 import { type ModelDownload, ModelDownloadToasts } from "./VoiceModelRow";
 import { modelFullName } from "./voice-model-catalog";
-import { MacVoicePermissions, SettingsSelect, useVoiceLanguageState } from "./voice-settings-shared";
+import {
+  MacVoicePermissions,
+  SettingsSelect,
+  talkKeyAnalyticsKind,
+  useVoiceLanguageState,
+} from "./voice-settings-shared";
 
 const MODE_CHOICES: string[] = [...WISPER_MODES];
 const TOGGLE_ONLY_CHOICES: string[] = ["toggle"];
@@ -65,14 +70,6 @@ const IDLE_CHOICES: string[] = [...WISPER_IDLE_BEHAVIORS];
 const DONE_HOLD_CHOICES: string[] = WISPER_DONE_HOLD_MS.map(String);
 const WISPER_MAC_PERMISSIONS: readonly MacPermissionId[] = ["accessibility"];
 const SYSTEM_DEFAULT_MICROPHONE = "default";
-
-function talkKeyAnalyticsKind(
-  key: { code: string | null; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean } | null,
-): TalkKeyAnalyticsKind {
-  if (!key) return "reset";
-  if (key.code === "Fn" && !key.ctrl && !key.alt && !key.shift && !key.meta) return "fn";
-  return key.code === null ? "modifier_chord" : "key";
-}
 
 interface AudioInputDevice {
   id: string;
@@ -222,6 +219,7 @@ function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HT
     languageDescription,
     languageLocked,
     chooseLanguage,
+    tinyAsrControls,
   } = useVoiceLanguageState(() => props.store);
   const activeModelName = () => {
     const model = activeListen();
@@ -242,17 +240,6 @@ function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HT
   const downloadingModelId = () => (localPhase() === "downloading" ? localModelId() : null);
   const readyModelId = () => (localPhase() === "ready" ? localModelId() : null);
   const languagesOpen = () => panel() === "languages" || panel() === "sheet-languages";
-  const tinyAsrControls = createMemo(() => {
-    if (serverDictates() || settings()?.modelId !== "tinyasr") return undefined;
-    return {
-      downloadedPacks: props.store.state.tinyAsrPacks,
-      downloading: props.store.state.statuses.tinyasr?.phase === "downloading",
-      onDownloadLanguage: (language: Parameters<SettingsVoiceStore["downloadTinyAsrLanguage"]>[0]) =>
-        props.store.downloadTinyAsrLanguage(language, chosenLanguages()),
-      onRemoveLanguage: (language: Parameters<SettingsVoiceStore["removeTinyAsrLanguage"]>[0]) =>
-        props.store.removeTinyAsrLanguage(language, chosenLanguages()),
-    };
-  });
   const localStatusText = () => {
     const status = localStatus();
     if (!status) return null;
@@ -440,6 +427,7 @@ export function SettingsWisperTab(props: {
   const { t, format } = useText();
   const preferences = wisperPreferences;
   const mac = () => props.platform === "darwin";
+  const watchFnKey = () => (mac() ? watchDesktopFnKey : undefined);
   const linux = () => props.platform === "linux";
   const talkKey = useVoiceTalkKey(() => props.platform, "wisper");
   const [microphones, setMicrophones] = createSignal<readonly AudioInputDevice[]>([]);
@@ -520,7 +508,7 @@ export function SettingsWisperTab(props: {
                   });
                 }}
                 onRecordingChange={setWisperRecordingTalkKey}
-                watchFnKey={mac() ? watchDesktopFnKey : undefined}
+                watchFnKey={watchFnKey()}
               />
             </ItemActions>
           </Item>
