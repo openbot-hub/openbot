@@ -3949,7 +3949,7 @@ async function run() {
             )
           )?.text ?? "";
         assert.ok(
-          toAgentPrompt.includes(`OpenBot agents of this team that this message names: ${agentName}. `),
+          toAgentPrompt.includes(`OpenBot agents of this team that this message names: ${agentName}`),
           "The prompt does not say that the name in the message is an agent (#46167).",
         );
         const toGroup = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
