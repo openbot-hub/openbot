@@ -802,6 +802,25 @@ try {
   const sideAnswer = await waitFor("director: the side chat asks", () => toolResult(sideFrom, "send_message"));
   const sideDelivery = deliveryOf(weaver, sentMessageId(sideAnswer));
   await waitFor("weaver: the side chat's thread runs", () => deliveryStatus(sideDelivery) === "running");
+  await waitFor("director: the side chat can ask again", () => !mailbox.taskBusy(director, sideChat.id));
+  const followFrom = protocol().length;
+  const sideFollowUp = {
+    recipientAgentIds: [weaver],
+    text: "Encode the clip in color too.",
+    replyToMessageId: sentMessageId(sideAnswer),
+  };
+  await runCauseEffect(
+    agents.sendMessage({
+      agentId: director,
+      taskId: sideChat.id,
+      text: `THREAD_MESSAGE:${JSON.stringify(sideFollowUp)}`,
+    }),
+  );
+  const followAnswer = await waitFor("director: the side chat asks again", () =>
+    toolResult(followFrom, "send_message"),
+  );
+  const followDelivery = deliveryOf(weaver, sentMessageId(followAnswer));
+  assert.equal(deliveryStatus(followDelivery), "queued", "weaver: the side chat's second request does not wait");
   const mainStart = await sendThreadMessage(director, {
     recipientAgentIds: [weaver],
     text: "Encode the clip.",
@@ -814,6 +833,11 @@ try {
   const mainStop = await stopResult(await askToStop(director, weaver));
   assert.equal(stoppedThreads(mainStop.answer), JSON.stringify([{ title: "Main", lastAnswer: null }]));
   assert.equal(deliveryStatus(sideDelivery), "running", "director: the main chat stopped the work of its side chat");
+  assert.equal(
+    deliveryStatus(followDelivery),
+    "queued",
+    "director: the main chat cancelled a request of its side chat",
+  );
   const sideStopFrom = protocol().length;
   await waitFor("director: the side chat is idle", () => !mailbox.taskBusy(director, sideChat.id));
   await runCauseEffect(
@@ -822,6 +846,7 @@ try {
   const sideStop = await stopResult(sideStopFrom);
   assert.equal(stoppedThreads(sideStop.answer), JSON.stringify([{ title: "Side", lastAnswer: "The clip is ready." }]));
   assert.equal(deliveryStatus(sideDelivery), "interrupted", "director: the side chat cannot stop its own thread");
+  assert.equal(deliveryStatus(followDelivery), "cancelled", "director: the side chat's waiting request stayed");
   report.starts.push({ name: "agent stop from the main chat keeps the side chat's thread", ...mainStop });
   report.starts.push({ name: "agent stop from the side chat", ...sideStop });
   report.passed = true;

@@ -2636,7 +2636,7 @@ notifications that `TurnLifecycle` sees; they are in memory only, so after a res
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
 refuses the caller itself, a channel turn, and a turn that any delivery other than the caller's
 started, so an agent cannot stop work from the user, a routine, or another agent. It cancels the
-caller's queued requests to the target, in its main chat and in its threads
+caller's queued requests to the target, in its main chat, and in its threads when the calling chat asked for them
 (`MailboxStore.queuedRequestIdsFrom`), before it sends `turn/interrupt`, because the interrupted
 turn drains the queue as it completes. It also stops each running thread that the caller started in the target,
 with its commands, when all deliveries of the running turn come from the chat that calls (#45214). `askingChat` tells the

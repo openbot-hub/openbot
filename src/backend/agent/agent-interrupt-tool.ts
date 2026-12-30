@@ -97,10 +97,10 @@ export class AgentInterruptTool {
       reason: reason ?? null,
     });
     const chat = this.#chatOf(callerAgentId, params);
-    let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+    let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId, chat));
     if (this.#startingThreadsOf(agentId, callerAgentId, chat).length > 0) {
       yield* this.#awaitStartingThreads(agentId, callerAgentId, chat);
-      cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+      cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId, chat));
     }
     const stoppedThreads = yield* this.#stopThreadsOf(agentId, callerAgentId, chat, stopFor);
     const threadStarting = this.#startingThreadsOf(agentId, callerAgentId, chat).length > 0;
@@ -112,7 +112,7 @@ export class AgentInterruptTool {
       const start = this.#drain.laneTaskFor(agentId, null);
       if (start) {
         yield* Effect.interruptible(Effect.ignore(start)).pipe(Effect.timeoutOption(STARTING_TURN_WAIT_MS));
-        cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+        cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId, chat));
       }
     }
     const stillStarting = () => {
@@ -283,8 +283,8 @@ export class AgentInterruptTool {
     );
   }
 
-  #cancelQueuedFrom(agentId: string, callerAgentId: string): number {
-    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId);
+  #cancelQueuedFrom(agentId: string, callerAgentId: string, chat: string): number {
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId, chat);
     try {
       for (const deliveryId of deliveryIds) {
         this.#mailbox.cancelNow(agentId, deliveryId);

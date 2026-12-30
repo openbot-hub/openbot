@@ -1757,7 +1757,7 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
-  queuedRequestIdsFrom(agentId: string, senderAgentId: string): string[] {
+  queuedRequestIdsFrom(agentId: string, senderAgentId: string, chat: string): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
       .filter((delivery) => {
@@ -1769,7 +1769,9 @@ export class MailboxStore {
           !message.messaging &&
           !isHiddenTrigger(message) &&
           !waitsForPlanContinuation(delivery) &&
-          (message.taskId ? this.#isThreadRequest(agentId, message) : !isAnswer(message))
+          (message.taskId
+            ? this.#isThreadRequest(agentId, message) && this.askingChat(message.id) === chat
+            : !isAnswer(message))
         );
       })
       .map((delivery) => delivery.id);
