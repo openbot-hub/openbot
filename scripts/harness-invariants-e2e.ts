@@ -827,6 +827,11 @@ const CASES: readonly CheckCase[] = [
         );
         assert.ok(instructions.includes(`ask via ${askTool} to align on goals/direction before starting.`));
         assert.ok(instructions.includes("Act with smart defaults on clear reversible steps."));
+        assert.ok(
+          instructions.includes(
+            "Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested.",
+          ),
+        );
       }
 
       const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");

@@ -96,6 +96,7 @@ import {
   devinMcpServerName,
   grokMcpServerName,
   type McpServerDrop,
+  type McpSessionChat,
   providerMcpServerName,
 } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
@@ -669,6 +670,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
+  readonly #unboundComputerUseFailures = new Map<string, AgentProvider>();
+  readonly #reportComputerUseFailure: ((provider: AgentProvider, chat: McpSessionChat | null) => void) | undefined;
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
   readonly #poolInUse = new Map<AgentProvider, string | null>();
   readonly #resetCredits = new WeakMap<AgentClient, number | null>();
@@ -791,6 +794,7 @@ export class ProviderRuntime implements ProviderPort {
     recordCodexMcpStart?: (config: McpServerConfig) => void;
     reportRefusedMcpToolList?: (server: string, text: string) => void;
     mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
+    reportComputerUseFailure?: (provider: AgentProvider, chat: McpSessionChat | null) => void;
     accounts?: ProviderAccountStore;
     idleRelease?: ProviderIdleRelease;
   }) {
@@ -800,6 +804,13 @@ export class ProviderRuntime implements ProviderPort {
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
     this.#conversation = options.conversation;
+    this.#reportComputerUseFailure = options.reportComputerUseFailure;
+    this.#conversation.onThreadBound((threadId) => {
+      const provider = this.#unboundComputerUseFailures.get(threadId);
+      if (!provider) return;
+      this.#unboundComputerUseFailures.delete(threadId);
+      this.#reportComputerUseFailure?.(provider, this.#boundChat(threadId));
+    });
     this.#hooks = options.hooks;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -1114,6 +1125,13 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.off", { provider: agentProviderName(provider) }));
   }
 
+  #requireCliUsed(provider: AgentProvider): void {
+    const runsAnother = BUILT_IN_PROVIDER_DRIVERS.some(
+      (driver) => driver.cliProvider === provider && !this.#off.has(driver.id),
+    );
+    if (!runsAnother) this.requireProviderOn(provider);
+  }
+
   readonly setProviderOn = Effect.fn("ProviderRuntime.setProviderOn")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -1193,12 +1211,18 @@ export class ProviderRuntime implements ProviderPort {
     {
       preferInstalled = true,
       wake = false,
+      requireOn = true,
       agentEnd,
-    }: { preferInstalled?: boolean; wake?: boolean; agentEnd?: Deferred.Deferred<void> | undefined } = {},
+    }: {
+      preferInstalled?: boolean;
+      wake?: boolean;
+      requireOn?: boolean;
+      agentEnd?: Deferred.Deferred<void> | undefined;
+    } = {},
   ) {
     const ended = () => agentEnd !== undefined && Deferred.isDoneUnsafe(agentEnd);
     return yield* Effect.gen({ self: this }, function* () {
-      yield* providerStep(() => this.requireProviderOn(provider));
+      if (requireOn) yield* providerStep(() => this.requireProviderOn(provider));
       if (provider === "acp" && savedCustomAgents(this.#credentials).length === 0) {
         return yield* new ProviderOperationFailed({
           cause: new CodexCliError(sourceText("error.provider.customAgentNone"), "missing"),
@@ -4302,8 +4326,10 @@ export class ProviderRuntime implements ProviderPort {
     const waitingSince = Date.now();
     while (true) {
       yield* this.#awaitIdleForUpdate(provider, signal, onWait, waitingSince);
-      const status = yield* this.#runProviderConnectionCommand(provider, () =>
-        this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+      const status = yield* this.#runProviderConnectionCommand(
+        provider,
+        () => this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+        false,
       );
       if (status) return status;
     }
@@ -4351,6 +4377,8 @@ export class ProviderRuntime implements ProviderPort {
     keepsWorkingCopy: boolean,
     waitingSince: number,
   ) {
+    yield* providerStep(() => this.#requireCliUsed(provider));
+    const off = this.#off.has(provider);
     yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -4372,7 +4400,7 @@ export class ProviderRuntime implements ProviderPort {
           throw new Error(sourceText("error.provider.cliSigningIn", { provider: agentProviderName(provider) }));
         if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) return false;
         this.#updatesWhenIdle.delete(provider);
-        this.#setProviderConnectionState(provider, false);
+        if (!off) this.#setProviderConnectionState(provider, false);
         this.#replacingCli.add(provider);
         this.#hooks.onProviderHeld?.(provider);
         recordRestartActivity();
@@ -4385,7 +4413,7 @@ export class ProviderRuntime implements ProviderPort {
           installed = true;
           forgetWindowsLookups();
           this.#bundledExecutables[provider] = executable;
-          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false });
+          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false, requireOn: !off });
           if (cli.source !== "managed" || cli.executable !== executable)
             return yield* new ProviderOperationFailed({
               cause: new Error(
@@ -4394,7 +4422,7 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             });
-          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
+          if (!off) yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
           this.cancelProviderRestart(provider);
           this.#environmentReloadPending.delete(provider);
           this.#environmentReloadWaitsSince.delete(provider);
@@ -4431,7 +4459,7 @@ export class ProviderRuntime implements ProviderPort {
                     }),
                 { cause },
               );
-              if (!keepsCurrent || keptRuns)
+              if (!off && (!keepsCurrent || keptRuns))
                 this.#setProviderConnectionFailure(
                   provider,
                   failure,
@@ -6794,7 +6822,22 @@ export class ProviderRuntime implements ProviderPort {
     });
     if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && (client.provider === "codex" || key === config.name))
       this.#reportGitHubToolsFailure(client.provider);
-    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) this.#reportComputerUseFailure(client.provider);
+    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) {
+      const chat = getRecord(params, "chat");
+      const agentId = getString(chat, "agentId");
+      const chatThreadId = getString(chat, "threadId");
+      if (threadId && !this.#conversation.agentForThread(threadId)) {
+        this.#unboundComputerUseFailures.set(threadId, client.provider);
+        const [oldest] = this.#unboundComputerUseFailures.keys();
+        if (oldest !== undefined && this.#unboundComputerUseFailures.size > REPORTED_MCP_FAILURES_LIMIT)
+          this.#unboundComputerUseFailures.delete(oldest);
+      } else {
+        this.#reportComputerUseFailure?.(
+          client.provider,
+          agentId && chatThreadId ? { agentId, threadId: chatThreadId } : this.#boundChat(threadId),
+        );
+      }
+    }
     if (!config || !server) return;
     this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexMcpFailureKind(message) : undefined);
     const signIn =
@@ -7540,14 +7583,11 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  #reportComputerUseFailure(provider: AgentProvider): void {
-    const key = [provider, COMPUTER_USE_MCP_SERVER_ID].join("\u0000");
-    if (this.#reportedMcpFailures.has(key)) return;
-    this.#reportedMcpFailures.add(key);
-    this.#emitError(
-      `${provider}_computer_use_not_started`,
-      sourceText("error.backend.computerUseNotStarted", { provider: agentProviderName(provider) }),
-    );
+  #boundChat(externalThreadId: string | null | undefined): McpSessionChat | null {
+    const agentId = externalThreadId ? this.#conversation.agentForThread(externalThreadId) : undefined;
+    return externalThreadId && agentId && this.#conversation.isChatSession(externalThreadId)
+      ? { agentId, threadId: this.#conversation.publicThreadId(agentId, externalThreadId) }
+      : null;
   }
 
   #recordProviderError(provider: AgentProvider, error: unknown): void {

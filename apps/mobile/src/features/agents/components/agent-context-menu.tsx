@@ -4,6 +4,7 @@ import { type Href, Link, router } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
+import { useChatRowLight } from "@/features/agents/components/chat-row-activation";
 import { useChatFolderPin } from "@/features/agents/components/use-chat-folder-pin";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
@@ -174,7 +175,7 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
   };
 }
 
-function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
+function useAgentContextMenu(agent: MobileAgent, dormant: boolean, light: boolean) {
   const { t } = useText();
   const {
     isPinned,
@@ -199,6 +200,7 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
     handleDuplicate,
     handleDelete,
   } = useAgentMenuActions(agent, !dormant);
+  if (light) return <Link.Menu>{null}</Link.Menu>;
   return (
     <Link.Menu>
       <Link.MenuAction icon={isUnread ? "envelope.open" : "envelope.badge"} onPress={handleRead}>
@@ -274,11 +276,12 @@ export function AgentContextMenuLink({
   dormant?: boolean;
   children: ReactNode;
 }) {
-  const agentContextMenu = useAgentContextMenu(agent, dormant);
+  const light = useChatRowLight(dormant);
+  const agentContextMenu = useAgentContextMenu(agent, dormant, light);
   return (
     <Link href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
-      {preview}
+      {light ? null : preview}
       {agentContextMenu}
     </Link>
   );

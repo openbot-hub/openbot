@@ -872,6 +872,7 @@ interface Report {
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   cursorLateSteps: Record<string, string | null>;
+  cursorCommands: Record<string, { status: string | null; error: string | null }>;
   checkedRelay: RelayPlanContinuation | null;
   checkedOpenCode: RelayPlanContinuation | null;
   antigravityStepList: RelayPlanContinuation | null;
@@ -1272,6 +1273,7 @@ const report: Report = {
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
   cursorLateSteps: {},
+  cursorCommands: {},
   checkedRelay: null,
   checkedOpenCode: null,
   antigravityStepList: null,
@@ -1820,6 +1822,31 @@ try {
   assert.equal(followUp.status, "completed", "Cursor follow-up after a provider error: the turn completes.");
   assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
   assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
+
+  const declineCommand = ({ id }: { id: string | number }) => cursorClient.respond(id, { decision: "decline" });
+  const readCommand = (n: { method: string; params: unknown }) => {
+    const step = n.method === "item/completed" ? getRecord(n.params, "item") : null;
+    const stepId = getString(step, "type") === "toolCall" ? getString(step, "id") : null;
+    if (stepId) report.cursorCommands[stepId] = { status: getString(step, "status"), error: getString(step, "error") };
+  };
+  cursorClient.on("request", declineCommand);
+  cursorClient.on("notification", readCommand);
+  await runTurn(cursorClient, cursorThread, { text: "COMMANDRESULTS", timeoutMs: 10_000 });
+  cursorClient.off("request", declineCommand);
+  cursorClient.off("notification", readCommand);
+  report.cursorLateSteps = {};
+  const finished = { status: "completed", error: null };
+  assert.deepEqual(
+    report.cursorCommands,
+    {
+      "no-result": { status: "failed", error: sourceText("error.provider.cursorCommandNoResult") },
+      declined: finished,
+      "no-output": finished,
+      "exit-1": finished,
+      stdin: finished,
+    },
+    "Cursor: only a command that ended with no result, and that nobody declined, is a failed step.",
+  );
 
   for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
     const copilot = new AcpAgentClient({ executable: cursor, version: "1.0.129", source: "managed" }, 20_000, {

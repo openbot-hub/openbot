@@ -41,6 +41,7 @@ class GmailServer {
   readonly gmailCommands: string[] = [];
   refuseThreadSearch = false;
   movesLeft = Number.POSITIVE_INFINITY;
+  afterMove = (): void => undefined;
   #nextUid = 100;
 
   deliver(name: string, from: string, subject: string, thread: number, parents: string[] = []): GmailMessage {
@@ -196,6 +197,7 @@ class GmailServer {
         if (this.movesLeft-- <= 0) return reply(`${tag} NO move failed`);
         const before = this.#sorted(folder);
         reply(this.#move(folder, rest[0] ?? "", target));
+        this.afterMove();
         const gone = before.flatMap((message, index) => (message.places.has(folder) ? [] : [index + 1]));
         for (const sequence of gone.reverse()) reply(`* ${sequence} EXPUNGE`);
       }
@@ -491,6 +493,16 @@ const CASES: Record<string, MailboxCase> = {
     gmail.movesLeft = 1;
     const again = await update({ ids: [id], action: "archive" });
     assert.deepEqual(again, { done: 1, conversations: [{ id, alsoArchived: 1 }] });
+    assert.deepEqual(gmail.inFolder("INBOX"), []);
+  },
+  "archive succeeds when another app archives an unlisted email at the same time": async (gmail, find, update) => {
+    const first = gmail.deliver("first", "ann@client.test", "Topic", 1);
+    gmail.deliver("second", "ann@client.test", "Re: Topic", 1, ["first"]);
+    gmail.deliver("third", "ann@client.test", "Re: Topic invoice", 1, ["first", "second"]);
+    const id = idOf(await find({ query: "invoice" }), "invoice");
+    gmail.afterMove = () => gmail.removeFrom(first, "INBOX");
+    const answer = await update({ ids: [id], action: "archive" });
+    assert.deepEqual(answer, { done: 1, conversations: [{ id, alsoArchived: 2 }] });
     assert.deepEqual(gmail.inFolder("INBOX"), []);
   },
   "a failed conversation search archives the listed email and says so": async (gmail, find, update) => {

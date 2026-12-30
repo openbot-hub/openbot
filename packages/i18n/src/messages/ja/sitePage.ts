@@ -575,4 +575,27 @@ export const messages = {
   "sitePage.site.footer.available": "macOS、Windows、Linux、iOS、Android に対応",
   "sitePage.site.footer.made": "ポーランドで{love}を込めて制作",
   "sitePage.site.footer.love": "愛",
+  "sitePage.site.footer.cookies": "Cookie設定",
+  "sitePage.site.cookies.region": "Cookieの同意",
+  "sitePage.site.cookies.description": "訪問や広告の計測に任意のCookieを使用します。",
+  "sitePage.site.cookies.privacyPolicy": "プライバシーポリシー",
+  "sitePage.site.cookies.customize": "設定",
+  "sitePage.site.cookies.decline": "拒否",
+  "sitePage.site.cookies.accept": "許可",
+  "sitePage.site.cookies.acceptAll": "すべて許可",
+  "sitePage.site.cookies.dialogTitle": "Cookie設定",
+  "sitePage.site.cookies.dialogDescription":
+    "openbot.runでOpenBotが使用できる任意のCookieを選択してください。設定はいつでも変更または撤回できます。",
+  "sitePage.site.cookies.close": "Cookie設定を閉じる",
+  "sitePage.site.cookies.necessaryTitle": "必須",
+  "sitePage.site.cookies.necessaryDescription": "ログインセッション、言語設定、Cookieの選択を保持します。",
+  "sitePage.site.cookies.alwaysOn": "常にオン",
+  "sitePage.site.cookies.analyticsTitle": "分析 (Google)",
+  "sitePage.site.cookies.analyticsDescription":
+    "サイトの訪問状況とパフォーマンスを計測するためGoogle Tagを読み込みます。",
+  "sitePage.site.cookies.marketingTitle": "マーケティング (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "広告効果とデスクトップアプリのダウンロードを計測するためMeta Pixelを読み込みます。",
+  "sitePage.site.cookies.declineAll": "すべて拒否",
+  "sitePage.site.cookies.save": "設定を保存",
 } as const satisfies PartialTranslation<typeof source>;

@@ -337,6 +337,7 @@ import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
+import { type ComputerUseChatName, ComputerUseStartAlerts } from "./agent/computer-use-start-alerts";
 import { type ConnectionCheck, connectionCheck, isOfflineDiagnostic } from "./agent/connection-check";
 import {
   type CompactionStart,
@@ -664,6 +665,7 @@ import {
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
 import type { McpApprovalHandler } from "./mcp-oauth-proxy";
+import type { McpSessionChat } from "./mcp-provider-shapes";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -1107,6 +1109,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #channelRequestReturns: ChannelRequestReturns;
   readonly routineRecords: RoutineRecords;
   readonly #mcp: McpGateway;
+  readonly #computerUseStartAlerts = new ComputerUseStartAlerts(
+    (chat) => this.#computerUseChatName(chat),
+    ({ code, text, generalText, aboutAgentId }) => {
+      this.#reportFailure(code, generalText);
+      this.#emit({ type: "error", code, message: this.#mcp.redact(text), ...(aboutAgentId ? { aboutAgentId } : {}) });
+    },
+  );
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
   readonly #creditMedia: CreditMediaWorkflows | null;
   readonly #creditMediaTools: CreditMediaTools;
@@ -1355,6 +1364,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       logger,
       hooks: {
         emitError: (code, error) => this.#emitError(code, error),
+        computerUseNotStarted: (provider, chat) => this.#computerUseStartAlerts.report(provider, chat),
         refreshAllAgentRuntimes: (timing) =>
           this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.ensuring(this.#retireMcpServers())),
         reloadMcpServers: () => this.#providers.reloadMcpServers(),
@@ -2216,7 +2226,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           if (agentId === undefined && servers === this.#mcp.enabled()) return servers;
           return this.#mcp.record(this.#mcpServersFor(servers, agentId));
         },
-        reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
+        reportMcpDrops: (provider, drops, chat) => this.#mcp.reportDrops(provider, drops, chat),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpReconnect: (mcpServerId) => this.#mcp.reconnects(mcpServerId),
         mcpApproval: (agentId, prompt, signal) => this.#askMcpApproval(agentId, prompt, signal),
@@ -2229,6 +2239,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       recordCodexMcpStart: (config) => this.#mcp.recordCodexStart(config),
       reportRefusedMcpToolList: (server, text) => this.#mcp.reportRefusedToolList(server, text),
       mcpAwaitsSignIn: (config) => this.#mcp.awaitsSignIn(config),
+      reportComputerUseFailure: (provider, chat) => this.#computerUseStartAlerts.report(provider, chat),
     });
     this.#endpoints = new CustomEndpoints({
       store,
@@ -2648,7 +2659,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logHandoffReadFailure: (provider, error) =>
           logger.warn("Could not read the work steps of an earlier provider session.", { provider, error }),
         endThreadWork: (externalThreadId) => this.#turn.endThreadWork(externalThreadId),
-        endThreadContext: (threadId) => this.#turn.forgetMovedWork(threadId),
+        endThreadContext: (threadId) => {
+          this.#computerUseStartAlerts.forgetChat(threadId);
+          this.#turn.forgetMovedWork(threadId);
+        },
       },
     });
     this.#codexIdleSessions = new CodexIdleSessions({
@@ -13918,6 +13932,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cause: new Error(sourceText("error.agent.retryUnavailable")),
       });
   });
+
+  #computerUseChatName({ agentId, threadId }: McpSessionChat): ComputerUseChatName | null {
+    const agent = this.#store.get(agentId);
+    if (!agent) return null;
+    if (agent.threadId === threadId) return { agent: agent.name, thread: null };
+    const channelId = this.channels.store.channelForThread(threadId);
+    const thread = channelId ? this.channels.store.get(channelId).name : this.#tasks.threadTitle(threadId);
+    return thread ? { agent: agent.name, thread } : null;
+  }
 
   #reportFailure(code: string, error: unknown, agentId?: string, context?: FailureContext): string {
     const causeCode = context?.causeCode ?? classifyFailure(error);

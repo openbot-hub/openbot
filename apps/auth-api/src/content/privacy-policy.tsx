@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/solid-router";
+import { openCookiePreferences } from "../lib/cookie-consent";
 
 const PRIVACY_EMAIL = "privacy@openbot.run";
 
@@ -560,6 +561,20 @@ export function PrivacyPolicy() {
           the selected model, generation requests, prompts, uploaded reference images, and related content may be
           processed by these providers and their underlying AI model or infrastructure providers.
         </li>
+        <li>
+          <strong>Google Ireland Limited / Google LLC (Google Tag)</strong> – when you accept analytics cookies on
+          public pages of <code>openbot.run</code>, loads Google Tag (<code>G-61VG1C233D</code>) to measure website
+          visits and performance. Nothing is sent to Google before you give consent, and it does not run in the desktop
+          app, mobile apps, Chrome extension, <code>/app</code> web client, or sign-in and private pages.
+        </li>
+        <li>
+          <strong>Meta Platforms Ireland Limited / Meta Platforms, Inc. (Meta Pixel)</strong> – when you accept
+          marketing cookies on public pages of <code>openbot.run</code>, loads Meta Pixel (<code>4638944886379248</code>
+          ) to measure advertising effectiveness, page views, and desktop app download clicks (on computers only, with
+          the selected operating system: <code>mac</code>, <code>windows</code>, or <code>linux</code>). Nothing is sent
+          to Meta before you give consent, and it does not run in the desktop app, mobile apps, Chrome extension,{" "}
+          <code>/app</code> web client, or sign-in and private pages.
+        </li>
       </ul>
       <p>
         These providers process personal data in accordance with their respective privacy policies, contractual
@@ -1036,18 +1051,46 @@ export function PrivacyPolicy() {
 
       <h2>Use of cookies</h2>
       <p>
-        OpenBot does not use cookies or similar technologies for advertising, marketing, behavioural profiling,
-        analytics, or cross-site tracking.
+        On <code>openbot.run</code>, we use strictly necessary cookies by default and optional analytics and marketing
+        cookies only when you give your consent through the cookie banner or cookie settings. Before you consent, no
+        request is sent to Google or Meta.
+      </p>
+      <ul>
+        <li>
+          <strong>Strictly necessary cookies</strong> – required to authenticate users, maintain secure sessions (
+          <code>__Host-openbot-web</code>), remember your language choice (<code>openbot_lang</code>, stored for one
+          year), and store your cookie consent choice (<code>openbot_consent</code>, stored for 180 days). These cookies
+          are essential for the site to work and cannot be disabled.
+        </li>
+        <li>
+          <strong>Analytics cookies (Google Tag)</strong> – optional and disabled by default. When enabled, public pages
+          of <code>openbot.run</code> load Google Tag (<code>G-61VG1C233D</code>) to measure visits and site
+          performance.
+        </li>
+        <li>
+          <strong>Marketing cookies (Meta Pixel)</strong> – optional and disabled by default. When enabled, public pages
+          of <code>openbot.run</code> load Meta Pixel (<code>4638944886379248</code>) to measure advertising campaigns,
+          page views, and desktop app download clicks on computers (<code>DownloadDesktop</code> with the selected
+          operating system: <code>mac</code>, <code>windows</code>, or <code>linux</code>).
+        </li>
+      </ul>
+      <p>
+        Optional analytics and marketing cookies apply only to public pages of <code>openbot.run</code>. They are never
+        loaded in the desktop app, mobile apps, Chrome extension, the <code>/app</code> web client, or private sign-in,
+        invitation, and callback pages.
       </p>
       <p>
-        The Platform uses only strictly necessary cookies required to authenticate users, maintain secure user sessions,
-        and ensure the proper operation and security of the Services. These cookies are essential for the functioning of
-        the Platform and cannot be disabled without affecting its core functionality.
+        You can decline optional cookies in the cookie banner and change or withdraw your consent at any time via{" "}
+        <strong>Cookie settings</strong> in the website footer or using the button below.
       </p>
       <p>
-        When you choose a language on the openbot.run website, the website saves that choice in the{" "}
-        <code>openbot_lang</code> cookie for one year, so that the next pages open in the same language. The cookie
-        holds only the language code. To remove it, clear the site data of openbot.run.
+        <button
+          type="button"
+          class="landing-button landing-button-secondary landing-button-sm privacy-cookies-button"
+          onClick={openCookiePreferences}
+        >
+          Manage cookie settings
+        </button>
       </p>
 
       <h2>Children's Privacy</h2>

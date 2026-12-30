@@ -389,9 +389,8 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailArrivalDelivery, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
-import type { EmailArrival } from "./email/email-watcher";
 import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
@@ -521,6 +520,7 @@ import {
   createDynamicIslandWindow,
   createScreenAskWindow,
   createSelectionSpeechWindow,
+  createWisperWindow,
   describeWindowState,
   loadAgentDockRenderer,
   loadBrowserDockRenderer,
@@ -530,6 +530,7 @@ import {
   loadScreenAskRenderer,
   loadScreenInkRenderer,
   loadSelectionSpeechRenderer,
+  loadWisperRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
@@ -673,7 +674,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
-import { holdShortcut, watchTalkKey } from "./shortcut-key-state";
+import { holdShortcut, watchKeyDown, watchModifierChordState, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -765,8 +766,10 @@ import { WatchWidgetPushFailure, WatchWidgetPushService } from "./watch-widget-p
 import { hostWebhookDomain, WEBHOOK_DOMAIN_PREFERENCE_FILE } from "./webhook-domain";
 import { WEBHOOK_EVENT_FILES_DIRECTORY, webhookEventFiles } from "./webhook-event-files";
 import { WebhookRelay } from "./webhook-relay";
+import { captureWindowsDisplay } from "./windows-display-capture";
 import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
+import type { WisperController } from "./wisper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
@@ -885,6 +888,7 @@ const TEARDOWN_ORDER = {
   agentDock: 20.5,
   screenAsk: 20.6,
   selectionSpeech: 20.7,
+  wisper: 20.72,
   agentTerminals: 20.75,
   machineAlerts: 21,
   themePalettes: 22,
@@ -1145,6 +1149,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   agentDock: AgentDockWindowController | null;
   screenAsk: ScreenAskWindowController | null;
   selectionSpeech: SelectionSpeech | null;
+  wisper: WisperController | null;
   overlayWorkAreas: OverlayWorkAreas | null;
   agentTerminals: AgentTerminals;
   cuaDriver: CuaDriverRuntime;
@@ -1774,10 +1779,14 @@ export async function createApplicationServices({
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
-      displayImage: (display) => {
-        const pixels = captureMacDisplay(display.id);
-        return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
-      },
+      displayPixels: (display) => captureMacDisplay(display.id),
+    }),
+    ...(process.platform === "win32" && {
+      liveImage: (display, fullRes) =>
+        Effect.sync(() =>
+          captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds), fullRes ? Infinity : 1440),
+        ),
+      displayPixels: (display) => captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds)),
     }),
     ...(process.platform === "linux" &&
       inWaylandSession() && {
@@ -1793,7 +1802,10 @@ export async function createApplicationServices({
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
-        onShortcutRecording: (recording) => selectionSpeech?.setShortcutSuspended(recording),
+        onShortcutRecording: (recording) => {
+          selectionSpeech?.setShortcutSuspended(recording);
+          wisper?.setSuspended(recording);
+        },
         screen,
         ...desktopShortcuts,
         hasScreenAccess,
@@ -4373,38 +4385,26 @@ export async function createApplicationServices({
     agentIds: () => service.listAgents().map((agent) => agent.id),
     microsoft: { fetch: sessionFetch },
   });
-  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
-    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
-    const mail = yield* email.readArrival(arrival).pipe(
-      Effect.tap((found) =>
-        found
-          ? Effect.void
-          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
-          return null;
-        }),
-      ),
-    );
-    if (!mail || !workflowsOpen) return;
-    yield* workflowRuntime
-      .receiveEmail(arrival, mail)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
-          ),
-        ),
-      );
-  });
+  const emailArrivalDelivery: EmailArrivalDelivery = {
+    wanted: (arrival) => workflowsOpen && workflowRuntime.matchesEmail(arrival),
+    deliver: (arrival, mail) =>
+      workflowsOpen
+        ? workflowRuntime.receiveEmail(arrival, mail).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+              ),
+            ),
+            Effect.asVoid,
+          )
+        : Effect.void,
+  };
   email.setArrivalListener({
     wants: (accountId) =>
       (workflowsOpen && workflowRuntime.wantsEmail(accountId)) || service.followUps.wantsMail(accountId),
     arrived: (arrivals) => {
       service.followUps.arrived(arrivals);
-      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+      Effect.runFork(email.receiveArrivals(arrivals, emailArrivalDelivery));
     },
   });
   emailHandle = email;
@@ -6644,6 +6644,29 @@ export async function createApplicationServices({
   if (selectionSpeech) {
     teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => selectionSpeech.destroy());
   }
+  const wisper: WisperController | null = desktop
+    ? new desktop.WisperController({
+        ...desktopShortcuts,
+        available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
+        screen,
+        watchTalkKey,
+        watchKeyDown,
+        watchModifierChordState,
+        isGlideActive: () => screenAsk?.glideRendererId !== undefined,
+        getMainWindow: windows.getMainWindow,
+        createWindow: (bounds) => createWisperWindow(bounds, language.translate),
+        loadWindow: loadWisperRenderer,
+        pasteText: (input) =>
+          desktop.pasteIntoActiveApp({
+            ...input,
+            clipboard,
+            hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+          }),
+      })
+    : null;
+  if (wisper) {
+    teardown.push(TEARDOWN_ORDER.wisper, "wisper", () => wisper.destroy());
+  }
   const voiceServer = new VoiceServerService({ preferences: voiceServerPreferences, apiKeys: voiceServerKeys });
   voiceServer.on("settings", forwardVoiceServerSettings);
   if (app.isPackaged && updateMetadataAvailable && !isValidSemver(currentVersion)) {
@@ -7193,6 +7216,7 @@ export async function createApplicationServices({
     agentDock,
     screenAsk,
     selectionSpeech,
+    wisper,
     overlayWorkAreas,
     agentTerminals,
     cuaDriver,

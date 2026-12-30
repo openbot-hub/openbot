@@ -925,7 +925,7 @@ that result and the results after it again without it. The locked instructions a
 normal result.
 
 Gemini can also repeat a request after its answer, with no new speech. The client then sends no `ask`
-and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
+and gives the model the mark with `SILENT` (`isRepeat` in `packages/team-client/src/gemini-live-session.ts`). It
 compares the request with the last speech of the user. After a `voiceActivity` start, the request is
 sent, also when no transcript comes. One sentence can give more than one call, and each of them is
 sent. The client counts the starts, so two sentences close together can send two requests. When the voice

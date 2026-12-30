@@ -591,6 +591,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Çevrimdışı",
   "mobile.settings.voice.gptLive.status.update": "Bilgisayarında daha yeni bir OpenBot gerekiyor",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT ile Codex'te oturum açın",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "Bir ajanla sesli konuşmada Gemini Live Voice bu telefonun yerine dinler ve konuşur. Sunucunun Gemini API anahtarını kullanır ve Google ücreti anahtarın sahibinden alır. Sesiniz bu telefon ile Google arasında gider ve Google ajanın yanıtlarını seslendirir. Diğer sunucular bu telefonun sesini kullanır.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Sahip veya yönetici, Gemini API anahtarını bilgisayardaki OpenBot'un sunucu ayarlarında kaydeder.",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API anahtarı gerekiyor",
   "mobile.settings.voice.server.title": "Ses sunucusu",
   "mobile.settings.voice.server.footer":
     "Masaüstündeki gibi Speaches veya Kokoro-FastAPI gibi OpenAI /v1/audio yollarına sahip kendi sunucunuz. OpenBot kayıtlarınızı ve yanıt metnini yalnızca onun adresine gönderir; telefonun bu adrese, örneğin aynı ağda, erişebilmesi gerekir.",
@@ -621,6 +627,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Varsayılanlar",
   "mobile.settings.agents.on": "Açık",
   "mobile.settings.agents.off": "Kapalı",
+  "mobile.settings.agents.viewOnly": "Salt okunur",
+  "mobile.settings.agents.full": "Tam",
   "mobile.settings.agents.count": "{total} içinden {on} açık",
   "mobile.settings.agents.followDefault": "Varsayılan ({value})",
   "mobile.settings.agents.default": "Varsayılan",

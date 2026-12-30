@@ -503,6 +503,10 @@ export const messages = {
     "GitHub가 응답하지 않아 {provider}이(가) GitHub 도구를 가져올 수 없었어요. 마켓플레이스, 앱에서 GitHub를 열고, 요청하면 다시 연결하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.computerUseNotStarted":
     "{provider}이(가) 컴퓨터 제어를 시작하지 못해서 지금은 에이전트가 다른 앱을 사용할 수 없어요. 새 채팅을 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어에서 설정 상태를 확인하세요.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "메인 채팅에서 {agent}의 컴퓨터 제어가 시작되지 않아 이 에이전트가 그곳에서 다른 앱을 사용할 수 없어요. 이 에이전트와 새 채팅을 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어를 확인하세요.",
+  "error.backend.computerUseNotStartedInThread":
+    "“{thread}”에서 {agent}의 컴퓨터 제어가 시작되지 않아 이 에이전트가 그곳에서 다른 앱을 사용할 수 없어요. 새 채팅이나 스레드를 시작해서 다시 시도하세요. 다시 실패하면 OpenBot을 다시 시작하고 설정, 컴퓨터 제어를 확인하세요.",
   "error.backend.codexAutoReviewRequired":
     "조직의 Codex 정책에 따라 자동 검토가 필수예요. 이 에이전트의 작업은 Codex가 승인하거나 거부하므로 OpenBot이 먼저 묻지 않아요.",
   "error.backend.mcpOAuthProxyUnavailable":

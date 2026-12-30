@@ -543,6 +543,7 @@ import {
 } from "./team-decoding";
 import { decodeTerminalExit, decodeTerminalOutput, decodeTerminalSnapshot } from "./terminal-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
+import { decodeWisperPasteResult, decodeWisperStateEvent } from "./wisper-decoding";
 import {
   decodeWorkflowBuilderSession,
   decodeWorkflowDetail,
@@ -1092,6 +1093,13 @@ const openbotApi: OpenBotDesktopApi = {
     speak: (value) => (value === null ? null : decodeSpeechAudio(value)),
     reading: decodeSelectionSpeech,
     finish: decodeVoid,
+  }),
+  wisper: bridgeGroup(IPC_ENDPOINTS.wisper, {
+    configure: decodeGlobalShortcutStatus,
+    overlayReady: decodeVoid,
+    state: decodeWisperStateEvent,
+    paste: decodeWisperPasteResult,
+    dismissed: decodeVoid,
   }),
   screenAsk: bridgeGroup(IPC_ENDPOINTS.screenAsk, {
     configure: decodeScreenShortcuts,

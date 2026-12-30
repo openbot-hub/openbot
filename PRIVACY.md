@@ -564,7 +564,17 @@ When you sign in on the web, the web client sends the code to the account servic
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
 on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. A chat link (an openbot.run address with `?chat=…&chatAgent=…` and sometimes `&chatThread=…`, made by "Copy link") has the ID of the OpenBot server, the ID of the agent and the ID of the thread. It has no name, title or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address. When you sign in through your company, the browser keeps them in the `sessionStorage` of the tab until you return, for at most 10 minutes. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
-pages open in that language. The browser sends this cookie only to openbot.run. The pricing page starts with monthly or yearly billing. When you are
+pages open in that language. The browser sends this cookie only to openbot.run.
+Public pages of `openbot.run` also show a cookie consent banner and save your choice in the
+`openbot_consent` cookie for 180 days (analytics and marketing flags only). Before you accept, the
+website loads neither Google Tag nor Meta Pixel and sends nothing to Google or Meta. When you accept
+analytics cookies, public pages load Google Tag (`G-61VG1C233D`) to measure visits and performance.
+When you accept marketing cookies, public pages load Meta Pixel (`4638944886379248`), record page
+views, and on computers record clicks on desktop app download buttons (`DownloadDesktop` with `os`
+set to `mac`, `windows`, or `linux`). You can decline optional cookies in the banner and change or
+withdraw your choice at any time from **Cookie settings** in the website footer or in the privacy
+policy. Neither Google Tag nor Meta Pixel runs in the desktop app, the mobile apps, the Chrome
+extension, the `/app` web client, or private sign-in, invitation, and callback pages. The pricing page starts with monthly or yearly billing. When you are
 signed in, your account ID selects which one. When you are signed out, your IP address (for IPv6, only the network part) and
 the browser name select it in memory; the website does not store or log them for this. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
@@ -1305,6 +1315,18 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   instruction. ElevenLabs handles the text and the audio under its own policy and your ElevenLabs
   plan. The key is kept in the phone's keychain (iOS) or encrypted storage (Android), never in a log
   or an analytics event. Remove key in **Settings → Voice** deletes it.
+
+**Gemini live voice** (in **Settings → Voice**) is off by default. When it is on and the server has a
+Gemini API key, the phone sends the microphone audio of a voice conversation to Google and receives
+the spoken reply from Google. The host gives the phone a token for one session, not the key, and sends
+Google the agent's name and instructions for the voice. Your requests and the agent's answers go to Google so that it can
+speak them. Google handles them under its own policy and the plan of the owner of the key.
+
+You can start a voice conversation on a paired Apple Watch or Wear OS watch. The watch opens its
+microphone only during the conversation, and sends the audio to your phone over the link of the watch
+system. The phone uses it in the same way as its own microphone, with the recognizer and the voice that
+you chose, and sends the spoken reply to the watch. It also sends your words and the words of the reply,
+which the watch shows only during the conversation. The watch and the phone do not store the audio.
 
 The chosen voice settings are kept on the phone. OpenBot does not store the reply audio.
 On iOS, the voice settings, these API keys and the voice server are in the keychain with access after

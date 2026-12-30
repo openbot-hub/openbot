@@ -80,6 +80,8 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
   "mobile.watch.offline.unlock",
+  "mobile.watch.offline.network",
+  "mobile.watch.offline.phoneUpdate",
   "mobile.watch.list.pinned",
   "mobile.watch.settings.title",
   "mobile.watch.settings.theme",

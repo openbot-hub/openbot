@@ -262,6 +262,7 @@ export type AgentEvent =
   | {
       type: "error";
       agentId?: string;
+      aboutAgentId?: string;
       code: string;
       message: string;
       provider?: AgentProviderId;

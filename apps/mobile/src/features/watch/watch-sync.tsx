@@ -49,6 +49,7 @@ import {
   useWatchInstalled,
   watchGeneration,
   watchSupported,
+  watchVoiceSupported,
 } from "./watch-native";
 
 interface WatchSyncProps {
@@ -118,6 +119,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
       folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
       layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
       paused,
+      voice: watchVoiceSupported,
       live: liveState.get(),
       conversation: (agentId) => actions.conversationStore.get(agentId),
       avatar: watchAvatar,

@@ -26,6 +26,12 @@ message that it sends before Android mounts its web view, or after Android remov
 rejects these calls, and the rejection shows as a console error. The DOM component asks for the
 props again when it is ready.
 
+expo-router 58.0.35 is patched in `patches/expo-router@58.0.35.patch`. One part keeps the router of the
+newest root when an Android activity starts again. The other part takes the first window metrics from
+`openBotWindowlessMetrics` (`src/features/car-play/windowless-metrics.ts`). Android has no metrics when a
+car or a watch starts the app with no activity, and the safe area provider at the root of the router then
+renders nothing.
+
 expo-splash-screen 58.0.15 is patched in `patches/expo-splash-screen@58.0.15.patch` so Android 12
 and 13 get no splash exit animation listener. With the listener, the platform hides the starting
 window on the first draw, and the app crashes when that window is already gone. Gradle links the
@@ -96,7 +102,12 @@ It also gives a letter typed at the edge of a colored part, such as an @ mention
 the field. React Native copies the color of the letter before the cursor, or of the first letter when
 the cursor is at the start. The new letter then had the color of the mention, so the field wrote its
 text again to correct it, and the Japanese conversion stopped. Remove this part when React Native no
-longer copies the color there. Remove the setting when all parts are gone.
+longer copies the color there.
+
+A text field that becomes empty also goes back to its default typing style. Without this, the text
+typed after a deleted @ mention kept the color of the mention. Remove this part when
+`_updateTypingAttributes` in a React Native release resets the style of an empty field. 0.89.1 does
+not. Remove the setting when all parts are gone.
 
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
@@ -589,16 +600,18 @@ Check the shortcuts on an iPhone, also with the app removed from the app switche
 
 Settings > Voice (`src/features/voice/screens/voice-settings-screen.tsx`) is one page: Preferred
 languages, Speech recognition and Reply voice, then the settings of the chosen models, the
-conversation settings and GPT live voice.
+conversation settings, GPT live voice and Gemini live voice. Only one live voice is on at a time.
 
 - The model pages (`voice-models-screen.tsx`, route `settings/voice-models?kind=listen|speak`) list
   the models of `src/features/voice/model/voice-models.ts`. A header menu filters them (all, on the
   phone, cloud), and a native search bar searches them. The first table holds the models with a
   grade of B or better for each preferred language; the second holds the rest. A row shows the
   description, the grades (one grade for each language, or the weakest one for 3 or more
-  languages), and the speed. Tapping a row shows the size and where the model runs, with Use,
-  Download, Stop, Remove (not for the model in use) or Set up (a cloud model with no key, or a
-  voice server that is not set up).
+  languages), and the speed. Tapping a row shows one line with "In use", the size and where the model
+  runs, with the actions as ghost buttons on the right of the same line (they wrap below it when there is no
+  room): Remove, Set up of a ready model, and then the next step, which is Use, Download, Stop, or Set up (a
+  cloud model with no key, or a voice server that is not set up). The model in use shows only its size, or its
+  place when it has no size.
 - The models on the phone come from `@openbot/contracts/speech-models` with pinned revisions and
   SHA-256: Parakeet v3, Parakeet Ultra (the sherpa-onnx int8 conversion
   `tpmaerk/parakeet-ultra-sherpa-onnx-int8` of `moondream/parakeet-ultra`, loaded like Parakeet v3),
@@ -607,7 +620,7 @@ conversation settings and GPT live voice.
   saved under the Whisper turbo file names and loaded with `loadWhisperRecognizer`) and SenseVoice
   Small (`loadSenseVoiceRecognizer`, automatic language, digits for numbers).
 - Settings > Voice shows no settings of one model. Supertonic 3 (voice and Listen) and the phone
-  recognizer (its language) have a Set up link on the model page when they are ready, which opens
+  recognizer (its language) have a Set up button on the model page when they are ready, which opens
   `settings/voice-model-setup?model=supertonic|phone-recognizer`.
 - Only my voice (`settings/voice-profile`) downloads the CAM++ speaker model
   (`voice-profile.ts`, pinned revision and SHA-256), records about 10 s of the user reading a text
@@ -624,7 +637,7 @@ conversation settings and GPT live voice.
   start sound plays with `playPcm` when the microphone is open and listening for the first time, so the
   echo canceller removes it from the capture. The end sound plays with `playCue`, so the stop of the
   capture engine does not cut it.
-- Cloud and server models have a Set up link on the model page: ElevenLabs (`settings/elevenlabs`:
+- Cloud and server models have a Set up button on the model page: ElevenLabs (`settings/elevenlabs`:
   key, voice, Listen, remove key), Groq (`settings/groq`: key, remove key) and the voice server
   (`settings/voice-server`). Groq Whisper large-v3 turbo records the turn and sends it as one WAV
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).

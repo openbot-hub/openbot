@@ -52,6 +52,7 @@ import {
   type EmailPlace,
   emailKey,
   folderLabel,
+  hasJunkFolder,
   listedMailboxId,
   placeMatches,
   placeSources,
@@ -299,6 +300,7 @@ function placeExists(overview: EmailOverview, place: EmailPlace): boolean {
 }
 
 function placeInScope(overview: EmailOverview, place: EmailPlace, scope: string | null): boolean {
+  if (place.kind === "junk") return hasJunkFolder(overview, scope);
   if (scope !== null && place.kind === "folder" && place.accountId !== scope) return false;
   return placeExists(overview, place);
 }
@@ -1627,7 +1629,7 @@ export function createEmailController(
       draft.accountScope = next;
       draft.allInboxes = false;
       draft.tag = null;
-      if (draft.place.kind === "folder" && (next === null || draft.place.accountId !== next)) {
+      if (draft.overview && !placeInScope(draft.overview, draft.place, next)) {
         draft.place = INBOX;
         draft.query = "";
         draft.keptUnread = null;

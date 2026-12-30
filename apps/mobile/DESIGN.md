@@ -113,8 +113,8 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
 
 ### Shared motion values
 
-`src/shared/lib/motion-values.ts` holds the house ease (`EASE_OUT`, `EASE_OUT_CSS` for CSS transitions,
-`EASE_OUT_FN` in a worklet), the durations (`MOTION_MS`) and `PANEL_SPRING`. Use them for new motion. Do
+`src/shared/lib/motion-values.ts` holds the house ease (`EASE_OUT`, `EASE_OUT_CSS` for CSS
+transitions), the durations (`MOTION_MS`) and `PANEL_SPRING`. Use them for new motion. Do
 not write the curve again.
 
 - A release after a drag uses `PANEL_SPRING` with the velocity of the finger. The drawer, a swiped row and
@@ -138,6 +138,15 @@ drives the whole motion on the UI thread, so each part follows the finger and ca
   the travel. With reduced motion it does not grow.
 - The header buttons and the bottom field stay in place on the page and move with it. On tablets and
   foldables in landscape, the page stays mostly visible, so controls that leave look wrong.
+- A switch to a different server moves the page out at the trailing edge (240 ms) and back with the new
+  server (`pageExit` in the same file). The new list mounts only while the page is off screen, so its work
+  does not disturb the motion, and it shows all rows at once. With reduced motion the page fades.
+- While the page is away, it pulls the sidebar with it (`drawer-pull.tsx`): row fills and dividers stretch to
+  the full screen width, and the gear, values and arrows follow the page edge. The tapped row goes first.
+  Give each new trailing element of the sidebar a `DrawerPulled`, so the sidebar never looks cut.
+- The page motion has priority. Live updates and query results wait until it ends, for at most 1.2 seconds
+  (`src/shared/lib/motion-hold.ts`), and the faces and badges of working agents pause. Rows that mount
+  during a switch get their long-press menu and moving face after it, two rows at a time.
 - Animate only `transform` and `opacity` here, and do not put a blur over the page. An animated corner
   radius draws the shadow again on each frame, so the page gets its full radius at once where the
   screen corners hide it. Only iPads and iPhones with a Home button round the page during the first

@@ -1051,7 +1051,7 @@ export function developerInstructionParts(
       : agent.provider === "antigravity"
         ? `Jobs <=15m: run_command (WaitMsBeforeAsync 1000, IsDaemon false); results arrive automatically—never poll. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`
         : `Jobs <=15m: check in-turn at growing intervals. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`,
-    "Waits: openbot.await_event, end turn. Schedule only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop. No alarm/timer: ask before substituting a chat reminder. On cancel/stop: halt, interrupt_agent teammates, kill jobs, report.",
+    "Waits: openbot.await_event, end turn. Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested. No alarm/timer: ask before substituting a chat reminder. On cancel/stop: halt, interrupt_agent teammates, kill jobs, report.",
     OPENBOT_GROUP_CHAT_RULE,
     `${openBotPlanRule(staticStyle)} ${OUTPUT_GUIDANCE}`,
     "Tools run on this host; reach another computer only via openbot.user_computer when shared.",

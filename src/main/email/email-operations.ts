@@ -147,10 +147,15 @@ export interface EmailArrivalListener {
   arrived(arrivals: readonly EmailArrival[]): void;
 }
 
-interface EmailArrivalMail {
+export interface EmailArrivalMail {
   ref: EmailMessageRef;
   text: string;
   truncated: boolean;
+}
+
+export interface EmailArrivalDelivery {
+  wanted(arrival: EmailArrival): boolean;
+  deliver(arrival: EmailArrival, mail: EmailArrivalMail): Effect.Effect<void>;
 }
 
 export interface EmailWorkflowSend {
@@ -175,7 +180,7 @@ export interface EmailService extends EmailOperations {
   followUpMailboxes(): FollowUpMailbox[] | null;
   checkFollowUp(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, EmailError>;
   setArrivalListener(listener: EmailArrivalListener | null): void;
-  readArrival(arrival: EmailArrival): Effect.Effect<EmailArrivalMail | null, EmailError>;
+  receiveArrivals(arrivals: readonly EmailArrival[], delivery: EmailArrivalDelivery): Effect.Effect<void>;
   conversationRefs(
     input: Pick<EmailThreadInput, "accountId" | "refs">,
   ): Effect.Effect<EmailConversationRefs, EmailError>;

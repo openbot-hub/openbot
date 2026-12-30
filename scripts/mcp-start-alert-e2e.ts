@@ -11,10 +11,12 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import { ComputerUseStartAlerts } from "../src/backend/agent/computer-use-start-alerts";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -319,6 +321,20 @@ try {
   const logger = createOpenBotLogger("mcp-start-alert", () => undefined);
   const store = new McpServerStore(database, logger);
   const sent: { code: string; text: string }[] = [];
+  const longName = "W".repeat(INPUT_LIMITS.agentName);
+  const longTitle = "T".repeat(INPUT_LIMITS.agentTaskTitle);
+  const chatNames: Record<string, { agent: string; thread: string | null }> = {
+    main: { agent: "Alpha", thread: null },
+    thread: { agent: "Alpha", thread: "401 unauthorized /home/me" },
+    longMain: { agent: longName, thread: null },
+    longThread: { agent: longName, thread: longTitle },
+    channel: { agent: "Beta", thread: "Workshop" },
+    sixth: { agent: "Beta", thread: null },
+  };
+  const computerUseAlerts = new ComputerUseStartAlerts(
+    ({ threadId }) => chatNames[threadId] ?? null,
+    ({ code, text }) => sent.push({ code, text }),
+  );
   const opened = new McpGateway({
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
@@ -326,6 +342,7 @@ try {
     logger,
     hooks: {
       emitError: (code, error) => sent.push({ code, text: String(error) }),
+      computerUseNotStarted: (provider, chat) => computerUseAlerts.report(provider, chat),
       refreshAllAgentRuntimes: () => Effect.void,
     },
   });
@@ -454,6 +471,36 @@ try {
   );
   assert.equal(computerUse.code, "antigravity_computer_use_not_started");
   assert.deepEqual(computerUse.keys, ["error.backend.computerUseNotStarted"]);
+
+  const computerUseTexts = (threadId: string | null) => {
+    sent.length = 0;
+    const drops = startFailure(COMPUTER_USE_MCP_SERVER_NAME, "closed");
+    opened.reportDrops("deepseek", drops, threadId === null ? null : { agentId: "agent", threadId });
+    return sent.map(({ text }) => text);
+  };
+  for (const [threadId, { agent, thread }] of Object.entries(chatNames)) {
+    if (threadId === "sixth") continue;
+    const texts = computerUseTexts(threadId);
+    assert.equal(texts.length, 1, `Chat ${threadId} gets its own alert.`);
+    const text = texts[0] ?? "";
+    assert.deepEqual(matchingSourceKeys(text), [
+      thread === null ? "error.backend.computerUseNotStartedInMainChat" : "error.backend.computerUseNotStartedInThread",
+    ]);
+    for (const name of [agent, thread ?? ""]) assert.ok(text.includes(name.slice(0, 29)), "The alert names the chat.");
+    for (const locale of TRANSLATED_LOCALES) {
+      const shown = userErrorMessage(text, FALLBACK, locale);
+      assert.ok(shown.length <= NOTICE_LIMIT, `The ${locale} notice shows the full alert (${shown.length}).`);
+      assert.ok(shown.includes(agent.slice(0, 29)), `The ${locale} notice names the agent.`);
+    }
+    assert.deepEqual(computerUseTexts(threadId), [], "A chat gets one alert.");
+  }
+  assert.deepEqual(
+    computerUseTexts("sixth").flatMap((text) => matchingSourceKeys(text)),
+    ["error.backend.computerUseNotStarted"],
+    "After five chats in one minute, one general alert replaces the others.",
+  );
+  assert.equal(computerUseTexts(null).length, 1, "A run with no chat gets the general alert.");
+  assert.deepEqual(computerUseTexts(null), [], "A provider gets one general alert for runs with no chat.");
 
   const gitHub = await geminiDrops(
     server(GITHUB_CONNECTOR_MCP_SERVER_NAME, {

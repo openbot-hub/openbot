@@ -217,6 +217,7 @@ import {
   type McpServerSource,
   type McpToolFilter,
   type McpToolRuntimeSource,
+  mcpSessionChat,
   providerMcpServerName,
   type ResolvedMcpServer,
   type SessionMcpScope,
@@ -1798,7 +1799,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (failed.length === 0) return;
     yield* Effect.forkIn(
       this.#readMcpServerStatus(runtime).pipe(
-        Effect.flatMap((rows) => Effect.sync(() => this.#emitMcpStartFailures(rows, failed))),
+        Effect.flatMap((rows) => Effect.sync(() => this.#emitMcpStartFailures(runtime.config, rows, failed))),
       ),
       this.#scope,
     );
@@ -1811,12 +1812,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #emitMcpStartFailures(rows: unknown, names: readonly string[]): void {
+  #emitMcpStartFailures(config: ThreadConfig, rows: unknown, names: readonly string[]): void {
+    const chat = mcpSessionChat(config);
     for (const name of names) {
       const row = Array.isArray(rows) ? rows.find((item) => getString(item, "name") === name) : undefined;
       this.emit("notification", {
         method: "mcpServer/startupStatus/updated",
-        params: { name, status: "failed", error: getString(row, "error") ?? "" },
+        params: { name, status: "failed", error: getString(row, "error") ?? "", chat },
       });
     }
   }
@@ -1840,7 +1842,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const rows = yield* this.#readMcpServerStatus(runtime);
         if (!Array.isArray(rows)) continue;
         const failed = claudeMcpServersWithStatus(rows, "failed").filter((name) => pending.includes(name));
-        this.#emitMcpStartFailures(rows, failed);
+        this.#emitMcpStartFailures(runtime.config, rows, failed);
         for (const name of claudeMcpServersWithStatus(rows, "connected")) this.#mcpServersLeftDown.delete(name);
         const connecting = claudeMcpServersWithStatus(rows, "pending");
         pending = pending.filter((name) => connecting.includes(name));
@@ -1861,8 +1863,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const rows = yield* this.#readMcpServerStatus(runtime);
     const failed = claudeMcpServersWithStatus(rows, "failed").filter((name) => recovery.servers.has(name));
     const pending = claudeMcpServersWithStatus(rows, "pending").filter((name) => recovery.servers.has(name));
-    this.#emitMcpStartFailures(rows, failed);
-    this.#emitMcpStartFailures(pending.map(unansweredMcpServer), pending);
+    this.#emitMcpStartFailures(runtime.config, rows, failed);
+    this.#emitMcpStartFailures(runtime.config, pending.map(unansweredMcpServer), pending);
   });
 
   #updateBackgroundRoster(runtime: ThreadRuntime, value: unknown): void {
@@ -3270,7 +3272,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const mcpRelays: ClaudeMcpRelay[] = [];
     const lostServer = (name: string, error: string) => {
-      if (!this.#connecting.has(threadId)) this.#emitMcpStartFailures([{ name, error }], [name]);
+      if (!this.#connecting.has(threadId)) this.#emitMcpStartFailures(config, [{ name, error }], [name]);
     };
     const remembers = (name: string, url: string, headers: Record<string, string>) =>
       boundedHttpServers.has(name) || signedInServers.has(name)
@@ -3575,7 +3577,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     for (const [name, error] of failed)
       this.emit("notification", {
         method: "mcpServer/startupStatus/updated",
-        params: { name, status: "failed", error },
+        params: { name, status: "failed", error, chat: mcpSessionChat(runtime.config) },
       });
   });
 

@@ -5,6 +5,7 @@ import type {
   TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import { forgetWaitingListener, notifyAfterMotion } from "../../../shared/lib/motion-hold";
 import type { MobileAppLinks, MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities, MobileBackgroundWork } from "./agent-activity";
 import type { MobileContextStates } from "./context-states";
@@ -143,6 +144,7 @@ function addListener<Id>(listeners: Map<Id, Set<Listener>>, id: Id, listener: Li
   set.add(listener);
   return () => {
     set.delete(listener);
+    forgetWaitingListener(listener);
     if (set.size === 0 && listeners.get(id) === set) listeners.delete(id);
   };
 }
@@ -180,6 +182,7 @@ export class LiveWorkspaceStore {
     this.#listeners.add(listener);
     return () => {
       this.#listeners.delete(listener);
+      forgetWaitingListener(listener);
     };
   };
 
@@ -213,15 +216,15 @@ export class LiveWorkspaceStore {
     if (next === current) return;
     const after: LiveWorkspaceState = { ...before, [key]: next };
     this.#state = after;
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) notifyAfterMotion(listener);
     const keyListeners = this.#keyListeners.get(key);
-    if (keyListeners) for (const listener of [...keyListeners]) listener();
+    if (keyListeners) for (const listener of [...keyListeners]) notifyAfterMotion(listener);
     if (!isAgentKey(key)) return;
     const byAgent = this.#agentListeners.get(key);
     if (!byAgent?.size) return;
     for (const agentId of changedLiveAgentIds(key, before, after)) {
       const listeners = byAgent.get(agentId);
-      if (listeners) for (const listener of [...listeners]) listener();
+      if (listeners) for (const listener of [...listeners]) notifyAfterMotion(listener);
     }
   }
 }

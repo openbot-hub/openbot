@@ -17,6 +17,7 @@
           "Gestiona una app compartida en una sola ventana. Copia el enlace, publica tus nuevas ediciones, elige un tamaño de uso mensual o deja de compartir.",
           "Asigna licencias Team a personas por correo electrónico en Ajustes › Facturación. Puedes pasar una licencia a otra persona y dejar que otros miembros gestionen las licencias.",
           "Dicta con TinyASR, un modelo de voz pequeño para 65 idiomas que funciona en tu ordenador. Las instalaciones nuevas lo usan por defecto, y puedes seleccionarlo en Ajustes › Voz.",
+          "Dicta en cualquier app de este equipo con Wisper. Actívalo en Ajustes › Wisper, donde también verás la tecla para hablar.",
           "Conecta Notion desde Marketplace › Apps. Los agentes pueden trabajar con Notion AI y responder a comentarios y tareas de Notion.",
           "Deja que un agente de confianza cambie clientes de CRM sin aprobación. Elige «Editar clientes» para el agente en «Sugerencias» en la página de CRM."
         ]
@@ -38,7 +39,9 @@
           "Un correo enviado ahora se guarda en «Enviados» cuando falla el primer intento. OpenBot lo intenta de nuevo y nunca envía el correo por segunda vez.",
           "Un chat de ChatGPT ya no vuelve a enviar las imágenes de un mensaje detenido. Antes, la siguiente respuesta podía tardar mucho o no llegar.",
           "Cuando tu micrófono se detiene durante una llamada de voz, OpenBot lo vuelve a abrir y la llamada continúa.",
-          "Un servidor al que te has unido vuelve a conectarse solo tras un breve problema de red. Antes tenías que seleccionar «Reintentar»."
+          "Un servidor al que te has unido vuelve a conectarse solo tras un breve problema de red. Antes tenías que seleccionar «Reintentar».",
+          "Los agentes vuelven a abrir los sitios web en el navegador de OpenBot. Desde la versión 0.97.0, un agente con Uso del equipo podía decir que no había ningún navegador disponible.",
+          "En una conversación de voz, el teclado, los clics u otros ruidos ya no hacen que OpenBot siga escuchando cuando dejas de hablar. Tu mensaje llega antes al agente."
         ]
       }
     ]
