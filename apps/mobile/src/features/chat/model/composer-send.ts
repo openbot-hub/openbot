@@ -47,9 +47,12 @@ export function createSentTextFilter() {
     drop() {
       sent = "";
     },
+    submitted(fieldText: string): string {
+      return sent && Date.now() < until && fieldText === shown ? fieldText.slice(sent.length) : fieldText;
+    },
     strip(fieldText: string): string {
-      const left = sent && Date.now() < until && fieldText.length > shown.length && fieldText.startsWith(sent);
-      if (!left) {
+      const oneKey = Math.abs(fieldText.length - shown.length) === 1;
+      if (!sent || Date.now() >= until || !oneKey || !fieldText.startsWith(sent)) {
         sent = "";
         return fieldText;
       }

@@ -769,7 +769,7 @@ function AgentTaskChat({
       message.failed();
       motion.cancelSend();
       void haptics.notification("error");
-      setDraft((current) => (current.trim() ? current : value));
+      setDraft((current) => (current.trim() ? `${value}\n${current}` : value));
       if (submittedReply) setReplyTarget((current) => current ?? submittedReply);
       setSendError(errorMessage(error, t("mobile.server.threads.error.send")));
       return false;
@@ -1151,6 +1151,7 @@ function AgentTaskChat({
               raised={raised}
               onChangeDraft={setDraft}
               onSend={send}
+              closesAfterSend={answersQuestion}
               onStop={task?.state === "running" && !answersQuestion ? () => threadActions.run(task, "stop") : undefined}
               stopping={task ? threadActions.acting(task) : false}
               keyboardProgress={motion.keyboardProgress}

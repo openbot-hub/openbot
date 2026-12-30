@@ -1080,7 +1080,7 @@ export function ChatView({
     }
     if (answersQuestion && questionForm && files.length === 0) {
       if (!body || questionForm.disabled) return false;
-      if (!keepFocus) Keyboard.dismiss();
+      Keyboard.dismiss();
       void haptics.impact();
       setDraft("");
       const submitted = questionForm.answerText(mentionDraft(body).text);
@@ -1686,6 +1686,7 @@ export function ChatView({
                     raised={raised}
                     onChangeDraft={setDraft}
                     onSend={send}
+                    closesAfterSend={answersQuestion}
                     onStop={stopWork ? stopWork.stop : requestStop}
                     keyboardProgress={motion.keyboardProgress}
                     menuOpen={attachments.menuOpen}

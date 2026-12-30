@@ -800,7 +800,7 @@ export const ChatComposer = memo(function ChatComposer({
       void submitDictation(() => commitSpeech(dictation));
     } else {
       const source = latestTextRef.current;
-      const draft = fieldText === undefined ? source : editMentionDraft(source, fieldText);
+      const draft = fieldText === undefined ? source : editMentionDraft(source, sentText.submitted(fieldText));
       void sendDraft(withoutInlinePrediction(draft, inlinePrediction.current), keepFocus ? fieldText : undefined);
     }
   }
