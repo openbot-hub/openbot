@@ -1791,7 +1791,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Bu ay hangi işlemlerin fişi veya notu eksik?",
   "marketplace.plugin.metaAds.tagline": "Facebook ve Instagram reklam kampanyaları",
   "marketplace.plugin.metaAds.description":
-    "Facebook “App inactive” gösteriyorsa hesabınız bu oturum açma uygulaması üzerinden bağlanamaz. Sunucu yöneticinize kuruluşunuzun onaylı bir Meta uygulaması olup olmadığını sorun. Erişim olduğunda ajanlar kampanya, reklam seti ve reklam sonuçlarını okuyabilir ve yönettiğiniz reklam hesaplarındaki kampanyalarda değişiklik taslakları hazırlayabilir.",
+    "Ajanlar kampanya, reklam seti ve reklam sonuçlarını okuyabilir ve yönettiğiniz reklam hesaplarındaki kampanyalarda değişiklik taslakları hazırlayabilir.",
   "marketplace.plugin.metaAds.app":
     "Kampanya raporlama ve kampanya yönetimi, tarayıcıyla oturum açarak Meta'nın MCP sunucusu üzerinden.",
   "marketplace.plugin.metaAds.prompt.performance":

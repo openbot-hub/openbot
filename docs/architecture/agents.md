@@ -1806,7 +1806,9 @@ the ⌘1-9 order. It stays in the mention picker, and its unread replies count f
 hidden agent that waits for the user (a question, an approval or a browser
 handoff) shows in "Needs you". When the server level is "all" and the user set no level for the
 agent, a hidden agent notifies at "needs-me" (`agentNotificationLevel`), on the desktop, the web
-client and the host's push to a phone. A failed turn does not notify at that level.
+client and the host's push to a phone. A failed turn does not notify at that level. The Dynamic Island
+and the phone's Live Activity, from the phone and from the host, leave out the unread replies of a
+hidden agent, but still show its work, failed turns and requests.
 
 Up to version 0.68.0 a hide stopped the agent: the host refused its messages with
 `error.backend.recipientHidden`, held its queue and did not run its routines. The first start of a
@@ -2191,7 +2193,8 @@ number added the thread messages, so a routine that runs often raised a number t
 did not clear (#5973). A closed folder counts only the agents' chats. The Dynamic Island keeps the
 chat-only count: it shows and opens a message of the agent's chat, and a side thread's messages are
 not in it. "Mark all read" reads the agent's chat and each open side thread with unread agent
-messages, such as a routine's thread (`agentUnreadReplies` in `conversation-context.tsx`). The desktop
+messages, such as a routine's thread (`agentUnreadReplies` in `conversation-context.tsx`). **Mark read** in
+the menu of an agent does the same on the phone (`useMarkAgentThreadsRead`). The desktop
 reads the marks of an agent only after it reads that agent's thread list, so after a start an agent
 that is not open shows no thread badge until a thread event arrives or the person opens it. The host sends no event when
 a mark moves; a client reads the marks again when `agent-tasks-changed` arrives with a thread whose state, outcome or
@@ -3125,6 +3128,14 @@ When a person sends a message, OpenBot tells Gemini how many commands still run.
 Gemini can answer before the commands end. If a command still runs, a `usage_update` can end
 the reply to that message. Other progress notes stay in the work steps. This shows a short reply
 as a separate message without exposing partial text.
+That short reply can be only a preamble (#44186). So the client also remembers the last text after the message,
+and `#keepReplyDuringCommands` keeps it in the chat when a command that ran at that time ends, also when a step
+follows the text. When more of these commands still run, the text is kept only if the agent already waits. A
+text that only announces the next step does not replace an earlier one. The notes between stay in the steps.
+The text is kept one time for each message: a note about the first command does not show when a second command
+still runs. When the user sends one more message while the agent waits, the text is kept before that message.
+The rule needs a message that joined the running turn, and `#showsTextBeforeWake` leaves out teammates,
+routines and channels.
 The turn stays open for the remaining results. A daemon does not keep the turn open.
 
 A command end or a timer can also wake Antigravity while its prompt is still open (#11498). The CLI

@@ -778,6 +778,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "차 마이크로 목소리를 녹음할 때까지 {car} 음성 대화는 꺼져 있어요. 차 마이크는 휴대폰과 다르게 목소리를 듣기 때문에 OpenBot은 차용 녹음을 따로 보관해요.",
   "mobile.settings.voice.carPlay.connect":
-    "차 마이크로 녹음하려면 이 휴대폰을 {car}에 연결하세요. 차가 주차된 상태에서 하세요.",
+    "이 휴대폰을 {car}에 연결하고 차 화면에서 OpenBot을 여세요. 그런 다음 차를 주차한 채 이 화면에서 차 마이크로 녹음하세요.",
   "mobile.settings.voice.carPlay.deleteBody": "차에서 목소리를 다시 녹음할 때까지 {car} 음성 대화는 꺼져 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

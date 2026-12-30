@@ -822,7 +822,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Les conversations vocales dans {car} restent désactivées tant que vous n’avez pas enregistré votre voix avec le micro de la voiture. Ce micro entend votre voix autrement que le téléphone, donc OpenBot garde un enregistrement séparé pour la voiture.",
   "mobile.settings.voice.carPlay.connect":
-    "Connectez ce téléphone à {car} pour enregistrer avec le micro de la voiture. Faites-le à l’arrêt.",
+    "Connectez ce téléphone à {car} et ouvrez OpenBot sur l’écran de la voiture. Enregistrez ensuite ici avec le micro de la voiture, à l’arrêt.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Les conversations vocales dans {car} restent désactivées jusqu’à ce que vous enregistriez à nouveau votre voix dans la voiture.",
 } as const satisfies PartialTranslation<typeof source>;

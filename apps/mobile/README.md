@@ -53,7 +53,9 @@ a new runtime version, so they need a store build and cannot go to 1.4.19 as an 
 - `patches/react-native-svg@15.16.0.patch` sends no layout event for each SVG shape, so `onLayout` on a
   shape does nothing on Android. `onLayout` on `Svg` works.
 - `patches/react-native-webview@14.0.1.patch` reports `onRenderProcessGone` when there is not enough
-  memory to load an HTML string.
+  memory to load an HTML string, and adds the `menuItems` of a web view to the system text menu. Without it,
+  the items replace that menu, so text fields have no Paste. The added items show only when page text is
+  selected on iOS, and when the menu has no Paste item on Android.
 - `patches/react-native-reanimated@4.7.1.patch` also has upstream
   [#11090](https://github.com/software-mansion/react-native-reanimated/pull/11090).
 - `plugins/with-android-literal-font.js` sets the font of text views as a literal. With the font from a

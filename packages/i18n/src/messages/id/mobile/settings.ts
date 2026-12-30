@@ -893,7 +893,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam suara dengan mikrofon mobil. Mikrofon mobil menangkap suara Anda secara berbeda dari ponsel sehingga OpenBot menyimpan rekaman terpisah untuk mobil.",
   "mobile.settings.voice.carPlay.connect":
-    "Hubungkan ponsel ini ke {car} untuk merekam dengan mikrofon mobil. Lakukan saat mobil diparkir.",
+    "Hubungkan ponsel ini ke {car} dan buka OpenBot di layar mobil. Lalu rekam di sini dengan mikrofon mobil saat mobil diparkir.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam ulang suara di mobil.",
 } as const satisfies PartialTranslation<typeof source>;

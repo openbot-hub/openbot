@@ -515,6 +515,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
     isGeneralRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     refusedFailure === sourceText("error.provider.claudeContextFull") ||
+    refusedFailure === sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) }) ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );

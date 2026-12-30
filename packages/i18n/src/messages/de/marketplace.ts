@@ -1889,7 +1889,7 @@ export const messages = {
     "Bei welchen Transaktionen dieses Monats fehlt ein Beleg oder eine Notiz?",
   "marketplace.plugin.metaAds.tagline": "Facebook- und Instagram-Werbekampagnen",
   "marketplace.plugin.metaAds.description":
-    "Wenn Facebook „App inactive“ anzeigt, kann sich dein Konto nicht über diese Anmelde-App verbinden. Frag deine Serveradministration, ob deine Organisation eine genehmigte Meta-App hat. Mit Zugriff können Agenten die Ergebnisse von Kampagnen, Anzeigengruppen und Anzeigen lesen und Änderungen an Kampagnen entwerfen, in den Werbekonten, die du verwaltest.",
+    "Agenten können die Ergebnisse von Kampagnen, Anzeigengruppen und Anzeigen lesen und Änderungen an Kampagnen entwerfen, in den Werbekonten, die du verwaltest.",
   "marketplace.plugin.metaAds.app":
     "Kampagnenberichte und Kampagnenverwaltung, über den MCP-Server von Meta mit Anmeldung im Browser.",
   "marketplace.plugin.metaAds.prompt.performance":

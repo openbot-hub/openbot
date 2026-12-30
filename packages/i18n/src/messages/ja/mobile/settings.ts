@@ -798,6 +798,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "車のマイクで声を録音するまで、{car} の音声会話はオフのままです。車のマイクは電話とは違うふうにあなたの声を拾うため、OpenBot は車用の録音を別に保存します。",
   "mobile.settings.voice.carPlay.connect":
-    "車のマイクで録音するには、このスマートフォンを {car} に接続してください。車を停めているときに行ってください。",
+    "このスマートフォンを {car} に接続し、車の画面で OpenBot を開いてください。その後、車を停めた状態で、ここから車のマイクで録音してください。",
   "mobile.settings.voice.carPlay.deleteBody": "車内でもう一度声を録音するまで、{car} の音声会話はオフのままです。",
 } as const satisfies PartialTranslation<typeof source>;
