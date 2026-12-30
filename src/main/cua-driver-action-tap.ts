@@ -480,7 +480,7 @@ const LEGACY_READ_REASON = "msaa_fallback_partial";
 const LEGACY_CLICK_REFUSAL =
   "background_unavailable: OpenBot sent nothing, and no step of this call ran. Windows gives only an older accessibility tree for this window, so a background click on its element_token would raise the window and move the user's mouse. If nobody is using this screen or the user agrees, send the same call again with delivery_mode foreground on this click only: the window comes to the front. If that is refused too, do not send the click again: tell the user that this window did not take the click.";
 
-function clicksInBackground(line: string, isLegacy: (snapshotId: string) => boolean): boolean {
+function clicksInBackground(line: string, legacySnapshots: ReadonlySet<string>): boolean {
   if (!line.includes('"element_token"')) return false;
   const parsed = parseAnswerLine(line);
   const envelope = parsed && parseToolCallEnvelope(parsed);
@@ -490,7 +490,7 @@ function clicksInBackground(line: string, isLegacy: (snapshotId: string) => bool
   return steps.some((step) => {
     if (step?.tool !== CLICK_TOOL || (step.args.delivery_mode ?? args.delivery_mode) === FOREGROUND) return false;
     const element = elementOf(step.tool, step.args, null, 0);
-    return element !== null && isLegacy(element.snapshotId);
+    return element !== null && legacySnapshots.has(element.snapshotId);
   });
 }
 
@@ -1991,7 +1991,7 @@ export class CuaDriverActionTap {
           ? sourceText("error.computerUse.stoppedByUser")
           : this.#foregroundInput && hoversWindow(line)
             ? WINDOW_HOVER_REFUSAL
-            : this.#onWindows && session && clicksInBackground(line, (id) => this.#isLegacySnapshot(session, id))
+            : this.#onWindows && clicksInBackground(line, this.#legacySnapshots)
               ? LEGACY_CLICK_REFUSAL
               : null;
       if (refusal !== null) {
@@ -2045,7 +2045,7 @@ export class CuaDriverActionTap {
       const onAnswer = (answer: DynamicRecord) => {
         if (readScope) this.#keepSnapshot(sessionId, readScope, answer);
         if (session) this.#keepPicturedWindow(session, answer);
-        if (session && this.#onWindows) this.#keepLegacySnapshot(session, answer);
+        if (this.#onWindows) this.#keepLegacySnapshot(answer);
       };
       const sessionRefused =
         agent && session
@@ -2294,21 +2294,16 @@ export class CuaDriverActionTap {
     if (this.#snapshots.size > MAX_ELEMENT_SNAPSHOTS && !oldest.done) this.#snapshots.delete(oldest.value);
   }
 
-  #isLegacySnapshot(session: DriverSession, snapshotId: string): boolean {
-    return this.#legacySnapshots.has(snapshotKey(driverSessionKey(session), snapshotId));
-  }
-
-  #keepLegacySnapshot(session: DriverSession, answer: DynamicRecord): void {
+  #keepLegacySnapshot(answer: DynamicRecord): void {
     const state = windowStateOf(answer);
     if (typeof state?.snapshot_id !== "string") return;
-    const { degraded_reason: reason, since } = state;
+    const { snapshot_id: id, degraded_reason: reason, since } = state;
     const legacy =
       (typeof reason === "string" && reason.startsWith(LEGACY_READ_REASON)) ||
-      (state.since_status === "no_change" && typeof since === "string" && this.#isLegacySnapshot(session, since));
-    const key = snapshotKey(driverSessionKey(session), state.snapshot_id);
-    this.#legacySnapshots.delete(key);
+      (state.since_status === "no_change" && typeof since === "string" && this.#legacySnapshots.has(since));
+    this.#legacySnapshots.delete(id);
     if (!legacy) return;
-    this.#legacySnapshots.add(key);
+    this.#legacySnapshots.add(id);
     const oldest = this.#legacySnapshots.values().next();
     if (this.#legacySnapshots.size > MAX_ELEMENT_SNAPSHOTS && !oldest.done) this.#legacySnapshots.delete(oldest.value);
   }

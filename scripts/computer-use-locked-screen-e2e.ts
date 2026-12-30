@@ -625,7 +625,6 @@ async function checkLegacyClicks(windows: LineClient, other: LineClient): Promis
   await check("a foreground click is sent", windows, "click", { ...token(legacy), ...front }, false);
   await check("another element is sent", windows, "click", token(modern), false);
   await check("a new read under the same name drops the mark", windows, "click", token(reused), false);
-  await check("another session has no mark", windows, "click", { ...token(legacy), session: "legacy-b" }, false);
   await check("a click by position is sent", windows, "click", { ...APP_WINDOW, x: 1, y: 2 }, false);
   await check("another action is sent", windows, "set_value", { ...token(legacy), value: "a" }, false);
   await check("another platform sends the click", other, "click", token(legacy), false);
@@ -635,6 +634,8 @@ async function checkLegacyClicks(windows: LineClient, other: LineClient): Promis
   await check("one legacy click stops the batch", windows, "run_steps", mixed, true);
   await check("a batch in front is sent", windows, "run_steps", batch([click(legacy)], front), false);
   await check("a step in front is sent", windows, "run_steps", batch([key, click(legacy, front)]), false);
+  const labelled = batch([key, click(legacy, { session: "own" })]);
+  await check("a step with its own session is not sent", windows, "run_steps", labelled, true);
   await check("a step sets its own mode", windows, "run_steps", batch([click(legacy, back)], front), true);
   await check("other steps are sent", windows, "run_steps", batch([key, click(modern)]), false);
   return results;

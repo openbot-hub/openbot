@@ -1484,15 +1484,16 @@ The driver reads LibreOffice windows, and floating windows that are layered, nev
 windows, through MSAA, not UI Automation. It reports `degraded_reason: msaa_fallback_partial` for such a
 read. A background click on an element of that read raises the window, moves the real pointer, sends the
 click with `SendInput`, and puts the pointer and the windows back (`click_raised` in the driver, 0.73.7 to
-0.90.0, #46114). In Wine, with another window in front, drivers 0.84.1 to 0.88.0 clicked that other window.
-The answer still said that the click was sent in the background.
+0.90.0, #46114). In Wine, with another window in front, drivers 0.84.1 to 0.88.0 often clicked that
+other window. The answer still said that the click was sent in the background.
 
-So on Windows the tap keeps the snapshots with that reason for each driver session. It does not send a
-background `click` on an `element_token` of such a snapshot, and refuses the complete `run_steps` list when
-one step is such a click. The answer starts with `background_unavailable`, says that nothing was sent, and
-tells the agent to send the click with `delivery_mode: "foreground"` when nobody uses the screen or the user
-agrees. Foreground clicks, clicks by position and other actions do not change. The tap does not see a step
-that names its element by role or name, or a click in `run_script`.
+So on Windows the tap keeps the IDs of the snapshots with that reason. The driver numbers all snapshots
+with one counter. The tap does not send a background `click` on an `element_token` of such a snapshot,
+and refuses the complete `run_steps` list when one step is such a click. The answer starts with
+`background_unavailable`, says that nothing was sent, and tells the agent to send the click with
+`delivery_mode: "foreground"` when nobody uses the screen or the user agrees. Foreground clicks, clicks
+by position and other actions do not change. The tap does not see a step that names its element by role
+or name, or a click in `run_script`.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the refusal when the pinned
 driver refuses such a click or sends it without the pointer.
 
