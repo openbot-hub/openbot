@@ -167,11 +167,10 @@ export const NotUnderstood: Story = {
 export const AccountRefused: Story = {
   args: {
     muted: true,
-    error:
-      "OpenAI refused this ChatGPT account. Choose another in Settings → Voice, or sign in again in Server settings → Providers.",
+    error: "OpenAI refused this ChatGPT account. Choose another or sign in again.",
     errorLinks: [
-      { text: "Settings → Voice", onOpen: fn() },
-      { text: "Server settings → Providers", onOpen: fn() },
+      { text: "Choose another", onOpen: fn() },
+      { text: "sign in again", onOpen: fn() },
     ],
   },
 };

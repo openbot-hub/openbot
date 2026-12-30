@@ -57,7 +57,7 @@ export const messages = {
     "Der Server konnte Live-Sprache nicht starten. Wenn er eine ältere OpenBot-Version nutzt, bitte den Eigentümer, OpenBot auf diesem Computer zu aktualisieren, und versuche es dann noch einmal. Oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.signIn": "Melde dich mit deinem ChatGPT-Konto bei Codex an, um Live-Sprache zu nutzen.",
   "error.voice.live.chooseAccount":
-    "OpenAI hat dieses ChatGPT-Konto abgelehnt. Wähle ein anderes in Einstellungen → Sprache oder melde dich unter Servereinstellungen → Anbieter erneut an.",
+    "OpenAI hat dieses ChatGPT-Konto abgelehnt. Wähle ein anderes oder melde dich erneut an.",
   "error.voice.live.unavailable":
     "OpenAI konnte die Live-Sprache nicht starten. Die Ursache kann das ChatGPT-Konto oder ein Problem bei OpenAI sein. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.refused":

@@ -49,8 +49,7 @@ export const messages = {
   "error.voice.live.hostFailed":
     "لم يتمكن الخادم من بدء الصوت المباشر. إذا كان يشغّل إصدارًا قديمًا من OpenBot، فاطلب من مالكه تحديث OpenBot على ذلك الكمبيوتر، ثم حاول مرة أخرى. أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.signIn": "سجّل الدخول إلى Codex بحساب ChatGPT لاستخدام الصوت المباشر.",
-  "error.voice.live.chooseAccount":
-    "رفضت OpenAI حساب ChatGPT هذا. اختر حسابًا آخر في الإعدادات ← الصوت، أو سجّل الدخول مرة أخرى في إعدادات الخادم ← المزوّدون.",
+  "error.voice.live.chooseAccount": "رفضت OpenAI حساب ChatGPT هذا. اختر حسابًا آخر أو سجّل الدخول مرة أخرى.",
   "error.voice.live.unavailable":
     "تعذّر على OpenAI بدء الصوت المباشر. قد يكون السبب حساب ChatGPT أو مشكلة لدى OpenAI. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.refused":

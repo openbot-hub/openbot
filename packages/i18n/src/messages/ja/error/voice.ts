@@ -54,7 +54,7 @@ export const messages = {
     "サーバーがライブ音声を開始できませんでした。サーバーの OpenBot が古いバージョンの場合は、オーナーにそのコンピューターの OpenBot を更新するよう依頼してから、もう一度お試しください。または、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.signIn": "ライブ音声を使うには、ChatGPT アカウントで Codex にサインインしてください。",
   "error.voice.live.chooseAccount":
-    "OpenAI がこの ChatGPT アカウントを拒否しました。設定 → 音声で別のアカウントを選ぶか、サーバー設定 → プロバイダーでもう一度サインインしてください。",
+    "OpenAI がこの ChatGPT アカウントを拒否しました。別のアカウントを選ぶか、もう一度サインインしてください。",
   "error.voice.live.unavailable":
     "OpenAI がライブ音声を開始できませんでした。ChatGPT アカウントまたは OpenAI 側の問題が原因の可能性があります。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.refused":

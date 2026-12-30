@@ -49,8 +49,7 @@ export const messages = {
   "error.voice.live.hostFailed":
     "השרת לא הצליח להפעיל את הקול החי. אם הוא מריץ גרסה ישנה של OpenBot, בקשו מהבעלים לעדכן את OpenBot במחשב הזה ואז נסו שוב. או כבו את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.signIn": "יש להתחבר ל-Codex עם חשבון ChatGPT כדי להשתמש בקול חי.",
-  "error.voice.live.chooseAccount":
-    "OpenAI סירבה לקבל את חשבון ChatGPT הזה. יש לבחור חשבון אחר בהגדרות ← קול, או להתחבר מחדש בהגדרות השרת ← ספקים.",
+  "error.voice.live.chooseAccount": "OpenAI סירבה לקבל את חשבון ChatGPT הזה. יש לבחור חשבון אחר או להתחבר מחדש.",
   "error.voice.live.unavailable":
     "OpenAI לא הצליחה להפעיל קול חי. הסיבה יכולה להיות חשבון ChatGPT או בעיה בצד של OpenAI. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.refused":

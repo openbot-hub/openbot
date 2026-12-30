@@ -52,7 +52,7 @@ export const messages = {
     "Sunucu canlı sesi başlatamadı. Sunucu eski bir OpenBot sürümü kullanıyorsa, sahibinden o bilgisayardaki OpenBot'u güncellemesini isteyin, sonra yeniden deneyin. Ya da sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.signIn": "Canlı sesi kullanmak için ChatGPT hesabınızla Codex'e giriş yapın.",
   "error.voice.live.chooseAccount":
-    "OpenAI bu ChatGPT hesabını reddetti. Ayarlar → Ses bölümünde başka bir hesap seçin veya Sunucu ayarları → Sağlayıcılar bölümünde tekrar oturum açın.",
+    "OpenAI bu ChatGPT hesabını reddetti. Başka bir hesap seçin veya tekrar oturum açın.",
   "error.voice.live.unavailable":
     "OpenAI canlı sesi başlatamadı. Nedeni ChatGPT hesabı veya OpenAI tarafındaki bir sorun olabilir. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.refused":

@@ -54,8 +54,7 @@ export const messages = {
   "error.voice.live.hostFailed":
     "El servidor no pudo iniciar la voz en directo. Si usa una versión antigua de OpenBot, pide a su propietario que actualice OpenBot en ese ordenador y vuelve a intentarlo. O desactiva la voz en directo en Ajustes para hablar por voz.",
   "error.voice.live.signIn": "Inicia sesión en Codex con tu cuenta de ChatGPT para usar la voz en directo.",
-  "error.voice.live.chooseAccount":
-    "OpenAI rechazó esta cuenta de ChatGPT. Elige otra en Ajustes → Voz o vuelve a iniciar sesión en Ajustes del servidor → Proveedores.",
+  "error.voice.live.chooseAccount": "OpenAI rechazó esta cuenta de ChatGPT. Elige otra o vuelve a iniciar sesión.",
   "error.voice.live.unavailable":
     "OpenAI no pudo iniciar la voz en directo. La causa puede ser la cuenta de ChatGPT o un problema de OpenAI. Inténtalo de nuevo más tarde o desactiva la voz en directo en Ajustes para hablar por voz.",
   "error.voice.live.refused":

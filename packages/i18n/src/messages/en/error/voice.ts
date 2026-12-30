@@ -52,8 +52,7 @@ export const messages = defineMessages("error.voice", {
   "error.voice.live.hostFailed":
     "The server could not start live voice. If it runs an older OpenBot version, ask its owner to update OpenBot on that computer, then try again. Or turn off live voice in Settings to talk by voice.",
   "error.voice.live.signIn": "Sign in to Codex with your ChatGPT account to use live voice.",
-  "error.voice.live.chooseAccount":
-    "OpenAI refused this ChatGPT account. Choose another in Settings → Voice, or sign in again in Server settings → Providers.",
+  "error.voice.live.chooseAccount": "OpenAI refused this ChatGPT account. Choose another or sign in again.",
   "error.voice.live.unavailable":
     "OpenAI could not start live voice. The cause can be the ChatGPT account or a problem at OpenAI. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.refused":

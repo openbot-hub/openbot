@@ -350,8 +350,8 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     const openVoice = props.appSettingOpener?.("voice.codex-live");
     const openProviders = props.onManageProviders;
     return [
-      ...(openVoice ? [{ text: t("conversation.voice.settingsPath"), onOpen: openVoice }] : []),
-      ...(openProviders ? [{ text: t("conversation.voice.providersPath"), onOpen: openProviders }] : []),
+      ...(openVoice ? [{ text: t("conversation.voice.chooseAccountLink"), onOpen: openVoice }] : []),
+      ...(openProviders ? [{ text: t("conversation.voice.signInAgainLink"), onOpen: openProviders }] : []),
     ];
   });
   return (
