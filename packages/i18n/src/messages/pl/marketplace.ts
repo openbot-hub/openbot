@@ -2064,6 +2064,16 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "Jakie jest saldo każdego z moich kont Qonto?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "Wypisz transakcje kartą z zeszłego miesiąca bez paragonu.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Podsumuj nasze wydatki w tym kwartale według kategorii.",
+  "marketplace.plugin.quire.tagline": "Projekty, zagnieżdżone zadania i dokumenty",
+  "marketplace.plugin.quire.description":
+    "Quire pozwala agentom przeszukiwać i czytać projekty, zagnieżdżone zadania, komentarze, dokumenty, analizy i pulpity, tworzyć, aktualizować, przypisywać, przenosić i kończyć zadania, pisać dokumenty, dodawać komentarze i wiadomości na czacie oraz śledzić czas. Każdy użytkownik loguje się przez przeglądarkę na własne konto Quire. Agenci mają te same uprawnienia co użytkownik. Mogą usuwać zadania, komentarze, dokumenty i inne elementy.",
+  "marketplace.plugin.quire.app":
+    "Projekty, zagnieżdżone zadania, komentarze, dokumenty, czat i śledzenie czasu przez serwer MCP Quire z logowaniem w przeglądarce.",
+  "marketplace.plugin.quire.prompt.findTasks":
+    "Znajdź moje otwarte zadania w Quire, których termin przypada na ten tydzień.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Podziel ten plan na zadania w Quire z podzadaniami.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Podsumuj postępy mojego projektu w Quire i wypisz zaległe zadania.",
   "marketplace.plugin.quo.tagline": "Firmowe rozmowy i SMS-y",
   "marketplace.plugin.quo.description":
     "Quo (dawniej OpenPhone) pozwala agentom czytać rozmowy, SMS-y, transkrypcje rozmów i kontakty w obszarze roboczym Quo zalogowanego użytkownika oraz wysyłać wiadomości. Każdy użytkownik loguje się na własne konto Quo przez przeglądarkę.",

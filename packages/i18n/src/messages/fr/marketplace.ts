@@ -2174,6 +2174,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.missingReceipts":
     "Listez les transactions par carte du mois dernier qui n’ont pas de justificatif.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Résumez nos dépenses par catégorie ce trimestre.",
+  "marketplace.plugin.quire.tagline": "Projets, tâches imbriquées et documents",
+  "marketplace.plugin.quire.description":
+    "Quire permet aux agents de rechercher et de lire des projets, des tâches imbriquées, des commentaires, des documents, des analyses et des tableaux de bord, de créer, de mettre à jour, d’assigner, de déplacer et de terminer des tâches, de rédiger des documents, de publier des commentaires et des messages, et de suivre le temps. Chaque utilisateur se connecte à son propre compte Quire dans le navigateur. Les agents ont les mêmes autorisations que l’utilisateur. Ils peuvent supprimer des tâches, des commentaires, des documents et d’autres éléments.",
+  "marketplace.plugin.quire.app":
+    "Projets, tâches imbriquées, commentaires, documents, discussions et suivi du temps, via le serveur MCP de Quire avec connexion dans le navigateur.",
+  "marketplace.plugin.quire.prompt.findTasks": "Trouvez mes tâches Quire ouvertes à rendre cette semaine.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Décomposez ce plan en tâches Quire avec des sous-tâches.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Résumez l’avancement de mon projet Quire et listez les tâches en retard.",
   "marketplace.plugin.quo.tagline": "Appels et SMS professionnels",
   "marketplace.plugin.quo.description":
     "Quo (anciennement OpenPhone) permet aux agents de lire les appels, les SMS, les transcriptions d’appels et les contacts dans l’espace de travail Quo de l’utilisateur connecté, et d’envoyer des messages. Chaque utilisateur se connecte à son propre compte Quo par le navigateur.",

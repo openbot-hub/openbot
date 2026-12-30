@@ -2076,6 +2076,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "私の Qonto の各口座の残高はいくらですか？",
   "marketplace.plugin.qonto.prompt.missingReceipts": "先月のカード取引で、領収書がないものを一覧表示してください。",
   "marketplace.plugin.qonto.prompt.spendCategories": "今四半期の支出を、カテゴリー別にまとめてください。",
+  "marketplace.plugin.quire.tagline": "プロジェクト、階層タスク、ドキュメント",
+  "marketplace.plugin.quire.description":
+    "Quire を使うと、エージェントはプロジェクト、階層タスク、コメント、ドキュメント、インサイト、ダッシュボードを検索して読み取り、タスクを作成・更新・割り当て・移動・完了し、ドキュメントを書き、コメントやチャットメッセージを投稿し、時間を記録できます。各ユーザーはブラウザーで自分の Quire アカウントにサインインします。エージェントにはユーザーと同じ権限があります。タスク、コメント、ドキュメントなどの項目を削除できます。",
+  "marketplace.plugin.quire.app":
+    "プロジェクト、階層タスク、コメント、ドキュメント、チャット、時間の記録を、ブラウザーでサインインする Quire の MCP サーバーで提供します。",
+  "marketplace.plugin.quire.prompt.findTasks": "今週が期限の、自分の未完了の Quire タスクを探してください。",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "この計画を、サブタスク付きの Quire タスクに分解してください。",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "自分の Quire プロジェクトの進捗を要約し、期限切れのタスクを一覧にしてください。",
   "marketplace.plugin.quo.tagline": "ビジネス用の電話とテキスト",
   "marketplace.plugin.quo.description":
     "Quo (旧 OpenPhone) を使うと、エージェントはサインイン中のユーザーの Quo ワークスペースで、通話、テキスト、通話の文字起こし、連絡先を読み取り、メッセージを送信できます。各ユーザーはブラウザーで自分の Quo アカウントにサインインします。",

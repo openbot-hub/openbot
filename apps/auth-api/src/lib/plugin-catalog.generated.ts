@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "f026559a312de7d05fd0c4b3f51bf82d1b402dce65668c3d3cfc378c5a25d468",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -228,6 +228,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "public", version: "1.0.0", featured: false },
     { slug: "pylon", version: "1.0.0", featured: false },
     { slug: "qonto", version: "1.0.0", featured: false },
+    { slug: "quire", version: "1.0.0", featured: false },
     { slug: "quo", version: "1.0.0", featured: false },
     { slug: "raindrop", version: "1.0.0", featured: false },
     { slug: "ramp", version: "1.0.0", featured: false },
@@ -7899,6 +7900,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://qonto.com",
     privacyPolicyUrl: "https://legal.qonto.com/en#template-6uiwuhdde",
     termsUrl: "https://legal.qonto.com/en",
+    skills: [],
+  },
+  quire: {
+    slug: "quire",
+    name: "Quire",
+    tagline: "Projects, nested tasks and docs",
+    description:
+      "Quire lets agents search and read projects, nested tasks, comments, documents, insights and dashboards, create, update, assign, move and complete tasks, write documents, post comments and chat messages, and track time. Each user signs in to their own Quire account through the browser. Agents get the same permissions as the user. They can delete tasks, comments, documents and other items.",
+    category: "productivity",
+    creatorName: "Quire",
+    iconUrl: "https://mcp.quire.app/icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-find-tasks", text: "Find my open Quire tasks due this week." },
+      { id: "prompt-break-down-plan", text: "Break this plan down into Quire tasks with subtasks." },
+      { id: "prompt-project-progress", text: "Summarize the progress of my Quire project and list the overdue tasks." },
+    ],
+    apps: [
+      {
+        id: "app-quire-mcp",
+        name: "Quire",
+        description:
+          "Projects, nested tasks, comments, documents, chat and time tracking, over Quire's MCP server with browser sign-in.",
+        iconUrl: "https://mcp.quire.app/icon.png",
+        server: {
+          name: "quire",
+          transport: "http",
+          url: "https://mcp.quire.app/mcp",
+          auth: [{ id: "quire-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://quire.io",
+    privacyPolicyUrl: "https://quire.io/privacy",
+    termsUrl: "https://quire.io/terms",
     skills: [],
   },
   quo: {

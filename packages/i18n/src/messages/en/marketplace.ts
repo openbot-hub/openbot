@@ -1954,6 +1954,15 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.qonto.prompt.balances": "What is the balance of each of my Qonto accounts?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "List last month's card transactions that have no receipt.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Summarize our spending by category this quarter.",
+  "marketplace.plugin.quire.tagline": "Projects, nested tasks and docs",
+  "marketplace.plugin.quire.description":
+    "Quire lets agents search and read projects, nested tasks, comments, documents, insights and dashboards, create, update, assign, move and complete tasks, write documents, post comments and chat messages, and track time. Each user signs in to their own Quire account through the browser. Agents get the same permissions as the user. They can delete tasks, comments, documents and other items.",
+  "marketplace.plugin.quire.app":
+    "Projects, nested tasks, comments, documents, chat and time tracking, over Quire's MCP server with browser sign-in.",
+  "marketplace.plugin.quire.prompt.findTasks": "Find my open Quire tasks due this week.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Break this plan down into Quire tasks with subtasks.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Summarize the progress of my Quire project and list the overdue tasks.",
   "marketplace.plugin.quo.tagline": "Business phone calls and texts",
   "marketplace.plugin.quo.description":
     "Quo (formerly OpenPhone) lets agents read calls, texts, call transcripts, and contacts in the signed-in user's Quo workspace, and send messages. Each user signs in to their own Quo account through the browser.",

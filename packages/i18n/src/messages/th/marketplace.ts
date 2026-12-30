@@ -1810,6 +1810,14 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "ยอดคงเหลือของแต่ละบัญชี Qonto ของฉันเป็นเท่าไร",
   "marketplace.plugin.qonto.prompt.missingReceipts": "แสดงรายการธุรกรรมบัตรของเดือนที่แล้วที่ไม่มีใบเสร็จ",
   "marketplace.plugin.qonto.prompt.spendCategories": "สรุปการใช้จ่ายของเราในไตรมาสนี้แยกตามหมวดหมู่",
+  "marketplace.plugin.quire.tagline": "โปรเจกต์ งานแบบซ้อนชั้น และเอกสาร",
+  "marketplace.plugin.quire.description":
+    "Quire ช่วยให้เอเจนต์ค้นหาและอ่านโปรเจกต์ งานแบบซ้อนชั้น ความคิดเห็น เอกสาร ข้อมูลเชิงลึก และแดชบอร์ด สร้าง อัปเดต มอบหมาย ย้าย และทำงานให้เสร็จ เขียนเอกสาร โพสต์ความคิดเห็นและข้อความแชท และติดตามเวลา ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Quire ของตัวเองผ่านเบราว์เซอร์ เอเจนต์ได้รับสิทธิ์เดียวกับผู้ใช้ เอเจนต์ลบงาน ความคิดเห็น เอกสาร และรายการอื่นๆ ได้",
+  "marketplace.plugin.quire.app":
+    "โปรเจกต์ งานแบบซ้อนชั้น ความคิดเห็น เอกสาร แชท และการติดตามเวลา ผ่านเซิร์ฟเวอร์ MCP ของ Quire พร้อมการลงชื่อเข้าใช้ทางเบราว์เซอร์",
+  "marketplace.plugin.quire.prompt.findTasks": "หางาน Quire ที่ยังเปิดอยู่ของฉันที่ครบกำหนดสัปดาห์นี้",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "แบ่งแผนนี้เป็นงาน Quire พร้อมงานย่อย",
+  "marketplace.plugin.quire.prompt.projectProgress": "สรุปความคืบหน้าของโปรเจกต์ Quire ของฉันและแสดงรายการงานที่เลยกำหนด",
   "marketplace.plugin.quo.tagline": "สายโทรศัพท์และข้อความสำหรับธุรกิจ",
   "marketplace.plugin.quo.description":
     "Quo (เดิมชื่อ OpenPhone) ให้เอเจนต์อ่านสายโทร ข้อความ บทถอดเสียงการโทร และรายชื่อติดต่อในเวิร์กสเปซ Quo ของผู้ใช้ที่ลงชื่อเข้าใช้ และส่งข้อความ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Quo ของตัวเองผ่านเบราว์เซอร์",

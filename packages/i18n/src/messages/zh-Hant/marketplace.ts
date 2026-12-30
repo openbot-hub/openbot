@@ -1709,6 +1709,14 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "我的每個 Qonto 帳戶的餘額是多少？",
   "marketplace.plugin.qonto.prompt.missingReceipts": "列出上個月沒有收據的刷卡交易。",
   "marketplace.plugin.qonto.prompt.spendCategories": "按類別總結我們本季度的支出。",
+  "marketplace.plugin.quire.tagline": "專案、多層任務與文件",
+  "marketplace.plugin.quire.description":
+    "Quire 讓智慧體搜尋和讀取專案、多層任務、評論、文件、洞察和儀表板，建立、更新、分配、移動和完成任務，撰寫文件，發表評論和聊天訊息，並記錄時間。每位使用者透過瀏覽器登入自己的 Quire 帳號。智慧體擁有與使用者相同的權限，可以刪除任務、評論、文件和其他內容。",
+  "marketplace.plugin.quire.app":
+    "透過 Quire 的 MCP 伺服器和瀏覽器登入，提供專案、多層任務、評論、文件、聊天和時間跟蹤。",
+  "marketplace.plugin.quire.prompt.findTasks": "查詢我本週到期且未完成的 Quire 任務。",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "把這個計劃拆分成帶子任務的 Quire 任務。",
+  "marketplace.plugin.quire.prompt.projectProgress": "總結我的 Quire 專案進度，並列出逾期任務。",
   "marketplace.plugin.quo.tagline": "企業電話與簡訊",
   "marketplace.plugin.quo.description":
     "Quo（原 OpenPhone）讓助手可以讀取已登入使用者 Quo 工作區中的通話、簡訊、通話轉錄和聯絡人，並發送訊息。每位使用者透過瀏覽器登入自己的 Quo 帳戶。",

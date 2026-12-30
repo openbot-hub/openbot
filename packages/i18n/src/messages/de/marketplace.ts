@@ -2143,6 +2143,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "Wie hoch ist der Kontostand jedes meiner Qonto-Konten?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "Liste die Kartentransaktionen des letzten Monats ohne Beleg auf.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Fasse unsere Ausgaben dieses Quartals nach Kategorie zusammen.",
+  "marketplace.plugin.quire.tagline": "Projekte, verschachtelte Aufgaben und Dokumente",
+  "marketplace.plugin.quire.description":
+    "Mit Quire durchsuchen und lesen Agenten Projekte, verschachtelte Aufgaben, Kommentare, Dokumente, Insights und Dashboards, erstellen, aktualisieren, verschieben und erledigen Aufgaben, weisen sie zu, schreiben Dokumente, posten Kommentare und Chatnachrichten und erfassen Zeit. Jeder Nutzer meldet sich im Browser bei seinem eigenen Quire-Konto an. Agenten haben dieselben Berechtigungen wie der Nutzer. Sie können Aufgaben, Kommentare, Dokumente und andere Elemente löschen.",
+  "marketplace.plugin.quire.app":
+    "Projekte, verschachtelte Aufgaben, Kommentare, Dokumente, Chats und Zeiterfassung über den MCP-Server von Quire mit Anmeldung im Browser.",
+  "marketplace.plugin.quire.prompt.findTasks": "Zeig mir meine offenen Quire-Aufgaben, die diese Woche fällig werden.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Zerlege diesen Plan in Quire-Aufgaben mit Unteraufgaben.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Fasse den Fortschritt meines Quire-Projekts zusammen und liste die überfälligen Aufgaben auf.",
   "marketplace.plugin.quo.tagline": "Geschäftstelefon und Textnachrichten",
   "marketplace.plugin.quo.description":
     "Mit Quo (früher OpenPhone) können Agenten Anrufe, Textnachrichten, Anruftranskripte und Kontakte im Quo-Workspace der angemeldeten Person lesen und Nachrichten senden. Jede Person meldet sich im Browser bei ihrem eigenen Quo-Konto an.",

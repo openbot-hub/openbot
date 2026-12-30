@@ -2078,6 +2078,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "Berapa saldo setiap rekening Qonto saya?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "Tampilkan transaksi kartu bulan lalu yang tidak memiliki struk.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Ringkas pengeluaran kita per kategori pada kuartal ini.",
+  "marketplace.plugin.quire.tagline": "Proyek, tugas bertingkat, dan dokumen",
+  "marketplace.plugin.quire.description":
+    "Quire memungkinkan agen mencari dan membaca proyek, tugas bertingkat, komentar, dokumen, wawasan, dan dasbor, membuat, memperbarui, menugaskan, memindahkan, dan menyelesaikan tugas, menulis dokumen, memposting komentar dan pesan obrolan, serta mencatat waktu. Setiap pengguna masuk ke akun Quire sendiri melalui browser. Agen mendapat izin yang sama dengan pengguna. Agen dapat menghapus tugas, komentar, dokumen, dan item lainnya.",
+  "marketplace.plugin.quire.app":
+    "Proyek, tugas bertingkat, komentar, dokumen, obrolan, dan pencatatan waktu melalui server MCP Quire dengan proses masuk di browser.",
+  "marketplace.plugin.quire.prompt.findTasks": "Cari tugas Quire saya yang belum selesai dan jatuh tempo minggu ini.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Uraikan rencana ini menjadi tugas Quire beserta subtugasnya.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Ringkas kemajuan proyek Quire saya dan daftarkan tugas yang terlambat.",
   "marketplace.plugin.quo.tagline": "Panggilan dan SMS bisnis",
   "marketplace.plugin.quo.description":
     "Quo (sebelumnya OpenPhone) memungkinkan agen membaca panggilan, SMS, transkrip panggilan, dan kontak di ruang kerja Quo milik pengguna yang masuk, serta mengirim pesan. Setiap pengguna masuk ke akun Quo sendiri melalui browser.",

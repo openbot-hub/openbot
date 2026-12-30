@@ -207,6 +207,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "public",
   "pylon",
   "qonto",
+  "quire",
   "quo",
   "raindrop",
   "ramp",

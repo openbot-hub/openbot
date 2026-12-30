@@ -1832,6 +1832,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "내 Qonto 계좌마다 잔액이 얼마야?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "지난달 카드 거래 중 영수증이 없는 건 나열해 줘.",
   "marketplace.plugin.qonto.prompt.spendCategories": "이번 분기 지출을 카테고리별로 요약해 줘.",
+  "marketplace.plugin.quire.tagline": "프로젝트, 계층형 작업, 문서",
+  "marketplace.plugin.quire.description":
+    "Quire를 사용하면 에이전트가 프로젝트, 계층형 작업, 댓글, 문서, 인사이트, 대시보드를 검색하고 읽고, 작업을 만들고 업데이트하고 할당하고 이동하고 완료하고, 문서를 작성하고, 댓글과 채팅 메시지를 게시하고, 시간을 기록할 수 있어요. 사용자는 각자 브라우저에서 자신의 Quire 계정으로 로그인해요. 에이전트는 사용자와 같은 권한을 가져요. 작업, 댓글, 문서 등 여러 항목을 삭제할 수도 있어요.",
+  "marketplace.plugin.quire.app":
+    "프로젝트, 계층형 작업, 댓글, 문서, 채팅, 시간 기록을 브라우저 로그인 방식의 Quire MCP 서버로 제공해요.",
+  "marketplace.plugin.quire.prompt.findTasks": "이번 주에 마감인 내 열린 Quire 작업을 찾아 줘.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "이 계획을 하위 작업이 있는 Quire 작업으로 나눠 줘.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "내 Quire 프로젝트의 진행 상황을 요약하고 기한이 지난 작업을 나열해 줘.",
   "marketplace.plugin.quo.tagline": "비즈니스 전화와 문자",
   "marketplace.plugin.quo.description":
     "Quo(예전 이름 OpenPhone)를 사용하면 에이전트가 로그인한 사용자의 Quo 워크스페이스에서 통화, 문자, 통화 녹취록, 연락처를 읽고 메시지를 보낼 수 있어요. 사용자는 각자 브라우저에서 자신의 Quo 계정으로 로그인해요.",

@@ -2125,6 +2125,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.missingReceipts":
     "Lista las transacciones con tarjeta del mes pasado que no tienen recibo.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Resume nuestro gasto por categoría de este trimestre.",
+  "marketplace.plugin.quire.tagline": "Proyectos, tareas anidadas y documentos",
+  "marketplace.plugin.quire.description":
+    "Quire permite a los agentes buscar y leer proyectos, tareas anidadas, comentarios, documentos, informes y paneles, crear, actualizar, asignar, mover y completar tareas, escribir documentos, publicar comentarios y mensajes de chat, y registrar tiempo. Cada usuario inicia sesión en su propia cuenta de Quire desde el navegador. Los agentes tienen los mismos permisos que el usuario. Pueden eliminar tareas, comentarios, documentos y otros elementos.",
+  "marketplace.plugin.quire.app":
+    "Proyectos, tareas anidadas, comentarios, documentos, chat y registro de tiempo, mediante el servidor MCP de Quire con inicio de sesión en el navegador.",
+  "marketplace.plugin.quire.prompt.findTasks": "Busca mis tareas abiertas de Quire con vencimiento esta semana.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Divide este plan en tareas de Quire con subtareas.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Resume el progreso de mi proyecto de Quire y enumera las tareas atrasadas.",
   "marketplace.plugin.quo.tagline": "Llamadas y mensajes de texto de empresa",
   "marketplace.plugin.quo.description":
     "Quo (antes OpenPhone) permite a los agentes leer llamadas, mensajes de texto, transcripciones de llamadas y contactos en el espacio de trabajo de Quo del usuario con sesión iniciada, y enviar mensajes. Cada usuario inicia sesión en su propia cuenta de Quo desde el navegador.",

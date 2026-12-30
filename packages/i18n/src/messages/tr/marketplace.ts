@@ -2027,6 +2027,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "Qonto hesaplarımın her birinin bakiyesi nedir?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "Geçen ayın fişi olmayan kart işlemlerini listele.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Bu çeyrekteki harcamalarımızı kategoriye göre özetle.",
+  "marketplace.plugin.quire.tagline": "Projeler, iç içe görevler ve belgeler",
+  "marketplace.plugin.quire.description":
+    "Quire, ajanların projelerde, iç içe görevlerde, yorumlarda, belgelerde, içgörülerde ve panolarda arama yapıp bunları okumasını; görev oluşturmasını, güncellemesini, atamasını, taşımasını ve tamamlamasını; belge yazmasını, yorum ve sohbet mesajı göndermesini ve süre izlemesini sağlar. Her kullanıcı kendi Quire hesabında tarayıcı üzerinden oturum açar. Ajanlar kullanıcıyla aynı izinleri alır. Görevleri, yorumları, belgeleri ve diğer öğeleri silebilirler.",
+  "marketplace.plugin.quire.app":
+    "Quire'ın MCP sunucusu üzerinden tarayıcıyla oturum açılan projeler, iç içe görevler, yorumlar, belgeler, sohbet ve zaman takibi.",
+  "marketplace.plugin.quire.prompt.findTasks": "Bu hafta teslim tarihi olan açık Quire görevlerimi bul.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Bu planı alt görevleri olan Quire görevlerine böl.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Quire projemin ilerlemesini özetle ve gecikmiş görevleri listele.",
   "marketplace.plugin.quo.tagline": "İş telefonu aramaları ve mesajları",
   "marketplace.plugin.quo.description":
     "Quo (eski adıyla OpenPhone), ajanların oturum açan kullanıcının Quo çalışma alanında aramaları, kısa mesajları, arama dökümlerini ve kişileri okumasına ve mesaj göndermesine olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Quo hesabında oturum açar.",

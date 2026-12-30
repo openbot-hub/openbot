@@ -210,6 +210,7 @@
     { "slug": "public", "version": "1.0.0", "featured": false },
     { "slug": "pylon", "version": "1.0.0", "featured": false },
     { "slug": "qonto", "version": "1.0.0", "featured": false },
+    { "slug": "quire", "version": "1.0.0", "featured": false },
     { "slug": "quo", "version": "1.0.0", "featured": false },
     { "slug": "raindrop", "version": "1.0.0", "featured": false },
     { "slug": "ramp", "version": "1.0.0", "featured": false },

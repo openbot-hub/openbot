@@ -7163,6 +7163,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "quire",
+    name: "Quire",
+    tagline: "Projects, nested tasks and docs",
+    description:
+      "Quire lets agents search and read projects, nested tasks, comments, documents, insights and dashboards, create, update, assign, move and complete tasks, write documents, post comments and chat messages, and track time. Each user signs in to their own Quire account through the browser. Agents get the same permissions as the user. They can delete tasks, comments, documents and other items.",
+    category: "productivity",
+    creatorName: "Quire",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-find-tasks", text: "Find my open Quire tasks due this week." },
+      { id: "prompt-break-down-plan", text: "Break this plan down into Quire tasks with subtasks." },
+      { id: "prompt-project-progress", text: "Summarize the progress of my Quire project and list the overdue tasks." },
+    ],
+    websiteUrl: "https://quire.io",
+    privacyPolicyUrl: "https://quire.io/privacy",
+    termsUrl: "https://quire.io/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-quire-mcp",
+        name: "Quire",
+        description:
+          "Projects, nested tasks, comments, documents, chat and time tracking, over Quire's MCP server with browser sign-in.",
+        server: {
+          name: "quire",
+          transport: "http",
+          url: "https://mcp.quire.app/mcp",
+          auth: [{ id: "quire-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "quo",
     name: "Quo",
     tagline: "Business phone calls and texts",

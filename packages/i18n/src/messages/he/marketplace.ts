@@ -1807,6 +1807,14 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "מהי היתרה בכל אחד מחשבונות Qonto שלי?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "הצג את עסקאות הכרטיסים מהחודש שעבר שאין להן קבלה.",
   "marketplace.plugin.qonto.prompt.spendCategories": "סכם את ההוצאות שלנו לפי קטגוריה ברבעון הזה.",
+  "marketplace.plugin.quire.tagline": "פרויקטים, משימות מקוננות ומסמכים",
+  "marketplace.plugin.quire.description":
+    "Quire מאפשר לסוכנים לחפש ולקרוא פרויקטים, משימות מקוננות, הערות, מסמכים, תובנות ולוחות מחוונים, ליצור, לעדכן, להקצות, להעביר ולהשלים משימות, לכתוב מסמכים, לפרסם הערות והודעות צ'אט ולעקוב אחר זמן. כל משתמש מתחבר לחשבון Quire שלו דרך הדפדפן. הסוכנים מקבלים את אותן הרשאות כמו המשתמש. הם יכולים למחוק משימות, הערות, מסמכים ופריטים אחרים.",
+  "marketplace.plugin.quire.app":
+    "פרויקטים, משימות מקוננות, הערות, מסמכים, צ'אט ומעקב זמן, דרך שרת MCP של Quire עם התחברות בדפדפן.",
+  "marketplace.plugin.quire.prompt.findTasks": "מצא את משימות Quire הפתוחות שלי שמגיעות השבוע.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "פרק את התוכנית הזאת למשימות Quire עם תת-משימות.",
+  "marketplace.plugin.quire.prompt.projectProgress": "סכם את ההתקדמות בפרויקט Quire שלי ופרט את המשימות שבאיחור.",
   "marketplace.plugin.quo.tagline": "שיחות והודעות טקסט עסקיות",
   "marketplace.plugin.quo.description":
     "Quo (לשעבר OpenPhone) מאפשר לסוכנים לקרוא שיחות, הודעות טקסט, תמלילי שיחות ואנשי קשר בסביבת העבודה של Quo של המשתמש המחובר, ולשלוח הודעות. כל משתמש מתחבר לחשבון Quo שלו דרך הדפדפן.",

@@ -2064,6 +2064,15 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "Wat is het saldo van elk van mijn Qonto-rekeningen?",
   "marketplace.plugin.qonto.prompt.missingReceipts": "Toon de kaarttransacties van vorige maand zonder bonnetje.",
   "marketplace.plugin.qonto.prompt.spendCategories": "Vat onze uitgaven van dit kwartaal samen per categorie.",
+  "marketplace.plugin.quire.tagline": "Projecten, geneste taken en documenten",
+  "marketplace.plugin.quire.description":
+    "Met Quire kunnen agents projecten, geneste taken, opmerkingen, documenten, inzichten en dashboards doorzoeken en lezen, taken maken, bijwerken, toewijzen, verplaatsen en afronden, documenten schrijven, opmerkingen en chatberichten plaatsen en tijd bijhouden. Elke gebruiker logt via de browser in met een eigen Quire-account. Agents krijgen dezelfde rechten als de gebruiker. Ze kunnen taken, opmerkingen, documenten en andere items verwijderen.",
+  "marketplace.plugin.quire.app":
+    "Projecten, geneste taken, opmerkingen, documenten, chat en tijdregistratie, via de MCP-server van Quire met inloggen in de browser.",
+  "marketplace.plugin.quire.prompt.findTasks": "Zoek mijn openstaande Quire-taken die deze week af moeten zijn.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "Splits dit plan op in Quire-taken met subtaken.",
+  "marketplace.plugin.quire.prompt.projectProgress":
+    "Vat de voortgang van mijn Quire-project samen en geef een lijst van de taken die te laat zijn.",
   "marketplace.plugin.quo.tagline": "Zakelijke telefoongesprekken en sms",
   "marketplace.plugin.quo.description":
     "Met Quo (voorheen OpenPhone) lezen agents gesprekken, sms'jes, gesprekstranscripties en contacten in de Quo-workspace van de ingelogde gebruiker, en versturen ze berichten. Elke gebruiker logt via de browser in op een eigen Quo-account.",

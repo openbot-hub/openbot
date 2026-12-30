@@ -1927,6 +1927,14 @@ export const messages = {
   "marketplace.plugin.qonto.prompt.balances": "ما رصيد كل حساب من حسابات Qonto لدي؟",
   "marketplace.plugin.qonto.prompt.missingReceipts": "اعرض معاملات بطاقات الشهر الماضي التي ليس لها إيصال.",
   "marketplace.plugin.qonto.prompt.spendCategories": "لخّص إنفاقنا بحسب الفئة هذا الربع.",
+  "marketplace.plugin.quire.tagline": "المشاريع والمهام المتداخلة والمستندات",
+  "marketplace.plugin.quire.description":
+    "يتيح Quire للوكلاء البحث في المشاريع والمهام المتداخلة والتعليقات والمستندات والرؤى ولوحات المعلومات وقراءتها، وإنشاء المهام وتحديثها وإسنادها ونقلها وإكمالها، وكتابة المستندات، ونشر التعليقات ورسائل الدردشة، وتتبع الوقت. يسجّل كل مستخدم الدخول إلى حساب Quire الخاص به عبر المتصفح. يحصل الوكلاء على أذونات المستخدم نفسها. يمكنهم حذف المهام والتعليقات والمستندات وعناصر أخرى.",
+  "marketplace.plugin.quire.app":
+    "المشاريع والمهام المتداخلة والتعليقات والمستندات والدردشة وتتبع الوقت، عبر خادم MCP الخاص بـ Quire مع تسجيل الدخول في المتصفح.",
+  "marketplace.plugin.quire.prompt.findTasks": "ابحث عن مهامي المفتوحة في Quire المستحقة هذا الأسبوع.",
+  "marketplace.plugin.quire.prompt.breakDownPlan": "قسّم هذه الخطة إلى مهام في Quire مع مهام فرعية.",
+  "marketplace.plugin.quire.prompt.projectProgress": "لخّص تقدّم مشروعي في Quire واذكر المهام المتأخرة.",
   "marketplace.plugin.quo.tagline": "مكالمات هاتف الأعمال ورسائله النصية",
   "marketplace.plugin.quo.description":
     "يتيح Quo (OpenPhone سابقًا) للوكلاء قراءة المكالمات والرسائل النصية ونصوص المكالمات وجهات الاتصال في مساحة عمل Quo الخاصة بالمستخدم المسجّل، وإرسال الرسائل. يسجّل كل مستخدم الدخول إلى حساب Quo الخاص به عبر المتصفح.",

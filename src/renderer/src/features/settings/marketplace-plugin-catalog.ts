@@ -8804,6 +8804,47 @@ const QONTO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/qonto",
 };
 
+const QUIRE: MarketplacePluginDetail = {
+  id: "plugin-quire",
+  slug: "quire",
+  name: "Quire",
+  tagline: "Projects, nested tasks and docs",
+  description:
+    "Quire lets agents search and read projects, nested tasks, comments, documents, insights and dashboards, create, update, assign, move and complete tasks, write documents, post comments and chat messages, and track time. Each user signs in to their own Quire account through the browser. Agents get the same permissions as the user. They can delete tasks, comments, documents and other items.",
+  category: "productivity",
+  creatorName: "Quire",
+  iconUrl: "https://mcp.quire.app/icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-find-tasks", text: "Find my open Quire tasks due this week." },
+    { id: "prompt-break-down-plan", text: "Break this plan down into Quire tasks with subtasks." },
+    { id: "prompt-project-progress", text: "Summarize the progress of my Quire project and list the overdue tasks." },
+  ],
+  apps: [
+    {
+      id: "app-quire-mcp",
+      name: "Quire",
+      description:
+        "Projects, nested tasks, comments, documents, chat and time tracking, over Quire's MCP server with browser sign-in.",
+      iconUrl: "https://mcp.quire.app/icon.png",
+      server: {
+        name: "quire",
+        transport: "http",
+        url: "https://mcp.quire.app/mcp",
+        auth: [{ id: "quire-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://quire.io",
+  privacyPolicyUrl: "https://quire.io/privacy",
+  termsUrl: "https://quire.io/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/quire",
+};
+
 const QUO: MarketplacePluginDetail = {
   id: "plugin-quo",
   slug: "quo",
@@ -11523,6 +11564,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   PUBLIC,
   PYLON,
   QONTO,
+  QUIRE,
   QUO,
   RAINDROP,
   RAMP,
