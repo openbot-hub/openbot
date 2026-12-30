@@ -203,8 +203,8 @@ off. You can remove the directory at any time.
 
 A simulator build on Apple silicon makes only `arm64` code, also in the Release configuration. Xcode
 makes `arm64` and `x86_64` by default there, which doubles the time and the disk space.
-`bun run dev:mobile --release` builds first and starts the dev stack after the build, so the two do
-not use the memory at the same time.
+`bun run dev:mobile` builds first and starts the dev stack after the build, so the two do not use the
+memory at the same time.
 
 The local launcher enables RocketSim Connect in the local native project. The config plugin
 loads it before React Native starts, only in Debug builds on the iOS Simulator.

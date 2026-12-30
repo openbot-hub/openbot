@@ -70,7 +70,7 @@ Rules:
   that the stack reports, never a fixed port.
 - A native build and a dev stack together use more than 16 GB of memory. For
   a native build, build first and start the stack after it.
-  `bun run dev:mobile --release` does this.
+  `bun run dev:mobile` does this.
 - Do not pass `--shared`, so that the test does not change the shared
   `OpenBot Dev` profile. A new profile gets the showcase data of
   `bun run dev:seed`.
