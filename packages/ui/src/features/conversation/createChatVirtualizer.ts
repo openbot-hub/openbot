@@ -19,6 +19,7 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   keptIndexes?: () => readonly number[];
   stickToLatest?: () => boolean;
   followLatest?: (element: TScrollElement) => void;
+  followsAtOnce?: () => boolean;
   onChange?: (virtualizer: Virtualizer<TScrollElement, TItemElement>) => void;
   drawLatestFirst?: () => boolean;
   onRowsDrawn?: (element: TScrollElement) => void;
@@ -167,11 +168,23 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
+  const arrivedRowHeights = (): (readonly [index: number, height: number])[] => {
+    const follows = untrack(() => options.followsAtOnce?.() === true && options.stickToLatest?.() === true);
+    if (!follows || virtualizer.itemSizeCache.size === 0) return [];
+    return [...unmeasuredRows].flatMap((row) => {
+      const index = row.isConnected ? virtualizer.indexFromElement(row) : -1;
+      if (index < 0 || virtualizer.itemSizeCache.has(options.getItemKey(index))) return [];
+      return [[index, Math.round(row.getBoundingClientRect().height)] as const];
+    });
+  };
+
   const measureNewRows = (): void => {
     measureQueued = false;
     pruneDisconnectedElements();
+    const arrived = arrivedRowHeights();
     for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
     unmeasuredRows.clear();
+    for (const [index, height] of arrived) virtualizer.resizeItem(index, height);
   };
 
   const drawRowsFrom = (index: number): void => {

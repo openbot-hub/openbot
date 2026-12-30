@@ -702,6 +702,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     keptIndexes: usedPageIndexes,
     stickToLatest: deps.sticky.getStickToLatest,
     followLatest: deps.sticky.followLatest,
+    followsAtOnce: () => deps.props.responseStyle !== "natural",
     drawLatestFirst: deps.drawLatestFirst,
     onRowsDrawn: deps.sticky.followReaderScroll,
     onChange: (instance) => {

@@ -2049,6 +2049,9 @@ export function createConversationViewScope(props: ConversationProps) {
     lengthHold?.noteScroll(stickToLatest);
     messageVirtualizer.noteOpeningScrollWrite();
   }
+  function naturalStyle(): boolean {
+    return untrack(() => props.responseStyle === "natural");
+  }
   function glideConversationBottom(element: HTMLDivElement): void {
     if (answerStartFrame !== undefined) return;
     keepChatLength();
@@ -2062,7 +2065,8 @@ export function createConversationViewScope(props: ConversationProps) {
     if (cardHold?.rests() && statusInView(element)) return;
     if (pushConversationBottom(element, target)) return;
     const distance = target - element.scrollTop;
-    if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) {
+    const glides = naturalStyle() && !followAtOnce() && !prefersReducedMotion();
+    if (!glides || distance <= 1 || distance > element.clientHeight) {
       stopChatGlides();
       followConversationBottom(element, target);
       cardHold?.noteRest();
@@ -3472,7 +3476,11 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   createEffect(
     () => messageVirtualizer.getTotalSize(),
-    () => {
+    (size, previousSize = size) => {
+      if (size > previousSize && !naturalStyle() && stickToLatest && scrollElement) {
+        glideConversationBottom(scrollElement);
+        return;
+      }
       keepChatLength();
     },
   );
