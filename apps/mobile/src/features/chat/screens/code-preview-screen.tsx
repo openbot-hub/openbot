@@ -31,6 +31,7 @@ import { type MarkdownPreviewPart, markdownPreviewSeries } from "@/features/chat
 import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mermaid-diagrams";
 import { webLink } from "@/features/chat/model/message-file-target";
 import { MESSAGE_PART, textPreviewParts } from "@/features/chat/model/text-preview-parts";
+import { openChatLink } from "@/features/links/model/open-chat-link";
 import { openEmailLink } from "@/features/links/model/open-email-link";
 import { clearChartTooltips } from "@/shared/components/chart-tooltips";
 import { ChartView, chartScrolls } from "@/shared/components/chart-view";
@@ -229,6 +230,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             bottomInset={insets.bottom}
             background={String(background)}
             onOpenLink={async (href) => {
+              if (openChatLink(href)) return;
               const url = webLink(href);
               if (url && !openEmailLink(url)) await Linking.openURL(url);
             }}

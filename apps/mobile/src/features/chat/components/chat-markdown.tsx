@@ -6,6 +6,7 @@ import {
   parseComparableTableNumber,
   parseInlineSparkline,
 } from "@openbot/contracts/chat-chart";
+import { parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import type { MathToken } from "@openbot/contracts/chat-math-marked";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -55,6 +56,7 @@ import {
   StreamRevealProvider,
 } from "@/features/chat/components/streaming-tail-text";
 import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
+import { openChatLink } from "@/features/links/model/open-chat-link";
 import { openEmailLink } from "@/features/links/model/open-email-link";
 import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
@@ -671,7 +673,7 @@ export function openMessageLink(url: string): void {
 }
 
 export function openLinkUrl(url: string): void {
-  if (openEmailLink(url)) return;
+  if (openEmailLink(url) || openChatLink(url)) return;
   void Linking.openURL(url).catch((error: unknown) => {
     const { t } = currentText();
     showFailureAlert(
@@ -785,7 +787,7 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
       );
     }
     if (tokenIs(token, "link") || tokenIs(token, "image")) {
-      const url = webLink(token.href);
+      const url = webLink(token.href) ?? (tokenIs(token, "link") && parseChatLinkUrl(token.href) ? token.href : null);
       const pageId = tokenIs(token, "link") ? dashboardPageLinkId(token.href) : null;
       const action = tokenIs(token, "link") ? dashboardPageActionId(token.href) : null;
       const plainLabel = pageId || action ? decodeHtmlEntities(markdownInlinePlainText(token.text)) : "";
