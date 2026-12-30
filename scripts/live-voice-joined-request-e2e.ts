@@ -452,9 +452,10 @@ async function runScenario(name: string, scenario: Scenario) {
     requests("thread/realtime/appendSpeech")
       .map((params) => getString(params, "text") ?? "")
       .filter((speech) => !speech.startsWith("Your request is in the queue"))
-      .map((speech) =>
-        speech.startsWith("Final answer: ") ? JSON.parse(speech.slice("Final answer: ".length)) : speech,
-      );
+      .map((speech) => {
+        const label = ["Update: ", "Final answer: "].find((name) => speech.startsWith(name));
+        return label ? JSON.parse(speech.slice(label.length)) : speech;
+      });
 
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
   await setControl({});
