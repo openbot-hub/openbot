@@ -510,7 +510,11 @@ export class AgentTasks implements TaskLanes {
       const active = this.#hooks.activeRoutineIds(agentId);
       const archived = this.#archivedToKeepAFreePlace(
         open,
-        (task) => task.routineId !== null && !active.has(task.routineId) && this.#unopenedRoutine(task),
+        (task) =>
+          task.routineId !== null &&
+          !active.has(task.routineId) &&
+          this.#unopenedRoutine(task) &&
+          !this.#hooks.waitsForUser(agentId, task.threadId),
         INPUT_LIMITS.agentRoutines,
       );
       if (open.length - archived.length >= INPUT_LIMITS.agentRoutines) return null;
@@ -625,6 +629,19 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(taskId);
     if (!task || !this.isSideThread(agentId, taskId)) return null;
     return this.#openWithRoom(agentId, task);
+  }
+
+  reportThreadHasRoom(agentId: string, taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    return task?.agentId === agentId && (task.closedAt === null || !this.#atThreadLimit(agentId, task.routineId));
+  }
+
+  openReportThread(agentId: string, taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    if (task?.agentId !== agentId || !this.#openWithRoom(agentId, task)) return false;
+    this.#store.touch(taskId);
+    this.changed(agentId);
+    return true;
   }
 
   #openWithRoom(agentId: string, task: AgentThreadRecord): AgentThreadRecord | null {
@@ -1132,8 +1149,12 @@ export class AgentTasks implements TaskLanes {
   }
 
   isMcpTaskThread(threadId: string): boolean {
+    return this.mcpTaskSender(threadId) !== null;
+  }
+
+  mcpTaskSender(threadId: string): string | null {
     const taskId = this.taskForThread(threadId);
-    return taskId !== null && this.#mailbox.taskHasSender(taskId, isMcpTaskSender);
+    return taskId === null ? null : this.#mailbox.taskSender(taskId, isMcpTaskSender);
   }
 
   isRoutineThreadId(threadId: string): boolean {
@@ -2098,6 +2119,8 @@ export class AgentTasks implements TaskLanes {
         for (const message of added) chat.messages.splice(chat.messages.indexOf(message), 1);
         throw error;
       }
+      const shownIn = this.#store.taskForThread(threadId);
+      if (shownIn) this.openReportThread(task.agentId, shownIn.taskId);
       this.#conversation.publishConversation(chat);
       return allShown;
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));

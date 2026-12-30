@@ -551,10 +551,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "Aynı 25 Avrupa dilinde Parakeet v3'ten daha az hata.",
   "mobile.settings.voice.models.description.zipformerThai": "Yalnızca Tayca. Küçük ve hızlı.",
   "mobile.settings.voice.models.description.lomasubOpen": "Yalnızca Tayca. Zipformer Thai'den daha az hata.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 dil, dil başına küçük indirme. Konuşulan dili bulur veya bir dil seçebilirsiniz.",
   "mobile.settings.voice.models.description.senseVoice": "Çince, Kantonca, Japonca, Korece ve İngilizce. Hızlı.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90'dan fazla dil. Konuşmanızı ElevenLabs'e gönderir.",
   "mobile.settings.voice.models.description.serverListen": "Kendi ses sunucunuzda çalışır, örneğin Whisper.",
@@ -802,7 +805,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Sesini araba mikrofonuyla kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır. Araba mikrofonu sesini telefondan farklı duyar, bu yüzden OpenBot araba için ayrı bir kayıt tutar.",
   "mobile.settings.voice.carPlay.connect":
-    "Araba mikrofonuyla kaydetmek için bu telefonu {car} ile bağla. Bunu araba park hâlindeyken yap.",
+    "Bu telefonu {car} ile bağla ve araba ekranında OpenBot'u aç. Ardından araba park hâlindeyken burada araba mikrofonuyla kaydet.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Sesini arabada yeniden kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır.",
 } as const satisfies PartialTranslation<typeof source>;

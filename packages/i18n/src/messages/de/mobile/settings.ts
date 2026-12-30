@@ -564,11 +564,14 @@ export const messages = {
     "Weniger Fehler als Parakeet v3, in denselben 25 europäischen Sprachen.",
   "mobile.settings.voice.models.description.zipformerThai": "Nur Thai. Klein und schnell.",
   "mobile.settings.voice.models.description.lomasubOpen": "Nur Thai. Weniger Fehler als Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 Sprachen mit kleinem Download pro Sprache. Erkennt die gesprochene Sprache oder du legst eine fest.",
   "mobile.settings.voice.models.description.senseVoice":
     "Chinesisch, Kantonesisch, Japanisch, Koreanisch und Englisch. Schnell.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Mehr als 90 Sprachen. Sendet deine Sprache an ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Läuft auf deinem eigenen Sprachserver, etwa mit Whisper.",
@@ -819,7 +822,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Sprachgespräche in {car} bleiben aus, bis du deine Stimme mit dem Automikrofon aufnimmst. Das Automikrofon hört deine Stimme anders als das Telefon, deshalb speichert OpenBot eine eigene Aufnahme für das Auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbinde dieses Telefon mit {car}, um mit dem Automikrofon aufzunehmen. Mach das, während das Auto steht.",
+    "Verbinde dieses Telefon mit {car} und öffne OpenBot auf dem Autodisplay. Nimm dann hier mit dem Automikrofon auf, während das Auto steht.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Sprachgespräche in {car} bleiben aus, bis du deine Stimme im Auto neu aufnimmst.",
 } as const satisfies PartialTranslation<typeof source>;

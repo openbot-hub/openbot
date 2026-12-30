@@ -270,6 +270,13 @@ async function measureFollowing(page: Page, story: StoryCase) {
       let maxRemaining = 0;
       let minScrollTopDelta = 0;
       let samples = 1;
+      let maxPaintedGap = 0;
+      const list = area.querySelector(".virtual-chat-list");
+      if (!list) throw new Error("The message list is missing.");
+      const paints = new ResizeObserver(() => {
+        maxPaintedGap = Math.max(read().gap, maxPaintedGap);
+      });
+      paints.observe(list);
       while (samples <= 1800) {
         await frame();
         samples++;
@@ -284,6 +291,7 @@ async function measureFollowing(page: Page, story: StoryCase) {
         before = after;
         if (after.scrollHeight - start >= minimum) break;
       }
+      paints.disconnect();
       const current = document.querySelector(selector);
       return {
         start,
@@ -297,13 +305,14 @@ async function measureFollowing(page: Page, story: StoryCase) {
         lost,
         samples,
         maxRemaining,
+        maxPaintedGap,
         minScrollTopDelta,
         largestDrop,
       };
     },
     { selector: SCROLL, minimum: GROWTH },
   );
-  const { start, end, samples, maxRemaining, minScrollTopDelta, lost } = observation;
+  const { start, end, samples, maxRemaining, maxPaintedGap, minScrollTopDelta, lost } = observation;
   assert(
     end - start >= GROWTH && samples > 1,
     `Expected ${story.id} to grow by at least ${GROWTH} px. ${JSON.stringify(observation)}`,
@@ -313,6 +322,10 @@ async function measureFollowing(page: Page, story: StoryCase) {
     minScrollTopDelta >= -TOLERANCE,
     `The chat moved up ${-minScrollTopDelta} px in ${story.id}. ${JSON.stringify(observation.largestDrop)}`,
   );
+  assert(
+    maxPaintedGap <= TOLERANCE,
+    `New content in ${story.id} pushed the end of the chat ${maxPaintedGap} px below the view before the chat followed it.`,
+  );
   await page.waitForFunction(
     ({ selector, limit }) => {
       const area = document.querySelector(selector);
@@ -320,7 +333,7 @@ async function measureFollowing(page: Page, story: StoryCase) {
     },
     { selector: SCROLL, limit: TOLERANCE },
   );
-  return { maxRemaining, minScrollTopDelta, samples };
+  return { maxRemaining, maxPaintedGap, minScrollTopDelta, samples };
 }
 
 async function focusAbove(page: Page, preventScroll = false): Promise<void> {
@@ -670,8 +683,12 @@ class LiveChat {
     assert.equal(await this.row(id).count(), 0, `${label}: ${id} is shown.`);
   }
 
-  async openOriginal(): Promise<void> {
+  async clickOriginal(): Promise<void> {
     await this.#page.getByRole("button", { name: english("chat.reply.showOriginal") }).click();
+  }
+
+  async openOriginal(): Promise<void> {
+    await this.clickOriginal();
     await this.row("old").waitFor({ timeout: LIVE_WAIT_MS });
     const stay = this.#page.getByRole("button", { name: english("chat.reply.stay") });
     if (await stay.isVisible()) await stay.click();
@@ -679,6 +696,10 @@ class LiveChat {
 
   async toast(text: string): Promise<void> {
     await this.#page.getByText(text, { exact: true }).first().waitFor({ timeout: LIVE_WAIT_MS });
+  }
+
+  chatText(text: string): Promise<number> {
+    return this.#page.locator(SCROLL).getByText(text, { exact: true }).count();
   }
 
   async readsUntil(found: (read: LiveRead) => boolean): Promise<LiveRead[]> {
@@ -930,6 +951,16 @@ async function checkLiveText(surface: "desktop" | "web", browser: Browser, check
   });
 
   if (surface === "desktop") {
+    await check("a quoted message that does not load leaves no error in the chat", async (chat) => {
+      await chat.set({ around: chat.pageOf({ revision: base + 40, messages: [OLD] }), fails: true });
+      await chat.clickOriginal();
+      const text = english("app.errorStatus.messageLoad");
+      await chat.toast(text);
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat.");
+      await chat.set({ fails: false });
+      await chat.openOriginal();
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat after the message loads.");
+    });
     await check("the open chat asks for a synced page, and idle chats ask for a small page", async (chat) => {
       const reads = await chat.readsUntil((read) => read.agentId !== "chief");
       const open = reads.filter((read) => read.agentId === "chief" && read.kind === "latest");

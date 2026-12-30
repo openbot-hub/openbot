@@ -614,10 +614,12 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "ผิดพลาดน้อยกว่า Parakeet v3 ใน 25 ภาษายุโรปเดียวกัน",
   "mobile.settings.voice.models.description.zipformerThai": "ภาษาไทยเท่านั้น ขนาดเล็กและรวดเร็ว",
   "mobile.settings.voice.models.description.lomasubOpen": "ภาษาไทยเท่านั้น ผิดพลาดน้อยกว่า Zipformer Thai",
+  "mobile.settings.voice.models.description.tinyAsr": "65 ภาษา ดาวน์โหลดขนาดเล็กต่อภาษา ตรวจจับภาษาที่พูดได้ หรือเลือกภาษาเองได้",
   "mobile.settings.voice.models.description.senseVoice": "จีน กวางตุ้ง ญี่ปุ่น เกาหลี และอังกฤษ รวดเร็ว",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "มากกว่า 90 ภาษา ส่งเสียงพูดของคุณไปยัง ElevenLabs",
   "mobile.settings.voice.models.description.serverListen": "ทำงานบนเซิร์ฟเวอร์เสียงของคุณเอง เช่น Whisper",
@@ -853,6 +855,7 @@ export const messages = {
     "บทสนทนาด้วยเสียงใน {car} ต้องใช้ตัวเลือกนี้ OpenBot จะฟังเฉพาะเสียงของคุณจากไมโครโฟนรถ เสียงเอเจนต์จากลำโพงและคนอื่นในรถจึงไม่เข้าไปในข้อความของคุณ",
   "mobile.settings.voice.carPlay.needsProfile":
     "บทสนทนาด้วยเสียงใน {car} จะปิดอยู่จนกว่าคุณจะบันทึกเสียงด้วยไมโครโฟนรถ ไมโครโฟนรถได้ยินเสียงของคุณต่างจากโทรศัพท์ OpenBot จึงเก็บการบันทึกแยกไว้สำหรับรถ",
-  "mobile.settings.voice.carPlay.connect": "เชื่อมต่อโทรศัพท์เครื่องนี้กับ {car} เพื่อบันทึกด้วยไมโครโฟนรถ ทำขณะที่รถจอดอยู่",
+  "mobile.settings.voice.carPlay.connect":
+    "เชื่อมต่อโทรศัพท์เครื่องนี้กับ {car} แล้วเปิด OpenBot บนหน้าจอรถ จากนั้นบันทึกเสียงที่นี่ด้วยไมโครโฟนรถขณะที่รถจอดอยู่",
   "mobile.settings.voice.carPlay.deleteBody": "บทสนทนาด้วยเสียงใน {car} จะปิดอยู่จนกว่าคุณจะบันทึกเสียงในรถอีกครั้ง",
 } as const satisfies PartialTranslation<typeof source>;

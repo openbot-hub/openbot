@@ -582,10 +582,13 @@ export const messages = {
     "أخطاء أقل من Parakeet v3، في اللغات الأوروبية الـ25 نفسها.",
   "mobile.settings.voice.models.description.zipformerThai": "التايلاندية فقط. صغير وسريع.",
   "mobile.settings.voice.models.description.lomasubOpen": "التايلاندية فقط. أخطاء أقل من Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 لغة مع تنزيل صغير لكل لغة. يكتشف اللغة المنطوقة، أو يمكنك تحديد لغة.",
   "mobile.settings.voice.models.description.senseVoice": "الصينية والكانتونية واليابانية والكورية والإنجليزية. سريع.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "أكثر من 90 لغة. يرسل كلامك إلى ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "يعمل على خادم الصوت الخاص بك، مثل Whisper.",
@@ -832,7 +835,8 @@ export const messages = {
     "المحادثات الصوتية في {car} تحتاج إلى هذا. يستمع OpenBot إلى صوتك فقط من ميكروفون السيارة، فلا يدخل صوت الوكيل من مكبرات الصوت ولا أصوات الآخرين في السيارة إلى رسالتك.",
   "mobile.settings.voice.carPlay.needsProfile":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك بميكروفون السيارة. يسمع ميكروفون السيارة صوتك بشكل مختلف عن الهاتف، لذا يحتفظ OpenBot بتسجيل منفصل للسيارة.",
-  "mobile.settings.voice.carPlay.connect": "صِل هذا الهاتف بـ {car} لتسجّل بميكروفون السيارة. افعل ذلك والسيارة متوقفة.",
+  "mobile.settings.voice.carPlay.connect":
+    "صِل هذا الهاتف بـ {car} وافتح OpenBot على شاشة السيارة. ثم سجّل هنا بميكروفون السيارة والسيارة متوقفة.",
   "mobile.settings.voice.carPlay.deleteBody":
     "تبقى المحادثات الصوتية في {car} متوقفة حتى تسجّل صوتك في السيارة مرة أخرى.",
 } as const satisfies PartialTranslation<typeof source>;

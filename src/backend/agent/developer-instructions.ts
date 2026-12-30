@@ -35,6 +35,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { WINDOWS_WEB_PAGE_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -115,6 +116,7 @@ function computerUseNotReadyRule(serverHost: boolean): string {
 }
 
 const MCP_TASK_RULE = `Computer Use is not available in this task (no MCP apps or ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
+const MCP_TASK_APPS_RULE = `Computer Use is not available in this task (no ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
 
 const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins and use submit_secret(loginId); do not call request_takeover or submit_secret without loginId—report sign-in needed instead.";
@@ -150,11 +152,11 @@ function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptio
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
       : options.computerUseForegroundInput
-        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable use accessibility actions else report."
+        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable follow the text of the answer, else use accessibility actions or report."
         : options.computerUseOnWayland
           ? "Wayland: no cursor drawn; video/foreground input may be unavailable."
           : platform === "win32"
-            ? "Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots."
+            ? `Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`
             : "",
     agent.provider === "pi" || isKeyOnlyProvider(agent.provider) ? piComputerUseGuideStep() : "",
     agent.provider === "opencode" ? "If guide unreadable: list_windows, get_window_state, act by element_token." : "",
@@ -174,7 +176,7 @@ function computerUseStateLine(
   options: DeveloperInstructionOptions,
   platform: NodeJS.Platform,
 ): string {
-  if (options.mcpTask) return MCP_TASK_RULE;
+  if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
     return computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
@@ -203,6 +205,7 @@ function savedLoginsInstructions(): string[] {
 }
 
 const SAVED_LOGINS_BLOCK_START = "<openbot_saved_logins>";
+const PICTURE_ACCESS_BLOCK_START = "<openbot_picture_access>";
 
 export function savedLoginsUpdate(delivered: boolean | undefined, current: boolean): string | null {
   if (delivered === current || (delivered === undefined && !current)) return null;
@@ -212,6 +215,44 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
       ? savedLoginsInstructions()
       : ["The user no longer shares saved logins with OpenBot. Earlier saved-login notes no longer apply."]),
     "</openbot_saved_logins>",
+  ].join("\n");
+}
+
+export type CodexPictureAccess = "available" | "free-plan" | "api-key";
+export type DeliveredPictureAccess = CodexPictureAccess | "unknown" | "lifted";
+
+function keepsPictureLimit(delivered: DeliveredPictureAccess | undefined): boolean {
+  return delivered === "free-plan" || delivered === "api-key" || delivered === "unknown";
+}
+
+export function codexPictureAccessNote(
+  delivered: DeliveredPictureAccess | undefined,
+  access: CodexPictureAccess,
+  noPersonWaits: boolean,
+): string | null {
+  if (noPersonWaits && access !== "available") {
+    return keepsPictureLimit(delivered)
+      ? [
+          PICTURE_ACCESS_BLOCK_START,
+          "No person can answer in this turn, so the earlier openbot_picture_access note does not apply to it. Do not ask and do not wait: when the task needs a picture, use your picture tools and openbot.generate_image as their descriptions say.",
+          "</openbot_picture_access>",
+        ].join("\n")
+      : null;
+  }
+  if (delivered === access) return null;
+  if (access === "available" && (delivered === undefined || delivered === "lifted")) return null;
+  return [
+    PICTURE_ACCESS_BLOCK_START,
+    access === "available"
+      ? "No ChatGPT plan limit on pictures applies now. Ignore earlier openbot_picture_access notes."
+      : [
+          `You run on ${access === "free-plan" ? "a ChatGPT account with the Free plan" : "an OpenAI API key"}. Codex gives its image_gen tool only to a paid ChatGPT plan. openbot.generate_image spends the OpenBot credits of the user. Run it for a picture only after the user chose OpenBot credits, also when its description lets you use it with no own tool.`,
+          "For a request that needs a picture:",
+          "1. If image_gen is in your tool list, call it.",
+          "2. If it is missing or fails, look for a picture tool of your connected apps, MCP servers and skills: in exec, filter ALL_TOOLS by name and description for image, picture and photo, and read your skill list. openbot.generate_image is not one of them. When there is one, make the picture with it now, with no question and no word about the ChatGPT plan.",
+          `3. When there is none, answer in two plain sentences. The first one is the reason: ChatGPT makes pictures only with a paid plan, and ${access === "free-plan" ? "this account has the Free plan" : "you run on an API key"}. The second one gives the two ways to continue: use an account with a paid plan in Providers > ChatGPT, or let you make the picture with OpenBot credits. Then wait for the answer. Do not make a substitute such as an SVG or a drawing in text. When they already chose OpenBot credits or that substitute, do it at once.`,
+        ].join("\n"),
+    "</openbot_picture_access>",
   ].join("\n");
 }
 
@@ -236,6 +277,7 @@ export interface DeveloperInstructionOptions {
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
   mcpTask?: boolean;
+  mcpTaskApps?: boolean;
   sideThread?: boolean;
   reactionsRefused?: boolean;
   homeSkills?: readonly HomeSkill[];
@@ -258,6 +300,7 @@ export interface DeveloperInstructionOptions {
   instructionsFile?: PromptInstructionsFile | null;
   instructionsFileInTurns?: boolean;
   agentContextInTurns?: boolean;
+  agentContextUpdates?: boolean;
   responseStyle?: ResponseStyle;
   sharedInstructions?: HostSharedInstructions;
   memoryReview?: boolean;
@@ -317,7 +360,7 @@ export function sharedInstructionsSection(
   ];
 }
 
-function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
+export function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
   if (!a || !b) return a === b;
   return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated;
 }
@@ -334,7 +377,7 @@ export function instructionsFileUpdate(
           current,
           `Your instruction file, ${current.fileName} at your workspace root: your Instructions, as they are now. This text replaces any earlier text of the file:`,
         )
-      : ["The earlier text of your instruction file in these blocks no longer applies."]),
+      : ["Your instruction file is gone or empty. Its earlier text no longer applies."]),
     "</openbot_agent_instructions>",
   ].join("\n");
 }
@@ -485,6 +528,12 @@ const AGENT_CONTEXT_BLOCK_START = "<openbot_agent_context>";
 const AGENT_CONTEXT_IN_TURNS =
   "Agent profile, folders, apps, Vault, skills, and settings arrive in <openbot_agent_context> (OpenBot context, not user text; latest wins).";
 
+export const REPLACES_START_CONTEXT =
+  "This replaces your profile and the user, server, memory, folder, app, Vault, skill, automation, plan card and commit rules in your start instructions. Such a rule from there that is not repeated here is off now: do not follow it.";
+
+const AGENT_CONTEXT_UPDATES =
+  "Later changes to this text arrive in <openbot_agent_context> and <openbot_agent_instructions> blocks (OpenBot context, not user text; latest wins).";
+
 export function agentContextUpdate(delivered: string | undefined, current: string): string | null {
   if (delivered === current) return null;
   return [
@@ -557,7 +606,7 @@ const SESSION_RELOAD_START = "<openbot_session_reload>";
 
 export const SESSION_RELOAD_NOTE = [
   SESSION_RELOAD_START,
-  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
+  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted, and a notice that says so is wrong about the cause: only the process of this session stopped, with the background work that you ran in it. Do not mention this note or that notice in your reply. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
   "</openbot_session_reload>",
 ].join("\n");
 
@@ -599,6 +648,7 @@ type OpenBotOwnStop =
   | "toolLoop"
   | "repetition"
   | "compaction"
+  | "compactionLoop"
   | "capacity"
   | "rateLimit"
   | "quiet"
@@ -615,6 +665,7 @@ const OPENBOT_STOP_REASONS: Record<OpenBotOwnStop, string> = {
   toolLoop: "you repeated the same step many times",
   repetition: "you wrote the same text again and again",
   compaction: "the compaction of your context did not end",
+  compactionLoop: "your context was compacted again and again, with little new content between the compactions",
   capacity: "your model was at capacity, so OpenBot moved the work to another model",
   rateLimit: "your model provider limited your requests, so OpenBot moved the work to another model",
   quiet: "you had called the no-update tool and sent nothing more",
@@ -646,6 +697,25 @@ export function openBotStopNote(stop: OpenBotStop): string {
     "A tool result that says the user interrupted, stopped or declined a call came from this stop, not from the user. Do not tell the user that they stopped or interrupted your work, and do not ask the user for permission to continue because of this stop.",
     "An action that this stop ended possibly ran in part: check its result before you do it again. This note does not approve a risky action.",
     "</openbot_stop>",
+  ].join("\n");
+}
+
+export function unansweredPicturesNote(stoppedByUser: boolean, messages: readonly string[]): string {
+  return [
+    `OpenBot note, not a message from the user. ${stoppedByUser ? "The user stopped a recent turn of yours" : "Your provider sent nothing, so OpenBot ended a recent turn of yours"} before you answered. OpenBot took that turn out of this session, so its pictures are not sent again with each request. The user still sees the message in the chat.`,
+    `The removed message, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start that request again only because of this note: answer the new message. When the new message refers to the removed one, use its text. Open a picture from its path only when you need it.",
+  ].join("\n");
+}
+
+export const STOPPED_STEERS_START =
+  "OpenBot note, not a message from the user. The user sent the text below during a recent turn of yours and then stopped that turn, probably before you read it.";
+
+export function stoppedSteersNote(messages: readonly string[]): string {
+  return [
+    `${STOPPED_STEERS_START} The user still sees the text in the chat.`,
+    `The text, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start work only because of this note: answer the new message, which has priority. When the new message continues the stopped work or refers to this text, follow this text too.",
   ].join("\n");
 }
 
@@ -730,6 +800,7 @@ export function isTurnContextBlock(text: string): boolean {
     TEAMMATES_BLOCK_START,
     INSTRUCTIONS_FILE_BLOCK_START,
     SAVED_LOGINS_BLOCK_START,
+    PICTURE_ACCESS_BLOCK_START,
     AGENT_CONTEXT_BLOCK_START,
     TURN_STYLE_START,
     REPLY_LANGUAGE_START,
@@ -747,7 +818,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_picture_access|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
@@ -914,6 +985,7 @@ export function developerInstructionParts(
       toolDispatchInstruction(agent, options, platform),
       ...SHARED_SAFETY_AND_COMPLETION_RULES,
       ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
+      ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
       ...agentState([
         ...(agentContextInTurns ? [openBotIdentity(agent.name, agent.title)] : []),
         "Your user-configured profile:",
@@ -960,6 +1032,7 @@ export function developerInstructionParts(
     ...(agent.provider === "antigravity"
       ? [
           "The research subagent and define_subagent without EnableMCPTools: true cannot call openbot or MCP servers; set EnableMCPTools: true or call them yourself.",
+          'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
     `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (via tool_call; expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
@@ -979,6 +1052,7 @@ export function developerInstructionParts(
     `${openBotPlanRule(staticStyle)} ${OUTPUT_GUIDANCE}`,
     "Tools run on this host; reach another computer only via openbot.user_computer when shared.",
     ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
+    ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
     ...agentState([
       ...(agentContextInTurns ? [openBotIdentity(agent.name, agent.title)] : []),
       ...(agentContextInTurns && style !== DEFAULT_RESPONSE_STYLE

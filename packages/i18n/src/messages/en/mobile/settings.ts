@@ -644,10 +644,13 @@ export const messages = defineMessages("mobile.settings", {
     "Fewer errors than Parakeet v3, in the same 25 European languages.",
   "mobile.settings.voice.models.description.zipformerThai": "Thai only. Small and fast.",
   "mobile.settings.voice.models.description.lomasubOpen": "Thai only. Fewer errors than Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 languages with a small download for each. Finds the spoken language, or you can set one.",
   "mobile.settings.voice.models.description.senseVoice": "Chinese, Cantonese, Japanese, Korean and English. Fast.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "More than 90 languages. Sends your speech to ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Runs on your own voice server, such as Whisper.",
@@ -892,7 +895,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.carPlay.needsProfile":
     "Voice conversations in {car} stay off until you record your voice with the car microphone. The car microphone hears your voice differently from the phone, so OpenBot keeps a separate recording for the car.",
   "mobile.settings.voice.carPlay.connect":
-    "Connect this phone to {car} to record with the car microphone. Do it while the car is parked.",
+    "Connect this phone to {car} and open OpenBot on the car screen. Then record here with the car microphone while the car is parked.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Voice conversations in {car} stay off until you record your voice in the car again.",
 });

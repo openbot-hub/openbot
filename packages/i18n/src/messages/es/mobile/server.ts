@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
+  "mobile.server.incomingMcp.action.apps": "Usar apps conectadas de los agentes",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar ordenador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloquea para controlar el ordenador",
@@ -358,6 +360,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Deshacer",
   "mobile.server.threads.reopen": "Restaurar",
   "mobile.server.threads.queued": "Mensajes en espera en este hilo",
+  "mobile.server.threads.queuedCount": { one: "{count} mensaje en espera", other: "{count} mensajes en espera" },
   "mobile.server.threads.failedTitle": "El hilo falló",
   "mobile.server.threads.failedBody": "El proveedor no dio ningún motivo. Envía un mensaje para intentarlo de nuevo.",
   "mobile.server.threads.messagePlaceholder": "Mensaje al hilo",

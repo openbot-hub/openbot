@@ -559,10 +559,13 @@ export const messages = {
     "Meno errori di Parakeet v3, nelle stesse 25 lingue europee.",
   "mobile.settings.voice.models.description.zipformerThai": "Solo tailandese. Piccolo e veloce.",
   "mobile.settings.voice.models.description.lomasubOpen": "Solo tailandese. Meno errori di Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 lingue con un piccolo download per lingua. Rileva la lingua parlata, oppure puoi impostarne una.",
   "mobile.settings.voice.models.description.senseVoice": "Cinese, cantonese, giapponese, coreano e inglese. Veloce.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Più di 90 lingue. Invia la tua voce a ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Funziona sul tuo server vocale, per esempio con Whisper.",
@@ -811,7 +814,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Le conversazioni vocali in {car} restano disattivate finché non registri la tua voce con il microfono dell’auto. Quel microfono sente la tua voce in modo diverso dal telefono, quindi OpenBot tiene una registrazione separata per l’auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Collega questo telefono a {car} per registrare con il microfono dell’auto. Fallo con l’auto ferma.",
+    "Collega questo telefono a {car} e apri OpenBot sullo schermo dell’auto. Poi registra qui con il microfono dell’auto, ad auto ferma.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Le conversazioni vocali in {car} restano disattivate finché non registri di nuovo la tua voce in auto.",
 } as const satisfies PartialTranslation<typeof source>;

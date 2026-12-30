@@ -34,6 +34,13 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
+expo-sharing 58.0.24 is patched in `patches/expo-sharing@58.0.24.patch` so Android keeps a share that
+starts the app again. When Android stopped the process but the app is still in Recents, the share comes
+through `onNewIntent` while `expo-updates` holds the app load, and `ReactActivityDelegateWrapper` of
+`expo` drops it. The patch also saves the share from the AndroidX new intent listener, which still gets
+it. Remove this part when an Expo release has [#51192](https://github.com/expo/expo/pull/51192). The same
+patch ends a share that stays open and removes OpenBot from its own share sheet.
+
 These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
 a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
 
@@ -46,7 +53,9 @@ a new runtime version, so they need a store build and cannot go to 1.4.19 as an 
 - `patches/react-native-svg@15.16.0.patch` sends no layout event for each SVG shape, so `onLayout` on a
   shape does nothing on Android. `onLayout` on `Svg` works.
 - `patches/react-native-webview@14.0.1.patch` reports `onRenderProcessGone` when there is not enough
-  memory to load an HTML string.
+  memory to load an HTML string, and adds the `menuItems` of a web view to the system text menu. Without it,
+  the items replace that menu, so text fields have no Paste. The added items show only when page text is
+  selected on iOS, and when the menu has no Paste item on Android.
 - `patches/react-native-reanimated@4.7.1.patch` also has upstream
   [#11090](https://github.com/software-mansion/react-native-reanimated/pull/11090).
 - `plugins/with-android-literal-font.js` sets the font of text views as a literal. With the font from a
@@ -54,6 +63,10 @@ a new runtime version, so they need a store build and cannot go to 1.4.19 as an 
 - `plugins/with-android-activity-guards.js` restarts the app when Android starts it without its
   `Application` class during a backup, and ignores the touch error of a text field when Shift goes down
   during the touch.
+
+`plugins/with-android-input-changes.js` adds `navigation` to `android:configChanges` of `MainActivity`.
+Without it, Android 16 and older can restart the activity when a keyboard with arrow keys connects or
+disconnects, and the app opens Home.
 
 An Expo `AsyncFunction` must take a `ByteArray` on Android, not a `Uint8Array`: it runs on another
 thread, and a read of the typed array there breaks the JavaScript heap.
@@ -599,10 +612,20 @@ conversation settings and GPT live voice.
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
   Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
   It needs 6 GB of memory or more.
-- Whisper large-v3 turbo and Qwen3-ASR use the Dictation language (`recognition-language.ts`,
+- Whisper large-v3 turbo, Qwen3-ASR and TinyASR use the Dictation language (`recognition-language.ts`,
   `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,
   lets the model find the language. sherpa-onnx stops the app on an unknown Whisper language code, so
   only codes of `WHISPER_LANGUAGES` go to it. The other models on the phone take no language.
+- TinyASR (`loadTinyAsrRecognizer`) does not use sherpa-onnx. `scripts/prepare-mobile-tinyasr.ts` builds its
+  Rust library from the commit in `tinyasr-runtime.lock.json`, during `pod install` and in the Gradle task
+  `prepareTinyAsr`. The script installs a pinned Rust version in `.openbot-build/`, so the first build needs the
+  network and about one more minute.
+- TinyASR downloads one pack for English and one for each preferred language and the Dictation language
+  (`tinyasr-languages.ts`), and its own Silero VAD, because it cannot read the older version in the app. With
+  more than one language, it also downloads the language detector. When TinyASR is in use and the languages
+  change, the app downloads the missing pack and uses the packs that it has until then. An app start tries a
+  failed download again. A download deletes the packs of languages that are not used any more. The TinyASR
+  grades come from the FLEURS error rates that the TinyASR project publishes.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.
 - Preferred languages (`voice-languages-screen.tsx`) are saved in the voice settings

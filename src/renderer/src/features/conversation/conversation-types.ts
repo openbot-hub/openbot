@@ -38,6 +38,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { UiBlockState } from "@openbot/contracts/ui-blocks";
 import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import type {
   AgentMessage,
   AgentProfile,
@@ -293,6 +294,7 @@ export interface ConversationProps {
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
   onAllowForRequestApproval?: (() => Promise<boolean>) | undefined;
   mediaApproval?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   agentAutoApproves?: boolean | undefined;
   remoteBackupModelsLoaded?: boolean | undefined;
   backupModelCalls?: BackupModelCalls | undefined;
@@ -400,6 +402,7 @@ export interface ConversationThreads {
   running: number;
   conversation: ConversationSnapshot | undefined;
   olderMessages: AgentThreadOlderMessages | undefined;
+  onTrimOlderMessages?: ((oldestVisibleId?: string) => void) | undefined;
   newerMessages: AgentThreadOlderMessages | undefined;
   approval: AgentApproval | undefined;
   acceptsFiles: boolean;

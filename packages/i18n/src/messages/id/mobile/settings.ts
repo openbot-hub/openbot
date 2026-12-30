@@ -640,10 +640,13 @@ export const messages = {
   "mobile.settings.voice.models.description.zipformerThai": "Hanya bahasa Thai. Kecil dan cepat.",
   "mobile.settings.voice.models.description.lomasubOpen":
     "Hanya bahasa Thai. Lebih sedikit kesalahan daripada Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 bahasa dengan unduhan kecil per bahasa. Mendeteksi bahasa yang diucapkan, atau Anda dapat memilihnya.",
   "mobile.settings.voice.models.description.senseVoice": "Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris. Cepat.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Lebih dari 90 bahasa. Mengirim ucapan Anda ke ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Berjalan di server suara Anda sendiri, seperti Whisper.",
@@ -893,7 +896,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam suara dengan mikrofon mobil. Mikrofon mobil menangkap suara Anda secara berbeda dari ponsel sehingga OpenBot menyimpan rekaman terpisah untuk mobil.",
   "mobile.settings.voice.carPlay.connect":
-    "Hubungkan ponsel ini ke {car} untuk merekam dengan mikrofon mobil. Lakukan saat mobil diparkir.",
+    "Hubungkan ponsel ini ke {car} dan buka OpenBot di layar mobil. Lalu rekam di sini dengan mikrofon mobil saat mobil diparkir.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam ulang suara di mobil.",
 } as const satisfies PartialTranslation<typeof source>;

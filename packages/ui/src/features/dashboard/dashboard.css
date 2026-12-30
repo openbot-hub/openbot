@@ -1098,12 +1098,105 @@
   line-height: 18px;
 }
 
-.dashboard-tab-panel {
+.dashboard-tab-panel,
+.dashboard-tab-content {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.dashboard-tab-panel:has(> .dashboard-side) {
+  flex-direction: row;
+}
+
+.dashboard-side.library-side {
+  min-width: 0;
+  flex: 0 0 220px;
+  pointer-events: auto;
+}
+
+.search-field.sidebar-search-trigger.dashboard-search-field {
+  padding-inline-end: 12px;
+}
+
+.page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+  display: none;
+}
+
+.dashboard-slot[data-found] > .dashboard-card {
+  border-color: var(--openbot-border-focus);
+}
+
+.dashboard-side .library-side-scroll {
+  position: relative;
+  padding-block-start: var(--openbot-space-2);
+}
+
+.dashboard-side-pill {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  pointer-events: none;
+  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+}
+
+.dashboard-side-pill[data-still] {
+  transition: none;
+}
+
+.dashboard-side-pill:not([hidden]) ~ .library-section .ui-button.library-row-main[aria-current="page"] {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-side-pill {
+    transition: none;
+  }
+}
+
+.dashboard-side .library-truncate {
+  flex: 1;
+  text-align: start;
+}
+
+.dashboard-side .dashboard-switcher-live {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--openbot-text-muted);
+}
+
+.dashboard-side-title {
+  margin: 0;
+  padding-inline-start: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.dashboard-tab-menu {
+  max-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.dashboard-views-menu {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  .dashboard-side.library-side {
+    display: none;
+  }
+
+  .page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+    display: inline-flex;
+  }
 }
 
 .dashboard-doc {

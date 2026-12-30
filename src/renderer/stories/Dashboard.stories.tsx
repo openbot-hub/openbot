@@ -19,8 +19,10 @@ import {
   MOCK_DASHBOARD,
   MOCK_DASHBOARD_ALL_CHARTS,
   MOCK_DASHBOARD_BUTTONS,
+  MOCK_DASHBOARD_MANY_TABS,
   MOCK_DASHBOARD_NUMBER_FORMS,
   MOCK_DASHBOARD_SPARKLINES,
+  MOCK_DASHBOARD_TABS,
   MOCK_DASHBOARD_USAGE,
   MOCK_REVENUE_UPDATE,
   MOCK_WEEKEND_UPDATE,
@@ -237,6 +239,14 @@ export const Empty: Story = { render: () => <DashboardStory seed={EMPTY} /> };
 export const InTheApp: Story = {
   name: "In the app",
   render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD }} />,
+};
+export const CardTabs: Story = {
+  name: "Card tabs",
+  render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_TABS }} />,
+};
+export const ManyCardTabs: Story = {
+  name: "Many card tabs",
+  render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_MANY_TABS }} />,
 };
 export const ChatLinksInTheApp: Story = {
   name: "Chat links in the app",

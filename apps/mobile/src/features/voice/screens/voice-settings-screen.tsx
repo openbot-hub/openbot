@@ -37,7 +37,7 @@ import { GptLiveServerRows } from "../components/gpt-live-servers";
 import { PauseSlider } from "../components/pause-slider";
 import { useVoicePreview } from "../components/use-voice-preview";
 import { loadElevenLabsVoices, useElevenLabsVoices } from "../model/elevenlabs-voices";
-import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
 import { takesModelLanguage } from "../model/recognition-language";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
@@ -363,7 +363,7 @@ export function VoiceSettingsScreen() {
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
+      {hasWebRtcNativeModule || layoutPreview ? <GptLiveSection onError={showError} /> : null}
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>
   );

@@ -7,6 +7,7 @@ import {
   isChatChartLanguage,
   parseChatChart,
 } from "./chat-chart";
+import type { DashboardCardTab } from "./ipc-dashboard";
 import {
   type DashboardPageSummary,
   type DashboardStatTile,
@@ -410,4 +411,26 @@ export function activeDashboardPageId(
   if (known(mainPageId)) return mainPageId;
   if (hasCards || pages.length === 0) return null;
   return pages[0]?.id ?? null;
+}
+
+export function dashboardTabView(tabId: string | null): string {
+  return tabId === null ? DASHBOARD_CARDS_VIEW : `${DASHBOARD_CARDS_VIEW}:${tabId}`;
+}
+
+export interface ActiveDashboardView {
+  pageId: string | null;
+  tabId: string | null;
+}
+
+export function activeDashboardView(input: {
+  pages: readonly DashboardPageSummary[];
+  tabs: readonly DashboardCardTab[];
+  hasCards: boolean;
+  selected: string | null;
+  mainPageId: string | null;
+}): ActiveDashboardView {
+  const tab = input.tabs.find((candidate) => dashboardTabView(candidate.id) === input.selected);
+  if (tab) return { pageId: null, tabId: tab.id };
+  const hasCards = input.hasCards || input.tabs.length > 0;
+  return { pageId: activeDashboardPageId(input.pages, hasCards, input.selected, input.mainPageId), tabId: null };
 }

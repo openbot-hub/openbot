@@ -376,7 +376,7 @@ export function createServerMembersSection(
 
   async function setPublished(value: boolean): Promise<void> {
     const serverId = props.server.id;
-    if (value && local() && !configured() && !(await options.saveIdentityDraft())) return;
+    if (value && local() && !props.hostStatus?.serverName && !(await options.saveIdentityDraft())) return;
     if (props.server.id !== serverId) return;
     const succeeded = await run("publish", () => props.onSetPublished(value));
     if (!succeeded || props.server.id !== serverId) return;

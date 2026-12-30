@@ -101,6 +101,41 @@ const team = new TeamStore(join(userData, TEAM_STORE_FILE));
 await runCauseEffect(team.initialize());
 await runCauseEffect(team.activateAccount(owner));
 const published = await runCauseEffect(team.configureWithAccount("Desktop", owner));
+const unnamedFile = join(root, "unnamed", TEAM_STORE_FILE);
+async function openUnnamed() {
+  const store = new TeamStore(unnamedFile);
+  await runCauseEffect(store.initialize());
+  await runCauseEffect(store.activateAccount(owner));
+  return store;
+}
+async function chosenAndSavedName() {
+  const identity = (await openUnnamed()).getIdentity();
+  return [identity?.chosenServerName, identity?.serverName];
+}
+async function unnamedAgain() {
+  await mkdir(join(root, "unnamed"), { recursive: true });
+  await writeFile(unnamedFile, unnamedContents);
+  return openUnnamed();
+}
+let unnamedContents = JSON.stringify({ version: 2, activeAccountId: null, hosts: [] });
+const unnamed = await runCauseEffect(
+  (await unnamedAgain()).configureWithAccount("OpenBot", owner, null, { automaticName: true }),
+);
+unnamedContents = await readFile(unnamedFile, "utf8");
+assert.deepEqual(await chosenAndSavedName(), [null, "OpenBot"], "an automatic name must not count as chosen");
+await runCauseEffect((await unnamedAgain()).updateIdentity({ appearance: null }));
+assert.deepEqual(await chosenAndSavedName(), [null, "OpenBot"], "a look change must not choose the name");
+await runCauseEffect((await unnamedAgain()).updateIdentity({ serverName: "OpenBot" }));
+assert.deepEqual(await chosenAndSavedName(), ["OpenBot", "OpenBot"], "a typed name must count as chosen");
+await runCauseEffect((await unnamedAgain()).setEnabledOnLaunch(unnamed.serverId, true));
+assert.deepEqual(await chosenAndSavedName(), ["OpenBot", "OpenBot"], "a published server must show its name");
+unnamedContents = unnamedContents.replace(/"serverName":\s*"OpenBot"/u, '"serverName":"Renamed by an older app"');
+await unnamedAgain();
+assert.deepEqual(
+  await chosenAndSavedName(),
+  ["Renamed by an older app", "Renamed by an older app"],
+  "a rename in an older app must show",
+);
 let restarts = 0;
 let permitted = false;
 let user = owner;
@@ -182,6 +217,7 @@ function localService(state: DefaultServer) {
       apiOrigin: "https://example.invalid",
       requestAuthorized: () => Effect.die("Unexpected request"),
       downloadAuthorized: () => Effect.die("Unexpected download"),
+      createServerClaim: () => Effect.die("Unexpected server claim"),
     },
     log: { info: () => undefined, warn: () => undefined },
     platform: process.platform,
@@ -565,6 +601,7 @@ await writeFile(
       retried: failures,
       remainingServers: after.list().length,
       serversPerAccount: true,
+      automaticServerName: true,
     },
     null,
     2,

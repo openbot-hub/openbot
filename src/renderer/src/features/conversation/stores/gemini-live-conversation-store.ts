@@ -3,6 +3,7 @@ import {
   GEMINI_LIVE_LONG_ANSWER_MARK,
   type GeminiLiveEvent,
   type GeminiLiveLine,
+  LIVE_VOICE_APPROVAL_NOTICE,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
 import {
@@ -18,6 +19,7 @@ import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
+import { createLiveMicrophone } from "./live-microphone";
 import {
   createSilentMicrophoneNotice,
   LEVEL_INTERVAL_MS,
@@ -251,6 +253,18 @@ export function createGeminiLiveConversation(
         draft.error = error;
       });
     },
+    heard: () => liveMicrophone.heard(),
+    silent: () => liveMicrophone.silent(),
+  });
+  const liveMicrophone = createLiveMicrophone({
+    usable: () => !muted && !ending && !failed && !disposed,
+    use: useMicrophone,
+    lost: (error) => {
+      applyMute(true);
+      setState((draft) => {
+        draft.error = voiceCaptureError(error);
+      });
+    },
   });
   const playing = new Set<AudioBufferSourceNode>();
   let playAt = 0;
@@ -394,7 +408,8 @@ export function createGeminiLiveConversation(
     const { willContinue, ...whole } = answer;
     if (willContinue === undefined) return [answer];
     const result = answer.response.result;
-    const parts = [...(heldParts.get(answer.id) ?? []), ...(result && !answer.silent ? [result] : [])];
+    const joins = result && !answer.silent && result !== LIVE_VOICE_APPROVAL_NOTICE;
+    const parts = [...(heldParts.get(answer.id) ?? []), ...(joins ? [result] : [])];
     if (willContinue) {
       heldParts.set(answer.id, parts);
       return [];
@@ -474,6 +489,23 @@ export function createGeminiLiveConversation(
 
   function updateMicrophone(): void {
     for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
+  }
+
+  function meterMicrophone(audio: AudioContext, stream: MediaStream): void {
+    microphoneMeter = audio.createAnalyser();
+    microphoneMeter.fftSize = 512;
+    audio.createMediaStreamSource(stream).connect(microphoneMeter);
+  }
+
+  async function useMicrophone(stream: MediaStream): Promise<void> {
+    microphone = stream;
+    updateMicrophone();
+    if (!context) return;
+    meterMicrophone(context, stream);
+    if (!capture) return;
+    captureSource?.disconnect();
+    captureSource = context.createMediaStreamSource(stream);
+    captureSource.connect(capture);
   }
 
   function replyPlayed(): void {
@@ -808,7 +840,14 @@ export function createGeminiLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
-      if (analyser && analyser === microphoneMeter && !muted && !ending && context?.state === "running")
+      if (
+        analyser &&
+        analyser === microphoneMeter &&
+        !muted &&
+        !ending &&
+        !liveMicrophone.opening() &&
+        context?.state === "running"
+      )
         silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
@@ -841,10 +880,7 @@ export function createGeminiLiveConversation(
     heldParts.clear();
     answered.clear();
     try {
-      microphone = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      microphone = await liveMicrophone.open();
     } catch (error) {
       if (!disposed) fail(voiceCaptureError(error));
       return;
@@ -856,9 +892,7 @@ export function createGeminiLiveConversation(
     updateMicrophone();
     try {
       context = new AudioContext();
-      microphoneMeter = context.createAnalyser();
-      microphoneMeter.fftSize = 512;
-      context.createMediaStreamSource(microphone).connect(microphoneMeter);
+      meterMicrophone(context, microphone);
       output = context.createGain();
       replyMeter = context.createAnalyser();
       replyMeter.fftSize = 512;
@@ -931,7 +965,7 @@ export function createGeminiLiveConversation(
     capture = undefined;
     captureSource = undefined;
     captureSink = undefined;
-    for (const track of microphone?.getTracks() ?? []) track.stop();
+    liveMicrophone.release();
     microphone = undefined;
     microphoneMeter = undefined;
     replyMeter = undefined;
@@ -952,6 +986,11 @@ export function createGeminiLiveConversation(
       draft.muted = muted;
     });
     if (muted && ready) send({ realtimeInput: { audioStreamEnd: true } });
+    if (muted) liveMicrophone.pause();
+    else if (liveMicrophone.resume())
+      setState((draft) => {
+        draft.error = null;
+      });
     if (!muted && failed && !disposed) {
       failed = false;
       toast.dismiss(endedToastId);
@@ -964,14 +1003,10 @@ export function createGeminiLiveConversation(
     }
   }
 
-  function toggleMute(): void {
-    applyMute(!muted);
-  }
-
   const talk = createTalkControl({
-    modeChanged(push) {
-      if (muted !== push) applyMute(push);
-    },
+    muted: () => muted,
+    applyMute,
+    toggleMute: () => applyMute(!muted),
     pressed() {
       interrupt();
       if (muted) applyMute(false);
@@ -979,7 +1014,10 @@ export function createGeminiLiveConversation(
     released(cancelled) {
       const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
-      if (heldInSilence) silentMicrophone.show();
+      if (heldInSilence) {
+        silentMicrophone.show();
+        liveMicrophone.replaceAtUnmute();
+      }
     },
   });
 
@@ -1014,7 +1052,6 @@ export function createGeminiLiveConversation(
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute,
     interrupt,
   };
 }

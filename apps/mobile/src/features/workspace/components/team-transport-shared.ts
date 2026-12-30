@@ -13,7 +13,7 @@ import { isQueueEditRoute, QueueEditRejectedError } from "@openbot/contracts/tea
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
-import { type RemoteTeamDirectoryClient, runTeamEffect } from "@openbot/team-client";
+import { type RemoteTeamBootstrap, type RemoteTeamDirectoryClient, runTeamEffect } from "@openbot/team-client";
 import type {
   RemoteDownloadProgress,
   RemoteFileUpload,
@@ -192,33 +192,108 @@ export function diagnosticLevel(step: RemoteTeamDiagnostic["step"]): "warn" | "i
     : "info";
 }
 
-export function createBootstrapTickets(directory: () => RemoteTeamDirectoryClient) {
-  let early: { hostId: string; directory: RemoteTeamDirectoryClient; sessionId: Promise<string | null> } | null = null;
+export function createBootstrapTickets(
+  directory: () => RemoteTeamDirectoryClient,
+  endSession?: (sessionId: string) => Promise<void>,
+) {
+  let early:
+    | {
+        kind: "bootstrap";
+        hostId: string;
+        directory: RemoteTeamDirectoryClient;
+        clientPublicKey: Promise<string | null>;
+        bootstrap: Promise<RemoteTeamBootstrap | null>;
+      }
+    | {
+        kind: "session";
+        hostId: string;
+        directory: RemoteTeamDirectoryClient;
+        sessionId: Promise<string | null>;
+      }
+    | null = null;
   let asked = false;
+  const endEarlySession = (targetDirectory: RemoteTeamDirectoryClient, sessionId: string) => {
+    const close = endSession ? endSession(sessionId) : runTeamEffect(targetDirectory.endSession(sessionId));
+    return close.catch(() => undefined);
+  };
+  const endEarly = (started: NonNullable<typeof early>, keepSessionId?: string | null) => {
+    if (started.kind === "bootstrap") {
+      void started.bootstrap.then((value) => {
+        if (value !== null && value.sessionId !== keepSessionId)
+          void endEarlySession(started.directory, value.sessionId);
+      });
+      return;
+    }
+    void started.sessionId.then((sessionId) => {
+      if (sessionId !== null && sessionId !== keepSessionId) void endEarlySession(started.directory, sessionId);
+    });
+  };
   return {
-    startEarly(hostId: string) {
+    startEarly(hostId: string, clientPublicKey?: string | (() => Promise<string>)) {
       if (asked) return;
       asked = true;
       const client = directory();
+      if (clientPublicKey !== undefined) {
+        const key = (typeof clientPublicKey === "string" ? Promise.resolve(clientPublicKey) : clientPublicKey()).catch(
+          () => null,
+        );
+        early = {
+          kind: "bootstrap",
+          hostId,
+          directory: client,
+          clientPublicKey: key,
+          bootstrap: key.then((publicKey) =>
+            publicKey === null
+              ? null
+              : runTeamEffect(client.createBootstrap(hostId, publicKey, null)).catch(() => null),
+          ),
+        };
+        return;
+      }
       early = {
+        kind: "session",
         hostId,
         directory: client,
         sessionId: runTeamEffect(client.startSession(hostId)).catch(() => null),
       };
     },
+    cancel(endsSession: boolean) {
+      const started = early;
+      early = null;
+      if (endsSession && started) endEarly(started);
+    },
     async ticket(hostId: string, clientPublicKey: string, existingSessionId: string | null) {
       const client = directory();
       const started = early;
       early = null;
-      const earlySessionId =
-        existingSessionId === null && started?.hostId === hostId && started.directory === client
-          ? await started.sessionId
-          : null;
-      if (earlySessionId === null)
+      if (started === null) return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, existingSessionId));
+      const sameTarget = started.hostId === hostId && started.directory === client;
+      if (!sameTarget) {
+        endEarly(started);
         return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, existingSessionId));
+      }
+      if (existingSessionId !== null) {
+        const result = await runTeamEffect(client.createBootstrap(hostId, clientPublicKey, existingSessionId));
+        endEarly(started, result.sessionId);
+        return result;
+      }
+      if (started.kind === "bootstrap") {
+        const startedKey = await started.clientPublicKey;
+        const earlyBootstrap = await started.bootstrap;
+        if (earlyBootstrap === null) return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, null));
+        if (startedKey === clientPublicKey) return earlyBootstrap;
+        return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, earlyBootstrap.sessionId)).catch(
+          async (error: unknown) => {
+            await endEarlySession(started.directory, earlyBootstrap.sessionId);
+            throw error;
+          },
+        );
+      }
+      const earlySessionId = await started.sessionId;
+      if (earlySessionId === null) return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, null));
       return runTeamEffect(client.createBootstrap(hostId, clientPublicKey, earlySessionId)).catch(
         async (error: unknown) => {
-          await runTeamEffect(client.endSession(earlySessionId)).catch(() => undefined);
+          await endEarlySession(started.directory, earlySessionId);
           throw error;
         },
       );

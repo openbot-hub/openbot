@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
+  "mobile.server.incomingMcp.action.apps": "ใช้แอปที่เชื่อมต่อของเอเจนต์",
+  "mobile.server.incomingMcp.short.apps": "แอป",
   "mobile.server.drawer.local": "ในเครื่อง",
   "mobile.server.remoteDesktop.title": "ควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.unlockPrompt": "ปลดล็อกเพื่อควบคุมคอมพิวเตอร์",
@@ -342,6 +344,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "เลิกทำ",
   "mobile.server.threads.reopen": "กู้คืน",
   "mobile.server.threads.queued": "ข้อความที่รออยู่ในเธรดนี้",
+  "mobile.server.threads.queuedCount": { other: "{count} ข้อความรออยู่" },
   "mobile.server.threads.failedTitle": "เธรดไม่สำเร็จ",
   "mobile.server.threads.failedBody": "ผู้ให้บริการไม่ได้ระบุเหตุผล ส่งข้อความเพื่อลองอีกครั้ง",
   "mobile.server.threads.messagePlaceholder": "ส่งข้อความถึงเธรด",

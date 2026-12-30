@@ -444,6 +444,7 @@ import {
   deleteHostVaultItem,
   deleteSharedTable,
   excludeAgentFolder,
+  getEventStatus,
   getHostAgentAccess,
   getHostAgentBrowserProfile,
   getHostAgentLimit,
@@ -574,6 +575,7 @@ import {
   unpublishAgentTemplate,
   updateHostAgentBrowserProfile,
   updateHostBrowserProfile,
+  verifyNotionEventRoutineWebhook,
   whatsappConnectorAddOrchestrator,
   whatsappConnectorAddSender,
   whatsappConnectorAnswerRequest,
@@ -1640,11 +1642,14 @@ export function createHostRequestActions({
       );
     },
     deleteEventRoutine: (input, serverId) => runTeamRequest(deleteEventRoutine(eventsAdmin(serverId), input)),
+    getEventStatus: (serverId) => runTeamRequest(getEventStatus(eventsAdmin(serverId))),
     testEventRoutine: (input, serverId) => runTeamRequest(testEventRoutine(eventsAdmin(serverId), input)),
     rotateEventRoutineSecret: (input, serverId) =>
       runTeamRequest(rotateEventRoutineSecret(eventsAdmin(serverId), input)),
     giveEventRoutineSecretToAgent: (input, serverId) =>
       runTeamRequest(giveEventRoutineSecretToAgent(eventsAdmin(serverId), input)),
+    verifyNotionEventRoutineWebhook: (input, serverId) =>
+      runTeamRequest(verifyNotionEventRoutineWebhook(eventsAdmin(serverId), input)),
     listEventActivity: (input, serverId) => runTeamRequest(listEventActivity(eventsAdmin(serverId), input)),
     saveAgentMemory: async (agentId, text, serverId, memoryId) => {
       await saveAgentRecord(queryClient, queryKeys.agentRecord(queryScope, serverId, agentId, "memories"), () =>

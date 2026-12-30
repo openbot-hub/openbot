@@ -522,10 +522,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "在同样的 25 种欧洲语言中，错误比 Parakeet v3 更少。",
   "mobile.settings.voice.models.description.zipformerThai": "仅泰语。小而快。",
   "mobile.settings.voice.models.description.lomasubOpen": "仅泰语。错误比 Zipformer Thai 少。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "支持 65 种语言，每种语言下载体积小。可识别所说语言，也可以手动指定。",
   "mobile.settings.voice.models.description.senseVoice": "中文、粤语、日语、韩语和英语。快。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 多种语言。会把你的语音发送到 ElevenLabs。",
   "mobile.settings.voice.models.description.serverListen": "在你自己的语音服务器上运行，例如 Whisper。",
@@ -761,6 +764,7 @@ export const messages = {
     "{car} 中的语音对话需要此设置。OpenBot 只听取车载麦克风中你的声音，因此扬声器中智能体的声音和车内其他人的声音不会进入你的消息。",
   "mobile.settings.voice.carPlay.needsProfile":
     "在你用车载麦克风录制声音之前，{car} 中的语音对话保持关闭。车载麦克风听到的声音与手机不同，所以 OpenBot 会为车辆单独保存一份录音。",
-  "mobile.settings.voice.carPlay.connect": "将这部手机连接到 {car}，即可用车载麦克风录制。请在停车时进行。",
+  "mobile.settings.voice.carPlay.connect":
+    "将这部手机连接到 {car}，并在车载屏幕上打开 OpenBot。然后在停车时，在此处用车载麦克风录制。",
   "mobile.settings.voice.carPlay.deleteBody": "在你重新在车内录制声音之前，{car} 中的语音对话保持关闭。",
 } as const satisfies PartialTranslation<typeof source>;
