@@ -280,10 +280,8 @@ export function AgentDockChat(props: {
     const current = shownApproval();
     return current ? `${current.approval.agentId}:${current.approval.requestId}:${current.attempt}` : undefined;
   };
-  const prompt = () => {
-    const current = props.answers ? (props.chat.prompt ?? undefined) : undefined;
-    return current?.questions.some((question) => question.isSecret) ? undefined : current;
-  };
+  const asksPrivately = () => props.chat.prompt?.questions.some((question) => question.isSecret) === true;
+  const prompt = () => (props.answers && !asksPrivately() ? (props.chat.prompt ?? undefined) : undefined);
   const promptKey = () => {
     const current = prompt();
     return current ? `${current.agentId}:${current.requestId}:${current.attempt}` : undefined;
@@ -303,7 +301,7 @@ export function AgentDockChat(props: {
     const seated = agentSeat()?.agent;
     return id === seated?.id ? seated : props.agents.find((agent) => agent.id === id);
   };
-  const waitReason = () => (answering() ? null : props.chat.wait);
+  const waitReason = () => (asksPrivately() ? "question" : answering() ? null : props.chat.wait);
   const respond = (current: AgentApproval, decision: "accept" | "decline") =>
     props.answers ? props.answers.approval(current, decision) : Promise.resolve(false);
   const answerPrompt = (current: AgentDockPrompt, answers: Record<string, string[]>) =>

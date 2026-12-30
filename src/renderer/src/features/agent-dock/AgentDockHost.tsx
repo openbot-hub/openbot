@@ -815,6 +815,8 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       }
     },
     mainTabOf(agentId: string): string | undefined {
+      const open = openThread(agentId);
+      if (open && taskWaitsFor(open, threadWaits())) return open.id;
       const agent = agentList().find((item) => item.id === agentId);
       if (agent && mainThreadWaits(agent, threadWaits())) return MAIN_THREAD_ID;
       return sideThreadToOpen(agentTasks, agent, threadWaits(), agentStates()[agentId])?.id;
