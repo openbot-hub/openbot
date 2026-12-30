@@ -34,15 +34,16 @@ export function scheduleMoreKey(part: RoutineCalendarDayPart): string {
   return `more:${part}`;
 }
 
-function scheduleEntries(pages: readonly RoutineCalendarDay[]): ScheduleEntry[] {
+function scheduleEntries(pages: readonly RoutineCalendarDay[], asOf = 0): ScheduleEntry[] {
   const entries = new Map<string, ScheduleEntry>();
   for (const page of pages) {
     const routines = new Map(page.routines.map((routine) => [routine.id, routine]));
     for (const run of page.runs) {
       const routine = routines.get(run.routineId);
-      if (!routine || entries.has(run.id)) continue;
+      const at = Date.parse(run.at);
+      if (!routine || entries.has(run.id) || (run.status === "scheduled" && at <= asOf)) continue;
       const status = routineRunOutcome(run.status, routine.active);
-      entries.set(run.id, { id: run.id, routine, status, at: Date.parse(run.at), runs: 1, failed: 0 });
+      entries.set(run.id, { id: run.id, routine, status, at, runs: 1, failed: 0 });
     }
     for (const { routineId, count, failed, remaining } of page.frequent) {
       const routine = routines.get(routineId);
@@ -66,13 +67,17 @@ export function scheduleDayItems(
   isToday: boolean,
 ): ScheduleDayItem[] {
   const preview = scheduleEntries([day]);
+  const latestPart = new Map(preview.map((entry) => [entry.id, entryPart(entry)]));
   const items: ScheduleDayItem[] = [];
   for (const part of ROUTINE_CALENDAR_DAY_PARTS) {
     const total = day.parts[part];
     if (total === 0) continue;
     const { open, pages, hasMore } = parts[part];
     const first = preview.filter((entry) => entryPart(entry) === part);
-    const entries = open && pages ? scheduleEntries(pages) : first;
+    const entries =
+      open && pages
+        ? scheduleEntries(pages, day.asOf).filter(({ id }) => (latestPart.get(id) ?? part) === part)
+        : first;
     const next = part === "planned" && isToday ? first.find(({ status }) => status === "active") : undefined;
     items.push({ kind: "heading", key: `heading:${part}`, part, next: next !== undefined });
     if (next) items.push({ kind: "next", key: `next:${next.id}`, entry: next });

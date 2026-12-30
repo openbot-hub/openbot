@@ -3,6 +3,8 @@ import { Typography } from "heroui-native";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { GlassCircle } from "@/shared/components/android-header-button";
+import { useChromeGlass } from "@/shared/lib/chrome-glass";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { Calendar, type OpenBotIcon, SlidersHorizontal } from "@/shared/ui/icons";
@@ -74,6 +76,7 @@ function AndroidAction({
   onPress: () => void;
 }) {
   const [foreground, accent] = useCSSVariable(["--openbot-text-primary", "--openbot-accent-text"]).map(String);
+  const glass = useChromeGlass({ shadow: false });
   return (
     <Pressable
       accessibilityRole="button"
@@ -83,7 +86,9 @@ function AndroidAction({
       className="size-12 items-center justify-center rounded-full"
       onPress={onPress}
     >
-      <Icon color={count > 0 ? accent : foreground} size={22} />
+      <GlassCircle glass={glass}>
+        <Icon color={count > 0 ? accent : foreground} size={22} />
+      </GlassCircle>
       {count > 0 ? (
         <View className="absolute top-1.5 right-1 h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1">
           <Typography

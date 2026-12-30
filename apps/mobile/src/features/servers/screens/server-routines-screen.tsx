@@ -20,7 +20,7 @@ import { ScheduleDayList } from "@/features/servers/components/schedule-day-list
 import { ScheduleFilterTokens } from "@/features/servers/components/schedule-filter-tokens";
 import { ScheduleFold } from "@/features/servers/components/schedule-fold";
 import { ScheduleHeaderActions } from "@/features/servers/components/schedule-header-actions";
-import { useScheduleOwners } from "@/features/servers/components/use-schedule-owners";
+import { useScheduleAgents, useScheduleOwners } from "@/features/servers/components/use-schedule-owners";
 import {
   daysBetween,
   monthGrid,
@@ -33,6 +33,7 @@ import {
 import {
   type ScheduleRange,
   scheduleFilterCount,
+  setScheduleFilter,
   setScheduleRange,
   useScheduleView,
 } from "@/features/servers/model/schedule-view";
@@ -88,6 +89,13 @@ function Schedule({ serverId }: { serverId: string }) {
   );
   const { range, filter } = useScheduleView(serverId);
   const ownerOf = useScheduleOwners(serverId);
+  const agents = useScheduleAgents(serverId);
+  useEffect(() => {
+    if (!online || agents.length === 0) return;
+    const known = new Set(agents.map(({ id }) => id));
+    const agentIds = filter.agentIds.filter((id) => known.has(id));
+    if (agentIds.length < filter.agentIds.length) setScheduleFilter(serverId, { agentIds });
+  }, [agents, filter.agentIds, online, serverId]);
   const today = useToday();
   const [origin] = useState(today);
   const [day, setDay] = useState(today);

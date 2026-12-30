@@ -3,7 +3,7 @@ import { addCalendarDays, type CalendarDay, calendarDayDate } from "@openbot/tea
 import { useQuery } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { memo, type Ref, useImperativeHandle, useMemo, useRef } from "react";
-import { type FlatList, Pressable, View } from "react-native";
+import { type FlatList, I18nManager, type NativeScrollEvent, Pressable, View } from "react-native";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useCSSVariable } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -19,6 +19,10 @@ import { type FindScheduleOwner, scheduleOwnerColor } from "./use-schedule-owner
 
 const DOT_LIMIT = 3;
 const GRID_SIDE = 12;
+
+function scrolledFromStart({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent): number {
+  return I18nManager.isRTL ? contentSize.width - contentOffset.x - layoutMeasurement.width : contentOffset.x;
+}
 
 export interface SchedulePagerHandle {
   show: (index: number) => void;
@@ -84,7 +88,7 @@ export function SchedulePager({
       scrollEventThrottle={16}
       getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
       onScroll={(event) => {
-        const index = Math.round(event.nativeEvent.contentOffset.x / width);
+        const index = Math.round(scrolledFromStart(event.nativeEvent) / width);
         if (index === shown.current || index < 0 || index >= count) return;
         shown.current = index;
         void haptics.selection();

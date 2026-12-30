@@ -35,7 +35,7 @@ export function ScheduleFilterAgentsScreen() {
     retry: false,
     staleTime: 60_000,
   });
-  const selected = useMemo(() => new Set(filter.agentIds), [filter.agentIds]);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(filter.agentIds));
   const matches = useMemo(() => {
     const words = search.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
     return agents.filter((agent) => {
@@ -74,10 +74,12 @@ export function ScheduleFilterAgentsScreen() {
   }, [counts.data, matches, withTitle, withoutTitle]);
 
   const change = useCallback(
-    (ids: ReadonlySet<string>) =>
+    (ids: ReadonlySet<string>) => {
+      setSelected(ids);
       setScheduleFilter(serverId, {
         agentIds: agents.every((agent) => ids.has(agent.id)) ? [] : [...ids],
-      }),
+      });
+    },
     [agents, serverId],
   );
   const toggle = useCallback(

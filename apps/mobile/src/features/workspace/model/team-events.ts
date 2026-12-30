@@ -349,8 +349,11 @@ function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, serverId
     );
     if (scheduled.get(id) !== refresh) return;
     if (reading) setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);
-    else if (refresh.pending) setTimeout(flush, ROUTINE_REFRESH_GAP_MS);
-    else scheduled.delete(id);
+    else
+      setTimeout(() => {
+        if (refresh.pending) void flush();
+        else if (scheduled.get(id) === refresh) scheduled.delete(id);
+      }, ROUTINE_REFRESH_GAP_MS);
   };
   setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);
 }

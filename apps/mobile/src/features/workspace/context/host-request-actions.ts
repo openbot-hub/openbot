@@ -1071,7 +1071,9 @@ export function createHostRequestActions({
     const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
     const channels = await reads("GET", CHANNEL_ROUTES.list, decodeChannelSummaries);
     return new Set(
-      channels.filter(({ members }) => members.some(({ agentId }) => wanted.has(agentId))).map(({ id }) => id),
+      channels
+        .filter(({ archived, members }) => !archived && members.some(({ agentId }) => wanted.has(agentId)))
+        .map(({ id }) => id),
     );
   };
   const olderHostFilter = async (serverId: string, filter: RoutineCalendarFilter): Promise<OlderHostFilter> => {
