@@ -1218,6 +1218,17 @@ async function checkRunningSubagents(page: Page, length: number): Promise<void> 
     movedDown(streaming) <= 1,
     { movedDown: movedDown(streaming), after: last(streaming) },
   );
+  await page.getByRole("button", { name: "Hide steps", exact: true }).last().click();
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const hidden = await page.evaluate(roomNow);
+  await show(notesOf(8), 4, null, 7);
+  await show(notesOf(8), 4);
+  const later = await page.evaluate(roomNow);
+  check(
+    `${length} messages: Hide steps leaves no empty room below the running subagents card`,
+    last(streaming).room > 0 && hidden === 0 && later === 0,
+    { before: last(streaming).room, hidden, later },
+  );
 }
 
 async function checkThreadSubagents(page: Page): Promise<void> {
@@ -1263,6 +1274,14 @@ async function checkThreadSubagents(page: Page): Promise<void> {
     "Side thread: the running subagents card does not go down when a message leaves the open steps",
     movedDown(samples) <= 1,
     { movedDown: movedDown(samples), after: last(samples) },
+  );
+  await page.getByRole("button", { name: "Hide steps", exact: true }).last().click();
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const hidden = await page.evaluate(roomNow);
+  check(
+    "Side thread: Hide steps leaves no empty room below the running subagents card",
+    last(samples).room > 0 && hidden === 0,
+    { before: last(samples).room, hidden },
   );
 }
 
@@ -1471,7 +1490,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 65 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 68 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

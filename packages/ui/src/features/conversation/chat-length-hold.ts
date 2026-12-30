@@ -9,6 +9,8 @@ const UNUSED_ROOM_CHECK_MS = 250;
 export const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
+const OPEN_STEPS = ".agent-activity-steps";
+const STEPS_BUTTON = ".agent-steps-toggle";
 
 export interface ChatLengthHold {
   readonly tail: HTMLElement;
@@ -65,7 +67,7 @@ export function createChatLengthHold(
   }
 
   function closeUnusedRoom(): void {
-    if (!roomMayClose(roomKeepsCard)) roomUsedAt = performance.now();
+    if (!roomMayClose(roomKeepsCard && tail.querySelector(OPEN_STEPS) !== null)) roomUsedAt = performance.now();
     if (performance.now() - roomUsedAt < UNUSED_ROOM_MS) return;
     heldEnd = lastEnd;
     slideRoomClosed();
@@ -198,6 +200,10 @@ export function createChatLengthHold(
       const pressClosedCard = click.detail > 0 && closedAt !== undefined && pressedAt < closedAt;
       if (pressClosedCard) return;
       noteLayoutChange();
+      if (roomKeepsCard && click.target instanceof Element && click.target.closest(STEPS_BUTTON)) {
+        setRoom(0);
+        heldEnd = lastEnd;
+      }
       const pressed = click.target instanceof Element ? click.target.closest(WAITING_CARD) : null;
       if (pressed) {
         if (heldEnd === undefined) captureBaseline();
