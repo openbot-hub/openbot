@@ -249,6 +249,7 @@ export function createMainWindowController({
       reportError,
     });
   let rendererReloadTimes: number[] = [];
+  const pendingHiddenReloads = new Map<BrowserWindow, () => void>();
   let firstLoadPending = false;
   let firstLoadRendererExits: boolean[] = [];
   let firstRendererStopped = false;
@@ -257,7 +258,33 @@ export function createMainWindowController({
   let closeConfirmationOpen = false;
   let closeConfirmed = false;
 
+  function cancelDeferredRendererReload(window: BrowserWindow): void {
+    const listener = pendingHiddenReloads.get(window);
+    if (!listener) return;
+    pendingHiddenReloads.delete(window);
+    if (!window.isDestroyed()) window.removeListener("show", listener);
+  }
+
+  function deferReloadUntilVisible(window: BrowserWindow): void {
+    if (pendingHiddenReloads.has(window) || window.isDestroyed()) return;
+    const reloadOnShow = () => {
+      pendingHiddenReloads.delete(window);
+      if (isQuitting() || window.isDestroyed() || !window.webContents.isCrashed()) return;
+      const now = Date.now();
+      rendererReloadTimes = rendererReloadTimes.filter((time) => now - time < RENDERER_RELOAD_WINDOW_MS);
+      if (rendererReloadTimes.length >= RENDERER_RELOAD_MAX) {
+        askAfterRendererStopped(window);
+        return;
+      }
+      rendererReloadTimes.push(now);
+      reloadStoppedRenderer(window);
+    };
+    pendingHiddenReloads.set(window, reloadOnShow);
+    window.once("show", reloadOnShow);
+  }
+
   function reloadStoppedRenderer(window: BrowserWindow): void {
+    cancelDeferredRendererReload(window);
     setImmediate(() => {
       if (window.isDestroyed()) return;
       loadRenderer(window, { restarted: true }).catch((error: unknown) =>
@@ -433,6 +460,7 @@ export function createMainWindowController({
     onMainWindowCreated(window);
     keepDockWhileWindowShows(window);
     window.on("closed", () => {
+      cancelDeferredRendererReload(window);
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
       for (const game of gameWindows.values()) game.window.close();
@@ -463,6 +491,10 @@ export function createMainWindowController({
         return;
       if (rendererReloadTimes.length >= RENDERER_RELOAD_MAX) {
         askAfterRendererStopped(window);
+        return;
+      }
+      if (!window.isVisible()) {
+        deferReloadUntilVisible(window);
         return;
       }
       rendererReloadTimes.push(now);
@@ -758,6 +790,7 @@ export function createMainWindowController({
   }
 
   function loadRendererOnce(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
+    cancelDeferredRendererReload(window);
     stopFirstRendererForTest(window);
     onRendererLoadStarted();
     const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
