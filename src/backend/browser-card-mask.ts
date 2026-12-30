@@ -85,8 +85,10 @@ const CARD_MASK = `
       roots.add(root);
       pages.observe(root, { subtree: true, childList: true, characterData: true });
     };
+    const afterFrameCallbacks = new ResizeObserver(checkFields);
     const checkBeforePaint = () => {
-      checkFields();
+      afterFrameCallbacks.disconnect();
+      afterFrameCallbacks.observe(document.documentElement);
       requestAnimationFrame(checkBeforePaint);
     };
     const holdsSelection = () => {

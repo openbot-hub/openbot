@@ -201,6 +201,10 @@ async function main(): Promise<void> {
         );
       if (url.pathname === "/same-origin")
         return page('<iframe title="Card frame" src="/checkout" width="600" height="400"></iframe>');
+      if (url.pathname === "/opaque-and-plain")
+        return page(
+          `${checkoutForm("expiry")}<iframe title="Card frame" sandbox="allow-scripts allow-forms" src="${PAYMENTS}/fields" width="500" height="300"></iframe>`,
+        );
       if (url.pathname === "/opaque")
         return page(
           `<iframe title="Card frame" sandbox="allow-scripts allow-forms" src="${PAYMENTS}/fields" width="500" height="300"></iframe>`,
@@ -617,6 +621,33 @@ async function main(): Promise<void> {
       );
     }
     recordCases("late-field-value-covered");
+    const beforeQueued = covered.view.frames.length;
+    await covered.contents.executeJavaScript(
+      `(async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        for (let round = 0; round < 20; round += 1) {
+          const old = document.getElementById('open');
+          const next = old.cloneNode();
+          next.style.removeProperty('-webkit-text-security');
+          next.value = '';
+          next.removeAttribute('value');
+          old.replaceWith(next);
+          await wait(60);
+          requestAnimationFrame(() => { next.value = '${CARD.number}'; });
+          await wait(60);
+        }
+      })()`,
+    );
+    await nextFrame(covered.view, covered.contents);
+    assert(covered.view.frames.length > beforeQueued + 20, "The view has too few pictures of the queued values.");
+    for (const { image } of covered.view.frames.slice(beforeQueued)) {
+      const shown = picture(image);
+      assert(
+        inkedRows(shown, lateBox) <= inkedRows(shown, lateDots) + DOT_HEIGHT_SLACK,
+        "The view shows a value that the page set in a frame callback.",
+      );
+    }
+    recordCases("frame-callback-value-covered");
 
     await covered.contents.executeJavaScript(`document.getElementById('bank').src = '${BANK}/check'`);
     await loaded(covered.contents, 2);
@@ -740,6 +771,27 @@ async function main(): Promise<void> {
     assert(opaqueView.includes("filled card"), "A card frame with no origin did not keep the view refused.");
     recordCases("opaque-card-frame-stays-refused");
     await runCauseEffect(host.close(opaque.tabId));
+
+    const mixed = await open(`${SHOP}/opaque-and-plain`, 2);
+    for (const index of [0, 1, 0]) {
+      const current = await snapshot(mixed.tabId);
+      const numbers = current.elements.filter((item) => item.name === "Card number");
+      const element = numbers[index];
+      assert(numbers.length === 2 && element, "The page does not have two card fields.");
+      const fill = await call("fill_card", {
+        tabId: mixed.tabId,
+        cardId: CARD_ID,
+        targets: { number: { kind: "ref", ref: element.ref, revision: current.revision } },
+      });
+      assert(fill.success, `The mixed fill failed: ${redactText(text(fill))}`);
+    }
+    const mixedView = await runCauseEffect(host.startView(mixed.tabId, () => {})).then(
+      () => "shown",
+      (error: unknown) => String(error),
+    );
+    assert(mixedView.includes("filled card"), "A later fill made a page with an uncovered card visible.");
+    recordCases("failed-cover-is-kept");
+    await runCauseEffect(host.close(mixed.tabId));
 
     phase("card-limit");
     limitCents = 3_890;

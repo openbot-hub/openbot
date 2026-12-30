@@ -1487,8 +1487,9 @@ export class BrowserCdpEngine {
     card: VaultCardSecret,
   ) {
     const number = card.number.replace(/[^0-9]/gu, "");
-    if (number.length < MIN_MASKED_CARD_DIGITS) return false;
+    const failedBefore = this.#cardMaskFailed;
     const previous = this.#cardMask;
+    this.#cardMaskFailed = true;
     this.#cardMask = undefined;
     const frameOrigins = yield* Effect.forEach(fields, (entry) =>
       this.#callOnNode(send, entry.backendNodeId, HIDE_CARD_FIELD_FUNCTION, [], entry.sessionId, entry.contextId),
@@ -1497,11 +1498,15 @@ export class BrowserCdpEngine {
     const secretOrigins = frameOrigins
       .filter((_, index) => fields[index]?.field === "number" || fields[index]?.field === "securityCode")
       .filter(isString);
-    if (secretOrigins.length === 0 || secretOrigins.includes("null")) return false;
+    if (failedBefore || secretOrigins.length === 0 || secretOrigins.includes("null")) return false;
+    if (number.length < MIN_MASKED_CARD_DIGITS) return false;
+    this.#cardMaskFailed = false;
     this.#cardMask = {
       origins: new Set([...(previous?.origins ?? []), ...secretOrigins]),
       cards: [
-        ...(previous?.cards ?? []).filter((entry) => entry.number !== number),
+        ...(previous?.cards ?? []).filter(
+          (entry) => entry.number !== number || entry.securityCode !== card.securityCode,
+        ),
         { number, securityCode: card.securityCode },
       ],
     };
@@ -1591,6 +1596,7 @@ export class BrowserCdpEngine {
   }
 
   #cardMask: CardMask | undefined;
+  #cardMaskFailed = false;
   #retainDebugger = false;
   #ownsDebugger = false;
   #cancellations = 0;
@@ -1680,6 +1686,7 @@ export class BrowserCdpEngine {
     contents.on("did-navigate", () => {
       this.#cardScrub.endDocument();
       this.#cardMask = undefined;
+      this.#cardMaskFailed = false;
     });
     contents.debugger.on("message", (_event, method, params, sessionId) => {
       if (method === "Target.attachedToTarget" && isDynamicRecord(params)) {
