@@ -116,8 +116,14 @@ export function markdownPreviewText(body: string): string {
   return previewBlocks(markdown.lexer(body)).trim().replace(/\s+/gu, " ");
 }
 
+export function embeddedImageType(url: string): string | undefined {
+  return /^data:image\/([a-z0-9.-]+)(?:\+[a-z0-9.-]+)?[;,]/iu.exec(url)?.[1]?.toLowerCase();
+}
+
 export function markdownImageName(alt: string, url: string): string {
   if (alt.trim()) return alt.trim();
+  const embeddedType = embeddedImageType(url);
+  if (embeddedType) return `image.${embeddedType}`;
   try {
     const path = new URL(url).pathname;
     const name = decodeURIComponent(path.split(/[\\/]/u).pop() ?? "");

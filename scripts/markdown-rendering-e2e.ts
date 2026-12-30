@@ -495,6 +495,91 @@ async function checkImageAfterTable(page: Page) {
   report.checks.push("Mobile finds the file in the indented table and skips the link in the code sample.");
 }
 
+async function checkEmbeddedImages(page: Page) {
+  const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const body = [
+    "# Embedded",
+    `![Chart](${pixel})`,
+    `![](${pixel})`,
+    "![](data:image/webp;base64,AAAA/BBBB)",
+    "![Page](data:text/html;base64,PGI+)",
+  ].join("\n\n");
+  const checkPictures = async (content: Locator) => {
+    await content.getByText("Image unavailable: image.webp").waitFor();
+    const pictures = content.locator(`img[src="${pixel}"]`);
+    assert.equal(await pictures.count(), 2);
+    for (const picture of await pictures.all()) {
+      await picture.scrollIntoViewIfNeeded();
+      assert.equal(
+        await picture.evaluate((image: HTMLImageElement) => image.decode().then(() => image.naturalWidth)),
+        1,
+      );
+    }
+    assert.ok(!(await content.innerText()).includes("base64"));
+    await content.getByText("Page", { exact: true }).waitFor();
+  };
+
+  await open(page, REVIEW);
+  await page.getByRole("button", { name: "Copy code" }).first().waitFor();
+  await reply(page, body);
+  await page.getByRole("button", { name: "Preview image.gif" }).waitFor();
+  await checkPictures(page.locator("body"));
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><desc>${"x".repeat(30_000)}</desc><path d="M0 0h9v9z" transform="translate(10,20)"/></svg>`;
+  const base64 = `data:image/svg+xml;base64,${btoa(svg)}`;
+  const encoded = `data:image/svg+xml,${encodeURIComponent(svg.replace(/(<desc>.*<\/desc>)(<path.*\/>)/u, "$2$1"))}`;
+  const picture = page.getByRole("img", { name: "Large chart" });
+  const expand = page.getByRole("button", { name: "Show full message" });
+  const rawCode = page.getByText("data:image", { exact: false });
+  let replies = 0;
+  const show = (text: string, streaming = false) =>
+    updateStoryArgs(page, REVIEW, {
+      message: { id: `embedded-${replies}`, author: "agent", time: "10:00", body: text, streaming, attachments: [] },
+    });
+  for (const address of [base64, encoded, `<${base64}>`]) {
+    for (const streaming of [false, true]) {
+      replies += 1;
+      await show(`Reply ${replies}`, streaming);
+      await page.getByText(`Reply ${replies}`).waitFor();
+      if (streaming) {
+        await show(`Reply ${replies}\n\n![Large chart](${address.slice(0, 30_000)}`, true);
+        await expand.waitFor();
+        assert.equal(await rawCode.count(), 0);
+      }
+      await show(`Reply ${replies}\n\n![Large chart](${address})\n\n## After the chart`, streaming);
+      await picture.waitFor();
+      assert.equal(
+        await picture.evaluate((image: HTMLImageElement) => image.decode().then(() => image.naturalWidth)),
+        80,
+      );
+      assert.equal(await rawCode.count(), 0);
+      await expand.click();
+      await page.getByRole("heading", { name: "After the chart" }).waitFor();
+      await picture.waitFor();
+    }
+  }
+  replies += 1;
+  await show(`![Large chart](${base64})`);
+  await picture.waitFor();
+  assert.equal(await expand.count(), 0);
+  await show(["```md", `![Large chart](${base64})`, "```"].join("\n"));
+  await expand.waitFor();
+  assert.ok((await page.locator("body").innerText()).length < 5_000);
+
+  const story = "conversation-filepreviewpanel--markdown-review";
+  await open(page, story);
+  await page.getByRole("heading", { name: "Import review" }).waitFor();
+  const bytes = new TextEncoder().encode(body);
+  await updateStoryArgs(page, story, {
+    preview: { name: "report.md", size: bytes.length, mimeType: "text/markdown", previewKind: "markdown", bytes },
+  });
+  await page.getByRole("heading", { name: "Embedded" }).waitFor();
+  await checkPictures(page.getByRole("article"));
+  report.checks.push(
+    "Embedded pictures, also large ones in a folded reply, show in a reply and in a file with no raw code.",
+  );
+}
+
 async function checkDiagramPermission(page: Page) {
   const story = "conversation-filepreviewpanel--markdown";
   await page.route("https://diagram.invalid/**", (route) => route.abort());
@@ -621,6 +706,7 @@ try {
   report.checks.push("The comparison table keeps its values in a narrow window.");
   await page.setViewportSize({ width: 980, height: 850 });
   await checkFile(page);
+  await checkEmbeddedImages(page);
   await checkDiagramPermission(page);
   assert.deepEqual(report.errors, []);
   report.passed = true;

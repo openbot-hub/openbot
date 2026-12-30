@@ -13,7 +13,7 @@ import {
   isDashboardStatsLanguage,
   mailLinkAddress,
 } from "@openbot/contracts/ipc";
-import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
+import { embeddedImageType, markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
@@ -1239,6 +1239,27 @@ function MarkdownInline(props: {
           }
           case "image": {
             if (!tokenIs(token, "image")) return token.raw;
+            if (embeddedImageType(token.href)) {
+              return (
+                <Show
+                  when={props.content.imagesAsLinks}
+                  fallback={
+                    <MarkdownImage
+                      url={token.href}
+                      alt={token.text}
+                      title={token.title ?? undefined}
+                      onOpenImage={props.content.onOpenImage}
+                    />
+                  }
+                >
+                  <RichText
+                    body={markdownImageName(token.text, token.href)}
+                    content={props.content}
+                    streamingTailAfter={after()}
+                  />
+                </Show>
+              );
+            }
             const url = safeBrowserUrl(token.href);
             if (!url) {
               return <RichText body={token.text || token.raw} content={props.content} streamingTailAfter={after()} />;
