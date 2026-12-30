@@ -151,7 +151,7 @@ export const messages = {
   "mobile.email.account.remove": "Pochta qutisini oʻchirish",
   "mobile.email.account.failed": "Pochtani olib boʻlmadi",
   "mobile.email.account.syncing": "Pochta yuklanmoqda: {loaded}/{total}",
-  "mobile.email.templates": "Andozalar",
+  "mobile.email.templates": "Shablonlar",
   "mobile.email.signatures": "Imzolar",
   "mobile.email.connect.title": "Pochta hisobini ulash",
   "mobile.email.connect.body": "Bu serverdagi hamma undan oʻqiydi va xat yuboradi.",

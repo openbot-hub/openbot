@@ -14,7 +14,7 @@ const YES = words(`
   tak jasne pewnie potwierdzam zatwierdzam zgoda zgadzam dobra dobrze dawaj śmiało
   jazeker akkoord bevestig prima
   evet tamam onaylıyorum olur
-  ha xop mayli albatta tasdiqlayman roziman bajar yaxshi
+  ha xop mayli albatta tasdiqlayman roziman yaxshi
   iya oke setuju silakan lanjutkan konfirmasi
   да ага конечно подтверждаю давай хорошо согласен согласна одобряю
   نعم أجل موافق موافقة تمام أوافق أكيد
@@ -25,7 +25,7 @@ const YES = words(`
   ใช่ ใช่ครับ ใช่ค่ะ ได้ ได้เลย ได้ครับ ได้ค่ะ ตกลง ยืนยัน โอเค อนุมัติ
 `);
 
-const FAINT_YES = words("fine perfect exactly correct genau exactement prima ha bajar yaxshi");
+const FAINT_YES = words("fine perfect exactly correct genau exactement prima ha yaxshi");
 const DOUBTFUL_WORDS = words("so well oh right hmm um but maybe");
 
 const YES_PHRASES = [

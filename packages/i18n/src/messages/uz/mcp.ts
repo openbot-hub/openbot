@@ -178,7 +178,7 @@ export const messages = {
     "OpenBotʼdan tashqaridagi ilova ushbu havolani yubordi. OpenBot shaklni toʻldiradi. Siz qiymatlarni tekshirib Saqlash tugmasini bosmaguningizcha hech narsa saqlanmaydi.",
   "mcp.installLink.noServer":
     "OpenBot serverlaringizga MCP serverlarini qoʻsha olmaysiz. Ruxsat uchun server maʼmuriga murojaat qiling.",
-  "mcp.installLink.server": "Qoʻshiladigan server",
+  "mcp.installLink.server": "Qaysi serverga qoʻshilsin",
   "mcp.installLink.noticeTitle": "Ushbu qiymatlar havoladan kelgan",
   "mcp.installLink.notice":
     "OpenBotʼdan tashqaridagi ilova ushbu nom va manzilni yubordi. Saqlashdan oldin ularni tekshiring. Faqat oʻzingiz ishonadigan serverlarni qoʻshing.",

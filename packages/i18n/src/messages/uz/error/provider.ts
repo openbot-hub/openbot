@@ -556,7 +556,7 @@ export const messages = {
   "error.provider.grokRefused":
     "Grok modeli ushbu soʻrovni rad etdi. Soʻrovni oʻzgartiring yoki bu agent uchun boshqa model tanlang, soʻng qayta urinib koʻring.\n{detail}",
   "error.provider.grokRequestRefused":
-    "Model provayderi ushbu chatni rad etdi. OpenBot chat tarixi bilan yangi Grok seansini boshladi. Agar bu xato yana koʻrinsa, xabaringizni yangi tarmoqda yuboring yoki boshqa model tanlang.\n{detail}",
+    "Model provayderi ushbu chatni rad etdi. OpenBot chat tarixi bilan yangi Grok seansini boshladi. Agar bu xato yana koʻrinsa, xabaringizni yangi yon tarmoqda yuboring yoki boshqa model tanlang.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} eski dvigatelida ushbu agent vositalaridan foydalana olmaydi. Ushbu maxsus ACP agentini tahrirlang, Argumentlar oxiriga “--agent-engine=v3” qoʻshing va xabarni qayta yuboring. Buning uchun Kiro CLI 2.36 yoki yangiroq versiya kerak.",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -742,7 +742,7 @@ export const messages = {
   "error.provider.opencodeSessionRejected":
     "OpenCode soʻrovni rad etdi va sababini koʻrsatmadi. Bu uzun chatda yoki modelni oʻzgartirgandan keyin yuz berishi mumkin. OpenBot chat tarixi bilan yangi OpenCode seansini boshladi. Qayta urinib koʻring. Agar xato davom etsa, boshqa model yoki pastroq daraja tanlang.",
   "error.provider.opencodeRequestRefused":
-    "Model provayderi ushbu chatni rad etdi. OpenBot chat tarixi bilan yangi OpenCode seansini boshladi. Agar bu xato yana koʻrinsa, xabaringizni yangi tarmoqda yuboring yoki boshqa model tanlang.\n{detail}",
+    "Model provayderi ushbu chatni rad etdi. OpenBot chat tarixi bilan yangi OpenCode seansini boshladi. Agar bu xato yana koʻrinsa, xabaringizni yangi yon tarmoqda yuboring yoki boshqa model tanlang.\n{detail}",
   "error.provider.opencodeInputRefused":
     "Model ushbu chat mazmunini rad etdi va sababini koʻrsatmadi. Bunga chatdagi PDF yoki rasm kabi fayl sabab boʻlishi mumkin. OpenBot chat tarixi bilan yangi OpenCode seansini boshladi. Xabaringizni faylsiz qayta yuboring yoki boshqa model tanlang.",
   "error.provider.opencodeImageRequestCancelled":
@@ -830,7 +830,7 @@ export const messages = {
     "OpenRouter ning prompt injection himoyasi ushbu soʻrovni blokladi. Kalitingiz ishlayapti. openrouter.ai saytida Prompt injection detection sozlamasini Flag yoki Off qiling. Bu chat yoki tarmoq bloklangan matnni saqlab qoladi. Agar ushbu sozlamani oʻzgartira olmasangiz, yangisida davom eting.",
   "error.provider.openrouterGuardrailBlockedPatterns":
     "OpenRouter ning prompt injection himoyasi ushbu soʻrovni blokladi. Kalitingiz ishlayapti. openrouter.ai saytida Prompt injection detection sozlamasini Flag yoki Off qiling. Bu chat yoki tarmoq bloklangan matnni saqlab qoladi. Agar ushbu sozlamani oʻzgartira olmasangiz, yangisida davom eting.\nAndozalar: {patterns}",
-  "error.provider.messageTooLarge": "OpenBot {limit} MB dan katta xabar yuborgani uchun {provider} ni toʻxtatdi.",
+  "error.provider.messageTooLarge": "{provider} {limit} MB dan katta xabar yuborgani uchun OpenBot uni toʻxtatdi.",
   "error.provider.customAgentIdInvalid":
     "Agent ID si kichik harflar, raqamlar yoki `-` dan iborat boʻlishi va ichki provayder ID si bilan bir xil boʻlmasligi kerak.",
   "error.provider.customAgentEnvInvalid":

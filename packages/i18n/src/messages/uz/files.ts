@@ -3,7 +3,7 @@ import type { messages as source } from "../en/files";
 
 export const messages = {
   "files.category.workspaces": "Agent ish maydonlari",
-  "files.category.attachments": "Ilovalar",
+  "files.category.attachments": "Biriktirmalar",
   "files.category.generated": "Agentlar yaratgan fayllar",
   "files.category.chats": "Chat tarixi",
   "files.category.downloads": "Brauzer yuklamalari",
@@ -214,7 +214,7 @@ export const messages = {
   "files.retention.deleteNote.both": "Oxirgi faollikdan yoki ishga tushish tugaganidan hisoblanadi.",
   "files.retention.files": "Bogʻliq fayllarni oʻchirish",
   "files.retention.filesOn": "Faqat ushbu serverdagi foydalanilmayotgan nusxalar olib tashlanadi.",
-  "files.retention.filesOff": "Ilovalar va yaratilgan fayllar Kutubxonada qoladi.",
+  "files.retention.filesOff": "Biriktirmalar va yaratilgan fayllar Kutubxonada qoladi.",
   "files.retention.group.archive": "Arxivlash, soʻng oʻchirish",
   "files.retention.group.delete": "Oʻchirish",
   "files.retention.kind.threads": "Yon tarmoqlar",

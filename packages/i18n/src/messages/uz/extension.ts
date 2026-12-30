@@ -30,7 +30,7 @@ export const messages = {
   "extension.connection.updateExtension": "{server} serveridan foydalanish uchun OpenBot kengaytmasini yangilang.",
   "extension.connection.updateServer": "Ushbu kengaytma bilan ishlash uchun {server} yangilanishi kerak.",
   "extension.connection.noServers":
-    "Kompyuteringizda ushbu hisob bilan OpenBot dasturini oching va Server sozlamalari → Aʼzolar boʻlimida “Ushbu serverni nashr etish” sozlamasini yoqing. Yoki OpenBot ilovasida biror serverga qoʻshiling.",
+    "Kompyuteringizda ushbu hisob bilan OpenBot dasturini oching va Server sozlamalari → Aʼzolar boʻlimida “Bu serverni nashr qilish” sozlamasini yoqing. Yoki OpenBot ilovasida biror serverga qoʻshiling.",
   "extension.connection.noServersTitle": "Mavjud serverlar yoʻq",
   "extension.connection.servers": "Serverlar",
   "extension.connection.remote": "Masofaviy",

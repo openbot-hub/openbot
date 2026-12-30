@@ -210,7 +210,7 @@ export const messages = {
   "conversation.voice.wordsKept": "Agent oxirgi soʻzlaringizni olmadi. Ular chatning xabar maydonida qoldi.",
   "conversation.voice.notSent": "Xabar yuborilmadi. Qayta gapiring.",
   "conversation.voice.openSettings": "Ovoz sozlamalari",
-  "conversation.voice.chooseAccountLink": "Boshqasini tanlash",
+  "conversation.voice.chooseAccountLink": "Boshqasini tanlang",
   "conversation.voice.signInAgainLink": "qayta kiring",
   "conversation.voice.replyFailed": "Agent javob bera olmadi. Sababi chatda koʻrsatilgan.",
   "conversation.voice.offline": "Server ulanmagan. Qayta ulanganda suhbat davom etadi.",

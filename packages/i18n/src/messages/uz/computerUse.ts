@@ -24,7 +24,7 @@ export const messages = {
   "computerUse.permissions.description": "Ruxsatlar macOS tomonidan boshqariladi.",
   "computerUse.browserProfileAccess.title": "Kirilgan brauzer profillaridan foydalanish",
   "computerUse.browserProfileAccess.description":
-    "Ushbu kompyuterdagi Kompyuter boshqaruvi yoqilgan barcha agentlar Chrome va boshqa qoʻllab-quvvatlanadigan brauzerlardagi hisoblaringizga kirish uchun masofaviy sozlashdan foydalanishi mumkin. Ushbu sozlamani oʻzgartirish Kompyuter boshqaruvini qayta ishga tushiradi.",
+    "Ushbu kompyuterdagi Kompyuter boshqaruvi yoqilgan barcha agentlar Chrome va boshqa qoʻllab-quvvatlanadigan brauzerlardagi hisoblaringizga kirish uchun masofadan nosozliklarni tuzatish (remote debugging) imkoniyatidan foydalanishi mumkin. Ushbu sozlamani oʻzgartirish Kompyuter boshqaruvini qayta ishga tushiradi.",
   "computerUse.ready.title": "Kompyuter boshqaruvi tayyor",
   "computerUse.ready.description":
     "OpenBot ushbu kompyuterdagi ilovalarni koʻrishi va ular bilan ishlashi mumkin. Bu tizim qoʻshimcha ruxsat soʻramaydi.",

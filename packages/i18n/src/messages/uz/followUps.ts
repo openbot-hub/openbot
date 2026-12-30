@@ -2,14 +2,14 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/followUps";
 
 export const messages = {
-  "followUps.title": "Faollik",
+  "followUps.title": "Proaktivlik",
   "followUps.more": "Yana",
   "followUps.reminders": "Eslatmalar",
   "followUps.list": "Kuzatuvlar",
   "followUps.today": "Bugun",
   "followUps.following": "Barcha ochiqlar",
   "followUps.history": "Tarix",
-  "followUps.data": "Faollik maʼlumotlari",
+  "followUps.data": "Proaktivlik maʼlumotlari",
   "followUps.topicSettings": "Mavzular",
   "followUps.topics": "Serverlaringiz boʻylab agentlaringiz nimalarni kuzatishini tanlang.",
   "followUps.silent": "Agentlaringiz ogohlantirish yubormasdan kuzatuvlarni saqlaydi.",
@@ -46,7 +46,7 @@ export const messages = {
   "followUps.github": "Men bogʻlagan GitHub pull request larni kuzatish",
   "followUps.gitDetail": "7 kun davomida har soatda 5 tagacha pull request ni tekshirish.",
   "followUps.off": "Oʻchiq",
-  "followUps.forget": "Faollik maʼlumotlarini oʻchirish",
+  "followUps.forget": "Proaktivlik maʼlumotlarini oʻchirish",
   "followUps.confirm":
     "Tekshiruvlarni toʻxtatib, ushbu serverdagi sozlamalar, qoralamalar va elementlarni oʻchirasizmi? Chatlaringiz saqlanib qoladi.",
   "followUps.scope": "Agar manbani oʻchirsangiz, OpenBot uning kuzatuvlarini oʻchiradi.",

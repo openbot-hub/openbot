@@ -111,7 +111,7 @@ export const messages = {
   "error.workflow.telegramNoMessage":
     "Ushbu chiqish ishga tushirishni boshlagan Telegram xabariga amal qiladi. Ishga tushirishni Telegram eslatmasidan boshlang yoki “Chatda joylash” bandini tanlang.",
   "error.workflow.emailNoMessage":
-    "Ushbu chiqish ishga tushirishni boshlagan elektron xatga javob beradi. Ishga tushirishni ushbu pochta qutisidagi yangi xatdan boshlang yoki “Yangi xat” bandini tanlang.",
+    "Ushbu chiqish ishga tushirishni boshlagan elektron xatga javob beradi. Ishga tushirishni ushbu pochta qutisidagi yangi xatdan boshlang yoki “Yangi elektron xat” bandini tanlang.",
   "error.workflow.emailNoRecipient": "“Kimga” maydoniga manzil qoʻshing.",
   "error.workflow.emailNoSubject": "Elektron xat uchun mavzu qoʻshing.",
   "error.workflow.emailMailboxGone": "Ushbu chiqishning pochta qutisi oʻchirilgan. Pochta qutisini qayta tanlang.",
@@ -140,22 +140,22 @@ export const messages = {
   "error.workflow.webhookMissing":
     "Bu qadam webhook triggeri emas. Ish jarayonini saqlang, soʻng qayta urinib koʻring.",
   "error.workflow.githubActionMissing": "Ushbu chiqish GitHub tizimida nima qilishini tanlang.",
-  "error.workflow.githubRepositoryMissing": "Ushbu chiqish uchun omborni tanlang.",
+  "error.workflow.githubRepositoryMissing": "Ushbu chiqish uchun repozitoriyni tanlang.",
   "error.workflow.githubItemMissing":
     "Ushbu chiqishda masala yoki pull request yoʻq. Ishga tushirishni GitHub hodisasidan boshlang yoki kirish maʼlumotiga raqamni kiriting.",
   "error.workflow.githubItemOtherRepository":
-    "GitHub hodisasi {eventRepository} omboridan kelgan, ammo ushbu chiqish {repository} uchun sozlangan. Omborini “Trigger bilan bir xil” qilib belgilang yoki kirish maʼlumotiga raqamni kiriting.",
+    "GitHub hodisasi {eventRepository} repozitoriysidan kelgan, ammo ushbu chiqish {repository} uchun sozlangan. Repozitoriyni “Trigger bilan bir xil” qilib belgilang yoki kirish maʼlumotiga raqamni kiriting.",
   "error.workflow.githubPullRequestOnly": "Bu amal faqat pull requestlar uchun ishlaydi.",
   "error.workflow.githubTextMissing": "Ushbu chiqishda yuborish uchun matn yoʻq. Uni yozadigan qadamni ulang.",
   "error.workflow.githubEventText":
     "Ushbu chiqish triggerning xom hodisasini yubora olmaydi. Trigger va ushbu chiqish orasiga agent qoʻying.",
   "error.workflow.githubChoiceMissing": "Ushbu chiqish uchun yorliqlarni yoki shaxsni tanlang.",
-  "error.workflow.githubChoseNothing": "Model ushbu ombordan birorta ham yorliq yoki shaxsni tanlamadi.",
+  "error.workflow.githubChoseNothing": "Model ushbu repozitoriydan birorta ham yorliq yoki shaxsni tanlamadi.",
   "error.workflow.githubNotConnected": "Ushbu ish jarayonini ishlatayotgan kompyuterda GitHub hisobini ulang.",
   "error.workflow.githubNoAccess":
-    "OpenBot GitHub App ushbu ombor yoki elementni koʻra olmaydi. GitHub sahifasini ochib, unga ruxsat bering.",
+    "OpenBot GitHub App ushbu repozitoriy yoki elementni koʻra olmaydi. GitHub sahifasini ochib, unga ruxsat bering.",
   "error.workflow.githubNoWrite":
-    "OpenBot GitHub App ushbu omborni oʻzgartira olmaydi. GitHub sahifasini ochib, unga ruxsat bering.",
+    "OpenBot GitHub App ushbu repozitoriyni oʻzgartira olmaydi. GitHub sahifasini ochib, unga ruxsat bering.",
   "error.workflow.githubLocked": "Bu suhbat GitHub tizimida qulflangan.",
   "error.workflow.githubRefused": "GitHub oʻzgarishni rad etdi: {detail}",
   "error.workflow.githubUnreachable": "OpenBot GitHub xizmatiga ulana olmadi. Qadamni qayta ishga tushiring.",

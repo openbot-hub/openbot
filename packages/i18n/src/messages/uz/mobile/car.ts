@@ -77,7 +77,7 @@ export const messages = {
   "mobile.car.speech.allowed": "Ruxsat berildi. {name} davom etmoqda.",
   "mobile.car.speech.denied": "Rad etildi.",
   "mobile.car.speech.answered": "Javob {name} agentiga yuborildi.",
-  "mobile.car.speech.closed": "Bu soʻrov yopilgan. Boshqa qurilma javob bergan yoki navbat tugagan.",
+  "mobile.car.speech.closed": "Bu soʻrov yopilgan. Boshqa qurilma javob bergan yoki bosqich tugagan.",
   "mobile.car.speech.failed": "OpenBot uni yubora olmadi.",
   "mobile.car.speech.offline": "Server ulanmagan.",
   "mobile.car.speech.message": "{author}: {text}",

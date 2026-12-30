@@ -14,7 +14,7 @@ export const messages = {
     "Provayder foydalanuvchi nomini yoki ilova parolini qabul qilmadi. Ikkalasini ham tekshiring: oddiy parol ishlamaydi, Server sozlamalari ostidagi foydalanuvchi nomi esa elektron pochta manzilingizdan farq qilishi mumkin.",
   "error.email.oauthOnly":
     "Bu provayder parolni emas, faqat oʻzining kirish usulini qabul qiladi. OpenBot hali unga ulana olmaydi.",
-  "error.email.signInAgain": "Microsoft ushbu pochta qutisiga kirishni yakunladi. Email sahifasida qayta kiring.",
+  "error.email.signInAgain": "Microsoft ushbu pochta qutisidagi seansni tugatdi. Pochta sahifasida qayta kiring.",
   "error.email.microsoftRefused":
     "Microsoft ushbu pochta qutisini ochmadi. Shu manzilga tegishli Microsoft hisobini tanlang va Outlook sozlamalarida IMAP yoqilganini tekshiring. Ish yoki oʻqish hisobi boʻlsa, adminingizdan IMAP funksiyasini yoqishni soʻrang.",
   "error.email.microsoftDeclined":
@@ -26,9 +26,9 @@ export const messages = {
   "error.email.timeout": "Pochta serveri oʻz vaqtida javob bermadi. Qayta urinib koʻring.",
   "error.email.server": "Pochta serveri soʻrovni rad etdi. Keyinroq qayta urinib koʻring.",
   "error.email.senderRefused":
-    "Pochta serveri bu pochta qutisiga ushbu manzildan xat yuborishga ruxsat bermaydi. Boshqa Yuboruvchi manzilini tanlang.",
+    "Pochta serveri bu pochta qutisiga ushbu manzildan xat yuborishga ruxsat bermaydi. Boshqa Kimdan manzilini tanlang.",
   "error.email.recipientRefused":
-    "Pochta serveri qabul qiluvchini rad etdi. Qabul qiluvchi, Nusxa va Yashirin nusxa manzillarini tekshiring.",
+    "Pochta serveri qabul qiluvchini rad etdi. Kimga, Nusxa va Yashirin nusxa manzillarini tekshiring.",
   "error.email.messageRefused":
     "Pochta serveri bu xatni rad etdi va yubormadi. Xatni oʻzgartiring yoki sababini pochta provayderingizdan soʻrang.",
   "error.email.busy":

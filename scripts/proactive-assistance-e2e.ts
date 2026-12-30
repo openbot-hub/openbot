@@ -2693,6 +2693,13 @@ try {
     null,
     false,
   );
+  await reviewPlans(
+    [schedules.uz.arrival, "Ertaga soat 13:35 da Berlinda uchrashuvim boʻlmaydi."],
+    "uz",
+    null,
+    null,
+    false,
+  );
   await reviewPlans(schedules.uz.another, "uz", schedules.uz, schedules.uz);
   const uzReviews = starts.length;
   say("Uchrashuvni bekor qildim.");

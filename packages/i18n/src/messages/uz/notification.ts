@@ -39,7 +39,7 @@ export const messages = {
   "notification.machineAlert.memory": "{server}: xotira {percent} band",
   "notification.machineAlert.cpu": "{server}: CPU {percent} band",
   "notification.machineAlert.body":
-    "U {level} ogohlantirish chegarasidan oshdi. Server sozlamalari > Xotira boʻlimiga qarang.",
+    "U {level} ogohlantirish chegarasidan oshdi. Server sozlamalari > Saqlash joyi boʻlimiga qarang.",
   "notification.test": "Bildirishnomalar ishlayapti.",
   "notification.welcome": "Agentga yordamingiz kerak boʻlganda OpenBot sizga shu yerda xabar beradi.",
   "notification.toast.region": "Bildirishnomalar",

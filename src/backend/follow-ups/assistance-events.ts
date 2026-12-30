@@ -48,7 +48,7 @@ const deniedEvent =
 const tentative =
   /(?<!\p{L})(?:what if|maybe|might|hypothetical\w*|suppose|for example|for instance|imagine|(?:think|thinking) (?:about|of)|consider(?:ing)?|hop(?:e|ing) to|tentative(?:ly)?|(?:i|we|my \p{L}+|our \p{L}+)\s+(?:may|could|would)|(?:i|we)\s+(?:heard|read|was told|were told)(?:\s+that)?|mungkin|barangkali|misalnya|jika|kalau|minggu (?:depan|lalu)|ehtimol|balki|masalan|może|na przykład|vielleicht|zum beispiel|quizás?|tal vez|peut-être|forse|misschien|talvez|возможно|может быть|belki|אולי|ربما)(?!\p{L})|かもしれ|지도 몰라|可能|也许|也許|อาจจะ/iu;
 const negativePlan =
-  /(?<!\p{L})(?:tidak|batal|dibatalkan|yo[\u02bb\u02bc\u2018\u2019']q|olmay\p{L}*|bekor qil\p{L}*|uchrashmay\p{L}*|bormay\p{L}*|kelmay\p{L}*|nie|nicht|kein\p{L}*|no (?:tengo|llego|llega|voy|hay|podré)|non|pas|niet|geen|não|не|нет|لا|لن|ليس|לא|אין|iptal)(?!\p{L})|ません|しない|不[会會]|取消|취소|않아|안 만나|ยกเลิก|ไม่ได้|buluşmayacağ/iu;
+  /(?<!\p{L})(?:tidak|batal|dibatalkan|yo[\u02bb\u02bc\u2018\u2019']q|bo[\u02bb\u02bc\u2018\u2019']lma\p{L}*|olmay\p{L}*|bekor qil\p{L}*|uchrashmay\p{L}*|bormay\p{L}*|kelmay\p{L}*|nie|nicht|kein\p{L}*|no (?:tengo|llego|llega|voy|hay|podré)|non|pas|niet|geen|não|не|нет|لا|لن|ليس|לא|אין|iptal)(?!\p{L})|ません|しない|不[会會]|取消|취소|않아|안 만나|ยกเลิก|ไม่ได้|buluşmayacağ/iu;
 const unchanged =
   /\b(?:(?:not|(?:did|has|have|was|were|is|are)n['’]t)\s+(?:been\s+)?(?:cancel\w*|mov\w*|chang\w*|reschedul\w*|delay\w*)|(?:no|without) (?:changes?|delay)|tidak\s+(?:batal|dibatalkan|terlambat|ditunda|berubah))\b/iu;
 

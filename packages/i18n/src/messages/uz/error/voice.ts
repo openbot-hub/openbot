@@ -25,7 +25,7 @@ export const messages = {
     "OpenBot ushbu yozuvni tushuna olmadi. Qayta gapiring yoki Sozlamalar → Ovoz boʻlimida til va nutqni tanish modelini tekshiring.",
   "error.voice.videoModelMissing": "Sozlamalar → Ovoz boʻlimida yozuvlar uchun nutqni tanish modeli sozlanmagan.",
   "error.voice.videoModelMissingServer":
-    "Ushbu serverda nutqni tanish modeli sozlanmagan. Server egasi yoki admin server sozlamalaridagi Nutqni tanish boʻlimida modelni sozlashi mumkin.",
+    "Ushbu serverda nutqni tanib olish modeli sozlanmagan. Server egasi yoki admin server sozlamalaridagi Nutqni tanib olish boʻlimida modelni sozlashi mumkin.",
   "error.voice.cloud.keyRequired": "Sozlamalar → Ovoz boʻlimida {provider} API kalitingizni qoʻshing.",
   "error.voice.cloud.keyRejected":
     "{provider} API kalitni qabul qilmadi. Sozlamalar → Ovoz boʻlimida kalitni tekshiring.",
@@ -68,9 +68,9 @@ export const messages = {
   "error.voice.live.off": "Codex jonli ovozi oʻchirilgan. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
   "error.voice.geminiLive.off": "Gemini jonli ovozi oʻchirilgan. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
   "error.voice.geminiLive.serverKeyRequired":
-    "Ushbu serverda Gemini API kaliti yoʻq. Uni server egasi yoki admin Server sozlamalari → Standart agent sozlamalari boʻlimida qoʻshadi.",
+    "Ushbu serverda Gemini API kaliti yoʻq. Uni server egasi yoki admin Server sozlamalari → Agent standartlari boʻlimida qoʻshadi.",
   "error.voice.geminiLive.serverKeyRejected":
-    "Google ushbu serverning Gemini API kalitini qabul qilmadi. Uni server egasi yoki admin Server sozlamalari → Standart agent sozlamalari boʻlimida oʻzgartiradi.",
+    "Google ushbu serverning Gemini API kalitini qabul qilmadi. Uni server egasi yoki admin Server sozlamalari → Agent standartlari boʻlimida oʻzgartiradi.",
   "error.voice.geminiLive.unavailable": "Ushbu Gemini API kaliti Gemini 4 Live dan foydalana olmaydi.",
   "error.voice.geminiLive.failed": "Gemini jonli ovozi ishga tushmadi: {reason}",
   "error.voice.geminiLive.badAnswer": "Google OpenBot oʻqiy olmaydigan javob yubordi. Qayta urinib koʻring.",

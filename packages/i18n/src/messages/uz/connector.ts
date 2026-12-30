@@ -639,7 +639,7 @@ export const messages = {
   "connector.onePassword.vaultDescription":
     "Agentlar u bilan kira olishi uchun 1Password da kirish maʼlumotini ushbu omborga koʻchiring. Toʻxtatish uchun uni olib tashlang.",
   "connector.onePassword.loginsLoading": "1Password dan kirish maʼlumotlari oʻqilmoqda",
-  "connector.onePassword.loginCount": { one: "{count} ta hisob", other: "{count} ta hisob" },
+  "connector.onePassword.loginCount": { one: "{count} ta login", other: "{count} ta login" },
   "connector.onePassword.disconnect": "Uzish",
   "connector.onePassword.disconnectTitle": "1Password ni uzish",
   "connector.onePassword.disconnectSummary":
@@ -747,8 +747,8 @@ export const messages = {
   "connector.protonPass.vaultTitle": "Umumiy ombor",
   "connector.protonPass.vaultDescription":
     "Agentlar bu ombordagi kirish maʼlumotlari bilan kira oladi. Ulashish uchun kirish maʼlumotini unga koʻchiring.",
-  "connector.protonPass.loginCount": { one: "{count} ta hisob", other: "{count} ta hisob" },
-  "connector.protonPass.loginsLoading": "Hisoblar sanalmoqda…",
+  "connector.protonPass.loginCount": { one: "{count} ta login", other: "{count} ta login" },
+  "connector.protonPass.loginsLoading": "Loginlar sanalmoqda…",
   "connector.protonPass.keyExpires": "Faqat oʻqish. Muddati {date} da tugaydi.",
   "connector.protonPass.keyExpired": "Faqat oʻqish. Muddati {date} da tugagan.",
   "connector.protonPass.keyNoExpiry": "Faqat oʻqish. Muddati cheklanmagan.",
