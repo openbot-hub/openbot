@@ -15,11 +15,9 @@ export const systemLocales = (): string[] => [currentText().format.locale, ...na
 const CANTONESE_REGIONS: ReadonlySet<string> = new Set(["hk", "mo"]);
 
 export function geminiLiveLanguages(languages: readonly string[], locales = systemLocales()): string[] {
-  const traditional = locales.filter(
-    (locale) => localeSubtags(locale)[0] === "zh" && resolveLocale("system", locale) === TRADITIONAL_CHINESE,
-  );
-  if (traditional.length === 0) return [...languages];
-  const cantonese = traditional.some((locale) => localeSubtags(locale).some((subtag) => CANTONESE_REGIONS.has(subtag)));
+  const locale = locales.find((candidate) => localeSubtags(candidate)[0] === "zh");
+  if (!locale || resolveLocale("system", locale) !== TRADITIONAL_CHINESE) return [...languages];
+  const cantonese = localeSubtags(locale).some((subtag) => CANTONESE_REGIONS.has(subtag));
   const chinese = cantonese ? ["yue", TRADITIONAL_CHINESE] : [TRADITIONAL_CHINESE];
   const codes = languages.flatMap((language) => (language === "zh" ? chinese : language));
   return [...new Set(codes)].slice(0, LIVE_VOICE_LANGUAGES_LIMIT);

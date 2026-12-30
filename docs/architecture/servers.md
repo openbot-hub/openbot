@@ -823,7 +823,7 @@ route. The new session does not know the earlier spoken turns.
 `live-voice-languages-v1`, with the same rule for a computer that knows only English (#40031). It has no
 capability: each released host ignores the field and starts the call without languages, and the
 protocol 10 list of a host has no free place (256 names). `zh` has no script, so the client replaces it
-when a locale of the app or the system is Traditional Chinese (`geminiLiveLanguages`): `zh-Hant` for
+when the first Chinese locale of the app and the system is Traditional Chinese (`geminiLiveLanguages`): `zh-Hant` for
 Taiwan, and `yue` and `zh-Hant` for Hong Kong and Macao. The host uses the list two times,
 because the transcript in the chat and the request that Gemini writes for the agent are separate texts:
 it adds the sentence with the language names to the relay instructions, and it sends

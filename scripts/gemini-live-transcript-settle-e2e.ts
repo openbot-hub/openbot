@@ -1615,8 +1615,20 @@ const languagesSentBy = async (languages: string[]) => {
   return startedWith.at(-1);
 };
 const sentFor: Record<string, string[] | undefined> = {};
-for (const locales of ["zh-TW", "zh-Hant-TW", "zh-HK", "zh-Hant-MO", "zh-CN", "zh-Hans-HK", "zh", "ru-RU", "en-GB"])
-  sentFor[locales] = await languagesSentBy([locales]);
+for (const locales of [
+  "zh-TW",
+  "zh-Hant-TW",
+  "zh-HK",
+  "zh-Hant-MO",
+  "zh-CN",
+  "zh-Hans-HK",
+  "zh",
+  "zh-CN zh zh-TW zh-HK",
+  "zh-TW zh-HK zh-CN",
+  "ru-RU",
+  "en-GB",
+])
+  sentFor[locales] = await languagesSentBy(locales.split(" "));
 check(
   "a call sends the Chinese script and Cantonese of the computer, and no list when it knows only English (#40031)",
   isDeepStrictEqual(sentFor, {
@@ -1627,6 +1639,8 @@ check(
     "zh-CN": ["en", "zh"],
     "zh-Hans-HK": ["en", "zh"],
     zh: ["en", "zh"],
+    "zh-CN zh zh-TW zh-HK": ["en", "zh"],
+    "zh-TW zh-HK zh-CN": ["en", "zh-Hant"],
     "ru-RU": ["en", "ru"],
     "en-GB": [],
   }),
