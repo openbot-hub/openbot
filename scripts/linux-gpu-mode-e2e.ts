@@ -489,8 +489,42 @@ try {
       hasPersistedFallback: false,
     });
     assert.equal(existsSync(crashPath), false);
+
+    writeGpuFailure(crashPath, CHROMIUM, { appVersion: APP_VERSION, platform: "x11", writtenAt: now });
+    writeGpuFailure(startPath, CHROMIUM, { appVersion: APP_VERSION, writtenAt: now + 3_000 });
+    confirmHealthyGpuStart({
+      startPath,
+      crashPath,
+      chromiumMajor: CHROMIUM,
+      appVersion: APP_VERSION,
+      now: now + 34_000,
+      mode: envOnMode,
+      windowPlatform: "wayland",
+      movedForSoftwareRendering: false,
+      hasFailures: false,
+      hasPersistedFallback: false,
+    });
+    assert.equal(existsSync(startPath), false);
+    assert.equal(existsSync(crashPath), false);
+
+    writeGpuFailure(crashPath, CHROMIUM);
+    writeGpuFailure(startPath, CHROMIUM, { appVersion: APP_VERSION, writtenAt: now + 4_000 });
+    confirmHealthyGpuStart({
+      startPath,
+      crashPath,
+      chromiumMajor: CHROMIUM,
+      appVersion: APP_VERSION,
+      now: now + 35_000,
+      mode: envOnMode,
+      windowPlatform: "wayland",
+      movedForSoftwareRendering: false,
+      hasFailures: false,
+      hasPersistedFallback: false,
+    });
+    assert.equal(existsSync(startPath), false);
+    assert.equal(existsSync(crashPath), false);
     checks.push(
-      "confirmed healthy GPU start clears gpu-crash.json only on the failed platform while guarding software mode and retries",
+      "confirmed healthy GPU start clears gpu-crash.json on Wayland and matching X11 while guarding XWayland rescue and software mode",
     );
   }
 

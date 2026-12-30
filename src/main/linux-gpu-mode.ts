@@ -240,8 +240,8 @@ export function confirmHealthyGpuStart(input: {
     return;
   }
   const crashPlatform = active.platform ?? (input.movedForSoftwareRendering ? "wayland" : "x11");
-  if (crashPlatform !== input.windowPlatform) {
-    if (crashPlatform === "wayland" && input.movedForSoftwareRendering && active.platform === undefined) {
+  if (input.windowPlatform === "x11" && crashPlatform === "wayland") {
+    if (input.movedForSoftwareRendering && active.platform === undefined) {
       blameWaylandForOldCrash(input.crashPath, input.chromiumMajor, input.appVersion, input.now);
     }
     return;
