@@ -7,7 +7,7 @@ const LETTER = /\p{L}/u;
 const WORD_GAP = /[\s、，。！？\p{Ps}\p{Pe}]/u;
 const COMBINING_MARK = /\p{M}/u;
 const OPENING_MARKS = /(?:(?<=^|\s)[^\s\p{L}\p{N}]+|[\p{Ps}\p{Pi}¡¿]+)$/u;
-const SEPARATE_MARK = /\s\S+\s+$/u;
+const SEPARATE_MARK = /\s[^\s.,:;!?…。！？]+\s+$/u;
 const DANGLING_END = /[\s\p{Pd}]+$/u;
 const SENTENCE_GAP = /[.!?…。！？]/u;
 
