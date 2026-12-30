@@ -1137,7 +1137,7 @@ function memoryInstructions(
 
 function longJobStart(platform: NodeJS.Platform, longJobsThroughWmi: boolean) {
   if (longJobsThroughWmi)
-    return `detach via UTF-8-BOM .ps1 (& { ... } *> '<log>', setting needed env vars, never secrets) + Invoke-CimMethod Win32_Process Create (Hidden window)`;
+    return `detach via UTF-8-BOM .ps1 (& { ... } *> '<log>', setting needed env vars, never secrets) + Invoke-CimMethod Win32_Process Create with ProcessStartupInformation=(New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}); -WindowStyle Hidden alone still flashes a window`;
   if (platform === "win32") return "detach (nohup)";
   if (platform === "darwin")
     return "detach: perl -MPOSIX -e 'fork and wait,exit;setsid;fork and exit;exec @ARGV' nohup ... >log 2>&1 </dev/null";
