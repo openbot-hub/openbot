@@ -924,6 +924,8 @@ export const messages = {
   "mobile.chat.queue.keep": "إبقاء",
   "mobile.chat.queue.editedElsewhere": "يعدّل جهاز آخر هذه الرسالة.",
   "mobile.chat.queue.waitsForAgent": "في انتظار وكيل آخر",
+  "mobile.chat.queue.waitsForReport": "بعد التقرير الحالي",
+  "mobile.chat.queue.waitsForReportReason": "يقرأ الوكيل تقريرًا الآن، لذا تنتظر الرسالة في قائمة الانتظار.",
   "mobile.chat.queue.waitsForRoutine": "في انتظار مهمة دورية",
   "mobile.chat.queue.waitsForRoutineReason": "تعمل مهمة دورية الآن، لذا تنتظر الرسالة في قائمة الانتظار.",
   "mobile.chat.queue.waitsForAgentReason": "يعمل الآن طلب من وكيل آخر، لذا تنتظر الرسالة في قائمة الانتظار.",

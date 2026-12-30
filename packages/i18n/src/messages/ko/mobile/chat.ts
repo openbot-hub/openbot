@@ -745,6 +745,8 @@ export const messages = {
   "mobile.chat.queue.keep": "유지",
   "mobile.chat.queue.editedElsewhere": "다른 기기에서 이 메시지를 편집 중이에요.",
   "mobile.chat.queue.waitsForAgent": "다른 에이전트 대기 중",
+  "mobile.chat.queue.waitsForReport": "현재 보고 다음",
+  "mobile.chat.queue.waitsForReportReason": "지금 에이전트가 보고를 읽는 중이라서 메시지가 대기열에서 기다려요.",
   "mobile.chat.queue.waitsForRoutine": "루틴 대기 중",
   "mobile.chat.queue.waitsForRoutineReason": "지금 루틴이 실행 중이라서 메시지가 대기열에서 기다려요.",
   "mobile.chat.queue.waitsForAgentReason": "지금 다른 에이전트의 요청이 실행 중이라서 메시지가 대기열에서 기다려요.",

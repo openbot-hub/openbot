@@ -755,6 +755,8 @@ export const messages = {
   "mobile.chat.queue.keep": "残す",
   "mobile.chat.queue.editedElsewhere": "別のデバイスがこのメッセージを編集しています。",
   "mobile.chat.queue.waitsForAgent": "別のエージェントを待機中",
+  "mobile.chat.queue.waitsForReport": "現在の報告の後",
+  "mobile.chat.queue.waitsForReportReason": "エージェントが報告を読んでいるため、メッセージはキューで待ちます。",
   "mobile.chat.queue.waitsForRoutine": "ルーティンを待機中",
   "mobile.chat.queue.waitsForRoutineReason": "ルーティンを実行中のため、メッセージはキューで待ちます。",
   "mobile.chat.queue.waitsForAgentReason": "別のエージェントの依頼を実行中のため、メッセージはキューで待ちます。",

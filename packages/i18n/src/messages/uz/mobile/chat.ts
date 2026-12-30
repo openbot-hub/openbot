@@ -803,6 +803,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Qoldirish",
   "mobile.chat.queue.editedElsewhere": "Boshqa qurilma ushbu xabarni tahrirlamoqda.",
   "mobile.chat.queue.waitsForAgent": "Boshqa agent kutilmoqda",
+  "mobile.chat.queue.waitsForReport": "Joriy hisobotdan keyin",
+  "mobile.chat.queue.waitsForReportReason": "Agent hozir hisobotni oʻqimoqda, shuning uchun xabar navbatda kutmoqda.",
   "mobile.chat.queue.waitsForRoutine": "Muntazam vazifa kutilmoqda",
   "mobile.chat.queue.waitsForRoutineReason": "Hozir muntazam vazifa ishlamoqda, shuning uchun xabar navbatda kutmoqda.",
   "mobile.chat.queue.waitsForAgentReason":

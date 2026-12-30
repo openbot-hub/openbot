@@ -756,6 +756,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Vazgeç",
   "mobile.chat.queue.editedElsewhere": "Bu mesajı başka bir cihaz düzenliyor.",
   "mobile.chat.queue.waitsForAgent": "Başka bir ajan bekleniyor",
+  "mobile.chat.queue.waitsForReport": "Geçerli rapordan sonra",
+  "mobile.chat.queue.waitsForReportReason": "Ajan şu anda bir rapor okuyor, bu yüzden mesaj kuyrukta bekler.",
   "mobile.chat.queue.waitsForRoutine": "Rutin bekleniyor",
   "mobile.chat.queue.waitsForRoutineReason": "Şu anda bir rutin çalışıyor, bu yüzden mesaj kuyrukta bekler.",
   "mobile.chat.queue.waitsForAgentReason":

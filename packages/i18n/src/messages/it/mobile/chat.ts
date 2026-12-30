@@ -771,6 +771,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Conserva",
   "mobile.chat.queue.editedElsewhere": "Questo messaggio è in modifica su un altro dispositivo.",
   "mobile.chat.queue.waitsForAgent": "In attesa di un altro agente",
+  "mobile.chat.queue.waitsForReport": "Dopo il rapporto attuale",
+  "mobile.chat.queue.waitsForReportReason": "L'agente sta leggendo un rapporto, quindi il messaggio resta in coda.",
   "mobile.chat.queue.waitsForRoutine": "In attesa di una routine",
   "mobile.chat.queue.waitsForRoutineReason": "È in corso una routine, quindi il messaggio resta in coda.",
   "mobile.chat.queue.waitsForAgentReason":

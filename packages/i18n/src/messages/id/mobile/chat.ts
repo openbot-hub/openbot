@@ -772,6 +772,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Pertahankan",
   "mobile.chat.queue.editedElsewhere": "Perangkat lain sedang mengedit pesan ini.",
   "mobile.chat.queue.waitsForAgent": "Menunggu agen lain",
+  "mobile.chat.queue.waitsForReport": "Setelah laporan saat ini",
+  "mobile.chat.queue.waitsForReportReason": "Agen sedang membaca laporan. Pesan menunggu dalam antrean.",
   "mobile.chat.queue.waitsForRoutine": "Menunggu rutinitas",
   "mobile.chat.queue.waitsForRoutineReason": "Rutinitas sedang berjalan. Pesan menunggu dalam antrean.",
   "mobile.chat.queue.waitsForAgentReason": "Permintaan agen lain sedang dijalankan. Pesan menunggu dalam antrean.",

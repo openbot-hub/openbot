@@ -725,6 +725,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Behouden",
   "mobile.chat.queue.editedElsewhere": "Een ander apparaat bewerkt dit bericht.",
   "mobile.chat.queue.waitsForAgent": "Wacht op een andere agent",
+  "mobile.chat.queue.waitsForReport": "Na het huidige rapport",
+  "mobile.chat.queue.waitsForReportReason": "De agent leest nu een rapport, dus het bericht wacht in de wachtrij.",
   "mobile.chat.queue.waitsForRoutine": "Wacht op een routine",
   "mobile.chat.queue.waitsForRoutineReason": "Er draait nu een routine, dus het bericht wacht in de wachtrij.",
   "mobile.chat.queue.waitsForAgentReason":

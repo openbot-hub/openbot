@@ -717,6 +717,8 @@ export const messages = {
   "mobile.chat.queue.keep": "เก็บไว้",
   "mobile.chat.queue.editedElsewhere": "อุปกรณ์อื่นกำลังแก้ไขข้อความนี้",
   "mobile.chat.queue.waitsForAgent": "กำลังรอเอเจนต์อื่น",
+  "mobile.chat.queue.waitsForReport": "หลังรายงานปัจจุบัน",
+  "mobile.chat.queue.waitsForReportReason": "เอเจนต์กำลังอ่านรายงานอยู่ ข้อความจึงรออยู่ในคิว",
   "mobile.chat.queue.waitsForRoutine": "กำลังรองานประจำ",
   "mobile.chat.queue.waitsForRoutineReason": "มีงานประจำกำลังทำงานอยู่ ข้อความจึงรออยู่ในคิว",
   "mobile.chat.queue.waitsForAgentReason": "คำขอของเอเจนต์อื่นกำลังทำงานอยู่ ข้อความจึงรออยู่ในคิว",

@@ -733,6 +733,8 @@ export const messages = {
   "mobile.chat.queue.keep": "保留",
   "mobile.chat.queue.editedElsewhere": "另一台设备正在编辑此消息。",
   "mobile.chat.queue.waitsForAgent": "等待另一个助手",
+  "mobile.chat.queue.waitsForReport": "在当前报告之后",
+  "mobile.chat.queue.waitsForReportReason": "助手正在阅读报告，消息会留在队列中等待。",
   "mobile.chat.queue.waitsForRoutine": "等待自动化任务",
   "mobile.chat.queue.waitsForRoutineReason": "自动化任务正在运行，消息会留在队列中等待。",
   "mobile.chat.queue.waitsForAgentReason": "另一个助手的请求正在运行，消息会留在队列中等待。",

@@ -888,6 +888,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Zachowaj",
   "mobile.chat.queue.editedElsewhere": "Inne urządzenie edytuje tę wiadomość.",
   "mobile.chat.queue.waitsForAgent": "Czeka na innego agenta",
+  "mobile.chat.queue.waitsForReport": "Po bieżącym raporcie",
+  "mobile.chat.queue.waitsForReportReason": "Agent czyta teraz raport, więc wiadomość czeka w kolejce.",
   "mobile.chat.queue.waitsForRoutine": "Czeka na rutynę",
   "mobile.chat.queue.waitsForRoutineReason": "Teraz działa rutyna, więc wiadomość czeka w kolejce.",
   "mobile.chat.queue.waitsForAgentReason": "Teraz działa prośba innego agenta, więc wiadomość czeka w kolejce.",

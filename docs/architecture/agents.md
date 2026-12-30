@@ -3099,7 +3099,11 @@ A message to an agent that runs a turn follows the busy-message mode: "steer" ta
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
-end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
+end the turn (#20454). The message of a person who shares a computer with the server also waits while the turn
+holds a report or an answer from an agent, because `user_computer` refuses a turn with such a message (#46227).
+It goes before the reports that wait directly in front of it, so it waits for one turn only.
+For the same reason, a message from an agent stays out of the turn of a person who shares a computer.
+A manual Steer on the queued message still takes it into that turn. The desktop
 shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
 such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn

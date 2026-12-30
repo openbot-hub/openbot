@@ -759,6 +759,8 @@ export const messages = {
   "mobile.chat.queue.keep": "שמירה",
   "mobile.chat.queue.editedElsewhere": "מכשיר אחר עורך את ההודעה הזו.",
   "mobile.chat.queue.waitsForAgent": "ממתינה לסוכן אחר",
+  "mobile.chat.queue.waitsForReport": "אחרי הדוח הנוכחי",
+  "mobile.chat.queue.waitsForReportReason": "הסוכן קורא דוח כעת, ולכן ההודעה ממתינה בתור.",
   "mobile.chat.queue.waitsForRoutine": "ממתינה לשגרה",
   "mobile.chat.queue.waitsForRoutineReason": "שגרה רצה כעת, ולכן ההודעה ממתינה בתור.",
   "mobile.chat.queue.waitsForAgentReason": "בקשה של סוכן אחר רצה כעת, ולכן ההודעה ממתינה בתור.",

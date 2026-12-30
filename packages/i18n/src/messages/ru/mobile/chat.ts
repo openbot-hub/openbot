@@ -878,6 +878,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Не удалять",
   "mobile.chat.queue.editedElsewhere": "Это сообщение правят на другом устройстве.",
   "mobile.chat.queue.waitsForAgent": "Ждёт другого агента",
+  "mobile.chat.queue.waitsForReport": "После текущего отчёта",
+  "mobile.chat.queue.waitsForReportReason": "Агент сейчас читает отчёт, поэтому сообщение ждёт в очереди.",
   "mobile.chat.queue.waitsForRoutine": "Ждёт регулярную задачу",
   "mobile.chat.queue.waitsForRoutineReason": "Сейчас выполняется регулярная задача, поэтому сообщение ждёт в очереди.",
   "mobile.chat.queue.waitsForAgentReason":

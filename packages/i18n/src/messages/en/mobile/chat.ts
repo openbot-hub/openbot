@@ -778,6 +778,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.keep": "Keep",
   "mobile.chat.queue.editedElsewhere": "Another device is editing this message.",
   "mobile.chat.queue.waitsForAgent": "Waiting for another agent",
+  "mobile.chat.queue.waitsForReport": "After the current report",
+  "mobile.chat.queue.waitsForReportReason": "The agent is reading a report now, so the message waits in the queue.",
   "mobile.chat.queue.waitsForRoutine": "Waiting for a routine",
   "mobile.chat.queue.waitsForRoutineReason": "A routine is running now, so the message waits in the queue.",
   "mobile.chat.queue.waitsForAgentReason": "Another agent's request is running now, so the message waits in the queue.",
