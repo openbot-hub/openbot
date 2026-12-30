@@ -110,6 +110,7 @@ interface Question {
   at: number;
   earlier?: MeetEntry[];
   cancelled?: boolean;
+  notice?: boolean;
   correction?: { previous: string; target: string | undefined };
   request: string;
   reply?: string;
@@ -194,7 +195,7 @@ export class MeetChatReplies {
     }
     if (run.count === unmentionedLimit + 1) {
       const reply = sourceText("status.agent.meetMentionNeeded", { name: this.#port.clean(this.#port.name) });
-      pending.push({ line, at, request, reply });
+      pending.push({ line, at, request, reply, notice: true });
     }
     return false;
   }
@@ -270,11 +271,17 @@ export class MeetChatReplies {
     const owner = line.name.trim().toLowerCase();
     const identified = !!owner && !owner.includes("[redacted]") && !this.#discussion.ambiguousNames.has(owner);
     const sameSpeaker = (item: Question) => identified && item.line.name.trim().toLowerCase() === owner;
-    const index = pending.findLastIndex((item) => !item.cancelled && sameSpeaker(item));
+    const index = pending.findLastIndex((item) => !item.cancelled && !item.notice && sameSpeaker(item));
     const current = this.#current;
     const live = current && !Deferred.isDoneUnsafe(current.changed) ? current : undefined;
     const previous = index >= 0 ? pending[index] : (live?.question ?? this.#disconnected?.question);
-    if (previous && !previous.cancelled && sameSpeaker(previous) && (addressed || at - previous.at <= 30000)) {
+    if (
+      previous &&
+      !previous.cancelled &&
+      !previous.notice &&
+      sameSpeaker(previous) &&
+      (addressed || at - previous.at <= 30000)
+    ) {
       const cancelled = cancelMeetRequest(text);
       const change = cancelled ? undefined : changeMeetRequest(previous.request, text, addressed);
       if (change?.kind === "add") {
