@@ -130,6 +130,7 @@ interface PeerState {
   relay: TeamRelay | null;
   relayTimer: number | null;
   relayPending: boolean;
+  relayRequestedFor: string | null;
   rtcSetupFailed: boolean;
   rtcSignIn: "waiting" | "stalled" | null;
   stopWaitingForRtc: (() => void) | null;
@@ -432,6 +433,7 @@ function newPeerState(
     relay: null,
     relayTimer: null,
     relayPending: false,
+    relayRequestedFor: null,
     rtcSetupFailed: false,
     rtcSignIn: null,
     stopWaitingForRtc: null,
@@ -750,7 +752,7 @@ function connectSignal(state: PeerState, warmSocket?: WebSocket | null): void {
 }
 
 async function processSignalFrame(state: PeerState, message: SignalServerMessage): Promise<void> {
-  if (state.transport || (state.role === "host" && !state.signalHost)) return handleSignal(state, message);
+  if (!relayPossible(state) || (state.role === "host" && !state.signalHost)) return handleSignal(state, message);
   const stopped = new Promise<void>((resolve) => {
     state.stopWaitingForRtc = resolve;
   });
@@ -1100,7 +1102,12 @@ function scheduleRelay(state: PeerState, connectionId: string): void {
     if (state.connectionId === connectionId && state.socket === socket) requestPendingRelay(state);
     state.relayTimer = null;
   }, TEAM_RELAY_DELAY_MS);
-  if (relayFirst(state)) requestPendingRelay(state);
+  if (!relayFirst(state) || !requestPendingRelay(state)) return;
+  state.relayTimer = window.setTimeout(() => {
+    state.relayTimer = null;
+    stalledSignIns.delete(state.id);
+    announceRtc(state);
+  }, SIGN_IN_STALL_MS);
 }
 
 function relayPossible(state: PeerState): boolean {
@@ -1131,6 +1138,7 @@ function requestPendingRelay(state: PeerState): boolean {
   if (state.closed || !relayPossible(state) || state.privateNetwork) return false;
   if (state.relay || state.relayPending) return true;
   if (state.relayTimer === null || !state.connectionId || state.socket?.readyState !== WebSocket.OPEN) return false;
+  if (state.relayRequestedFor === state.connectionId) return false;
   clearTimeout(state.relayTimer);
   state.relayTimer = null;
   try {
@@ -1140,6 +1148,7 @@ function requestPendingRelay(state: PeerState): boolean {
       connectionId: state.connectionId,
     });
     state.relayPending = true;
+    state.relayRequestedFor = state.connectionId;
     return true;
   } catch {
     return false;
@@ -1147,7 +1156,7 @@ function requestPendingRelay(state: PeerState): boolean {
 }
 
 function waitForRelayAfterRtcError(state: PeerState): boolean {
-  if (state.rtcSignIn === "waiting" || !requestPendingRelay(state)) return false;
+  if (state.rtcSignIn || !requestPendingRelay(state)) return false;
   state.rtcSetupFailed = true;
   if (state.signalHost) state.disconnectedTimer ??= window.setTimeout(() => dropConnection(state), DISCONNECT_GRACE_MS);
   return true;
@@ -1208,6 +1217,7 @@ function startRelay(state: PeerState, connectionId: string, grant: string): void
       if (state.relayTimer !== null) clearTimeout(state.relayTimer);
       state.relayTimer = null;
       state.rtcSignIn = null;
+      state.rpcAwaiting = 0;
       state.transport = "relay";
       state.stopWaitingForRtc?.();
       clearPathRecovery(state);

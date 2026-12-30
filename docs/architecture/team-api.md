@@ -55,7 +55,7 @@ immediately if WebRTC is unavailable. WebRTC continues while the relay connects.
 signs in on the first path that opens. If a WebRTC sign-in is not complete after five seconds, the
 client asks for the relay, or uses the relay that waits, and signs in again with the relay keys and a
 new nonce. For the next five minutes, it asks for the relay at once when it connects to this host. A
-completed WebRTC sign-in ends that period. The host selects the path of the first client data, so
+completed WebRTC sign-in ends that period, and so does a relay that does not open in five seconds. The host selects the path of the first client data, so
 it ignores the relay after it received a sign-in frame on WebRTC. Neither peer moves an authenticated session to a different transport. A lost
 connection starts normal recovery. An older Signal or host, or a host in private network mode,
 keeps the original WebRTC behavior. Remote Desktop media still needs WebRTC.
