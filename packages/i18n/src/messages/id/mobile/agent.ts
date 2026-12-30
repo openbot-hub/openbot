@@ -99,7 +99,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Gagal membuka foto ini. Coba lagi.",
   "mobile.agent.photo.change": "Ganti foto",
   "mobile.agent.photo.add": "Tambahkan foto",
-  "mobile.agent.photo.remove": "Hapus foto",
   "mobile.agent.usage.oneYear": "1 tahun",
   "mobile.agent.usage.custom": "Khusus",
   "mobile.agent.usage.days": { other: "{count} hari" },

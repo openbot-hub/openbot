@@ -23,16 +23,17 @@ import { useThemeColor } from "heroui-native/hooks";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { AgentColorGlow } from "@/features/agents/components/agent-color-glow";
-import { AvatarThumbnail, BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
+import { AvatarThumbnail, BloubAvatarPreview, usePreparedThumbnails } from "@/features/agents/components/bloub-avatar";
 import { type AvatarFace, avatarSeedForStyledFace } from "@/features/agents/model/avatar-candidates";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { Disclosure } from "@/shared/components/disclosure";
 import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
+import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { RotateCcw, Shuffle } from "@/shared/ui/icons";
-import type { AgentPhotoProps } from "./agent-photo";
+import { ImagePlus, RotateCcw, Shuffle } from "@/shared/ui/icons";
+import { AgentPhoto, type AgentPhotoProps } from "./agent-photo";
 
 const PREVIEW_SIZE = 124;
 const GLOW_HEIGHT = 340;
@@ -69,14 +70,23 @@ export interface AgentColorValue {
   color: AvatarColor | null;
 }
 
+export interface AppearancePhoto {
+  selected: boolean;
+  available: boolean;
+  draftUri: string | undefined;
+  failure: SaveFailure | null;
+  onSelect: () => void;
+  onChoose: () => void;
+  onRemove: () => void;
+}
+
 interface AgentAppearancePickerProps extends AgentPhotoProps {
   seed: string;
   hue: AvatarHue | null;
   color: AvatarColor | null;
   name: string;
   nameField: ReactNode;
-  photoField?: ReactNode;
-  showFaces?: boolean;
+  photo?: AppearancePhoto;
   colorGlow?: boolean;
   disabled: boolean;
   onSeedChange: (seed: string) => void;
@@ -84,6 +94,9 @@ interface AgentAppearancePickerProps extends AgentPhotoProps {
 }
 
 const VALUE_SIZE = 28;
+const STYLE_SIZE = 40;
+const SHAPE_SIZE = 36;
+const EYES_SIZE = 30;
 const STYLE_COLUMNS = 4;
 const SHAPE_COLUMNS = 7;
 const EYES_COLUMNS = 8;
@@ -98,8 +111,7 @@ export function AgentAppearancePicker({
   color,
   name,
   nameField,
-  photoField,
-  showFaces = true,
+  photo,
   colorGlow = false,
   disabled,
   onSeedChange,
@@ -113,8 +125,10 @@ export function AgentAppearancePicker({
   const { shape, expression } = bloubAvatarProfile(seed, null);
   const resetSeed = useMemo(() => avatarDefaultSeed(faceKey, style), [faceKey, style]);
 
+  const removePhoto = photo?.selected ? photo.onRemove : undefined;
   const selectSeed = useCallback(
     (next: string) => {
+      removePhoto?.();
       if (next === seed) return;
       const nextColor = avatarHeadColor(next, null);
       if (color === null && hue === null && nextColor !== targetColor) {
@@ -124,7 +138,7 @@ export function AgentAppearancePicker({
       }
       onSeedChange(next);
     },
-    [color, faceKey, hue, onColorChange, onSeedChange, seed, targetColor],
+    [color, faceKey, hue, onColorChange, onSeedChange, removePhoto, seed, targetColor],
   );
   const selectFace = useCallback(
     (change: Partial<AvatarFace> & { style?: AvatarStyle }) => {
@@ -148,6 +162,18 @@ export function AgentAppearancePicker({
     hue === null && color === null
       ? "mobile.agent.appearance.automatic"
       : colorChoice && avatarColorChoiceLabel(colorChoice);
+  const optionPictures = useCallback(() => {
+    const picture = (face: AvatarFace, faceStyle: AvatarStyle, size: number) => ({
+      seed: avatarSeedForStyledFace(faceKey, face, faceStyle),
+      size,
+    });
+    return [
+      ...AVATAR_STYLES.map((option) => picture({ shape, expression }, option, STYLE_SIZE)),
+      ...SUPPORTED_AVATAR_SILHOUETTES.map((option) => picture({ shape: option, expression }, style, SHAPE_SIZE)),
+      ...AVATAR_EXPRESSIONS.map((option) => picture({ shape, expression: option }, style, EYES_SIZE)),
+    ];
+  }, [expression, faceKey, shape, style]);
+  usePreparedThumbnails(optionPictures, valueHue, color);
   const faceOptions = {
     faceKey,
     style,
@@ -182,77 +208,94 @@ export function AgentAppearancePicker({
         />
       </View>
       {nameField}
-      {photoField ? (
-        <AppearanceSection title={t("mobile.agent.appearance.photo")}>
-          <View className="flex-row flex-wrap items-center justify-center gap-2 p-2">{photoField}</View>
-        </AppearanceSection>
-      ) : null}
-      {showFaces ? (
-        <SettingsSection
-          title={t("mobile.agent.appearance.look")}
-          titleAction={
-            <>
-              {seed !== resetSeed ? (
-                <HeadingAction
-                  label={t("mobile.agent.appearance.resetFace")}
-                  disabled={disabled}
-                  icon="reset"
-                  onPress={resetFace}
-                />
-              ) : null}
+      <SettingsSection
+        title={t("mobile.agent.appearance.look")}
+        failure={photo?.failure}
+        titleAction={
+          <>
+            {photo?.selected ? (
               <HeadingAction
-                label={t("mobile.agent.appearance.randomFace")}
+                label={t("mobile.agent.photo.change")}
                 disabled={disabled}
-                icon="shuffle"
-                onPress={shuffleFace}
+                icon="photo"
+                onPress={photo.onChoose}
               />
-            </>
+            ) : null}
+            {seed !== resetSeed ? (
+              <HeadingAction
+                label={t("mobile.agent.appearance.resetFace")}
+                disabled={disabled}
+                icon="reset"
+                onPress={resetFace}
+              />
+            ) : null}
+            <HeadingAction
+              label={t("mobile.agent.appearance.randomFace")}
+              disabled={disabled}
+              icon="shuffle"
+              onPress={shuffleFace}
+            />
+          </>
+        }
+      >
+        <LookRow
+          title={t("mobile.agent.appearance.styleHeading")}
+          valueLabel={t(photo?.selected ? "mobile.agent.appearance.photo" : STYLE_LABELS[style])}
+          value={
+            <AgentPhoto
+              agentId={agentId}
+              serverId={serverId}
+              imageUrl={photo?.selected ? photo.draftUri : null}
+              size={VALUE_SIZE}
+            >
+              <AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast />
+            </AgentPhoto>
           }
+          open={openPart === "style"}
+          onToggle={() => togglePart("style")}
         >
-          <LookRow
-            title={t("mobile.agent.appearance.styleHeading")}
-            valueLabel={t(STYLE_LABELS[style])}
-            value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} />}
-            open={openPart === "style"}
-            onToggle={() => togglePart("style")}
-          >
-            <AvatarStyleOptions {...faceOptions} onStyleChange={selectStyle} />
-          </LookRow>
-          <LookRow
-            title={t("mobile.agent.appearance.shape")}
-            value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} part="body" />}
-            open={openPart === "shape"}
-            onToggle={() => togglePart("shape")}
-          >
-            <AvatarShapeOptions {...faceOptions} />
-          </LookRow>
-          <LookRow
-            title={t("mobile.agent.appearance.eyes")}
-            value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} part="eyes" />}
-            open={openPart === "eyes"}
-            onToggle={() => togglePart("eyes")}
-          >
-            <AvatarEyesOptions {...faceOptions} />
-          </LookRow>
-          <LookRow
-            title={t("mobile.agent.appearance.colorHeading")}
-            valueLabel={colorLabel ? t(colorLabel) : undefined}
-            value={
-              <View style={{ width: VALUE_SIZE }} className="items-center">
-                {hue === null && color === null ? (
-                  <AutomaticColorMark />
-                ) : (
-                  <View className="size-6 rounded-full" style={{ backgroundColor: targetColor }} />
-                )}
-              </View>
-            }
-            open={openPart === "color"}
-            onToggle={() => togglePart("color")}
-          >
-            <AvatarColorOptions hue={hue} color={color} disabled={disabled} onColorChange={onColorChange} />
-          </LookRow>
-        </SettingsSection>
-      ) : null}
+          <AvatarStyleOptions
+            {...faceOptions}
+            agentId={agentId}
+            serverId={serverId}
+            photo={photo}
+            onStyleChange={selectStyle}
+          />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.shape")}
+          value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="body" />}
+          open={openPart === "shape"}
+          onToggle={() => togglePart("shape")}
+        >
+          <AvatarShapeOptions {...faceOptions} />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.eyes")}
+          value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="eyes" />}
+          open={openPart === "eyes"}
+          onToggle={() => togglePart("eyes")}
+        >
+          <AvatarEyesOptions {...faceOptions} />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.colorHeading")}
+          valueLabel={colorLabel ? t(colorLabel) : undefined}
+          value={
+            <View style={{ width: VALUE_SIZE }} className="items-center">
+              {hue === null && color === null ? (
+                <AutomaticColorMark />
+              ) : (
+                <View className="size-6 rounded-full" style={{ backgroundColor: targetColor }} />
+              )}
+            </View>
+          }
+          open={openPart === "color"}
+          onToggle={() => togglePart("color")}
+        >
+          <AvatarColorOptions hue={hue} color={color} disabled={disabled} onColorChange={onColorChange} />
+        </LookRow>
+      </SettingsSection>
     </View>
   );
 }
@@ -341,6 +384,8 @@ export function AppearanceSection({
   );
 }
 
+const HEADING_ICONS = { photo: ImagePlus, reset: RotateCcw, shuffle: Shuffle } as const;
+
 export function HeadingAction({
   label,
   icon,
@@ -348,12 +393,12 @@ export function HeadingAction({
   onPress,
 }: {
   label: string;
-  icon: "reset" | "shuffle";
+  icon: "photo" | "reset" | "shuffle";
   disabled: boolean;
   onPress: () => void;
 }) {
   const muted = useThemeColor("muted");
-  const Icon = icon === "reset" ? RotateCcw : Shuffle;
+  const Icon = HEADING_ICONS[icon];
   return (
     <Button
       isIconOnly
@@ -437,9 +482,17 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
   color,
   shownColor,
   disabled,
+  agentId,
+  serverId,
+  photo,
   onStyleChange,
-}: Omit<FaceOptionsProps, "onSelect"> & { onStyleChange: (style: AvatarStyle) => void }) {
+}: Omit<FaceOptionsProps, "onSelect"> &
+  Pick<AgentPhotoProps, "agentId" | "serverId"> & {
+    photo: AppearancePhoto | undefined;
+    onStyleChange: (style: AvatarStyle) => void;
+  }) {
   const { t } = useText();
+  const foreground = useThemeColor("foreground");
   const thumbnailHue = choiceHue(hue, color, shownColor);
   return (
     <View
@@ -452,7 +505,7 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
           key={option}
           columns={STYLE_COLUMNS}
           label={t(STYLE_LABELS[option])}
-          checked={option === style}
+          checked={option === style && !photo?.selected}
           disabled={disabled}
           onPress={() => onStyleChange(option)}
         >
@@ -461,7 +514,8 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
               seed={avatarSeedForStyledFace(faceKey, { shape, expression }, option)}
               hue={thumbnailHue}
               color={color}
-              size={40}
+              size={STYLE_SIZE}
+              keepsLast
               animateColor={!isAndroid}
             />
             <Typography type="body-xs" numberOfLines={1} className="text-foreground">
@@ -470,6 +524,26 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
           </View>
         </ChoiceCell>
       ))}
+      {photo ? (
+        <ChoiceCell
+          columns={STYLE_COLUMNS}
+          label={t(photo.available ? "mobile.agent.appearance.photo" : "mobile.agent.photo.add")}
+          checked={photo.selected}
+          disabled={disabled}
+          onPress={photo.available ? photo.onSelect : photo.onChoose}
+        >
+          <View className="items-center gap-1">
+            <AgentPhoto agentId={agentId} serverId={serverId} imageUrl={photo.draftUri} size={STYLE_SIZE}>
+              <View style={{ width: STYLE_SIZE, height: STYLE_SIZE }} className="items-center justify-center">
+                <ImagePlus color={foreground} size={24} />
+              </View>
+            </AgentPhoto>
+            <Typography type="body-xs" numberOfLines={1} className="text-foreground">
+              {t("mobile.agent.appearance.photo")}
+            </Typography>
+          </View>
+        </ChoiceCell>
+      ) : null}
     </View>
   );
 });
@@ -513,7 +587,8 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
             seed={seeds[index] ?? faceKey}
             hue={thumbnailHue}
             color={color}
-            size={36}
+            size={SHAPE_SIZE}
+            keepsLast
             animateColor={!isAndroid}
           />
         </ChoiceCell>
@@ -558,7 +633,8 @@ const AvatarEyesOptions = memo(function AvatarEyesOptions({
             seed={seeds[index] ?? faceKey}
             hue={thumbnailHue}
             color={color}
-            size={30}
+            size={EYES_SIZE}
+            keepsLast
             animateColor={!isAndroid}
           />
         </ChoiceCell>

@@ -104,7 +104,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Bu fotoğraf açılamıyor. Yeniden deneyin.",
   "mobile.agent.photo.change": "Başka fotoğraf seç",
   "mobile.agent.photo.add": "Fotoğraf seç",
-  "mobile.agent.photo.remove": "Fotoğrafı sil",
   "mobile.agent.usage.oneYear": "Bir yıl",
   "mobile.agent.usage.custom": "Özel",
   "mobile.agent.usage.days": {

@@ -99,7 +99,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "이 사진을 열 수 없어요. 다시 시도해 주세요.",
   "mobile.agent.photo.change": "사진 변경",
   "mobile.agent.photo.add": "사진 추가",
-  "mobile.agent.photo.remove": "사진 삭제",
   "mobile.agent.usage.oneYear": "1년",
   "mobile.agent.usage.custom": "직접 설정",
   "mobile.agent.usage.days": { other: "{count}일" },

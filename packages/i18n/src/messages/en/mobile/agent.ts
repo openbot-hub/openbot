@@ -98,7 +98,6 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.photo.openFailed": "Could not open this photo. Try again.",
   "mobile.agent.photo.change": "Change photo",
   "mobile.agent.photo.add": "Add photo",
-  "mobile.agent.photo.remove": "Remove photo",
   "mobile.agent.usage.oneYear": "1 year",
   "mobile.agent.usage.custom": "Custom",
   "mobile.agent.usage.days": { one: "{count} day", other: "{count} days" },

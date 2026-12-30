@@ -98,7 +98,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "לא ניתן לפתוח את התמונה הזאת. יש לנסות שוב.",
   "mobile.agent.photo.change": "החלפת תמונה",
   "mobile.agent.photo.add": "הוספת תמונה",
-  "mobile.agent.photo.remove": "הסרת תמונה",
   "mobile.agent.usage.oneYear": "שנה",
   "mobile.agent.usage.custom": "מותאם אישית",
   "mobile.agent.usage.days": { one: "יום אחד", two: "יומיים", other: "{count} ימים" },

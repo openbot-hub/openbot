@@ -105,7 +105,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Não foi possível abrir esta foto. Tente de novo.",
   "mobile.agent.photo.change": "Trocar foto",
   "mobile.agent.photo.add": "Incluir foto",
-  "mobile.agent.photo.remove": "Apagar foto",
   "mobile.agent.usage.oneYear": "Um ano",
   "mobile.agent.usage.custom": "Datas",
   "mobile.agent.usage.days": {
