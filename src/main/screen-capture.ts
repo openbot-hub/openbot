@@ -57,6 +57,7 @@ export interface ScreenCapturerOptions {
   }) => Promise<CaptureSource[]>;
   desktopScreenshot?: () => Effect.Effect<CaptureImage, PortalScreenshotUnavailable | PortalScreenshotRefused>;
   displayImage?: (display: CaptureDisplay) => CaptureImage | undefined;
+  displayPixels?: (display: CaptureDisplay) => ScreenAskImage | undefined;
   liveImage?: (display: CaptureDisplay, fullRes?: boolean) => Effect.Effect<ScreenAskImage | undefined>;
 }
 
@@ -267,6 +268,10 @@ export class ScreenCapturer implements ScreenCaptureHost {
       const pixels = yield* this.#options.liveImage(display, fullRes);
       if (pixels) return pixels;
     }
+    if (!live || !this.#options.liveImage) {
+      const directPixels = this.#directPixels(display);
+      if (directPixels) return directPixels;
+    }
     const { image } = yield* this.#displayImage(display, displays, !live || !this.#options.liveImage);
     return yield* Effect.try({
       try: (): ScreenAskImage => {
@@ -299,6 +304,23 @@ export class ScreenCapturer implements ScreenCaptureHost {
     try {
       const image = displayImage(display);
       return image && !image.isEmpty() ? image : undefined;
+    } catch (error) {
+      logger.warn("A direct display capture failed.", { cause: toLogValue(error) });
+      return undefined;
+    }
+  }
+
+  #directPixels(display: CaptureDisplay): ScreenAskImage | undefined {
+    const { displayPixels } = this.#options;
+    if (!displayPixels) return undefined;
+    try {
+      const pixels = displayPixels(display);
+      return pixels &&
+        pixels.width > 0 &&
+        pixels.height > 0 &&
+        pixels.bgra.byteLength === pixels.width * pixels.height * 4
+        ? pixels
+        : undefined;
     } catch (error) {
       logger.warn("A direct display capture failed.", { cause: toLogValue(error) });
       return undefined;

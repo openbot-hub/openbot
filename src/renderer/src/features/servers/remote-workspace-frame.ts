@@ -27,6 +27,42 @@ export interface RemoteWorkspaceFrame {
 const FRAME_KEY_PREFIX = "openbot:remote-frame:v1:";
 const RECENT_AGENTS = 4;
 const FRAME_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const FRAME_WRITE_DEBOUNCE_MS = 300;
+
+interface StoredRemoteWorkspaceFrame extends RemoteWorkspaceFrame {
+  savedAt: number;
+}
+
+const cachedFrames = new Map<string, RemoteWorkspaceFrame>();
+const pendingFrameWrites = new Map<string, StoredRemoteWorkspaceFrame>();
+let frameWriteTimer: ReturnType<typeof setTimeout> | undefined;
+let unloadBound = false;
+
+function flushPendingFrameWrites(): void {
+  if (frameWriteTimer !== undefined) {
+    clearTimeout(frameWriteTimer);
+    frameWriteTimer = undefined;
+  }
+  if (pendingFrameWrites.size === 0) return;
+  const writes = [...pendingFrameWrites];
+  pendingFrameWrites.clear();
+  for (const [key, frame] of writes) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(frame));
+    } catch {}
+  }
+}
+
+function scheduleFrameWrite(key: string, frame: StoredRemoteWorkspaceFrame): void {
+  pendingFrameWrites.set(key, frame);
+  if (!unloadBound && typeof window !== "undefined") {
+    unloadBound = true;
+    window.addEventListener("pagehide", flushPendingFrameWrites);
+    window.addEventListener("beforeunload", flushPendingFrameWrites);
+  }
+  if (frameWriteTimer !== undefined) clearTimeout(frameWriteTimer);
+  frameWriteTimer = setTimeout(flushPendingFrameWrites, FRAME_WRITE_DEBOUNCE_MS);
+}
 
 function frameKey(accountId: string, serverId: string): string {
   return `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:${encodeURIComponent(serverId)}`;
@@ -72,9 +108,20 @@ function unreadCounts(counts: unknown): Record<string, number> {
 }
 
 export function readRemoteWorkspaceFrame(accountId: string, serverId: string): RemoteWorkspaceFrame | null {
+  const key = frameKey(accountId, serverId);
+  const pending = pendingFrameWrites.get(key);
+  if (pending) return pending;
   try {
-    const raw = window.localStorage.getItem(frameKey(accountId, serverId));
-    return raw ? decodeFrame(JSON.parse(raw)) : null;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      cachedFrames.delete(key);
+      return null;
+    }
+    const cached = cachedFrames.get(key);
+    if (cached) return cached;
+    const decoded = decodeFrame(JSON.parse(raw));
+    if (decoded) cachedFrames.set(key, decoded);
+    return decoded;
   } catch {
     return null;
   }
@@ -85,24 +132,24 @@ export function saveRemoteWorkspaceFrame(
   serverId: string,
   update: Partial<Omit<RemoteWorkspaceFrame, "recentAgentIds">>,
 ): void {
+  const key = frameKey(accountId, serverId);
   const current = readRemoteWorkspaceFrame(accountId, serverId);
   const agents = update.agents ?? current?.agents ?? [];
   const recent = current?.recentAgentIds ?? [];
   const selected = update.selectedAgentId;
-  const frame = {
+  const frame: StoredRemoteWorkspaceFrame = {
     savedAt: Date.now(),
-    agents: agents.map((agent) => ({ ...agent, preview: "" })),
+    agents: update.agents ? agents.map((agent) => ({ ...agent, preview: "" })) : agents,
     models: update.models ?? current?.models ?? [],
     sidebarLayout: update.sidebarLayout ?? current?.sidebarLayout ?? null,
     hiddenAgents: update.hiddenAgents ?? current?.hiddenAgents ?? [],
-    channels: (update.channels ?? current?.channels ?? []).map(frameChannel),
+    channels: update.channels ? update.channels.map(frameChannel) : (current?.channels ?? []),
     selectedAgentId: update.selectedAgentId !== undefined ? update.selectedAgentId : (current?.selectedAgentId ?? null),
     recentAgentIds: selected ? [selected, ...recent.filter((id) => id !== selected)].slice(0, RECENT_AGENTS) : recent,
-    unreadCounts: unreadCounts(update.unreadCounts ?? current?.unreadCounts ?? {}),
+    unreadCounts: update.unreadCounts ? unreadCounts(update.unreadCounts) : (current?.unreadCounts ?? {}),
   };
-  try {
-    window.localStorage.setItem(frameKey(accountId, serverId), JSON.stringify(frame));
-  } catch {}
+  cachedFrames.set(key, frame);
+  scheduleFrameWrite(key, frame);
 }
 
 const savedChannelRows = new Map<string, string>();
@@ -146,17 +193,34 @@ function frameKeys(prefix: string): string[] {
 export function deleteRemoteWorkspaceFrames(accountId: string | null, keepServerIds: readonly string[] = []): void {
   savedChannelRows.clear();
   savedUnreadCounts.clear();
+  const prefix = accountId === null ? FRAME_KEY_PREFIX : `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
+  const kept = new Set(accountId === null ? [] : keepServerIds.map((serverId) => frameKey(accountId, serverId)));
+  for (const key of [...cachedFrames.keys()]) {
+    if (key.startsWith(prefix) && !kept.has(key)) cachedFrames.delete(key);
+  }
+  for (const key of [...pendingFrameWrites.keys()]) {
+    if (key.startsWith(prefix) && !kept.has(key)) pendingFrameWrites.delete(key);
+  }
+  if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
+    clearTimeout(frameWriteTimer);
+    frameWriteTimer = undefined;
+  }
   try {
-    const prefix = accountId === null ? FRAME_KEY_PREFIX : `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
-    const kept = new Set(accountId === null ? [] : keepServerIds.map((serverId) => frameKey(accountId, serverId)));
     for (const key of frameKeys(prefix)) if (!kept.has(key)) window.localStorage.removeItem(key);
   } catch {}
 }
 
 export function deleteRemoteWorkspaceFrame(accountId: string, serverId: string): void {
-  savedChannelRows.delete(frameKey(accountId, serverId));
-  savedUnreadCounts.delete(frameKey(accountId, serverId));
+  const key = frameKey(accountId, serverId);
+  savedChannelRows.delete(key);
+  savedUnreadCounts.delete(key);
+  cachedFrames.delete(key);
+  pendingFrameWrites.delete(key);
+  if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
+    clearTimeout(frameWriteTimer);
+    frameWriteTimer = undefined;
+  }
   try {
-    window.localStorage.removeItem(frameKey(accountId, serverId));
+    window.localStorage.removeItem(key);
   } catch {}
 }

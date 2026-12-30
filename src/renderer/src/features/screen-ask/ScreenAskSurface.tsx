@@ -31,7 +31,10 @@ import { paintMarks, type ScreenMark } from "./screen-markup";
 import { screenSessionTasks } from "./screen-session";
 import { selectionBetween } from "./screen-targets";
 
-type Preview = Pick<ScreenAskSnapshot, "cursor" | "workArea"> & Awaited<ReturnType<typeof showScreenImage>>;
+type Preview = Pick<ScreenAskSnapshot, "cursor" | "workArea"> &
+  Pick<ReturnType<typeof showScreenImage>, "targets" | "view">;
+
+const DRAFT_SAVE_DEBOUNCE_MS = 200;
 
 interface QuestionState {
   agentId: string;
@@ -59,6 +62,7 @@ export function ScreenAskSurface() {
   let changedAgent = false;
   let retry: { key: string; id: string; marks: readonly ScreenMark[] } | undefined;
   const [preview, setPreview] = createSignal<Preview | null>(null);
+  const [targetsReady, setTargetsReady] = createSignal(false);
   const [workspace, setWorkspace] = createSignal<ScreenAskSnapshot["workspace"]>();
   const [replies, setReplies] = createSignal<ScreenAskReplies>();
   const [chatting, setChatting] = createSignal(false);
@@ -73,6 +77,8 @@ export function ScreenAskSurface() {
   let revision = 0;
   let sendingMessage: Promise<string> | undefined;
   let running: Promise<boolean> | undefined;
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingDraft: { serverId: string; agentId: string; text: string } | null = null;
   const [state, setState] = createStore<QuestionState>({
     agentId: "",
     draft: "",
@@ -92,7 +98,17 @@ export function ScreenAskSurface() {
   reportUnsavedWork("screen-ask", () => (state.sending || state.draft.trim() !== "" ? ["draft"] : []));
   const blocked = () => state.sending || voice.phase !== "idle";
   const closeDisabled = () => state.sending && !session();
+  const flushDraft = () => {
+    if (draftTimer !== undefined) {
+      clearTimeout(draftTimer);
+      draftTimer = undefined;
+    }
+    const draft = pendingDraft;
+    pendingDraft = null;
+    if (draft && !state.sending) void port.screenAsk.rememberDraft(draft).catch(() => undefined);
+  };
   const close = () => {
+    flushDraft();
     revision++;
     window.close();
   };
@@ -162,9 +178,19 @@ export function ScreenAskSurface() {
       };
     },
     (draft) => {
-      if (draft) void port.screenAsk.rememberDraft(draft).catch(() => undefined);
+      if (draftTimer !== undefined) {
+        clearTimeout(draftTimer);
+        draftTimer = undefined;
+      }
+      if (!draft) {
+        pendingDraft = null;
+        return;
+      }
+      pendingDraft = draft;
+      draftTimer = setTimeout(flushDraft, DRAFT_SAVE_DEBOUNCE_MS);
     },
   );
+  onCleanup(flushDraft);
 
   async function showQuick(launch: ScreenAskQuickLaunch) {
     setTopInset(launch.topInset ?? 0);
@@ -201,11 +227,13 @@ export function ScreenAskSurface() {
   }
 
   async function load() {
+    const loaded = revision;
     const launch = await port.screenAsk.takeSnapshot();
     if ("mode" in launch) return showQuick(launch);
     const { workspace } = launch;
     const { image, cursor, workArea, draft } = launch;
-    const { view, targets } = showScreenImage(canvas, image);
+    const { view, targets, warmTargets } = showScreenImage(canvas, image);
+    setTargetsReady(false);
     setState((s) => {
       s.agentId = workspace.agentId;
       s.draft = draft ?? "";
@@ -213,10 +241,20 @@ export function ScreenAskSurface() {
     const firstUse = workspace.shortcut !== null && needsShortcutWelcome();
     setWelcome(firstUse);
     setWorkspace(workspace);
-    setPreview({ cursor, workArea, view, targets });
+    setPreview({
+      cursor,
+      workArea,
+      view,
+      targets: (point) => (targetsReady() ? targets(point) : null),
+    });
     flush();
     await port.screenAsk.ready();
     if (firstUse) markShortcutWelcomeSeen();
+    requestAnimationFrame(() => {
+      if (revision !== loaded || !preview()) return;
+      warmTargets();
+      setTargetsReady(true);
+    });
   }
 
   onSettled(() => {
@@ -376,12 +414,13 @@ export function ScreenAskSurface() {
     const previousId = retry?.key === key && retry.marks === marks ? retry.id : undefined;
     retry = { key, id: previousId ?? crypto.randomUUID(), marks };
     try {
-      if (image) await port.screenAsk.setSending(true);
-      const crop = active
-        ? await sessionImage(await port.screenAsk.captureSession(), active.area, marks)
+      const markSending = image ? port.screenAsk.setSending(true) : undefined;
+      const cropPromise = active
+        ? port.screenAsk.captureSession().then((captured) => sessionImage(captured, active.area, marks))
         : image
-          ? await selectedImage(canvas, selection, image.view, marks)
-          : undefined;
+          ? selectedImage(canvas, selection, image.view, marks)
+          : Promise.resolve(undefined);
+      const [crop] = await Promise.all([cropPromise, markSending]);
       if (cancelled()) return false;
       sendingMessage = sendScreenQuestion(
         port.agent,
