@@ -1,14 +1,13 @@
-import { createFileRoute, Outlet, useMatch } from "@tanstack/solid-router";
+import { createFileRoute, Outlet, useLocation, useMatch } from "@tanstack/solid-router";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { LandingPage } from "../components/landing/LandingPage";
 import { ReferralPage } from "../components/landing/ReferralPage";
+import { clearHistoryReferralCode, readHistoryReferralCode } from "../lib/marketing-tags";
 import {
-  clearSessionReferralCode,
   loadReferralLanding,
   type ReferralLanding,
-  readSessionReferralCode,
   referralSearch,
-  rememberSessionReferralLanding,
+  rememberClientReferralLanding,
 } from "../lib/referral-landing";
 
 const PAGE_ROUTES = [
@@ -33,42 +32,51 @@ const PAGE_ROUTES = [
 
 export const Route = createFileRoute("/_home")({
   validateSearch: referralSearch,
-  loaderDeps: ({ search }) => ({ ref: search.ref }),
-  loader: ({ deps }) => loadReferralLanding(deps.ref ?? readSessionReferralCode()),
+  loaderDeps: ({ search }) => ({ ref: search.ref ?? readHistoryReferralCode() }),
+  loader: ({ deps }) => loadReferralLanding(deps.ref),
   component: HomeLayout,
 });
 
 function HomeLayout() {
+  const location = useLocation();
   const pages = PAGE_ROUTES.map((from) => useMatch({ from, shouldThrow: false, select: (match) => match.loaderData }));
   const page = () => pages.map((match) => match()).find((data) => data !== undefined);
   const referral = Route.useLoaderData();
   const initial = referral();
-  if (initial) rememberSessionReferralLanding(initial);
-  const [retained, setRetained] = createSignal<ReferralLanding | null>(initial);
+  if (initial) rememberClientReferralLanding(initial);
+  const [reloaded, setReloaded] = createSignal<ReferralLanding | null>(null);
 
   createEffect(
     () => referral(),
     (loaded) => {
-      if (!loaded) return;
-      setRetained(loaded);
-      rememberSessionReferralLanding(loaded);
+      if (loaded) rememberClientReferralLanding(loaded);
     },
   );
 
   onSettled(() => {
-    if (referral() || retained()) return;
-    const code = readSessionReferralCode();
+    if (referral()) return;
+    const code = readHistoryReferralCode();
     if (!code) return;
     void loadReferralLanding(code).then(
       (loaded) => {
-        if (loaded) setRetained(loaded);
-        else clearSessionReferralCode();
+        if (loaded) setReloaded(loaded);
+        else clearHistoryReferralCode(window);
       },
       () => undefined,
     );
   });
 
-  const activeReferral = () => referral() ?? retained();
+  const historyReferralCode = () => {
+    location();
+    return readHistoryReferralCode();
+  };
+
+  const activeReferral = () => {
+    const loaded = referral();
+    if (loaded) return loaded;
+    const restored = reloaded();
+    return restored && restored.invite.code === historyReferralCode() ? restored : null;
+  };
 
   return (
     <>

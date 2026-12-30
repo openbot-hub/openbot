@@ -351,6 +351,18 @@ try {
   assert.equal(backHref.includes("TEST20"), false, `Promo code reappeared on Back: ${backHref}`);
   assert.match(await referralPage.innerText(), new RegExp(REFERRAL_INVITER_NAME, "u"), "Referral page lost on Back.");
 
+  await page.locator("header .landing-brand").first().click();
+  await page.locator(".landing-hero").waitFor({ state: "visible" });
+  assert.equal(await referralPage.count(), 0, "Logo navigation to / stayed on referral page.");
+
+  await page.goto(`${PREVIEW_ORIGIN}/?ref=zzzzzzzz`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !window.location.search.includes("ref="));
+  await page.locator(".landing-hero").waitFor({ state: "visible" });
+  assert.equal(await referralPage.count(), 0, "Unknown referral code showed previous inviter.");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator(".landing-hero").waitFor({ state: "visible" });
+  assert.equal(await referralPage.count(), 0, "Reload after unknown referral code showed previous inviter.");
+
   await page.goto(`${PREVIEW_ORIGIN}/for/agencies`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Array.isArray(window.__capturedFbq));
   await page.evaluate(() => {
