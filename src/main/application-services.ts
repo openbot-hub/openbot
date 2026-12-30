@@ -335,7 +335,12 @@ import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
-import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
+import {
+  applicationBundlePath,
+  applicationIconName,
+  isMacOs27OrLater,
+  resetMacPermission,
+} from "./computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 import {
   COMPUTER_USE_ACTION_MAX_AGE_MS,
@@ -3474,6 +3479,8 @@ export async function createApplicationServices({
           return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
         },
         revealPath: (path) => shell.showItemInFolder(path),
+        macos27: () => isMacOs27OrLater(process.platform, process.getSystemVersion()),
+        resetPermission: resetMacPermission,
       })
     : null;
   if (computerUsePermissionHelp) {

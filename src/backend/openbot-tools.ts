@@ -289,7 +289,10 @@ export const requestApiKeyToolSchema = z.strictObject({
     ),
 });
 
-export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
+export const removeApiKeyToolSchema = z.strictObject({
+  name: z.string().regex(API_KEY_NAME_PATTERN),
+  confirm: z.string().optional(),
+});
 
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z

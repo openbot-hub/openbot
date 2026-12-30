@@ -209,6 +209,7 @@ import {
   GLIDE_USAGE_ID,
   type HostSharedInstructions,
   isAgentAnswer,
+  isAgentReport,
   isContextResetMarker,
   isCustomProviderHarness,
   isProviderEnvironmentProvider,
@@ -12720,6 +12721,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
       return yield* notSteered("recipient-queues");
     }
+    if (
+      explain &&
+      !answersQuestion &&
+      this.#agentTurnRefusesComputer(agent.id, steerTurnId, task?.taskId ?? null, deliveryId)
+    ) {
+      yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
+      yield* this.#moveBeforeQueuedReports(agent.id, deliveryId);
+      return yield* notSteered("recipient-queues");
+    }
     const steer = this.#steerSentMessage(
       agent,
       snapshot.threadId ?? agent.threadId,
@@ -12934,14 +12944,48 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #agentTurnRefusesComputer(agentId: string, turnId: string, taskId: string | null, deliveryId: string): boolean {
+    const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    if (messageId === undefined || !this.#sharesComputer(this.#mailbox.senderMember(messageId)?.id)) return false;
+    return this.#turnDeliveries(agentId, turnId, taskId).some(
+      ({ delivery }) =>
+        isAgentReport(delivery) || (delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId),
+    );
+  }
+
+  #moveBeforeQueuedReports(agentId: string, deliveryId: string): Effect.Effect<void> {
+    const lane = this.#mailbox.laneIdForDelivery(deliveryId);
+    const order = this.#mailbox.queuedDeliveryIds(agentId);
+    const from = order.indexOf(deliveryId);
+    let to = from;
+    for (let index = from - 1; index >= 0; index -= 1) {
+      const id = order[index];
+      if (id === undefined || this.#mailbox.laneIdForDelivery(id) !== lane) continue;
+      const delivery = this.#mailbox.getDelivery(id)?.delivery;
+      if (!delivery || !isAgentReport(delivery)) break;
+      to = index;
+    }
+    if (to === from) return Effect.void;
+    order.splice(to, 0, ...order.splice(from, 1));
+    return this.#mailbox
+      .reorderQueue(agentId, order)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not move a message before the waiting reports.", { agentId, error: failure.cause }),
+          ),
+        ),
+      );
+  }
+
   #personTurn(agentId: string, turnId: string, taskId: string | null): boolean {
     const deliveries = this.#turnDeliveries(agentId, turnId, taskId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(
-        ({ delivery }) =>
-          delivery.sender.kind === "user" && this.#sentByOwner(this.#mailbox.senderMember(delivery.messageId)?.id),
-      )
+      deliveries.every(({ delivery }) => {
+        const memberId = this.#mailbox.senderMember(delivery.messageId)?.id;
+        return delivery.sender.kind === "user" && (this.#sentByOwner(memberId) || this.#sharesComputer(memberId));
+      })
     );
   }
 
@@ -13773,6 +13817,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[] {
     return memberId === undefined ? [] : (this.#clientComputer?.computers(memberId) ?? []);
+  }
+
+  #sharesComputer(memberId: string | undefined): boolean {
+    return this.#sharedComputers(memberId).length > 0;
   }
 
   #senderRole(memberId: string | undefined): TeamRole | null {

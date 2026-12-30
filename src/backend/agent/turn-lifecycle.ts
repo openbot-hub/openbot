@@ -31,6 +31,7 @@ import {
   isAgentAnswer,
   isAgentContextCategories,
   isAgentModel,
+  isAgentReport,
   isReasoningEffort,
   isTeammateRequest,
   isTurnRetryWait,
@@ -233,7 +234,6 @@ import { type FinishedReply, ReplyMask } from "./reply-mask";
 import type { RestartStops, UnfinishedChatWork } from "./restart-stops";
 import {
   answeredRequestId,
-  carriesResult,
   dropNoUpdateAnswers,
   type FollowsUpOwnAnswer,
   isEmptyRunAnswer,
@@ -6315,13 +6315,13 @@ export class TurnLifecycle {
   }
 
   #routineRequest(delivery: QueueDelivery): string | undefined {
-    return carriesResult(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery)?.delivery.id : undefined;
+    return isAgentReport(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery)?.delivery.id : undefined;
   }
 
   #routineReplySource(deliveries: readonly DeliveryContext[]): string | undefined {
     const sources = new Set(
       deliveries.map(({ delivery }) =>
-        delivery.sender.kind === "user" || carriesResult(delivery)
+        delivery.sender.kind === "user" || isAgentReport(delivery)
           ? this.#mailbox.routineDeliveryOfAnswer(delivery, true)?.delivery.id
           : undefined,
       ),

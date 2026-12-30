@@ -90,8 +90,8 @@ const decodeFailureProperties = Schema.decodeUnknownOption(FailureProperties);
 const decodeReport = Schema.decodeUnknownOption(Report);
 
 export const ANALYTICS_GENERATIONS = {
-  desktop_host: 35,
-  desktop: 20,
+  desktop_host: 36,
+  desktop: 21,
   web: 8,
   mobile: 10,
 } as const satisfies Record<Report["surface"], number>;
