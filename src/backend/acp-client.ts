@@ -3183,6 +3183,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.options.sharesSessionProcess === true && this.#closesSessions && this.#supportsSessionResume;
   }
 
+  #inSharedProcess(thread: AcpThread): boolean {
+    return thread.transport === null && this.#sharesSessionProcess;
+  }
+
   #mcpServersNeedOwnProcess(cwd: string, usable: readonly UsableMcpServer[], given: readonly AcpMcpServer[]): boolean {
     return (
       this.#ownMcpServerNames(cwd).length > 0 ||
@@ -3515,7 +3519,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const connection = () =>
               sessionTransport ? sessionTransport.requireConnection() : this.#requireConnection();
             const afterSignInRead = <A>(request: Effect.Effect<A, ProviderClientOperationError>) =>
-              sessionTransport && this.#flavor.authRequiredSignsOut
+              (sessionTransport || this.#sharesSessionProcess) && this.#flavor.authRequiredSignsOut
                 ? request.pipe(
                     Effect.catchIf(
                       (failure) => failure.cause instanceof RequestError && failure.cause.code === -32000,
@@ -3897,19 +3901,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 this.emit("exit", new Error(blocked));
                 return yield* providerFailure(new Error(blocked));
               }
-              const refusal = transport && this.#signedIn ? this.#sessionSignInRefusal(transport) : null;
+              const chatProcess = transport ?? (this.#sharesSessionProcess ? this.#transport : null);
+              const refusal = chatProcess && this.#signedIn ? this.#sessionSignInRefusal(chatProcess) : null;
               if (refusal)
                 logger.warn("An ACP session process could not refresh its saved sign-in.", {
                   provider: this.provider,
                   reason: refusal,
                 });
-              if (refusal === "unreachable")
+              if (refusal === "unreachable") {
+                if (!transport) this.#closedSharedSessions = ACP_SHARED_PROCESS_CLOSED_SESSIONS;
                 return yield* providerFailure(
                   new ProviderSignInUnreachableError(
                     this.#label,
                     sourceText("error.provider.geminiSignInCheckUnreachable"),
                   ),
                 );
+              }
               if (transport && this.#signedIn && refusal === null && (yield* this.#mainConnectionSignedIn())) {
                 logger.warn("An ACP session process refused its sign-in, but the main connection accepted it.", {
                   provider: this.provider,
@@ -3920,7 +3927,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 this.#signedIn = false;
                 this.emit(
                   "exit",
-                  transport
+                  chatProcess
                     ? new ProviderSignInError({ message: this.options.signInMessage })
                     : new Error(this.options.signInMessage),
                 );
@@ -5184,7 +5191,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const failure = failureAt === null ? "" : turn.text.slice(failureAt).trim();
         if (failureAt !== null) {
           const answer = failure || turn.text.trim();
-          const logged = sdkHarness.loggedFailure?.(answer, this.options.argv, thread.id) ?? null;
+          const logged =
+            sdkHarness.loggedFailure?.(answer, this.options.argv, thread.id, this.#inSharedProcess(thread)) ?? null;
           if (logged) this.emit("diagnostic", this.#redact(logged));
           const detail = logged ?? answer;
           turn.text = failure ? turn.text.slice(0, failureAt) : "";
@@ -6408,7 +6416,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     for (const [server, turnId] of thread.leftOutMcpServers) if (turnId !== turn.id) refusable.push(server);
     if (refusable.length === 0 || !harness?.refusedMcpTools) return undefined;
     const names = [...refusable.map((entry) => entry.name), ...this.#ownMcpServerNames(thread.cwd)];
-    for (const tool of harness.refusedMcpTools(text, this.options.argv, thread.id)) {
+    for (const tool of harness.refusedMcpTools(text, this.options.argv, thread.id, this.#inSharedProcess(thread))) {
       const name = names
         .filter((candidate) => tool.startsWith(`mcp_${candidate}_`))
         .sort((a, b) => b.length - a.length)[0];
@@ -8000,7 +8008,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return true;
     }
     const sdkHarness = this.#flavor.sdkHarness;
-    const logged = sdkHarness?.silentFailure?.(this.options.argv, thread.id, turn.startedAt) ?? null;
+    const logged =
+      sdkHarness?.silentFailure?.(this.options.argv, thread.id, turn.startedAt, this.#inSharedProcess(thread)) ?? null;
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
     if (logged) this.emit("diagnostic", this.#redact(logged));
     const accountDisabled = logged !== null && sdkHarness?.accountDisabled?.test(logged) === true;

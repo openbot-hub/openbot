@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -32,7 +33,12 @@ import {
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-shared-process-e2e");
 const { values: options } = parseArgs({ options: { agy: { type: "string" }, "agy-version": { type: "string" } } });
 const SHARED_VERSION = "1.6.5";
+const REFUSED_SERVER = "refusedapp";
 const SLOW_MCP_MS = 1_200;
+const NETWORK_LINE =
+  'W1230 10:00:00.260042     275 browser.go:405] token refresh failed due to network error: Post "https://oauth2.googleapis.com/token": dial tcp: connect: connection refused';
+const ENDED_LINE =
+  'W1230 10:00:00.358258     245 browser.go:407] token refresh failed: oauth2: "invalid_grant" "Bad Request"';
 const TURN = { timeoutMs: 30_000 };
 const supported = process.platform !== "win32";
 
@@ -84,14 +90,23 @@ async function listen(handler: RequestListener): Promise<string> {
   return `http://127.0.0.1:${await listenOnLoopback(server)}`;
 }
 
-async function mcpServer(name: string, delayMs: number): Promise<McpServerConfig> {
+async function mcpServer(name: string, delayMs: number, tools: string[] = []): Promise<McpServerConfig> {
   const origin = await listen(async (request, response) => {
     if (request.method !== "POST") {
       response.writeHead(405).end();
       return;
     }
     const message = rpcRequest.parse(JSON.parse(await text(request)));
-    setTimeout(() => answerMcp(response, message, name, []), delayMs);
+    setTimeout(
+      () =>
+        answerMcp(
+          response,
+          message,
+          name,
+          tools.map((tool) => ({ name: tool, description: tool, inputSchema: { type: "object", properties: {} } })),
+        ),
+      delayMs,
+    );
   });
   return mcpServerConfig({ id: name, name, url: `${origin}/mcp` });
 }
@@ -197,6 +212,35 @@ async function idleChats(): Promise<void> {
   }
 }
 
+const startError = (chat: Promise<string>) =>
+  chat.then(
+    () => "The chat opened.",
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+
+async function refusedSignIn(): Promise<void> {
+  const refusal = join(root, "token-refused");
+  const agent = await open("refused-sign-in", { env: { FAKE_TOKEN_REFUSED: refusal } });
+  const thread = await agent.chat();
+  await writeFile(refusal, NETWORK_LINE);
+  assert.equal(await startError(agent.chat()), sourceText("error.provider.geminiSignInCheckUnreachable"));
+  assert.ok(agent.client.running, "A network failure does not sign Gemini out.");
+  assert.equal(agent.client.outgrewProcess?.(), true, "The process that lost the network starts again when idle.");
+  const { reply } = await runTurn(agent.client, thread, { ...TURN, text: "hello" });
+  assert.equal(reply, `answer ${thread}`, "The open chat still answers.");
+  const exited = new Promise<string>((end) => agent.client.once("exit", (error) => end(error.message)));
+  await writeFile(refusal, ENDED_LINE);
+  assert.equal(await startError(agent.chat()), sourceText("error.provider.antigravitySignIn"));
+  assert.equal(await exited, sourceText("error.provider.antigravitySignIn"), "An ended sign-in signs Gemini out.");
+}
+
+async function sharedLog(): Promise<void> {
+  const agent = await open("shared-log");
+  const { error, status } = await runTurn(agent.client, await agent.chat(), { ...TURN, text: "fail" });
+  assert.equal(status, "failed");
+  assert.equal(error, sourceText("error.provider.antigravityTurnStopped"), "A chat shows no failure of another chat.");
+}
+
 async function mcpServers(): Promise<void> {
   const quick = await mcpServer("quick", 0);
   const slow = await mcpServer("slow", SLOW_MCP_MS);
@@ -222,9 +266,13 @@ async function ownProcesses(): Promise<void> {
   }
 }
 
+const cliLogs = async () =>
+  (await readdir(join(root, "real-gemini", "antigravity-acp", "log"))).filter((name) => name.startsWith("acp-server-"));
+
 async function realCli(executable: string): Promise<void> {
   const answer = (part: ModelPart) =>
     `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [part] }, finishReason: "STOP" }] })}\n\n`;
+  let refusals = 0;
   const gateway = await listen(async (request, response) => {
     const body = await text(request);
     if (!/generateContent/iu.test(request.url ?? "")) {
@@ -236,7 +284,14 @@ async function realCli(executable: string): Promise<void> {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ models: [model] }));
       return;
     }
-    const { contents = [], tools } = JSON.parse(body);
+    const { contents = [], tools, systemInstruction } = JSON.parse(body);
+    if (JSON.stringify([tools, systemInstruction]).includes(REFUSED_SERVER)) {
+      const message = `Unable to submit request because \`mcp_${REFUSED_SERVER}_find\` functionDeclaration is invalid`;
+      refusals += 1;
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { code: 400, message, status: "INVALID_ARGUMENT" } }));
+      return;
+    }
     const last = JSON.stringify(contents.at(-1) ?? "");
     const command = /RUN<([^>]+)>/u.exec(last)?.[1];
     response.writeHead(200, { "content-type": "text/event-stream" });
@@ -251,7 +306,11 @@ async function realCli(executable: string): Promise<void> {
       );
     else response.end(answer({ text: `turns=${body.split("RUN<").length - 1} ${/MARK\w+/u.exec(last)?.[0] ?? ""}` }));
   });
+  const refused = await mcpServer(REFUSED_SERVER, 0, ["find"]);
+  let offered: McpServerConfig[] = [];
   const client = connect(executable, options["agy-version"] ?? SHARED_VERSION, {
+    mcpServers: () => offered,
+    accountEnvironment: { GEMINI_HOME: join(root, "real-gemini") },
     providerEnvironment: () => ({ AGY_LLM_GATEWAY_URL: gateway, AGY_LLM_GATEWAY_API_KEY: "test" }),
   });
   client.on("request", (request) => client.respond(request.id, { decision: "accept" }));
@@ -264,9 +323,19 @@ async function realCli(executable: string): Promise<void> {
   await stopTurn(client, first, turn);
   const continued = await runTurn(client, first, { ...TURN, text: "RUN<echo MARKfirst>" });
   assert.match(continued.reply, /turns=[2-9].*MARKfirst/u, "The stopped chat keeps its history and runs a command.");
-  const logs = await readdir(join(root, "gemini", "antigravity-acp", "log"));
-  assert.equal(logs.filter((name) => name.startsWith("acp-server-")).length, 1, "The real CLI runs in one process.");
+  assert.equal((await cliLogs()).length, 1, "The real CLI runs in one process.");
   assert.match((await secondReply).reply, /MARKsecond/u, "The other chat finishes its command.");
+  offered = [refused];
+  await startThread(client, { cwd });
+  const processes = (await cliLogs()).length;
+  const third = await startThread(client, { cwd });
+  const recovered = await runTurn(client, third, { ...TURN, text: "RUN<echo MARKthird>" });
+  assert.match(recovered.reply, /MARKthird/u, "A chat continues without the MCP server that the model refused.");
+  assert.equal(refusals, 1, "The model refused the MCP server one time.");
+  const later = await runTurn(client, third, { ...TURN, text: "RUN<echo MARKlater>" });
+  assert.match(later.reply, /MARKlater/u, "The refused MCP server stays out of the chat.");
+  assert.equal(refusals, 1, "The later message does not offer the refused MCP server.");
+  assert.equal((await cliLogs()).length, processes, "The recovered chat stays in the shared process.");
 }
 
 async function step(name: string, run: () => Promise<void>): Promise<void> {
@@ -280,6 +349,8 @@ try {
     step("a stop and the next message touch only one chat", stopAndContinue),
     step("a stop that does not finish ends the process", unfinishedStop),
     step("idle chats close, open again, and age the process", idleChats),
+    step("a refused sign-in names its cause and keeps the open chats", refusedSignIn),
+    step("a chat does not show the failure of another chat", sharedLog),
     step("chats share only with MCP servers that connect quickly", mcpServers),
     step("an old CLI and the switch give each chat its own process", ownProcesses),
     ...(options.agy ? [step("the real CLI keeps two chats apart", () => realCli(resolve(options.agy ?? "")))] : []),

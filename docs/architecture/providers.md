@@ -2425,7 +2425,12 @@ gives each chat its own process again. Windows was not measured and keeps one pr
   the process when no Gemini turn runs. The next message starts a new one.
 - A crash of the process ends the turns of all its chats.
 - One log file then has the errors of all chats, with no chat ID. `antigravityLastPromptLog` gives a log only when one
-  chat failed, so a chat never shows the error of another chat.
+  chat failed, so a chat never shows the error of another chat. OpenBot reads the last 256 KB, so a longer log counts
+  as a log of more than one chat.
+- When the process cannot refresh the sign-in because of the network, only the new chat fails and Gemini stays signed in.
+  The process then starts again when no turn runs.
+- A resume in the same process without an MCP server removes the server (checked with 1.6.1 and 1.6.5). CLI 1.5.4 and
+  1.5.6 kept it (#7966), but they do not share a process.
 
 `bun run test:antigravity-shared-process` checks this. Add `--agy=<path>` to check a real CLI too, with no sign-in.
 

@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type AcpRequest, logEntry, mcpRequest, promptText, serveFakeAcpAgent } from "../acp-agent";
 
 const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
@@ -7,6 +9,26 @@ if (process.argv.includes("--version")) {
 }
 const running = new Map<string, AcpRequest>();
 let sessions = 0;
+
+function writeCliLog(text: string): void {
+  const flag = (name: string) => process.argv.find((arg) => arg.startsWith(name))?.slice(name.length) ?? "";
+  const folder = join(flag("--gemini-dir="), flag("--app-data-dir="), "log");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `acp-server-20261230_000000-${process.pid}.log`), text);
+}
+
+function writeFailuresOfTwoChats(sessionId: string): void {
+  const line = (level: string, routine: number, text: string) => `${level}1230 10:00:00.000000 ${routine} ${text}\n`;
+  writeCliLog(
+    [
+      line("I", 1, "Sending user message to conversation other-chat (items=1)"),
+      line("I", 1, "quiet").repeat(12_000),
+      line("I", 2, `Sending user message to conversation ${sessionId} (items=1)`),
+      line("E", 3, "agent executor error: INVALID_ARGUMENT (code 400): own failure"),
+      line("E", 4, "agent executor error: INVALID_ARGUMENT (code 400): API key not valid"),
+    ].join(""),
+  );
+}
 
 async function listTools(request: AcpRequest): Promise<void> {
   for (const server of request.params.mcpServers ?? [])
@@ -27,6 +49,12 @@ serveFakeAcpAgent(
         authMethods: [],
       }),
     "session/new": (request, peer) => {
+      const refusal = process.env.FAKE_TOKEN_REFUSED ?? "";
+      if (existsSync(refusal)) {
+        writeCliLog(readFileSync(refusal, "utf8"));
+        peer.fail(request, { code: -32000, message: "Authentication required" });
+        return;
+      }
       sessions += 1;
       const sessionId = `agy-${process.pid}-${sessions}`;
       logEntry({ event: "new", pid: process.pid, sessionId });
@@ -47,6 +75,12 @@ serveFakeAcpAgent(
       const sessionId = request.params.sessionId ?? "";
       const text = promptText(request);
       logEntry({ event: "prompt", pid: process.pid, sessionId, text });
+      if (text.includes("fail")) {
+        writeFailuresOfTwoChats(sessionId);
+        peer.say(sessionId, "\n⚠ Agent execution terminated due to error.\n");
+        peer.reply(request, { stopReason: "end_turn" });
+        return;
+      }
       if (text.includes("wait")) {
         running.set(sessionId, request);
         peer.say(sessionId, `started ${sessionId}`);
