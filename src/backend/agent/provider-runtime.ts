@@ -83,7 +83,7 @@ import {
   recoverLoginPath,
   refreshCodexProxyExceptions,
 } from "./../cli";
-import { readCursorUsage } from "./../cursor-usage";
+import { forgetCursorUsageCache, readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
 import { DISK_RESTORE_WAIT_MS, diskRestoring, providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
@@ -977,8 +977,9 @@ export class ProviderRuntime implements ProviderPort {
             this.#consumeUsageReset(client).pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
-          changed: () => {
-            this.#inFlightAccountUsage.clear();
+          changed: (provider) => {
+            if (provider) this.#inFlightAccountUsage.delete(provider);
+            else this.#inFlightAccountUsage.clear();
             this.#setStatus({});
             this.#hooks.onAccountsChanged?.();
           },
@@ -1676,7 +1677,7 @@ export class ProviderRuntime implements ProviderPort {
 
   readonly usage = Effect.fn("ProviderRuntime.usage")(function* (
     this: ProviderRuntime,
-    scope?: { provider: AgentProvider; model: string; accountId?: string },
+    scope?: { provider: AgentProvider; model: string; accountId?: string; fresh?: boolean },
     only?: AgentProvider,
     asked = false,
     renewsSignIn = asked,
@@ -1714,9 +1715,15 @@ export class ProviderRuntime implements ProviderPort {
         if (last && !usageWindowResetSince(last, this.#usageGate(provider).readAt)) return last;
         return failure ? readFailedUsageLimit(provider, failure) : null;
       };
-      const readOwn = (provider: AgentProvider) =>
+      const readOwn = (provider: AgentProvider, onAdopted?: (forgets: number) => void) =>
         Effect.gen({ self: this }, function* () {
-          const forgets = this.#usageForgets.get(provider) ?? 0;
+          let forgets = this.#usageForgets.get(provider) ?? 0;
+          let adopted = false;
+          const noteAdopted = (nextForgets: number) => {
+            forgets = nextForgets;
+            adopted = true;
+            onAdopted?.(nextForgets);
+          };
           let usage: AccountUsage;
           if (provider === "opencode") {
             usage = normalizeAccountUsage(
@@ -1763,9 +1770,12 @@ export class ProviderRuntime implements ProviderPort {
                 ? this.#idleUsageRead(provider)
                 : undefined;
             if (releasedCli) {
-              usage = yield* this.#readReleasedUsage(provider, releasedCli, defaultUsageModel(provider)).pipe(
-                usageReadDeadline,
-              );
+              usage = yield* this.#readReleasedUsage(
+                provider,
+                releasedCli,
+                defaultUsageModel(provider),
+                noteAdopted,
+              ).pipe(usageReadDeadline);
             } else if (idleRead) {
               usage = yield* idleRead.pipe(usageReadDeadline);
               const first = usage.limits[0];
@@ -1780,7 +1790,9 @@ export class ProviderRuntime implements ProviderPort {
               if (!this.#clients.has(provider)) yield* this.ensureProvider(provider);
               const client = this.#clients.get(provider);
               if (!client) return null;
-              usage = yield* this.#refreshUsage(client, defaultUsageModel(provider), false).pipe(usageReadDeadline);
+              usage = yield* this.#refreshUsage(client, defaultUsageModel(provider), false, false, noteAdopted).pipe(
+                usageReadDeadline,
+              );
               const first = usage.limits[0];
               const last = this.#lastUsage.get(provider);
               if (last && !(first && accountUsageHasReading(first)) && !usageWindowHasReset(last)) return last;
@@ -1795,6 +1807,7 @@ export class ProviderRuntime implements ProviderPort {
             return null;
           }
           this.#keepUsage(provider, usage);
+          if (adopted) this.#usageGate(provider).succeeded();
           return { ...limit, id: provider };
         });
       const hasCachedReading =
@@ -1805,12 +1818,16 @@ export class ProviderRuntime implements ProviderPort {
             (available.has(provider) && keptReading(provider) !== null) ||
             (this.#providerAccounts?.cachedUsage(provider).length ?? 0) > 0,
         );
-      const runDefaultRead = (provider: AgentProvider) =>
+      const runDefaultRead = (provider: AgentProvider, onAdopted?: (forgets: number) => void) =>
         Effect.gen({ self: this }, function* () {
-          const forgets = this.#usageForgets.get(provider) ?? 0;
+          let forgets = this.#usageForgets.get(provider) ?? 0;
+          const noteAdopted = (nextForgets: number) => {
+            forgets = nextForgets;
+            onAdopted?.(nextForgets);
+          };
           return yield* this.#usageGate(provider)
             .run({
-              read: readOwn(provider),
+              read: readOwn(provider, noteAdopted),
               asked,
               kept: () => keptReading(provider),
               stale: (readAt) => {
@@ -1854,7 +1871,9 @@ export class ProviderRuntime implements ProviderPort {
                 const started = { startedAt: performance.now(), done };
                 inFlight = started;
                 this.#inFlightUsage.set(provider, started);
-                yield* runDefaultRead(provider).pipe(
+                yield* runDefaultRead(provider, () => {
+                  if (!this.#inFlightUsage.has(provider)) this.#inFlightUsage.set(provider, started);
+                }).pipe(
                   Effect.onExit((exit) => {
                     const active = this.#inFlightUsage.get(provider) === started;
                     if (active) this.#inFlightUsage.delete(provider);
@@ -1922,34 +1941,37 @@ export class ProviderRuntime implements ProviderPort {
     const account = this.#providerAccounts?.account(scope.provider, scope.accountId);
     if (account && this.#providerAccounts)
       return yield* this.#providerAccounts
-        .usageFor(scope.provider, account.id, scope.model)
+        .usageFor(scope.provider, account.id, scope.model, scope.fresh === true)
         .pipe(toProviderOperationFailed);
+    const gate = this.#usageGate(scope.provider);
     const client = this.#clients.get(scope.provider);
     const releasedCli = client ? undefined : this.#releasedUsageCli(scope.provider);
-    if (client && scope.provider === "codex" && !this.#usageGate(scope.provider).waitsAfterFailure) {
+    if (client && scope.provider === "codex" && !scope.fresh && !gate.waitsAfterFailure) {
       const cached = this.#freshCodexRateLimits(client);
       if (cached) return structuredClone(normalizeAccountUsage(cached, scope.model));
     }
-    const read = client
-      ? this.#modelUsage.run(
-          releasedUsageKey(scope.provider, scope.model),
-          this.#refreshUsage(client, scope.model, false).pipe(usageReadDeadline),
-          { retriesSoon: asksForAccountVerification, startsNoWait: foundExpiredSignIn },
-        )
-      : releasedCli
-        ? this.#releasedUsage.run(
-            releasedUsageKey(scope.provider, scope.model),
-            this.#readReleasedUsage(scope.provider, releasedCli, scope.model).pipe(usageReadDeadline),
-            { retriesSoon: asksForAccountVerification, startsNoWait: foundExpiredSignIn },
-          )
-        : undefined;
-    if (!read) return { limits: [] };
-    return yield* this.#usageGate(scope.provider).unlessWaiting({
-      read,
-      waiting: (): AccountUsage => ({ limits: [] }),
-      retriesSoon: asksForAccountVerification,
-      startsNoWait: foundExpiredSignIn,
-    });
+    if (client)
+      return yield* this.#modelUsage.run(
+        releasedUsageKey(scope.provider, scope.model),
+        this.#refreshUsage(client, scope.model, false).pipe(usageReadDeadline),
+        {
+          outerGate: gate,
+          fresh: scope.fresh === true,
+          retriesSoon: asksForAccountVerification,
+          startsNoWait: foundExpiredSignIn,
+        },
+      );
+    if (!releasedCli) return { limits: [] };
+    return yield* this.#releasedUsage.run(
+      releasedUsageKey(scope.provider, scope.model),
+      this.#readReleasedUsage(scope.provider, releasedCli, scope.model).pipe(usageReadDeadline),
+      {
+        outerGate: gate,
+        fresh: scope.fresh === true,
+        retriesSoon: asksForAccountVerification,
+        startsNoWait: foundExpiredSignIn,
+      },
+    );
   }).bind(this);
 
   readonly readUsageNow = Effect.fn("ProviderRuntime.readUsageNow")(function* (
@@ -2026,12 +2048,22 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     cli: AgentCliInfo,
     model: string | undefined,
+    onAdopted?: (forgets: number) => void,
   ) {
     return yield* Effect.acquireUseRelease(
       this.#authenticateClient(provider, cli, { interruptibleStart: true }),
       ({ client, account }) =>
         this.#refreshUsage(client, model, false, true).pipe(
-          Effect.tap(() => this.#adoptOwnAccount(provider, account, () => !this.#clients.has(provider))),
+          Effect.tap(() =>
+            this.#adoptOwnAccount(provider, account, () => !this.#clients.has(provider)).pipe(
+              Effect.tap((adoptedForgets) =>
+                Effect.sync(() => {
+                  if (adoptedForgets !== null && (this.#usageForgets.get(provider) ?? 0) === adoptedForgets)
+                    onAdopted?.(adoptedForgets);
+                }),
+              ),
+            ),
+          ),
         ),
       ({ client }) =>
         client.stop().pipe(Effect.ignore, Effect.andThen(this.#hooks.onClientStopped(client)), Effect.ignore),
@@ -2283,6 +2315,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #invalidateCachedUsage(provider: AgentProvider): void {
+    if (provider === "cursor") forgetCursorUsageCache();
     this.#modelUsage.forget(releasedUsageKey(provider, ""));
     this.#inFlightUsage.delete(provider);
     this.#inFlightAccountUsage.delete(provider);
@@ -7497,8 +7530,9 @@ export class ProviderRuntime implements ProviderPort {
     model?: string,
     emit = true,
     released = false,
+    onAdopted?: (forgets: number) => void,
   ) {
-    const forgets = this.#usageForgets.get(client.provider) ?? 0;
+    let forgets = this.#usageForgets.get(client.provider) ?? 0;
     const startedAsOwn = this.#clients.get(client.provider) === client;
     if (client.provider === "codex" && !(yield* this.#readCodexRoute(client))) {
       if (this.#clients.get(client.provider) === client && (this.#usageForgets.get(client.provider) ?? 0) === forgets) {
@@ -7539,7 +7573,13 @@ export class ProviderRuntime implements ProviderPort {
           { concurrency: "unbounded" },
         ))[0]
       : yield* rateLimitsRead;
-    if (rateLimits.signedInEmail) yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
+    if (rateLimits.signedInEmail) {
+      const adoptedForgets = yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
+      if (adoptedForgets !== null && (this.#usageForgets.get(client.provider) ?? 0) === adoptedForgets) {
+        forgets = adoptedForgets;
+        onAdopted?.(adoptedForgets);
+      }
+    }
     const isOwnCurrent =
       this.#clients.get(client.provider) === client && (this.#usageForgets.get(client.provider) ?? 0) === forgets;
     if (client.provider === "codex" && (!startedAsOwn || isOwnCurrent))
@@ -7626,12 +7666,12 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     client: AgentClient,
     signedInEmail: string,
-  ) {
+  ): Effect.fn.Return<number | null> {
     const { provider } = client;
     const saved = this.#accounts.get(provider);
-    if (!saved || this.#clients.get(provider) !== client) return;
+    if (!saved || this.#clients.get(provider) !== client) return null;
     const email = signedInEmail.toLowerCase();
-    if (saved.email?.toLowerCase() === email || this.#checkedSignedInEmails.get(client) === email) return;
+    if (saved.email?.toLowerCase() === email || this.#checkedSignedInEmails.get(client) === email) return null;
     const read = yield* Effect.result(
       client.request("account/read", { refreshToken: false }, accountReadDecoder(provider), 5_000).pipe(
         Effect.tap(({ account }) =>
@@ -7643,11 +7683,12 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (Result.isFailure(read)) {
       logger.warn("Could not read the provider account after its sign-in changed.", { provider });
-      return;
+      return null;
     }
     this.#checkedSignedInEmails.set(client, email);
     const account = read.success.account;
-    if (account) yield* this.#adoptOwnAccount(provider, account, () => this.#clients.get(provider) === client);
+    if (!account) return null;
+    return yield* this.#adoptOwnAccount(provider, account, () => this.#clients.get(provider) === client);
   });
 
   readonly #adoptOwnAccount = Effect.fn("ProviderRuntime.adoptOwnAccount")(function* (
@@ -7655,17 +7696,19 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     account: NonNullable<AccountReadResult["account"]>,
     isCurrent: () => boolean,
-  ) {
+  ): Effect.fn.Return<number | null> {
     const current = this.#accounts.get(provider);
-    if (!current || !isCurrent() || !accountChanged(current, account)) return;
+    if (!current || !isCurrent() || !accountChanged(current, account)) return null;
     this.#accounts.set(provider, account);
     this.#forgetUsage(provider);
+    const adoptedForgets = this.#usageForgets.get(provider) ?? 0;
     const row = this.#status.providers?.find((candidate) => candidate.id === provider);
     if (row)
       this.#setStatus({
         providers: updateProviderStatus(this.#status.providers, provider, { ...row, email: account.email ?? null }),
       });
     if (this.#providerAccounts && provider !== "acp") yield* this.#providerAccounts.checkAll(provider);
+    return adoptedForgets;
   });
 
   #readCodexRoute(client: AgentClient) {

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
@@ -7,6 +7,7 @@ import type { UsageTokens } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
+import { databaseStatVersion } from "./file-stat-version";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
@@ -649,21 +650,6 @@ let storedGoCredentialsCache: {
   readonly go: Option.Option<StoredCredential>;
 } | null = null;
 
-async function asyncStatTag(path: string): Promise<string | null> {
-  try {
-    const info = await stat(path, { bigint: true });
-    return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
-  } catch {
-    return null;
-  }
-}
-
-async function asyncDatabaseVersion(databasePath: string): Promise<string | null> {
-  const [dbTag, walTag] = await Promise.all([asyncStatTag(databasePath), asyncStatTag(`${databasePath}-wal`)]);
-  if (dbTag === null) return null;
-  return `${dbTag}|${walTag ?? "missing"}`;
-}
-
 function consoleUsageCredential(stored: Option.Option<StoredCredential>, now: number): GoUsageCredential | undefined {
   if (Option.isNone(stored) || !servedByOpenCodeConsole(stored.value.metadata?.server)) return undefined;
   return usageCredential(stored.value, now);
@@ -700,7 +686,7 @@ export const readOpenCodeStoredKey = Effect.fn("OpenCode.readStoredKey")(functio
 const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCredentials")(function* (
   databasePath: string,
 ) {
-  const version = yield* Effect.promise(() => asyncDatabaseVersion(databasePath));
+  const version = yield* Effect.promise(() => databaseStatVersion(databasePath));
   if (version === null) return { consoleCredential: undefined, storedGoCredential: undefined };
   let entry = storedGoCredentialsCache;
   if (!entry || entry.path !== databasePath || entry.version !== version) {

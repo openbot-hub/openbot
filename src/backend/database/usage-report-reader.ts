@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import {
   decodeHostAnalytics,
@@ -11,6 +10,7 @@ import {
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { decodeMemberMessageStats } from "@openbot/contracts/team-protocol/member-message-stats-v1";
 import { Effect, Schema } from "effect";
+import { databaseStatVersion } from "../file-stat-version";
 import type { ServerRecapQuery } from "./server-recap";
 
 export interface UsageReportWorkerSource {
@@ -48,21 +48,6 @@ const workerPools = new Map<string, PooledWorker[]>();
 const workerQueues = new Map<string, WorkerWaiter[]>();
 const inFlightReads = new Map<string, Promise<WorkerReportResult>>();
 let nextRequestId = 1;
-
-async function statTag(path: string): Promise<string | null> {
-  try {
-    const info = await stat(path, { bigint: true });
-    return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
-  } catch {
-    return null;
-  }
-}
-
-async function databaseVersionTag(databasePath: string): Promise<string | null> {
-  const [dbTag, walTag] = await Promise.all([statTag(databasePath), statTag(`${databasePath}-wal`)]);
-  if (dbTag === null) return null;
-  return `${dbTag}|${walTag ?? "missing"}`;
-}
 
 function removePooledWorker(entry: PooledWorker): void {
   if (entry.idleTimer) {
@@ -215,7 +200,7 @@ const readInWorker = <Report extends WorkerReportResult>(
 ) =>
   Effect.gen(function* () {
     const dbTag = yield* Effect.tryPromise({
-      try: () => databaseVersionTag(source.databasePath),
+      try: () => databaseStatVersion(source.databasePath),
       catch: (cause) => new UsageReportWorkerFailed({ cause }),
     });
     if (dbTag === null) {

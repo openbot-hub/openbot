@@ -3235,7 +3235,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         readUsage: (provider, model, accountId) =>
-          this.#providers.usage({ provider, model, ...(accountId ? { accountId } : {}) }).pipe(toUsageReadFailed),
+          this.#providers
+            .usage({ provider, model, ...(accountId ? { accountId } : {}), fresh: true })
+            .pipe(toUsageReadFailed),
         held: (agentIds) => {
           const waiting = agentIds.filter((agentId) => this.#waitsAtLimit(agentId));
           return Effect.sync(() => {

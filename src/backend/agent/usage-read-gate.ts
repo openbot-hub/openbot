@@ -51,15 +51,27 @@ export class UsageReadGate {
     retriesSoon?: (error: E) => boolean;
     startsNoWait?: (error: E) => boolean;
     asked?: boolean;
+    force?: boolean;
+    outerGate?: UsageReadGate;
   }): Effect.Effect<A, E, R> {
     return this.#lock.withPermit(
       Effect.suspend(() => {
-        if (!this.isDue(options)) return Effect.succeed(options.kept());
+        if (options.outerGate?.waitsAfterFailure) return Effect.succeed(options.kept());
+        const due = options.force === true ? true : this.isDue(options);
+        if (!due) return Effect.succeed(options.kept());
         if (options.asked) this.#askedAt = Date.now();
         const generation = this.#generation;
         const failureGeneration = this.#failureGeneration;
         const startedAt = Date.now();
-        return options.read.pipe(
+        const liveRead = options.outerGate
+          ? options.outerGate.unlessWaiting({
+              read: options.read,
+              waiting: options.kept,
+              ...(options.retriesSoon ? { retriesSoon: options.retriesSoon } : {}),
+              ...(options.startsNoWait ? { startsNoWait: options.startsNoWait } : {}),
+            })
+          : options.read;
+        return liveRead.pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               if (generation === this.#generation && options.shouldRecord?.() !== false) this.succeeded(startedAt);
@@ -148,9 +160,12 @@ export class PacedUsageReads {
     options?: {
       retriesSoon?: (error: E) => boolean;
       startsNoWait?: (error: E) => boolean;
+      outerGate?: UsageReadGate;
+      fresh?: boolean;
     },
   ): Effect.Effect<ModelAccountUsage, E, R> {
     return Effect.suspend(() => {
+      if (options?.outerGate?.waitsAfterFailure) return Effect.succeed({ limits: [] });
       const paced = this.#reads.get(key) ?? { gate: new UsageReadGate(), usage: { limits: [] } };
       this.#reads.set(key, paced);
       return paced.gate.run({
@@ -166,8 +181,10 @@ export class PacedUsageReads {
             }),
           ),
         ),
-        kept: () => structuredClone(paced.usage),
+        kept: () => (options?.outerGate?.waitsAfterFailure ? { limits: [] } : structuredClone(paced.usage)),
         stale: (readAt) => paced.usage.limits.some((limit) => usageWindowResetSince(limit, readAt)),
+        ...(options?.fresh ? { force: true } : {}),
+        ...(options?.outerGate ? { outerGate: options.outerGate } : {}),
         ...(options?.retriesSoon ? { retriesSoon: options.retriesSoon } : {}),
         ...(options?.startsNoWait ? { startsNoWait: options.startsNoWait } : {}),
       });

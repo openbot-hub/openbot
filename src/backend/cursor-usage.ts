@@ -5,6 +5,7 @@ import { homedir, platform } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { Deferred, Effect, Option, Schema, Semaphore } from "effect";
+import { fileStatVersion } from "./file-stat-version";
 import { type AccountRateLimitsReadResult, type AccountRateLimitWindowResult, getRecord } from "./protocol";
 import { type UsageFetch, withUsageFetch } from "./usage-fetch";
 
@@ -74,19 +75,14 @@ function invalidateCachedAccessToken(): void {
   storedSecretRead = null;
 }
 
-async function fileVersion(path: string): Promise<string> {
-  try {
-    const info = await stat(path, { bigint: true });
-    return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
-  } catch {
-    return "missing";
-  }
+export function forgetCursorUsageCache(): void {
+  invalidateCachedAccessToken();
 }
 
 const readDarwinKeychainToken = (authFile: string, bypassCache: boolean) =>
   darwinKeychainLock.withPermit(
     Effect.gen(function* () {
-      const authFileVersion = yield* Effect.promise(() => fileVersion(authFile));
+      const authFileVersion = (yield* Effect.promise(() => fileStatVersion(authFile))) ?? "missing";
       if (!bypassCache && darwinKeychainRead) {
         const ttl = darwinKeychainRead.accessToken !== null ? KEYCHAIN_HIT_REUSE_MS : KEYCHAIN_MISS_REUSE_MS;
         if (
