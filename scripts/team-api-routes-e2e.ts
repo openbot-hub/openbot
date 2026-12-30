@@ -3195,7 +3195,7 @@ const fakeAgents: TeamApiAgents = {
     if (input.taskId === "task-busy")
       return agentFailure(
         "compact task context",
-        new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext")),
+        new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext")),
       );
     return Effect.void;
   },
@@ -11892,7 +11892,7 @@ try {
     });
     check(
       "a refused compaction gets 409 with the host's sentence",
-      errorIs(busy, 409, sourceText("error.agent.waitBeforeCompactContext")),
+      errorIs(busy, 409, sourceText("error.agent.stopBeforeCompactContext")),
       summary(busy),
     );
     const missing = await call("POST", CONTEXT_COMPACT_ROUTES.compact, {

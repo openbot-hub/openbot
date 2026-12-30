@@ -115,9 +115,15 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "Aguarde o turno ativo e a fila terminarem antes de começar um novo chat.",
   "error.agent.stopBeforeClearContext":
     "O agente está trabalhando ou há mensagens esperando na fila. Pare o agente e remova as mensagens em espera, ou espere ele terminar. Depois inicie um novo chat.",
+  "error.agent.compactWhileWorking":
+    "O agente está trabalhando. Para compactar o contexto, espere ele terminar ou pare-o.",
+  "error.agent.stopBeforeCompactContext":
+    "O agente está trabalhando ou compactando o contexto, ou há mensagens esperando na fila. Pare o agente e remova as mensagens em espera, ou espere ele terminar. Depois compacte o contexto.",
   "error.agent.waitBeforeCompactContext": "Aguarde o turno ativo e a fila terminarem antes de compactar o contexto.",
   "error.agent.waitBeforeDeleteHistory": "Aguarde o turno ativo e a fila terminarem antes de excluir o histórico.",
   "error.agent.compactContextUnavailable": "Este agente não pode compactar o contexto agora.",
+  "error.agent.compactProviderUnavailable":
+    "O provedor deste agente não está funcionando agora. Atualize os provedores e compacte o contexto de novo.",
   "error.agent.unknown": "Agente não reconhecido: {id}",
   "error.agent.onlyUserWidensSettings":
     "Somente o usuário pode dar Acesso completo a um agente ou ativar o Uso do computador. Peça ao usuário que altere isso nas configurações do agente.",

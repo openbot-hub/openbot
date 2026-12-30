@@ -101,9 +101,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل بدء دردشة جديدة.",
   "error.agent.stopBeforeClearContext":
     "الوكيل يعمل الآن، أو توجد رسائل تنتظر في قائمة الانتظار. أوقف الوكيل واحذف الرسائل المنتظرة، أو انتظر حتى ينتهي. ثم ابدأ دردشة جديدة.",
+  "error.agent.compactWhileWorking": "الوكيل يعمل الآن. لضغط السياق، انتظر حتى ينتهي أو أوقفه.",
+  "error.agent.stopBeforeCompactContext":
+    "الوكيل يعمل أو يضغط سياقه الآن، أو توجد رسائل تنتظر في قائمة الانتظار. أوقف الوكيل واحذف الرسائل المنتظرة، أو انتظر حتى ينتهي. ثم اضغط السياق.",
   "error.agent.waitBeforeCompactContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل ضغط السياق.",
   "error.agent.waitBeforeDeleteHistory": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل حذف السجل.",
   "error.agent.compactContextUnavailable": "لا يستطيع هذا الوكيل ضغط سياقه الآن.",
+  "error.agent.compactProviderUnavailable": "مزوّد هذا الوكيل لا يعمل الآن. حدّث المزوّدين، ثم اضغط السياق مرة أخرى.",
   "error.agent.unknown": "وكيل غير معروف: {id}",
   "error.agent.onlyUserWidensSettings":
     "المستخدم وحده يمكنه منح الوكيل الوصول الكامل أو تشغيل التحكم في الحاسوب. اطلب من المستخدم تغيير ذلك في إعدادات الوكيل.",

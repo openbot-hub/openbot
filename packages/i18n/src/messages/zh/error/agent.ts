@@ -98,9 +98,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "请等当前轮次和队列完成后，再开始新对话。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再开始新对话。",
+  "error.agent.compactWhileWorking": "助手正在工作。要压缩上下文，请等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或压缩上下文，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再压缩上下文。",
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
+  "error.agent.compactProviderUnavailable": "该助手的提供方目前无法使用。请刷新服务商，然后再次压缩上下文。",
   "error.agent.unknown": "未知智能体：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有用户可以给助手“完全访问”权限或开启 Computer Use。请让用户在助手设置中更改。",

@@ -117,9 +117,15 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memulai obrolan baru.",
   "error.agent.stopBeforeClearContext":
     "Agen sedang bekerja, atau ada pesan yang menunggu di antreannya. Hentikan agen dan hapus pesan yang menunggu, atau tunggu hingga agen selesai. Lalu mulai obrolan baru.",
+  "error.agent.compactWhileWorking":
+    "Agen sedang bekerja. Untuk memadatkan konteks, tunggu hingga agen selesai atau hentikan agen.",
+  "error.agent.stopBeforeCompactContext":
+    "Agen sedang bekerja atau memadatkan konteksnya, atau ada pesan yang menunggu di antreannya. Hentikan agen dan hapus pesan yang menunggu, atau tunggu hingga agen selesai. Lalu padatkan konteks.",
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
+  "error.agent.compactProviderUnavailable":
+    "Penyedia agen ini sedang tidak berfungsi. Segarkan daftar penyedia, lalu coba padatkan konteks lagi.",
   "error.agent.unknown": "Agen tidak dikenal: {id}",
   "error.agent.onlyUserWidensSettings":
     "Hanya pengguna yang dapat memberi agen Akses penuh atau mengaktifkan Kendali Komputer. Minta pengguna mengubahnya di pengaturan agen.",

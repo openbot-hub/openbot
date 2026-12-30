@@ -122,10 +122,16 @@ export const messages = {
     "新しいチャットを始める前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.stopBeforeClearContext":
     "エージェントが作業中か、キューにメッセージが待機しています。エージェントを停止して待機中のメッセージを削除するか、終わるまで待ってください。その後、新しいチャットを始めてください。",
+  "error.agent.compactWhileWorking":
+    "エージェントが作業中です。コンテキストを圧縮するには、終わるまで待つか、停止してください。",
+  "error.agent.stopBeforeCompactContext":
+    "エージェントが作業中かコンテキストを圧縮中、またはキューにメッセージが待機しています。エージェントを停止して待機中のメッセージを削除するか、終わるまで待ってください。その後、コンテキストを圧縮してください。",
   "error.agent.waitBeforeCompactContext":
     "コンテキストを圧縮する前に、実行中のターンとキューが終わるのを待ってください。",
   "error.agent.waitBeforeDeleteHistory": "履歴を削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.compactContextUnavailable": "このエージェントは今コンテキストを圧縮できません。",
+  "error.agent.compactProviderUnavailable":
+    "このエージェントのプロバイダーが現在動作していません。プロバイダーを更新してから、もう一度コンテキストを圧縮してください。",
   "error.agent.unknown": "不明なエージェントです: {id}",
   "error.agent.onlyUserWidensSettings":
     "エージェントにフルアクセスを与える、または Computer Use をオンにできるのはユーザーだけです。エージェントの設定で変更するようユーザーに依頼してください。",

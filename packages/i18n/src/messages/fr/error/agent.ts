@@ -122,11 +122,17 @@ export const messages = {
     "Attendez la fin du tour actif et de la file d’attente avant de commencer une nouvelle discussion.",
   "error.agent.stopBeforeClearContext":
     "L’agent travaille, ou des messages attendent dans sa file d’attente. Arrêtez l’agent et retirez les messages en attente, ou attendez qu’il termine. Puis commencez une nouvelle discussion.",
+  "error.agent.compactWhileWorking":
+    "L’agent travaille. Pour compacter le contexte, attendez qu’il termine ou arrêtez-le.",
+  "error.agent.stopBeforeCompactContext":
+    "L’agent travaille ou compacte son contexte, ou des messages attendent dans sa file d’attente. Arrêtez l’agent et retirez les messages en attente, ou attendez qu’il termine. Puis compactez le contexte.",
   "error.agent.waitBeforeCompactContext":
     "Attendez la fin du tour actif et de la file d’attente avant de compacter le contexte.",
   "error.agent.waitBeforeDeleteHistory":
     "Attendez la fin du tour actif et de la file d’attente avant de supprimer l’historique.",
   "error.agent.compactContextUnavailable": "Cet agent ne peut pas compacter son contexte maintenant.",
+  "error.agent.compactProviderUnavailable":
+    "Le fournisseur de cet agent ne fonctionne pas pour le moment. Actualisez les fournisseurs, puis compactez à nouveau le contexte.",
   "error.agent.unknown": "Agent inconnu : {id}",
   "error.agent.onlyUserWidensSettings":
     "Seul l’utilisateur peut donner à un agent l’accès complet ou activer Computer Use. Demandez à l’utilisateur de le modifier dans les réglages de l’agent.",

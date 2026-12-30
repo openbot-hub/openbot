@@ -121,11 +121,17 @@ export const messages = {
     "Attendi che il turno attivo e la coda finiscano prima di iniziare una nuova chat.",
   "error.agent.stopBeforeClearContext":
     "L'agente sta lavorando o ci sono messaggi in attesa nella sua coda. Ferma l'agente e rimuovi i messaggi in attesa, oppure attendi che finisca. Poi inizia una nuova chat.",
+  "error.agent.compactWhileWorking":
+    "L'agente sta lavorando. Per compattare il contesto, attendi che finisca o fermalo.",
+  "error.agent.stopBeforeCompactContext":
+    "L'agente sta lavorando o compattando il suo contesto, o ci sono messaggi in attesa nella sua coda. Ferma l'agente e rimuovi i messaggi in attesa, oppure attendi che finisca. Poi compatta il contesto.",
   "error.agent.waitBeforeCompactContext":
     "Attendi la fine del turno attivo e della coda prima di compattare il contesto.",
   "error.agent.waitBeforeDeleteHistory":
     "Aspetta che il turno attivo e la coda finiscano prima di eliminare la cronologia.",
   "error.agent.compactContextUnavailable": "Questo agente non può compattare il suo contesto ora.",
+  "error.agent.compactProviderUnavailable":
+    "Il provider di questo agente non funziona ora. Aggiorna i provider, poi compatta di nuovo il contesto.",
   "error.agent.unknown": "Agente non riconosciuto: {id}",
   "error.agent.onlyUserWidensSettings":
     "Solo l’utente può dare a un agente l’Accesso completo o attivare il Controllo del computer. Chiedi all’utente di cambiarlo nelle impostazioni dell’agente.",

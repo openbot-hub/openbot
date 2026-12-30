@@ -9212,7 +9212,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const externalThreadId = yield* lifecycleStep("compact agent context", () => {
       const externalSessionId = this.#mainChatSessionToCompact(agentId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
-        throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+        throw new ContextCompactRefusedError(this.#compactRefusal(this.#store.get(agentId)));
       return externalSessionId;
     });
     const start = yield* this.#compaction.request(agentId, externalThreadId);
@@ -9229,7 +9229,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.hasUnfinishedDeliveryOutsideTasks(agentId, this.#tasks.oneTurnAtATime(agentId)) ||
       this.#threads.mainContextBusy(agent)
     )
-      throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
+      throw new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext"));
     const session = agent.threadId ? this.#store.database.activeProviderSession(agent.threadId, agent.provider) : null;
     if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
     return session.externalSessionId;
@@ -9245,7 +9245,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const { agentId, threadId, externalSessionId } = this.#taskSessionToCompact(input);
       this.#conversation.bindThread(externalSessionId, agentId, threadId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
-        throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+        throw new ContextCompactRefusedError(this.#compactRefusal(this.#agentOnThread(agentId, threadId)));
       return externalSessionId;
     });
     const start = yield* this.#compaction.request(input.agentId, externalThreadId);
@@ -9263,9 +9263,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.taskBusy(agent.id, task.taskId) ||
       (session && this.#compaction.heldThreads(agent.id).includes(session.externalSessionId))
     )
-      throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
+      throw new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext"));
     if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
     return { agentId: agent.id, threadId: task.threadId, externalSessionId: session.externalSessionId };
+  }
+
+  #compactRefusal(agent: AgentSummary | undefined): string {
+    return sourceText(
+      agent && this.#mayCompactOnRequest(agent) && !this.#providers.clientForAgent(agent)
+        ? "error.agent.compactProviderUnavailable"
+        : "error.agent.compactContextUnavailable",
+    );
   }
 
   readonly #startStoppedClientToCompact = Effect.fn("AgentService.startStoppedClientToCompact")(function* (

@@ -99,9 +99,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "請等目前輪次和佇列完成後，再開始新對話。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再開始新對話。",
+  "error.agent.compactWhileWorking": "助手正在工作。要壓縮上下文，請等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或壓縮上下文，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再壓縮上下文。",
   "error.agent.waitBeforeCompactContext": "請等目前輪次和佇列完成後，再壓縮上下文。",
   "error.agent.waitBeforeDeleteHistory": "請等目前輪次和佇列結束後再刪除歷史記錄。",
   "error.agent.compactContextUnavailable": "該助手目前無法壓縮上下文。",
+  "error.agent.compactProviderUnavailable": "該助手的提供方目前無法使用。請重新整理供應商，然後再次壓縮上下文。",
   "error.agent.unknown": "未知智慧體：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有使用者可以給助手「完全訪問」權限或開啟 Computer Use。請讓使用者在助手設定中更改。",
