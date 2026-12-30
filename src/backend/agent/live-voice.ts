@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId, showsNarration, wasSteerReadBeforeNote } from "@openbot/contracts/conversation-narration";
 import {
   type AgentEvent,
   type AgentPromptQuestion,
@@ -847,10 +847,10 @@ export class LiveVoice {
           const isNew = showsNarration(message.text, updates.texts);
           if (answersEarly) this.#sayEarlyAnswer(session, updates, message.text);
           if (answersEarly || !isNew) continue;
-          const isReply = this.#repliesToJoined(session, turnId, writtenAt);
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
           if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
           if (!text) continue;
+          const isReply = this.#repliesToJoined(session, turnId, message.id, writtenAt);
           const key = transcriptKey(text);
           for (const { speech } of this.#turnUpdates(session, turnId)) dropWaiting(speech, true);
           const request = { started: false, isUpdate: true as const };
@@ -874,10 +874,11 @@ export class LiveVoice {
     }
   }
 
-  #repliesToJoined(session: LiveSession, turnId: string, writtenAt: number): boolean {
+  #repliesToJoined(session: LiveSession, turnId: string, messageId: string, writtenAt: number): boolean {
     let replies = false;
     for (const [deliveryId, updates] of session.updates) {
       if (updates.replied || this.#hooks.turn(deliveryId) !== turnId) continue;
+      if (!wasSteerReadBeforeNote(messageId, deliveryId)) continue;
       const joinedAt = this.#hooks.joinedAt(deliveryId);
       if (joinedAt === null || writtenAt < Date.parse(joinedAt)) continue;
       updates.replied = true;

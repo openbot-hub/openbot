@@ -28,6 +28,7 @@ interface Reply {
   readonly retried?: boolean;
   readonly cut?: boolean;
   readonly visual?: boolean;
+  readonly unread?: boolean;
 }
 
 interface Scenario {
@@ -53,6 +54,7 @@ interface ControlChange {
 const note = (text: string): Reply => ({ text, phase: "commentary" });
 const final = (text: string): Reply => ({ text, phase: "final_answer" });
 const cut = (text: string): Reply => ({ text, phase: "final_answer", cut: true });
+const unreadNote = (text: string): Reply => ({ text, phase: "commentary", unread: true });
 const cutNote = (text: string): Reply => ({ text, phase: "commentary", cut: true });
 const visual = (text: string): Reply => ({ text, phase: "final_answer", visual: true });
 const retried = (text: string): Reply => ({ text, phase: "final_answer", retried: true });
@@ -195,6 +197,26 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     train: [note(TRAIN_TIME), note("I continue with Trello.")],
     spoken: [LISBON, TRAIN_TIME, TRELLO],
   },
+  "gpt-reply-after-unread-note": {
+    voice: "gpt",
+    asks: [WEATHER, TRAIN],
+    weather: [note(LISBON)],
+    train: [unreadNote("I still read the board."), note(TRAIN_TIME), note("I continue with Trello.")],
+    spoken: [LISBON, TRAIN_TIME, TRELLO],
+  },
+  "gpt-reply-after-code": {
+    voice: "gpt",
+    asks: [WEATHER, TRAIN],
+    weather: [note(LISBON)],
+    train: [note("```\nconst cards = 3;\n```"), note(TRAIN_TIME), note("I continue with Trello.")],
+    spoken: [LISBON, TRAIN_TIME, TRELLO],
+  },
+  "gemini-reply-after-unread-note": {
+    voice: "gemini",
+    asks: [WEATHER],
+    weather: [unreadNote("I still read the board."), note(LISBON)],
+    spoken: [`${LISBON} ${TRELLO}`],
+  },
   "gpt-pi-own-turn-broken": { voice: "gpt", provider: "pi", task: "", asks: [WEATHER], spoken: [LISBON] },
   "gpt-pi-joined-broken": {
     voice: "gpt",
@@ -268,7 +290,7 @@ if (process.argv.includes("--version")) { process.stdout.write("codex-cli 0.179.
 const log = (e) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...e }) + "\\n");
 const control = () => { try { return JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8")); } catch { return {}; } };
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-const P = process.pid; let buffer = "", threads = 0, turns = 0, items = 0, relayThread = null, asked = null;
+const P = process.pid; let buffer = "", threads = 0, turns = 0, items = 0, relayThread = null, asked = null, steerId = "";
 process.stdout.on("error", (e) => { if (e.code === "EPIPE") process.exit(0); throw e; });
 const write = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
 const textOf = (i) => (i || []).filter((p) => p.type === "text").map((p) => p.text).join("\\n");
@@ -276,6 +298,7 @@ const item = (threadId, turnId, it) => { write({ method: "item/started", params:
 const say = (t, u, text, phase) => item(t, u, { type: "agentMessage", id: "msg_" + (P * 1000 + (++items)).toString(16), text, phase });
 const sayLine = (t, u, line) => {
   if (line.visual) { const id = "visual-" + P + "-" + (++items); return write({ id, method: "item/tool/call", params: { threadId: t, turnId: u, callId: id, namespace: "openbot", tool: "html_render", arguments: { html: "<p>" + line.text + "</p>", title: line.text } } }); }
+  if (line.unread) return item(t, u, { type: "agentMessage", id: u + ":narration:before:" + steerId.slice(0, 6) + ":narration:" + (++items), text: line.text, phase: line.phase });
   if (!line.cut) return say(t, u, line.text, line.phase);
   const id = "msg_" + (P * 1000 + (++items)).toString(16);
   write({ method: "item/started", params: { threadId: t, turnId: u, item: { type: "agentMessage", id, text: "", phase: line.phase } } });
@@ -308,7 +331,7 @@ const answer = (m) => { const p = m.params || {};
       const reply = text.includes("OWN-TURN") ? "The seat is 12." : text.includes("Lisbon") ? "Lisbon tomorrow: sunny, 22 degrees." : text.includes("Marta") ? "I sent a second message, to Marta." : text.includes("Friday") ? "Booked for Friday." : "OK.";
       return void setTimeout(() => done(t, u, reply), 30); }
     case "turn/steer": { const t = p.threadId, u = p.expectedTurnId, k = t + "/" + u, text = textOf(p.input); if (!held.has(k)) return write({ id: m.id, error: { code: -32600, message: "no active turn to steer" } });
-      write({ id: m.id, result: { turnId: u } }); user(t, u, p.input);
+      write({ id: m.id, result: { turnId: u } }); steerId = String(p.clientUserMessageId); user(t, u, p.input);
       if (text.includes("Marta")) { held.delete(k); return done(t, u, "I sent the message to Marta, not to Anna."); }
       const asked = text.includes("Lisbon") ? "weather" : "train";
       for (const line of control().replies[asked]) {
