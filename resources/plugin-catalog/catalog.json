@@ -215,6 +215,7 @@
     { "slug": "ramp", "version": "1.0.0", "featured": false },
     { "slug": "readai", "version": "1.0.0", "featured": false },
     { "slug": "readwise", "version": "1.0.0", "featured": false },
+    { "slug": "rebots", "version": "1.0.0", "featured": false },
     { "slug": "refero", "version": "1.0.0", "featured": false },
     { "slug": "restream", "version": "1.0.0", "featured": false },
     { "slug": "riverside", "version": "1.0.0", "featured": false },
