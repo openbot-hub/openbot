@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "31bf29ae8e33607d86104278f88c863eee45ae6ef508783bd6777cf8c79f913f",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -116,6 +116,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "cartesia", version: "1.0.0", featured: false },
     { slug: "circleback", version: "1.0.0", featured: false },
     { slug: "clarify", version: "1.0.0", featured: false },
+    { slug: "clearfeed", version: "1.0.0", featured: false },
     { slug: "clerk", version: "1.0.0", featured: false },
     { slug: "clickhouse", version: "1.0.0", featured: false },
     { slug: "close", version: "1.0.0", featured: false },
@@ -3901,6 +3902,39 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.clarify.io",
     privacyPolicyUrl: "https://www.clarify.io/legals/privacy-policy-2021-06-30",
     termsUrl: "https://www.clarify.io/legals/terms-of-service-280421",
+    skills: [],
+  },
+  clearfeed: {
+    slug: "clearfeed",
+    name: "ClearFeed",
+    tagline: "Customer support requests",
+    description: "Agents can search and update support requests within your ClearFeed permissions.",
+    category: "productivity",
+    creatorName: "ClearFeed",
+    iconUrl: "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-open", text: "Which requests are still open?" },
+      { id: "prompt-today", text: "Summarize today's new requests." },
+      { id: "prompt-login", text: "Find requests about login errors." },
+    ],
+    apps: [
+      {
+        id: "app-clearfeed-mcp",
+        name: "ClearFeed",
+        description: "Sign in to ClearFeed in your browser.",
+        iconUrl: "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+        server: {
+          name: "clearfeed",
+          transport: "http",
+          url: "https://mcp.clearfeed.app/mcp",
+          auth: [{ id: "clearfeed-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://clearfeed.ai",
+    privacyPolicyUrl: "https://clearfeed.ai/privacy-policy",
+    termsUrl: "https://clearfeed.ai/tos",
     skills: [],
   },
   clerk: {

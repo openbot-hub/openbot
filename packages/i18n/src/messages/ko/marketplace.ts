@@ -987,6 +987,13 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "최근 24시간 동안 이 현장의 온도 신호가 어떻게 달라졌어?",
   "marketplace.plugin.clarify.prompt.anomalies": "이번 주에 정상 범위를 벗어난 신호는 뭐야?",
   "marketplace.plugin.clarify.prompt.find": "펌프 압력을 측정하는 신호를 찾아 줘.",
+  "marketplace.plugin.clearfeed.tagline": "고객 지원 요청",
+  "marketplace.plugin.clearfeed.description":
+    "에이전트는 사용자의 ClearFeed 권한 범위 내에서 지원 요청을 검색하고 업데이트할 수 있습니다.",
+  "marketplace.plugin.clearfeed.app": "브라우저에서 ClearFeed에 로그인하세요.",
+  "marketplace.plugin.clearfeed.prompt.open": "아직 열려 있는 요청은 무엇인가요?",
+  "marketplace.plugin.clearfeed.prompt.today": "오늘 들어온 새 요청을 요약해 주세요.",
+  "marketplace.plugin.clearfeed.prompt.login": "로그인 오류에 관한 요청을 찾아 주세요.",
   "marketplace.plugin.clerk.tagline": "인증과 사용자",
   "marketplace.plugin.clerk.description":
     "Clerk를 사용하면 에이전트가 Clerk 애플리케이션을 만들고 설정하고, 인증 설정을 보고, 사용자를 관리하고, 운영 인스턴스의 DNS 레코드를 확인할 수 있어요. 사용자는 각자 브라우저에서 자신의 Clerk 계정으로 로그인해요.",

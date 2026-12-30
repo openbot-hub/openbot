@@ -1,0 +1,33 @@
+{
+  "slug": "clearfeed",
+  "name": "ClearFeed",
+  "tagline": "Customer support requests",
+  "description": "Agents can search and update support requests within your ClearFeed permissions.",
+  "category": "productivity",
+  "creatorName": "ClearFeed",
+  "iconUrl": "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+  "version": "1.0.0",
+  "prompts": [
+    { "id": "prompt-open", "text": "Which requests are still open?" },
+    { "id": "prompt-today", "text": "Summarize today's new requests." },
+    { "id": "prompt-login", "text": "Find requests about login errors." }
+  ],
+  "apps": [
+    {
+      "id": "app-clearfeed-mcp",
+      "name": "ClearFeed",
+      "description": "Sign in to ClearFeed in your browser.",
+      "iconUrl": "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+      "server": {
+        "name": "clearfeed",
+        "transport": "http",
+        "url": "https://mcp.clearfeed.app/mcp",
+        "auth": [{ "id": "clearfeed-oauth", "kind": "link", "label": "Sign in" }]
+      }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://clearfeed.ai",
+  "privacyPolicyUrl": "https://clearfeed.ai/privacy-policy",
+  "termsUrl": "https://clearfeed.ai/tos"
+}

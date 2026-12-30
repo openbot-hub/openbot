@@ -1050,6 +1050,13 @@ export const messages = defineMessages("marketplace", {
     "How did the temperature signals at this site change over the last 24 hours?",
   "marketplace.plugin.clarify.prompt.anomalies": "Which signals moved outside their normal range this week?",
   "marketplace.plugin.clarify.prompt.find": "Find the signals that measure pump pressure.",
+  "marketplace.plugin.clearfeed.tagline": "Customer support requests",
+  "marketplace.plugin.clearfeed.description":
+    "Agents can search and update support requests within your ClearFeed permissions.",
+  "marketplace.plugin.clearfeed.app": "Sign in to ClearFeed in your browser.",
+  "marketplace.plugin.clearfeed.prompt.open": "Which requests are still open?",
+  "marketplace.plugin.clearfeed.prompt.today": "Summarize today's new requests.",
+  "marketplace.plugin.clearfeed.prompt.login": "Find requests about login errors.",
   "marketplace.plugin.clerk.tagline": "Authentication and users",
   "marketplace.plugin.clerk.description":
     "Clerk lets agents create and configure Clerk applications, view authentication settings, manage users, and check the DNS records of production instances. Each user signs in to their own Clerk account through the browser.",

@@ -1115,6 +1115,13 @@ export const messages = {
     "¿Cómo cambiaron las señales de temperatura de esta planta en las últimas 24 horas?",
   "marketplace.plugin.clarify.prompt.anomalies": "¿Qué señales se salieron de su rango normal esta semana?",
   "marketplace.plugin.clarify.prompt.find": "Encuentra las señales que miden la presión de las bombas.",
+  "marketplace.plugin.clearfeed.tagline": "Solicitudes de soporte al cliente",
+  "marketplace.plugin.clearfeed.description":
+    "Los agentes pueden buscar y actualizar solicitudes de soporte según tus permisos de ClearFeed.",
+  "marketplace.plugin.clearfeed.app": "Inicia sesión en ClearFeed en el navegador.",
+  "marketplace.plugin.clearfeed.prompt.open": "¿Qué solicitudes siguen abiertas?",
+  "marketplace.plugin.clearfeed.prompt.today": "Resume las solicitudes nuevas de hoy.",
+  "marketplace.plugin.clearfeed.prompt.login": "Busca solicitudes sobre errores de inicio de sesión.",
   "marketplace.plugin.clerk.tagline": "Autenticación y usuarios",
   "marketplace.plugin.clerk.description":
     "Clerk permite a los agentes crear y configurar aplicaciones de Clerk, ver los ajustes de autenticación, gestionar usuarios y comprobar los registros DNS de las instancias de producción. Cada usuario inicia sesión en su propia cuenta de Clerk desde el navegador.",

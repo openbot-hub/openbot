@@ -984,6 +984,12 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "איך השתנו אותות הטמפרטורה באתר הזה ב-24 השעות האחרונות?",
   "marketplace.plugin.clarify.prompt.anomalies": "אילו אותות חרגו מהטווח התקין שלהם השבוע?",
   "marketplace.plugin.clarify.prompt.find": "מצא את האותות שמודדים את הלחץ במשאבה.",
+  "marketplace.plugin.clearfeed.tagline": "פניות לתמיכת לקוחות",
+  "marketplace.plugin.clearfeed.description": "הסוכנים יכולים לחפש ולעדכן פניות תמיכה בהתאם להרשאות שלך ב-ClearFeed.",
+  "marketplace.plugin.clearfeed.app": "יש להיכנס ל-ClearFeed בדפדפן.",
+  "marketplace.plugin.clearfeed.prompt.open": "אילו פניות עדיין פתוחות?",
+  "marketplace.plugin.clearfeed.prompt.today": "סכם את הפניות החדשות מהיום.",
+  "marketplace.plugin.clearfeed.prompt.login": "מצא פניות על שגיאות בהתחברות.",
   "marketplace.plugin.clerk.tagline": "אימות ומשתמשים",
   "marketplace.plugin.clerk.description":
     "Clerk מאפשר לסוכנים ליצור ולהגדיר אפליקציות Clerk, להציג הגדרות אימות, לנהל משתמשים ולבדוק את רשומות ה-DNS של מופעי ייצור. כל משתמש מתחבר לחשבון Clerk שלו דרך הדפדפן.",

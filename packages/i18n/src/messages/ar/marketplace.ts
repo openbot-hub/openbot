@@ -1033,6 +1033,12 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "كيف تغيّرت إشارات الحرارة في هذا الموقع خلال آخر 24 ساعة؟",
   "marketplace.plugin.clarify.prompt.anomalies": "ما الإشارات التي خرجت عن نطاقها الطبيعي هذا الأسبوع؟",
   "marketplace.plugin.clarify.prompt.find": "ابحث عن الإشارات التي تقيس ضغط المضخة.",
+  "marketplace.plugin.clearfeed.tagline": "طلبات دعم العملاء",
+  "marketplace.plugin.clearfeed.description": "يمكن للوكلاء البحث عن طلبات الدعم وتحديثها وفقًا لصلاحياتك في ClearFeed.",
+  "marketplace.plugin.clearfeed.app": "سجّل الدخول إلى ClearFeed في المتصفح.",
+  "marketplace.plugin.clearfeed.prompt.open": "ما الطلبات التي لا تزال مفتوحة؟",
+  "marketplace.plugin.clearfeed.prompt.today": "لخّص طلبات اليوم الجديدة.",
+  "marketplace.plugin.clearfeed.prompt.login": "ابحث عن الطلبات المتعلقة بأخطاء تسجيل الدخول.",
   "marketplace.plugin.clerk.tagline": "المصادقة والمستخدمون",
   "marketplace.plugin.clerk.description":
     "يتيح Clerk للوكلاء إنشاء تطبيقات Clerk وإعدادها، وعرض إعدادات المصادقة، وإدارة المستخدمين، وفحص سجلات DNS لنُسخ الإنتاج. يسجّل كل مستخدم الدخول إلى حساب Clerk الخاص به عبر المتصفح.",

@@ -1112,6 +1112,13 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "Bagaimana perubahan sinyal suhu di lokasi ini selama 24 jam terakhir?",
   "marketplace.plugin.clarify.prompt.anomalies": "Sinyal mana yang keluar dari rentang normalnya minggu ini?",
   "marketplace.plugin.clarify.prompt.find": "Cari sinyal yang mengukur tekanan pompa.",
+  "marketplace.plugin.clearfeed.tagline": "Permintaan dukungan pelanggan",
+  "marketplace.plugin.clearfeed.description":
+    "Agen dapat mencari dan memperbarui permintaan dukungan sesuai izin Anda di ClearFeed.",
+  "marketplace.plugin.clearfeed.app": "Masuk ke ClearFeed di browser Anda.",
+  "marketplace.plugin.clearfeed.prompt.open": "Permintaan mana yang masih terbuka?",
+  "marketplace.plugin.clearfeed.prompt.today": "Ringkas permintaan baru hari ini.",
+  "marketplace.plugin.clearfeed.prompt.login": "Cari permintaan tentang kesalahan saat masuk.",
   "marketplace.plugin.clerk.tagline": "Autentikasi dan pengguna",
   "marketplace.plugin.clerk.description":
     "Clerk memungkinkan agen membuat dan mengatur aplikasi Clerk, melihat pengaturan autentikasi, mengelola pengguna, serta memeriksa catatan DNS instans produksi. Setiap pengguna masuk ke akun Clerk sendiri melalui browser.",

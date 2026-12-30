@@ -971,6 +971,12 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "สัญญาณอุณหภูมิที่ไซต์นี้เปลี่ยนไปอย่างไรใน 24 ชั่วโมงที่ผ่านมา",
   "marketplace.plugin.clarify.prompt.anomalies": "สัญญาณไหนเคลื่อนออกนอกช่วงปกติในสัปดาห์นี้",
   "marketplace.plugin.clarify.prompt.find": "หาสัญญาณที่วัดแรงดันของปั๊ม",
+  "marketplace.plugin.clearfeed.tagline": "คำขอรับการสนับสนุนของลูกค้า",
+  "marketplace.plugin.clearfeed.description": "เอเจนต์ค้นหาและอัปเดตคำขอรับการสนับสนุนได้ตามสิทธิ์ของคุณใน ClearFeed",
+  "marketplace.plugin.clearfeed.app": "ลงชื่อเข้าใช้ ClearFeed ในเบราว์เซอร์",
+  "marketplace.plugin.clearfeed.prompt.open": "คำขอใดบ้างที่ยังเปิดอยู่",
+  "marketplace.plugin.clearfeed.prompt.today": "สรุปคำขอใหม่ของวันนี้",
+  "marketplace.plugin.clearfeed.prompt.login": "ค้นหาคำขอเกี่ยวกับข้อผิดพลาดในการเข้าสู่ระบบ",
   "marketplace.plugin.clerk.tagline": "การยืนยันตัวตนและผู้ใช้",
   "marketplace.plugin.clerk.description":
     "Clerk ให้เอเจนต์สร้างและตั้งค่าแอปพลิเคชัน Clerk ดูการตั้งค่าการยืนยันตัวตน จัดการผู้ใช้ และตรวจสอบเรกคอร์ด DNS ของอินสแตนซ์ production ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Clerk ของตัวเองผ่านเบราว์เซอร์",

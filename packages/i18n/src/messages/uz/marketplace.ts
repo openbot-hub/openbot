@@ -1143,6 +1143,13 @@ export const messages = {
     "Oxirgi 24 soat ichida ushbu obyektdagi harorat signallari qanday oʻzgardi?",
   "marketplace.plugin.clarify.prompt.anomalies": "Bu hafta qaysi signallar oʻz meʼyoriy oraligʻidan chiqib ketdi?",
   "marketplace.plugin.clarify.prompt.find": "Nasos bosimini oʻlchaydigan signallarni top.",
+  "marketplace.plugin.clearfeed.tagline": "Mijozlarning yordam soʻrovlari",
+  "marketplace.plugin.clearfeed.description":
+    "Agentlar ClearFeed ruxsatlaringiz doirasida yordam soʻrovlarini qidirishi va yangilashi mumkin.",
+  "marketplace.plugin.clearfeed.app": "Brauzerda ClearFeed hisobingizga kiring.",
+  "marketplace.plugin.clearfeed.prompt.open": "Qaysi soʻrovlar hali ochiq?",
+  "marketplace.plugin.clearfeed.prompt.today": "Bugungi yangi soʻrovlarni qisqacha bayon qil.",
+  "marketplace.plugin.clearfeed.prompt.login": "Hisobga kirishdagi xatolarga oid soʻrovlarni top.",
   "marketplace.plugin.clerk.tagline": "Autentifikatsiya va foydalanuvchilar",
   "marketplace.plugin.clerk.description":
     "Clerk agentlarga Clerk ilovalarini yaratish va sozlash, autentifikatsiya sozlamalarini koʻrish, foydalanuvchilarni boshqarish va ishlab chiqarish nusxalarining DNS yozuvlarini tekshirish imkonini beradi. Har bir foydalanuvchi brauzer orqali oʻz Clerk hisobiga kiradi.",

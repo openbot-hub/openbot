@@ -3443,6 +3443,37 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "clearfeed",
+    name: "ClearFeed",
+    tagline: "Customer support requests",
+    description: "Agents can search and update support requests within your ClearFeed permissions.",
+    category: "productivity",
+    creatorName: "ClearFeed",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-open", text: "Which requests are still open?" },
+      { id: "prompt-today", text: "Summarize today's new requests." },
+      { id: "prompt-login", text: "Find requests about login errors." },
+    ],
+    websiteUrl: "https://clearfeed.ai",
+    privacyPolicyUrl: "https://clearfeed.ai/privacy-policy",
+    termsUrl: "https://clearfeed.ai/tos",
+    featured: false,
+    apps: [
+      {
+        id: "app-clearfeed-mcp",
+        name: "ClearFeed",
+        description: "Sign in to ClearFeed in your browser.",
+        server: {
+          name: "clearfeed",
+          transport: "http",
+          url: "https://mcp.clearfeed.app/mcp",
+          auth: [{ id: "clearfeed-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "clerk",
     name: "Clerk",
     tagline: "Authentication and users",

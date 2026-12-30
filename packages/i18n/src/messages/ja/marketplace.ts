@@ -1095,6 +1095,13 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "この拠点の温度シグナルは、過去 24 時間でどう変わりましたか？",
   "marketplace.plugin.clarify.prompt.anomalies": "今週、通常の範囲を外れたシグナルはどれですか？",
   "marketplace.plugin.clarify.prompt.find": "ポンプの圧力を測定しているシグナルを探してください。",
+  "marketplace.plugin.clearfeed.tagline": "カスタマーサポートへの問い合わせ",
+  "marketplace.plugin.clearfeed.description":
+    "エージェントは、あなたの ClearFeed の権限の範囲内で問い合わせを検索、更新できます。",
+  "marketplace.plugin.clearfeed.app": "ブラウザーで ClearFeed にサインインしてください。",
+  "marketplace.plugin.clearfeed.prompt.open": "未解決の問い合わせはどれですか？",
+  "marketplace.plugin.clearfeed.prompt.today": "今日の新しい問い合わせを要約してください。",
+  "marketplace.plugin.clearfeed.prompt.login": "ログインエラーに関する問い合わせを探してください。",
   "marketplace.plugin.clerk.tagline": "認証とユーザー",
   "marketplace.plugin.clerk.description":
     "Clerk を使うと、エージェントは Clerk のアプリケーションを作成して設定し、認証の設定を確認し、ユーザーを管理し、本番インスタンスの DNS レコードを確認できます。各ユーザーはブラウザーで自分の Clerk アカウントにサインインします。",

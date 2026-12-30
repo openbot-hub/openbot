@@ -95,6 +95,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "cartesia",
   "circleback",
   "clarify",
+  "clearfeed",
   "clerk",
   "clickhouse",
   "close",

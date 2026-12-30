@@ -98,6 +98,7 @@
     { "slug": "cartesia", "version": "1.0.0", "featured": false },
     { "slug": "circleback", "version": "1.0.0", "featured": false },
     { "slug": "clarify", "version": "1.0.0", "featured": false },
+    { "slug": "clearfeed", "version": "1.0.0", "featured": false },
     { "slug": "clerk", "version": "1.0.0", "featured": false },
     { "slug": "clickhouse", "version": "1.0.0", "featured": false },
     { "slug": "close", "version": "1.0.0", "featured": false },

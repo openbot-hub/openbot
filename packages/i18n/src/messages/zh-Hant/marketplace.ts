@@ -925,6 +925,12 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "這個站點的溫度訊號在過去 24 小時有什麼變化？",
   "marketplace.plugin.clarify.prompt.anomalies": "本週哪些訊號超出了正常範圍？",
   "marketplace.plugin.clarify.prompt.find": "找出測量泵壓的訊號。",
+  "marketplace.plugin.clearfeed.tagline": "客戶支援請求",
+  "marketplace.plugin.clearfeed.description": "智慧體可以在你的 ClearFeed 權限範圍內搜尋和更新支援請求。",
+  "marketplace.plugin.clearfeed.app": "請在瀏覽器中登入 ClearFeed。",
+  "marketplace.plugin.clearfeed.prompt.open": "哪些請求仍處於開啟狀態？",
+  "marketplace.plugin.clearfeed.prompt.today": "總結今天新增的請求。",
+  "marketplace.plugin.clearfeed.prompt.login": "查詢與登入錯誤有關的請求。",
   "marketplace.plugin.clerk.tagline": "身份驗證與使用者",
   "marketplace.plugin.clerk.description":
     "Clerk 讓助手可以建立和配置 Clerk 應用，檢視身份驗證設定，管理使用者，並檢查生產實例的 DNS 記錄。每位使用者透過瀏覽器登入自己的 Clerk 帳戶。",

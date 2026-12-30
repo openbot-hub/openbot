@@ -1075,6 +1075,13 @@ export const messages = {
   "marketplace.plugin.clarify.prompt.trend": "Bu tesisteki sıcaklık sinyalleri son 24 saatte nasıl değişti?",
   "marketplace.plugin.clarify.prompt.anomalies": "Bu hafta hangi sinyaller normal aralığının dışına çıktı?",
   "marketplace.plugin.clarify.prompt.find": "Pompa basıncını ölçen sinyalleri bul.",
+  "marketplace.plugin.clearfeed.tagline": "Müşteri destek talepleri",
+  "marketplace.plugin.clearfeed.description":
+    "Ajanlar ClearFeed izinleriniz kapsamında destek taleplerini arayabilir ve güncelleyebilir.",
+  "marketplace.plugin.clearfeed.app": "Tarayıcınızda ClearFeed hesabınıza giriş yapın.",
+  "marketplace.plugin.clearfeed.prompt.open": "Hangi talepler hâlâ açık?",
+  "marketplace.plugin.clearfeed.prompt.today": "Bugünün yeni taleplerini özetle.",
+  "marketplace.plugin.clearfeed.prompt.login": "Oturum açma hatalarıyla ilgili talepleri bul.",
   "marketplace.plugin.clerk.tagline": "Kimlik doğrulama ve kullanıcılar",
   "marketplace.plugin.clerk.description":
     "Clerk, ajanların Clerk uygulamaları oluşturup yapılandırmasına, kimlik doğrulama ayarlarını görüntülemesine, kullanıcıları yönetmesine ve canlı örneklerin DNS kayıtlarını kontrol etmesine olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Clerk hesabında oturum açar.",

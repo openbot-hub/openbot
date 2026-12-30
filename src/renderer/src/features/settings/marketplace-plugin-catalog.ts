@@ -4150,6 +4150,45 @@ const CLARIFY: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/clarify",
 };
 
+const CLEARFEED: MarketplacePluginDetail = {
+  id: "plugin-clearfeed",
+  slug: "clearfeed",
+  name: "ClearFeed",
+  tagline: "Customer support requests",
+  description: "Agents can search and update support requests within your ClearFeed permissions.",
+  category: "productivity",
+  creatorName: "ClearFeed",
+  iconUrl: "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-open", text: "Which requests are still open?" },
+    { id: "prompt-today", text: "Summarize today's new requests." },
+    { id: "prompt-login", text: "Find requests about login errors." },
+  ],
+  apps: [
+    {
+      id: "app-clearfeed-mcp",
+      name: "ClearFeed",
+      description: "Sign in to ClearFeed in your browser.",
+      iconUrl: "https://avatars.githubusercontent.com/u/82765657?s=256&v=4",
+      server: {
+        name: "clearfeed",
+        transport: "http",
+        url: "https://mcp.clearfeed.app/mcp",
+        auth: [{ id: "clearfeed-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://clearfeed.ai",
+  privacyPolicyUrl: "https://clearfeed.ai/privacy-policy",
+  termsUrl: "https://clearfeed.ai/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/clearfeed",
+};
+
 const CLERK: MarketplacePluginDetail = {
   id: "plugin-clerk",
   slug: "clerk",
@@ -11411,6 +11450,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   CARTESIA,
   CIRCLEBACK,
   CLARIFY,
+  CLEARFEED,
   CLERK,
   CLICKHOUSE,
   CLOSE,
