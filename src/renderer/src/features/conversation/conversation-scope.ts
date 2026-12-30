@@ -3708,7 +3708,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (!agentId) return;
     const open = openVoiceChat();
     const startThread = props.threads?.onStart;
-    if (open && voiceChatThreadId(open) === taskId) controller.voiceSessions.stop(open);
+    if (open && voiceChatThreadId(open) === taskId) endVoiceChat(open);
     else if (!voiceConversationAvailable()) return;
     else if (taskId !== DRAFT_THREAD_ID) controller.voiceSessions.start({ agentId, taskId });
     else if (startThread) controller.voiceSessions.start(newThreadVoiceChat(agentId, startThread));
@@ -3729,9 +3729,20 @@ export function createConversationViewScope(props: ConversationProps) {
       });
     else toggleVoiceChat(null);
   };
+  let endedNewThreadChat: VoiceChat | undefined;
+  const newThreadView = createMemo(() =>
+    props.threads?.open === null ? `${props.server?.id ?? "local"}:${conversationOwnerId(props)}` : null,
+  );
+  createEffect(newThreadView, () => {
+    endedNewThreadChat = undefined;
+  });
+  function endVoiceChat(chat: VoiceChat) {
+    endedNewThreadChat = chat.newThread ? chat : undefined;
+    controller.voiceSessions.stop(chat);
+  }
   function endVoiceConversation() {
     const chat = openVoiceChat();
-    if (chat) controller.voiceSessions.stop(chat);
+    if (chat) endVoiceChat(chat);
   }
   const callableThread = (taskId: string): SideThread | undefined => {
     if (props.threads?.readOnly) return undefined;
@@ -3844,7 +3855,7 @@ export function createConversationViewScope(props: ConversationProps) {
     };
   }
   function newThreadCall(key: string) {
-    const chat = openVoiceChat();
+    const chat = openVoiceChat() ?? endedNewThreadChat;
     const newThread = chat?.newThread;
     if (!newThread || newThread.threadId()) return undefined;
     const target = { agentId: chat.agentId, serverId: props.server?.id ?? "local" };
