@@ -49,6 +49,7 @@ const failureSchema = z.object({
   runs: z.number(),
   since: z.number(),
   alerted: z.boolean(),
+  reconnecting: z.number().optional(),
 });
 type Failure = z.infer<typeof failureSchema>;
 
@@ -413,11 +414,17 @@ function updateFailures(state: State, check: Check, now: number) {
   }
   for (const [key, problem] of check.problems) {
     const last = state.failures[key];
+    const reconnecting = (last?.reconnecting ?? 0) + 1;
     const keepReason =
-      last !== undefined && confirmed(last) && last.group === "server" && problem.reason === NOT_CONNECTED_REASON;
+      last !== undefined &&
+      confirmed(last) &&
+      last.group === "server" &&
+      last.reason !== NOT_CONNECTED_REASON &&
+      problem.reason === NOT_CONNECTED_REASON &&
+      reconnecting < FAILURES_BEFORE_ALERT.restart;
     state.failures[key] = {
       ...problem,
-      ...(keepReason ? { reason: last.reason, group: last.group } : {}),
+      ...(keepReason ? { reason: last.reason, group: last.group, reconnecting } : {}),
       runs: (last?.runs ?? 0) + 1,
       since: last?.since ?? now,
       alerted: last?.alerted ?? false,
