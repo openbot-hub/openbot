@@ -3376,11 +3376,12 @@ export class MailboxStore {
   }
 
   #noteChangedRequests(): void {
-    for (const id of this.#changes.deliveryIds) {
-      const delivery = this.#deliveryById(id);
-      const sender = this.#messageById(delivery?.messageId)?.sender;
-      if (!delivery || sender?.kind !== "agent") continue;
-      this.#noteChangedRequest(delivery.recipientAgentId, sender.agentId);
+    const changed = new Set([...this.#changes.deliveryIds].flatMap((id) => this.#deliveryById(id) ?? []));
+    for (const id of this.#changes.messageIds)
+      for (const delivery of this.#deliveriesOfMessage(id)) changed.add(delivery);
+    for (const delivery of changed) {
+      const sender = this.#messageById(delivery.messageId)?.sender;
+      if (sender?.kind === "agent") this.#noteChangedRequest(delivery.recipientAgentId, sender.agentId);
     }
   }
 
@@ -3390,7 +3391,7 @@ export class MailboxStore {
     this.#requestRevisions.set(agentId, revisions);
   }
 
-  threadRenamed(agentId: string, taskId: string): void {
+  threadChanged(agentId: string, taskId: string): void {
     const starter = this.#threadStarter(taskId);
     if (starter !== null) this.#noteChangedRequest(agentId, starter);
   }

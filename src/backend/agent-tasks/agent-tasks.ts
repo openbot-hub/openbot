@@ -958,7 +958,7 @@ export class AgentTasks implements TaskLanes {
       throw new Error(sourceText("error.backend.threadTitleRequired"));
     this.#naming.delete(task.taskId);
     this.#store.rename(task.threadId, trimmed);
-    this.#mailbox.threadRenamed(task.agentId, task.taskId);
+    this.#mailbox.threadChanged(task.agentId, task.taskId);
     this.changed(task.agentId);
   }
 
@@ -996,6 +996,7 @@ export class AgentTasks implements TaskLanes {
     this.#turnEndWaiters.delete(task.taskId);
     this.#closedWithWork.delete(task.threadId);
     this.#store.delete(task.taskId);
+    this.#mailbox.threadChanged(task.agentId, task.taskId);
     this.changed(task.agentId);
   }
 
