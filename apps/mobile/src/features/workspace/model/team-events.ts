@@ -251,6 +251,7 @@ export function syncEventQueries(
 }
 
 const AGENTS_CHANGED_QUERIES_MS = 250;
+const ROUTINE_REFRESH_GAP_MS = 2_000;
 const scheduledAgentsChanged = new WeakMap<QueryClient, Set<string>>();
 const scheduledRoutineChanges = new WeakMap<QueryClient, Map<string, { pending: boolean }>>();
 
@@ -347,7 +348,8 @@ function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, serverId
       ),
     );
     if (scheduled.get(id) !== refresh) return;
-    if (reading || refresh.pending) setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);
+    if (reading) setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);
+    else if (refresh.pending) setTimeout(flush, ROUTINE_REFRESH_GAP_MS);
     else scheduled.delete(id);
   };
   setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);

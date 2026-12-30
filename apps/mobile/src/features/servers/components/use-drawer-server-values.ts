@@ -5,7 +5,8 @@ import { useEffect, useMemo } from "react";
 import { lastUsageDays } from "@/features/agents/components/usage-range-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useServerThreadReads } from "@/features/chat/components/use-agent-thread-reads";
-import { prefetchFirstScheduleWeek } from "@/features/servers/model/schedule-weeks";
+import { prefetchScheduleMonth } from "@/features/servers/model/schedule-calendar";
+import { useScheduleView } from "@/features/servers/model/schedule-view";
 import { TASK_LISTS_KEPT_BY_EVENTS_MS, useServerTaskLists } from "@/features/servers/model/use-server-tasks";
 import {
   useMobileWorkspaceActions,
@@ -49,7 +50,7 @@ export function useDrawerMemberCount(serverId: string): number | null {
 export function useDrawerServerValues(server: MobileServer | undefined, open: boolean): DrawerServerValues {
   const { t, format } = useText();
   const queryScope = useQueryScope();
-  const { loadRoutineCalendar, loadCompactRoutineCalendar, loadHostAnalytics } = useMobileWorkspaceActions();
+  const { loadRoutineCalendar, loadRoutineMonth, loadHostAnalytics } = useMobileWorkspaceActions();
   const serverId = server?.id ?? "";
   const memberCount = useDrawerMemberCount(serverId);
   const cached = useDrawerSnapshot(serverId);
@@ -69,12 +70,13 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
     failed: threadReadsFailed,
   } = useServerThreadReads(serverId, serverTasks.tasks);
   const queryClient = useQueryClient();
+  const { filter } = useScheduleView(serverId);
   const prefetchSchedule = useMobileWorkspaceSelector((current) => enabled && current.canLoadRoutineCalendar(serverId));
   useEffect(() => {
     if (!prefetchSchedule) return;
     const today = calendarDayOf(new Date(), phoneTimeZone(Date.now()));
-    void prefetchFirstScheduleWeek(queryClient, queryScope, serverId, today, loadCompactRoutineCalendar);
-  }, [prefetchSchedule, queryClient, queryScope, serverId, loadCompactRoutineCalendar]);
+    void prefetchScheduleMonth(queryClient, queryScope, serverId, today, filter, loadRoutineMonth);
+  }, [prefetchSchedule, queryClient, queryScope, serverId, filter, loadRoutineMonth]);
   const routines = useQuery({
     queryKey: queryKeys.serverRoutines(queryScope, serverId, from, to),
     queryFn: () =>

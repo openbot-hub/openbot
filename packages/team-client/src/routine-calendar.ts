@@ -323,38 +323,55 @@ function upcomingOccurrenceTimes(
   }
 }
 
+export const visitCalendarRecords = Effect.fn("RoutineCalendar.visitRecords")(function* <E>(
+  load: (cursor?: string) => Effect.Effect<RoutineCalendarPage, E>,
+  visit: (row: CalendarRow, asOf: number) => void,
+): Effect.fn.Return<void, E> {
+  const seen = new Set<string>();
+  let page = yield* load();
+  const { asOf } = page;
+  let lastYield = Date.now();
+  for (;;) {
+    const history = calendarRunHistory(page.runs);
+    for (const routine of page.routines) {
+      if (seen.has(routine.id)) throw new Error("Duplicate routine in calendar page.");
+      seen.add(routine.id);
+      visit({ routine, history: history.get(routine.id) ?? [] }, asOf);
+      if (Date.now() - lastYield >= 8) {
+        yield* Effect.yieldNow;
+        lastYield = Date.now();
+      }
+    }
+    if (!page.next) return;
+    if (!page.routines.length) throw new Error("Empty routine calendar page.");
+    page = yield* load(page.next);
+  }
+});
+
+export function calendarRunHistory(runs: readonly RoutineCalendarRun[]): Map<string, CalendarRow["history"]> {
+  const history = new Map<string, CalendarRow["history"]>();
+  for (const run of runs) {
+    if (run.status === "scheduled") continue;
+    const kept = { id: run.id, status: run.status, scheduledFor: run.at };
+    const known = history.get(run.routineId);
+    if (known) known.push(kept);
+    else history.set(run.routineId, [kept]);
+  }
+  return history;
+}
+
 export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function* <E>(
   input: RoutineCalendarInput,
   load: (cursor?: string) => Effect.Effect<RoutineCalendarPage, E>,
 ): Effect.fn.Return<RoutineCalendar, E> {
   const range = { from: new Date(input.from), to: new Date(input.to) };
   const calendar: RoutineCalendar = { routines: [], runs: [] };
-  const seen = new Set<string>();
-  let page = yield* load();
-  const expand = calendarExpansion(range, new Date(page.asOf));
-  let lastYield = Date.now();
-  for (;;) {
-    const history = new Map<string, CalendarRow["history"]>();
-    for (const run of page.runs) {
-      if (run.status === "scheduled") continue;
-      const runs = history.get(run.routineId) ?? [];
-      runs.push({ id: run.id, status: run.status, scheduledFor: run.at });
-      history.set(run.routineId, runs);
-    }
-    for (const routine of page.routines) {
-      if (seen.has(routine.id)) throw new Error("Duplicate routine in calendar page.");
-      seen.add(routine.id);
-      calendar.routines.push(routine);
-      for (const run of expand({ routine, history: history.get(routine.id) ?? [] })) calendar.runs.push(run);
-      if (Date.now() - lastYield >= 8) {
-        yield* Effect.yieldNow;
-        lastYield = Date.now();
-      }
-    }
-    if (!page.next) break;
-    if (!page.routines.length) throw new Error("Empty routine calendar page.");
-    page = yield* load(page.next);
-  }
+  let expand: ReturnType<typeof calendarExpansion> | null = null;
+  yield* visitCalendarRecords(load, (row, asOf) => {
+    expand ??= calendarExpansion(range, new Date(asOf));
+    calendar.routines.push(row.routine);
+    for (const run of expand(row)) calendar.runs.push(run);
+  });
   return calendar;
 });
 
