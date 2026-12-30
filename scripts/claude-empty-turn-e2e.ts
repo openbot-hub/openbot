@@ -27,6 +27,8 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
+const lostSession = join(root, "lost-session");
+const REASONING_THEN_LOST = "REASONING-THEN-LOST-SESSION";
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
@@ -102,6 +104,17 @@ const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes(${JSON.stringify(REASONING_THEN_LOST)})) {
+    if (fs.existsSync(${JSON.stringify(lostSession)})) {
+      assistant(message, [{ type: "text", text: "Done." }]);
+      result(message, "Done.");
+      return;
+    }
+    fs.writeFileSync(${JSON.stringify(lostSession)}, "");
+    assistant(message, [{ type: "thinking", thinking: "I look at the log first.", signature: "s" }]);
+    errorResult(message, ["No conversation found with session ID: " + sessionId]);
+    return;
+  }
   if (text.includes("OVERFLOW-")) {
     if (text.includes("OVERFLOW-ONCE") && !text.includes("OVERFLOW-ALWAYS") && text.includes("interrupted task progress")) {
       assistant(message, [{ type: "text", text: "Continued." }]);
@@ -561,6 +574,17 @@ try {
         report.failures.push(`a refusal for the balance, ${text} ${label}: ${JSON.stringify(result)}.`);
     }
   }
+  const lost = await runCase(REASONING_THEN_LOST);
+  if (lost.status !== "completed" || lost.runs !== 2 || lost.lastAnswer !== "Done.")
+    report.failures.push(
+      `a lost session after only reasoning: ${JSON.stringify(lost)}, not a second run with an answer.`,
+    );
+  const leftReasoning = database
+    .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+    .messages.filter((message) => message.id.endsWith(":reasoning"));
+  if (leftReasoning.length > 0)
+    report.failures.push(`the chat keeps the reasoning of the first run: ${JSON.stringify(leftReasoning)}.`);
+
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

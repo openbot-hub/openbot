@@ -60,7 +60,7 @@ import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
 import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait } from "../browser-tool-actions";
-import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
+import { CLAUDE_REASONING_SUFFIX, newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
@@ -4108,11 +4108,12 @@ export class TurnLifecycle {
       message = newAssistantMessage(itemId, turnId);
       snapshot.messages.push(message);
     }
-    this.#markProduced(
-      turnId,
-      notification.method === "item/agentMessage/delta" && delta.trim() !== "" && message.itemType !== "commentary",
-      delta.trim() !== "",
-    );
+    if (!this.#isClaudeReasoning(turnId, itemId))
+      this.#markProduced(
+        turnId,
+        notification.method === "item/agentMessage/delta" && delta.trim() !== "" && message.itemType !== "commentary",
+        delta.trim() !== "",
+      );
     this.#traces.observe(
       turnId,
       itemId,
@@ -4533,7 +4534,11 @@ export class TurnLifecycle {
         if (running && item.type === "userMessage" && carriesHandoff(item)) running.carriedHistory = true;
         if (running)
           running.readFiles = newestFiles(running.readFiles, readFilePaths(item, getArray(params, "filePaths")));
-        if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
+        if (
+          item.type !== "userMessage" &&
+          (notification.method !== "item/completed" || !isEmptyAnswer(item)) &&
+          !this.#isClaudeReasoning(turnId, itemId)
+        ) {
           const acted = isRepeatedWork(item);
           if (running && acted && item.type !== "agentMessage") running.ranStep = true;
           if (running && acted && !isStepListTool(item.name)) running.workedBesidesStepList = true;
@@ -8282,10 +8287,22 @@ export class TurnLifecycle {
       this.#taskForThread(agentId, threadId) !== null && this.#conversation.channelForThread(taskThread) === null
         ? taskThread
         : null;
+    const reasoningId = `${turnId}${CLAUDE_REASONING_SUFFIX}`;
+    const onlyReasoned = !snapshot.messages.some(
+      (message) =>
+        message.turnId === turnId &&
+        message.author === "assistant" &&
+        message.id !== reasoningId &&
+        !isEmptyAttemptText(message, turnId),
+    );
     if (!resumeAfterUsageLimit)
       for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
         const message = snapshot.messages[index];
-        if (isEmptyAttemptText(message, turnId) || (message && failureReports?.has(message.id)))
+        if (
+          isEmptyAttemptText(message, turnId) ||
+          (message && failureReports?.has(message.id)) ||
+          (onlyReasoned && message?.id === reasoningId)
+        )
           snapshot.messages.splice(index, 1);
       }
     for (const { delivery, resumeAfterUsageLimit: earlier } of deliveries) {
@@ -8332,6 +8349,12 @@ export class TurnLifecycle {
       endReason,
     });
   }, Effect.uninterruptible);
+
+  #isClaudeReasoning(turnId: string, itemId: string | null): boolean {
+    return (
+      this.#runningTurns.get(turnId)?.client.provider === "claude" && itemId?.endsWith(CLAUDE_REASONING_SUFFIX) === true
+    );
+  }
 
   #markProduced(turnId: string, acted: boolean, streamed = acted, reaction = false, wroteOutput = true): void {
     const running = this.#runningTurns.get(turnId);
