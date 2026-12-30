@@ -11,6 +11,7 @@ import {
   walkChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
 import { summarizeTurns, turnThinkingSteps } from "../apps/mobile/src/features/chat/model/turn-thinking";
+import { piMcpServerName } from "../src/backend/pi-mcp-names";
 import { createTurnSteps } from "../src/renderer/src/features/conversation/turn-steps";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thinking-step-long-text-e2e");
@@ -283,6 +284,8 @@ try {
   assert.deepEqual(failedApps([toolStep(1, "mcp__notion__pages__read", refused)]), ["notion"]);
   const builtIn = ["Bash", "Read", "WebFetch", "openbot.send_message", "openbot_browser.click", "computer_use.click"];
   assert.deepEqual(failedApps(builtIn.map((name, index) => toolStep(index, name, refused))), []);
+  const piTool = `mcp__${piMcpServerName("local", "openbot")}__send_message`;
+  assert.deepEqual(failedApps([toolStep(1, piTool, refused)]), [], "A tool of OpenBot on Pi has a mark.");
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

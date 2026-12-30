@@ -39,12 +39,13 @@ const BUILT_IN_TOOL_SERVERS: ReadonlySet<string> = new Set([
   COMPUTER_USE_MCP_SERVER_NAME,
 ]);
 const TOOL_SERVER = /^(?:mcp__(.+?)__|([^.]+)\.)./u;
+const PI_SERVER_HASH = /^openbot_[0-9a-f]{8}$/u;
 const REFUSED_BY_USER = /\buser (?:rejected|cancelled|declined|denied|did not allow|doesn't want)\b/iu;
 
 export function connectedAppOf(toolName: string | undefined): string | null {
   const match = TOOL_SERVER.exec(toolName ?? "");
   const server = match?.[1] ?? match?.[2];
-  return server && !BUILT_IN_TOOL_SERVERS.has(server) ? server : null;
+  return server && !BUILT_IN_TOOL_SERVERS.has(server) && !PI_SERVER_HASH.test(server) ? server : null;
 }
 
 export function failedConnectedApps(steps: readonly ConversationTraceStep[]): string[] {
