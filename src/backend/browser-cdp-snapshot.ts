@@ -102,7 +102,7 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule, shadowRootQueue = "roots"):
   }
   if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) return NodeFilter.FILTER_ACCEPT;
   let hidden = node.namespaceURI === 'http://www.w3.org/2000/svg' && ${JSON.stringify(SVG_RESOURCE_TAGS)}.includes(node.localName);
-  hidden ||= Element.prototype.hasAttribute.call(node, 'hidden') || (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
+  hidden ||= (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
   if (!hidden) {
     const style = node.ownerDocument.defaultView?.getComputedStyle(node);
     hidden = !style || style.display === 'none' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
@@ -131,7 +131,7 @@ export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? 
 
 export function elementRules(strict: boolean): string {
   return `const hidesSubtree = node => {
-      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert')) return true;
+      if (Element.prototype.hasAttribute.call(node, 'inert')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
       return !style || style.display === 'none' || style.contentVisibility === 'hidden';
     };
