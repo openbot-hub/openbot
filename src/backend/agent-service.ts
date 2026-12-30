@@ -12954,13 +12954,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #moveBeforeQueuedReports(agentId: string, deliveryId: string): Effect.Effect<void> {
-    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    const lane = this.#mailbox.laneIdForDelivery(deliveryId);
     const order = this.#mailbox.queuedDeliveryIds(agentId);
     const from = order.indexOf(deliveryId);
     let to = from;
     for (let index = from - 1; index >= 0; index -= 1) {
       const id = order[index];
-      if (id === undefined || this.#mailbox.taskIdForDelivery(id) !== taskId) continue;
+      if (id === undefined || this.#mailbox.laneIdForDelivery(id) !== lane) continue;
       const delivery = this.#mailbox.getDelivery(id)?.delivery;
       if (!delivery || !isAgentReport(delivery)) break;
       to = index;
