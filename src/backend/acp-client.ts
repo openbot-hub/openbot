@@ -9930,7 +9930,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const until = Date.now() + ACP_BACKGROUND_TURN_OPEN_MS;
     while (thread?.backgroundTurnsLive && !thread.activeTurn && Date.now() < until)
       yield* Effect.sleep(ACP_BACKGROUND_TURN_OPEN_POLL_MS);
-    return thread?.activeTurn ? { ...call, turnId: thread.activeTurn.id } : call;
+    return thread?.activeTurn?.unprompted ? { ...call, turnId: thread.activeTurn.id } : call;
   });
 
   readonly #callDynamicTool = Effect.fn("AcpAgentClient.callDynamicTool")(function* (

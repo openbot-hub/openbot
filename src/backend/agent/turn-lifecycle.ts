@@ -1050,6 +1050,7 @@ interface RunningTurn extends TokenCounter {
   openRetry?: { startedAt: number; detail: string; wait: TurnRetryWait | null };
   reports: Map<string, string>;
   continues: readonly string[];
+  backgroundOrigin: string | null;
   taskReports: Map<string, string[]>;
   toolNotes: Set<ToolNoteKind>;
 }
@@ -4016,11 +4017,9 @@ export class TurnLifecycle {
     return { requests, turns: [...turns] };
   }
 
-  #startedContinues(agentId: string, threadId: string, params: unknown): string[] {
-    const backgroundOrigin = getString(params, "backgroundOrigin");
-    if (backgroundOrigin && this.#hooks.isRoutineThread(this.#conversation.publicThreadId(agentId, threadId)))
-      return [backgroundOrigin];
-    return getArray(params, "continues").filter(isString);
+  #routineBackgroundOrigin(agentId: string, threadId: string, params: unknown): string | null {
+    const origin = getString(params, "backgroundOrigin");
+    return origin && this.#hooks.isRoutineThread(this.#conversation.publicThreadId(agentId, threadId)) ? origin : null;
   }
 
   #noteSelfStartedOrigins(turnId: string, origins: readonly string[]): void {
@@ -4485,6 +4484,7 @@ export class TurnLifecycle {
         for (const [id, candidate] of this.#deliveryStarts) if (candidate === start) this.#deliveryStarts.delete(id);
         this.#attention.takeUserDecline(agentId, threadId);
         const startedBy = this.#store.get(agentId);
+        const backgroundOrigin = unprompted ? this.#routineBackgroundOrigin(agentId, threadId, params) : null;
         this.#runningTurns.set(turnId, {
           client: source,
           agentId,
@@ -4524,7 +4524,12 @@ export class TurnLifecycle {
           unprompted,
           startedOn: startedBy ? { ...runAccountOf(startedBy), model: onStartedModel(startedBy, params).model } : null,
           reports: new Map(),
-          continues: unprompted ? this.#startedContinues(agentId, threadId, params) : [],
+          continues: backgroundOrigin
+            ? [backgroundOrigin]
+            : unprompted
+              ? getArray(params, "continues").filter(isString)
+              : [],
+          backgroundOrigin,
           taskReports: unprompted ? startedTaskReports(params) : new Map(),
           toolNotes: new Set(),
         });
@@ -7223,7 +7228,7 @@ export class TurnLifecycle {
           );
       }
       if (settles && running?.unprompted && deliveries.length === 0 && running.continues.length > 0)
-        keepNewest(this.#followUpTurns, turnId);
+        for (const id of [turnId, running.backgroundOrigin]) if (id) keepNewest(this.#followUpTurns, id);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
       if (routineRun && settles && !quiet && running)
         yield* this.#addHiddenRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, running.client.provider);

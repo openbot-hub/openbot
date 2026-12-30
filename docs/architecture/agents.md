@@ -1265,7 +1265,7 @@ report. A card that the user deleted does not come back in that conversation.
 An ACP agent such as OpenCode can also start a turn of its own when its background work ends, but it does not say which
 work ended. `AcpAgentClient` keeps the turn that last started background work and sends it as `backgroundOrigin` on
 `turn/started`. `TurnLifecycle` uses it only in a routine thread: the answer is then a later report of that run, or ends
-quiet like the run (#45996). In other chats it is not used, because a wrong guess could send a result or an old request to
+quiet when the run was quiet or a later report came before it (#45996). In other chats it is not used, because a wrong guess could send a result or an old request to
 the wrong place. A `routine_no_update` call can arrive before the first update of such a turn, so the client waits up to one
 second for the turn. `scripts/opencode-background-turn-e2e.ts` checks the report.
 
