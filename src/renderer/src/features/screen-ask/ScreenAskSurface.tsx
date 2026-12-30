@@ -34,8 +34,6 @@ import { selectionBetween } from "./screen-targets";
 type Preview = Pick<ScreenAskSnapshot, "cursor" | "workArea"> &
   Pick<ReturnType<typeof showScreenImage>, "targets" | "view">;
 
-const DRAFT_SAVE_DEBOUNCE_MS = 200;
-
 interface QuestionState {
   agentId: string;
   draft: string;
@@ -77,8 +75,6 @@ export function ScreenAskSurface() {
   let revision = 0;
   let sendingMessage: Promise<string> | undefined;
   let running: Promise<boolean> | undefined;
-  let draftTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingDraft: { serverId: string; agentId: string; text: string } | null = null;
   const [state, setState] = createStore<QuestionState>({
     agentId: "",
     draft: "",
@@ -98,17 +94,7 @@ export function ScreenAskSurface() {
   reportUnsavedWork("screen-ask", () => (state.sending || state.draft.trim() !== "" ? ["draft"] : []));
   const blocked = () => state.sending || voice.phase !== "idle";
   const closeDisabled = () => state.sending && !session();
-  const flushDraft = () => {
-    if (draftTimer !== undefined) {
-      clearTimeout(draftTimer);
-      draftTimer = undefined;
-    }
-    const draft = pendingDraft;
-    pendingDraft = null;
-    if (draft && !state.sending) void port.screenAsk.rememberDraft(draft).catch(() => undefined);
-  };
   const close = () => {
-    flushDraft();
     revision++;
     window.close();
   };
@@ -178,19 +164,9 @@ export function ScreenAskSurface() {
       };
     },
     (draft) => {
-      if (draftTimer !== undefined) {
-        clearTimeout(draftTimer);
-        draftTimer = undefined;
-      }
-      if (!draft) {
-        pendingDraft = null;
-        return;
-      }
-      pendingDraft = draft;
-      draftTimer = setTimeout(flushDraft, DRAFT_SAVE_DEBOUNCE_MS);
+      if (draft) void port.screenAsk.rememberDraft(draft).catch(() => undefined);
     },
   );
-  onCleanup(flushDraft);
 
   async function showQuick(launch: ScreenAskQuickLaunch) {
     setTopInset(launch.topInset ?? 0);

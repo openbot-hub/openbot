@@ -13,6 +13,7 @@ const HISTORY_COUNT = WISPER_BAR_COUNT + 1;
 const PUSH_INTERVAL_S = 0.06;
 const IDLE_FRAME_MS = 50;
 const COLOR_REFRESH_MS = 500;
+const COLOR_TRANSITION_MS = 350;
 
 export interface WisperBarSampler {
   level: number;
@@ -68,6 +69,7 @@ export function WisperPill(props: {
   let lastIdleDraw = 0;
   let cachedColor = "";
   let colorReadAt = 0;
+  let colorTransitionUntil = 0;
   let cachedCtx: CanvasRenderingContext2D | null = null;
   let cachedCanvas: HTMLCanvasElement | undefined;
 
@@ -77,7 +79,8 @@ export function WisperPill(props: {
       activeDoneStyle = doneStyle;
       const prev = activePhase;
       activePhase = next;
-      colorReadAt = 0;
+      cachedColor = "";
+      colorTransitionUntil = performance.now() + COLOR_TRANSITION_MS;
       if (next === "recording" && prev !== "recording") {
         history.fill(0);
         displayed.fill(0);
@@ -120,7 +123,7 @@ export function WisperPill(props: {
     if (cachedCanvas !== element) {
       cachedCanvas = element;
       cachedCtx = element.getContext("2d");
-      colorReadAt = 0;
+      cachedColor = "";
     }
     const ctx = cachedCtx;
     if (!ctx) return;
@@ -162,7 +165,7 @@ export function WisperPill(props: {
 
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     const now = performance.now();
-    if (!cachedColor || now - colorReadAt >= COLOR_REFRESH_MS) {
+    if (!cachedColor || now < colorTransitionUntil || now - colorReadAt >= COLOR_REFRESH_MS) {
       cachedColor = getComputedStyle(element).color;
       colorReadAt = now;
     }

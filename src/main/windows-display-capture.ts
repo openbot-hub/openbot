@@ -151,6 +151,8 @@ export function captureWindowsDisplay(
       copied = api.stretchBlt(memoryDC, 0, 0, width, height, screenDC, x, y, sourceWidth, sourceHeight, rop);
     }
     if (!copied) return undefined;
+    api.selectObject(memoryDC, previous);
+    previous = null;
     const bgra = Buffer.alloc(width * height * 4);
     const header = dibHeader(width, height);
     const scanLines = api.getDIBits(memoryDC, bitmap, 0, height, bgra, header, DIB_RGB_COLORS);

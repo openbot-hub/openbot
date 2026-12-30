@@ -29,12 +29,19 @@ const RECENT_AGENTS = 4;
 const FRAME_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const FRAME_WRITE_DEBOUNCE_MS = 300;
 
-interface StoredRemoteWorkspaceFrame extends RemoteWorkspaceFrame {
+interface CachedRemoteWorkspaceFrame {
+  raw: string;
+  frame: RemoteWorkspaceFrame;
   savedAt: number;
 }
 
-const cachedFrames = new Map<string, RemoteWorkspaceFrame>();
-const pendingFrameWrites = new Map<string, StoredRemoteWorkspaceFrame>();
+interface PendingRemoteWorkspaceFrame {
+  frame: RemoteWorkspaceFrame;
+  savedAt: number;
+}
+
+const cachedFrames = new Map<string, CachedRemoteWorkspaceFrame>();
+const pendingFrameWrites = new Map<string, PendingRemoteWorkspaceFrame>();
 let frameWriteTimer: ReturnType<typeof setTimeout> | undefined;
 let unloadBound = false;
 
@@ -46,15 +53,19 @@ function flushPendingFrameWrites(): void {
   if (pendingFrameWrites.size === 0) return;
   const writes = [...pendingFrameWrites];
   pendingFrameWrites.clear();
-  for (const [key, frame] of writes) {
+  for (const [key, entry] of writes) {
     try {
-      window.localStorage.setItem(key, JSON.stringify(frame));
-    } catch {}
+      const raw = JSON.stringify({ savedAt: entry.savedAt, ...entry.frame });
+      window.localStorage.setItem(key, raw);
+      cachedFrames.set(key, { raw, frame: entry.frame, savedAt: entry.savedAt });
+    } catch {
+      cachedFrames.delete(key);
+    }
   }
 }
 
-function scheduleFrameWrite(key: string, frame: StoredRemoteWorkspaceFrame): void {
-  pendingFrameWrites.set(key, frame);
+function scheduleFrameWrite(key: string, entry: PendingRemoteWorkspaceFrame): void {
+  pendingFrameWrites.set(key, entry);
   if (!unloadBound && typeof window !== "undefined") {
     unloadBound = true;
     window.addEventListener("pagehide", flushPendingFrameWrites);
@@ -85,18 +96,21 @@ function frameChannel(channel: Channel): ChannelSummary {
   };
 }
 
-function decodeFrame(frame: unknown): RemoteWorkspaceFrame | null {
+function decodeStoredFrame(frame: unknown): { frame: RemoteWorkspaceFrame; savedAt: number } | null {
   if (!isDynamicRecord(frame) || !isNumber(frame.savedAt) || Date.now() - frame.savedAt > FRAME_MAX_AGE_MS) return null;
   if (!Array.isArray(frame.agents) || !frame.agents.every(isClientAgentSummary)) return null;
   return {
-    agents: frame.agents,
-    models: Array.isArray(frame.models) ? frame.models.filter(isClientAgentModelOption) : [],
-    sidebarLayout: isSidebarLayoutSnapshot(frame.sidebarLayout) ? frame.sidebarLayout : null,
-    hiddenAgents: Array.isArray(frame.hiddenAgents) ? frame.hiddenAgents.filter(isHiddenAgent) : [],
-    channels: Array.isArray(frame.channels) ? frame.channels.filter(isChannel).map(frameChannel) : [],
-    selectedAgentId: isString(frame.selectedAgentId) ? frame.selectedAgentId : null,
-    recentAgentIds: Array.isArray(frame.recentAgentIds) ? frame.recentAgentIds.filter(isString) : [],
-    unreadCounts: unreadCounts(frame.unreadCounts),
+    savedAt: frame.savedAt,
+    frame: {
+      agents: frame.agents,
+      models: Array.isArray(frame.models) ? frame.models.filter(isClientAgentModelOption) : [],
+      sidebarLayout: isSidebarLayoutSnapshot(frame.sidebarLayout) ? frame.sidebarLayout : null,
+      hiddenAgents: Array.isArray(frame.hiddenAgents) ? frame.hiddenAgents.filter(isHiddenAgent) : [],
+      channels: Array.isArray(frame.channels) ? frame.channels.filter(isChannel).map(frameChannel) : [],
+      selectedAgentId: isString(frame.selectedAgentId) ? frame.selectedAgentId : null,
+      recentAgentIds: Array.isArray(frame.recentAgentIds) ? frame.recentAgentIds.filter(isString) : [],
+      unreadCounts: unreadCounts(frame.unreadCounts),
+    },
   };
 }
 
@@ -110,7 +124,7 @@ function unreadCounts(counts: unknown): Record<string, number> {
 export function readRemoteWorkspaceFrame(accountId: string, serverId: string): RemoteWorkspaceFrame | null {
   const key = frameKey(accountId, serverId);
   const pending = pendingFrameWrites.get(key);
-  if (pending) return pending;
+  if (pending) return Date.now() - pending.savedAt <= FRAME_MAX_AGE_MS ? pending.frame : null;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) {
@@ -118,10 +132,15 @@ export function readRemoteWorkspaceFrame(accountId: string, serverId: string): R
       return null;
     }
     const cached = cachedFrames.get(key);
-    if (cached) return cached;
-    const decoded = decodeFrame(JSON.parse(raw));
-    if (decoded) cachedFrames.set(key, decoded);
-    return decoded;
+    if (cached && cached.raw === raw) {
+      if (Date.now() - cached.savedAt <= FRAME_MAX_AGE_MS) return cached.frame;
+      cachedFrames.delete(key);
+      return null;
+    }
+    const decoded = decodeStoredFrame(JSON.parse(raw));
+    if (decoded) cachedFrames.set(key, { raw, frame: decoded.frame, savedAt: decoded.savedAt });
+    else cachedFrames.delete(key);
+    return decoded?.frame ?? null;
   } catch {
     return null;
   }
@@ -137,8 +156,7 @@ export function saveRemoteWorkspaceFrame(
   const agents = update.agents ?? current?.agents ?? [];
   const recent = current?.recentAgentIds ?? [];
   const selected = update.selectedAgentId;
-  const frame: StoredRemoteWorkspaceFrame = {
-    savedAt: Date.now(),
+  const frame: RemoteWorkspaceFrame = {
     agents: update.agents ? agents.map((agent) => ({ ...agent, preview: "" })) : agents,
     models: update.models ?? current?.models ?? [],
     sidebarLayout: update.sidebarLayout ?? current?.sidebarLayout ?? null,
@@ -148,8 +166,7 @@ export function saveRemoteWorkspaceFrame(
     recentAgentIds: selected ? [selected, ...recent.filter((id) => id !== selected)].slice(0, RECENT_AGENTS) : recent,
     unreadCounts: update.unreadCounts ? unreadCounts(update.unreadCounts) : (current?.unreadCounts ?? {}),
   };
-  cachedFrames.set(key, frame);
-  scheduleFrameWrite(key, frame);
+  scheduleFrameWrite(key, { frame, savedAt: Date.now() });
 }
 
 const savedChannelRows = new Map<string, string>();
