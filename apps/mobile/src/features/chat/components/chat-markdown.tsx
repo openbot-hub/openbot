@@ -31,8 +31,9 @@ import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { Token, Tokens } from "marked";
-import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   type ColorValue,
   Platform,
   Pressable,
@@ -85,11 +86,13 @@ import {
   streamingChatChart,
 } from "../model/chat-chart-table";
 import {
+  clearParsedChatMarkdownCache,
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
   parseStreamingChatMarkdown,
 } from "../model/chat-markdown-parser";
 import { plainMentionParts } from "../model/chat-mentions";
+import { clearCodeHighlightCache } from "../model/code-highlight";
 import { storeCodePreview } from "../model/code-preview-store";
 import { FILE_TONE_COLORS } from "../model/file-tone-colors";
 import { isMessageFileLink, isMessageFileReference, messageLinkFilePath, webLink } from "../model/message-file-target";
@@ -1431,6 +1434,12 @@ function textRun(token: Tokens.Paragraph | Tokens.Text, run: Token[]): Token[] {
 const displayMathSplits = new WeakMap<Token, Token[]>();
 
 function withDisplayMathBlocks(tokens: Token[]): Token[] {
+  if (
+    !tokens.some(
+      (token) => (tokenIs(token, "paragraph") || tokenIs(token, "text")) && token.tokens?.some(isDisplayMath),
+    )
+  )
+    return tokens;
   return tokens.flatMap((token) => {
     if (!(tokenIs(token, "paragraph") || tokenIs(token, "text")) || !token.tokens?.some(isDisplayMath)) return [token];
     const cached = displayMathSplits.get(token);
@@ -1451,7 +1460,7 @@ function withDisplayMathBlocks(tokens: Token[]): Token[] {
   });
 }
 
-function MarkdownBlocks({
+const MarkdownBlocks = memo(function MarkdownBlocks({
   tokens,
   presentation,
   inList = false,
@@ -1462,7 +1471,8 @@ function MarkdownBlocks({
 }) {
   const blocks = useMemo(() => withDisplayMathBlocks(tokens), [tokens]);
   const className = inList ? "min-w-0 gap-1.5" : "min-w-0 gap-2.5";
-  const entries = sourceEntries(blocks, (token) => token.raw);
+  const entries = useMemo(() => sourceEntries(blocks, (token) => token.raw), [blocks]);
+  const extraGroups = useMemo(() => childGroups(entries.slice(CHILD_GROUP_SIZE)), [entries]);
   const blockViews = (group: typeof entries) =>
     group.map(({ value: token, offset }) => (
       <MarkdownBlock key={offset} token={token} presentation={presentation} inList={inList} />
@@ -1470,14 +1480,14 @@ function MarkdownBlocks({
   return (
     <View className={className}>
       {blockViews(entries.slice(0, CHILD_GROUP_SIZE))}
-      {childGroups(entries.slice(CHILD_GROUP_SIZE)).map((group) => (
+      {extraGroups.map((group) => (
         <View key={group[0]?.offset} collapsable={false} className={className}>
           {blockViews(group)}
         </View>
       ))}
     </View>
   );
-}
+});
 
 function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
   const presentation = withTallScript(blockPresentation, token.raw);
@@ -1781,7 +1791,57 @@ function isClosedChart(token: Token): boolean {
   return closedChatChart(token) !== null;
 }
 
-function blockGroups(tokens: Token[]): BlockGroup[] {
+let markdownMemoryUsers = 0;
+let markdownMemorySub: { remove: () => void } | null = null;
+
+function useMarkdownMemoryWarning() {
+  useEffect(() => {
+    markdownMemoryUsers += 1;
+    if (markdownMemoryUsers === 1) {
+      markdownMemorySub = AppState.addEventListener("memoryWarning", () => {
+        clearParsedChatMarkdownCache();
+        clearCodeHighlightCache();
+      });
+    }
+    return () => {
+      markdownMemoryUsers -= 1;
+      if (markdownMemoryUsers === 0) {
+        markdownMemorySub?.remove();
+        markdownMemorySub = null;
+      }
+    };
+  }, []);
+}
+
+function sameTokens(left: readonly Token[], right: readonly Token[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+export function stabilizeBlockGroups(previous: BlockGroup[], next: BlockGroup[]): BlockGroup[] {
+  if (previous.length === 0) return next;
+  let reusedAll = previous.length === next.length;
+  const merged = next.map((group, index) => {
+    const prior = previous[index];
+    if (
+      prior &&
+      prior.offset === group.offset &&
+      prior.table === group.table &&
+      prior.page === group.page &&
+      sameTokens(prior.tokens, group.tokens)
+    ) {
+      return prior;
+    }
+    reusedAll = false;
+    return group;
+  });
+  return reusedAll ? previous : merged;
+}
+
+export function blockGroups(tokens: Token[]): BlockGroup[] {
   const groups: BlockGroup[] = [];
   for (const { value: token, offset } of sourceEntries(tokens, (entry) => entry.raw)) {
     const last = groups.at(-1);
@@ -1856,6 +1916,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   linkFavicons?: boolean;
   remoteContent?: boolean;
 }) {
+  useMarkdownMemoryWarning();
   const textReveal = useLoopingMotionPreference("textReveal");
   const fontScale = useFontScale();
   const { t } = useText();
@@ -1953,7 +2014,16 @@ export const ChatMarkdown = memo(function ChatMarkdown({
     () => ({ ...presentation, outside: true, tableFrame }),
     [presentation, tableFrame],
   );
-  const groups = useMemo(() => (renderText ? blockGroups(visibleTokens) : []), [renderText, visibleTokens]);
+  const previousGroupsRef = useRef<BlockGroup[]>([]);
+  const groups = useMemo(() => {
+    if (!renderText) {
+      previousGroupsRef.current = [];
+      return [];
+    }
+    const next = stabilizeBlockGroups(previousGroupsRef.current, blockGroups(visibleTokens));
+    previousGroupsRef.current = next;
+    return next;
+  }, [renderText, visibleTokens]);
   if (!renderText) {
     return (
       <StreamRevealProvider>
