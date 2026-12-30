@@ -831,6 +831,10 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       signalRetryAt = Date.now() + 60_000;
       state.socket?.close();
     }
+    if (message.code === "permission_denied" && restartsWorkingLink(state)) {
+      state.restartIceOnReady = true;
+      return;
+    }
     const staleRelay = message.code === "permission_denied" && state.role === "host";
     const terminal =
       message.code === "session_revoked" ||
@@ -1732,6 +1736,15 @@ function canLeaveRelay(state: PeerState): boolean {
     !state.iceRestartPending &&
     !state.iceRestarting &&
     state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY
+  );
+}
+
+function restartsWorkingLink(state: PeerState): boolean {
+  const connection = state.peerConnection;
+  return (
+    state.role === "client" &&
+    connection?.connectionState === "connected" &&
+    connection.signalingState === "have-local-offer"
   );
 }
 
