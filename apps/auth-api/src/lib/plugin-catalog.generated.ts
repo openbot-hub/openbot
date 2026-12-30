@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "32ca1431567a3003f0703bbb68557b9f897013d93ad135bf126d7a1d1b3929b5",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -197,6 +197,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "mailerlite", version: "1.0.0", featured: false },
     { slug: "make", version: "1.0.0", featured: false },
     { slug: "massive", version: "1.0.0", featured: false },
+    { slug: "mcpify", version: "1.3.0", featured: false },
     { slug: "mem", version: "1.0.0", featured: false },
     { slug: "mercury", version: "1.0.0", featured: false },
     { slug: "meta-ads", version: "1.0.0", featured: false },
@@ -6810,6 +6811,67 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://massive.com",
     privacyPolicyUrl: "https://massive.com/legal/privacy",
     termsUrl: "https://massive.com/legal/terms",
+    skills: [],
+  },
+  mcpify: {
+    slug: "mcpify",
+    name: "mcpify",
+    tagline: "The real API of your Angular library",
+    description:
+      "mcpify lets agents look up the real components, inputs, outputs and examples of an Angular library that is installed in your project. It reads the package in node_modules, and Storybook, Compodoc or neo-docs data when you give it. It reads files only, runs no library code and makes no network calls. Enter the package name of the library, and the project folder if the agent works in a different folder.",
+    category: "coding",
+    creatorName: "ng-nomads",
+    iconUrl: "https://mcpify.ngnomads.dev/assets/icon-512.png",
+    version: "1.3.0",
+    prompts: [
+      { id: "prompt-find", text: "Which component of our UI library shows a data table with sorting?" },
+      { id: "prompt-inputs", text: "List the inputs and outputs of the button component, with their types." },
+      { id: "prompt-example", text: "Show me an example of the dialog component and use it on the settings page." },
+    ],
+    apps: [
+      {
+        id: "app-mcpify",
+        name: "mcpify",
+        description:
+          "Component, input, output and example lookup for an installed Angular library, over a local MCP server.",
+        iconUrl: "https://mcpify.ngnomads.dev/assets/icon-512.png",
+        server: {
+          name: "mcpify",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "@ng-nomads/mcpify@1.3.0"],
+          auth: [
+            {
+              id: "mcpify-library",
+              kind: "key",
+              label: "Library",
+              fields: [
+                {
+                  id: "package",
+                  label: "Package name",
+                  env: "MCPIFY_PACKAGE",
+                  placeholder: "@acme/ui",
+                  hint: "The npm name of the Angular library in your project. For more than one, separate them with commas.",
+                },
+                {
+                  id: "root",
+                  label: "Project folder",
+                  env: "MCPIFY_ROOT",
+                  placeholder: "/Users/me/projects/my-app",
+                  hint: "The folder with the node_modules folder of your project.",
+                  optional: true,
+                },
+              ],
+              docsUrl: "https://mcpify.ngnomads.dev/start/",
+              docsLabel: "Quick start",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://mcpify.ngnomads.dev",
+    privacyPolicyUrl: "https://github.com/ng-nomads/mcpify#privacy",
+    termsUrl: "https://github.com/ng-nomads/mcpify/blob/main/LICENSE",
     skills: [],
   },
   mem: {

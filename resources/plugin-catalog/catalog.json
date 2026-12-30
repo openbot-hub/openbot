@@ -179,6 +179,7 @@
     { "slug": "mailerlite", "version": "1.0.0", "featured": false },
     { "slug": "make", "version": "1.0.0", "featured": false },
     { "slug": "massive", "version": "1.0.0", "featured": false },
+    { "slug": "mcpify", "version": "1.3.0", "featured": false },
     { "slug": "mem", "version": "1.0.0", "featured": false },
     { "slug": "mercury", "version": "1.0.0", "featured": false },
     { "slug": "meta-ads", "version": "1.0.0", "featured": false },

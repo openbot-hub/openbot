@@ -6153,6 +6153,65 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "mcpify",
+    name: "mcpify",
+    tagline: "The real API of your Angular library",
+    description:
+      "mcpify lets agents look up the real components, inputs, outputs and examples of an Angular library that is installed in your project. It reads the package in node_modules, and Storybook, Compodoc or neo-docs data when you give it. It reads files only, runs no library code and makes no network calls. Enter the package name of the library, and the project folder if the agent works in a different folder.",
+    category: "coding",
+    creatorName: "ng-nomads",
+    version: "1.3.0",
+    prompts: [
+      { id: "prompt-find", text: "Which component of our UI library shows a data table with sorting?" },
+      { id: "prompt-inputs", text: "List the inputs and outputs of the button component, with their types." },
+      { id: "prompt-example", text: "Show me an example of the dialog component and use it on the settings page." },
+    ],
+    websiteUrl: "https://mcpify.ngnomads.dev",
+    privacyPolicyUrl: "https://github.com/ng-nomads/mcpify#privacy",
+    termsUrl: "https://github.com/ng-nomads/mcpify/blob/main/LICENSE",
+    featured: false,
+    apps: [
+      {
+        id: "app-mcpify",
+        name: "mcpify",
+        description:
+          "Component, input, output and example lookup for an installed Angular library, over a local MCP server.",
+        server: {
+          name: "mcpify",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "@ng-nomads/mcpify@1.3.0"],
+          auth: [
+            {
+              id: "mcpify-library",
+              kind: "key",
+              label: "Library",
+              fields: [
+                {
+                  id: "package",
+                  label: "Package name",
+                  env: "MCPIFY_PACKAGE",
+                  placeholder: "@acme/ui",
+                  hint: "The npm name of the Angular library in your project. For more than one, separate them with commas.",
+                },
+                {
+                  id: "root",
+                  label: "Project folder",
+                  env: "MCPIFY_ROOT",
+                  placeholder: "/Users/me/projects/my-app",
+                  hint: "The folder with the node_modules folder of your project.",
+                  optional: true,
+                },
+              ],
+              docsUrl: "https://mcpify.ngnomads.dev/start/",
+              docsLabel: "Quick start",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     slug: "mem",
     name: "Mem",
     tagline: "Notes and collections",
