@@ -1091,6 +1091,7 @@ export const IPC_ENDPOINTS = {
     openExternal: request<ExternalDestination, void>()("app:open-external"),
     getSentMessageStats: request<undefined, SentMessageStats>()("app:get-sent-message-stats"),
     fileWindowsWork: request<undefined, boolean>()("app:file-windows-work"),
+    microphoneAllowed: request<undefined, boolean>()("app:microphone-allowed"),
     openUrl: request<string, void>()("app:open-url"),
     saveLocalStorage: request<undefined, void>()("app:save-local-storage"),
     getExternalLinkPreference: request<undefined, ExternalLinkPreference>()("app:get-external-link-preference"),

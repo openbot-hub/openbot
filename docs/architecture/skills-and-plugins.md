@@ -233,7 +233,12 @@ and not encrypted. A failed save leaves the form open. The agent gets only the n
 reads the file in its own command. Only the server owner or an admin can answer. The
 value is registered for log redaction when it is saved and at startup, and the stored block keeps no
 secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats. For a key
+deletes its folder. The path is on the OpenBot server.
+The commands of an agent can run in a container or on another computer, for example with the Docker or
+SSH terminal of Hermes, and OpenBot cannot see that. `MISSING_KEY_FOLDER_RULE` tells the agent what to
+say then. It is in the tool guidance. Hermes gets the tools directly, without the guidance, so `withCatalogTools`
+adds it to the description of `list_api_keys` there. It is not in the catalog description, because
+`tool_search` indexes each word of that text (#45938). The form is refused in Slack, Discord and Telegram chats. For a key
 that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
 entered a value (#38487).
 
@@ -254,7 +259,9 @@ password. In a channel task, `save_api_key` saves only a value that the request 
 as a whole token of 8 or more characters, when this computer's user wrote that request
 (`ChannelService.localRequestHolds`, #6369), and only under a name that the agent has no key for
 yet: the agent also reads the lead's and the other members' words there. Otherwise, it tells the
-agent to call `request_api_key`, whose form works in a channel and can replace a key. They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
+agent to call `request_api_key`, whose form works in a channel. For a key that the agent has
+already, the form opens only with `replace: true`; without it, the answer is `already_saved` with the path
+and `MISSING_KEY_FOLDER_RULE`, because the same path stays out of reach after a second save (#45938). They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
 the calling agent's own key with that name, because the agent's own key wins in `list_api_keys`.
 Another agent's own key with that name stays and still wins for that agent. The value is in the provider's
 transcript because the agent sent it; OpenBot keeps no tool arguments in its trace. An agent cannot

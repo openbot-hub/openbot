@@ -96,6 +96,8 @@ export const messages = {
   "composer.voice.startFailed": "OpenBot tidak dapat memulai rekaman suara.",
   "composer.voice.microphoneUnavailable":
     "OpenBot tidak dapat mengakses mikrofon. Tutup aplikasi lain yang menggunakannya, pastikan mikrofon terhubung dan diizinkan di pengaturan sistem, lalu coba lagi.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara komputer ini, lalu coba lagi.",
   "composer.voice.transcribeFailed": "OpenBot tidak dapat mentranskripsikan rekaman ini.",
   "composer.reply.toYou": "Membalas pesan Anda",
   "composer.reply.toAgent": "Membalas Agen",
