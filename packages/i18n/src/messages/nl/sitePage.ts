@@ -583,7 +583,6 @@ export const messages = {
   "sitePage.site.footer.love": "liefde",
   "sitePage.site.footer.cookies": "Cookie-instellingen",
   "sitePage.site.cookies.region": "Cookietoestemming",
-  "sitePage.site.cookies.title": "Cookies op OpenBot",
   "sitePage.site.cookies.description":
     "We gebruiken noodzakelijke cookies voor deze site. Met je toestemming gebruiken we ook cookies van Google en Meta om bezoeken, advertenties en desktopdownloads te meten.",
   "sitePage.site.cookies.privacyPolicy": "Privacybeleid",

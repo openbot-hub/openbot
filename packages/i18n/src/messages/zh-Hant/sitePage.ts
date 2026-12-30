@@ -555,7 +555,6 @@ export const messages = {
   "sitePage.site.footer.love": "愛",
   "sitePage.site.footer.cookies": "Cookie 設定",
   "sitePage.site.cookies.region": "Cookie 同意",
-  "sitePage.site.cookies.title": "OpenBot 的 Cookie",
   "sitePage.site.cookies.description":
     "我們使用必要 Cookie 來執行本網站。經你同意後，我們還會使用 Google 和 Meta 的 Cookie 來衡量訪問、廣告和桌面版下載。",
   "sitePage.site.cookies.privacyPolicy": "隱私政策",

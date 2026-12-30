@@ -598,7 +598,6 @@ export const messages = defineMessages("sitePage", {
   "sitePage.site.footer.love": "love",
   "sitePage.site.footer.cookies": "Cookie settings",
   "sitePage.site.cookies.region": "Cookie consent",
-  "sitePage.site.cookies.title": "Cookies on OpenBot",
   "sitePage.site.cookies.description":
     "We use necessary cookies to run this site. With your permission, we also use Google and Meta cookies to measure visits, ads, and desktop downloads.",
   "sitePage.site.cookies.privacyPolicy": "Privacy policy",

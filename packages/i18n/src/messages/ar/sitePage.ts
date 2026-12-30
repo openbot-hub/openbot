@@ -569,7 +569,6 @@ export const messages = {
   "sitePage.site.footer.love": "حب",
   "sitePage.site.footer.cookies": "إعدادات ملفات تعريف الارتباط",
   "sitePage.site.cookies.region": "موافقة ملفات تعريف الارتباط",
-  "sitePage.site.cookies.title": "ملفات تعريف الارتباط في OpenBot",
   "sitePage.site.cookies.description":
     "نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضاً ملفات Google وMeta لقياس الزيارات والإعلانات وتنزيلات الحاسوب.",
   "sitePage.site.cookies.privacyPolicy": "سياسة الخصوصية",

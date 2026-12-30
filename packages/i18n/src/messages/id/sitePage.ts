@@ -605,7 +605,6 @@ export const messages = {
   "sitePage.site.footer.love": "cinta",
   "sitePage.site.footer.cookies": "Pengaturan cookie",
   "sitePage.site.cookies.region": "Persetujuan cookie",
-  "sitePage.site.cookies.title": "Cookie di OpenBot",
   "sitePage.site.cookies.description":
     "Kami menggunakan cookie penting untuk menjalankan situs ini. Dengan izin Anda, kami juga menggunakan cookie Google dan Meta untuk mengukur kunjungan, iklan, dan unduhan desktop.",
   "sitePage.site.cookies.privacyPolicy": "Kebijakan privasi",

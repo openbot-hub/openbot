@@ -577,7 +577,6 @@ export const messages = {
   "sitePage.site.footer.love": "愛",
   "sitePage.site.footer.cookies": "Cookie設定",
   "sitePage.site.cookies.region": "Cookieの同意",
-  "sitePage.site.cookies.title": "OpenBotのCookie",
   "sitePage.site.cookies.description":
     "このサイトの動作に必要なCookieを使用しています。ご同意いただいた場合、訪問状況・広告・デスクトップ版のダウンロード計測のためにGoogleおよびMetaのCookieも使用します。",
   "sitePage.site.cookies.privacyPolicy": "プライバシーポリシー",

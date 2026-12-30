@@ -556,7 +556,6 @@ export const messages = {
   "sitePage.site.footer.love": "ความรัก",
   "sitePage.site.footer.cookies": "การตั้งค่าคุกกี้",
   "sitePage.site.cookies.region": "ความยินยอมคุกกี้",
-  "sitePage.site.cookies.title": "คุกกี้บน OpenBot",
   "sitePage.site.cookies.description":
     "เราใช้คุกกี้ที่จำเป็นสำหรับการทำงานของเว็บไซต์ หากคุณอนุญาต เราจะใช้คุกกี้ของ Google และ Meta เพื่อวัดผลการเข้าชม โฆษณา และการดาวน์โหลดบนคอมพิวเตอร์ด้วย",
   "sitePage.site.cookies.privacyPolicy": "นโยบายความเป็นส่วนตัว",

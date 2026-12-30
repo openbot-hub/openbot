@@ -581,7 +581,6 @@ export const messages = {
   "sitePage.site.footer.love": "sevgiyle",
   "sitePage.site.footer.cookies": "Çerez ayarları",
   "sitePage.site.cookies.region": "Çerez izni",
-  "sitePage.site.cookies.title": "OpenBot çerezleri",
   "sitePage.site.cookies.description":
     "Bu siteyi çalıştırmak için gerekli çerezleri kullanıyoruz. İzninizle ziyaretleri, reklamları ve masaüstü indirmelerini ölçmek için Google ve Meta çerezlerini de kullanıyoruz.",
   "sitePage.site.cookies.privacyPolicy": "Gizlilik politikası",

@@ -142,7 +142,6 @@ export function siteText(t: AppTranslate) {
     },
     cookies: {
       region: t("sitePage.site.cookies.region"),
-      title: t("sitePage.site.cookies.title"),
       description: t("sitePage.site.cookies.description"),
       privacyPolicy: t("sitePage.site.cookies.privacyPolicy"),
       customize: t("sitePage.site.cookies.customize"),

@@ -570,7 +570,6 @@ export const messages = {
   "sitePage.site.footer.love": "אהבה",
   "sitePage.site.footer.cookies": "הגדרות עוגיות",
   "sitePage.site.cookies.region": "הסכמה לעוגיות",
-  "sitePage.site.cookies.title": "עוגיות ב-OpenBot",
   "sitePage.site.cookies.description":
     "אנו משתמשים בעוגיות חיוניות להפעלת האתר. בהסכמה, אנו משתמשים גם בעוגיות של Google ו-Meta למדידת ביקורים, מודעות והורדות למחשב.",
   "sitePage.site.cookies.privacyPolicy": "מדיניות פרטיות",

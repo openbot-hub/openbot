@@ -570,7 +570,6 @@ export const messages = {
   "sitePage.site.footer.love": "사랑",
   "sitePage.site.footer.cookies": "쿠키 설정",
   "sitePage.site.cookies.region": "쿠키 동의",
-  "sitePage.site.cookies.title": "OpenBot 쿠키 안내",
   "sitePage.site.cookies.description":
     "사이트 운영에 필수적인 쿠키를 사용해요. 동의하시면 방문, 광고, 데스크톱 다운로드를 측정하기 위해 Google과 Meta 쿠키도 사용해요.",
   "sitePage.site.cookies.privacyPolicy": "개인정보처리방침",

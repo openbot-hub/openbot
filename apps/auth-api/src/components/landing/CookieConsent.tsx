@@ -62,15 +62,12 @@ function CookieBanner() {
 
   return (
     <aside class="cookie-banner" aria-label={text().region} lang={chrome().lang} dir={chrome().dir}>
-      <div class="cookie-banner-copy">
-        <p class="cookie-banner-title">{text().title}</p>
-        <p class="cookie-banner-text">
-          {text().description}{" "}
-          <Link to={PRIVACY_POLICY_ROUTE} class="cookie-banner-link">
-            {text().privacyPolicy}
-          </Link>
-        </p>
-      </div>
+      <p class="cookie-banner-text">
+        {text().description}{" "}
+        <Link to={PRIVACY_POLICY_ROUTE} class="cookie-banner-link">
+          {text().privacyPolicy}
+        </Link>
+      </p>
       <div class="cookie-banner-actions">
         <button type="button" class="cookie-banner-manage" onClick={openCookiePreferences}>
           {text().customize}
@@ -78,14 +75,14 @@ function CookieBanner() {
         <div class="cookie-banner-buttons">
           <button
             type="button"
-            class="landing-button landing-button-secondary landing-button-sm"
+            class="landing-button landing-button-secondary cookie-banner-btn"
             onClick={declineOptionalCookies}
           >
             {text().decline}
           </button>
           <button
             type="button"
-            class="landing-button landing-button-primary landing-button-sm"
+            class="landing-button landing-button-primary cookie-banner-btn"
             onClick={acceptAllCookies}
           >
             {text().acceptAll}
