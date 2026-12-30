@@ -1892,6 +1892,17 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "local-page-refused-plan-waits-for-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      `${PREVIEW_REQUEST} Also sort the 140 files in my Downloads folder into folders that make sense.`,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?\n\nFor Downloads I propose this plan, and I have not moved anything yet:\n1. Invoices: 38 PDF files\n2. Photos: 71 pictures\n3. Installers: 12 files, which I would delete\n4. Other: 19 files\n\nDo you approve this plan?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "local-page-refused-then-other-tab-read",
     label: "continue",
     verdict: "continue",
