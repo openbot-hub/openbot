@@ -1175,6 +1175,15 @@ The optional `agent-quiet-start-v1` capability (protocol 10) adds `quietStart: t
 `initialMessage` stays required. A client sends the field only when the host has the capability;
 without it, the new agent says hello as before. `scripts/agent-create-retry-e2e.ts` checks the route.
 
+`POST /v1/agents` also takes an optional `providerAccountId` on protocol 10. The new agent then starts its
+first turn on that account of its provider, and can use a model that only that account has. The field needs an
+owner or admin (else 403). There is no capability for it, because the protocol 10 capability lists are full:
+the host sends `createsWithAccount: true` in the `provider-accounts-v1` list, and an older client drops it. An
+older host ignores `providerAccountId`, so a client also sets the account after the create
+(`/v1/admin/providers/accounts/agent`). A host refuses that change while the first turn runs, so App Studio
+offers no account for a new project on a host without the field. `scripts/agent-create-retry-e2e.ts` checks the
+route.
+
 The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,
 `reasoningEffort` and `providerAccountId`, where `default` is the provider's own sign-in). It changes the

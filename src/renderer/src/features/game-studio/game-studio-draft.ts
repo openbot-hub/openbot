@@ -7,6 +7,7 @@ import { createStudioFiles } from "./studio-files";
 import { readStudioSelection, studioSelectionKey, writeStudioSelection } from "./studio-projects-storage";
 
 export interface StudioModelChoice extends CreationModelChoice {
+  providerAccountId?: string | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
 }
@@ -128,6 +129,7 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       request.provider === input.provider &&
       request.model === input.model &&
       request.reasoningEffort === input.reasoningEffort &&
+      request.providerAccountId === input.providerAccountId &&
       request.fastMode === input.fastMode &&
       request.ultrafast === input.ultrafast &&
       request.quietStart === input.quietStart &&

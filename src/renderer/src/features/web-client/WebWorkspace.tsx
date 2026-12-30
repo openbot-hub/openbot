@@ -420,7 +420,12 @@ import {
   threadToOpenFromShownRow,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
-import { listAgentsWithAccounts, withHostAccountUsage, withHostProfileAccount } from "../agents/host-provider-accounts";
+import {
+  listAgentsWithAccounts,
+  withHostAccountUsage,
+  withHostAgentAccount,
+  withHostProfileAccount,
+} from "../agents/host-provider-accounts";
 import { showMcpStartFailureToast } from "../agents/mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "../agents/model-switch-error-toast";
 import { agentWithAdminSettings, createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
@@ -1638,6 +1643,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }),
     (reload, serverId) => providerAdmin.readAccounts(reload, serverId),
   );
+  const studioProjects = createMemo(() => {
+    const host = providerAdmin.hostAccounts.host();
+    return workspace.state.studioProjects.map((project) => withHostAgentAccount(project, host));
+  });
   const conversationAgent = createMemo(() => {
     const selected = workspace.selected();
     const host = providerAdmin.hostAccounts.host();
@@ -4743,7 +4752,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   agentNames={workspace.profiles().map((agent) => agent.name)}
                                   runtime={runtime}
                                   create={(input) => workspace.runtime.createAgent(input)}
-                                  projects={workspace.state.studioProjects}
+                                  createsWithAccount={providerAdmin.hostAccounts.host()?.createsWithAccount}
+                                  projects={studioProjects()}
                                   states={studioProjectStates()}
                                   port={port}
                                   onConnect={connectGameStudioProvider()}

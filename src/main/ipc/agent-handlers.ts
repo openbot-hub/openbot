@@ -1362,7 +1362,11 @@ export function agentIpcHandlers({
             throw new Error(sourceText("error.team.agentInstallUnsupported"));
           const { avatarColor, providerAccountId, quietStart, ...profile } = parsed;
           const quiet = quietStart && remoteServers.supportsCapability(serverId, AGENT_QUIET_START_CAPABILITY);
-          const input = quiet ? { ...profile, quietStart } : profile;
+          const input = {
+            ...profile,
+            ...(quiet ? { quietStart } : {}),
+            ...(providerAccountId === undefined ? {} : { providerAccountId }),
+          };
           const operation = remoteServers.supportsCapability(serverId, AGENT_CREATE_OPERATION_CAPABILITY)
             ? createOperationId([serverId, input])
             : null;

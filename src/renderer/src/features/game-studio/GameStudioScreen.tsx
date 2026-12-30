@@ -6,13 +6,14 @@ import type {
 } from "@openbot/contracts/game-studio";
 import { sharedAppLink } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type {
-  AgentStatus,
-  ClientAgentModelOption,
-  ClientAgentSummary,
-  CreateAgentInput,
-  CustomProviderSummary,
-  ServerSummary,
+import {
+  type AgentStatus,
+  accountModelSpeed,
+  type ClientAgentModelOption,
+  type ClientAgentSummary,
+  type CreateAgentInput,
+  type CustomProviderSummary,
+  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { StudioAppResult, StudioCopyProblem } from "@openbot/contracts/studio-apps";
 import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
@@ -83,6 +84,7 @@ export interface StudioScreenProps {
   status: AgentStatus;
   preference: CreationPreference | null;
   development?: DevelopmentCreation | null | undefined;
+  createsWithAccount?: boolean | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
   agentNames: string[];
   runtime?: ConversationRuntime;
@@ -308,8 +310,16 @@ function NewStudioProject(props: StudioScreenProps) {
     null,
     untrack(() => conversationRuntime(props).agent),
   );
+  const accountChoice = () => props.server?.kind === "local" || props.createsWithAccount === true;
+  const accountsOf = (provider: string) => props.status.providers?.find((row) => row.id === provider)?.accounts;
+  const chosen = () => {
+    const { model } = draft.state;
+    const accountId = model?.providerAccountId;
+    if (!model || !accountId) return model;
+    return accountChoice() && accountsOf(model.provider)?.some(({ id }) => id === accountId) ? model : undefined;
+  };
   const selected = createMemo<StudioModelChoice | null>(
-    () => draft.state.model ?? resolveStudioModel(props.preference, props.models, props.status, props.development),
+    () => chosen() ?? resolveStudioModel(props.preference, props.models, props.status, props.development),
   );
   const picker = createMemo<ComponentProps<typeof GameStudio>["modelPicker"]>(() => {
     const selection = selected();
@@ -322,16 +332,19 @@ function NewStudioProject(props: StudioScreenProps) {
       modelOptions: props.models,
       agentStatus: props.status,
       customProviders: props.customProviders,
+      accountChoice: accountChoice(),
+      providerAccountId: selection.providerAccountId,
       reasoningEffort: selection.reasoningEffort ?? option?.defaultReasoningEffort,
       onReasoningEffortChange: (reasoningEffort) => draft.selectModel({ ...selection, reasoningEffort }),
       fastMode: selection.fastMode,
       ultrafast: selection.ultrafast,
       onFastModeChange: (fastMode, ultrafast) => draft.selectModel({ ...selection, fastMode, ultrafast }),
-      onChange: (nextModel, nextProvider, _account, reasoningEffort) =>
+      onChange: (nextModel, nextProvider, accountId, reasoningEffort) =>
         draft.selectModel({
           ...(nextProvider === provider ? selection : {}),
           provider: nextProvider,
           model: nextModel,
+          providerAccountId: accountId ?? undefined,
           reasoningEffort,
         }),
     };
@@ -341,14 +354,16 @@ function NewStudioProject(props: StudioScreenProps) {
     const model = selected();
     const option = model && findModelOption(props.models, props.status.providers, model.provider, model.model);
     if (!model || !option) return;
+    const speed = accountModelSpeed(accountsOf(model.provider), model.providerAccountId, model.model) ?? option;
     return {
       provider: model.provider,
       model: model.model,
       ...(model.reasoningEffort ? { reasoningEffort: model.reasoningEffort } : {}),
-      ...(model.fastMode && option.fastServiceTier
+      ...(model.providerAccountId ? { providerAccountId: model.providerAccountId } : {}),
+      ...(model.fastMode && speed.fastServiceTier
         ? {
             fastMode: true as const,
-            ...(model.ultrafast && option.ultrafastServiceTier ? { ultrafast: true as const } : {}),
+            ...(model.ultrafast && speed.ultrafastServiceTier ? { ultrafast: true as const } : {}),
           }
         : {}),
     };

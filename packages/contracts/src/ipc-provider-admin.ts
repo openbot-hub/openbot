@@ -104,7 +104,7 @@ export function decodeHostProviderAccounts(value: unknown): HostProviderAccounts
     if (!isDynamicRecord(row) || !isIdentifier(row.agentId) || !isProviderAccountId(row.accountId)) throw invalid();
     return { agentId: row.agentId, accountId: row.accountId };
   });
-  return { providers, agents };
+  return { providers, agents, ...(value.createsWithAccount === true ? { createsWithAccount: true } : {}) };
 }
 
 export function decodeHostProviderAccountModels(value: unknown): HostProviderAccountModels {

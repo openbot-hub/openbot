@@ -2500,8 +2500,11 @@ export function createWebWorkspaceRuntime(
       if (input.firstRequest && !capabilities.includes(AGENT_FIRST_REQUEST_CAPABILITY))
         throw new Error(currentText().t("error.team.agentInstallUnsupported"));
       const { avatarColor, providerAccountId, quietStart, ...draft } = input;
-      const profile =
-        quietStart && capabilities.includes(AGENT_QUIET_START_CAPABILITY) ? { ...draft, quietStart } : draft;
+      const profile = {
+        ...draft,
+        ...(quietStart && capabilities.includes(AGENT_QUIET_START_CAPABILITY) ? { quietStart } : {}),
+        ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      };
       const operation = capabilities.includes(AGENT_CREATE_OPERATION_CAPABILITY)
         ? createOperationId([lockedHostId, profile])
         : null;

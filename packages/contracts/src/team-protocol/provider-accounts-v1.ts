@@ -64,13 +64,16 @@ export const PROVIDER_ACCOUNTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
     PROVIDER_ACCOUNTS_ROUTES.list,
     adminRoute(
       empty,
-      fields({
-        providers: list(
-          fields({ provider, accounts: list(providerAccountWire, ACCOUNTS_PER_PROVIDER) }),
-          PROVIDER_LIMIT,
-        ),
-        agents: list(fields({ agentId: identifier, accountId: providerAccountId }), AGENT_LIMIT),
-      }),
+      fields(
+        {
+          providers: list(
+            fields({ provider, accounts: list(providerAccountWire, ACCOUNTS_PER_PROVIDER) }),
+            PROVIDER_LIMIT,
+          ),
+          agents: list(fields({ agentId: identifier, accountId: providerAccountId }), AGENT_LIMIT),
+        },
+        { createsWithAccount: boolean },
+      ),
     ),
   ],
   [

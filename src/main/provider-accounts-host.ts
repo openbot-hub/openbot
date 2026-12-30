@@ -5,6 +5,7 @@ import {
   type AgentStatus,
   type AgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  type HostProviderAccounts,
   type ProviderAccountPoolStrategy,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
@@ -268,7 +269,7 @@ function accountChangeKeys(
   };
 }
 
-function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
+function accountList(status: AgentStatus, agentList: readonly AgentSummary[]): HostProviderAccounts {
   const providers = (status.providers ?? []).flatMap((row) =>
     row.accounts
       ? [
@@ -287,7 +288,7 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
       ? [{ agentId: agent.id, accountId: agent.providerAccountId }]
       : [],
   );
-  return { providers, agents };
+  return { providers, agents, createsWithAccount: true };
 }
 
 function accountModels(status: AgentStatus) {

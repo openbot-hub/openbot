@@ -396,6 +396,7 @@ const Agents = createSimpleContext({
       setAgentStatus,
       developmentCreation,
       hostAccountLimits: hostAccounts.limits,
+      hostCreatesWithAccount: () => hostAccounts.host()?.createsWithAccount === true,
       refreshHostAccounts: hostAccounts.refresh,
       hostAccountsChanged: hostAccounts.changed,
       refreshHostAccountUsage: hostAccounts.refreshUsage,

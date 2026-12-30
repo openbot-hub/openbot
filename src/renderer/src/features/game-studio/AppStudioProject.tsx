@@ -1,6 +1,7 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { GameProblem, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { toast } from "@openbot/ui";
 import type { ChatVisualPick } from "@openbot/ui/features/conversation/ChatVisual";
 import { quotedAppText } from "@openbot/ui/features/game-studio/pointed-request";
@@ -18,6 +19,7 @@ import { naturalThreadRows } from "../conversation/narration-rows";
 import { createTurnAnswers, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { trackUsageLimitShown } from "../conversation/usage-limit-ask";
+import { serverCanAdminister } from "../servers/server-capabilities";
 import { GamePlayPanel } from "./GamePlayPanel";
 import type { StudioScreenProps } from "./GameStudioScreen";
 import { restoreProblem, trackedStudioAction, trackFirstApp } from "./game-studio-analytics";
@@ -242,13 +244,20 @@ export function AppStudioProject(
       modelOptions: props.models,
       agentStatus: props.status,
       customProviders: props.customProviders,
+      accountChoice: serverCanAdminister(props.server, PROVIDER_ACCOUNTS_CAPABILITY),
+      providerAccountId: current.providerAccountId,
       reasoningEffort: current.reasoningEffort,
       onReasoningEffortChange: (reasoningEffort) => void changeModel({ provider, model, reasoningEffort }),
       fastMode: saved?.fastMode === true,
       ultrafast: saved?.ultrafast === true,
       onFastModeChange: saved ? changeSpeed : undefined,
-      onChange: (model, provider, _account, reasoningEffort) =>
-        void changeModel({ provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }),
+      onChange: (model, provider, providerAccountId, reasoningEffort) =>
+        void changeModel({
+          provider,
+          model,
+          ...(providerAccountId === undefined ? {} : { providerAccountId }),
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+        }),
     };
   });
   const buildAction = () => (props.ready && port.build ? build : undefined);

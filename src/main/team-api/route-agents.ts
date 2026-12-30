@@ -88,6 +88,7 @@ import {
   promptRequestId,
   readBinary,
   readJson,
+  requireAdmin,
   requireAgentLevel,
   skillListForPeer,
   stringField,
@@ -312,6 +313,7 @@ export async function routeAgents(
     if (firstRequest && !capabilities.has(AGENT_FIRST_REQUEST_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.agentInstallUnsupported"));
     requireVisibleProvider(input);
+    if (input.providerAccountId !== undefined) requireAdmin(member);
     const welcome = !firstRequest && capabilities.has(AGENT_WELCOME_CAPABILITY);
     return json(
       201,

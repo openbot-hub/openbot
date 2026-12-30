@@ -1,4 +1,5 @@
 import { isDynamicRecord } from "../runtime-values";
+import { decodeAgentCreateAccount } from "./agent-create-account-v1";
 import { agentFirstRequest } from "./agent-first-request-v1";
 import { decodeAgentQuietStart } from "./agent-quiet-start-v1";
 import { decodeApprovalAnswerScope } from "./approval-request-scope-v1";
@@ -8,6 +9,7 @@ import { moreAttachmentIdFields } from "./message-attachments-v1";
 export function requestFieldsV10(method: string, path: string, value: unknown) {
   const fields = {
     ...decodeApprovalAnswerScope(method, path, value),
+    ...decodeAgentCreateAccount(method, path, value),
     ...decodeAgentQuietStart(method, path, value),
     ...moreAttachmentIdFields(method, path, value),
     ...(isAgentCreateRoute(method, path) && isDynamicRecord(value) ? agentFirstRequest(value) : undefined),

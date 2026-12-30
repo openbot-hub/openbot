@@ -24,6 +24,7 @@ import {
   isAgentProvider,
   isAvatarHue,
   isAvatarSeed,
+  isProviderAccountId,
   isReasoningEffort,
   isReleasedRoutineSchedule,
   MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
@@ -618,6 +619,9 @@ export function agentCreate(value: DynamicRecord): CreateAgentInput {
   if (value.reasoningEffort !== undefined && !isReasoningEffort(value.reasoningEffort)) {
     throw new HttpError(400, "reasoningEffort is invalid.");
   }
+  if (value.providerAccountId !== undefined && !isProviderAccountId(value.providerAccountId)) {
+    throw new HttpError(400, "providerAccountId is invalid.");
+  }
   return {
     name: requiredCreateText(value.name, "name", INPUT_LIMITS.agentName),
     description: value.description,
@@ -629,6 +633,7 @@ export function agentCreate(value: DynamicRecord): CreateAgentInput {
     ...(value.model === undefined ? {} : { model: value.model }),
     ...(value.reasoningEffort === undefined ? {} : { reasoningEffort: value.reasoningEffort }),
     ...(isString(value.operationId) ? { operationId: value.operationId } : {}),
+    ...(value.providerAccountId === undefined ? {} : { providerAccountId: value.providerAccountId }),
     ...(value.quietStart === true ? { quietStart: true } : {}),
   };
 }

@@ -627,6 +627,7 @@ try {
       "The merged accounts lost the parts that the client did not reload.",
     );
     assert.equal(partial.accounts.liveVoiceAccount, THIRD_ACCOUNT, "The merged accounts lost the live voice part.");
+    assert.equal(partial.accounts.createsWithAccount, true, "The client does not see that a create takes an account.");
     return { parts, fullRequests: full.requests, partialRequests: partial.requests, inUse: pool?.inUse };
   });
 

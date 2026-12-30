@@ -167,6 +167,7 @@ export function GameStudioPage(props: { serverId: string }) {
           status={agents.agentStatus()}
           preference={agents.creationPreference() ?? setupState()}
           development={agents.developmentCreation()}
+          createsWithAccount={agents.hostCreatesWithAccount()}
           customProviders={activeCustomProviders()}
           agentNames={agents.agentList().map((agent) => agent.name)}
           create={(input) => agentsPort().agent.createAgent(input, props.serverId)}

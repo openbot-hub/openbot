@@ -163,14 +163,15 @@ export function decodeHostProviderAccountsFromMain(value: unknown): HostProvider
       throw invalid();
     return { agentId: row.agentId, accountId: row.accountId };
   });
-  if (value.pools === undefined) return { providers, agents };
+  const create = value.createsWithAccount === true ? { createsWithAccount: true } : {};
+  if (value.pools === undefined) return { providers, agents, ...create };
   if (!Array.isArray(value.pools)) throw invalid();
   const pools = value.pools.map((row: unknown) => {
     if (!isDynamicRecord(row) || !isAgentProvider(row.provider) || !isProviderAccountPool(row.pool)) throw invalid();
     const { leftOut, inUse, strategy } = row.pool;
     return { provider: row.provider, pool: { leftOut, inUse, ...(strategy ? { strategy } : {}) } };
   });
-  return { providers, pools, agents };
+  return { providers, pools, agents, ...create };
 }
 
 export const decodeAgentModels = guardedListDecoder(isClientAgentModelOption, "agent model response");

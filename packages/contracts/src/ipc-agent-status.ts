@@ -502,6 +502,7 @@ export interface HostProviderAccounts {
   pools?: { provider: AgentProviderId; pool: ProviderAccountPool }[];
   liveVoiceAccount?: string | null;
   agents: { agentId: string; accountId: string }[];
+  createsWithAccount?: boolean;
 }
 
 export interface HostProviderAccountModels {

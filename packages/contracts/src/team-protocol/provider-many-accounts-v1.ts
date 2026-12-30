@@ -27,10 +27,13 @@ export function providerAccountListCodec(accountLimit: number): ProviderAccountL
   const responses: ReadonlyMap<string, AdminDecoder> = new Map([
     [
       PROVIDER_ACCOUNTS_ROUTES.list,
-      fields({
-        providers: list(fields({ provider, accounts: list(providerAccountWire, accountLimit) }), PROVIDER_LIMIT),
-        agents: list(fields({ agentId: identifier, accountId: providerAccountId }), AGENT_LIMIT),
-      }),
+      fields(
+        {
+          providers: list(fields({ provider, accounts: list(providerAccountWire, accountLimit) }), PROVIDER_LIMIT),
+          agents: list(fields({ agentId: identifier, accountId: providerAccountId }), AGENT_LIMIT),
+        },
+        { createsWithAccount: boolean },
+      ),
     ],
     [
       PROVIDER_ACCOUNT_MODELS_ROUTES.list,

@@ -22,9 +22,12 @@ import type { MediaApprovalControls } from "@openbot/ui/features/conversation/Me
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
 import type { StudioAppRequest } from "./studio-app-data";
 
-export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort" | "updatedAt">;
+export type StudioProject = Pick<
+  AgentProfile,
+  "id" | "name" | "provider" | "model" | "reasoningEffort" | "providerAccountId" | "updatedAt"
+>;
 export type StudioProjectModel = Required<Pick<UpdateAgentInput, "provider" | "model">> &
-  Pick<UpdateAgentInput, "reasoningEffort">;
+  Pick<UpdateAgentInput, "reasoningEffort" | "providerAccountId">;
 type StudioPrompt = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface StudioEnginePort {

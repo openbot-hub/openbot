@@ -42,6 +42,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Effect } from "effect";
 import { newAgentReadiness } from "../apps/mobile/src/features/agents/model/new-agent-readiness";
+import type { ProviderAccountStore as ProviderAccountStoreType } from "../src/backend/agent/provider-account-store";
 import type { StudioShareHost } from "../src/backend/agent/studio-share";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
@@ -76,6 +77,7 @@ const threeLibrary = join(root, "three-library.js");
 await writeFile(threeLibrary, await threeGameLibrary(resolve(import.meta.dirname, "..")));
 const PRIVATE_REASON = "Unexpected reply from private-host.example";
 const HELD_TURN = "held-turn";
+const SECOND_ACCOUNT_MODEL = "gpt-6-second-account";
 const CLAUDE_MODEL = defaultProviderModel("claude");
 
 process.env.HOME = home;
@@ -92,18 +94,19 @@ const FAKE_CODEX = fakeCodexProgram({
   setup: `
 threads = process.pid * 1000;
 turns = process.pid * 1000;
-const STATE = require("node:fs").readFileSync(${JSON.stringify(fakeState)}, "utf8");`,
+const STATE = require("node:fs").readFileSync(${JSON.stringify(fakeState)}, "utf8");
+const second = process.env.CODEX_HOME.includes("provider-accounts");`,
   cases: `
     case "account/read": {
       if (STATE === "broken") return write({ id: message.id, error: { code: -32000, message: ${JSON.stringify(PRIVATE_REASON)} } });
       if (STATE === "signed-out") return reply(message, { account: null, requiresOpenaiAuth: true });
       return reply(message, { account: { type: "chatgpt", email: "codex@example.com" } });
     }
-    case "model/list": return reply(message, { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] });
+    case "model/list": return reply(message, { data: STATE === "no-models" ? [] : [...(second ? [{ model: ${JSON.stringify(SECOND_ACCOUNT_MODEL)}, displayName: "Second" }] : []), { model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] });
     case "turn/start": {
       const text = inputText(message);
       const turnId = startTurn(message);
-      log({ turnId, text });
+      log({ turnId, text, second, model: params.model });
       if (text.includes(${JSON.stringify(HELD_TURN)})) return;
       return setTimeout(() => finish(params.threadId, turnId), 20);
     }`,
@@ -138,6 +141,7 @@ await writeFile(fakeClaudeState, "signed-out");
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { providerRefusal } = await import("../src/backend/agent/provider-refusal");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -212,7 +216,11 @@ const studioShare: StudioShareHost = {
   resetLiveData: () => Effect.succeed(false),
 };
 
-async function startHost(userData = readyUserData, on: readonly AgentProviderId[] = ["codex"]): Promise<Host> {
+async function startHost(
+  userData = readyUserData,
+  on: readonly AgentProviderId[] = ["codex"],
+  providerAccounts?: ProviderAccountStoreType,
+): Promise<Host> {
   const database = new OpenBotDatabase(userData);
   const agentStore = new AgentStore(userData, home, database, undefined, undefined, () => agentLimit);
   const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
@@ -226,6 +234,7 @@ async function startHost(userData = readyUserData, on: readonly AgentProviderId[
     mailbox,
     browser: idleAgentBrowser,
     sidebarLayout: sidebar,
+    ...(providerAccounts ? { providerAccounts } : {}),
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => !on.includes(provider)),
     timezone: () => "UTC",
@@ -263,7 +272,7 @@ function current(): Host {
   return host;
 }
 
-const turns = () => readJsonLines<{ turnId: string; text: string }>(fakeLog);
+const turns = () => readJsonLines<{ turnId: string; text: string; second: boolean; model: string }>(fakeLog);
 
 const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V9 });
 
@@ -1005,6 +1014,99 @@ try {
     await runCauseEffect(agents.setPreferredProvider("codex", null));
     assert.deepEqual(await add("recommended"), { model, effort: "medium" });
     return { model };
+  });
+
+  await step("a new agent starts on the account that its create names, only for an admin", async () => {
+    const path = TEAM_API_ROUTES.agents.all;
+    const body = (marker: string, model: string, providerAccountId: string) => ({
+      name: marker,
+      description: "",
+      avatarSeed: marker,
+      avatarHue: null,
+      initialMessage: marker,
+      provider: "codex",
+      model,
+      providerAccountId,
+    });
+    await stopHost();
+    host = await startHost();
+    const refused = await call("POST", path, {
+      token: await login(call, MEMBER),
+      protocol: TEAM_PROTOCOL_V10,
+      body: body("account-member", "gpt-6-luna", "default"),
+    });
+    assert.equal(refused.status, 403, "A member chose an account.");
+    await stopHost();
+    const userData = join(root, "user-data-accounts");
+    const accounts = new ProviderAccountStore(join(userData, "accounts.json"), join(userData, "provider-accounts"));
+    await runCauseEffect(accounts.load());
+    const second = await runCauseEffect(accounts.create("codex"));
+    assert.ok(second);
+    host = await startHost(userData, ["codex"], accounts);
+    await waitFor(
+      "the models of the second account",
+      () =>
+        current()
+          .agents.getStatus()
+          .providers?.find((row) => row.id === "codex")
+          ?.accounts?.some((account) => account.id === second.id && account.models?.length),
+      STEP_DEADLINE_MS,
+    );
+    const token = await login(call, OWNER);
+    const started = async (
+      marker: string,
+      model: string,
+      protocol: typeof TEAM_PROTOCOL_V9 | typeof TEAM_PROTOCOL_V10,
+    ) => {
+      const sent = body(marker, model, second.id);
+      const frame =
+        protocol === TEAM_PROTOCOL_V10
+          ? decodeTeamProtocolV10WebRtcHttpRequest(
+              "POST",
+              path,
+              encodeTeamProtocolV10WebRtcHttpRequest("POST", path, sent, { agentCreateModel: true }),
+              { agentCreateModel: true },
+            )
+          : sent;
+      const created = await call("POST", path, { token, protocol, body: frame });
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      assert.ok(isRecord(created.body) && typeof created.body.id === "string");
+      if (protocol === TEAM_PROTOCOL_V10)
+        await runCauseEffect(
+          current().agents.updateAgent({ agentId: created.body.id, providerAccountId: second.id }, undefined, false),
+        );
+      await settled(created.body.id);
+      const agent = current()
+        .agents.listAgents()
+        .find((item) => isRecord(created.body) && item.id === created.body.id);
+      const turn = turns().find((item) => item.text.includes(marker));
+      return {
+        account: agent?.providerAccountId === second.id ? "second" : (agent?.providerAccountId ?? "default"),
+        turn: turn && { second: turn.second, model: turn.model },
+      };
+    };
+    const shared = await started("account-shared", "gpt-6-luna", TEAM_PROTOCOL_V10);
+    const own = await started("account-own", SECOND_ACCOUNT_MODEL, TEAM_PROTOCOL_V10);
+    const older = await started("account-older", "gpt-6-luna", TEAM_PROTOCOL_V9);
+    assert.deepEqual(shared, {
+      account: "second",
+      turn: { second: true, model: "gpt-6-luna" },
+    });
+    assert.deepEqual(own, {
+      account: "second",
+      turn: { second: true, model: SECOND_ACCOUNT_MODEL },
+    });
+    assert.deepEqual(older, {
+      account: "default",
+      turn: { second: false, model: "gpt-6-luna" },
+    });
+    const invalid = await call("POST", path, {
+      token,
+      protocol: TEAM_PROTOCOL_V10,
+      body: body("account-invalid", "gpt-6-luna", "someone else"),
+    });
+    assert.equal(invalid.status, 400);
+    return { member: refused.status, shared, own, protocol9: older, invalid: invalid.status };
   });
 
   report.passed = true;
