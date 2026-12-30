@@ -1021,7 +1021,7 @@ export class LicenseService {
           .bind(subscription.id),
         ...(openStatus
           ? [
-              dependencies.database.prepare(SEAT_BUYER_SQL).bind(ownerId, subscription.id, dependencies.now()),
+              dependencies.database.prepare(SEAT_BUYER_SQL).bind(ownerId, subscription.id, dependencies.now(), users),
               dependencies.database.prepare(TRIM_SURPLUS_SEATS_SQL).bind(ownerId, users, subscription.id),
             ]
           : []),

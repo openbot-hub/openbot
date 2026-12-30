@@ -3172,7 +3172,9 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   without these routes gets 404 and also shows nothing.
 - A Stripe customer pays in one currency, so a new license uses the currency of the account's open
   subscriptions, and a server checkout in another currency gets 409 `billing_currency`. Add server
-  opens in that currency and does not let the user change it. Checkout cannot buy fewer seats than are assigned. An increase is charged at once
+  opens in that currency and does not let the user change it. A new order can be smaller than the
+  retained seats, and the surplus retained seats are removed when the license opens. An increase is
+  charged at once
   (`always_invoice`). A decrease starts at the next invoice and cannot go below the assigned seats or
   below 2. The subscription metadata `openbot_paid_users` and `openbot_paid_period_end` keep the
   users paid in the current period, so an increase after a decrease charges only the users above

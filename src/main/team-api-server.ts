@@ -3487,7 +3487,7 @@ export class TeamApiServer {
       return;
     if (payload === connection.memberLicensedSent) return;
     connection.memberLicensedSent = payload;
-    client.send(payload, UNCOMPRESSED_EVENT_SEND);
+    this.#sendClientPayload(client, payload, UNCOMPRESSED_EVENT_SEND);
   }
 
   #broadcastMemberLicensed(): void {

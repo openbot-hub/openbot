@@ -475,6 +475,8 @@ const ORGANIZATION_MEMBER_PLACE_AVAILABLE_SQL = `(
   OR (SELECT COUNT(*) FROM remote_memberships WHERE host_id = ? AND status = 'active' AND guest = 0) < ?
 )`;
 
+const GUEST_MEMBERSHIP_SWEEP_BATCH_SIZE = 100;
+
 const GUEST_MEMBERSHIPS_SELECT_SQL = `SELECT m.host_id, m.membership_id, m.user_id, h.owner_user_id, sml.member_limit AS custom_member_limit
    FROM remote_memberships m
    JOIN remote_hosts h ON h.host_id = m.host_id
@@ -3197,11 +3199,9 @@ export class RemoteControlPlane {
                 }>(),
             )).results ?? []);
       const byId = new Map(accounts.map((account) => [account.id, account]));
-      const holders = yield* licenseHolders(
-        dependencies.database,
+      const holders = yield* this.#licenseHolders(
         rows.filter((row) => row.status === "active").map((row) => row.user_id),
-        dependencies.now(),
-      ).pipe(Effect.mapError(() => new RemoteOperationError({})));
+      );
       const ownerId = rows.find((row) => row.role === "owner")?.user_id ?? null;
       const members = rows.flatMap((membership) => {
         const account = byId.get(membership.user_id);
@@ -5315,7 +5315,11 @@ export class RemoteControlPlane {
         membership.custom_member_limit === null &&
         ownerLicense?.organization !== null &&
         ownerLicense?.organization !== undefined;
-      if (organization && !holders.licensed(membership.user_id)) {
+      if (
+        organization &&
+        !holders.memberOf(membership.user_id, membership.owner_user_id) &&
+        !holders.guestOf(membership.user_id, membership.owner_user_id)
+      ) {
         const outcome = yield* this.changeMembership(membership.owner_user_id, {
           hostId: membership.host_id,
           membershipId: membership.membership_id,
@@ -5382,7 +5386,6 @@ export class RemoteControlPlane {
   readonly sweepGuestMemberships = Effect.fn("RemoteControlPlane.sweepGuestMemberships")(
     function* (
       this: RemoteControlPlane,
-      batchSize = 100,
     ): Effect.fn.Return<{ checked: number; revoked: number }, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       let cursor = "";
@@ -5396,16 +5399,14 @@ export class RemoteControlPlane {
                 WHERE m.status = 'active' AND m.role <> 'owner' AND m.guest = 1 AND m.membership_id > ?
                 ORDER BY m.membership_id LIMIT ?`,
             )
-            .bind(cursor, batchSize)
+            .bind(cursor, GUEST_MEMBERSHIP_SWEEP_BATCH_SIZE)
             .all<GuestMembershipRow>(),
         );
         if (memberships.results.length === 0) break;
         checked += memberships.results.length;
         revoked += yield* this.#reconcileGuestMemberships(memberships.results);
-        if (memberships.results.length < batchSize) break;
-        const nextCursor = memberships.results[memberships.results.length - 1]?.membership_id ?? "";
-        if (nextCursor === cursor) break;
-        cursor = nextCursor;
+        if (memberships.results.length < GUEST_MEMBERSHIP_SWEEP_BATCH_SIZE) break;
+        cursor = memberships.results[memberships.results.length - 1]?.membership_id ?? cursor;
       }
       return { checked, revoked };
     },
@@ -6980,7 +6981,7 @@ export class RemoteControlPlane {
     );
     const guest = holders.guestOf(email, rules.organizationOwnerId);
     yield* this.#requireMemberPlace(this.#memberPlace(rules, hostId, "", guest));
-    if (holders.licensed(email)) return;
+    if (holders.memberOf(email, rules.organizationOwnerId) || guest) return;
     const activeInvites = yield* remoteCall(() =>
       hostTruthPrimary(dependencies, dependencies.database)
         .prepare(
@@ -7027,7 +7028,7 @@ export class RemoteControlPlane {
       const place = this.#memberPlace(rules, hostId, userId, true);
       return (yield* this.#memberPlaceAvailable(place)) ? "guest" : null;
     }
-    if (holders.licensed(userId)) return "member";
+    if (holders.memberOf(userId, ownerId)) return "member";
     const place = this.#memberPlace(rules, hostId, userId);
     if (!(yield* this.#memberPlaceAvailable(place))) return null;
     const { seatPerson } = yield* RemoteDependencies;

@@ -3,22 +3,38 @@ import { Effect } from "effect";
 import { organizationNameSql } from "./billing-entitlement";
 import { type BillingError, type BillingOperationError, billingCall, OPEN_STATUSES_SQL } from "./billing-errors";
 
-export const SEAT_BUYER_SQL = `INSERT INTO license_seats(owner_user_id, seat, email, created_at)
-  SELECT u.id, 1, u.email, ?3 FROM users u
-   WHERE u.id = ?1 AND u.deleted_at IS NULL
-     AND NOT EXISTS (SELECT 1 FROM licenses WHERE stripe_subscription_id = ?2 AND status IN ${OPEN_STATUSES_SQL})
-     AND NOT EXISTS (SELECT 1 FROM license_seats WHERE owner_user_id = ?1)`;
-
-export const TRIM_SURPLUS_SEATS_SQL = `DELETE FROM license_seats
-  WHERE owner_user_id = ?1
-    AND (SELECT COUNT(*) FROM license_seats keep WHERE keep.owner_user_id = ?1 AND keep.seat <= license_seats.seat) > ?2
-    AND NOT EXISTS (SELECT 1 FROM licenses WHERE stripe_subscription_id = ?3 AND status IN ${OPEN_STATUSES_SQL})
-    AND NOT EXISTS (SELECT 1 FROM licenses WHERE user_id = ?1 AND status IN ${OPEN_STATUSES_SQL})
-  RETURNING email`;
-
 const FREE_SEAT_SQL = `(SELECT MIN(free.seat) FROM (
     SELECT 1 AS seat UNION ALL SELECT seat + 1 FROM license_seats WHERE owner_user_id = ?1
   ) free WHERE free.seat NOT IN (SELECT seat FROM license_seats WHERE owner_user_id = ?1))`;
+
+export const SEAT_BUYER_SQL = `INSERT INTO license_seats(owner_user_id, seat, email, created_at)
+  SELECT u.id, ${FREE_SEAT_SQL}, u.email, ?3 FROM users u
+   WHERE u.id = ?1 AND u.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM licenses WHERE stripe_subscription_id = ?2 AND status IN ${OPEN_STATUSES_SQL})
+     AND NOT EXISTS (SELECT 1 FROM licenses WHERE user_id = ?1 AND status IN ${OPEN_STATUSES_SQL})
+     AND NOT EXISTS (SELECT 1 FROM license_seats WHERE owner_user_id = ?1 AND email = u.email)
+     AND (
+       ?4 = 1
+       OR NOT EXISTS (SELECT 1 FROM license_seats WHERE owner_user_id = ?1)
+       OR (SELECT COUNT(*) FROM license_seats WHERE owner_user_id = ?1) > ?4
+     )`;
+
+export const TRIM_SURPLUS_SEATS_SQL = `DELETE FROM license_seats
+  WHERE owner_user_id = ?1
+    AND (
+      SELECT COUNT(*) FROM license_seats keep
+       WHERE keep.owner_user_id = ?1
+         AND (
+           keep.email = (SELECT email FROM users WHERE id = ?1)
+           OR (
+             license_seats.email <> COALESCE((SELECT email FROM users WHERE id = ?1), '')
+             AND keep.seat <= license_seats.seat
+           )
+         )
+    ) > ?2
+    AND NOT EXISTS (SELECT 1 FROM licenses WHERE stripe_subscription_id = ?3 AND status IN ${OPEN_STATUSES_SQL})
+    AND NOT EXISTS (SELECT 1 FROM licenses WHERE user_id = ?1 AND status IN ${OPEN_STATUSES_SQL})
+  RETURNING email`;
 
 const ASSIGN_SEAT_SQL = `INSERT INTO license_seats(owner_user_id, seat, email, created_at)
   SELECT ?1, next.seat, ?2, ?3 FROM (SELECT COALESCE(

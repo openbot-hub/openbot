@@ -146,6 +146,7 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
   const showPeople = (ownerEmail: string | null) => {
     props.store.clearActionError();
     setPeopleNotice(null);
+    setRemoving(null);
     setListing({ ownerEmail });
   };
   const openUsersChange = (license: License) => {
@@ -1126,7 +1127,7 @@ function RenameOrganizationDialog(props: { name: string; store: LicenseStore; on
           autocomplete="organization"
           onValueChange={setName}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             void save();
           }}

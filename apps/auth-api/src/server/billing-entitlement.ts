@@ -310,14 +310,14 @@ export const ownerLicenseForHost = Effect.fn("Billing.ownerLicenseForHost")(func
   return licenses.get(host.owner_user_id) ?? null;
 });
 
-const LICENSED_USERS_SQL = `SELECT u.id AS user_id, s.owner_user_id, s.role, l.status, l.current_period_end
+const LICENSED_USERS_SQL = `SELECT u.id AS user_id, s.owner_user_id, s.role, COALESCE(l.tier, 'team') AS tier, l.status, l.current_period_end
   FROM json_each(?1) requested
   JOIN users u ON u.id = requested.value
   JOIN license_seats s ON s.email = u.email
   JOIN licenses l ON l.user_id = s.owner_user_id AND s.seat <= l.users
  WHERE u.deleted_at IS NULL AND l.status IN ${ENTITLED_STATUSES_SQL}`;
 
-const LICENSED_EMAIL_SQL = `SELECT s.email AS user_id, s.owner_user_id, s.role, l.status, l.current_period_end
+const LICENSED_EMAIL_SQL = `SELECT s.email AS user_id, s.owner_user_id, s.role, COALESCE(l.tier, 'team') AS tier, l.status, l.current_period_end
   FROM license_seats s
   JOIN licenses l ON l.user_id = s.owner_user_id AND s.seat <= l.users
  WHERE s.email = ?1 AND l.status IN ${ENTITLED_STATUSES_SQL}`;
@@ -326,18 +326,19 @@ interface LicensedUserRow {
   user_id: string;
   owner_user_id: string;
   role: string;
+  tier: string;
   status: string;
   current_period_end: number | null;
 }
 
 export class LicenseHolders {
-  readonly #owners = new Map<string, Map<string, string>>();
+  readonly #owners = new Map<string, Map<string, { role: string; tier: string }>>();
 
   constructor(rows: readonly LicensedUserRow[], now: number) {
     for (const row of rows) {
       if (!licenseEntitled(row, now)) continue;
-      const owners = this.#owners.get(row.user_id) ?? new Map<string, string>();
-      owners.set(row.owner_user_id, row.role);
+      const owners = this.#owners.get(row.user_id) ?? new Map<string, { role: string; tier: string }>();
+      owners.set(row.owner_user_id, { role: row.role, tier: row.tier });
       this.#owners.set(row.user_id, owners);
     }
   }
@@ -351,11 +352,17 @@ export class LicenseHolders {
   }
 
   adminOf(person: string, ownerId: string): boolean {
-    return this.#owners.get(person)?.get(ownerId) === "admin";
+    return this.#owners.get(person)?.get(ownerId)?.role === "admin";
   }
 
   guestOf(person: string, ownerId: string): boolean {
-    return person !== ownerId && this.licensed(person) && !this.memberOf(person, ownerId);
+    if (person === ownerId || this.memberOf(person, ownerId)) return false;
+    const owners = this.#owners.get(person);
+    if (!owners) return false;
+    for (const [seatOwnerId, seat] of owners) {
+      if (seatOwnerId !== ownerId && seat.tier === "team") return true;
+    }
+    return false;
   }
 }
 

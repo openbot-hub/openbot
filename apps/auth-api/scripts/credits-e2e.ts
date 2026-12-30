@@ -17,6 +17,7 @@ import {
 } from "@openbot/contracts/credits";
 import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
+import { licenseHolders } from "../src/server/billing-entitlement";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import { BillingSales } from "../src/server/billing-sales";
 import { creditActivity as readCreditActivity } from "../src/server/credit-activity";
@@ -41,7 +42,7 @@ import {
 } from "../src/server/credit-spending";
 import { forgetHostD1Truth, type HostD1ModeBindings, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
-import { assignSeat, preferredSeat, sweepLicenseSeats } from "../src/server/license-seats";
+import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SalesAnalyticsDelivery } from "../src/server/sales-analytics-delivery";
 import { EARLY_START_METADATA } from "../src/server/stripe-client";
@@ -1997,6 +1998,72 @@ async function endedLicensesLoseTheirPeople() {
   );
 }
 
+async function starterReorderSeatsBuyerAndIsNotOrgGuest() {
+  const start = Date.now();
+  let clock = start;
+  const { database, billing } = await harness("used", () => clock);
+  const d1 = sqliteD1(database);
+  const periodEnd = start + 300 * DAY_MS;
+  const syncPlan = (id: string, user: string, status: string, lookupKey: string, quantity: number) =>
+    run(
+      billing.license.sync(
+        {
+          id,
+          customer: `cus_${user}`,
+          status,
+          currency: "eur",
+          cancel_at_period_end: false,
+          items: {
+            data: [
+              {
+                id: `si_${id}`,
+                quantity,
+                current_period_end: Math.floor(periodEnd / 1000),
+                price: {
+                  id: `price_${lookupKey}`,
+                  lookup_key: lookupKey,
+                  currency: "eur",
+                  unit_amount: 1_000,
+                  metadata: {},
+                },
+              },
+            ],
+          },
+          metadata: {},
+        },
+        user,
+        clock,
+      ),
+    );
+  await syncPlan("sub_team_owner", OWNER.id, "active", "openbot_license_month", 2);
+  await run(assignSeat(d1, OWNER.id, MEMBER.email, clock, null));
+  await run(removeSeat(d1, OWNER.id, OWNER.email));
+  await run(assignSeat(d1, OWNER.id, OUTSIDER.email, clock, null));
+  clock = start + DAY_MS;
+  await syncPlan("sub_team_owner", OWNER.id, "canceled", "openbot_license_month", 2);
+  clock = start + 5 * DAY_MS;
+  await syncPlan("sub_starter_owner", OWNER.id, "active", "openbot_license_starter_month", 1);
+  const ownerSeats = database
+    .prepare("SELECT seat, email FROM license_seats WHERE owner_user_id = ? ORDER BY seat")
+    .all(OWNER.id)
+    .map((row) => [Number(row.seat), String(row.email)]);
+  await syncPlan("sub_team_member", MEMBER.id, "active", "openbot_license_month", 2);
+  const holders = await Effect.runPromise(licenseHolders(d1, [OWNER.id, MEMBER.id], clock));
+  check(
+    "re-buying Starter within 28 days after giving away the buyer seat seats the buyer first and trims old seats, and a Starter seat is not an organization guest",
+    JSON.stringify(ownerSeats) === JSON.stringify([[1, OWNER.email]]) &&
+      holders.licensed(OWNER.id) &&
+      !holders.guestOf(OWNER.id, MEMBER.id) &&
+      holders.guestOf(MEMBER.id, OWNER.id),
+    {
+      ownerSeats,
+      ownerLicensed: holders.licensed(OWNER.id),
+      starterGuest: holders.guestOf(OWNER.id, MEMBER.id),
+      teamGuest: holders.guestOf(MEMBER.id, OWNER.id),
+    },
+  );
+}
+
 async function balancesFoldInShortWindows() {
   const { database } = await harness("unissued");
   const now = Date.now();
@@ -2824,6 +2891,7 @@ try {
   await monthlyCreditsOfManyLicenses();
   await currentLicensesGetTheirPeople();
   await endedLicensesLoseTheirPeople();
+  await starterReorderSeatsBuyerAndIsNotOrgGuest();
   await balancesFoldInShortWindows();
   await welcomeCredits();
   await welcomeOncePerInbox();
