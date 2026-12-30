@@ -1,3 +1,4 @@
+import { itemTypeCountsAsUnread } from "./conversation-read";
 import { CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX } from "./custom-widgets";
 import { NO_ANSWER_NOTICE_ITEM_TYPE } from "./ipc-conversation-events";
 import type { ConversationMessage } from "./ipc-conversation-messages";
@@ -6,8 +7,8 @@ export function sortConversationMessages(messages: ConversationMessage[]): Conve
   if (messages.length < 2) return messages;
   const originalIndexes = new Map<ConversationMessage, number>();
   const times = new Map<ConversationMessage, number>();
-  const messageGroups = new Map<ConversationMessage, { startedAt: number; firstIndex: number }>();
-  const groups = new Map<string, { startedAt: number; firstIndex: number }>();
+  const messageGroups = new Map<ConversationMessage, MessageGroup>();
+  const groups = new Map<string, MessageGroup>();
   const joins = turnJoins(messages);
   const afterJoin = new Set<ConversationMessage>();
 
@@ -31,6 +32,7 @@ export function sortConversationMessages(messages: ConversationMessage[]): Conve
     messageGroups.set(message, group);
   }
   const timeOf = (message: ConversationMessage): number => times.get(message) ?? messageTime(message);
+  moveAnswersBelowReports(messages, messageGroups, timeOf);
   const questionTimes = turnQuestionTimes(messages, timeOf);
   const steeredAt = turnSteerTimes(messages, questionTimes, timeOf);
   const isSteered = (message: ConversationMessage) => {
@@ -69,9 +71,60 @@ export function sortConversationMessages(messages: ConversationMessage[]): Conve
   return messages;
 }
 
+interface MessageGroup {
+  startedAt: number;
+  firstIndex: number;
+}
+
 interface TurnJoin {
   time: number;
   index: number;
+}
+
+function moveAnswersBelowReports(
+  messages: readonly ConversationMessage[],
+  messageGroups: Map<ConversationMessage, MessageGroup>,
+  timeOf: (message: ConversationMessage) => number,
+): void {
+  const inTime = (left: TurnJoin, right: TurnJoin) => left.time - right.time || left.index - right.index;
+  const rows = messages.map((message, index) => ({ message, time: timeOf(message), index }));
+  const reports = rows.filter(({ message }) => isReportOutsideTurns(message)).sort(inTime);
+  if (reports.length === 0) return;
+  const blocks = new Map<MessageGroup, { reports: number; group: MessageGroup }>();
+  for (const { message, time, index } of rows.sort(inTime)) {
+    const group = messageGroups.get(message);
+    if (!message.turnId || !group) continue;
+    let block = blocks.get(group);
+    if (isAnswerOfTurn(message)) {
+      const earlier = reportsBefore(reports, time, index) - reportsBefore(reports, group.startedAt, group.firstIndex);
+      if (earlier > (block?.reports ?? 0)) {
+        block = { reports: earlier, group: { startedAt: time, firstIndex: index } };
+        blocks.set(group, block);
+      }
+    }
+    if (block) messageGroups.set(message, block.group);
+  }
+}
+
+function reportsBefore(reports: readonly TurnJoin[], time: number, index: number): number {
+  let low = 0;
+  let high = reports.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    const report = reports[middle];
+    if (report && (report.time < time || (report.time === time && report.index < index))) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function isReportOutsideTurns(message: ConversationMessage): boolean {
+  return !message.turnId && message.author === "assistant" && itemTypeCountsAsUnread(message.itemType);
+}
+
+function isAnswerOfTurn(message: ConversationMessage): boolean {
+  const rank = turnMessageRank(message);
+  return rank === 4 || (rank === 3 && message.author === "assistant");
 }
 
 function joinsTurn(message: ConversationMessage): boolean {

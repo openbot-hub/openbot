@@ -705,7 +705,7 @@ describe("OpenBotDatabase", () => {
       message("steered-first-answer", 2_020, { turnId: "steered" }),
       message("steered-second-thought", 2_021, { turnId: "steered", itemType: "commentary" }),
       message("steered-second-answer", 2_030, { turnId: "steered" }),
-      message("marker", 2_015),
+      message("marker", 2_015, { author: "system" }),
     );
     messages.push(
       message("skewed-answer", 1_500, { turnId: "skewed" }),

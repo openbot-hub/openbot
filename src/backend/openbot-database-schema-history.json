@@ -454,5 +454,6 @@
   "92": {},
   "93": {
     "table crm_agent_access": "CREATE TABLE CRM_AGENT_ACCESS ( AGENT_ID TEXT NOT NULL PRIMARY KEY CHECK ( LENGTH ( AGENT_ID ) BETWEEN 1 AND 255 ) , GRANTED_AT TEXT NOT NULL , TRUSTED_AT TEXT )"
-  }
+  },
+  "94": {}
 }

@@ -3226,6 +3226,11 @@ A message that waited in the queue shows at the time when the agent took it for 
 mailbox), so a later turn shows below the turn that ran before it and its reply is unread. A message
 that goes back to the queue before it runs shows its send time again. Migration 92 also moves the read
 markers of the chats that it reorders: no unread message becomes read, and a fully read chat stays read.
+A report that belongs to no turn, such as a routine report, can come while a turn runs. The first answer
+of the turn after that report then starts a new block (`turn:<id>~<reports>`), and the later messages of
+the turn go with it, so the answer shows below the report and is unread. Progress notes before that answer
+stay above the report. Markers, file cards and waiting messages do not start a block. Migration 94 applies
+this rule to old chats and keeps the read state as migration 92 does.
 `scripts/question-steer-order-e2e.ts` checks the order and the unread state.
 
 A steered message joins work that the model already does, and a model that gets it as plain user

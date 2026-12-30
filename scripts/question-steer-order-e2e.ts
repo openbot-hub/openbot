@@ -50,6 +50,9 @@ const NO_MESSAGE_ANSWER = "You did not pick a pet. I wait for your new message."
 const SCRIPT_MESSAGE = "The nightly build finished.";
 const SCRIPT_ANSWER = "I read the build result.";
 const LATE_ANSWER = "I read the late answer.";
+const ROUTINE_REQUEST = "Report the delay of the long task.";
+const ROUTINE_REPORT = "The long task is late.";
+const REPORT_ORDER = [`Question: ${QUESTION}`, ROUTINE_REPORT, NO_MESSAGE_ANSWER];
 const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
 const JOINED_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER, SCRIPT_MESSAGE, SCRIPT_ANSWER];
 
@@ -107,7 +110,10 @@ const endQuestion = () => {
   queued = [];
 };
 const turn = (message) => {
-  if (question) {
+  if (JSON.stringify(message.message).includes(${JSON.stringify(ROUTINE_REQUEST)})) {
+    log("routine-report");
+    answerMessage(message, ${JSON.stringify(ROUTINE_REPORT)});
+  } else if (question) {
     log(message.priority === "now" ? "message-during-question-stops-it" : "message-during-question");
     queued.push(message);
   } else if (JSON.stringify(message.message).includes(${JSON.stringify(MESSAGE)})) {
@@ -158,6 +164,8 @@ const report: {
   shownStored?: string[];
   scriptMessages?: Record<string, ScriptMessageResult>;
   joinedAfterWaiting?: Record<string, string[]>;
+  answerAfterReport?: Record<string, string[]>;
+  unreadAfterReport?: { unreadCount: number; firstUnread: string | undefined };
   unreadAfterRead?: { unreadCount: number; firstUnread: string | undefined };
   passed: boolean;
   error?: string;
@@ -405,6 +413,49 @@ try {
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
   assert.equal(openPrompts().length, 0, "A message that the person writes closes the older card.");
   await finishedWith(ANSWER, 3);
+
+  const heldPrompt = await askAgain();
+  const heldTurnId = (await live()).activeTurnId;
+  assert.ok(heldTurnId, "The question holds a running turn.");
+  const routine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Delay report",
+    instruction: ROUTINE_REQUEST,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "chat",
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+  const routineReport = await waitFor("the routine report in the chat", async () =>
+    (await live()).messages.find((message) => message.text === ROUTINE_REPORT),
+  );
+  assert.equal((await live()).activeTurnId, heldTurnId, "The report comes while the turn runs.");
+  await runCauseEffect(agents.markConversationRead(agent.id, "report-member", routineReport.id));
+  await pickCat(heldPrompt);
+  await waitFor("the answer of the held turn", idle);
+  const reportChat = (await live()).messages;
+  const heldOf = (messages: typeof reportChat) =>
+    messages
+      .filter((message) => message.turnId === heldTurnId || message.id === routineReport.id)
+      .flatMap((message) => REPORT_ORDER.find((text) => message.text.startsWith(text)) ?? []);
+  report.answerAfterReport = {
+    live: heldOf(reportChat),
+    stored: heldOf(page(100)),
+    phone: heldOf(sortConversationMessages(reportChat.toReversed())),
+  };
+  const reportRead = await runCauseEffect(agents.markConversationRead(agent.id, "report-member", routineReport.id));
+  report.unreadAfterReport = {
+    unreadCount: reportRead.unreadCount,
+    firstUnread: reportChat.find((message) => message.id === reportRead.firstUnreadMessageId)?.text,
+  };
+  for (const [view, shown] of Object.entries(report.answerAfterReport))
+    assert.deepEqual(shown, REPORT_ORDER, `The answer shows below the report that came before it: ${view}.`);
+  assert.deepEqual(
+    report.unreadAfterReport,
+    { unreadCount: 1, firstUnread: NO_MESSAGE_ANSWER },
+    "The answer that comes after a read report is unread.",
+  );
   report.passed = true;
 } catch (error) {
   report.standInEvents ??= standInEvents();

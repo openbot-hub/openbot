@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  itemTypeCountsAsUnread,
-  READ_EXCLUDED_ITEM_TYPE_PREFIXES,
-  READ_EXCLUDED_ITEM_TYPES,
-} from "@openbot/contracts/conversation-read";
+import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { AgentSummary, ConversationReadState, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -17,15 +13,11 @@ import {
 import { supersedeAggregateEvents } from "./database/database-core";
 import { decodeConversationMessageJson } from "./database/database-rows";
 import { cachedStatement } from "./database/statement-cache";
+import { UNREAD_ITEM_TYPE_SQL } from "./database/thread-message-order";
 import type { OpenBotDatabase } from "./openbot-database";
 import { shortMessageId } from "./short-message-id";
 
-const UNREAD_ITEM_TYPE_FILTER = [
-  `item_type NOT IN (${READ_EXCLUDED_ITEM_TYPES.map((itemType) => `'${itemType}'`).join(", ")})`,
-  ...READ_EXCLUDED_ITEM_TYPE_PREFIXES.map((prefix) => `item_type NOT LIKE '${prefix}%'`),
-].join(" AND ");
-
-const UNREAD_FILTER = `author != 'user' AND (item_type IS NULL OR (${UNREAD_ITEM_TYPE_FILTER}))`;
+const UNREAD_FILTER = `author != 'user' AND ${UNREAD_ITEM_TYPE_SQL}`;
 
 const UNREAD_MEMO_CURSORS_PER_THREAD = 64;
 const UNREAD_MEMO_THREADS = 4096;
