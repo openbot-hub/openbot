@@ -1695,8 +1695,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!runtime || !turn || turn.id !== turnId || turn.stopRequested || turn.stalled) return null;
     if (turn.personRequests > 0 || this.#waitsForPerson(threadId, turnId)) return null;
     if (turn.toolCalls.size > 0 || turn.hostToolCalls.size > 0 || turn.hostRequests > 0) return null;
-    if (runtime.compacting || turn.writesToolInput) return null;
-    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
+    if (runtime.compacting) return null;
+    return turnSilenceSince(turn.writesToolInput ? runtime.lastOutputAt : turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
   }
 
   runsBackgroundWork(): boolean {
