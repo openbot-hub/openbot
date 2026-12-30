@@ -50,7 +50,7 @@ const UNREACHABLE_PROXY = "http://127.0.0.1:9";
 
 interface AgentOptions {
   http: "false" | "omit" | "empty";
-  error?: "refusal" | "other" | "stdio" | "none";
+  error?: "refusal" | "other" | "stdio" | "stdio-then-refusal" | "none";
   sessions?: "kept" | "lost";
   accepts?: "none" | "stdio" | "all";
   startFailureAt?: number;
@@ -437,21 +437,26 @@ try {
   assert.equal(userHttp.closedSessions.length, 4, "Each forwarder closes its session at its end.");
   assert.equal(drops.length, dropsBeforeStdio, "A stdio-only agent that has the tools gets no note.");
 
-  for (const [name, forwarder, attempts] of [
-    ["no-runtime", null, 1],
-    ["refuses-all", FORWARDER, 3],
+  for (const [name, error, forwarder, attempts] of [
+    ["no-runtime", "stdio", null, [1, 0]],
+    ["refuses-all", "stdio", FORWARDER, [3, 0]],
+    ["refuses-all-in-other-words", "stdio-then-refusal", FORWARDER, [2, 2]],
   ] as const) {
-    const { client, log } = await agentClient(name, { http: "empty", error: "stdio", forwarder });
-    const [result] = await phase(log, 0, async () => {
-      const id = await openThread(client, "thread/start", { model: `${name}/default` });
-      const turn = await runTurn(client, id, { model: `${name}/default`, text: "Reply with OK only." });
-      return { reply: turn.reply, error: turn.error };
-    });
-    report.phases[name] = result;
-    assert.equal(result.opens.filter((line) => line.refused).length, attempts);
-    assert.equal(result.opens.at(-1)?.servers, 0, "The session opens without servers.");
-    assert.equal(result.reply, "OK", "The agent answers without the tools.");
-    assert.equal(result.prompts[0]?.toolsNote, true);
+    const { client, log } = await agentClient(name, { http: "empty", error, forwarder });
+    let before = 0;
+    for (const [chat, refusals] of attempts.entries()) {
+      const [result, after] = await phase(log, before, async () => {
+        const id = await openThread(client, "thread/start", { model: `${name}/default` });
+        const turn = await runTurn(client, id, { model: `${name}/default`, text: "Reply with OK only." });
+        return { reply: turn.reply, error: turn.error };
+      });
+      before = after;
+      report.phases[`${name}-${chat}`] = result;
+      assert.equal(result.opens.filter((line) => line.refused).length, refusals);
+      assert.equal(result.opens.at(-1)?.servers, 0, "The session opens without servers.");
+      assert.equal(result.reply, "OK", "The agent answers without the tools.");
+      assert.equal(result.prompts[0]?.toolsNote, true);
+    }
   }
   const toolless = await agentClient("first-stdio-failure", {
     http: "false",
@@ -473,6 +478,8 @@ try {
       [true, true],
       [true, true],
       [false, false],
+      [true, true],
+      [true, true],
       [true, false],
     ],
     "A temporary failure of the first stdio try removes the servers of that chat only.",

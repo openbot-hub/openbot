@@ -23,6 +23,7 @@ const START_FAILURE = {
   message: "Failed to connect to MCP server docs (https://docs.example/mcp): timed out",
 };
 const failure = { other: OTHER_FAILURE, stdio: ONLY_STDIO }[process.env.FAKE_ERROR ?? ""] ?? REFUSAL;
+const httpFailure = process.env.FAKE_ERROR === "stdio-then-refusal" ? ONLY_STDIO : failure;
 const neverConnects = process.env.FAKE_ERROR === "none";
 const offline: Readonly<Record<string, string>> | null = process.env.FAKE_OFFLINE
   ? JSON.parse(process.env.FAKE_OFFLINE)
@@ -67,15 +68,19 @@ const session: AcpHandler = (request, peer) => {
   const down = names.flatMap((name) => offline?.[name] ?? [])[0];
   if (servers.length > 0) opensWithServers += 1;
   const fails = servers.length > 0 && opensWithServers === failsAt;
+  const overHttp = servers.some((server) => server.type === "http");
   const refusedTransport = {
     all: false,
-    stdio: servers.some((server) => server.type === "http"),
+    stdio: overHttp,
     none: servers.length > 0 && !neverConnects,
   }[accepts ?? "none"];
   const refused = offline ? down !== undefined : fails || refusedTransport;
   logEntry({ event: "open", method: request.method, servers: servers.length, names, sessionId, refused });
   if (refused) {
-    peer.fail(request, down !== undefined ? startupFailure(down) : fails ? START_FAILURE : failure);
+    peer.fail(
+      request,
+      down !== undefined ? startupFailure(down) : fails ? START_FAILURE : overHttp ? httpFailure : failure,
+    );
     return;
   }
   if (request.method !== "session/new" && process.env.FAKE_SESSIONS === "lost") {

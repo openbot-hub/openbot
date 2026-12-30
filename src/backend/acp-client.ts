@@ -3716,8 +3716,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 sentAt = Date.now();
                 opened = yield* Effect.result(openSession(mcpServers));
               }
-              const refusesStdio =
-                forwarder !== null && Result.isFailure(opened) && refusesMcpTransport(opened.failure);
+              const stdioFailure = asksForStdio && forwarder && Result.isFailure(opened) ? opened.failure : null;
               if (Result.isFailure(opened)) {
                 const { failure } = opened;
                 opened = yield* Effect.result(openSession([]));
@@ -3737,10 +3736,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   openedWithoutMcp = true;
                 }
               }
-              if (Result.isSuccess(opened))
+              if (Result.isSuccess(opened) && (stdioFailure === null || refusesMcpTransport(stdioFailure)))
                 this.#sessionMcpRefusal = {
                   by: this.#initialization,
-                  takesStdio: refusedBefore?.takesStdio === true || (asksForStdio && !refusesStdio),
+                  takesStdio: refusedBefore?.takesStdio === true || (asksForStdio && stdioFailure === null),
                 };
             }
             const { id, response } = providerResult(
