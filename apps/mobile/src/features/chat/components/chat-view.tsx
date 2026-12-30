@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import type { ConversationMessage } from "@openbot/contracts/ipc";
+import { type ConversationMessage, latestTurnAnswer } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { serializeSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import { useQueryClient } from "@tanstack/react-query";
@@ -489,7 +489,12 @@ export function ChatView({
   useEffect(() => {
     if (liveTurnId) setRunningTurnSeen(liveTurnId);
   }, [liveTurnId]);
-  const turnEndedBeforePage = pageTurnId !== null && runningTurnSeen === pageTurnId && !activity && showsOnline(server);
+  const turnEndedBeforePage =
+    pageTurnId !== null &&
+    runningTurnSeen === pageTurnId &&
+    !activity &&
+    showsOnline(server) &&
+    latestTurnAnswer(conversationMessages ?? [], pageTurnId) !== undefined;
   const conversationTurnId = turnEndedBeforePage ? null : pageTurnId;
   const lastTurnIds = useRef<readonly string[]>(NO_TURN_IDS);
   const turnIds = useMemo(() => {
