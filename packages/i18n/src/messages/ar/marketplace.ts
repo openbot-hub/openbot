@@ -1338,6 +1338,16 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "ما آخر سعر والنطاق اليومي لسهم Tencent (00700)؟",
   "marketplace.plugin.futu.prompt.positions": "لخّص مراكزي الحالية وأرباحها وخسائرها.",
   "marketplace.plugin.futu.prompt.watchlist": "قارن أداء الأسهم في قائمة المراقبة لدي خلال 30 يومًا.",
+  "marketplace.plugin.geomacro.tagline": "بوابة مخاطر جيوسياسية وماكرو/صرف أجنبي ومعادن حرجة بنظام الإغلاق الآمن",
+  "marketplace.plugin.geomacro.description":
+    "يتيح GeoMacro للوكلاء تشغيل فحوصات مخاطر قابلة للتدقيق بنظام الإغلاق الآمن عبر أكثر من 100 دولة في الجيوسياسة والماكرو/الصرف الأجنبي والمعادن الحرجة. تعمل أدوات الاكتشاف والتحقق من توقيع Ed25519 مجانًا دون حساب أو مفتاح؛ وتُسوى الاستعلامات المدفوعة عبر x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex؛ $0 عند نقص الأدلة). كل استجابة استشارية (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "خادم MCP عن بُعد من 15 أداة لتقييم المخاطر الجيوسياسية والماكرو/الصرف الأجنبي والمعادن الحرجة بتوقيع Ed25519 ومدفوعات x402.",
+  "marketplace.plugin.geomacro.prompt.catalog": "شغّل catalog_discovery واعرض فحوصات مخاطر GeoMacro المتاحة الآن.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "تحقق من المخاطر الجيوسياسية ومخاطر الماكرو/الصرف الأجنبي للهند (IND) قبل دفعة عابرة للحدود.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "تحقق من توقيع Ed25519 لكائن مخاطر GeoMacro هذا باستخدام verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "مساحات الوثائق",
   "marketplace.plugin.gitbook.description":
     "يتيح GitBook للوكلاء البحث في الصفحات وقراءتها في مساحات الوثائق التابعة لمؤسسة GitBook المسجّلة. يسجّل كل مستخدم الدخول إلى حساب GitBook الخاص به عبر المتصفح.",

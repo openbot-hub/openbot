@@ -1197,6 +1197,13 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "騰訊 (00700) 的最新報價和當日波動區間是多少？",
   "marketplace.plugin.futu.prompt.positions": "總結一下我目前的持倉及其盈虧。",
   "marketplace.plugin.futu.prompt.watchlist": "比較我自選股中各只股票近 30 天的表現。",
+  "marketplace.plugin.geomacro.tagline": "地緣政治、宏觀/外匯與關鍵礦產的故障關閉風險門控",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro 讓 AI 智慧體能夠針對 100 多個國家執行可審計的故障關閉風險檢查，覆蓋地緣政治、宏觀/外匯與關鍵礦產。免費發現與 Ed25519 簽名驗證工具無需帳號或金鑰；付費查詢透過 x402 USDC 按次結算（$0.05 Focused、$0.15 Standard、$0.25 Complex；證據不足時 $0）。所有響應均為建議性質（execution_authorized=false）。",
+  "marketplace.plugin.geomacro.app": "支援 Ed25519 簽名與 x402 支付的 15 工具遠端 MCP 風險門控伺服器。",
+  "marketplace.plugin.geomacro.prompt.catalog": "執行 catalog_discovery 並顯示目前可用的 GeoMacro 風險檢查。",
+  "marketplace.plugin.geomacro.prompt.country": "在跨境支付前檢查印度（IND）的地緣政治與宏觀/外匯風險敞口。",
+  "marketplace.plugin.geomacro.prompt.verify": "使用 verify_risk_object 驗證此 GeoMacro 風險物件的 Ed25519 簽名。",
   "marketplace.plugin.gitbook.tagline": "文件空間",
   "marketplace.plugin.gitbook.description":
     "GitBook 讓助手可以在已登入的 GitBook 組織的文件空間中搜尋和閱讀頁面。每位使用者透過瀏覽器登入自己的 GitBook 帳戶。",

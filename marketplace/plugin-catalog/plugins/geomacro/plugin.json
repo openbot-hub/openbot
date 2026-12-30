@@ -1,0 +1,37 @@
+{
+  "slug": "geomacro",
+  "name": "GeoMacro",
+  "tagline": "Fail-closed geopolitical, macro/FX and critical-mineral risk gate",
+  "description": "GeoMacro lets AI agents run auditable, fail-closed risk checks across 100+ countries in Geopolitics, Macro/FX, and Critical Minerals. Free discovery and Ed25519 signature verification tools need no account or key; paid queries settle per call via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 on insufficient evidence). Every response is advisory (execution_authorized=false).",
+  "category": "data-analytics",
+  "creatorName": "GeoMacro",
+  "iconUrl": "https://geomacro.live/favicon.ico",
+  "version": "1.0.0",
+  "prompts": [
+    {
+      "id": "prompt-catalog",
+      "text": "Run catalog_discovery and show which GeoMacro risk checks are available right now."
+    },
+    {
+      "id": "prompt-country",
+      "text": "Check geopolitical and macro/FX risk exposure for India (IND) before a cross-border payment."
+    },
+    {
+      "id": "prompt-verify",
+      "text": "Verify the Ed25519 signature of this GeoMacro Risk Object using verify_risk_object."
+    }
+  ],
+  "apps": [
+    {
+      "id": "app-geomacro-mcp",
+      "name": "GeoMacro",
+      "description": "15-tool remote MCP server for fail-closed geopolitical, macro/FX, and critical-mineral risk gating with Ed25519 signatures and x402 payments.",
+      "iconUrl": "https://geomacro.live/favicon.ico",
+      "server": { "name": "geomacro", "transport": "http", "url": "https://geomacro.live/api/mcp" }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://geomacro.live",
+  "privacyPolicyUrl": "https://geomacro.live/privacy",
+  "termsUrl": "https://geomacro.live/terms"
+}

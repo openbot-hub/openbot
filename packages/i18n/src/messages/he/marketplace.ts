@@ -1266,6 +1266,16 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "מהו השער האחרון וטווח היום של Tencent (00700)?",
   "marketplace.plugin.futu.prompt.positions": "סכם את הפוזיציות הנוכחיות שלי ואת הרווח וההפסד שלהן.",
   "marketplace.plugin.futu.prompt.watchlist": "השווה את הביצועים ב-30 הימים האחרונים של המניות ברשימת המעקב שלי.",
+  "marketplace.plugin.geomacro.tagline": "שער סיכון fail-closed לגיאופוליטיקה, מאקרו/FX ומינרלים קריטיים",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro מאפשר לסוכני AI להריץ בדיקות סיכון ביקורתיות בשיטת fail-closed עבור למעלה מ-100 מדינות בגיאופוליטיקה, מאקרו/FX ומינרלים קריטיים. כלי הגילוי ואימות Ed25519 החינמיים אינם דורשים חשבון או מפתח; שאילתות בתשלום נסלקות ב-x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 כשאין די ראיות). כל תשובה היא מייעצת בלבד (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "שרת MCP מרוחק עם 15 כלים לבקרת סיכונים fail-closed עם חתימות Ed25519 ותשלומי x402.",
+  "marketplace.plugin.geomacro.prompt.catalog": "הרץ catalog_discovery והצג אילו בדיקות סיכון של GeoMacro זמינות כעת.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "בדוק חשיפה גיאופוליטית ומאקרו/FX עבור הודו (IND) לפני תשלום חוצה גבולות.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "אמת את חתימת Ed25519 של אובייקט הסיכון של GeoMacro באמצעות verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "מרחבי תיעוד",
   "marketplace.plugin.gitbook.description":
     "GitBook מאפשר לסוכנים לחפש ולקרוא דפים במרחבי התיעוד של ארגון GitBook המחובר. כל משתמש מתחבר לחשבון GitBook שלו דרך הדפדפן.",

@@ -1414,6 +1414,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "Какая последняя котировка и дневной диапазон у Tencent (00700)?",
   "marketplace.plugin.futu.prompt.positions": "Кратко опишите мои текущие позиции и их прибыль и убыток.",
   "marketplace.plugin.futu.prompt.watchlist": "Сравните динамику за 30 дней у акций из моего списка наблюдения.",
+  "marketplace.plugin.geomacro.tagline": "Fail-closed шлюз геополитических, макро/FX и сырьевых рисков",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro позволяет ИИ-агентам выполнять проверяемые fail-closed проверки рисков в 100+ странах по геополитике, макро/FX и критическим минералам. Бесплатные инструменты обнаружения и проверки подписи Ed25519 не требуют аккаунта или ключа; платные запросы оплачиваются через x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 при нехватке данных). Все ответы носят рекомендательный характер (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Удаленный MCP-сервер из 15 инструментов для fail-closed проверки рисков с подписями Ed25519 и оплатой x402.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "Запусти catalog_discovery и покажи доступные сейчас проверки рисков GeoMacro.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Проверь геополитический и макро/FX риск Индии (IND) перед трансграничным платежом.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Проверь подпись Ed25519 этого объекта риска GeoMacro с помощью verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "Пространства документации",
   "marketplace.plugin.gitbook.description":
     "GitBook позволяет агентам искать и читать страницы в пространствах документации организации GitBook, в которую выполнен вход. Каждый пользователь входит в свой аккаунт GitBook через браузер.",

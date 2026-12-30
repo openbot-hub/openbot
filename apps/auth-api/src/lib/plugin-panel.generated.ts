@@ -14,8 +14,8 @@ export interface SitePanelPlugin {
 export const SITE_PANEL_PLUGINS: readonly SitePanelPlugin[] = [
   { slug: "aave", name: "Aave", tagline: "Aave data and transactions" },
   { slug: "canva", name: "Canva", tagline: "Designs, assets and exports" },
-  { slug: "notion", name: "Notion", tagline: "Docs and knowledge base" },
   { slug: "figma", name: "Figma", tagline: "Designs and prototypes" },
-  { slug: "linear", name: "Linear", tagline: "Issues and project triage" },
-  { slug: "obsidian", name: "Obsidian", tagline: "Notes in your vault" },
+  { slug: "notion", name: "Notion", tagline: "Docs and knowledge base" },
+  { slug: "1inch", name: "1inch", tagline: "API docs and SDK examples" },
+  { slug: "21st", name: "21st", tagline: "React UI component catalog" },
 ];
