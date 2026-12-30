@@ -1309,7 +1309,7 @@ export class ThreadLifecycle {
       session.externalSessionId,
       this.#store.database.readLastSessionTurnId(session.id),
     );
-    if (client?.running) yield* this.#archiveRetries.retry(client);
+    if (client?.running) yield* this.#archiveRetries.retry(client, session.externalSessionId);
   }, Effect.uninterruptible).bind(this);
 
   readonly keepCodexSession = Effect.fn("ThreadLifecycle.keepCodexSession")(function* (

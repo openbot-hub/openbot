@@ -117,8 +117,9 @@ const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify(
       return send();
     }
     case "thread/turns/list": {
-      const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
-      return reply(message, { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null });
+      const turns = rollouts().filter((turn) => turn.threadId === params.threadId).reverse().slice(0, params.limit);
+      const items = (turn) => (params.itemsView === "notLoaded" || turn.compaction ? [] : [{ type: "userMessage", id: "item-" + turn.turnId, content: [] }]);
+      return reply(message, { data: turns.map((turn) => ({ id: turn.turnId, startedAt: turn.startedAt, items: items(turn) })), nextCursor: null });
     }
     case "turn/start": {
       if (!loaded.has(params.threadId))
@@ -592,10 +593,10 @@ function pendingArchives(): string[] {
   }
 }
 
-function addRolloutTurn(threadId: string, startedAt: number): void {
+function addRolloutTurn(threadId: string, startedAt: number, compaction = false): void {
   const path = join(defaultHome, "fake-rollouts.json");
   const turns = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
+  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt, compaction }]));
 }
 
 const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
@@ -696,11 +697,15 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   const changedLater = await startThread("Archive after a skill change, with Codex stopped.");
   const changedContinued = await startThread("Continue in another app after a skill change.");
   const changedKept = await startThread("Restore after a skill change.");
+  const compacted = await startThread("Archive a compacted chat after a skill change.");
+  addRolloutTurn(compacted.thread, Math.floor(Date.now() / 1000), true);
   await runCauseEffect(app.agents.skillsChanged(agentId, "manual"));
   const inactive = ({ threadId }: Thread) => app.database.activeProviderSession(threadId, "codex") === null;
   const sessionInactive = [changed, changedLater, changedContinued, changedKept].every(inactive);
   await close(changed);
   await waitFor("the archive after a skill change", () => archives(changed.thread) === 1);
+  await close(compacted);
+  await waitFor("the archive of a compacted chat", () => archives(compacted.thread) === 1);
 
   const later = await startThread("Archive later.");
   const kept = await startThread("Restore before Codex starts.");

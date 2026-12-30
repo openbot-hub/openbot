@@ -1342,8 +1342,8 @@ Codex refuses a session that another Codex program has open. A run of the routin
 session, and later runs use that session (#37465). The new session does not get what somebody added
 to the old session in the other program. `CodexArchiveRetries` archives the old session after the
 other program closed it, and keeps it when the last turn is not from a routine run or a message in
-OpenBot. That includes a session that ended with a compaction, because the database has no row for a
-compaction turn. A message that a person types, in a routine thread or in another chat, does not
+OpenBot. A compaction turn does not count, because the database has no row for it and it has no message
+(`CodexAppServerClient.newestTurn`). A message that a person types, in a routine thread or in another chat, does not
 replace the session: it fails with the reason, so the chat does not split from the one in the other
 program.
 

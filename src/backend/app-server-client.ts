@@ -138,6 +138,7 @@ const decodeThreadMcpServers = Schema.decodeUnknownSync(
 const decodeTerminateResponse = Schema.decodeUnknownSync(Schema.Struct({ terminated: Schema.Boolean }));
 const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resumeAgent", "sendInput"]);
 const CODEX_STOP_GRACE_MS = 10_000;
+const NEWEST_TURN_PAGE_SIZE = 5;
 const CODEX_STEER_GRACE_MS = 1_000;
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
@@ -1054,10 +1055,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ) {
     const page = yield* this.request(
       "thread/turns/list",
-      { threadId, limit: 1, sortDirection: "desc", itemsView: "notLoaded" },
+      { threadId, limit: NEWEST_TURN_PAGE_SIZE, sortDirection: "desc", itemsView: "summary" },
       decodeTurnHistoryPage,
     );
-    const turn = page.data[0];
+    const turn = page.data.find(({ hasItems }) => hasItems) ?? page.data[0];
     return turn ? { id: turn.id, startedAtMs: turn.startedAt === undefined ? null : turn.startedAt * 1000 } : null;
   });
 
@@ -2724,6 +2725,7 @@ interface HistoryTurn {
   rootTurnId?: string;
   status?: string;
   startedAt?: number;
+  hasItems?: boolean;
 }
 
 interface HistoryTurnPage {
@@ -2923,6 +2925,7 @@ function decodeHistoryTurn(value: unknown): HistoryTurn {
     ...(isString(value.rootTurnId) && value.rootTurnId !== value.id ? { rootTurnId: value.rootTurnId } : {}),
     ...(isString(status) ? { status } : {}),
     ...(typeof startedAt === "number" && Number.isFinite(startedAt) ? { startedAt } : {}),
+    ...(Array.isArray(value.items) && value.items.length > 0 ? { hasItems: true } : {}),
   };
 }
 
