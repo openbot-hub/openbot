@@ -1,3 +1,4 @@
+import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -27,6 +28,45 @@ interface DiagnosticSink {
 }
 
 const sinks = new Map<string, DiagnosticSink>();
+let exitFlushRegistered = false;
+
+function ensureExitFlushHook(): void {
+  if (exitFlushRegistered) return;
+  exitFlushRegistered = true;
+  process.once("exit", flushPendingDiagnosticLogsSync);
+}
+
+function flushPendingDiagnosticLogsSync(): void {
+  for (const sink of sinks.values()) {
+    clearSinkTimer(sink);
+    if (sink.pendingChunks.length === 0) continue;
+    const chunks = sink.pendingChunks;
+    sink.pendingChunks = [];
+    sink.pendingBytes = 0;
+    const batch = chunks.length === 1 ? (chunks[0] ?? "") : chunks.join("");
+    try {
+      if (!sink.dirReady) {
+        mkdirSync(sink.directory, { recursive: true });
+        sink.dirReady = true;
+      }
+      const currentSize = statSync(sink.path, { throwIfNoEntry: false })?.size ?? 0;
+      if (currentSize >= MAX_LOG_BYTES) {
+        try {
+          renameSync(sink.path, `${sink.path}.1`);
+          sink.knownSize = 0;
+        } catch {
+          sink.knownSize = null;
+        }
+      }
+      appendFileSync(sink.path, batch, { encoding: "utf8", mode: 0o600 });
+    } catch {
+      try {
+        mkdirSync(sink.directory, { recursive: true });
+        appendFileSync(sink.path, batch, { encoding: "utf8", mode: 0o600 });
+      } catch {}
+    }
+  }
+}
 
 function diagnosticPath(directory: string, name: string): string {
   const safeName = name.replace(/[^a-zA-Z0-9_-]/gu, "-").slice(0, 80);
@@ -48,6 +88,7 @@ function isSinkIdle(sink: DiagnosticSink): boolean {
 }
 
 function getOrCreateSink(directory: string, path: string): DiagnosticSink {
+  ensureExitFlushHook();
   const existing = sinks.get(path);
   if (existing) {
     sinks.delete(path);
