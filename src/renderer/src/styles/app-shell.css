@@ -1768,6 +1768,7 @@ textarea {
 
 .sidebar-section {
   position: relative;
+  isolation: isolate;
   border-radius: var(--openbot-radius-md);
   opacity: 1;
   transition-property: background-color, box-shadow, opacity, transform;

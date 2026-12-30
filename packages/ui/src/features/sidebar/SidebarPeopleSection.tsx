@@ -1,16 +1,13 @@
 import { Button } from "@openbot/ui";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { prefersReducedMotion } from "../../utils";
 import { TeamPersonAvatar, teamMemberName } from "../team/TeamPersonAvatar";
 import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarUnreadBadge } from "./sidebar-agent-states";
 import { sidebarMessageTime } from "./sidebar-filtering";
-import { useSidebarScope } from "./sidebar-scope";
-
-const COLLAPSE_UNMOUNT_FALLBACK_MS = 260;
+import { createCollapsingBody, sectionDragStyle, useSidebarScope } from "./sidebar-scope";
 
 export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
   const {
@@ -30,44 +27,8 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
   const presence = (online: boolean) => (online ? t("sidebar.people.online") : t("sidebar.people.offline"));
   const sectionId = () => sectionProps.sectionId;
   const collapsed = () => sectionIsCollapsed(sectionId());
-  const [closingBody, setClosingBody] = createSignal(false);
-  let wasCollapsed = untrack(collapsed);
-  const bodyShown = createMemo(() => {
-    const isCollapsed = collapsed();
-    const closing = closingBody();
-    const collapsingNow = !wasCollapsed && isCollapsed && !prefersReducedMotion();
-    wasCollapsed = isCollapsed;
-    return !isCollapsed || collapsingNow || closing;
-  });
-  let unmountTimer: number | undefined;
-  const clearUnmountTimer = () => {
-    if (unmountTimer !== undefined) {
-      window.clearTimeout(unmountTimer);
-      unmountTimer = undefined;
-    }
-  };
-  const finishCollapse = () => {
-    clearUnmountTimer();
-    setClosingBody(false);
-  };
-  createEffect(collapsed, (isCollapsed) => {
-    clearUnmountTimer();
-    if (!isCollapsed) {
-      setClosingBody(false);
-      return;
-    }
-    if (!untrack(bodyShown) || prefersReducedMotion()) {
-      setClosingBody(false);
-      return;
-    }
-    setClosingBody(true);
-    unmountTimer = window.setTimeout(finishCollapse, COLLAPSE_UNMOUNT_FALLBACK_MS);
-  });
-  onCleanup(clearUnmountTimer);
-  const dragStyle = () => {
-    const offsetY = dragOffset(sectionId()).y;
-    return offsetY !== 0 ? `--sidebar-drag-y: ${offsetY}px;` : undefined;
-  };
+  const { bodyShown, finishCollapse } = createCollapsingBody(collapsed);
+  const dragStyle = () => sectionDragStyle(dragOffset(sectionId()).y);
   return (
     <Show when={props.showPeople !== false && shownPeople().length > 0}>
       <section

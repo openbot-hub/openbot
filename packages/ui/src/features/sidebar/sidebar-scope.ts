@@ -1,5 +1,14 @@
 import { sidebarChatOrderSortsSections } from "@openbot/contracts/ipc";
-import { createContext, createEffect, createSignal, onCleanup, onSettled, useContext } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onSettled,
+  untrack,
+  useContext,
+} from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { prefersReducedMotion } from "../../utils";
 import { createSidebarDragEngine } from "./createSidebarDragEngine";
@@ -349,4 +358,48 @@ export function useSidebarScope(): SidebarScope {
   const scope = useContext(SidebarScopeContext);
   if (!scope) throw new Error("Sidebar scope is unavailable outside Sidebar.");
   return scope;
+}
+
+const COLLAPSE_UNMOUNT_FALLBACK_MS = 260;
+
+export function sectionDragStyle(offsetY: number): string | undefined {
+  return offsetY !== 0 ? `--sidebar-drag-y: ${offsetY}px;` : undefined;
+}
+
+export function createCollapsingBody(collapsed: () => boolean) {
+  const [closingBody, setClosingBody] = createSignal(false);
+  let wasCollapsed = untrack(collapsed);
+  const bodyShown = createMemo(() => {
+    const isCollapsed = collapsed();
+    const closing = closingBody();
+    const collapsingNow = !wasCollapsed && isCollapsed && !prefersReducedMotion();
+    wasCollapsed = isCollapsed;
+    return !isCollapsed || collapsingNow || closing;
+  });
+  let unmountTimer: number | undefined;
+  const clearUnmountTimer = () => {
+    if (unmountTimer !== undefined) {
+      window.clearTimeout(unmountTimer);
+      unmountTimer = undefined;
+    }
+  };
+  const finishCollapse = () => {
+    clearUnmountTimer();
+    setClosingBody(false);
+  };
+  createEffect(collapsed, (isCollapsed) => {
+    clearUnmountTimer();
+    if (!isCollapsed) {
+      setClosingBody(false);
+      return;
+    }
+    if (!untrack(bodyShown) || prefersReducedMotion()) {
+      setClosingBody(false);
+      return;
+    }
+    setClosingBody(true);
+    unmountTimer = window.setTimeout(finishCollapse, COLLAPSE_UNMOUNT_FALLBACK_MS);
+  });
+  onCleanup(clearUnmountTimer);
+  return { bodyShown, finishCollapse };
 }

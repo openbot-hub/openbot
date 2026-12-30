@@ -1,14 +1,11 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@openbot/contracts/ipc";
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
-import { prefersReducedMotion } from "../../utils";
 import { SidebarAgentRow } from "./SidebarAgentRow";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { useSidebarScope } from "./sidebar-scope";
-
-const COLLAPSE_UNMOUNT_FALLBACK_MS = 260;
+import { createCollapsingBody, sectionDragStyle, useSidebarScope } from "./sidebar-scope";
 
 export function SidebarAgentSection(sectionProps: { sectionId: string; depth: number; stickyLevel: number }) {
   const {
@@ -32,44 +29,8 @@ export function SidebarAgentSection(sectionProps: { sectionId: string; depth: nu
   const headed = () =>
     (Boolean(custom()) || props.layout.sections.length > 0) && !(listFiltered() && custom() && chats().length === 0);
   const collapsed = () => headed() && sectionIsCollapsed(sectionId());
-  const [closingBody, setClosingBody] = createSignal(false);
-  let wasCollapsed = untrack(collapsed);
-  const bodyShown = createMemo(() => {
-    const isCollapsed = collapsed();
-    const closing = closingBody();
-    const collapsingNow = !wasCollapsed && isCollapsed && !prefersReducedMotion();
-    wasCollapsed = isCollapsed;
-    return !isCollapsed || collapsingNow || closing;
-  });
-  let unmountTimer: number | undefined;
-  const clearUnmountTimer = () => {
-    if (unmountTimer !== undefined) {
-      window.clearTimeout(unmountTimer);
-      unmountTimer = undefined;
-    }
-  };
-  const finishCollapse = () => {
-    clearUnmountTimer();
-    setClosingBody(false);
-  };
-  createEffect(collapsed, (isCollapsed) => {
-    clearUnmountTimer();
-    if (!isCollapsed) {
-      setClosingBody(false);
-      return;
-    }
-    if (!untrack(bodyShown) || prefersReducedMotion()) {
-      setClosingBody(false);
-      return;
-    }
-    setClosingBody(true);
-    unmountTimer = window.setTimeout(finishCollapse, COLLAPSE_UNMOUNT_FALLBACK_MS);
-  });
-  onCleanup(clearUnmountTimer);
-  const dragStyle = () => {
-    const offsetY = dragOffset(sectionId()).y;
-    return offsetY !== 0 ? `--sidebar-drag-y: ${offsetY}px;` : undefined;
-  };
+  const { bodyShown, finishCollapse } = createCollapsingBody(collapsed);
+  const dragStyle = () => sectionDragStyle(dragOffset(sectionId()).y);
   return (
     <Show when={name() && (chats().length > 0 || custom())}>
       <section

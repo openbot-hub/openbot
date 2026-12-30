@@ -11,15 +11,9 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { lexStreamingReply, replyTokens } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { createMemo } from "solid-js";
 import { shownVisualReply } from "./chat-visual-url";
-import { isTurnAnswer } from "./turn-steps";
+import { isTurnAnswer, sameIds } from "./turn-steps";
 
 const PAGE_LINK_SCHEME = "chat-page:";
-
-function sameTurnIds(left: ReadonlySet<string | undefined>, right: ReadonlySet<string | undefined>): boolean {
-  if (left.size !== right.size) return false;
-  for (const id of left) if (!right.has(id)) return false;
-  return true;
-}
 
 function sameSources(left: readonly ChatPageSource[], right: readonly ChatPageSource[]): boolean {
   if (left.length !== right.length) return false;
@@ -47,13 +41,14 @@ export function createPlacedPages(
   const streamedById = new Map<string, StreamedMarkdown>();
   const tokensById = new Map<string, { text: string; tokens: ReturnType<typeof replyTokens> }>();
   let previousSources: readonly ChatPageSource[] = [];
+  let previousStreamingIds: ReadonlySet<string> = new Set();
   const pageTurnIds = createMemo(
     () => {
       const ids = new Set<string | undefined>();
       for (const message of rows()) if (shownVisualReply(message, loadPage) !== null) ids.add(message.turnId);
       return ids;
     },
-    { equals: sameTurnIds },
+    { equals: sameIds },
   );
   return createMemo((previous: PlacedChatPages | undefined) => {
     const turns = pageTurnIds();
@@ -61,6 +56,7 @@ export function createPlacedPages(
       streamedById.clear();
       tokensById.clear();
       previousSources = [];
+      previousStreamingIds = new Set();
       return NO_PLACED_CHAT_PAGES;
     }
     const streamingIds = new Set<string>();
@@ -78,8 +74,10 @@ export function createPlacedPages(
       else cachedAnswerIds.add(message.id);
       sources.push({ id: message.id, turnId: message.turnId, page: false, replyText: message.body });
     }
-    if (previous !== undefined && sameSources(previousSources, sources)) return previous;
+    if (previous !== undefined && sameSources(previousSources, sources) && sameIds(previousStreamingIds, streamingIds))
+      return previous;
     previousSources = sources;
+    previousStreamingIds = streamingIds;
     for (const id of streamedById.keys()) if (!streamingIds.has(id)) streamedById.delete(id);
     for (const id of tokensById.keys()) if (!cachedAnswerIds.has(id)) tokensById.delete(id);
     const lex = (text: string, source: ChatPageSource) => {

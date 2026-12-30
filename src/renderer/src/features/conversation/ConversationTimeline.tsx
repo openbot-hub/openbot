@@ -144,7 +144,7 @@ import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
-import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds } from "./turn-steps";
+import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds, sameMap } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 import { usageReadingMarker } from "./UsageReadingChatCard";
 
@@ -185,13 +185,6 @@ function routineMarkerAvailable(
 }
 
 const REPLY_KINDS: ReadonlySet<MessageKind> = new Set(["text", "question"]);
-
-function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const [key, value] of left) if (!right.has(key) || right.get(key) !== value) return false;
-  return true;
-}
 
 export function ConversationTimeline() {
   const {

@@ -64,7 +64,7 @@ import {
   summarizeRoutineRunMessages,
 } from "../routine-run-timeline";
 import { groupSkillInstallMarkers } from "../skill-install-timeline";
-import { createTurnAnswers, isTurnAnswer, sameList } from "../turn-steps";
+import { createTurnAnswers, isTurnAnswer, sameIds, sameList, sameMap } from "../turn-steps";
 import { createTurnStreamHold, heldWhileWritten } from "../turn-stream-hold";
 import { conversationOwnerId } from "./composer-store";
 
@@ -112,20 +112,6 @@ const NO_PROMPT_HOLD: { held: ReadonlySet<string>; revealAt: number | undefined 
 };
 const ROUTINE_REPORT_PREFIX = routineReportMessageId("");
 const REST_TIMER_EPSILON_MS = 16;
-
-function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const value of left) if (!right.has(value)) return false;
-  return true;
-}
-
-function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const [key, value] of left) if (!right.has(key) || right.get(key) !== value) return false;
-  return true;
-}
 
 function sameRowsMap(
   left: ReadonlyMap<string, readonly AgentMessage[]>,
@@ -185,7 +171,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   });
   const answeredTurns = createMemo(
     () => new Set(chatMessages().flatMap((message) => (isTurnAnswer(message) ? [message.turnId] : []))),
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const thinkingRowHiddenTurns = createMemo(
     () =>
@@ -197,7 +183,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
         deps.props.activeTurnId ?? undefined,
         ...(deps.props.channel?.workingTurns() ?? []),
       ]),
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const channelAnswerTimes = createMemo(
     () => {
@@ -238,7 +224,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   const updateAnswers = createMemo(() => teammateTurnAnswers(chatMessages()), { equals: sameRowsMap });
   const foldedAnswerIds = createMemo(
     () => new Set([...updateAnswers().values()].flatMap((answers) => answers.map((answer) => answer.id))),
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const showAcpNotes = useShowAcpNotes();
   const steerAnswers = createMemo(
@@ -360,7 +346,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       }
       return held.size === 0 && revealAt === undefined ? NO_PROMPT_HOLD : { held, revealAt };
     },
-    { equals: (previous, next) => previous.revealAt === next.revealAt && sameSet(previous.held, next.held) },
+    { equals: (previous, next) => previous.revealAt === next.revealAt && sameIds(previous.held, next.held) },
   );
   createEffect(
     () => promptHold().revealAt,
