@@ -58,6 +58,7 @@ import {
   type McpOAuthProxyTarget,
   mcpOAuthProxyAgentKey,
   mcpOAuthProxyRoute,
+  SCOPE_REFUSAL_TEXT,
 } from "../mcp-oauth-proxy";
 import {
   callMcpServerTool,
@@ -788,12 +789,7 @@ export class McpGateway {
     const refusedScope = "refusedScope" in outcome ? outcome.refusedScope : undefined;
     if (refusedScope === undefined || !stored || sent.token === null) return outcome;
     const refusal = yield* stored.recordScopeRefusal(config.url, sent.token, refusedScope).pipe(toMcpGatewayFailed);
-    return {
-      error:
-        refusal === "unavailable"
-          ? sourceText("error.backend.mcpOAuthScopeUnavailable")
-          : sourceText("error.backend.mcpOAuthScopeNeeded"),
-    };
+    return { error: sourceText(SCOPE_REFUSAL_TEXT[refusal]) };
   });
 
   readonly #approvedInChat = Effect.fnUntraced(function* (

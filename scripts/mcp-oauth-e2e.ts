@@ -755,6 +755,60 @@ async function main() {
     return { tokensKept: true };
   });
 
+  const pageScopeFor = (granted: string | undefined, app?: McpOAuthRecord["app"]) => {
+    const record = signedInAgain(auth.base);
+    const tokens = { ...record.tokens, ...(granted ? { scope: granted } : {}) };
+    const asking = mcpOAuthRecordSchema.parse({ ...record, tokens, app, neededScope: "billing:read" });
+    return withOAuth(asking, async (oauth) => {
+      const opened = Promise.withResolvers<string>();
+      const signIn = oauth.signIn(mcpUrl, async (url) => opened.resolve(url));
+      assert.ok(signIn);
+      assert.equal(await runCauseEffect(signIn.begin()), true);
+      const scope = new URL(await opened.promise).searchParams.get("scope");
+      signIn.abandon();
+      return scope;
+    });
+  };
+  const neededScopeOnPage = {
+    noBaseScope: await pageScopeFor(undefined),
+    grantedKept: await pageScopeFor("account:read"),
+    removedAppScopeStaysOut: await pageScopeFor("account:read removed:read", {
+      clientId: "own-app",
+      scope: "account:read",
+    }),
+  };
+  assert.deepEqual(neededScopeOnPage, {
+    noBaseScope: "billing:read",
+    grantedKept: "account:read billing:read",
+    removedAppScopeStaysOut: "account:read billing:read",
+  });
+
+  const signedInWithScope = signedInAgain(auth.base);
+  const unnamedScopeKept = await withOAuth(
+    mcpOAuthRecordSchema.parse({
+      ...signedInWithScope,
+      tokens: { ...signedInWithScope.tokens, scope: "account:read" },
+      neededScope: "billing:read",
+    }),
+    async (oauth, records) => {
+      assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-new")), "access-rotated");
+      const renewed = records.get(mcpUrl)?.tokens?.scope;
+      const opened = Promise.withResolvers<string>();
+      const signIn = oauth.signIn(mcpUrl, async (url) => opened.resolve(url));
+      assert.ok(signIn);
+      assert.equal(await runCauseEffect(signIn.begin()), true);
+      const page = new URL(await opened.promise).searchParams;
+      oauth.receiveAuthorizationCode(page.get("state") ?? "", "grant");
+      await runCauseEffect(signIn.complete());
+      return { renewed, page: page.get("scope"), signedIn: records.get(mcpUrl)?.tokens?.scope };
+    },
+  );
+  assert.deepEqual(unnamedScopeKept, {
+    renewed: "account:read",
+    page: "account:read billing:read",
+    signedIn: "account:read billing:read",
+  });
+
   const proxy = await proxyCases(auth);
   const unfinished = await unfinishedSignInCases(auth);
   const network = await networkCases(auth);
@@ -783,6 +837,8 @@ async function main() {
     signInDuringRenewal,
     signOut,
     revokeRefused,
+    neededScopeOnPage,
+    unnamedScopeKept,
     appScopeChange,
     unfinishedKept,
     ...proxy,
@@ -1472,9 +1528,10 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     resource.requireScope("");
     const unnamed = await testConnection(account);
     resource.requireScope(null);
-    assert.equal(unnamed.status, "needs_sign_in");
-    assert.equal(unnamed.observation, sourceText("error.backend.mcpOAuthScopeNeeded"));
+    assert.notEqual(unnamed.status, "needs_sign_in");
+    assert.ok(JSON.stringify(unnamed).includes(sourceText("error.backend.mcpOAuthScopeNotGrantable")));
     assert.equal(unnamed.requestedScopes, undefined);
+    assert.equal(oauth.needsSignIn(account.url), false);
     assert.equal(auth.hits.filter((hit) => hit.path === "/token").length, 0);
     assert.equal(records.get(account.url)?.tokens?.access_token, savedAccount.tokens.access_token);
     records.set(account.url, savedAccount);
@@ -1667,6 +1724,72 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "restored" } })), "restored");
     const unusableSignInEnded = { tokenRequests: 0, signedIn: false, needsSignIn: true };
 
+    const beforeScope = records.get(direct.url);
+    const beforeScopeTokens = beforeScope?.tokens;
+    assert.ok(beforeScope && beforeScopeTokens);
+    const refuseForScope = async (scope: string) => {
+      resource.requireScope(scope);
+      const refused = await refusedCall("scope");
+      const direct403 = await runCauseEffect(gateway.callTool(direct, "echo", { text: "scope" }));
+      resource.requireScope(null);
+      assert.ok(refused instanceof McpError, "The scope refusal did not fail with a JSON-RPC error.");
+      assert.equal(refused.code, -32001);
+      assert.ok("error" in direct403 && refused.message.includes(direct403.error), "The two call paths disagree.");
+      const record = records.get(direct.url);
+      assert.equal(record?.tokens?.access_token, beforeScopeTokens.access_token, "The refusal ended the sign-in.");
+      return { text: direct403.error, neededScope: record?.neededScope, needsSignIn: oauth.needsSignIn(direct.url) };
+    };
+    const scopeRefusal = (scope: string, granted?: string) => {
+      const tokens = { ...beforeScopeTokens, scope: granted };
+      records.set(direct.url, mcpOAuthRecordSchema.parse({ ...beforeScope, tokens }));
+      return refuseForScope(scope);
+    };
+    const signInText = sourceText("error.backend.mcpOAuthScopeNeeded");
+    const notGrantableText = sourceText("error.backend.mcpOAuthScopeNotGrantable");
+    const scopeList = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}:read${index}`).join(" ");
+    const longScope = `${scopeList("account", 200)} billing:read`;
+    assert.ok(longScope.length > 3000);
+    assert.deepEqual(await scopeRefusal(longScope), {
+      text: signInText,
+      neededScope: longScope,
+      needsSignIn: true,
+    });
+    for (const [scope, granted] of [
+      ["", undefined],
+      ["", "account:read"],
+      ["billing:read", "account:read billing:read"],
+    ] as const)
+      assert.deepEqual(
+        await scopeRefusal(scope, granted),
+        { text: notGrantableText, neededScope: undefined, needsSignIn: false },
+        `scope "${scope}" with "${granted}" granted`,
+      );
+    const firstList = scopeList("first", 800);
+    const secondList = scopeList("second", 800);
+    await scopeRefusal(firstList);
+    assert.deepEqual(await refuseForScope(secondList), {
+      text: signInText,
+      neededScope: firstList,
+      needsSignIn: true,
+    });
+    records.set(direct.url, mcpOAuthRecordSchema.parse({ ...beforeScope, replacedAppScope: "account:read" }));
+    assert.equal((await refuseForScope("")).text, signInText, "A changed app scope did not ask for its sign-in.");
+    records.set(direct.url, mcpOAuthRecordSchema.parse({ ...beforeScope, neededScope: "" }));
+    assert.equal(
+      oauth.needsSignIn(direct.url),
+      false,
+      "An empty needed scope of an older version asked for a sign-in.",
+    );
+    records.set(direct.url, beforeScope);
+    assert.equal(textOf(await client.callTool({ name: "echo", arguments: { text: "scoped" } })), "scoped");
+    const scopeRefusals = {
+      longScopeLength: longScope.length,
+      unnamedOrGrantedScopeKeepsSignIn: true,
+      storedScopeLimited: true,
+      olderEmptyNeededScopeIgnored: true,
+    };
+
     await runCauseEffect(gateway.signOut({ mcpServerId: direct.id }));
     const hitsAtSignOut = resource.hits.length;
     const postsBefore = resource.hits.filter((hit) => hit.method === "POST").length;
@@ -1743,6 +1866,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       refusedWithSignIn,
       largeRequests,
       unusableSignInEnded,
+      scopeRefusals,
       signedOut,
       expiredWithoutRefresh,
       restart,

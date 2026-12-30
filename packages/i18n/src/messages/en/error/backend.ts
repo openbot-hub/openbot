@@ -532,6 +532,8 @@ export const messages = defineMessages("error.backend", {
     "This request is too large for OpenBot to send to the MCP server. OpenBot sends at most {limit} MB in one request, and a file in a request is approximately one third larger than the file on the disk. Tell the user to use a smaller file, or to upload the file on the website of the service.",
   "error.backend.mcpOAuthScopeNeeded":
     "The MCP server needs more access for this request than the sign-in gives. The sign-in is kept for the other tools. The user must sign in to the server again in OpenBot and allow the access that it asks for.",
+  "error.backend.mcpOAuthScopeNotGrantable":
+    "The MCP server needs access for this request that the sign-in cannot give. A new sign-in does not add this access. The sign-in is kept for the other tools. The user must give the account or the app more access at the service, then try again.",
   "error.backend.mcpApprovalDeclined":
     "The user did not approve this action in OpenBot, so the app did not do it. Do not try it again unless the user asks for it.",
   "error.backend.mcpApprovalClosed":

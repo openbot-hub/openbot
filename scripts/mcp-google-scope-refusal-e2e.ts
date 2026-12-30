@@ -282,12 +282,12 @@ try {
     return `stored ${records.get(keyOf(ROWS.declined))?.neededScope}`;
   });
 
-  await step("a refusal that names no scope keeps today's new sign-in", async () => {
+  await step("a refusal that names no scope keeps the sign-in", async () => {
     const outcome = await runCauseEffect(created.callTool(row(ROWS.bare), "bare_refusal", {}));
-    assert.deepEqual(outcome, { error: SCOPE_NEEDED });
-    assert.equal(records.get(keyOf(ROWS.bare))?.neededScope, "");
-    assert.equal(oauth.needsSignIn(ROWS.bare), true);
-    return "stored an empty needed scope";
+    assert.deepEqual(outcome, { error: sourceText("error.backend.mcpOAuthScopeNotGrantable") });
+    assert.equal(records.get(keyOf(ROWS.bare))?.neededScope, undefined);
+    assert.equal(oauth.needsSignIn(ROWS.bare), false);
+    return "no scope was stored";
   });
 
   await step("an account that an older version left stuck no longer needs a sign-in", async () => {

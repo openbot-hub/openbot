@@ -56,7 +56,7 @@ import {
   secureOAuthFetch,
   withoutHash,
 } from "./mcp-oauth-provider";
-import { insufficientScopeChallenge, notConnected } from "./mcp-oauth-proxy";
+import { insufficientScopeChallenge, notConnected, SCOPE_REFUSAL_TEXT } from "./mcp-oauth-proxy";
 import {
   clearMcpCommandCache,
   isPaperDesktopServer,
@@ -596,10 +596,10 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     const refusal = yield* recordScopeRefusal(config.url, server.authorization, unexplained.scope).pipe(
       toMcpShapeFailed,
     );
-    if (refusal === "unavailable")
+    if (refusal !== "sign-in")
       return {
         toolCount: 0,
-        error: sourceText("error.backend.mcpOAuthScopeUnavailable"),
+        error: sourceText(SCOPE_REFUSAL_TEXT[refusal]),
         tools: [],
         toolSignature: "",
         needs: null,

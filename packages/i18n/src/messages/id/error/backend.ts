@@ -543,6 +543,8 @@ export const messages = {
     "Server MCP menolak permintaan ini, tetapi sesi masuknya masih aktif. Akun mungkin tidak dapat menggunakan alat ini atau izin yang diberikan saat masuk belum lengkap. Pengguna dapat memeriksa paket dan akses akun di layanan tersebut atau masuk lagi ke server melalui OpenBot dan mengizinkan semua akses yang diminta.",
   "error.backend.mcpOAuthScopeNeeded":
     "Server MCP memerlukan akses lebih dari yang diberikan saat masuk untuk memproses permintaan ini. Sesi masuk tetap disimpan untuk alat lain. Pengguna harus masuk lagi ke server melalui OpenBot dan mengizinkan akses yang diminta.",
+  "error.backend.mcpOAuthScopeNotGrantable":
+    "Server MCP memerlukan akses untuk permintaan ini yang tidak dapat diberikan saat masuk. Masuk lagi tidak menambah akses ini. Sesi masuk tetap disimpan untuk alat lain. Pengguna harus memberi akun atau aplikasi akses lebih di layanan tersebut, lalu mencoba lagi.",
   "error.backend.mcpApprovalDeclined":
     "Pengguna tidak menyetujui tindakan ini di OpenBot sehingga aplikasi tidak menjalankannya. Jangan coba lagi kecuali jika pengguna memintanya.",
   "error.backend.mcpApprovalClosed":

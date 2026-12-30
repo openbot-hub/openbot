@@ -590,6 +590,11 @@ the record is read, so a scope outside the list, and an app scope that the sign-
 do not ask for a sign-in. An account with its own sign-in app keeps the usual new sign-in.
 `bun scripts/mcp-google-scope-refusal-e2e.ts` checks both refusal paths.
 
+For every MCP server, a `403 insufficient_scope` that names no scope also keeps the sign-in, because a
+new sign-in page would ask for the same access. So does one that names only scopes that the sign-in
+already gives, except with the OpenBot Google app, which has the rule above. The agent gets the
+`error.backend.mcpOAuthScopeNotGrantable` text. `bun run test:mcp-oauth` checks this.
+
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
 call of the Scaled Tier. So [`google-mcp-usage.ts`](../../src/backend/google-mcp-usage.ts) gives each
 sign-in with the OpenBot app a number of units a day for each Google server, counted on the host and

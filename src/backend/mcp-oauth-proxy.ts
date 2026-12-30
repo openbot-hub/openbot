@@ -10,6 +10,7 @@ import {
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import type { AppTextKey } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -460,11 +461,7 @@ export class McpOAuthProxy {
         yield* discard(upstream);
         const refusal = yield* this.#options.scopeRefused(target.url, token, scope);
         logger.warn("The MCP server asked for more access than the sign-in of this computer gives.", { refusal });
-        const message =
-          refusal === "unavailable"
-            ? sourceText("error.backend.mcpOAuthScopeUnavailable")
-            : sourceText("error.backend.mcpOAuthScopeNeeded");
-        return refuseRequests(response, method, held.body, message);
+        return refuseRequests(response, method, held.body, sourceText(SCOPE_REFUSAL_TEXT[refusal]));
       }
     }
     if (!(upstream instanceof Response)) {
@@ -1211,10 +1208,16 @@ function challengeError(answer: Response): string | null {
   return /\berror="?([\w.-]{1,64})/u.exec(answer.headers.get("www-authenticate") ?? "")?.[1] ?? null;
 }
 
+export const SCOPE_REFUSAL_TEXT = {
+  "sign-in": "error.backend.mcpOAuthScopeNeeded",
+  unavailable: "error.backend.mcpOAuthScopeUnavailable",
+  "not-grantable": "error.backend.mcpOAuthScopeNotGrantable",
+} as const satisfies Record<McpScopeRefusal, AppTextKey>;
+
 export function insufficientScopeChallenge(challenge: string): string | null | undefined {
   if (!/(?:^|,)\s*bearer\b/iu.test(challenge) || !/\berror\s*=\s*"?insufficient_scope\b/iu.test(challenge))
     return undefined;
-  const scope = /(?:^|[\s,])scope\s*=\s*(?:"([^"]{0,512})"|([^\s,"]{1,512})(?=[\s,]|$))/iu.exec(challenge);
+  const scope = /(?:^|[\s,])scope\s*=\s*(?:"([^"]*)"|([^\s,"]+)(?=[\s,]|$))/iu.exec(challenge);
   return (scope?.[1] ?? scope?.[2])?.trim() || null;
 }
 

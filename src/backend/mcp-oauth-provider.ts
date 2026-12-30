@@ -253,7 +253,7 @@ const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
 const MCP_REVOCATION_TIMEOUT_MS = 5_000;
 
-const MAX_NEEDED_SCOPE_LENGTH = 1_024;
+const MAX_NEEDED_SCOPE_LENGTH = 16_384;
 
 export type McpSignInOffer = "none" | "offered" | "refused" | "known-apps-only";
 
@@ -280,7 +280,7 @@ export type McpSignInOpener = (url: string) => Promise<void>;
 
 export type McpSignInAddressOutcome = "received" | "ended" | "invalid";
 
-export type McpScopeRefusal = "sign-in" | "unavailable";
+export type McpScopeRefusal = "sign-in" | "unavailable" | "not-grantable";
 
 export interface McpOAuthAuthority {
   accessToken: (url: string) => Effect.Effect<string | null, McpOperationError>;
@@ -442,9 +442,11 @@ export class McpOAuth implements McpOAuthAuthority {
       scope !== null && appScope !== undefined ? grantableScope(scope, appScope, stored?.tokens?.scope) : scope;
     if (named === "") return "unavailable";
     if (key === null || stored?.tokens?.access_token !== rejected) return "sign-in";
-    const union = scopeUnion(stored.neededScope, named);
+    const missing = appScope === undefined ? scopeNotGranted(named, stored.tokens.scope) : named;
+    const union = scopeUnion(stored.neededScope, missing);
     const bounded = union.length <= MAX_NEEDED_SCOPE_LENGTH ? union : (stored.neededScope ?? "");
     const neededScope = scopesWithoutCredentials(stored, bounded).join(" ");
+    if (!neededScope) return needsNewGrant(stored) ? "sign-in" : "not-grantable";
     if (neededScope !== stored.neededScope) yield* this.#options.storage.write(key, { ...stored, neededScope });
     return "sign-in";
   }).bind(this);
@@ -665,7 +667,7 @@ export class McpOAuth implements McpOAuthAuthority {
           if (provider.openedRedirectUrl) return true;
           const controller = new AbortController();
           const fetchFn = provider.watchRegistration(this.#fetch(key, controller.signal));
-          const serverLookup = stored?.neededScope === undefined && !refusedAccount ? lookup : "this-server-or-origin";
+          const serverLookup = !stored?.neededScope && !refusedAccount ? lookup : "this-server-or-origin";
           return yield* withTimeout(
             Effect.gen(function* () {
               const signedInBefore = stored?.tokens !== undefined && stored.replacedAppScope !== undefined;
@@ -855,12 +857,7 @@ export class McpOAuth implements McpOAuthAuthority {
   additionalScopes(url: string): string[] | undefined {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
-    if (
-      !record?.tokens ||
-      record.neededScope === undefined ||
-      record.renewalFailedAt !== undefined ||
-      expiringSoon(record, 0)
-    )
+    if (!record?.tokens || !record.neededScope || record.renewalFailedAt !== undefined || expiringSoon(record, 0))
       return undefined;
     const granted = new Set(record.tokens.scope?.split(/\s+/));
     return scopesWithoutCredentials(record, record.neededScope).filter(
@@ -1691,7 +1688,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         const client = this.#registeredClient ?? (replaced ? authorized : undefined);
         yield* this.#save({
           ...(client ? { client } : {}),
-          tokens,
+          tokens: this.#withUnnamedScope(tokens),
           obtainedAt: Date.now(),
           lostAt: undefined,
           signInAskedAt: undefined,
@@ -1705,6 +1702,13 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         this.#registeredClient = undefined;
       }),
     );
+  }
+
+  #withUnnamedScope(tokens: OAuthTokens): OAuthTokens {
+    if (tokens.scope !== undefined) return tokens;
+    const requested = this.#openedUrl ? new URL(this.#openedUrl).searchParams.get("scope") : null;
+    const scope = this.#exchangingCode ? requested : this.#record().tokens?.scope;
+    return scope ? { ...tokens, scope } : tokens;
   }
 
   readonly refresh = Effect.fn("McpOAuthClientProvider.refresh")(function* (
@@ -1834,7 +1838,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           ? withAppScope(serverPromptUrl, app)
           : withOfflineAccess(serverPromptUrl, this.#discoveryState?.authorizationServerMetadata);
         const prompted = serverPublishesPrompt(authorizationUrl) ? scoped : withMicrosoftAccountChoice(scoped);
-        const url = withGoogleOfflineAccess(withNeededScope(prompted, neededScope, tokens?.scope));
+        const granted = app?.scope ? undefined : tokens?.scope;
+        const url = withGoogleOfflineAccess(withNeededScope(prompted, neededScope, granted));
         const clientId = url.searchParams.get("client_id");
         const google = this.#options.googleSignIn;
         if (google && clientId === google.clientId) {
@@ -2242,11 +2247,18 @@ function sameScopes(first: string, second: string): boolean {
   return sorted(first) === sorted(second);
 }
 
+function scopeNotGranted(challenged: string | null, granted: string | undefined): string {
+  const held = new Set(scopeUnion(granted).split(" "));
+  return scopeUnion(challenged)
+    .split(" ")
+    .filter((scope) => !held.has(scope))
+    .join(" ");
+}
+
 function withNeededScope(authorizationUrl: URL, needed: string | undefined, granted: string | undefined): URL {
-  const base = authorizationUrl.searchParams.get("scope") || granted;
-  if (!needed || !base) return authorizationUrl;
+  if (!needed) return authorizationUrl;
   const url = new URL(authorizationUrl);
-  url.searchParams.set("scope", scopeUnion(base, needed));
+  url.searchParams.set("scope", scopeUnion(authorizationUrl.searchParams.get("scope"), granted, needed));
   return url;
 }
 
@@ -2710,9 +2722,7 @@ function errorKind(error: unknown): string {
 }
 
 function needsNewGrant(record: McpOAuthRecord): boolean {
-  return (
-    record.neededScope !== undefined || record.replacedAppScope !== undefined || record.renewalFailedAt !== undefined
-  );
+  return Boolean(record.neededScope) || record.replacedAppScope !== undefined || record.renewalFailedAt !== undefined;
 }
 
 function expiringSoon(record: McpOAuthRecord, marginMs = TOKEN_REFRESH_MARGIN_MS): boolean {
