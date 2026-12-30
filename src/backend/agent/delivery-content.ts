@@ -37,7 +37,7 @@ import { OPEN_CHROME_PANEL } from "./client-browser-tools";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations, shownFailureReason } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
-import { promptCall, voiceSpokeInPause } from "./live-voice-lines";
+import { canLeaveOutEarlierTask, promptCall } from "./live-voice-lines";
 import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
@@ -1356,7 +1356,7 @@ const LIVE_VOICE_NO_WORDS = "The user's exact words are not available.";
 const LIVE_VOICE_REQUEST_ONLY =
   "Do what the request below asks. The voice assistant can shorten what the user said or split it into more than one request, so use the user's words in the call for the details of this request only.";
 const LIVE_VOICE_EARLIER_TASKS =
-  "The request below can be only the last part of what the user said, because the voice assistant sometimes speaks in a pause of the user. Do the complete request: the request below, and each earlier task of the user in the call. An acknowledgement or a question of the voice assistant does not end the request, and it does not mean that a task is done. Leave out small talk and questions that the voice assistant already answered, and work that the user changed or withdrew later in the call.";
+  "The request below can be only the last part of what the user said, because the voice assistant sometimes takes a pause of the user for the end. Do the complete request: the request below, and each earlier task of the user in the call. An acknowledgement or a question of the voice assistant does not end the request, and it does not mean that a task is done. Leave out small talk and questions that the voice assistant already answered, and work that the user changed or withdrew later in the call.";
 const LIVE_VOICE_SENT_PART =
   "The user said the request below as a part of an earlier message of this call. If you already did it for that message, do not do it again and only say that it is done. If you did not do it yet, do it now.";
 const LIVE_VOICE_LATE_WORDS =
@@ -1365,10 +1365,10 @@ const LIVE_VOICE_LATE_WORDS =
 function liveVoiceInstruction({ request, heard, repeats }: LiveVoiceRelayed): string {
   if (!heard.some((line) => line.role === "user"))
     return repeats === "sent-part" ? LIVE_VOICE_SENT_PART : LIVE_VOICE_NO_WORDS;
-  const paused = voiceSpokeInPause(request, heard);
-  const instruction = paused ? LIVE_VOICE_EARLIER_TASKS : LIVE_VOICE_REQUEST_ONLY;
+  const isPart = canLeaveOutEarlierTask(request, heard);
+  const instruction = isPart ? LIVE_VOICE_EARLIER_TASKS : LIVE_VOICE_REQUEST_ONLY;
   if (repeats === "sent-part") return `${instruction} ${LIVE_VOICE_SENT_PART}`;
-  return repeats === "late-words" && paused ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
+  return repeats === "late-words" && isPart ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
 }
 
 function liveVoicePrompt(relayed: LiveVoiceRelayed): string {

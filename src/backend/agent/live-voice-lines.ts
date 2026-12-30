@@ -34,12 +34,10 @@ export const hasMostlyNewWords = (text: string, known: string) => newWordShare(t
 export const userWords = (heard: readonly LiveVoiceLine[]) =>
   heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join("\n");
 
-export function voiceSpokeInPause(request: string, heard: readonly LiveVoiceLine[]): boolean {
-  const first = heard.findIndex((line) => line.role === "user");
-  const last = heard.findLastIndex((line) => line.role === "user");
-  if (heard.slice(first, last).some((line) => line.role === "assistant")) return true;
-  const lastLine = heard[last];
-  return heard.at(-1)?.role === "assistant" && lastLine !== undefined && hasNewWords(request, lastLine.text);
+export function canLeaveOutEarlierTask(request: string, heard: readonly LiveVoiceLine[]): boolean {
+  const [first, ...later] = heard.filter((line) => line.role === "user");
+  if (!first) return false;
+  return later.length > 0 || (heard.at(-1)?.role === "assistant" && hasNewWords(request, first.text));
 }
 
 function newestSpeech(text: string, limit: number): string {

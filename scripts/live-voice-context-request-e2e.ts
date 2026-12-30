@@ -940,6 +940,16 @@ try {
   assert.equal(delivered.at(-1)?.shown, "Pay the Bristol invoice.");
   assert.match(splitSecond, SENT_PART);
 
+  server.userSays("Add red to the log.");
+  server.userSays("Add green to the log and add blue to the log.");
+  server.voiceSays("The files are ready.");
+  assert.match(
+    await deliver("voice-line-after-both", "Add green to the log."),
+    EARLIER_TASKS,
+    "The voice can still say an earlier answer when the user speaks.",
+  );
+  assert.match(await deliver("voice-line-after-both-rest", "Add blue to the log."), SENT_PART);
+
   server.userSays("Print the plan.");
   server.voiceSays("Mm-hm.");
   server.userSays("Can you email the plan to Jo, pay the Oslo invoice and book a taxi?");
