@@ -1269,6 +1269,7 @@ function selectRtcForSignIn(state: PeerState): void {
     return;
   }
   state.transport = "rtc";
+  state.rtcSetupFailed = false;
   awaitRtcSignIn(state);
 }
 
