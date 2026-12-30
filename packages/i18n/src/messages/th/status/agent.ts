@@ -11,6 +11,7 @@ export const messages = {
   "status.agent.mcpSignInPageDeclineDetail": "คำขอจะหยุด",
   "status.agent.mcpToolApproval": "ใช้แอป {app}: {tool}",
   "status.agent.elicitationMoreOptions": "ตัวเลือกเพิ่มเติม: {options} หากต้องการเลือก ให้พิมพ์เป็นคำตอบ",
+  "status.agent.choiceLimit": { other: "เลือกได้ไม่เกิน {count} ข้อ" },
   "status.agent.mcpConsentAllowOnce": "อนุญาตครั้งเดียว",
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
   "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",

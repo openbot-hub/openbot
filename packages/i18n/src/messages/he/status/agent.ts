@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "בדיקת GitHub נכשלה בקומיט האחרון.",
   "status.agent.followUpsMeetingReason": "עם {people}",
   "status.agent.mcpToolApproval": "שימוש באפליקציה {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "יש לבחור אפשרות אחת בלבד.",
+    two: "אפשר לבחור עד שתי אפשרויות.",
+    other: "אפשר לבחור עד {count} אפשרויות.",
+  },
   "status.agent.mcpConsentAllowOnce": "אישור פעם אחת",
   "status.agent.mcpConsentAllowOnceDetail": "אישור הבקשה הזו של {name}.",
   "status.agent.mcpConsentAllowAlways": "אישור תמיד",

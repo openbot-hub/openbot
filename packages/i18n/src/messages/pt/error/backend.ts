@@ -647,6 +647,11 @@ export const messages = {
   "error.backend.promptInactive": "Este prompt não está mais ativo.",
   "error.backend.promptAnswerMismatch": "Uma resposta do prompt não corresponde a uma pergunta ativa.",
   "error.backend.promptChoiceOnly": "Esta pergunta aceita apenas as opções listadas. Responda com uma delas.",
+  "error.backend.promptTooManyChoices": {
+    one: "Esta pergunta aceita apenas {count} opção. Remova as outras e envie a resposta novamente.",
+    many: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
+    other: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
+  },
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",

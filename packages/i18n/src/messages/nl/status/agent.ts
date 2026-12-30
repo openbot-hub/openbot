@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.choiceLimit": { one: "Kies er maar {count}.", other: "Kies er maximaal {count}." },
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
   "status.agent.mcpConsentAllowAlways": "Altijd toestaan",

@@ -6,7 +6,7 @@ import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
-import { promptQuestions } from "../src/backend/agent/prompts";
+import { acpElicitationQuestions, exceededChoiceLimit, promptQuestions } from "../src/backend/agent/prompts";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerRequest, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
@@ -358,6 +358,54 @@ try {
     { fields: { note: { type: "string", title: "Note" }, notify: { type: "boolean", title: "Notify guests" } } },
   );
   assert.deepEqual(freeText.content, { approval_choice: "ALLOW_ONCE", note: "any text", notify: false });
+
+  const areas = {
+    type: "array",
+    title: "Areas",
+    maxItems: 2,
+    items: { type: "string", enum: ["Web", "Desktop", "Mobile"] },
+  };
+  const allowed = { approval_choice: ["Allow once"] };
+  const withinLimit = await answerAppForm(
+    "two of at most two",
+    { ...allowed, areas: ["Web", "Mobile"] },
+    { fields: { areas } },
+  );
+  assert.deepEqual(withinLimit.content, { approval_choice: "ALLOW_ONCE", areas: ["Web", "Mobile"] });
+  const overLimit = await answerAppForm(
+    "three of at most two",
+    { ...allowed, areas: ["Web", "Desktop", "Mobile"] },
+    { fields: { areas } },
+  );
+  assert.equal(overLimit.refusal, sourceText("error.backend.promptTooManyChoices", { count: 2 }));
+  assert.deepEqual(overLimit.sentToAgent, []);
+  const typedOverLimit = await answerAppForm(
+    "two choices and a typed one",
+    { ...allowed, areas: ["Web", "Desktop", "mobile"] },
+    { fields: { areas } },
+  );
+  assert.equal(typedOverLimit.refusal, overLimit.refusal, "A typed choice counts as one choice.");
+  for (const maxItems of [undefined, 0, 1.5, "2", 3]) {
+    const unlimited = await answerAppForm(
+      `three with the maximum ${String(maxItems)}`,
+      { ...allowed, areas: ["Web", "Desktop", "Mobile"] },
+      { fields: { areas: { ...areas, maxItems } } },
+    );
+    assert.equal(unlimited.action, "accept", `The maximum ${String(maxItems)} must not limit the choices.`);
+  }
+
+  const limitedForm = (properties: DynamicRecord) =>
+    acpElicitationQuestions({ message: "Pick areas", requestedSchema: { type: "object", properties } }, false);
+  const [limited] = limitedForm({ areas }).questions;
+  assert.equal(limited?.maxChoices, 2);
+  assert.equal(limited.detail, sourceText("status.agent.choiceLimit", { count: 2 }));
+  const apartFields = { areas, areas_other: { type: "string", title: "Other" } };
+  const apart = limitedForm(apartFields).questions;
+  assert.equal(apart[0]?.maxChoices, 2);
+  assert.equal(apart[0].typedTextApart, true, "Text for its own field is not a choice.");
+  const apartParams = { requestedSchema: { properties: apartFields } };
+  assert.equal(exceededChoiceLimit(apartParams, apart, { areas: ["Web", "Mobile", "Docs"] }), null);
+  assert.equal(exceededChoiceLimit(apartParams, apart, { areas: ["Web", "Desktop", "Mobile"] }), 2);
 
   report.passed = true;
 } catch (error) {

@@ -645,6 +645,9 @@ export const messages = {
   "error.backend.promptAnswerMismatch": "回答が有効な質問と一致しません。",
   "error.backend.promptChoiceOnly":
     "この質問には、表示されている選択肢でのみ回答できます。いずれか1つで回答してください。",
+  "error.backend.promptTooManyChoices": {
+    other: "この質問で選択できるのは {count} 個までです。選択を減らしてから、もう一度送信してください。",
+  },
   "error.backend.approvalInactive": "この承認はもう有効ではありません。",
   "error.backend.feedbackNeedsPhone":
     "このレポートを送信できるのは OpenBot のスマートフォンアプリだけです。スマートフォンのバージョンとサポートログを追加するためです。スマートフォンでこのチャットを開いてください。そこでもこのメッセージが表示される場合は、スマートフォンアプリを更新してください。",

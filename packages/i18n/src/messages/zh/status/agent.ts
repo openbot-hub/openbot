@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 检查失败。",
   "status.agent.followUpsMeetingReason": "与会者：{people}",
   "status.agent.mcpToolApproval": "使用 {app} 应用：{tool}",
+  "status.agent.choiceLimit": { other: "最多选择 {count} 项。" },
   "status.agent.mcpConsentAllowOnce": "允许一次",
   "status.agent.mcpConsentAllowOnceDetail": "允许 {name} 的这次请求。",
   "status.agent.mcpConsentAllowAlways": "始终允许",

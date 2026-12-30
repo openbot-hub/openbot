@@ -1061,7 +1061,7 @@ export function ChatView({
     };
   }, [stopTurn, activeTurnId, target.id, errorMessage, t, failureContext, stillShown]);
 
-  function sendMessage(value: string): boolean | Promise<boolean> {
+  function sendMessage(value: string, keepFocus: boolean): boolean | Promise<boolean> {
     if (!canSend) return false;
     const body = value.trim();
     const files = attachments.items;
@@ -1098,9 +1098,10 @@ export function ChatView({
         hostMessageId(selection.message.id),
         files,
         replaces,
+        keepFocus,
       );
     } else {
-      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces);
+      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces, keepFocus);
     }
     attachments.clear();
     return true;
@@ -1121,11 +1122,15 @@ export function ChatView({
     replyToMessageId: string | null,
     files: typeof attachments.items,
     replaces: readonly string[] = [],
+    keepFocus = false,
   ): OutboxMessage {
     setSelection(null);
     if (detached) showLatest(false);
-    if (!sendsToQueue && ready) motion.beginSendClosingKeyboard();
-    Keyboard.dismiss();
+    if (!sendsToQueue && ready) {
+      if (keepFocus) motion.beginSend();
+      else motion.beginSendClosingKeyboard();
+    }
+    if (!keepFocus) Keyboard.dismiss();
     void haptics.impact();
     setShowStarter(false);
     return outbox.add(
@@ -1237,7 +1242,7 @@ export function ChatView({
   }, []);
   const latestSend = useRef(sendMessage);
   latestSend.current = sendMessage;
-  const send = useCallback((value: string) => latestSend.current(value), []);
+  const send = useCallback((value: string, keepFocus: boolean) => latestSend.current(value, keepFocus), []);
   const latestKeepWorking = useRef(() => {});
   latestKeepWorking.current = () => {
     if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
@@ -1681,6 +1686,7 @@ export function ChatView({
                     raised={raised}
                     onChangeDraft={setDraft}
                     onSend={send}
+                    closesAfterSend={answersQuestion}
                     onStop={stopWork ? stopWork.stop : requestStop}
                     keyboardProgress={motion.keyboardProgress}
                     menuOpen={attachments.menuOpen}

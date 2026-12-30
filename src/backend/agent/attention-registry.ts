@@ -164,6 +164,7 @@ import {
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
+  exceededChoiceLimit,
   expiredPromptResult,
   healthAnswered,
   healthCardOpenNote,
@@ -1818,6 +1819,12 @@ export class AttentionRegistry {
       const typedTarget = typedText ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
       if (typedOutsideChoices && !typedTarget)
         throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
+      const choiceLimit =
+        mcpAnswers === null || pending.detached
+          ? null
+          : exceededChoiceLimit(pending.params, pending.questions, mcpAnswers);
+      if (choiceLimit !== null)
+        throw new UnlistedPromptAnswer(sourceText("error.backend.promptTooManyChoices", { count: choiceLimit }));
       const uiBlockResponse = pending.uiBlock ? uiBlockAnswer(pending.uiBlock.spec, answers, responder) : null;
       const preview = uiBlockResponse ? edit.preview : undefined;
       this.#routines.markRunningForTurn(getString(pending.params, "turnId"));
