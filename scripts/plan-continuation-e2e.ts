@@ -9037,6 +9037,77 @@ try {
       },
     );
 
+  await check("the finish check gets the text of a card that the user read, without typed answers", async () => {
+    await runCauseEffect(current.service.stop());
+    current.database.close();
+    current = openService(join(root, "draft-card-user-data"));
+    await runCauseEffect(current.service.initialize());
+    const agent = await createAgent("DraftCard");
+    const release = join(root, "draft-card-release");
+    const typed = "Typed answer 45249";
+    const draft = `Hello, we accept January 4. ${"Please confirm the time. ".repeat(100)}Kind regards`;
+    const confirm = (title: string, preview: string): UiBlockSpec => ({
+      type: "confirm",
+      title,
+      preview,
+      actions: [
+        { id: "send", label: "Send" },
+        { id: "keep", label: "Keep draft" },
+      ],
+    });
+    const questions = [{ id: "tone", header: "Tone", question: "Which tone fits the note?" }];
+    const secretQuestions = [{ id: "pin", header: "PIN", question: "Which private PIN opens it?", isSecret: true }];
+    const id = await send(
+      agent.id,
+      `Prepare the supplier reply. ${plan({
+        steps: [],
+        calls: [
+          { tool: "ask_ui", arguments: { block: confirm("Keep the first reply?", `First draft. ${ROUTINE_TOKEN}`) } },
+          { tool: "ask_user", arguments: { questions } },
+          { tool: "ask_user", arguments: { questions: secretQuestions } },
+          { tool: "ask_ui", arguments: { block: confirm("Send this reply?", draft) } },
+        ],
+        takesSteer: true,
+        holdUntil: release,
+        commands: ["read mail"],
+        answer: "You take over. I sent nothing.",
+      })}`,
+    );
+    const prompt = () =>
+      waitFor("the card", () => current.service.pendingPrompts().find((pending) => pending.agentId === agent.id));
+    const replies: [string, string][] = [
+      ["action", "Keep draft"],
+      ["tone", typed],
+      ["pin", "4711-45249"],
+    ];
+    for (const [field, reply] of replies) {
+      const { requestId } = await prompt();
+      await runCauseEffect(current.service.respondToPrompt({ requestId, answers: { [field]: [reply] } }));
+    }
+    await prompt();
+    const takeover = await send(agent.id, "I will write to them myself.");
+    await waitFor("the message to join the turn", () =>
+      loggedEntries<{ method: string; text: string }>("steer").some((entry) =>
+        entry.text.includes("write to them myself"),
+      ),
+    );
+    await writeFile(release, "");
+    assert.equal(await settled(id), "completed");
+    assert.equal(await settled(takeover), "completed");
+    const ran = loggedChecks().filter((entry) => entry.text.includes("Prepare the supplier reply."));
+    assert.equal(ran.length, 1);
+    const text = ran[0]?.text ?? "";
+    const shown = [...text.matchAll(/<shown-message>\n([\s\S]*?)\n<\/shown-message>/g)].map((match) => match[1]);
+    assert.equal(shown.length, 3);
+    assert.match(shown[0] ?? "", /^Keep the first reply\?\n\nFirst draft\./);
+    assert.ok(!text.includes(ROUTINE_TOKEN), "The check gets no key from a card.");
+    assert.deepEqual(shown.slice(1), ["Which tone fits the note?", `Send this reply?\n\n${draft}`]);
+    const answered = /<completed-forms>[\s\S]*<\/completed-forms>/.exec(text)?.[0] ?? "";
+    assert.ok(!shown.join().includes(typed) && !answered.includes(typed), "The check gets no typed answer.");
+    await runCauseEffect(current.service.deleteAgent(agent.id));
+    return { shown: shown.length };
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

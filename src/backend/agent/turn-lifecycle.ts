@@ -150,6 +150,7 @@ import {
   requestAttachmentLine,
   routineListSummary,
   routineResultSummary,
+  shownCardText,
   shownFileNames,
   skippedFormLine,
   stepFolder,
@@ -2490,12 +2491,15 @@ export class TurnLifecycle {
     const requestTurnIds = new Set([...earlierTurnIds, turnId]);
     const completedForms: string[] = [];
     const skippedForms: string[] = [];
+    const shownCards: string[] = [];
     for (const message of snapshot.messages) {
       if (message.turnId === undefined || !requestTurnIds.has(message.turnId)) continue;
       const completed = completedFormLine(message);
       if (completed !== null) completedForms.push(redact(completed));
       const skipped = skippedFormLine(message);
       if (skipped !== null) skippedForms.push(redact(skipped));
+      const card = requestFromUser ? shownCardText(message) : null;
+      if (card !== null) shownCards.push(redactAnswer(card));
     }
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
@@ -2538,6 +2542,7 @@ export class TurnLifecycle {
       ...(skippedForms.length > 0 ? { skippedForms } : {}),
       ...(shownFiles.length > 0 ? { shownFiles } : {}),
       ...(shownMessages.length > 0 ? { shownMessages } : {}),
+      ...(shownCards.length > 0 ? { shownCards } : {}),
       continuations,
       ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),

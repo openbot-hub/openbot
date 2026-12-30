@@ -106,6 +106,7 @@ export interface FinishCheckInput {
   skippedForms?: readonly string[];
   shownFiles?: readonly string[];
   shownMessages?: readonly string[];
+  shownCards?: readonly string[];
   continuations: number;
   searched?: boolean;
   awaitsTeammate?: boolean;
@@ -556,6 +557,34 @@ export function skippedFormLine(message: Pick<ConversationMessage, "questionProm
   return `${kind} "${oneLine(block.spec.title)}"`;
 }
 
+export function shownCardText(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
+  const { questionPrompt: prompt, uiBlock: block } = message;
+  const resolution = prompt?.resolution;
+  const userSaw =
+    resolution?.status === "answered"
+      ? resolution.answeredBy === undefined
+      : resolution?.status === "cancelled" && resolution.closedBy === "message";
+  if (!prompt || !userSaw || block?.state.autoAnswer?.done) return null;
+  if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
+  if (prompt.questions.some((question) => question.isSecret)) return null;
+  if (block?.spec.type === "confirm") {
+    const { title, fields = [], preview } = block.spec;
+    const rows = fields.flatMap((field) => ("value" in field ? [`${field.label}: ${field.value}`] : []));
+    return [title, rows.join("\n"), preview].filter(Boolean).join("\n\n");
+  }
+  return prompt.questions
+    .map(({ question, detail, options }) =>
+      [
+        question,
+        detail,
+        ...(options ?? []).map(({ label, description }) => `- ${label}${description ? `: ${description}` : ""}`),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n");
+}
+
 function earlierStepLines(steps: readonly FinishCheckStep[]): string[] {
   if (steps.length === 0) return [];
   const shown = steps.slice(-STEP_LINES);
@@ -604,14 +633,16 @@ function shownFileLines(files: readonly string[]): string[] {
   ];
 }
 
-function shownMessageLines(messages: readonly string[]): string[] {
-  if (messages.length === 0) return [];
+function shownMessageLines(messages: readonly string[], cards: readonly string[]): string[] {
+  if (messages.length === 0 && cards.length === 0) return [];
   return [
     "",
-    "Messages that the agent already showed to the user in the chat during this request, before its last answer:",
-    ...messages
-      .slice(-SHOWN_MESSAGES)
-      .flatMap((text) => ["<shown-message>", answerPart(tagSafe(text.trim()), ANSWER_CHARACTERS), "</shown-message>"]),
+    `Messages${cards.length > 0 ? " and cards" : ""} that the agent already showed to the user in the chat during this request, before its last answer:`,
+    ...[...messages.slice(-SHOWN_MESSAGES), ...cards.slice(-SHOWN_MESSAGES)].flatMap((text) => [
+      "<shown-message>",
+      answerPart(tagSafe(text.trim()), ANSWER_CHARACTERS),
+      "</shown-message>",
+    ]),
   ];
 }
 
@@ -752,7 +783,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
-  const shownMessages = shownMessageLines(input.shownMessages ?? []);
+  const shownMessages = shownMessageLines(input.shownMessages ?? [], input.shownCards ?? []);
   const attached = requestAttachmentLines(input.requestAttachments ?? []);
   const request = requestParts(input.request);
   const requestPartShown = request.some((text) => text.includes(REQUEST_MIDDLE_LEFT_OUT));
