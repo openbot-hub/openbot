@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Ses tanımayı şu an başka bir uygulama kullanıyor. Yeniden deneyin.",
   "mobile.chat.dictation.failed": "Ses tanıma çalışmadı. Yeniden deneyin.",
   "mobile.chat.dictation.noWords": "Hiçbir kelime tanınmadı. Yeniden deneyin.",
+  "mobile.chat.dictation.cancel": "Dikteyi iptal et",
+  "mobile.chat.dictation.phase.sending": "Gönderiliyor",
+  "mobile.chat.dictation.phase.waiting": "Gönderilmeyi bekliyor",
+  "mobile.chat.dictation.phase.failed": "Gönderilmedi",
+  "mobile.chat.dictation.phase.kept": "Taslak olarak saklandı",
+  "mobile.chat.dictation.phase.empty": "Hiçbir sözcük algılanmadı",
   "mobile.chat.dictation.modelLoadFailed":
     "Konuşma modeli yüklenemedi. Ayarlar > Ses bölümünde modeli kaldırıp yeniden indir.",
   "mobile.chat.dictation.elevenLabsPermission":

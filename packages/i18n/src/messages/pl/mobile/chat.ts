@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Inna aplikacja używa rozpoznawania mowy. Spróbuj ponownie.",
   "mobile.chat.dictation.failed": "Rozpoznawanie mowy nie powiodło się. Spróbuj ponownie.",
   "mobile.chat.dictation.noWords": "Nie rozpoznano żadnych słów. Spróbuj ponownie.",
+  "mobile.chat.dictation.cancel": "Anuluj dyktowanie",
+  "mobile.chat.dictation.phase.sending": "Wysyłanie",
+  "mobile.chat.dictation.phase.waiting": "Czeka na wysłanie",
+  "mobile.chat.dictation.phase.failed": "Nie wysłano",
+  "mobile.chat.dictation.phase.kept": "Zapisano jako szkic",
+  "mobile.chat.dictation.phase.empty": "Nie rozpoznano słów",
   "mobile.chat.dictation.modelLoadFailed":
     "Nie udało się wczytać modelu mowy. Usuń go i pobierz ponownie w Ustawienia > Głos.",
   "mobile.chat.dictation.elevenLabsPermission":

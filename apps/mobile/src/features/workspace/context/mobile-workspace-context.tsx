@@ -290,6 +290,7 @@ import { useShortcutVoiceServerId } from "@/features/shortcuts/model/shortcut-vo
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
+import { useBackgroundDictationServerId } from "@/features/voice/model/dictation";
 import {
   useVoiceCall,
   useVoiceCallQuiet,
@@ -698,15 +699,18 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { ownsConnections, claimConnections } = useConnectionOwner();
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
-  const voiceCallServerId = useVoiceCall((state) =>
+  const dictationServerId = useBackgroundDictationServerId();
+  const openCallServerId = useVoiceCall((state) =>
     voiceCallRunsInBackground && state.live?.open ? (state.request?.target.serverId ?? null) : null,
   );
+  const voiceCallServerId = openCallServerId ?? dictationServerId;
   const shortcutVoiceServerId = useShortcutVoiceServerId();
-  const voiceCallHandoverServerId = useVoiceCall((state) =>
+  const phoneCallServerId = useVoiceCall((state) =>
     voiceCallRunsInBackground && state.live?.open && state.request?.mode === "phone"
       ? state.request.target.serverId
       : null,
   );
+  const voiceCallHandoverServerId = phoneCallServerId ?? dictationServerId;
   const [servers, setServers] = useState<MobileServer[]>([]);
   const [serverDirectoryState, setServerDirectoryState] = useState<MobileServerDirectoryState>("loading");
   const [serverDirectoryError, setServerDirectoryError] = useState<string | null>(null);

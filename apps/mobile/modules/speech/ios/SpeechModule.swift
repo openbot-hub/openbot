@@ -444,6 +444,7 @@ private final class SpeechCapture {
   }
 
   private var accepting = false
+  private var earlySpeech: [Float] = []
   private(set) var keepsEngine = false
   private var speechRequest: SFSpeechAudioBufferRecognitionRequest?
   private var speechTask: SFSpeechRecognitionTask?
@@ -472,6 +473,9 @@ private final class SpeechCapture {
     speaker?.reset()
     watch = InterruptionWatch()
     accepting = true
+    let early = earlySpeech
+    earlySpeech = []
+    if !conversation, !early.isEmpty { receive(early) }
     if conversation, mode != "monitor", !interrupted.isEmpty { replay(interrupted) }
   }
 
@@ -572,7 +576,14 @@ private final class SpeechCapture {
   private func openEngine() throws {
     let audio = AVAudioSession.sharedInstance()
     guard audio.recordPermission == .granted else { throw CaptureError.permission }
-    NotificationCenter.default.post(name: Notification.Name("run.openbot.voice.captureWillOpen"), object: nil)
+    let early = NSMutableData()
+    NotificationCenter.default.post(name: Notification.Name("run.openbot.voice.captureWillOpen"), object: early)
+    if early.length > 0 {
+      earlySpeech = [Float](unsafeUninitializedCapacity: early.length / MemoryLayout<Float>.stride) { buffer, count in
+        early.getBytes(buffer.baseAddress!, length: early.length)
+        count = early.length / MemoryLayout<Float>.stride
+      }
+    }
     if conversation && voiceProcessing {
       try activateCallSession("capture", [.defaultToSpeaker, .allowBluetoothHFP], mode: .voiceChat) { session in
         session.category != .playAndRecord || session.mode != .voiceChat

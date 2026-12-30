@@ -19,6 +19,7 @@ export interface ComposerDictation {
   start: () => boolean;
   finish: () => Promise<boolean>;
   finishDraft: () => Promise<string | null>;
+  registerSend?: (send: () => boolean) => () => void;
 }
 
 export function showNoWordsNotice(): boolean {
@@ -27,7 +28,7 @@ export function showNoWordsNotice(): boolean {
   return true;
 }
 
-const PRESENCE_MS = 220;
+export const PRESENCE_MS = 220;
 
 export function useComposerDictation({
   enabled,

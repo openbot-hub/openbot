@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "אפליקציה אחרת משתמשת בזיהוי דיבור. יש לנסות שוב.",
   "mobile.chat.dictation.failed": "זיהוי הדיבור נכשל. יש לנסות שוב.",
   "mobile.chat.dictation.noWords": "לא זוהו מילים. יש לנסות שוב.",
+  "mobile.chat.dictation.cancel": "ביטול ההכתבה",
+  "mobile.chat.dictation.phase.sending": "בשליחה",
+  "mobile.chat.dictation.phase.waiting": "ממתין לשליחה",
+  "mobile.chat.dictation.phase.failed": "לא נשלח",
+  "mobile.chat.dictation.phase.kept": "נשמר כטיוטה",
+  "mobile.chat.dictation.phase.empty": "לא זוהו מילים",
   "mobile.chat.dictation.modelLoadFailed":
     "לא ניתן לטעון את מודל הדיבור. יש להסיר אותו ולהוריד אותו שוב בהגדרות > קול.",
   "mobile.chat.dictation.elevenLabsPermission":

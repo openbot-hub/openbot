@@ -19,6 +19,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Eine andere App verwendet die Spracherkennung. Versuche es erneut.",
   "mobile.chat.dictation.failed": "Die Spracherkennung ist fehlgeschlagen. Versuche es erneut.",
   "mobile.chat.dictation.noWords": "Es wurden keine Wörter erkannt. Versuche es erneut.",
+  "mobile.chat.dictation.cancel": "Diktat abbrechen",
+  "mobile.chat.dictation.phase.sending": "Wird gesendet",
+  "mobile.chat.dictation.phase.waiting": "Wartet auf Senden",
+  "mobile.chat.dictation.phase.failed": "Nicht gesendet",
+  "mobile.chat.dictation.phase.kept": "Als Entwurf behalten",
+  "mobile.chat.dictation.phase.empty": "Keine Wörter erkannt",
   "mobile.chat.dictation.modelLoadFailed":
     "Das Sprachmodell konnte nicht geladen werden. Entferne es und lade es unter Einstellungen > Stimme erneut.",
   "mobile.chat.dictation.elevenLabsPermission":

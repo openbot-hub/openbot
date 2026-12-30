@@ -123,6 +123,12 @@ sections when the Dynamic Island is narrow (`isDynamicIslandLimitedInWidth`), su
 island of iPhone Duo. iOS centers a compact section together with its padding there, so padding on
 one side moves the content away from the center. Only the view of a section can read this value, so
 the layout returns both versions. Remove this part when expo-widgets gives the value to the layout.
+The patch also reads `relevanceScore` from the props of a Live Activity. When two activities of the app run,
+iOS shows the one with the higher score in the Dynamic Island, and the voice conversation and dictation
+must show above the unread chats. Remove this part when expo-widgets takes a relevance score.
+The patch also makes the identity of a child view `Encodable`. Without this, iOS cannot match the views of two
+updates of a Live Activity (`ID type is not Encodable` in the device log): it fades all the content at each
+update, and a view cannot animate. Remove this part when expo-modules-core encodes `ChildIdentity`.
 
 If a row or pinned avatar is tapped during the native return transition, the app retains that
 tap until the list is focused and `transitionEnd` fires. It then invokes the original Link
@@ -481,11 +487,11 @@ panel and ends the call. The report is in `.openbot-build/mobile-assistant-voice
 
 Go to Settings > Widgets and shortcuts > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
 OpenBot” or open Shortcuts and select OpenBot. On an iPhone with an Action Button, go to
-Settings > Action Button > Shortcut and select Talk to Agent under OpenBot. To remove the
+Settings > Action Button > Shortcut and select Talk to Agent or Dictate to Agent under OpenBot. To remove the
 shortcut from the button, select another action there. Siri stays the system assistant.
 
-The Shortcuts app of iOS 26 and later has four OpenBot shortcuts: List Agents, Send Message, Open
-Agent and Talk to Agent. An older iOS has none: their cards need `SnippetIntent`.
+The Shortcuts app of iOS 26 and later has five OpenBot shortcuts: List Agents, Send Message, Open
+Agent, Talk to Agent and Dictate to Agent. An older iOS has none: their cards need `SnippetIntent`.
 
 The shortcuts run in native code, with no JavaScript of the app. iOS runs a shortcut in the
 background, also when the app is not in memory. There the app has no window, React Native does not
@@ -528,6 +534,17 @@ start, and iOS suspends the app soon after the intent returns.
   listens. GPT live voice is not used here: its session starts on the web view connection, which
   iOS pauses in the background. The call's server moves to the native transport, as for each call
   in the background.
+- Dictate to Agent records a message for the agent of Settings > Shortcuts with the recognition model of
+  Settings > Voice. A second run stops the recording and sends the message. The microphone button of an
+  agent in List Agents runs the hidden intent Dictate to Listed Agent, which does the same for that agent.
+  One dictation runs at a time (`src/features/voice/model/dictation.ts`). The microphone of a chat uses the
+  same dictation, so it continues when the user leaves the chat or the app. The app shows it in the pill
+  at the screen edge, and iOS shows the `Dictation` Live Activity with a waveform and the buttons for
+  mute, cancel and send. The app updates the waveform two times each second, only in the background.
+  When dictation cannot continue, its words go to the message box of the agent. When no JavaScript
+  listens, `ShortcutMicrophoneHold` records the speech, and the speech module gets it at the handover, so
+  the words said while the app starts are in the message. A second run before JavaScript listens sends
+  the message when the app runs.
 - When the phone has no reply voice that is ready, a voice shortcut and the waveform button of the
   widget open the app. The app starts GPT live voice when it is on and available, and else opens
   Settings > Voice. When JavaScript runs, it decides (the answer `no-voice`). When it does not run,

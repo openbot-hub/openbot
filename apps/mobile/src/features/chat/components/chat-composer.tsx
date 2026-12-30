@@ -807,6 +807,17 @@ export const ChatComposer = memo(function ChatComposer({
     }
   }
 
+  const sendDictation = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    sendDictation.current = () => {
+      if (disabled || busy || inFlight.current || !dictation?.busy) return false;
+      requestSend();
+      return true;
+    };
+  });
+  const registerSend = dictation?.registerSend;
+  useEffect(() => registerSend?.(() => sendDictation.current()), [registerSend]);
+
   function submitKey(text: string): void {
     if (control.mode === "send" && controlReady && !voiceOpen) requestSend(text, !closesAfterSend);
   }

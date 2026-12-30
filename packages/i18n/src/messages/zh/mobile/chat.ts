@@ -17,6 +17,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "另一个应用正在使用语音识别。请重试。",
   "mobile.chat.dictation.failed": "语音识别失败。请重试。",
   "mobile.chat.dictation.noWords": "未识别到任何文字。请重试。",
+  "mobile.chat.dictation.cancel": "取消听写",
+  "mobile.chat.dictation.phase.sending": "正在发送",
+  "mobile.chat.dictation.phase.waiting": "等待发送",
+  "mobile.chat.dictation.phase.failed": "未发送",
+  "mobile.chat.dictation.phase.kept": "已保留为草稿",
+  "mobile.chat.dictation.phase.empty": "未识别到文字",
   "mobile.chat.dictation.modelLoadFailed": "无法加载语音模型。请在“设置 > 语音”中移除并重新下载。",
   "mobile.chat.dictation.elevenLabsPermission":
     "此密钥没有 Speech to Text: Access 权限。请在 ElevenLabs 中为此密钥开启该权限。",

@@ -19,6 +19,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Une autre app utilise la reconnaissance vocale. Réessayez.",
   "mobile.chat.dictation.failed": "La reconnaissance vocale a échoué. Réessayez.",
   "mobile.chat.dictation.noWords": "Aucun mot n'a été reconnu. Réessayez.",
+  "mobile.chat.dictation.cancel": "Annuler la dictée",
+  "mobile.chat.dictation.phase.sending": "Envoi",
+  "mobile.chat.dictation.phase.waiting": "En attente d’envoi",
+  "mobile.chat.dictation.phase.failed": "Non envoyé",
+  "mobile.chat.dictation.phase.kept": "Gardé en brouillon",
+  "mobile.chat.dictation.phase.empty": "Aucun mot reconnu",
   "mobile.chat.dictation.modelLoadFailed":
     "Le modèle vocal n’a pas pu se charger. Supprimez-le et téléchargez-le de nouveau dans Réglages > Voix.",
   "mobile.chat.dictation.elevenLabsPermission":
