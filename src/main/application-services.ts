@@ -6903,6 +6903,19 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the launch publish retry", () =>
       Effect.runPromise(launchPublishRetry.stop()),
     );
+  } else if (localServerChild) {
+    const localPublishRetry = new HostedServerStartRetry({
+      hostPhase: () => (localKeys.published && !host.localServerPublished() ? "error" : host.phase()),
+      startHost: () =>
+        localKeys.published
+          ? host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)))
+          : Effect.void,
+      onError: (message, error) => logger.warn(message, toLogValue(error)),
+    });
+    localPublishRetry.start();
+    teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the publish retry of a server on this computer", () =>
+      Effect.runPromise(localPublishRetry.stop()),
+    );
   }
   const serverMode = serverModeEnvironment
     ? new ServerMode({
