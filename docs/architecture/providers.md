@@ -1373,9 +1373,11 @@ worktree's pin still runs is not removed; a collection that fails, as it does on
 binary, never stops startup.
 
 A provider that is off in this profile runs no CLI, so the manager does not stamp its versions. Pi
-counts as in use while a key-only provider that runs on it is on. Its
-provider page in Settings offers Delete (#3321), which removes every version of that CLI and
-this profile's partial downloads of it, and leaves accounts and sign-ins alone. On a provider that
+counts as in use while a key-only provider that runs on it is on. `ProviderRuntime.updateProviderCli`
+uses the same rule: it installs Pi for that provider also when Pi is off, starts the key-only providers
+that are on again, and does not start Pi. When all of them are off, it refuses the install. The
+provider page in Settings of a provider that is off offers Delete (#3321), which removes every
+version of that CLI and this profile's partial downloads of it, and leaves accounts and sign-ins alone. On a provider that
 is on and runs the CLI that OpenBot downloaded, Delete first turns the provider off. An agent that
 uses the provider stops it, as it stops the switch. It is refused while
 the provider is on, while its download runs, and for a provider with an explicit CLI path. The same

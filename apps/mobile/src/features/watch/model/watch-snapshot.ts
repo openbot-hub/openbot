@@ -48,6 +48,18 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.action.openOnPhone",
   "mobile.watch.action.dictate",
   "mobile.watch.action.message",
+  "mobile.watch.action.talk",
+  "mobile.watch.voice.phone.title",
+  "mobile.watch.voice.phone.detail",
+  "mobile.watch.voice.microphone",
+  "mobile.chat.liveVoice.phase.starting",
+  "mobile.chat.liveVoice.phase.listening",
+  "mobile.chat.liveVoice.phase.muted",
+  "mobile.chat.liveVoice.mute",
+  "mobile.chat.liveVoice.unmute",
+  "mobile.chat.liveVoice.interrupt",
+  "mobile.chat.liveVoice.sendNow",
+  "mobile.chat.liveVoice.end",
   "mobile.watch.action.listen",
   "mobile.watch.action.stop",
   "mobile.watch.action.send",
@@ -72,6 +84,8 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
   "mobile.watch.offline.unlock",
+  "mobile.watch.offline.network",
+  "mobile.watch.offline.phoneUpdate",
   "mobile.watch.list.pinned",
   "mobile.watch.settings.title",
   "mobile.watch.settings.theme",
@@ -111,7 +125,9 @@ const WEAR_OS_TEXT_KEYS = {
   "mobile.watch.offline.title": "mobile.watch.android.offline.title",
   "mobile.watch.offline.detail": "mobile.watch.android.offline.detail",
   "mobile.watch.offline.unlock": "mobile.watch.android.offline.unlock",
-  "mobile.watch.disconnected.detail": "mobile.watch.android.disconnected.detail",
+  "mobile.watch.offline.phoneUpdate": "mobile.watch.android.offline.phoneUpdate",
+  "mobile.watch.voice.phone.title": "mobile.watch.android.voice.phone.title",
+  "mobile.watch.voice.phone.detail": "mobile.watch.android.voice.phone.detail",
   "mobile.watch.locked.detail": "mobile.watch.android.locked.detail",
   "mobile.watch.empty": "mobile.watch.android.empty",
   "mobile.watch.error.timeout": "mobile.watch.android.error.timeout",
@@ -162,6 +178,7 @@ export interface WatchSnapshotInput {
   folderPins: (serverId: string) => readonly SidebarPin[];
   layout: (serverId: string) => SidebarLayoutSnapshot | null;
   paused: boolean;
+  voice?: boolean;
   live: Pick<LiveWorkspaceState, WatchSnapshotLiveKey>;
   conversation: (agentId: string) => MobileConversation | undefined;
   avatar: (agent: MobileAgent) => string | undefined;
@@ -486,6 +503,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
     ...(input.account ? { account: input.account } : {}),
     live: servers.some(input.online),
     paused: input.paused,
+    ...(input.voice ? { voice: true } : {}),
     accent: input.accent,
     language: text.locale,
     text: watchTexts(text.t, waiting),

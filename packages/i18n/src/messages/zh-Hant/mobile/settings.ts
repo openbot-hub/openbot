@@ -563,6 +563,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "離線",
   "mobile.settings.voice.gptLive.status.update": "其電腦上需要更新版本的 OpenBot",
   "mobile.settings.voice.gptLive.status.signIn": "使用 ChatGPT 登入 Codex",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "在與智慧體的語音對話中，Gemini Live Voice 代替這部手機聆聽和說話。它使用伺服器的 Gemini API 金鑰，Google 向金鑰的所有者收費。你的聲音在這部手機和 Google 之間傳輸，由 Google 說出智慧體的回覆。其他伺服器使用這部手機的語音。",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "所有者或管理員在電腦上的 OpenBot 伺服器設定中儲存 Gemini API 金鑰。",
+  "mobile.settings.voice.geminiLive.status.key": "需要 Gemini API 金鑰",
   "mobile.settings.voice.server.title": "語音伺服器",
   "mobile.settings.voice.server.footer":
     "與桌面版一樣，這是你自己的、帶有 OpenAI /v1/audio 路由的伺服器，例如 Speaches 或 Kokoro-FastAPI。OpenBot 只會把你的錄音和回覆文字傳送到它的地址，手機必須能訪問該地址，例如在同一網路中。",

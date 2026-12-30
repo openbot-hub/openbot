@@ -678,6 +678,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Memerlukan OpenBot yang lebih baru di komputernya",
   "mobile.settings.voice.gptLive.status.signIn": "Masuk ke Codex dengan ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Suara langsung Gemini",
+  "mobile.settings.voice.geminiLive.footer":
+    "Dalam percakapan suara dengan agen, suara langsung Gemini mendengarkan dan berbicara menggantikan ponsel ini. Fitur ini menggunakan kunci API Gemini milik server, dan Google menagih pemilik kunci. Suara Anda dikirim antara ponsel ini dan Google, dan Google mengucapkan balasan agen. Server lain menggunakan suara ponsel ini.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Pemilik atau admin menyimpan kunci API Gemini di Pengaturan Server di OpenBot pada komputer.",
+  "mobile.settings.voice.geminiLive.status.key": "Memerlukan kunci API Gemini",
   "mobile.settings.voice.server.title": "Server suara",
   "mobile.settings.voice.server.footer":
     "Server Anda sendiri dengan rute OpenAI /v1/audio, seperti Speaches atau Kokoro-FastAPI, sama seperti di desktop. OpenBot hanya mengirim rekaman Anda dan teks balasan ke alamat server itu. Ponsel harus dapat menjangkaunya, misalnya melalui jaringan yang sama.",

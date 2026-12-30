@@ -626,6 +626,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Не в сети",
   "mobile.settings.voice.gptLive.status.update": "На его компьютере нужна более новая версия OpenBot",
   "mobile.settings.voice.gptLive.status.signIn": "Войдите в Codex через ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "В голосовом разговоре с агентом Gemini Live Voice слушает и говорит вместо этого телефона. Он использует ключ Gemini API сервера, и Google выставляет счёт владельцу ключа. Ваш голос идёт между этим телефоном и Google, а Google произносит ответы агента. Другие серверы используют голос этого телефона.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Владелец или администратор сохраняет ключ Gemini API в настройках сервера в OpenBot на компьютере.",
+  "mobile.settings.voice.geminiLive.status.key": "Нужен ключ Gemini API",
   "mobile.settings.voice.server.title": "Голосовой сервер",
   "mobile.settings.voice.server.footer":
     "Ваш собственный сервер с маршрутами OpenAI /v1/audio, например Speaches или Kokoro-FastAPI, как на компьютере. OpenBot отправляет записи и текст ответов только на его адрес, и телефон должен иметь к нему доступ, например в той же сети.",

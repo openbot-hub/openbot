@@ -651,6 +651,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "ออฟไลน์",
   "mobile.settings.voice.gptLive.status.update": "ต้องใช้ OpenBot เวอร์ชันใหม่กว่าบนคอมพิวเตอร์",
   "mobile.settings.voice.gptLive.status.signIn": "ลงชื่อเข้าใช้ Codex ด้วย ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "เสียงสด Gemini",
+  "mobile.settings.voice.geminiLive.footer":
+    "ในบทสนทนาด้วยเสียงกับเอเจนต์ เสียงสด Gemini จะฟังและพูดแทนโทรศัพท์เครื่องนี้ โดยใช้คีย์ Gemini API ของเซิร์ฟเวอร์ และ Google จะเรียกเก็บเงินจากเจ้าของคีย์ เสียงของคุณส่งระหว่างโทรศัพท์เครื่องนี้กับ Google และ Google จะพูดคำตอบของเอเจนต์ เซิร์ฟเวอร์อื่นใช้เสียงของโทรศัพท์เครื่องนี้",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "เจ้าของหรือผู้ดูแลบันทึกคีย์ Gemini API ในการตั้งค่าเซิร์ฟเวอร์ของ OpenBot บนคอมพิวเตอร์",
+  "mobile.settings.voice.geminiLive.status.key": "ต้องใช้คีย์ Gemini API",
   "mobile.settings.voice.server.title": "เซิร์ฟเวอร์เสียง",
   "mobile.settings.voice.server.footer":
     "เซิร์ฟเวอร์ของคุณเองที่มีเส้นทาง OpenAI /v1/audio เช่น Speaches หรือ Kokoro-FastAPI เช่นเดียวกับบนเดสก์ท็อป OpenBot ส่งเสียงที่บันทึกและข้อความคำตอบไปยังที่อยู่นั้นเท่านั้น และโทรศัพท์ต้องเข้าถึงได้ เช่น อยู่ในเครือข่ายเดียวกัน",

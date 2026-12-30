@@ -1316,6 +1316,18 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   plan. The key is kept in the phone's keychain (iOS) or encrypted storage (Android), never in a log
   or an analytics event. Remove key in **Settings → Voice** deletes it.
 
+**Gemini live voice** (in **Settings → Voice**) is off by default. When it is on and the server has a
+Gemini API key, the phone sends the microphone audio of a voice conversation to Google and receives
+the spoken reply from Google. The host gives the phone a token for one session, not the key, and sends
+Google the agent's name and instructions for the voice. Your requests and the agent's answers go to Google so that it can
+speak them. Google handles them under its own policy and the plan of the owner of the key.
+
+You can start a voice conversation on a paired Apple Watch or Wear OS watch. The watch opens its
+microphone only during the conversation, and sends the audio to your phone over the link of the watch
+system. The phone uses it in the same way as its own microphone, with the recognizer and the voice that
+you chose, and sends the spoken reply to the watch. It also sends your words and the words of the reply,
+which the watch shows only during the conversation. The watch and the phone do not store the audio.
+
 The chosen voice settings are kept on the phone. OpenBot does not store the reply audio.
 On iOS, the voice settings, these API keys and the voice server are in the keychain with access after
 the first unlock since the phone started, so a conversation in CarPlay can start while the phone is

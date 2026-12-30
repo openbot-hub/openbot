@@ -543,6 +543,7 @@
     "test:live-activity-send-window": "bun scripts/live-activity-send-window-e2e.ts",
     "test:watch-crypto-interop": "bun scripts/watch-crypto-interop-e2e.ts",
     "test:wear-crypto-interop": "bun scripts/wear-crypto-interop-e2e.ts",
+    "test:watch-voice-codec": "bun scripts/watch-voice-codec-e2e.ts",
     "test:signal-revoked-session": "bun scripts/signal-revoked-session-e2e.ts",
     "test:conversation-ownership": "bun scripts/conversation-ownership-e2e.ts",
     "test:conversation-search-worker": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/conversation-search-worker-e2e.ts",

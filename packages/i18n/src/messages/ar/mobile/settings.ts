@@ -622,6 +622,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "غير متصل",
   "mobile.settings.voice.gptLive.status.update": "يحتاج إلى إصدار أحدث من OpenBot على الكمبيوتر الخاص به",
   "mobile.settings.voice.gptLive.status.signIn": "سجّل الدخول إلى Codex باستخدام ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "في محادثة صوتية مع وكيل، يستمع Gemini Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم مفتاح Gemini API الخاص بالخادم، وتحاسب Google مالك المفتاح. ينتقل صوتك بين هذا الهاتف وGoogle، وتنطق Google ردود الوكيل. تستخدم الخوادم الأخرى صوت هذا الهاتف.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "يحفظ المالك أو المسؤول مفتاح Gemini API في إعدادات الخادم في OpenBot على الكمبيوتر.",
+  "mobile.settings.voice.geminiLive.status.key": "يحتاج إلى مفتاح Gemini API",
   "mobile.settings.voice.server.title": "خادم الصوت",
   "mobile.settings.voice.server.footer":
     "خادمك الخاص بمسارات /v1/audio من OpenAI، مثل Speaches أو Kokoro-FastAPI، كما على سطح المكتب. يرسل OpenBot تسجيلاتك ونص الردود إلى عنوانه فقط، ويجب أن يصل الهاتف إليه، على سبيل المثال على الشبكة نفسها.",

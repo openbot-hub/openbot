@@ -92,6 +92,7 @@ import {
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { GEMINI_LIVE_VOICE_EVENT } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/host-admin-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
@@ -291,10 +292,10 @@ import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
 import {
+  backgroundCallServerId,
   useVoiceCall,
   useVoiceCallQuiet,
   voiceCallQuietOf,
-  voiceCallRunsInBackground,
 } from "@/features/voice/model/voice-call";
 import { useWatchAwake } from "@/features/watch/model/watch-awake";
 import { WatchSync } from "@/features/watch/watch-sync";
@@ -376,6 +377,7 @@ import {
   restoreDrawerSnapshot,
   startDrawerSnapshots,
 } from "@/features/workspace/model/drawer-snapshot";
+import { publishGeminiLiveEvent } from "@/features/workspace/model/gemini-live-events";
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import {
@@ -700,14 +702,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { ownsConnections, claimConnections } = useConnectionOwner();
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
-  const voiceCallServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open ? (state.request?.target.serverId ?? null) : null,
-  );
+  const voiceCallServerId = useVoiceCall(backgroundCallServerId);
   const shortcutVoiceServerId = useShortcutVoiceServerId();
   const voiceCallHandoverServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open && state.request?.mode === "phone"
-      ? state.request.target.serverId
-      : null,
+    state.request?.mode === "gpt" ? null : backgroundCallServerId(state),
   );
   const [servers, setServers] = useState<MobileServer[]>([]);
   const [serverDirectoryState, setServerDirectoryState] = useState<MobileServerDirectoryState>("loading");
@@ -2664,6 +2662,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (removedServers.current.has(serverId)) return;
       if (event.type === LIVE_VOICE_EVENT) {
         publishLiveVoiceEvent(serverId, event);
+        return;
+      }
+      if (event.type === GEMINI_LIVE_VOICE_EVENT) {
+        publishGeminiLiveEvent(serverId, event);
         return;
       }
       if (event.type === SPOKEN_REPLY_EVENT) {

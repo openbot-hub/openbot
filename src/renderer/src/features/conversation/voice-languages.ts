@@ -7,9 +7,8 @@ import {
   type VoiceSettings,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
-import { TRADITIONAL_CHINESE } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
-import { LIVE_VOICE_LANGUAGES_LIMIT, liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { localeSubtags, resolveLocale } from "@openbot/i18n/locale";
+import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { geminiLiveLanguages as geminiLiveLanguagesFor } from "@openbot/team-client/gemini-live-languages";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { shownVoiceLanguage } from "../settings/voice-model-catalog";
@@ -17,22 +16,8 @@ import { announceVoiceSettings } from "../settings/voice-settings-channel";
 
 export const systemLocales = (): string[] => [currentText().format.locale, ...navigator.languages];
 
-const TRADITIONAL_CHINESE_REGIONS: ReadonlySet<string> = new Set(["tw", "hk", "mo"]);
-
-const isTraditionalChinese = (locale: string) => resolveLocale("system", locale) === TRADITIONAL_CHINESE;
-
-export function geminiLiveLanguages(languages: readonly string[], locales = systemLocales()): string[] {
-  const chineseLocales = locales.filter((locale) => localeSubtags(locale)[0] === "zh");
-  if (!chineseLocales[0] || !isTraditionalChinese(chineseLocales[0])) return [...languages];
-  const region = chineseLocales
-    .filter(isTraditionalChinese)
-    .flatMap(localeSubtags)
-    .find((subtag) => TRADITIONAL_CHINESE_REGIONS.has(subtag));
-  const cantonese = region === "hk" || region === "mo";
-  const chinese = cantonese ? ["yue", TRADITIONAL_CHINESE] : [TRADITIONAL_CHINESE];
-  const codes = languages.flatMap((language) => (language === "zh" ? chinese : language));
-  return [...new Set(codes)].slice(0, LIVE_VOICE_LANGUAGES_LIMIT);
-}
+export const geminiLiveLanguages = (languages: readonly string[]): string[] =>
+  geminiLiveLanguagesFor(languages, systemLocales());
 
 function chosenDictationLanguage(settings: VoiceSettings, serverDictates: boolean) {
   const shown = shownVoiceLanguage(settings, serverDictates);

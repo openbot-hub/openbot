@@ -1125,6 +1125,13 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.off", { provider: agentProviderName(provider) }));
   }
 
+  #requireCliUsed(provider: AgentProvider): void {
+    const runsAnother = BUILT_IN_PROVIDER_DRIVERS.some(
+      (driver) => driver.cliProvider === provider && !this.#off.has(driver.id),
+    );
+    if (!runsAnother) this.requireProviderOn(provider);
+  }
+
   readonly setProviderOn = Effect.fn("ProviderRuntime.setProviderOn")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -1204,12 +1211,18 @@ export class ProviderRuntime implements ProviderPort {
     {
       preferInstalled = true,
       wake = false,
+      requireOn = true,
       agentEnd,
-    }: { preferInstalled?: boolean; wake?: boolean; agentEnd?: Deferred.Deferred<void> | undefined } = {},
+    }: {
+      preferInstalled?: boolean;
+      wake?: boolean;
+      requireOn?: boolean;
+      agentEnd?: Deferred.Deferred<void> | undefined;
+    } = {},
   ) {
     const ended = () => agentEnd !== undefined && Deferred.isDoneUnsafe(agentEnd);
     return yield* Effect.gen({ self: this }, function* () {
-      yield* providerStep(() => this.requireProviderOn(provider));
+      if (requireOn) yield* providerStep(() => this.requireProviderOn(provider));
       if (provider === "acp" && savedCustomAgents(this.#credentials).length === 0) {
         return yield* new ProviderOperationFailed({
           cause: new CodexCliError(sourceText("error.provider.customAgentNone"), "missing"),
@@ -4313,8 +4326,10 @@ export class ProviderRuntime implements ProviderPort {
     const waitingSince = Date.now();
     while (true) {
       yield* this.#awaitIdleForUpdate(provider, signal, onWait, waitingSince);
-      const status = yield* this.#runProviderConnectionCommand(provider, () =>
-        this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+      const status = yield* this.#runProviderConnectionCommand(
+        provider,
+        () => this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+        false,
       );
       if (status) return status;
     }
@@ -4362,6 +4377,8 @@ export class ProviderRuntime implements ProviderPort {
     keepsWorkingCopy: boolean,
     waitingSince: number,
   ) {
+    yield* providerStep(() => this.#requireCliUsed(provider));
+    const off = this.#off.has(provider);
     yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -4383,7 +4400,7 @@ export class ProviderRuntime implements ProviderPort {
           throw new Error(sourceText("error.provider.cliSigningIn", { provider: agentProviderName(provider) }));
         if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) return false;
         this.#updatesWhenIdle.delete(provider);
-        this.#setProviderConnectionState(provider, false);
+        if (!off) this.#setProviderConnectionState(provider, false);
         this.#replacingCli.add(provider);
         this.#hooks.onProviderHeld?.(provider);
         recordRestartActivity();
@@ -4396,7 +4413,7 @@ export class ProviderRuntime implements ProviderPort {
           installed = true;
           forgetWindowsLookups();
           this.#bundledExecutables[provider] = executable;
-          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false });
+          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false, requireOn: !off });
           if (cli.source !== "managed" || cli.executable !== executable)
             return yield* new ProviderOperationFailed({
               cause: new Error(
@@ -4405,7 +4422,7 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             });
-          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
+          if (!off) yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
           this.cancelProviderRestart(provider);
           this.#environmentReloadPending.delete(provider);
           this.#environmentReloadWaitsSince.delete(provider);
@@ -4442,7 +4459,7 @@ export class ProviderRuntime implements ProviderPort {
                     }),
                 { cause },
               );
-              if (!keepsCurrent || keptRuns)
+              if (!off && (!keepsCurrent || keptRuns))
                 this.#setProviderConnectionFailure(
                   provider,
                   failure,

@@ -47,19 +47,17 @@ import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
-import { hasWebRtcNativeModule } from "@/features/voice/model/live-voice-webrtc";
+import { useLiveVoiceMode } from "@/features/voice/model/live-voice-mode";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import { showReplyVoiceMissing } from "@/features/voice/model/reply-voice-missing";
 import { speechNative } from "@/features/voice/model/speech-native";
 import {
   beginVoiceCall,
-  clearGptLiveMissing,
+  clearLiveVoiceMissing,
   showVoiceCallChat,
-  useGptLiveMissing,
   useVoiceCallFor,
   useVoiceCallModeFor,
 } from "@/features/voice/model/voice-call";
-import { useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { useTurnStepLinesOf, useWaitsForBackgroundWork } from "@/features/workspace/components/use-agent-activity";
 import {
@@ -852,14 +850,11 @@ export function ChatView({
     target.serverId,
     target.id,
   ]);
-  const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
-  const serverLiveVoice = useMobileWorkspaceSelector((current) => current.canUseLiveVoice(target.serverId));
-  const gptLiveMissing = useGptLiveMissing(target.serverId);
+  const serverLiveMode = useLiveVoiceMode(target.serverId);
   useEffect(() => {
-    if (!isFocused) clearGptLiveMissing(target.serverId);
+    if (!isFocused) clearLiveVoiceMissing(target.serverId);
   }, [isFocused, target.serverId]);
-  const gptLiveAvailable =
-    target.kind === "agent" && gptLiveChosen && serverLiveVoice && hasWebRtcNativeModule && !gptLiveMissing;
+  const liveMode = target.kind === "agent" ? serverLiveMode : null;
   const voiceDictationAvailable = useVoiceDictationAvailable();
   const phoneLiveAvailable =
     voiceDictationAvailable && Boolean(speechNative) && (conversation !== null || liveChannel !== null);
@@ -868,21 +863,21 @@ export function ChatView({
   useEffect(() => (isFocused ? showVoiceCallChat(outboxKey) : undefined), [isFocused, outboxKey]);
   const idleLevel = useSharedValue(0);
   const idlePresence = useSharedValue(0);
-  const usesGptLive = callMode ? callMode === "gpt" : gptLiveAvailable;
+  const nextMode = callMode ?? liveMode ?? "phone";
   const startCall = useCallback(() => {
     if (!isFocused || !writable) return;
-    beginVoiceCall({ kind: target.kind, serverId: target.serverId, id: target.id }, usesGptLive ? "gpt" : "phone");
-  }, [isFocused, writable, target.kind, target.serverId, target.id, usesGptLive]);
+    beginVoiceCall({ kind: target.kind, serverId: target.serverId, id: target.id }, nextMode);
+  }, [isFocused, writable, target.kind, target.serverId, target.id, nextMode]);
   const live = useMemo(
     (): LiveConversation =>
       call ?? {
         ...IDLE_CALL,
-        available: gptLiveAvailable || phoneLiveAvailable,
+        available: liveMode !== null || phoneLiveAvailable,
         level: idleLevel,
         presence: idlePresence,
         start: startCall,
       },
-    [call, gptLiveAvailable, phoneLiveAvailable, idleLevel, idlePresence, startCall],
+    [call, liveMode, phoneLiveAvailable, idleLevel, idlePresence, startCall],
   );
   const voiceAgent =
     target.kind === "agent"
@@ -899,9 +894,9 @@ export function ChatView({
       return { ...liveVoice(live, voiceName, t), available: true, start: openDictationSettings };
     return {
       ...liveVoice(live, voiceName, t),
-      start: () => (usesGptLive || replyVoiceReady() ? live.start() : showReplyVoiceMissing()),
+      start: () => (nextMode !== "phone" || replyVoiceReady() ? live.start() : showReplyVoiceMissing()),
     };
-  }, [live, voiceName, usesGptLive, liveVoiceSetup, t]);
+  }, [live, voiceName, nextMode, liveVoiceSetup, t]);
   const voiceAgentId = voiceAgent?.id;
   const voiceAvatarSeed = voiceAgent?.avatarSeed;
   const voiceAvatarHue = voiceAgent?.avatarHue;

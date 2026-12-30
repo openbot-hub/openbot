@@ -599,6 +599,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Serve una versione più recente di OpenBot sul suo computer",
   "mobile.settings.voice.gptLive.status.signIn": "Accedi a Codex con ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "In una conversazione vocale con un agente, Gemini Live Voice ascolta e parla al posto di questo telefono. Usa la chiave API Gemini del server, e Google addebita i costi al proprietario della chiave. La tua voce passa tra questo telefono e Google, e Google pronuncia le risposte dell’agente. Gli altri server usano la voce di questo telefono.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Un proprietario o un amministratore salva la chiave API Gemini nelle impostazioni del server di OpenBot su un computer.",
+  "mobile.settings.voice.geminiLive.status.key": "Serve una chiave API Gemini",
   "mobile.settings.voice.server.title": "Server vocale",
   "mobile.settings.voice.server.footer":
     "Il tuo server con le route /v1/audio di OpenAI, come Speaches o Kokoro-FastAPI, come sul desktop. OpenBot invia le tue registrazioni e il testo delle risposte solo al suo indirizzo, e il telefono deve poterlo raggiungere, per esempio sulla stessa rete.",

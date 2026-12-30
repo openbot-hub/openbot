@@ -573,6 +573,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "오프라인",
   "mobile.settings.voice.gptLive.status.update": "해당 컴퓨터에 더 새로운 OpenBot이 필요합니다",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT로 Codex에 로그인",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 Gemini Live Voice가 듣고 말합니다. 서버의 Gemini API 키를 사용하며, 요금은 Google이 키 소유자에게 청구합니다. 음성은 이 휴대폰과 Google 사이를 오가며, Google이 에이전트의 답변을 말합니다. 다른 서버는 이 휴대폰의 음성을 사용합니다.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "소유자나 관리자가 컴퓨터의 OpenBot 서버 설정에서 Gemini API 키를 저장합니다.",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API 키가 필요합니다",
   "mobile.settings.voice.server.title": "음성 서버",
   "mobile.settings.voice.server.footer":
     "데스크톱과 같이 Speaches나 Kokoro-FastAPI처럼 OpenAI /v1/audio 경로가 있는 내 서버입니다. OpenBot은 녹음과 답장 텍스트를 그 주소로만 보내며, 같은 네트워크처럼 휴대폰이 그 주소에 연결할 수 있어야 합니다.",
