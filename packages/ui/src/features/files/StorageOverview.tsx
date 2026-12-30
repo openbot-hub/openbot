@@ -1,6 +1,11 @@
 import { agentProviderDescriptor, type ManagedProviderId } from "@openbot/contracts/agent-providers";
 import { isStudioProject } from "@openbot/contracts/game-studio";
-import { CLEARABLE_STORAGE_CATEGORIES, type ClearableStorageCategory } from "@openbot/contracts/ipc";
+import {
+  CLEARABLE_STORAGE_CATEGORIES,
+  type ClearableStorageCategory,
+  STORAGE_LIMITS,
+  storageSharePercent,
+} from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -27,7 +32,6 @@ import {
   type StorageBreakdown,
   type StoredFileAction,
   type StoredFileRow,
-  sharePercent,
   sharePercentLabel,
   storageGroupTotals,
   storageTotal,
@@ -48,6 +52,7 @@ export interface StorageOverviewProps {
   agentUsage: readonly AgentStorageRow[];
   conversations: readonly ConversationStorageRow[];
   files: readonly StoredFileRow[];
+  leavesFilesOut?: boolean;
   now?: Date;
   onRescan: () => void;
   opensApps: boolean;
@@ -111,7 +116,10 @@ export function StorageOverview(props: StorageOverviewProps) {
   const largestChats = createMemo(() =>
     [...props.conversations].sort((left, right) => right.bytes - left.bytes).slice(0, LARGEST_CHATS),
   );
-  const filesBytes = () => props.files.reduce((sum, file) => sum + file.size, 0);
+  const filesBytes = () =>
+    props.leavesFilesOut
+      ? (groups().find((entry) => entry.group === "files")?.bytes ?? 0)
+      : props.files.reduce((sum, file) => sum + file.size, 0);
   const agentName = (agentId: string) =>
     props.agents?.find((agent) => agent.id === agentId)?.name ?? missingAgentName();
   const canOpen = (agentId: string) => {
@@ -138,6 +146,9 @@ export function StorageOverview(props: StorageOverviewProps) {
             </Button>
             <h3>{t("files.storage.allFiles")}</h3>
           </header>
+          <Show when={props.leavesFilesOut}>
+            <p class="storage-left-out">{t("files.storage.leftOut", { limit: format.number(STORAGE_LIMITS.files) })}</p>
+          </Show>
           <FileList
             label={t("files.storage.allFilesOn", { host: props.hostName })}
             files={props.files}
@@ -283,7 +294,9 @@ export function StorageOverview(props: StorageOverviewProps) {
                   </span>
                   <span class="storage-row-size">
                     {format.fileSize(filesBytes())}
-                    <span class="storage-row-percent">{t("files.count", { count: props.files.length })}</span>
+                    <span class="storage-row-percent">
+                      {t(props.leavesFilesOut ? "files.countMore" : "files.count", { count: props.files.length })}
+                    </span>
                   </span>
                   <ChevronRight class="storage-row-chevron" aria-hidden="true" />
                 </Button>
@@ -360,7 +373,7 @@ function AgentRows(props: {
                   <span class="storage-row-size">
                     {format.fileSize(row.bytes)}
                     <span class="storage-row-percent">
-                      {sharePercentLabel(sharePercent(row.bytes, props.total), format)}
+                      {sharePercentLabel(storageSharePercent(row.bytes, props.total), format)}
                     </span>
                   </span>
                 </StorageRow>

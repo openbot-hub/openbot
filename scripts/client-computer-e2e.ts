@@ -69,6 +69,85 @@ async function until(ready: () => boolean | Promise<boolean>, ms = 5_000): Promi
   return ready();
 }
 
+async function checkWindowsPaths(): Promise<void> {
+  const hub = new ClientComputerHub({ presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 15_000 });
+  const asked: ClientComputerApprovalRequest["command"][] = [];
+  const windows = new ClientComputerClient(
+    {
+      computerId: () => "machine-bob-windows",
+      computerName: () => "Office PC",
+      renameComputer: () => Effect.void,
+      sharedServerIds: () => [SERVER_ID],
+      computerUseHost: () => false,
+      access: () => "ask",
+      serverName: () => "Team VPS",
+      post: (_serverId, route, body) =>
+        Effect.sync(() => {
+          const wire = JSON.parse(JSON.stringify(body));
+          if (route === CLIENT_COMPUTER_ROUTES.presence)
+            hub.setPresence(MEMBER_ID, SESSION_ID, decodeClientComputerPresence(wire));
+          else hub.resolve(MEMBER_ID, SESSION_ID, decodeClientComputerAnswer(wire));
+        }),
+    },
+    {
+      approve: async (request) => {
+        asked.push(request.command);
+        return "deny";
+      },
+      screenshot: () => Effect.succeed({ base64: PIXEL, width: 1, height: 1 }),
+      imageFile: async () => null,
+      open: async () => undefined,
+    },
+    { platform: "win32", home: "C:\\Users\\bob", shell: undefined, environment: {} },
+  );
+  hub.subscribe((_memberId, _sessionId, event) => {
+    windows.receive(SERVER_ID, event);
+    return true;
+  });
+  const tool = (args: unknown) => Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args));
+  try {
+    windows.reconcile();
+    await until(() => hub.computers(MEMBER_ID).length === 1);
+    const note = userComputerTurnNote(hub.computers(MEMBER_ID));
+    const damaged = [
+      { action: "list_directory", path: "C:\base" },
+      { action: "list_directory", path: "C:UsersbobDocs" },
+      { action: "read_file", path: "Documents\report.txt" },
+      { action: "write_file", path: "C:\files", text: "x" },
+      { action: "run", command: "dir", cwd: "C:\temp" },
+      { action: "open", target: "C:Usersboba.pdf" },
+    ];
+    const lost = await Promise.all(damaged.map(tool));
+    const hidden = await tool({ action: "run", command: "dir C:\base" });
+    const askedForDamaged = asked.length;
+    const correct = [
+      { action: "list_directory", path: "C:/base" },
+      { action: "list_directory", path: "C:\\base" },
+      { action: "list_directory", path: "D:" },
+      { action: "read_file", path: "~/notes.txt" },
+      { action: "run", command: "dir C:/base", cwd: "C:/Users/bob" },
+      { action: "open", target: "C:/Users/bob/a.pdf" },
+      { action: "open", target: "https://example.com/a" },
+      { action: "open", target: "mailto:bob@example.com" },
+    ];
+    const sent = await Promise.all(correct.map(tool));
+    check(
+      "a Windows path that lost its backslashes opens no question and gets that reason; a correct path opens the question; the note shows the home folder with forward slashes",
+      lost.every((result) => !result.success && text(result).includes("lost its backslashes")) &&
+        text(hidden).startsWith("The command or text holds an invisible control character") &&
+        askedForDamaged === 0 &&
+        sent.every((result) => text(result).startsWith("The person denied this action")) &&
+        asked.length === correct.length &&
+        note.includes("home C:/Users/bob") &&
+        note.includes("use forward slashes"),
+      { lost, hidden, sent, asked, note },
+    );
+  } finally {
+    windows.dispose();
+    hub.dispose();
+  }
+}
+
 async function main() {
   const home = await mkdtemp(join(tmpdir(), "openbot-client-computer-"));
   const settings: { sharing: boolean; access: ClientComputerAccess } = { sharing: true, access: "ask" };
@@ -80,6 +159,7 @@ async function main() {
   let openDialogs = 0;
   let presenceDown = false;
   let presenceFailures = 0;
+  let socketOpen = true;
   const machine = { id: "machine-bob-mac", name: "bob-mac" };
 
   const client: ClientComputerClient = new ClientComputerClient(
@@ -172,6 +252,7 @@ async function main() {
   );
   hub.subscribe((memberId, sessionId, event) => {
     if (memberId !== MEMBER_ID) return false;
+    if (sessionId === SESSION_ID && !socketOpen) return false;
     if (sessionId === SESSION_ID) client.receive(SERVER_ID, event);
     else if (sessionId === SECOND_SESSION_ID) second.receive(SERVER_ID, event);
     else return false;
@@ -199,6 +280,9 @@ async function main() {
     const unknownRequester = await Effect.runPromise(
       runUserComputerTool(hub, "unknown", AGENT, { action: "list_machines" }),
     );
+    const scriptRequester = await Effect.runPromise(
+      runUserComputerTool(hub, "script", AGENT, { action: "list_machines" }),
+    );
     check(
       "before any computer is shared, the agent learns that the server has seen none; with no known requester, sharing is not blamed",
       !neverSeen.success &&
@@ -208,6 +292,15 @@ async function main() {
         text(unknownRequester).includes("send the request again in a new message") &&
         !text(unknownRequester).includes("Share this computer"),
       { neverSeen, unknownRequester },
+    );
+    check(
+      "for a message from a local script, the agent names the script, does not blame sharing and keeps its own computer",
+      !scriptRequester.success &&
+        text(scriptRequester).includes("A local script sent this message") &&
+        text(scriptRequester).includes("use your own shell, files and browser") &&
+        text(scriptRequester).includes("in their own message in the OpenBot app") &&
+        !text(scriptRequester).includes("Share this computer"),
+      scriptRequester,
     );
 
     client.reconcile();
@@ -364,12 +457,14 @@ async function main() {
     await writeFile(join(home, "long.txt"), "x".repeat(200_000));
     const long = await tool({ action: "read_file", path: "~/long.txt" });
     check(
-      "read_file refuses a special file such as a FIFO and reads at most 150 KB of a long file",
+      "read_file refuses a special file such as a FIFO, reads at most 150 KB on the client, and caps the host output",
       !fifo.success &&
         text(fifo).includes("is not a regular file") &&
         long.success &&
-        text(long).endsWith("[Only the first 146 KB of 195 KB were read.]"),
-      { fifo, long: text(long).slice(-80) },
+        text(long).includes("[Only the first 146 KB of 195 KB were read.]") &&
+        text(long).includes("Output truncated on host") &&
+        text(long).length <= 32_000,
+      { fifo, longChars: text(long).length, longTail: text(long).slice(-140) },
     );
 
     const resultsBeforeCancel = results();
@@ -460,6 +555,14 @@ async function main() {
     const onSecond = await tool({ action: "run", command: "pwd", machine: "build BOX" });
     const onFirst = await tool({ action: "list_directory", path: "~", machine: "machine-bob-mac" });
     const unknown = await tool({ action: "screenshot", machine: "Laptop" });
+    const folderWrite = await tool({ action: "write_file", path: "~", text: "\u001b[1mbold", machine: "Build box" });
+    check(
+      "with full access, a written text with a control character that fails for another reason gets only that reason",
+      !folderWrite.success &&
+        text(folderWrite).includes("is a folder") &&
+        !text(folderWrite).includes("control character"),
+      { folderWrite },
+    );
     const note = userComputerTurnNote(hub.computers(MEMBER_ID));
     check(
       "with two computers the agent lists them, must name one, reaches each by name or id, and an unknown name fails",
@@ -510,8 +613,39 @@ async function main() {
       { hidden, restored, machine },
     );
 
+    const interrupted = tool({ action: "run", command: "sleep 30", machine: "Build box" });
+    await new Promise((wake) => setTimeout(wake, 300));
     second.dispose();
     await until(() => hub.computers(MEMBER_ID).length === 1);
+    const duringCommand = await interrupted;
+    const lostByName = await tool({ action: "run", command: "pwd", machine: "build BOX" });
+    const lostId = hub.lostComputers(MEMBER_ID).find(({ name }) => name === "Build box")?.id;
+    const lostById = await tool({ action: "run", command: "pwd", machine: lostId });
+    const listWithLost = await tool({ action: "list_machines" });
+    const neverShared = await tool({ action: "screenshot", machine: "Laptop" });
+    const clock = Date.now;
+    Date.now = () => clock() + 12 * 60_000;
+    const lostLater = await tool({ action: "run", command: "pwd", machine: "Build box" });
+    Date.now = clock;
+    check(
+      "when one of two computers is lost, its name, its id and a command that was running say that the server lost it and what to do, list_machines names it, and an unknown name still fails",
+      [duringCommand, lostByName, lostById].every(
+        (result) =>
+          !result.success &&
+          text(result).includes('"Build box" before, and the server lost it less than a minute ago') &&
+          text(result).includes("try again in about a minute") &&
+          text(result).includes('The shared computers now are "Work Mac"'),
+      ) &&
+        listWithLost.success &&
+        text(listWithLost).startsWith('"Work Mac" (') &&
+        text(listWithLost).includes('the server lost them: "Build box" less than a minute ago') &&
+        !lostLater.success &&
+        text(lostLater).includes("the server lost it 12 min ago. Sharing can be off for this server") &&
+        !text(lostLater).includes("try again in about a minute") &&
+        text(neverShared).startsWith('No shared computer has the name "Laptop"') &&
+        !text(neverShared).includes("Build box"),
+      { duringCommand, lostByName, lostId, lostById, listWithLost, neverShared, lostLater },
+    );
 
     settings.access = "full";
     client.reconcile();
@@ -533,6 +667,46 @@ async function main() {
       "with full access the host sees the mode, no question is shown and a slow command gives the chat no wait line",
       fullRun.success && text(fullRun).includes("full") && asked.length === before && fullWaits.length === 0,
       { fullRun, questions: asked.length - before, fullWaits },
+    );
+
+    const refreshPresence = () => {
+      const last = posts.filter((post) => post.route === CLIENT_COMPUTER_ROUTES.presence).at(-1);
+      if (last) hub.setPresence(MEMBER_ID, SESSION_ID, decodeClientComputerPresence(last.body));
+    };
+    socketOpen = false;
+    hub.connectionLost(SESSION_ID);
+    const forgotten = await until(() => shared() === null);
+    refreshPresence();
+    const listedAgain = shared() !== null;
+    const offlineStarted = Date.now();
+    const waiting = tool({ action: "screenshot" });
+    await new Promise((wake) => setTimeout(wake, 300));
+    socketOpen = true;
+    hub.connectionBack(MEMBER_ID, SESSION_ID);
+    const afterReconnect = await waiting;
+    const reconnectElapsed = Date.now() - offlineStarted;
+    check(
+      "when the 30 s presence refresh lists the computer again while its live connection is down, an action waits for the connection and then runs",
+      forgotten && listedAgain && afterReconnect.success && reconnectElapsed >= 300,
+      { forgotten, listedAgain, afterReconnect: text(afterReconnect), reconnectElapsed },
+    );
+
+    socketOpen = false;
+    const neverDeliveredStarted = Date.now();
+    const neverDelivered = await tool({ action: "screenshot" });
+    const neverDeliveredElapsed = Date.now() - neverDeliveredStarted;
+    const forgottenAfterWait = shared() === null;
+    socketOpen = true;
+    refreshPresence();
+    check(
+      "when the live connection does not come back within the reconnect wait, the action fails, the agent hears that the server lost the computer, and the host forgets it",
+      !neverDelivered.success &&
+        text(neverDelivered).includes("the server lost it") &&
+        text(neverDelivered).includes("Do not tell them to change a setting now") &&
+        neverDeliveredElapsed >= 2_900 &&
+        forgottenAfterWait &&
+        shared() !== null,
+      { neverDelivered, neverDeliveredElapsed, forgottenAfterWait },
     );
 
     const longRun = tool({ action: "run", command: `sleep 30 & echo $! > "${join(home, "share.pid")}"; wait` });
@@ -654,6 +828,8 @@ async function main() {
     await rm(home, { recursive: true, force: true });
     await rm(secondHome, { recursive: true, force: true });
   }
+
+  await checkWindowsPaths();
 
   await mkdir(OUT, { recursive: true });
   const passed = checks.every((entry) => entry.passed);

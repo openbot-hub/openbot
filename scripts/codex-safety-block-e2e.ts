@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { localizeSourceText, TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
-import { getString, isRecord } from "../src/backend/protocol";
+import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
@@ -36,15 +38,25 @@ const FAKE_CODEX = fakeCodexProgram({
   models: [{ model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra" }],
   logPath,
   setup: `const fs = require("node:fs");
+let gone = null;
+const notFound = (message) => write({ id: message.id, error: { code: -32600, message: "thread not found: " + message.params.threadId } });
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));`,
   cases: `    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
+    case "thread/resume":
+      if (params.threadId === gone) return notFound(message);
+      return reply(message, { thread: { id: params.threadId, turns: [] } });
     case "thread/revert":
       if (control().revert) return reply(message, {});
       return write({ id: message.id, error: { code: -32601, message: "Method not found: thread/revert" } });
+    case "turn/steer": return reply(message, { turnId: params.expectedTurnId });
     case "turn/start": {
+      if (control().missing) gone ??= params.threadId;
+      if (params.threadId === gone) return notFound(message);
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const { block = null, info = "cyberPolicy", tool = false, onlyCompleted = false, retryFirst = false } = control();
       startTurn(message, turnId);
+      write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { type: "userMessage", id: "user-" + turnId, content: params.input } } });
+      if (control().silent) return;
       setTimeout(() => {
         if (block !== null) {
           if (tool) {
@@ -72,6 +84,8 @@ interface Control {
   onlyCompleted?: boolean;
   retryFirst?: boolean;
   revert?: boolean;
+  silent?: boolean;
+  missing?: boolean;
 }
 
 interface StepReport {
@@ -89,6 +103,13 @@ const report: { steps: StepReport[]; passed: boolean; error?: string } = { steps
 function requestCount(method: string): number {
   return readJsonLines<unknown>(logPath).filter((entry) => isRecord(entry) && getString(entry, "method") === method)
     .length;
+}
+
+function lastRequest(method: string) {
+  const entry = readJsonLines<unknown>(logPath).findLast(
+    (line) => isRecord(line) && getString(line, "method") === method,
+  );
+  return getRecord(entry, "params") ?? {};
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -118,8 +139,17 @@ const COMPACTION_UNINTENDED = `Error running remote compact task: ${UNINTENDED}`
 const USAGE_POLICY = "Invalid prompt: your prompt was flagged as potentially violating our usage policy.";
 const USAGE_POLICY_WITH_LINK = `${USAGE_POLICY} Please try again with a different prompt: https://platform.openai.com/docs/guides/reasoning#advice-on-prompting`;
 const REJECTED_REPLAY = "Request blocked.";
-const REFUSAL_REMOVED = sourceText("error.provider.codexSafetyBlocked", { provider: "ChatGPT", reason: USAGE_POLICY });
-const REFUSAL_KEPT = sourceText("error.provider.codexSafetyBlockedKept", { provider: "ChatGPT", reason: USAGE_POLICY });
+const BANNER_LIMIT = 300;
+const LONGEST_REASON = `${"w".repeat(84)}.`;
+const blockNotices = (reason: string) => ({
+  mainChat: sourceText("error.provider.codexSafetyBlockedAdvice", { provider: "ChatGPT", reason }),
+  channel: sourceText("error.provider.codexSafetyBlockedChannelAdvice", { provider: "ChatGPT", reason }),
+  thread: sourceText("error.provider.codexSafetyBlockedThreadAdvice", { provider: "ChatGPT", reason }),
+  linkedChat: sourceText("error.provider.codexSafetyBlockedLinkedChatAdvice", { provider: "ChatGPT", reason }),
+});
+const BLOCKED = blockNotices(SHORT);
+const REFUSAL = blockNotices(USAGE_POLICY).mainChat;
+const ENGLISH_ADVICE = ["blocked this message", "Send your request again", "keeps blocking your messages"];
 const STOPPED_CHAT = sourceText("error.provider.codexChatStopped", { provider: "ChatGPT", reason: UNINTENDED });
 const STOPPED_SIDE_THREAD = sourceText("error.provider.codexConversationStopped", {
   provider: "ChatGPT",
@@ -143,6 +173,18 @@ const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", 
 });
 
 try {
+  for (const locale of TRANSLATED_LOCALES)
+    for (const [name, notice] of Object.entries(blockNotices(LONGEST_REASON))) {
+      const { length } = localizeSourceText(notice, locale);
+      assert.ok(length <= BANNER_LIMIT, `${name} in ${locale}: ${length} characters do not fit in the error banner`);
+    }
+  for (const locale of TRANSLATED_LOCALES.filter((entry) => entry !== "en"))
+    for (const [name, notice] of Object.entries(BLOCKED)) {
+      const shown = localizeSourceText(notice, locale);
+      assert.ok(shown.includes(SHORT), `${name} in ${locale}: the reason is missing`);
+      for (const advice of ENGLISH_ADVICE)
+        assert.ok(!shown.includes(advice), `${name} in ${locale}: a part stays in English: ${shown}`);
+    }
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -223,19 +265,19 @@ try {
   }
   const refused = { block: USAGE_POLICY, info: "other" };
   const refusals: Array<[string, Control, string, number]> = [
-    ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL_REMOVED, 1],
+    ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL, 1],
     [
       "a removed usage policy refusal with a link",
       { ...refused, block: USAGE_POLICY_WITH_LINK, revert: true },
-      REFUSAL_REMOVED,
+      REFUSAL,
       1,
     ],
-    ["a usage policy refusal that Codex kept", refused, REFUSAL_KEPT, 1],
-    ["a usage policy refusal after a step", { ...refused, tool: true, revert: true }, REFUSAL_KEPT, 0],
+    ["a usage policy refusal that Codex kept", refused, REFUSAL, 1],
+    ["a usage policy refusal after a step", { ...refused, tool: true, revert: true }, REFUSAL, 0],
     [
       "a usage policy refusal reported only when the turn ends",
       { ...refused, onlyCompleted: true, revert: true },
-      REFUSAL_REMOVED,
+      REFUSAL,
       1,
     ],
   ];
@@ -294,6 +336,16 @@ try {
   await waitFor("the second side thread to answer", () =>
     agents.readTask(agent.id, sideTask.id).messages.some((message) => message.text === "Done."),
   );
+  const threadBlocks: Array<[string, Control, number]> = [
+    ["a blocked side thread that keeps the message", { block: LONG, tool: true, revert: true }, 0],
+    ["a blocked follow-up in that side thread", { block: SHORT, revert: true }, 1],
+  ];
+  for (const [name, control, reverts] of threadBlocks) {
+    const result = await step(name, "Why did it fail?", control, sideTask.id);
+    expectDeliveryText(result, BLOCKED.thread);
+    assert.equal(result.reverts, reverts, `${name}: OpenBot sent ${result.reverts} reverts`);
+    result.passed = true;
+  }
   const turnsBefore = requestCount("turn/start");
   const sideBlock = await step(
     "a side thread with a blocked compaction",
@@ -333,6 +385,166 @@ try {
   assert.equal((await runCauseEffect(receive("client-message-2"))).status, "queued");
   await waitFor("the linked chat to stop in a compaction", () => errors.includes(STOPPED_LINKED_CHAT_COMPACTION));
   assert.equal(requestCount("thread/revert"), linkedReverts, "OpenBot removed the message of the linked chat");
+
+  await writeFile(controlPath, JSON.stringify({ block: SHORT, revert: true }));
+  assert.equal((await runCauseEffect(receive("client-message-3"))).status, "queued");
+  await waitFor("the linked chat to show the block", () => errors.includes(BLOCKED.linkedChat));
+
+  const channelId = randomUUID();
+  const owner = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "reviews",
+          title: "",
+          instructions: "Answer each request.",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      },
+      owner,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Hello.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      owner,
+    ),
+  );
+  await waitFor("the channel to show the block", () => errors.includes(BLOCKED.channel));
+
+  const mainBlocks: Array<[string, Control]> = [
+    ["a kept block in the main chat", { block: SHORT, tool: true }],
+    ["a removed block in the main chat", { block: SHORT, revert: true }],
+  ];
+  for (const [name, control] of mainBlocks) expectSafetyText(await step(name, "Hi.", control), BLOCKED.mainChat);
+
+  const picture = join(root, "receipt.png");
+  await writeFile(
+    picture,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+  const lastPrompt = () => JSON.stringify(lastRequest("turn/start").input);
+  const stopTurn = async (
+    name: string,
+    text: string,
+    {
+      control,
+      pictures,
+      steered,
+      reverts,
+    }: { control: Control; pictures: string[]; steered?: string; reverts: number },
+  ) => {
+    await writeFile(controlPath, JSON.stringify({ ...control, silent: true }));
+    const revertsBefore = requestCount("thread/revert");
+    const send = async (message: string, paths: string[]) => {
+      const drafts = await runCauseEffect(mailbox.prepareAttachments(paths));
+      const receipt = await runCauseEffect(
+        agents.sendMessage({ agentId: agent.id, text: message, attachmentDraftIds: drafts.map((draft) => draft.id) }),
+      );
+      return receipt.deliveries[0]?.id ?? "";
+    };
+    const deliveryId = await send(text, pictures);
+    const turnId = await waitFor(`${name} to run`, () => {
+      const delivery = mailbox.getDelivery(deliveryId)?.delivery;
+      return delivery?.status === "running" ? delivery.turnId : null;
+    });
+    if (steered) {
+      const steersBefore = requestCount("turn/steer");
+      await send(steered, [picture]);
+      await waitFor(`${name} to get the second message`, () => requestCount("turn/steer") > steersBefore);
+    }
+    const prompt = lastPrompt();
+    await runCauseEffect(agents.interrupt(agent.id, turnId));
+    const deliveryStatus = await waitFor(`${name} to stop`, () => {
+      const status = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return status === "running" ? null : status;
+    });
+    const result: StepReport = {
+      name,
+      deliveryStatus,
+      deliveryError: null,
+      phoneText: "",
+      historyText: null,
+      reverts: requestCount("thread/revert") - revertsBefore,
+      passed: false,
+    };
+    report.steps.push(result);
+    assert.equal(result.reverts, reverts, `${name}: OpenBot sent ${result.reverts} reverts`);
+    assert.equal(prompt.includes('"localImage"'), pictures.length > 0, `${name}: wrong pictures in the prompt`);
+    result.passed = true;
+    return prompt;
+  };
+  const nextPrompt = async (name: string, expected: string[], absent: string[]) => {
+    const next = await step(name, "Reply only with OK.", {});
+    assert.equal(next.deliveryStatus, "completed", `${name}: ${next.deliveryError}`);
+    const prompt = lastPrompt();
+    for (const part of expected) assert.ok(prompt.includes(part), `${name}: the prompt does not name ${part}`);
+    for (const part of [...absent, '"localImage"'])
+      assert.ok(!prompt.includes(part), `${name}: the prompt contains ${part}`);
+    next.passed = true;
+  };
+  const REMOVED = "OpenBot took that turn out of this session";
+  const removed = { control: { revert: true }, pictures: [picture], reverts: 1 };
+
+  await stopTurn("a stopped picture", "Read HERON.", { ...removed, steered: "Read OSPREY." });
+  await stopTurn("a second stopped picture", "Read EGRET.", removed);
+  await nextPrompt(
+    "the message after two stopped pictures",
+    [REMOVED, "Read HERON.", "Read OSPREY.", "Read EGRET.", "receipt.png"],
+    [],
+  );
+  await nextPrompt("the message after that", [], [REMOVED]);
+
+  await stopTurn("a stopped picture that Codex keeps", "Read STORK.", { ...removed, control: {} });
+  await nextPrompt("the message after a kept picture", [], [REMOVED]);
+  await stopTurn("a stopped text message", "Read CRANE.", { control: { revert: true }, pictures: [], reverts: 0 });
+  await nextPrompt("the message after a stopped text", [], [REMOVED]);
+
+  await stopTurn("a stopped text message with a later picture", "Read ROBIN.", {
+    control: { revert: true },
+    pictures: [],
+    steered: "Read FINCH.",
+    reverts: 1,
+  });
+  await nextPrompt("the message after a later picture", [REMOVED, "Read ROBIN.", "Read FINCH.", "receipt.png"], []);
+
+  await stopTurn("a stopped turn with an unread message", "Read WREN.", {
+    control: {},
+    pictures: [],
+    steered: "Read LARK.",
+    reverts: 1,
+  });
+  const command = await stopTurn("a stopped command with a picture", "/check RAVEN.", removed);
+  assert.ok(!command.includes("Read LARK."), "a typed command got the unread message");
+  await nextPrompt("the message after a stopped command", [REMOVED, "Read LARK.", "/check RAVEN."], ["Read WREN."]);
+  await nextPrompt("the message after both notes", [], [REMOVED, "Read LARK."]);
+
+  const history = await stopTurn("a stopped picture with the chat history", "Read SWAN.", {
+    ...removed,
+    control: { revert: true, missing: true },
+  });
+  assert.ok(history.includes("Read CRANE."), "the new session did not get the chat history");
+  const blockedNote = await step("a block of the message with the note", "Hello.", { block: SHORT, revert: true });
+  for (const part of [REMOVED, "Read CRANE.", "Read SWAN."])
+    assert.ok(lastPrompt().includes(part), `the next message does not name ${part}`);
+  assert.equal(blockedNote.reverts, 0, "OpenBot removed the note from the session");
+  blockedNote.passed = true;
 
   const after = await step("the chat continues after that", "Something else.", {});
   assert.equal(after.deliveryStatus, "completed", `${after.name}: ${after.deliveryError}`);

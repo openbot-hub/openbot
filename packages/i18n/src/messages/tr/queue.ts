@@ -9,6 +9,10 @@ export const messages = {
   "queue.hold.unnamed": "Bekliyor - bu ajan {channel} içinde çalışıyor",
   "queue.hold.providerRestart": "Bekliyor - {provider}, çalışan görevler bitince yeniden başlatılır",
   "queue.hold.signIn": "Bekliyor - {provider} için oturum açılması gerekiyor",
+  "queue.hold.turnLimit": "Bekliyor. Bu sunucu, sınırının izin verdiği kadar mesaj dizisi çalıştırıyor.",
+  "queue.hold.usageLimitReset": "Bekliyor - kullanım sınırı, gönderim: {reset}",
+  "queue.hold.usageLimit": "Bekliyor - kullanım sınırı, sınır bitince gönderilir",
+  "queue.hold.usageLimitChange": "Diğer seçenekler",
   "queue.item.label": "Sıradaki mesaj {position}: {preview}",
   "queue.item.labelEditing": "Sıradaki mesaj {position}, düzenleniyor: {preview}",
   "queue.item.editing": "Değiştiriliyor",
@@ -24,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Şu anda bir rutin çalışıyor, bu yüzden mesaj kuyrukta bekler.",
   "queue.item.steerFallback.agentRequest":
     "Şu anda başka bir ajanın isteği çalışıyor, bu yüzden mesaj kuyrukta bekler.",
+  "queue.item.steerFallback.agentReport": "Ajan şu anda bir rapor okuyor, bu yüzden mesaj kuyrukta bekler.",
   "queue.item.runAsTask": "Yeni mesaj dizisinde çalıştır",
   "queue.item.runAsTaskLabel": "Kuyruktaki {position} numaralı mesajı yeni bir mesaj dizisinde çalıştır",
   "queue.item.deleteLabel": "Kuyruktaki {position}. mesajı sil",

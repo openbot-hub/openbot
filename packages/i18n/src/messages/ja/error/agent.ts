@@ -122,10 +122,16 @@ export const messages = {
     "新しいチャットを始める前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.stopBeforeClearContext":
     "エージェントが作業中か、キューにメッセージが待機しています。エージェントを停止して待機中のメッセージを削除するか、終わるまで待ってください。その後、新しいチャットを始めてください。",
+  "error.agent.compactWhileWorking":
+    "エージェントが作業中です。コンテキストを圧縮するには、終わるまで待つか、停止してください。",
+  "error.agent.stopBeforeCompactContext":
+    "エージェントが作業中かコンテキストを圧縮中、またはキューにメッセージが待機しています。エージェントを停止して待機中のメッセージを削除するか、終わるまで待ってください。その後、コンテキストを圧縮してください。",
   "error.agent.waitBeforeCompactContext":
     "コンテキストを圧縮する前に、実行中のターンとキューが終わるのを待ってください。",
   "error.agent.waitBeforeDeleteHistory": "履歴を削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.compactContextUnavailable": "このエージェントは今コンテキストを圧縮できません。",
+  "error.agent.compactProviderUnavailable":
+    "このエージェントのプロバイダーが現在動作していません。プロバイダーを更新してから、もう一度コンテキストを圧縮してください。",
   "error.agent.unknown": "不明なエージェントです: {id}",
   "error.agent.onlyUserWidensSettings":
     "エージェントにフルアクセスを与える、または Computer Use をオンにできるのはユーザーだけです。エージェントの設定で変更するようユーザーに依頼してください。",
@@ -166,6 +172,8 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れたため、タスクが停止しました。インターネット接続を確認してから、メッセージを送って続けてください。",
   "error.agent.compactionConnectionLostAddress":
     "エージェントがコンテキストを圧縮している間に接続が切れたため、タスクが停止しました。インターネット接続を確認してください。{provider} の設定の「変数」にある {variable} が、モデルサービスの API アドレス（多くの場合 /v1 で終わります）であることも確認してください。その後、メッセージを送信してください。",
+  "error.agent.offlineRunsAgain":
+    "このコンピューターがインターネットに接続されていないため、{provider} は返信できませんでした。接続が戻ると、メッセージがもう一度実行されます。",
   "error.agent.compactionLoopStopped":
     "{provider} がコンテキストを何度も圧縮しましたが、毎回いっぱいのままで続行できなかったため、OpenBot はこのターンを停止しました。より大きなコンテキストウィンドウを持つモデルを選んでください。{provider} が圧縮するタイミングをあなたかエージェントが変更した場合は、その変更を元に戻してください。",
   "error.agent.compactionLoopFreshSession":
@@ -198,8 +206,12 @@ export const messages = {
     "別のプログラム（エージェントが起動したプログラムなど）がまだこのエージェントのフォルダを使っています。そのプログラムを閉じるか、このエージェントが動いているコンピューターを再起動してから、もう一度エージェントを削除してください。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。このエージェントが動いているコンピューターの管理者にそれらのファイルを削除してもらってから、もう一度エージェントを削除してください。",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。エージェントは削除されていませんが、一部のファイルはすでに削除されている可能性があります。このエージェントが動いているコンピューターの管理者に残りのファイルを削除してもらってから、もう一度エージェントを削除してください。",
   "error.agent.deletedFolderHeld":
     "削除されたエージェントのフォルダーを、別のプログラムがまだ使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
+  "error.agent.deletedFolderRefused":
+    "削除されたエージェントの一部のファイルの削除が、Windows に拒否されました。エージェントが起動したプログラムを閉じるか、エージェントが動いていたコンピューターを再起動すると、OpenBot がファイルを自動的に削除します。OpenBot の Agents フォルダーにファイルが残る場合は、管理者に削除を依頼してください。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot の別の作業がまだこのエージェントのフォルダを使っています。その作業が終わると、OpenBot がこのエージェントを削除します。その前に OpenBot が終了または再起動した場合は、このエージェントをもう一度削除してください。",
   "error.agent.duplicationBusy": "このエージェントはすでに複製中です。",
@@ -256,12 +268,16 @@ export const messages = {
     "{detail}\n\nバックアップモデルに切り替えられませんでした。今使えるモデルがありません。エージェント設定の「バックアップモデル」を確認してください。",
   "error.agent.taskLimitLocalOnly": "タスクの上限は、エージェントを実行しているコンピューターでのみ設定できます。",
   "error.agent.localScriptsOff": "このエージェントはローカルスクリプトを許可していません。",
+  "error.agent.localScriptsViewOnly":
+    "このエージェントはローカルスクリプトに名前、アバター、状態の表示のみを許可しています。",
   "error.agent.localScriptsRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントに {limit} 件のメッセージまたはルーティンのリクエストを送信しました。後でもう一度お試しください。",
   "error.agent.automationOff": "このエージェントは、ローカルスクリプトによるルーティンの実行を許可していません。",
   "error.agent.automationPayloadTooLong": "ペイロードが {limit} 文字を超えています。",
   "error.agent.automationRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントのルーティンを {limit} 回実行しました。後でもう一度お試しください。",
+  "error.agent.workspaceOnlyNeedsMac":
+    "このプロバイダーで「ワークスペースのみ」を使えるのは macOS だけです。エージェントの設定で「事前に確認」または「フルアクセス」を選んでください。",
   "error.agent.workspaceOnlyMacOnly":
     "このプロバイダーの「ワークスペースのみ」は macOS でのみ利用できます。エージェントの設定で「フルアクセス」を選んでください。",
   "error.agent.lowMemory":
@@ -313,6 +329,8 @@ export const messages = {
     "この領域は 1 つのディスプレイの中に収まっていません。list_capture_sources が返す 1 つのディスプレイの範囲内で、デスクトップのポイント座標を使ってください。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot に画面収録の権限がありません。ユーザーに「システム設定」→「プライバシーとセキュリティ」→「画面収録とシステムオーディオ録音」を開いて OpenBot をオンにし、OpenBot を終了してから再度開くよう依頼してください。",
+  "error.agent.screenPermissionForUser":
+    "システム設定で OpenBot に画面収録を許可してください。その後、OpenBot を終了して再度開いてください。",
   "error.agent.screenCaptureListPermission":
     "OpenBot にはまだ画面収録の権限がないため、ウインドウを一覧表示できません。ディスプレイをキャプチャするには、target screen で capture_screen を呼び出してください。ユーザーが先にキャプチャを承認し、その後 macOS がユーザーに権限を求めることがあります。",
   "error.agent.screenCaptureEmptyWindows":
@@ -325,6 +343,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "このエージェントのフォルダーはこのコンピューターにありません。",
   "error.agent.terminalFailed": "ターミナルを起動できませんでした。",
   "error.agent.retryUnavailable": "このターンは今は再試行できません。",
+  "error.agent.retryAfterWork":
+    "エージェントはこのターンですでに一部の作業を行いました。停止してから、メッセージをもう一度送信してください。",
+  "error.agent.retryWorksAgain": "エージェントが作業を再開しました。メッセージは再送信されていません。",
   "error.agent.retryModelUnavailable": "このモデルは今このエージェントで使用できません。",
   "error.agent.memorySourceAccount": "先にこのエージェントでメモリーアプリにサインインしてください。",
+  "error.agent.subagentTimedOut": "サブエージェントがタイムアウトしました。",
+  "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
+  "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
+  "error.agent.subagentFailed": "サブエージェントに失敗しました。",
 } as const satisfies PartialTranslation<typeof source>;

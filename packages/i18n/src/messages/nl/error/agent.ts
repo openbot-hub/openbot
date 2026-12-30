@@ -119,11 +119,17 @@ export const messages = {
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je een nieuwe chat start.",
   "error.agent.stopBeforeClearContext":
     "De agent is bezig, of er wachten berichten in de wachtrij. Stop de agent en verwijder de wachtende berichten, of wacht tot hij klaar is. Start daarna een nieuwe chat.",
+  "error.agent.compactWhileWorking":
+    "De agent is bezig. Wacht tot hij klaar is of stop hem om de context te comprimeren.",
+  "error.agent.stopBeforeCompactContext":
+    "De agent is bezig of comprimeert zijn context, of er wachten berichten in de wachtrij. Stop de agent en verwijder de wachtende berichten, of wacht tot hij klaar is. Comprimeer daarna de context.",
   "error.agent.waitBeforeCompactContext":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de context comprimeert.",
   "error.agent.waitBeforeDeleteHistory":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de geschiedenis wist.",
   "error.agent.compactContextUnavailable": "Deze agent kan de context nu niet comprimeren.",
+  "error.agent.compactProviderUnavailable":
+    "De aanbieder van deze agent werkt nu niet. Vernieuw de aanbieders en comprimeer de context daarna opnieuw.",
   "error.agent.unknown": "Onbekende agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Alleen de gebruiker kan een agent Volledige toegang geven of Computerbesturing aanzetten. Vraag de gebruiker om dit te wijzigen in de instellingen van de agent.",
@@ -164,6 +170,8 @@ export const messages = {
     "De verbinding viel weg terwijl de agent zijn context comprimeerde, dus de taak is gestopt. Controleer je internetverbinding en stuur dan een bericht om verder te gaan.",
   "error.agent.compactionConnectionLostAddress":
     "De verbinding viel weg terwijl de agent zijn context comprimeerde, dus de taak is gestopt. Controleer je internetverbinding. Controleer ook of {variable} onder Variabelen in de instellingen van {provider} het API-adres van je modeldienst is (vaak eindigend op /v1). Stuur daarna een bericht.",
+  "error.agent.offlineRunsAgain":
+    "{provider} kon niet antwoorden omdat deze computer geen internetverbinding heeft. Het bericht wordt opnieuw uitgevoerd zodra de verbinding terug is.",
   "error.agent.compactionLoopStopped":
     "{provider} heeft de context steeds opnieuw gecomprimeerd, en elke keer bleef die te vol om door te gaan. Daarom heeft OpenBot deze beurt gestopt. Kies een model met een groter contextvenster. Als jij of de agent hebt gewijzigd wanneer {provider} comprimeert, maak die wijziging dan ongedaan.",
   "error.agent.compactionLoopFreshSession":
@@ -198,8 +206,12 @@ export const messages = {
     "Een ander programma gebruikt de map van deze agent nog, bijvoorbeeld een programma dat de agent heeft gestart. Sluit dat programma of start de computer waarop deze agent draait opnieuw op en verwijder de agent daarna opnieuw.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. Vraag de beheerder van de computer waarop deze agent draait om ze te verwijderen en verwijder de agent daarna opnieuw.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. De agent is niet verwijderd, maar sommige bestanden ervan zijn misschien al weg. Vraag de beheerder van de computer waarop deze agent draait om de rest te verwijderen en verwijder de agent daarna opnieuw.",
   "error.agent.deletedFolderHeld":
     "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
+  "error.agent.deletedFolderRefused":
+    "Windows weigerde enkele bestanden van een verwijderde agent te verwijderen. Sluit programma's die de agent heeft gestart, of start zijn computer opnieuw op, dan verwijdert OpenBot de bestanden vanzelf. Blijven er bestanden in de OpenBot-map Agents, vraag dan de beheerder ze te verwijderen.",
   "error.agent.deleteWhenFolderFree":
     "Ander werk in OpenBot gebruikt de map van deze agent nog. OpenBot verwijdert deze agent als dat werk klaar is. Als OpenBot eerder sluit of opnieuw start, verwijder deze agent dan opnieuw.",
   "error.agent.duplicationBusy": "Deze agent wordt al gedupliceerd.",
@@ -253,12 +265,16 @@ export const messages = {
     "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
+  "error.agent.localScriptsViewOnly":
+    "Deze agent staat lokale scripts alleen toe om naam, avatar en status te bekijken.",
   "error.agent.localScriptsRateLimited":
     "Lokale scripts hebben deze agent het afgelopen uur {limit} verzoeken voor berichten of routines gestuurd. Probeer het later opnieuw.",
   "error.agent.automationOff": "Deze agent staat niet toe dat lokale scripts de routines uitvoeren.",
   "error.agent.automationPayloadTooLong": "De payload is langer dan {limit} tekens.",
   "error.agent.automationRateLimited":
     "Lokale scripts hebben de routines van deze agent het afgelopen uur {limit} keer uitgevoerd. Probeer het later opnieuw.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bij deze aanbieder werkt Alleen werkruimte alleen op macOS. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
   "error.agent.workspaceOnlyMacOnly":
     "Alleen werkruimte is voor deze aanbieder alleen beschikbaar op macOS. Kies Volledige toegang in de instellingen van de agent.",
   "error.agent.lowMemory":
@@ -320,6 +336,8 @@ export const messages = {
     "Het gebied valt niet binnen één beeldscherm. Gebruik bureaubladpunten binnen de grenzen van één beeldscherm uit list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot heeft geen toestemming voor schermopname. Vraag de gebruiker om Systeeminstellingen > Privacy en beveiliging > Scherm- en systeemaudio-opname te openen, OpenBot aan te zetten en OpenBot daarna te stoppen en opnieuw te openen.",
+  "error.agent.screenPermissionForUser":
+    "Sta in Systeeminstellingen toe dat OpenBot het scherm opneemt. Sluit OpenBot af en open het opnieuw.",
   "error.agent.screenCaptureListPermission":
     "OpenBot heeft nog geen toestemming voor schermopname en kan de vensters daarom niet tonen. Roep capture_screen aan met target screen om een scherm vast te leggen. De gebruiker keurt de opname eerst goed, daarna kan macOS de gebruiker om toestemming vragen.",
   "error.agent.screenCaptureEmptyWindows":
@@ -332,6 +350,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",
+  "error.agent.retryAfterWork":
+    "De agent heeft in deze beurt al werk gedaan. Stop de agent en stuur het bericht daarna opnieuw.",
+  "error.agent.retryWorksAgain": "De agent werkt weer. Het bericht is niet opnieuw verzonden.",
   "error.agent.retryModelUnavailable": "Dit model is nu niet beschikbaar voor deze agent.",
   "error.agent.memorySourceAccount": "Log eerst in bij de geheugen-app voor deze agent.",
+  "error.agent.subagentTimedOut": "De subagent heeft een time-out gekregen.",
+  "error.agent.subagentStartFailed": "De subagent-thread kon niet worden gestart.",
+  "error.agent.subagentDisconnected": "De provider van de subagent is verbroken.",
+  "error.agent.subagentFailed": "De subagent is mislukt.",
 } as const satisfies PartialTranslation<typeof source>;

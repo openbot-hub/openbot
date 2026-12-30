@@ -107,9 +107,11 @@ function AssistantPanelController({ gesture }: { gesture: string }) {
 function deliveryStatus(snapshot: OutboxSnapshot, message: OutboxMessage, online: boolean, t: MobileText["t"]) {
   if (message.state === "sent") return null;
   if (message.state === "failed") {
-    const failure = outboxRetrySafe(message, Date.now())
-      ? t("mobile.chat.outbox.failed")
-      : t("mobile.chat.outbox.unconfirmed");
+    const failure = !outboxRetrySafe(message, Date.now())
+      ? t("mobile.chat.outbox.unconfirmed")
+      : message.expired
+        ? t("mobile.chat.outbox.expired")
+        : t("mobile.chat.outbox.failed");
     return snapshot.storageFailed ? `${failure}\n${t("mobile.chat.outbox.saveFailed")}` : failure;
   }
   if (snapshot.storageFailed) return t("mobile.chat.outbox.saveFailed");
@@ -135,7 +137,7 @@ function PanelConversation({
   const { t, sourceText } = useText();
   const { serverId, id: agentId } = agent;
   const voice = useVoiceChoice(serverId);
-  const voiceMode = voice.gptLive ? "gpt" : voice.phoneVoice && replyVoiceReady() ? "phone" : null;
+  const voiceMode = voice.live ?? (voice.phoneVoice && replyVoiceReady() ? "phone" : null);
   const { store, snapshot } = useOutbox();
   const workspace = useMobileWorkspaceReader();
   const conversations = useMobileWorkspaceSelector((state) => state.conversationStore);

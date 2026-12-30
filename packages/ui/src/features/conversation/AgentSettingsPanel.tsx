@@ -7,6 +7,8 @@ import {
 } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_AUTOMATION_LEVELS,
+  type AgentAutomationLevel,
   type AgentBackupModels,
   type AgentBrowserProfile,
   type AgentDefaults,
@@ -19,7 +21,9 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentMemoryEnabled,
@@ -29,13 +33,16 @@ import {
   agentPermissionLevels,
   agentPermissionUpdate,
   agentQuickAcknowledgementEnabled,
+  automationLevelFields,
   type BusyMessageMode,
   type ClientAgentModelOption,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  claudeCompactWindowSizes,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
+  isContextCompactionSizeProvider,
   type ProviderRuntimeStatus,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
@@ -44,6 +51,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { agentOwnModel, type BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import {
   ArrowLeftRight,
   Bell,
@@ -83,6 +91,7 @@ import {
   avatarStyleForSeed,
   bloubAvatarProfile,
   isAvatarColorChoice,
+  randomAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/ui/bloub-avatar";
@@ -158,8 +167,11 @@ export interface AgentSettingsPanelProps {
   onUpdatePermissions?: ((input: UpdateAgentAdminSettingsInput) => Promise<void>) | undefined;
   computerUseEditable?: boolean;
   automationEditable?: boolean;
+  automationLevelEditable?: boolean;
   newChatEditable?: boolean;
   quickAcknowledgementEditable?: boolean;
+  autoContinueEditable?: boolean;
+  compactionSizeEditable?: boolean;
   builtinMemoryEditable?: boolean;
   emailSendWithoutAsking?: AgentEmailSendSwitch | undefined;
   voiceEditable?: boolean;
@@ -173,6 +185,8 @@ export interface AgentSettingsPanelProps {
   backupModelsEditable?: boolean;
   backupModelEffortEditable?: boolean;
   backupSwitchPercentEditable?: boolean;
+  backupModelCalls?: BackupModelCalls | undefined;
+  agents?: readonly AgentProfile[] | undefined;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -237,6 +251,19 @@ function choiceBrowserProfile(choice: BrowserProfileChoice): AgentBrowserProfile
 }
 
 const INSTRUCTIONS_SAVE_DELAY_MS = 400;
+const AUTOMATION_LEVEL_OPTIONS: AgentAutomationLevel[] = [...AGENT_AUTOMATION_LEVELS];
+
+const AUTOMATION_LEVEL_LABEL: Record<AgentAutomationLevel, AppTextKey> = {
+  off: "agentSettings.automation.levelOff",
+  view: "agentSettings.automation.levelView",
+  full: "agentSettings.automation.levelFull",
+};
+
+const AUTOMATION_LEVEL_NOTE: Record<AgentAutomationLevel, AppTextKey> = {
+  off: "agentSettings.automation.noteOff",
+  view: "agentSettings.automation.noteView",
+  full: "agentSettings.automation.noteFull",
+};
 
 interface AgentTextFields {
   description: string;
@@ -259,8 +286,11 @@ interface AgentSettingsDraft {
   permission: AgentPermissionLevel;
   computerUse: boolean;
   allowAutomation: boolean;
+  automationLevel: AgentAutomationLevel;
   allowNewChat: boolean;
   quickAcknowledgement: boolean;
+  autoContinue: boolean;
+  compactChatsAt: number | null;
   memory: boolean;
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
@@ -280,7 +310,7 @@ interface TextSaveRequest {
 }
 
 export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const agentDefaults = () => props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS;
   const [newChatOpen, setNewChatOpen] = createSignal(false);
   const [deleteHistoryOpen, setDeleteHistoryOpen] = createSignal(false);
@@ -298,8 +328,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     permission: untrack(() => currentPermission()),
     computerUse: true,
     allowAutomation: false,
+    automationLevel: "off",
     allowNewChat: false,
     quickAcknowledgement: false,
+    autoContinue: true,
+    compactChatsAt: null,
     memory: true,
     browserProfile: "shared",
     browserProfileMoved: false,
@@ -467,8 +500,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           currentPermission(),
           String(agentComputerUseEnabled(agent)),
           String(agentAutomationAllowed(agent, agentDefaults())),
+          agentAutomationLevel(agent, agentDefaults()),
           String(agentNewChatAllowed(agent, agentDefaults())),
           String(agentQuickAcknowledgementEnabled(agent, agentDefaults())),
+          String(agentAutoContinueEnabled(agent)),
+          String(agent.compactChatsAt ?? null),
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
@@ -510,8 +546,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.permission = currentPermission();
           state.computerUse = agentComputerUseEnabled(agent);
           state.allowAutomation = agentAutomationAllowed(agent, agentDefaults());
+          state.automationLevel = agentAutomationLevel(agent, agentDefaults());
           state.allowNewChat = agentNewChatAllowed(agent, agentDefaults());
           state.quickAcknowledgement = agentQuickAcknowledgementEnabled(agent, agentDefaults());
+          state.autoContinue = agentAutoContinueEnabled(agent);
+          state.compactChatsAt = agent.compactChatsAt ?? null;
           state.memory = agentMemoryEnabled(agent);
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
@@ -911,6 +950,24 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
+  const compactionSizeLabel = (choice: CompactionSizeChoice) =>
+    choice === "provider"
+      ? t("agentSettings.compactionSize.provider")
+      : t("provider.settings.compactWindowTokens", { size: format.compact(Number(choice)) });
+
+  async function saveCompactionSize(next: number | null): Promise<void> {
+    const agentId = props.agent.id;
+    setDraft((state) => {
+      state.compactChatsAt = next;
+    });
+    if (await saveAgentPatch({ compactChatsAt: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.compactChatsAt === next) {
+      setDraft((state) => {
+        state.compactChatsAt = props.agent.compactChatsAt ?? null;
+      });
+    }
+  }
+
   let backupModelsSave = 0;
   async function saveBackupModels(next: AgentBackupModels | null): Promise<void> {
     const agentId = props.agent.id;
@@ -940,12 +997,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   };
 
-  const ownModel = (): AgentModelChoice =>
-    props.agent.usageLimitReturn ?? {
+  const backupModelsCopy = () => {
+    const calls = props.backupModelCalls;
+    const agents = props.agents ?? [];
+    if (!calls || !agents.some((agent) => agent.id !== props.agent.id)) return undefined;
+    return { agentId: props.agent.id, agents, calls };
+  };
+
+  const ownModel = (): AgentModelChoice => {
+    const returnTo = props.agent.usageLimitReturn;
+    if (returnTo && agentOwnModel(props.agent, returnTo) === returnTo) return returnTo;
+    const providerAccountId = agentNextProviderAccountId(props.agent);
+    return {
       provider: draft.runtime.provider,
       model: draft.runtime.model,
-      ...(props.agent.providerAccountId ? { providerAccountId: props.agent.providerAccountId } : {}),
+      ...(providerAccountId ? { providerAccountId } : {}),
     };
+  };
   const ownModelName = () => {
     const own = ownModel();
     return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;
@@ -975,67 +1043,34 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     );
   };
 
-  async function saveComputerUse(next: boolean): Promise<void> {
+  async function saveSwitch(
+    key: "computerUse" | "allowAutomation" | "allowNewChat" | "quickAcknowledgement" | "autoContinue" | "memory",
+    next: boolean,
+  ): Promise<void> {
     const agentId = props.agent.id;
     setDraft((state) => {
-      state.computerUse = next;
+      state[key] = next;
     });
-    if (await saveAgentPatch({ computerUse: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.computerUse === next) {
+    if (await saveAgentPatch({ [key]: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft[key] === next) {
       setDraft((state) => {
-        state.computerUse = !next;
+        state[key] = !next;
       });
     }
   }
 
-  async function saveAllowAutomation(next: boolean): Promise<void> {
+  async function saveAutomationLevel(next: AgentAutomationLevel): Promise<void> {
     const agentId = props.agent.id;
+    const previous = draft.automationLevel;
     setDraft((state) => {
-      state.allowAutomation = next;
+      state.automationLevel = next;
+      state.allowAutomation = next === "full";
     });
-    if (await saveAgentPatch({ allowAutomation: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.allowAutomation === next) {
+    if (await saveAgentPatch(automationLevelFields(next), agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.automationLevel === next) {
       setDraft((state) => {
-        state.allowAutomation = !next;
-      });
-    }
-  }
-
-  async function saveAllowNewChat(next: boolean): Promise<void> {
-    const agentId = props.agent.id;
-    setDraft((state) => {
-      state.allowNewChat = next;
-    });
-    if (await saveAgentPatch({ allowNewChat: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.allowNewChat === next) {
-      setDraft((state) => {
-        state.allowNewChat = !next;
-      });
-    }
-  }
-
-  async function saveQuickAcknowledgement(next: boolean): Promise<void> {
-    const agentId = props.agent.id;
-    setDraft((state) => {
-      state.quickAcknowledgement = next;
-    });
-    if (await saveAgentPatch({ quickAcknowledgement: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.quickAcknowledgement === next) {
-      setDraft((state) => {
-        state.quickAcknowledgement = !next;
-      });
-    }
-  }
-
-  async function saveMemory(next: boolean): Promise<void> {
-    const agentId = props.agent.id;
-    setDraft((state) => {
-      state.memory = next;
-    });
-    if (await saveAgentPatch({ memory: next }, agentId)) return;
-    if (!disposed && props.agent.id === agentId && draft.memory === next) {
-      setDraft((state) => {
-        state.memory = !next;
+        state.automationLevel = previous;
+        state.allowAutomation = previous === "full";
       });
     }
   }
@@ -1352,6 +1387,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.name = true;
                     })
                   }
+                  data-own-save={draft.dirty.name ? "pending" : "done"}
                   onBlur={saveName}
                 />
               </SettingsField>
@@ -1367,6 +1403,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       state.dirty.title = true;
                     })
                   }
+                  data-own-save={draft.dirty.title ? "pending" : "done"}
                   onBlur={saveTitle}
                 />
               </SettingsField>
@@ -1386,6 +1423,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     });
                     scheduleInstructionsSave(value);
                   }}
+                  data-own-save={draft.dirty.description ? "pending" : "done"}
                   onBlur={saveDescription}
                 />
                 <InstructionsLimit text={draft.fields.description} tooLong="agent.description.tooLong" />
@@ -1560,23 +1598,57 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     size="sm"
                     aria-label={t("agentSettings.computerUse.title")}
                     checked={draft.computerUse}
-                    onChange={(next) => void saveComputerUse(next)}
+                    onChange={(next) => void saveSwitch("computerUse", next)}
                   />
                 </div>
               </Show>
               <Show when={props.automationEditable}>
-                <div class="agent-settings-notifications">
-                  <div>
-                    <strong>{t("agentSettings.automation.title")}</strong>
-                    <span>{t("agentSettings.automation.description")}</span>
-                  </div>
-                  <Switch
-                    size="sm"
-                    aria-label={t("agentSettings.automation.title")}
-                    checked={draft.allowAutomation}
-                    onChange={(next) => void saveAllowAutomation(next)}
-                  />
-                </div>
+                <Show
+                  when={props.automationLevelEditable}
+                  fallback={
+                    <div class="agent-settings-notifications">
+                      <div>
+                        <strong>{t("agentSettings.automation.title")}</strong>
+                        <span>{t("agentSettings.automation.description")}</span>
+                      </div>
+                      <Switch
+                        size="sm"
+                        aria-label={t("agentSettings.automation.title")}
+                        checked={draft.allowAutomation}
+                        onChange={(next) => void saveSwitch("allowAutomation", next)}
+                      />
+                    </div>
+                  }
+                >
+                  <SettingsLinkGroup inset class="agent-settings-runtime-rows">
+                    <Select<AgentAutomationLevel>
+                      class="agent-settings-runtime-select"
+                      options={AUTOMATION_LEVEL_OPTIONS}
+                      value={draft.automationLevel}
+                      onChange={(next) => {
+                        if (!next || next === draft.automationLevel) return;
+                        void saveAutomationLevel(next);
+                      }}
+                      itemComponent={(item) => (
+                        <SelectItem item={item.item}>{t(AUTOMATION_LEVEL_LABEL[item.item.rawValue])}</SelectItem>
+                      )}
+                    >
+                      <SelectTrigger
+                        class="agent-settings-runtime-row"
+                        aria-label={t("agentSettings.automation.title")}
+                      >
+                        <span class="agent-settings-runtime-label">{t("agentSettings.automation.title")}</span>
+                        <SelectValue<AgentAutomationLevel>>
+                          {(state) => t(AUTOMATION_LEVEL_LABEL[state.selectedOption() ?? draft.automationLevel])}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent />
+                    </Select>
+                  </SettingsLinkGroup>
+                  <Text as="p" class="agent-settings-runtime-note" variant="caption" tone="muted">
+                    {t(AUTOMATION_LEVEL_NOTE[draft.automationLevel])}
+                  </Text>
+                </Show>
               </Show>
             </Show>
             <Show when={page() === "folders"}>
@@ -1604,6 +1676,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 }}
                 picker={backupModelPicker()}
                 switchPercentEditable={props.backupSwitchPercentEditable}
+                copy={backupModelsCopy()}
                 onChange={(next) => void saveBackupModels(next)}
               />
             </Show>
@@ -1629,6 +1702,28 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       <span class="agent-settings-runtime-label">{t("agentSettings.runtime.busyMessage")}</span>
                       <SelectValue<BusyMessageChoice>>
                         {(state) => busyMessageLabel(state.selectedOption() ?? "default")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent />
+                  </Select>
+                </Show>
+                <Show when={props.compactionSizeEditable && isContextCompactionSizeProvider(draft.runtime.provider)}>
+                  <Select<CompactionSizeChoice>
+                    class="agent-settings-runtime-select"
+                    options={claudeCompactWindowSizes(draft.compactChatsAt).map(compactionSizeChoice)}
+                    value={compactionSizeChoice(draft.compactChatsAt)}
+                    onChange={(next) => {
+                      if (!next || next === compactionSizeChoice(draft.compactChatsAt)) return;
+                      void saveCompactionSize(next === "provider" ? null : Number(next));
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{compactionSizeLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger class="agent-settings-runtime-row" aria-label={t("provider.settings.compactWindow")}>
+                      <span class="agent-settings-runtime-label">{t("provider.settings.compactWindow")}</span>
+                      <SelectValue<CompactionSizeChoice>>
+                        {(state) => compactionSizeLabel(state.selectedOption() ?? "provider")}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent />
@@ -1716,7 +1811,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     size="sm"
                     aria-label={t("agentSettings.agentNewChat.title")}
                     checked={draft.allowNewChat}
-                    onChange={(next) => void saveAllowNewChat(next)}
+                    onChange={(next) => void saveSwitch("allowNewChat", next)}
                   />
                 </div>
               </Show>
@@ -1730,7 +1825,21 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     size="sm"
                     aria-label={t("agentSettings.quickAcknowledgement.title")}
                     checked={draft.quickAcknowledgement}
-                    onChange={(next) => void saveQuickAcknowledgement(next)}
+                    onChange={(next) => void saveSwitch("quickAcknowledgement", next)}
+                  />
+                </div>
+              </Show>
+              <Show when={props.autoContinueEditable}>
+                <div class="agent-settings-notifications">
+                  <div>
+                    <strong>{t("agentSettings.autoContinue.title")}</strong>
+                    <span>{t("agentSettings.autoContinue.description")}</span>
+                  </div>
+                  <Switch
+                    size="sm"
+                    aria-label={t("agentSettings.autoContinue.title")}
+                    checked={draft.autoContinue}
+                    onChange={(next) => void saveSwitch("autoContinue", next)}
                   />
                 </div>
               </Show>
@@ -1760,7 +1869,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     size="sm"
                     aria-label={t("agentSettings.builtinMemory.title")}
                     checked={draft.memory}
-                    onChange={(next) => void saveMemory(next)}
+                    onChange={(next) => void saveSwitch("memory", next)}
                   />
                 </div>
               </Show>
@@ -1895,6 +2004,12 @@ function sameRuntimeSettings(current: AgentRuntimeSettings, settings: AgentRunti
 }
 
 const BUSY_MESSAGE_CHOICES = ["default", "queue", "steer"] as const;
+type CompactionSizeChoice = "provider" | `${number}`;
+
+function compactionSizeChoice(tokens: number | null): CompactionSizeChoice {
+  return tokens === null ? "provider" : `${tokens}`;
+}
+
 type BusyMessageChoice = (typeof BUSY_MESSAGE_CHOICES)[number];
 
 const BUSY_MESSAGE_LABEL = {
@@ -1917,18 +2032,3 @@ const ACCESS_LABEL = {
   ask: "agentSettings.access.ask",
   full: "agentSettings.access.full",
 } as const satisfies Record<AgentPermissionLevel, AppTextKey>;
-
-function randomAvatarFace(current: { shape: SupportedAvatarSilhouetteId; expression: ExpressionId }): {
-  shape: SupportedAvatarSilhouetteId;
-  expression: ExpressionId;
-} {
-  return {
-    shape: randomOther(SUPPORTED_AVATAR_SILHOUETTES, current.shape),
-    expression: randomOther(AVATAR_EXPRESSIONS, current.expression),
-  };
-}
-
-function randomOther<T>(items: readonly T[], current: T): T {
-  const others = items.filter((item) => item !== current);
-  return others[Math.floor(Math.random() * others.length)] ?? current;
-}

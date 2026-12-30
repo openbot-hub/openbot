@@ -1,8 +1,8 @@
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Spinner, Typography } from "heroui-native";
+import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -14,17 +14,19 @@ import Animated, {
 } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { create } from "zustand";
+import { recognitionAvailable } from "@/features/chat/components/use-voice-dictation";
 import { localeName } from "@/features/chat/model/language-names";
 import { HeaderChoiceMenu } from "@/features/settings/components/header-choice-menu";
 import { SettingsContent, SettingsNote, SettingsSection } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { isIOS } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
-import { CircleAlert, CircleArrowDown, CircleCheck, Cloud, Server, Smartphone, Square } from "@/shared/ui/icons";
+import { CircleAlert, CircleArrowDown, CircleCheck, Cloud, Server, Smartphone } from "@/shared/ui/icons";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
 import type { ModelState } from "../model/model-download";
 import { checkRecognitionModels, isLocalRecognition, localRecognitionSupported } from "../model/recognition-models";
 import {
@@ -59,7 +61,7 @@ const BADGES = {
 
 type Filter = "all" | "phone" | "cloud";
 
-const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null }));
+const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null, usable: true }));
 
 function useColors() {
   return {
@@ -87,6 +89,17 @@ function gradeAccessibility(grade: GradeValue, t: MobileTranslate): string {
   return grade;
 }
 
+function recognizerSupported(model: VoiceModel): boolean {
+  if (model.id === "system") return recognitionAvailable();
+  return !isLocalRecognition(model.id) || localRecognitionSupported(model.id);
+}
+
+function unsupportedReason(model: VoiceModel) {
+  return model.id === "system"
+    ? "mobile.chat.dictation.serviceUnavailable"
+    : "mobile.settings.voice.recognition.parakeetUnsupported";
+}
+
 function useModelRow(model: VoiceModel) {
   const state = (model.download?.useModel ?? READY)();
   const chosen = useVoiceSettings((settings) => chosenModelId(model.kind, settings) === model.id);
@@ -98,14 +111,14 @@ function useModelRow(model: VoiceModel) {
   );
   const needsKey = model.place === "cloud" && !hasKey;
   const needsServer = model.place === "server" && !serverReady;
-  const unsupported = isLocalRecognition(model.id) && !localRecognitionSupported(model.id);
+  const unsupported = !recognizerSupported(model);
   const ready = state.phase === "ready";
   return {
     state,
     ready,
     unsupported,
     needsSetup: needsKey || needsServer,
-    inUse: chosen && ready && !needsKey && !needsServer,
+    inUse: chosen && ready && !needsKey && !needsServer && !unsupported,
   };
 }
 
@@ -249,37 +262,29 @@ function Leading({ model }: { model: VoiceModel }) {
   );
 }
 
-function TextAction({
+function CardAction({
   label,
-  tone,
-  icon,
+  danger = false,
   disabled = false,
   onPress,
 }: {
   label: string;
-  tone: "accent" | "danger" | "muted";
-  icon?: ReactNode;
+  danger?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const color =
-    tone === "accent" ? "text-accent-text" : tone === "danger" ? "text-danger-text" : "text-grouped-secondary";
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      size="sm"
+      variant="ghost"
+      className="h-auto min-h-8 px-0"
+      hitSlop={8}
+      isDisabled={disabled}
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={10}
       onPress={onPress}
-      className="flex-row items-center gap-1"
-      style={{ opacity: disabled ? 0.4 : 1 }}
     >
-      {icon}
-      <Typography type="body-sm" className={`font-medium ${color}`}>
-        {label}
-      </Typography>
-    </Pressable>
+      <Button.Label className={danger ? "text-danger-text" : ""}>{label}</Button.Label>
+    </Button>
   );
 }
 
@@ -308,7 +313,6 @@ function ModelDetails({
 }) {
   const { t, format } = useText();
   const reduced = useReducedMotion();
-  const { muted, accent } = useColors();
   const { state, ready, unsupported, needsSetup, inUse } = useModelRow(model);
   const size =
     model.place === "builtIn"
@@ -322,43 +326,34 @@ function ModelDetails({
       : model.place === "server"
         ? t("mobile.settings.voice.models.server")
         : t("mobile.settings.voice.models.onPhone");
-  const meta = [size, place].filter((part): part is string => part !== null).join(" · ");
-  const removable = model.download !== null && ready;
-  const hasSetup = model.setup !== undefined && ready;
+  const meta = inUse ? (size ?? place) : [size, place].filter((part): part is string => part !== null).join(" · ");
+  const removable = model.download !== null && state.usable && state.phase !== "downloading";
+  const hasSetup = model.setup !== undefined && ready && !unsupported;
   const downloading = state.phase === "downloading";
-  const action = unsupported ? null : downloading ? (
-    <TextAction
-      label={t("mobile.settings.voice.stop")}
-      tone="muted"
-      icon={<Square size={12} color={muted} />}
-      onPress={() => model.download?.cancel()}
-    />
-  ) : inUse ? (
-    <Typography type="body-sm" className="font-medium text-accent-text">
-      {t("mobile.settings.voice.models.inUse")}
-    </Typography>
-  ) : needsSetup ? (
-    <TextAction label={t("mobile.settings.voice.models.setUp")} tone="accent" onPress={() => openSetup(model)} />
-  ) : ready ? (
-    <TextAction label={t("mobile.settings.voice.models.use")} tone="accent" onPress={() => choose(model, onError)} />
-  ) : (
-    <TextAction
-      label={state.phase === "error" ? t("common.tryAgain") : t("mobile.settings.voice.supertonic.download")}
-      tone="accent"
-      icon={<CircleArrowDown size={14} color={accent} />}
-      disabled={state.phase === "unknown"}
-      onPress={() => download(model, onError)}
-    />
-  );
+  const action =
+    unsupported || inUse ? null : downloading ? (
+      <CardAction label={t("mobile.settings.voice.stop")} onPress={() => model.download?.cancel()} />
+    ) : needsSetup ? (
+      <CardAction label={t("mobile.settings.voice.models.setUp")} onPress={() => openSetup(model)} />
+    ) : ready ? (
+      <CardAction label={t("mobile.settings.voice.models.use")} onPress={() => choose(model, onError)} />
+    ) : (
+      <CardAction
+        label={state.phase === "error" ? t("common.tryAgain") : t("mobile.settings.voice.supertonic.download")}
+        disabled={state.phase === "unknown"}
+        onPress={() => download(model, onError)}
+      />
+    );
+  const optionalSetup = hasSetup && !needsSetup;
   return (
     <Animated.View
       entering={reduced ? undefined : FadeIn.duration(180)}
       exiting={reduced ? undefined : FadeOut.duration(120)}
-      className="gap-1 pt-1"
-      style={{ paddingLeft: LEADING + 12 }}
+      className="gap-1 pe-4 pb-[10px]"
+      style={{ paddingStart: 16 + LEADING + 12 }}
     >
       {languages.length > 2 ? (
-        <View className="flex-row flex-wrap pt-1">
+        <View className="flex-row flex-wrap">
           {languages.map((code) => {
             const grade = model.grade(code);
             return (
@@ -374,39 +369,38 @@ function ModelDetails({
           })}
         </View>
       ) : null}
-      <View className="min-h-9 flex-row items-center gap-3">
-        <View className="flex-1 flex-row flex-wrap items-center gap-x-3">
-          <Typography type="body-xs" className="text-grouped-secondary">
-            {meta}
-          </Typography>
+      <View className="flex-row flex-wrap items-center gap-x-5">
+        <Typography type="body-xs" className="text-grouped-secondary">
+          {inUse ? (
+            <Typography type="body-xs" className="font-medium text-accent-text">
+              {t("mobile.settings.voice.models.inUse")}
+            </Typography>
+          ) : null}
+          {inUse ? ` · ${meta}` : meta}
+        </Typography>
+        <View className="ms-auto flex-row flex-wrap justify-end gap-x-5">
           {removable ? (
-            <TextAction
+            <CardAction
               label={t("mobile.settings.voice.supertonic.remove")}
-              tone="danger"
+              danger
               onPress={() => remove(model, onError)}
             />
           ) : null}
-          {hasSetup && !needsSetup ? (
-            <TextAction
-              label={t("mobile.settings.voice.models.setUp")}
-              tone="accent"
-              onPress={() => openSetup(model)}
-            />
+          {optionalSetup ? (
+            <CardAction label={t("mobile.settings.voice.models.setUp")} onPress={() => openSetup(model)} />
           ) : null}
-        </View>
-        <View className={`flex-row ${downloading ? "justify-end" : ""}`} style={{ width: METRICS_WIDTH }}>
           {action}
         </View>
       </View>
       {downloading ? (
-        <View className="gap-1 pb-1">
+        <View className="gap-1">
           <ProgressBar progress={state.progress} />
           <Typography type="body-xs" className="text-grouped-secondary">
             {t("mobile.settings.voice.supertonic.downloading", { percent: format.percent(state.progress) })}
           </Typography>
         </View>
       ) : state.phase === "error" ? (
-        <Typography type="body-xs" className="pb-1 text-danger-text">
+        <Typography type="body-xs" className="text-danger-text">
           {t(
             state.failure === "verify"
               ? "mobile.settings.voice.supertonic.verifyFailed"
@@ -435,7 +429,7 @@ function ModelRow({
   const reduced = useReducedMotion();
   const { inUse, unsupported } = useModelRow(model);
   const name = model.name(t);
-  const description = unsupported ? t("mobile.settings.voice.recognition.parakeetUnsupported") : t(model.description);
+  const description = t(unsupported ? unsupportedReason(model) : model.description);
   return (
     <Animated.View layout={reduced ? undefined : LinearTransition.duration(220)}>
       <Pressable
@@ -447,9 +441,9 @@ function ModelRow({
       >
         <View className="flex-row items-center gap-3">
           <Leading model={model} />
-          <View className="flex-1">
-            <View className="flex-row items-center gap-3">
-              <View className="flex-1 flex-row items-center gap-2">
+          <View className="flex-1 flex-row items-start gap-3">
+            <View className="flex-1">
+              <View className="flex-row flex-wrap items-center gap-x-2">
                 <Typography.Paragraph numberOfLines={1} className="shrink font-medium">
                   {name}
                 </Typography.Paragraph>
@@ -461,19 +455,17 @@ function ModelRow({
                   </View>
                 ) : null}
               </View>
-              <View style={{ width: METRICS_WIDTH }}>
-                <Grades model={model} languages={languages} />
-              </View>
-            </View>
-            <View className="flex-row items-center gap-3">
               <Typography
                 type="body-sm"
-                numberOfLines={open ? undefined : 1}
-                className={`flex-1 ${unsupported ? "text-danger-text" : "text-grouped-secondary"}`}
+                numberOfLines={open || (unsupported && model.id === "system") ? undefined : 1}
+                className={unsupported ? "text-danger-text" : "text-grouped-secondary"}
               >
                 {description}
               </Typography>
-              <View className="flex-row items-end gap-[6px]" style={{ width: METRICS_WIDTH }}>
+            </View>
+            <View className="gap-[6px] pt-[2px]" style={{ width: METRICS_WIDTH }}>
+              <Grades model={model} languages={languages} />
+              <View className="flex-row items-end gap-[6px]">
                 <Typography type="body-xs" className="text-[11px] leading-[11px] text-grouped-secondary">
                   {t("mobile.settings.voice.models.speed")}
                 </Typography>
@@ -484,8 +476,8 @@ function ModelRow({
             </View>
           </View>
         </View>
-        {open ? <ModelDetails model={model} languages={languages} onError={onError} /> : null}
       </Pressable>
+      {open ? <ModelDetails model={model} languages={languages} onError={onError} /> : null}
     </Animated.View>
   );
 }
@@ -531,6 +523,7 @@ export function VoiceModelsScreen() {
     });
     void haptics.notification("error");
   };
+  const gptLive = useVoiceSettings((state) => state.gptLive) && (hasWebRtcNativeModule || layoutPreview);
   const shown = useFilteredModels(kind, filter, words);
   const suggested = words.length > 0 ? [] : shown.filter((model) => suitsLanguages(model, languages));
   const other = shown.filter((model) => !suggested.includes(model));
@@ -566,28 +559,8 @@ export function VoiceModelsScreen() {
           setFilter(next);
         }}
       />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} returnKeyType="search" />
+      {kind === "speak" && gptLive ? <SettingsNote>{t("mobile.settings.voice.models.gptLiveOn")}</SettingsNote> : null}
       {words.length === 0 ? (
         <View className="gap-2">
           <Typography type="body-xs" numberOfLines={1} className="px-4 text-grouped-secondary">

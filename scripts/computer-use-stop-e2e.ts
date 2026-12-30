@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { connect } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,12 +11,25 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect } from "effect";
 import * as targetWindow from "../src/main/computer-use-target-window";
 import { computerUseTrayItems } from "../src/main/computer-use-tray-menu";
+import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
+import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
+import { parseAnswerLine } from "../src/main/cua-driver-structured-text";
+import {
+  closeUnixFd,
+  receiveLeadingByteAndFd,
+  sendPayloadWithFd,
+  socketUnixFd,
+} from "../src/main/cua-driver-unix-lane";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-stop");
-const DRIVER = resolve(import.meta.dirname, `../build/cua-driver/${process.platform}/${process.arch}/cua-driver`);
+const DRIVER = shippedCuaDriverPath(
+  resolve(import.meta.dirname, "../build/cua-driver"),
+  process.platform,
+  process.arch,
+);
 const ELECTRON = resolve(import.meta.dirname, "../node_modules/electron/dist/electron");
 const WINDOW_TITLE = "Computer Use stop E2E window";
 const WINDOW_APP = `const { app, BrowserWindow } = require("electron");
@@ -94,7 +108,7 @@ async function startAgent(
 async function drive(agent: DrivenAgent): Promise<void> {
   let step = 0;
   while (agent.running) {
-    const tool = step % 2 === 0 ? PROBE_TOOL : "move_cursor";
+    const tool = step % 2 === 0 ? PROBE_TOOL : "hover";
     const args = tool === PROBE_TOOL ? { pid: agent.pid } : agent.pointer;
     const start = performance.now();
     try {
@@ -271,16 +285,12 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
   const window = await openWindow(directory);
   try {
     const target = window ? await windowTarget(other) : null;
-    const press = async (client: Client, tool: string) =>
-      target ? call(client, tool, { ...read, ...target, x: 200, y: 200 }) : null;
     const readWindow = async () => (target ? call(stopped, "get_window_state", { ...read, ...target }) : null);
 
     await call(stopped, "start_session", read);
     await call(stopped, PROBE_TOOL, endedByAgent);
     await call(stopped, "end_session", endedByAgent);
     await call(other, PROBE_TOOL, work);
-    await readWindow();
-    const held = await press(stopped, "mouse_button_down");
     const otherRecords = await call(other, "start_recording", { ...work, output_dir: join(directory, "other") });
     const refused = await stopTurn("turn-named");
     const otherRecordingAfterStop = await call(other, "get_recording_state", work);
@@ -291,10 +301,6 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
     const newName = await call(stopped, PROBE_TOOL, { session: "new" });
     const endedStaysEnded = await call(stopped, PROBE_TOOL, endedByAgent);
     const endedStartsAgain = await call(stopped, "start_session", endedByAgent);
-    await readWindow();
-    const releasedByStop = await press(stopped, "mouse_button_up");
-    const pressedAgain = await press(stopped, "mouse_button_down");
-    await press(stopped, "mouse_button_up");
 
     const ownRecords = await call(stopped, "start_recording", { ...read, output_dir: join(directory, "own") });
     await stopTurn("turn-recording");
@@ -356,9 +362,6 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       newNameWorks: newName,
       endedByAgentStaysEnded: !endedStaysEnded.ok,
       endedByAgentStartsAgain: endedStartsAgain.ok,
-      heldButton: target
-        ? { held: held?.ok, releasedByStop: releasedByStop?.ok === false, pressedAgain: pressedAgain?.ok }
-        : "not run: needs Linux",
       otherAgentRecording: { started: otherRecords.ok, keptByStop: otherRecordingAfterStop.text.includes("enabled") },
       ownRecording: { started: ownRecords.ok, endedByStop: ownRecordingAfterStop.text.includes("disabled") },
       worksAfterStopDuringCall: afterRunningCall,
@@ -386,15 +389,8 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
 }
 
 function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases>>): string[] {
-  const {
-    heldButton,
-    otherAgentRecording,
-    ownRecording,
-    twoProcesses,
-    sameNameOfOtherAgent,
-    nameOfClosedProcess,
-    pipelinedCalls,
-  } = cases;
+  const { otherAgentRecording, ownRecording, twoProcesses, sameNameOfOtherAgent, nameOfClosedProcess, pipelinedCalls } =
+    cases;
   return [
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
@@ -403,9 +399,6 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
     !cases.newNameWorks.ok && "a new session name is refused",
     !cases.endedByAgentStaysEnded && "a stop started a session that the agent ended",
     !cases.endedByAgentStartsAgain && "the agent cannot start its ended session again",
-    typeof heldButton === "object" &&
-      !(heldButton.held && heldButton.releasedByStop && heldButton.pressedAgain) &&
-      "a stop did not release the held mouse button",
     !(otherAgentRecording.started && otherAgentRecording.keptByStop) && "a stop ended the other agent's recording",
     !(ownRecording.started && ownRecording.endedByStop) && "a stop did not end the agent's own recording",
     !cases.refusedNameStaysEnded && "a refused call made a stop start a session that the agent ended",
@@ -559,7 +552,326 @@ function manySessionsCase() {
   };
 }
 
+function createRawLineReader(socket: Socket) {
+  const queued: string[] = [];
+  const waiters: Array<(line: string) => void> = [];
+  let pending = "";
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    pending += chunk;
+    let nl = pending.indexOf("\n");
+    while (nl >= 0) {
+      const text = pending.slice(0, nl);
+      pending = pending.slice(nl + 1);
+      const waiter = waiters.shift();
+      if (waiter) waiter(text);
+      else queued.push(text);
+      nl = pending.indexOf("\n");
+    }
+  });
+  return {
+    nextRaw: () =>
+      new Promise<string>((resolveLine, reject) => {
+        const ready = queued.shift();
+        if (ready !== undefined) {
+          resolveLine(ready);
+          return;
+        }
+        const timer = setTimeout(() => reject(new Error("Timed out waiting for socket line")), 4_000);
+        waiters.push((line) => {
+          clearTimeout(timer);
+          resolveLine(line);
+        });
+      }),
+    async next(): Promise<DynamicRecord> {
+      const raw = await this.nextRaw();
+      const parsed = parseAnswerLine(raw);
+      if (!parsed) throw new Error(`Expected parsed line, got: ${raw}`);
+      return parsed;
+    },
+    close: () => socket.destroy(),
+  };
+}
+
+function v1SocketAddress(dir: string, name: string): string {
+  return process.platform === "win32" ? `\\\\.\\pipe\\openbot-tap-e2e-${process.pid}-${name}` : join(dir, name);
+}
+
+async function checkV1TapLane(): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "openbot-tap-v1-"));
+  const upstreamPath = v1SocketAddress(dir, "driver.sock");
+  const tapPath = v1SocketAddress(dir, "tap.sock");
+  const agentPath = v1SocketAddress(dir, "agent.sock");
+  const receivedCalls: Array<{ name: string; arguments: DynamicRecord }> = [];
+  const endedSessions: Array<{ connectionId: unknown; label: unknown }> = [];
+  let locked = false;
+  let nowMs = 1_000;
+  let stuckCount = 0;
+
+  const server = createServer((socket) => {
+    let lane = false;
+    let seq = 0;
+    let buf = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      buf += chunk;
+      let nl = buf.indexOf("\n");
+      while (nl >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        const msg = parseAnswerLine(line);
+        if (!msg) {
+          nl = buf.indexOf("\n");
+          continue;
+        }
+        if (!lane && msg.method === "session_begin" && isDynamicRecord(msg.args) && msg.args.version === 1) {
+          lane = true;
+          const ack = `${JSON.stringify({
+            ok: true,
+            result: { session_begin: true, version: 1, session: "mcp-test-session", mapping: "scm_rights" },
+          })}\n`;
+          if (process.platform !== "win32") {
+            const fd = socketUnixFd(socket);
+            if (fd !== null) {
+              void sendPayloadWithFd(fd, Buffer.from(` ${ack}`, "utf8"), fd, 2_000, () => socket.destroyed);
+            }
+          } else {
+            socket.write(ack);
+          }
+        } else if (!lane && msg.method === "call" && msg.name === "end_session") {
+          const args = isDynamicRecord(msg.args) ? msg.args : {};
+          endedSessions.push({ connectionId: msg.session_id, label: args.session ?? null });
+          socket.write(`${JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "ended" }] } })}\n`);
+        } else if (lane && msg.method === "tools/list") {
+          seq += 1;
+          socket.write(
+            `${JSON.stringify({
+              q: seq,
+              reply: {
+                jsonrpc: "2.0",
+                id: msg.id,
+                result: {
+                  tools: [
+                    { name: "set_agent_cursor", inputSchema: { properties: {} } },
+                    { name: "parallel_mouse_drag", inputSchema: { properties: {} } },
+                    { name: "click", inputSchema: { properties: { delivery_mode: { type: "string" } } } },
+                    { name: "get_window_state", inputSchema: { properties: {} } },
+                  ],
+                },
+              },
+            })}\n`,
+          );
+        } else if (lane && msg.method === "tools/call" && isDynamicRecord(msg.params)) {
+          const name = typeof msg.params.name === "string" ? msg.params.name : "";
+          const args = isDynamicRecord(msg.params.arguments) ? msg.params.arguments : {};
+          receivedCalls.push({ name, arguments: args });
+          seq += 1;
+          if (name === "get_window_state") {
+            socket.write(
+              `${JSON.stringify({
+                q: seq,
+                reply: {
+                  jsonrpc: "2.0",
+                  id: msg.id,
+                  result: {
+                    content: [
+                      { type: "text", text: "window_id=7 pid=42" },
+                      {
+                        type: "image",
+                        mimeType: "image/png",
+                        data: { s: 1, i: 0, o: 64, n: 10, w: 10, h: 10, f: "png", e: 0 },
+                      },
+                    ],
+                    structuredContent: {
+                      pid: 42,
+                      window_id: 7,
+                      screenshot_width: 10,
+                      screenshot_composited: true,
+                    },
+                  },
+                },
+              })}\n`,
+            );
+          } else if (msg.id === 7) {
+            socket.write(
+              `{"q":${seq},"reply":{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"big"}],"big":9007199254740993}}}\n`,
+            );
+          } else if (msg.id === 8 || msg.id === 9) {
+            socket.write(
+              `${JSON.stringify({
+                q: seq,
+                reply: {
+                  jsonrpc: "2.0",
+                  id: msg.id,
+                  result: {
+                    content: [{ type: "text", text: "Cannot click: its worker still holds the desktop" }],
+                    isError: true,
+                  },
+                },
+              })}\n`,
+            );
+          } else {
+            socket.write(
+              `${JSON.stringify({
+                q: seq,
+                reply: { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: `ok:${name}` }] } },
+              })}\n`,
+            );
+          }
+        }
+        nl = buf.indexOf("\n");
+      }
+    });
+  });
+  const tap = new CuaDriverActionTap(
+    () => nowMs,
+    null,
+    true,
+    "win32",
+    () => locked,
+  );
+  tap.onInputAnswered((outcome) => {
+    if (outcome === "stuck") stuckCount += 1;
+  });
+  try {
+    await new Promise<void>((done) => server.listen(upstreamPath, done));
+    await Effect.runPromise(
+      tap.listen({
+        upstream: upstreamPath,
+        tap: tapPath,
+        agentAddress: () => agentPath,
+        removeStaleAgentAddress: process.platform !== "win32",
+      }),
+    );
+
+    const address = tap.addressFor("agent-1");
+    assert.equal(address, agentPath);
+    const client = connect(agentPath);
+    client.pause();
+    await new Promise<void>((done) => client.once("connect", done));
+    client.write(
+      `${JSON.stringify({ method: "session_begin", args: { version: 1, surface: { kind: "tools", text_only: false } } })}\n`,
+    );
+
+    if (process.platform !== "win32") {
+      const clientFd = socketUnixFd(client);
+      assert.notEqual(clientFd, null);
+      const leading = await receiveLeadingByteAndFd(clientFd ?? -1, 4_000, () => client.destroyed);
+      assert.equal(leading?.byte, 0x20);
+      assert.notEqual(leading?.receivedFd, null);
+      if (leading?.receivedFd !== null && leading?.receivedFd !== undefined) closeUnixFd(leading.receivedFd);
+    }
+
+    const reader = createRawLineReader(client);
+    client.resume();
+    const ack = await reader.next();
+    assert.equal(ack.ok, true);
+
+    client.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
+    const listed = await reader.next();
+    assert.equal(listed.q, 1);
+    const listedReply = isDynamicRecord(listed.reply) ? listed.reply : {};
+    const listedResult = isDynamicRecord(listedReply.result) ? listedReply.result : {};
+    const names = Array.isArray(listedResult.tools)
+      ? listedResult.tools.map((tool) => (isDynamicRecord(tool) ? tool.name : null))
+      : [];
+    assert.deepEqual(names, ["click", "get_window_state"]);
+
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "hover", arguments: { pid: 42, window_id: 7, x: 5, y: 5 } } })}\n`,
+    );
+    const hoverRefusal = await reader.next();
+    assert.equal(hoverRefusal.q, 2);
+    const hoverReply = isDynamicRecord(hoverRefusal.reply) ? hoverRefusal.reply : {};
+    const hoverResult = isDynamicRecord(hoverReply.result) ? hoverReply.result : {};
+    assert.equal(hoverResult.isError, true);
+
+    tap.turnStarted("agent-1", "thread-1");
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const clicked = await reader.next();
+    assert.equal(clicked.q, 3);
+    assert.deepEqual(receivedCalls[0], {
+      name: "click",
+      arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work", delivery_mode: "foreground" },
+    });
+
+    locked = true;
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "get_window_state", arguments: { pid: 42, window_id: 7, session: "work" } } })}\n`,
+    );
+    const lockedRead = await reader.next();
+    assert.equal(lockedRead.q, 4);
+    const lockedReply = isDynamicRecord(lockedRead.reply) ? lockedRead.reply : {};
+    const lockedResult = isDynamicRecord(lockedReply.result) ? lockedReply.result : {};
+    const lockedContent = Array.isArray(lockedResult.content) ? lockedResult.content : [];
+    assert.equal(
+      lockedContent.some((item) => isDynamicRecord(item) && item.type === "image"),
+      false,
+    );
+    locked = false;
+
+    await Effect.runPromise(tap.stopAgent("agent-1"));
+    assert.deepEqual(endedSessions, [{ connectionId: "mcp-test-session", label: "work" }]);
+
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const stoppedReply = await reader.next();
+    assert.equal(stoppedReply.q, 5);
+    const stoppedInner = isDynamicRecord(stoppedReply.reply) ? stoppedReply.reply : {};
+    const stoppedResult = isDynamicRecord(stoppedInner.result) ? stoppedInner.result : {};
+    assert.equal(stoppedResult.isError, true);
+
+    tap.turnEnded("agent-1", "thread-1");
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const revivedClick = await reader.next();
+    assert.equal(revivedClick.q, 6);
+    assert.deepEqual(receivedCalls.slice(-2), [
+      { name: "start_session", arguments: { session: "work" } },
+      { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work", delivery_mode: "foreground" } },
+    ]);
+
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const unsafeRaw = await reader.nextRaw();
+    assert.ok(unsafeRaw.startsWith('{"q":7,'));
+    assert.ok(unsafeRaw.includes("9007199254740993"));
+    assert.equal(tap.callInProgress(), false);
+
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const heldFirst = await reader.next();
+    assert.equal(heldFirst.q, 8);
+    assert.equal(stuckCount, 0);
+
+    nowMs += 31_000;
+    client.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+    );
+    const heldSecond = await reader.next();
+    assert.equal(heldSecond.q, 9);
+    assert.equal(stuckCount, 1);
+
+    reader.close();
+  } finally {
+    await Effect.runPromise(tap.close());
+    await new Promise<void>((done) => server.close(() => done()));
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function main(): Promise<void> {
+  await checkV1TapLane();
+  if (process.argv.includes("--v1-only")) {
+    process.stdout.write("computer-use-stop-e2e (--v1-only): PASS\n");
+    return;
+  }
   if (!existsSync(DRIVER)) throw new Error(`The pinned driver is missing: ${DRIVER}. Run bun install first.`);
   mkdirSync(OUT, { recursive: true });
   const directory = await mkdtemp(join(tmpdir(), "obcu-"));

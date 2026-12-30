@@ -235,7 +235,13 @@ export function createMockMessaging(orchestrator: () => string): MessagingDeskto
       return { agentId, sectionId: null };
     },
     getWhatsAppOverview: async () =>
-      clone({ connections: [...numbers.values()], accounts: [...accounts.values()], keepsOrchestrator: true }),
+      clone({
+        connections: [...numbers.values()],
+        accounts: [...accounts.values()],
+        keepsOrchestrator: true,
+        noticeLanguageForAll: true,
+        noticeLanguageUz: true,
+      }),
     startWhatsAppLink: async (input) => {
       link = {
         input: clone(input),

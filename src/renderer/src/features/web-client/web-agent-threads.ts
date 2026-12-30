@@ -60,6 +60,7 @@ import { onCleanup, untrack } from "solid-js";
 import type { AgentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { createAgentTasks, isAgentTaskEvent } from "../agent-tasks/agent-tasks-state";
 import { createAgentThreadTabs } from "../agent-threads/agent-thread-tabs";
+import { threadReadingPlaces } from "../conversation/reading-places";
 import type { WebWorkspace } from "./web-client-context";
 
 export function withoutPreviewUrls<T extends ConversationSnapshot>(snapshot: T): T {
@@ -69,11 +70,13 @@ export function withoutPreviewUrls<T extends ConversationSnapshot>(snapshot: T):
   };
 }
 
-function withoutMessagePreviewUrls(message: ConversationMessage): ConversationMessage {
-  const { voiceRecording, ...rest } = message;
+export function withoutMessagePreviewUrls<T extends Pick<ConversationMessage, "attachments" | "voiceRecording">>(
+  message: T,
+): T {
+  const { voiceRecording } = message;
   if (!message.attachments && !voiceRecording) return message;
   return {
-    ...rest,
+    ...message,
     ...(message.attachments
       ? { attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) }
       : {}),
@@ -196,6 +199,7 @@ export function createWebAgentThreads(options: {
     archivable: () => workspace.state.capabilities.includes(AGENT_THREADS_ARCHIVE_CAPABILITY),
     queuesListed: queued,
     modelsChoosable: () => workspace.state.capabilities.includes(THREAD_MODELS_CAPABILITY),
+    savedReadingPlace: (taskId) => threadReadingPlaces(hostId).read(taskId)?.messageId,
     reloadKey: () => null,
   });
   const tabs = createAgentThreadTabs({

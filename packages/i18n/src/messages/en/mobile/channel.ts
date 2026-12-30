@@ -34,9 +34,11 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.task.task": "Task",
   "mobile.channel.task.failed": "Failed",
   "mobile.channel.task.paused": "Paused",
-  "mobile.channel.task.resume": "Resume",
+  "mobile.channel.task.resume": "Continue",
   "mobile.channel.task.reassign": "Reassign",
   "mobile.channel.task.cancel": "Cancel task",
+  "mobile.channel.task.confirmRequest":
+    "This cancels the whole request, not only this task. Agents that still work on it stop, and you cannot continue it. To keep the other work, continue or reassign this task.",
   "mobile.channel.task.assignmentLoop":
     "{names} passed this task between them too many times. It stopped to prevent a loop.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -64,6 +66,8 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.chat.waitBrowser": "Waiting - {holder} uses the browser before {name}",
   "mobile.channel.chat.waitLimit": "Waiting - {name} is at its usage limit",
   "mobile.channel.chat.waitLimitReset": "Waiting - {name} is at its usage limit until {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} waits for {service}, which has sent nothing for some minutes. Wait, or stop the work.",
   "mobile.channel.chat.waitWork": "Waiting - {name} starts when its current work ends",
   "mobile.channel.chat.waitStart": "Waiting - {name} has not started yet",
   "mobile.channel.chat.waitRestart": "Waiting - {name} restarts when the running tasks end",
@@ -76,6 +80,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.chat.waitReasonFull": "Starts when a running task ends",
   "mobile.channel.chat.waitReasonFolder": "{holder} uses the folder {folder} first",
   "mobile.channel.chat.waitReasonBrowser": "{holder} uses the browser first",
+  "mobile.channel.chat.serviceSilentReason": "{service} has sent nothing for some minutes",
   "mobile.channel.chat.waitReasonWork": "Starts when its current work ends",
   "mobile.channel.chat.waitReasonStart": "Has not started yet",
   "mobile.channel.chat.waitReasonRestart": "Restarts when the running tasks end",
@@ -148,7 +153,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.deleteHistory.footer": "The messages go, and the members forget them. The channel setup stays.",
   "mobile.channel.deleteHistory.confirmTitle": "Delete the history of {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "All messages and files of this channel go from OpenBot, and the members forget them. You cannot undo this. The members, instructions, memories, routines, and tasks do not change.",
+    "All messages and files of this channel go from OpenBot, and the members forget them. You cannot undo this. The members, instructions, memories, routines, and tasks do not change. OpenBot also deletes the history that the CLI provider keeps of this channel. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "mobile.channel.deleteHistory.confirm": "Delete history",
   "mobile.channel.deleteHistory.failed": "Could not delete the history",
   "mobile.channel.deleteHistory.failedBody": "The host could not delete the history.",

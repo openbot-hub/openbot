@@ -22,20 +22,15 @@ import {
 } from "@/features/agents/components/chat-row";
 import { useChatRowDormant } from "@/features/agents/components/chat-row-activation";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
+import { useAgentRowState } from "@/features/agents/components/use-agent-row-state";
 import { useChatFolderPinMark } from "@/features/agents/components/use-chat-folder-pin";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
+import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
 import { useWaitingChannel, waitingChannelHref } from "@/features/channels/components/use-waiting-channel";
 import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
-import {
-  agentListWaitReason,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
-} from "@/features/workspace/components/use-agent-activity";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
+import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { fitTallScript } from "@/shared/lib/tall-script";
@@ -117,15 +112,10 @@ const AgentRowBody = memo(function AgentRowBody({
   const folderPinned = useChatFolderPinMark(agent.serverId, "agent", agent.id);
   const primary = usePrimaryAgentId(agent.serverId) === agent.id;
   const agentChatPreview = useAgentChatPreview(agent);
-  const activity = useAgentRowActivity(agent.id);
+  const { activity, waitReason, mood, unreadThreads, unreadTotal, openThreadTaskId, unreadInThreads } =
+    useAgentRowState(agent);
   const waitingChannel = useWaitingChannel(activity, agent.serverId);
   const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
-  const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
   const previewLine = waitingChannel
     ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
     : unreadInThreads
@@ -166,6 +156,15 @@ const AgentRowBody = memo(function AgentRowBody({
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.open", { name: agent.name });
 
+  const handleOpen = useCallback(() => {
+    agentChatPreview.onPress?.();
+    prefetchChat();
+  }, [agentChatPreview.onPress, prefetchChat]);
+  const handlePressOut = useCallback(() => {
+    agentChatPreview.onPressOut?.();
+    onPressOut();
+  }, [agentChatPreview.onPressOut, onPressOut]);
+
   const row = (
     <ChatLinkPressable
       chatId={waitingChannel?.id ?? openThreadTaskId ?? agent.id}
@@ -181,10 +180,10 @@ const AgentRowBody = memo(function AgentRowBody({
       }}
       className="w-full"
       onPressIn={opensMainChat ? agentChatPreview.onPressIn : undefined}
-      onOpen={prefetchChat}
+      onOpen={handleOpen}
       delayLongPress={longPressDelay}
       onLongPress={onLongPress}
-      onPressOut={onPressOut}
+      onPressOut={handlePressOut}
     >
       {({ pressed }) => (
         <View

@@ -1,3 +1,4 @@
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   TELEGRAM_LINK_CODE_PATTERN,
@@ -22,12 +23,7 @@ export type TelegramUpdateEvent =
   | { type: "renamed"; title: string };
 
 export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
-  try {
-    const value = JSON.parse(new TextDecoder().decode(body));
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return parseRecord(new TextDecoder().decode(body));
 }
 
 function carriesLinkCode(text: string): boolean {
@@ -107,7 +103,7 @@ function messageEvent(
   if (carriesLinkCode(rawText)) return null;
   const threadKey = threadKeyOf(message, state);
   state.rememberThread(messageId, threadKey);
-  const reply = isDynamicRecord(message.reply_to_message) ? message.reply_to_message : null;
+  const reply = answeredMessage(message);
   const replyFrom = reply && isDynamicRecord(reply.from) ? reply.from : null;
   const replyToBot = replyFrom !== null && String(replyFrom.id) === botId;
   const replyFiles = reply ? inboundFiles(reply) : [];
@@ -148,8 +144,10 @@ function messageEvent(
     sentAt: sentAt(message.date),
     ...(files.length ? { files } : {}),
   });
-  const inChain = reply !== null || message.message_thread_id !== undefined;
-  if (!isDirect && !mentioned && !replyToBot && !inChain) return null;
+  const addressed = isDirect || mentioned || replyToBot;
+  if (!addressed && !inReplyChain(message, reply, state)) return null;
+  state.rememberAddressed(messageId);
+  if (isString(message.media_group_id)) state.rememberAddressed(message.media_group_id);
   return {
     type: "message",
     message: {
@@ -159,7 +157,7 @@ function messageEvent(
       target: { platformChannelId: chatId, replyThreadId: `${threadKey}:${messageId}` },
       platformMessageId: String(messageId),
       isDirect,
-      requiresLink: !isDirect && !mentioned && !replyToBot,
+      requiresLink: !addressed,
       authorId,
       text,
       mentionedUserIds: [],
@@ -209,6 +207,24 @@ function callbackEvent(query: DynamicRecord, chatId: string, state: TelegramChat
   const stop = token(TELEGRAM_CALLBACK_PREFIXES.stop);
   if (stop) return { type: "action", callbackQueryId, action: { type: "stop", token: stop, ...common } };
   return { type: "action", callbackQueryId, action: null };
+}
+
+function isForum(message: DynamicRecord): boolean {
+  return isDynamicRecord(message.chat) && message.chat.is_forum === true;
+}
+
+function answeredMessage(message: DynamicRecord): DynamicRecord | null {
+  const reply = isDynamicRecord(message.reply_to_message) ? message.reply_to_message : null;
+  const isTopicStart =
+    isForum(message) && message.is_topic_message === true && reply?.message_id === message.message_thread_id;
+  return isTopicStart ? null : reply;
+}
+
+function inReplyChain(message: DynamicRecord, reply: DynamicRecord | null, state: TelegramChatState): boolean {
+  if (!isForum(message)) return reply !== null || message.message_thread_id !== undefined;
+  return [reply?.message_id, message.media_group_id].some(
+    (id) => (isNumber(id) || isString(id)) && state.wasAddressed(id),
+  );
 }
 
 function threadKeyOf(message: DynamicRecord, state: TelegramChatState): string {

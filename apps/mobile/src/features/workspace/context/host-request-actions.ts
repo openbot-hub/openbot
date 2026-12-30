@@ -5,14 +5,17 @@ import {
   type ArchivedAgentTasksCursor,
   type ArchivedAgentTasksPage,
   type AvatarColor,
+  agentBackupModelFields,
   agentSpeed,
   assertStorageUsageScope,
   CHANNEL_CHATS_CAPABILITY,
   canAdministerServer,
   type DashboardPageView,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentFastModels,
@@ -68,6 +71,10 @@ import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
+import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
@@ -81,6 +88,10 @@ import {
   type AgentColorsSnapshot,
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
@@ -94,6 +105,7 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -213,6 +225,7 @@ import {
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/host-member-update-v1";
@@ -243,6 +256,7 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -258,6 +272,10 @@ import {
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
@@ -283,6 +301,12 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import type {
+  RoutineCalendarFilter,
+  RoutineCalendarOverview,
+  RoutineCalendarOverviewKind,
+  RoutineCalendarOverviewRequest,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import {
   type CalendarPageKind,
   decodeRoutineCalendarPage,
@@ -290,7 +314,6 @@ import {
   ROUTINE_CALENDAR_PAGES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import {
-  compactRoutineCalendar,
   decodeCompactRoutineCalendar,
   ROUTINE_CALENDAR_CAPABILITY,
   ROUTINE_CALENDAR_ROUTES,
@@ -310,6 +333,10 @@ import {
   ROUTINE_END_TIMES_ROUTES,
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -349,11 +376,16 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
 import { WORKFLOWS_MEDIA_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-size-v1";
@@ -368,7 +400,7 @@ import {
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
-import { readHostAnalytics } from "@openbot/team-client";
+import { readHostAnalytics, runTeamRequest } from "@openbot/team-client";
 import {
   requestAssistance,
   requestFollowUpControls,
@@ -385,10 +417,25 @@ import {
 } from "@openbot/team-client/remote-peer";
 import {
   buildRoutineCalendar,
+  type CalendarRange,
+  type CalendarRow,
+  calendarRunHistory,
   type RoutineCalendarSource,
   readCalendarRecords,
   splitHostRoutineCalendar,
+  visitRoutineCalendar,
 } from "@openbot/team-client/routine-calendar";
+import {
+  calendarWeeks,
+  type OlderHostFilter,
+  olderHostDay,
+  olderHostMonth,
+} from "@openbot/team-client/routine-calendar-older-host";
+import {
+  parseCalendarDayCursor,
+  routineCalendarDay,
+  routineCalendarMonth,
+} from "@openbot/team-client/routine-calendar-overview";
 import {
   createOnceAgentRoutine,
   isOnceSchedule,
@@ -420,6 +467,7 @@ import {
   deleteHostVaultItem,
   deleteSharedTable,
   excludeAgentFolder,
+  getEventStatus,
   getHostAgentAccess,
   getHostAgentBrowserProfile,
   getHostAgentLimit,
@@ -540,6 +588,7 @@ import {
   setRoutineResultDestination,
   signInRelayStatus,
   signOutMcpServer,
+  startEmailSignInRelay,
   startHostUpdate,
   startMcpSignInRelay,
   startMcpSignInRelayWithReturn,
@@ -549,6 +598,7 @@ import {
   unpublishAgentTemplate,
   updateHostAgentBrowserProfile,
   updateHostBrowserProfile,
+  verifyNotionEventRoutineWebhook,
   whatsappConnectorAddOrchestrator,
   whatsappConnectorAddSender,
   whatsappConnectorAnswerRequest,
@@ -581,6 +631,7 @@ import {
   applyInstanceTransfer,
   archiveAgentMemory,
   archiveAgentThreads,
+  askGeminiLiveVoice,
   branchAgentThread,
   clearAgentContext,
   deleteAgentThread,
@@ -588,6 +639,7 @@ import {
   discardAttachmentDraft,
   discardInstanceTransfer,
   downloadInstanceTransfer,
+  getGeminiLiveVoiceStatus,
   instanceTransferSizeRefusal,
   listAgentTasks,
   listAgentThreadBranches,
@@ -615,8 +667,11 @@ import {
   stageAgentImportInParts,
   stageInstanceTransfer,
   stageInstanceTransferInParts,
+  stageInstanceTransferWithoutMessages,
   startAgentTask,
+  startGeminiLiveVoice,
   startLiveVoice,
+  stopGeminiLiveVoice,
   stopLiveVoice,
   stopRoutineRun,
   type TeamApiRequest,
@@ -627,7 +682,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createEmailHost } from "@/features/email/api/email-host";
-import { createProviderAdmin } from "@/features/servers/model/provider-admin";
+import { createProviderAdmin, decodeAgentStatus, readHostDefaultModel } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -641,7 +696,6 @@ import {
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
 import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
   MobileWorkspaceActions,
@@ -680,7 +734,7 @@ interface SavedDownload {
   promise: Promise<RemoteFileUpload>;
   ended: Promise<void>;
   wanted: ((() => boolean) | undefined)[];
-  status: { cancelled: boolean };
+  status: { cancelled: boolean; tapped: boolean };
   cancel: (error: Error) => void;
 }
 
@@ -690,16 +744,16 @@ function startSavedDownload(
   savedKey: string,
   file: string,
   wanted: SavedDownload["wanted"],
-  run: (cancelled: () => boolean) => Promise<RemoteFileUpload>,
+  tapped: boolean,
+  run: (status: SavedDownload["status"]) => Promise<RemoteFileUpload>,
 ): Promise<RemoteFileUpload> {
   let cancel: SavedDownload["cancel"] = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     cancel = reject;
   });
   const previous = savedDownloads.get(savedKey)?.ended;
-  const status = { cancelled: false };
-  const cancelled = () => status.cancelled;
-  const started = previous ? previous.then(() => run(cancelled)) : run(cancelled);
+  const status = { cancelled: false, tapped };
+  const started = previous ? previous.then(() => run(status)) : run(status);
   const entry: SavedDownload = {
     file,
     promise: Promise.race([started, stopped]),
@@ -717,6 +771,14 @@ function startSavedDownload(
   });
   return entry.promise;
 }
+
+function stopSavedDownload(entry: SavedDownload): void {
+  entry.status.cancelled = true;
+  entry.wanted.splice(0, entry.wanted.length, () => false);
+  entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+}
+
+const messageFileDownloadKey = (serverId: string, uri: string) => `message-file\n${serverId}\n${uri}`;
 
 function decodeDashboardPageResponse(value: unknown): DashboardPageView | null {
   if (!isDynamicRecord(value)) throw new Error("The host returned an invalid Dashboard page.");
@@ -791,6 +853,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUseRoutineCards: (serverId) => has(serverId, ROUTINE_CARDS_CAPABILITY),
     canUseRoutineEndTimes: (serverId) => has(serverId, ROUTINE_END_TIMES_CAPABILITY),
+    canUseRoutineFailureHolds: (serverId) => has(serverId, WORK_RECOVERY_CAPABILITY),
     canUseRoutineModels: (serverId) => has(serverId, ROUTINE_MODELS_CAPABILITY),
     canUseThreadModels: (serverId) => has(serverId, THREAD_MODELS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
@@ -870,7 +933,11 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    canGiveLiveVoiceLanguages: (serverId) => has(serverId, LIVE_VOICE_LANGUAGES_CAPABILITY),
+    hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
+    canUseGeminiLive: (serverId) => has(serverId, GEMINI_LIVE_VOICE_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
+    attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
       return {
@@ -893,7 +960,9 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  keptCapabilities,
   attachmentDownloads,
+  attachmentCopyDownloads,
   largeAttachmentDownloads,
   synced,
 }: {
@@ -904,7 +973,9 @@ export function createHostRequestActions({
   queryClient: QueryClient;
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  keptCapabilities: ServerCapabilities;
   attachmentDownloads: DownloadQueue;
+  attachmentCopyDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
 }) {
@@ -959,6 +1030,7 @@ export function createHostRequestActions({
     input: RoutineCalendarInput,
     kind: CalendarPageKind,
     cursor?: string | null,
+    overview?: RoutineCalendarOverviewRequest & { timeZone?: string },
   ) =>
     sharedRoutineReads(queryScope, serverId, teamApi(serverId), false)(
       "POST",
@@ -969,6 +1041,7 @@ export function createHostRequestActions({
         kind,
         ...(kind === "week" || kind === "day" ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
         ...(cursor ? { cursor } : {}),
+        ...calendarOverviewBody(overview),
       },
     );
   const hostRoutineCalendar = (
@@ -992,12 +1065,85 @@ export function createHostRequestActions({
       input,
       upcomingRunLimit,
     );
+  const calendarOverview = async <Kind extends RoutineCalendarOverviewKind>(
+    serverId: string,
+    kind: CalendarPageKind,
+    input: RoutineCalendarInput,
+    request: RoutineCalendarOverviewRequest & { kind: Kind; timeZone?: string },
+  ) => {
+    if (!has(serverId, ROUTINE_CALENDAR_PAGES_CAPABILITY)) return { overview: null, firstPage: null };
+    const firstPage = await calendarPage(serverId, input, kind, null, request);
+    return { overview: overviewOfKind(firstPage.overview, request.kind), firstPage };
+  };
+  const ownersOfAgents = async (serverId: string, agentIds: readonly string[] | undefined) => {
+    if (!agentIds) return { owners: undefined, keeps: null };
+    const agents = new Set(agentIds);
+    const channels = has(serverId, CHANNEL_CHATS_CAPABILITY)
+      ? await sharedRoutineReads(queryScope, serverId, teamApi(serverId))(
+          "GET",
+          CHANNEL_ROUTES.list,
+          decodeChannelSummaries,
+        )
+      : [];
+    const channelIds = new Set(
+      channels
+        .filter(({ archived, members }) => !archived && members.some(({ agentId }) => agents.has(agentId)))
+        .map(({ id }) => id),
+    );
+    return {
+      owners: [
+        ...[...agents].map((agentId): RoutineCalendarOwner => ({ kind: "agent", agentId })),
+        ...[...channelIds].map((channelId): RoutineCalendarOwner => ({ kind: "channel", channelId })),
+      ],
+      keeps: (owner: RoutineCalendarOwner) =>
+        owner.kind === "agent" ? agents.has(owner.agentId) : channelIds.has(owner.channelId),
+    };
+  };
+  const olderHostFilter = async (serverId: string, filter: RoutineCalendarFilter): Promise<OlderHostFilter> => {
+    const { keeps } = await ownersOfAgents(serverId, filter.agentIds);
+    return { ...calendarFilter(filter), keeps };
+  };
+  const visitOlderHostCalendar = async (
+    serverId: string,
+    range: CalendarRange,
+    now: Date,
+    agentIds: readonly string[] | undefined,
+    visit: (row: CalendarRow) => void,
+  ) => {
+    const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
+    const { owners, keeps } = await ownersOfAgents(serverId, agentIds);
+    const input = { from: range.from.toISOString(), to: range.to.toISOString() };
+    const pastEnd = Math.max(range.from.getTime() + 1, Math.min(range.to.getTime(), now.getTime()));
+    const past = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
+      ? await hostRoutineCalendar({ from: input.from, to: new Date(pastEnd).toISOString() }, serverId)
+      : null;
+    if (past) {
+      const history = calendarRunHistory(past.runs);
+      for (const routine of past.routines)
+        if (!keeps || keeps(routine.owner)) visit({ routine, history: history.get(routine.id) ?? [] });
+      return;
+    }
+    await runTeamRequest(
+      visitRoutineCalendar(
+        range,
+        now,
+        routineCalendarSource(reads, has(serverId, CHANNEL_CHATS_CAPABILITY), onceRoutines(serverId), owners),
+        (row) => {
+          visit(row);
+          return true;
+        },
+        OLDER_HOST_CALENDAR_REQUESTS,
+      ),
+    );
+  };
   const routineResultsAdmin = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_RESULTS_CAPABILITY, "mobile.agent.record.resultDestinationUnsupported");
   const checkScriptsAdmin = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_CHECK_SCRIPTS_CAPABILITY, "error.team.routineCheckScriptsUnsupported");
   const endTimesApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_END_TIMES_CAPABILITY, "error.team.routineEndTimesUnsupported");
+  const failureHoldsApi = (serverId: string) =>
+    capabilityApi(serverId, WORK_RECOVERY_CAPABILITY, "error.team.routineFailureHoldsUnsupported");
   const routineModelsApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_MODELS_CAPABILITY, "error.team.routineModelsUnsupported");
   const threadModelsApi = (serverId: string) =>
@@ -1039,6 +1185,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, HOST_AGENT_LIMIT_CAPABILITY, "mobile.server.settings.agentLimitUnsupported");
   const signalHomeAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_SIGNAL_HOME_CAPABILITY, "mobile.server.settings.signalHomeUnsupported");
+  const geminiLiveApi = (serverId: string) =>
+    capabilityApi(serverId, GEMINI_LIVE_VOICE_CAPABILITY, "error.team.geminiLiveVoiceUnsupported");
   const voiceModelAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_VOICE_MODEL_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
   const voiceLanguageAdmin = (serverId: string) =>
@@ -1327,7 +1475,7 @@ export function createHostRequestActions({
       if (file.size > INSTANCE_TRANSFER_REMOTE_BYTES)
         throw new Error(sourceText("error.import.transferRemoteTooLarge"));
       const upload = { name: file.name, mimeType: "application/zip", base64: await file.readAll() };
-      return runTeamRequest(stageInstanceTransfer(transferAdmin(serverId, onProgress), upload));
+      return runTeamRequest(stageInstanceTransferWithoutMessages(transferAdmin(serverId, onProgress), upload));
     },
     applyInstanceTransfer: async (input, serverId) =>
       runTeamRequest(applyInstanceTransfer(transferAdmin(serverId), input, phoneTimezone())),
@@ -1392,6 +1540,8 @@ export function createHostRequestActions({
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
+            noticeLanguageUz: has(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
           })),
         ),
       );
@@ -1446,7 +1596,13 @@ export function createHostRequestActions({
     setWhatsAppFailureNotices: async (input, serverId) =>
       runTeamRequest(
         whatsappConnectorSetFailureNotices(
-          capabilityApi(serverId, WHATSAPP_FAILURE_NOTICES_CAPABILITY, "mobile.server.connectors.unsupported"),
+          capabilityApi(
+            serverId,
+            input.failureNotices.language === "uz"
+              ? WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY
+              : WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+            "mobile.server.connectors.unsupported",
+          ),
           input,
         ),
       ),
@@ -1587,6 +1743,8 @@ export function createHostRequestActions({
     setRoutineModel: (input, serverId) => runTeamRequest(setRoutineModel(routineModelsApi(serverId), input)),
     loadRoutineEndTimes: async (agentId, serverId) =>
       endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }),
+    loadRoutineFailureHolds: async (agentId, serverId) =>
+      failureHoldsApi(serverId)("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, { agentId }),
     setRoutineEndTime: async (input, serverId) => {
       const saved = await endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
       queryClient.setQueryData<RoutineEndTimeEntry[]>(
@@ -1595,11 +1753,14 @@ export function createHostRequestActions({
       );
     },
     deleteEventRoutine: (input, serverId) => runTeamRequest(deleteEventRoutine(eventsAdmin(serverId), input)),
+    getEventStatus: (serverId) => runTeamRequest(getEventStatus(eventsAdmin(serverId))),
     testEventRoutine: (input, serverId) => runTeamRequest(testEventRoutine(eventsAdmin(serverId), input)),
     rotateEventRoutineSecret: (input, serverId) =>
       runTeamRequest(rotateEventRoutineSecret(eventsAdmin(serverId), input)),
     giveEventRoutineSecretToAgent: (input, serverId) =>
       runTeamRequest(giveEventRoutineSecretToAgent(eventsAdmin(serverId), input)),
+    verifyNotionEventRoutineWebhook: (input, serverId) =>
+      runTeamRequest(verifyNotionEventRoutineWebhook(eventsAdmin(serverId), input)),
     listEventActivity: (input, serverId) => runTeamRequest(listEventActivity(eventsAdmin(serverId), input)),
     saveAgentMemory: async (agentId, text, serverId, memoryId) => {
       await saveAgentRecord(queryClient, queryKeys.agentRecord(queryScope, serverId, agentId, "memories"), () =>
@@ -1706,6 +1867,9 @@ export function createHostRequestActions({
     testAgentRoutine: async (agentId, routineId, serverId) => {
       await request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), ignoreResponse, undefined, serverId);
     },
+    loadHostDefaultModel: (serverId) => readHostDefaultModel(teamApi(serverId), capabilities.get(serverId) ?? []),
+    loadAgentStatus: (serverId) =>
+      request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus, undefined, serverId),
     loadAgentModels: async (serverId) => {
       const models = request(
         "GET",
@@ -1828,19 +1992,60 @@ export function createHostRequestActions({
       const range = preview === "widget" ? { ...input, from: new Date(Date.now() + 1000).toISOString() } : input;
       return builtRoutineCalendar(range, serverId, owners, upcomingRunLimit);
     },
-    loadCompactRoutineCalendar: async (input, serverId, day) => {
+    loadRoutineMonth: async ({ from, to, timeZone, ...filter }, serverId) => {
       await whenConnected(serverId);
-      if (has(serverId, ROUTINE_CALENDAR_PAGES_CAPABILITY)) {
-        const page = await calendarPage(serverId, input, day ? "day" : "week", day?.cursor);
-        return { ...compactRoutineCalendar(page), days: page.days, total: page.total, next: page.next };
-      }
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const fromHost = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
-        ? await hostRoutineCalendar(input, serverId, undefined, timeZone)
-        : null;
-      return (
-        fromHost ?? compactRoutineCalendar(await builtRoutineCalendar(input, serverId, undefined, undefined, timeZone))
+      const range = { from: new Date(from), to: new Date(to) };
+      const { overview, firstPage } = await calendarOverview(
+        serverId,
+        "week",
+        calendarWeeks(range, timeZone)[0] ?? { from, to },
+        { ...filter, kind: "month", from, to, timeZone },
       );
+      if (overview) return overview;
+      if (firstPage)
+        return olderHostMonth(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          timeZone,
+          await olderHostFilter(serverId, filter),
+          firstPage,
+        );
+      const now = new Date();
+      const month = routineCalendarMonth(range, now, timeZone, calendarFilter(filter));
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, month.add);
+      return month.result();
+    },
+    loadRoutineDay: async ({ from, to, part, cursor, ...filter }, serverId) => {
+      await whenConnected(serverId);
+      const range = { from: new Date(from), to: new Date(to) };
+      const { overview, firstPage } = await calendarOverview(
+        serverId,
+        "day",
+        { from, to },
+        { ...filter, kind: "day", from, to, ...(part ? { part } : {}), ...(cursor ? { cursor } : {}) },
+      );
+      if (overview) return overview;
+      const start = cursor ? parseCalendarDayCursor(cursor) : null;
+      if (firstPage)
+        return olderHostDay(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          await olderHostFilter(serverId, filter),
+          part ?? null,
+          start,
+          firstPage,
+        );
+      const now = new Date(start?.asOf ?? Date.now());
+      const day = routineCalendarDay(range, now, calendarFilter(filter));
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, day.add);
+      return day.result(part ?? null, start);
+    },
+    loadRoutineAgentCounts: async (serverId) => {
+      await whenConnected(serverId);
+      const now = Date.now();
+      const range = { from: new Date(now).toISOString(), to: new Date(now + 1).toISOString() };
+      const { overview } = await calendarOverview(serverId, "drawer", range, { kind: "agents", ...range });
+      return overview?.agents ?? null;
     },
     loadHostAnalytics: (input, serverId) =>
       runTeamRequest(readHostAnalytics(teamApi(serverId), capabilities.get(serverId) ?? [], input)),
@@ -2010,6 +2215,14 @@ export function createHostRequestActions({
         input,
       );
     },
+    loadLibraryFiles: async (serverId, force = false) => {
+      requireCapability(capabilities, serverId, STORAGE_CAPABILITY, "mobile.workspace.error.filesUnsupported");
+      const input = { scope: "host" as const, filesOnly: true, ...(force ? { force: true } : {}) };
+      return assertStorageUsageScope(
+        await request("POST", STORAGE_ROUTES.usage, decodeStorageUsage, input, serverId),
+        input,
+      );
+    },
     loadLibraryFolders: async (serverId) => {
       requireCapability(
         capabilities,
@@ -2117,6 +2330,8 @@ export function createHostRequestActions({
         : null,
     updateAgentHostSettings: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_HOST_SETTINGS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_HOST_SETTINGS_ROUTES.update, decodeAgentHostSettings, { ...input }, serverId);
     },
     loadAgentBackupModels: async (agentId, serverId) =>
@@ -2125,18 +2340,7 @@ export function createHostRequestActions({
         : null,
     updateAgentBackupModels: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_BACKUP_MODELS_CAPABILITY, "mobile.agent.host.unsupported");
-      const backupModels = input.backupModels && {
-        automatic: input.backupModels.automatic,
-        order: input.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-          provider,
-          model,
-          ...(providerAccountId === undefined ? {} : { providerAccountId }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-        })),
-        ...(input.backupModels.switchAtPercentLeft === undefined
-          ? {}
-          : { switchAtPercentLeft: input.backupModels.switchAtPercentLeft }),
-      };
+      const backupModels = input.backupModels && agentBackupModelFields(input.backupModels);
       return request(
         "POST",
         AGENT_BACKUP_MODELS_ROUTES.update,
@@ -2168,6 +2372,40 @@ export function createHostRequestActions({
     updateAgentPlanCard: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_PLAN_CARD_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_PLAN_CARD_ROUTES.update, decodeAgentPlanCardSettings, { ...input }, serverId);
+    },
+    loadAgentAutoContinue: async (agentId, serverId) =>
+      has(serverId, AGENT_AUTO_CONTINUE_CAPABILITY)
+        ? request("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, { agentId }, serverId)
+        : null,
+    updateAgentAutoContinue: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_AUTO_CONTINUE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_AUTO_CONTINUE_ROUTES.update,
+        decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
+    },
+    loadAgentCompactionSize: async (agentId, serverId) =>
+      has(serverId, AGENT_COMPACTION_SIZE_CAPABILITY)
+        ? request(
+            "POST",
+            AGENT_COMPACTION_SIZE_ROUTES.settings,
+            decodeAgentCompactionSizeSettings,
+            { agentId },
+            serverId,
+          )
+        : null,
+    updateAgentCompactionSize: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_COMPACTION_SIZE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_COMPACTION_SIZE_ROUTES.update,
+        decodeAgentCompactionSizeSettings,
+        { ...input },
+        serverId,
+      );
     },
     loadAgentEmailSend: async (agentId, serverId) =>
       has(serverId, AGENT_EMAIL_SEND_CAPABILITY)
@@ -2218,10 +2456,14 @@ export function createHostRequestActions({
         : null,
     updateAgentDefaults: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_DEFAULTS_ROUTES.update, decodeAgentDefaultsOverview, { ...input }, serverId);
     },
     setAgentDefaultChoice: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.choice === "view")
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request(
         "POST",
         AGENT_DEFAULTS_ROUTES.choice,
@@ -2369,6 +2611,11 @@ export function createHostRequestActions({
           sessionId,
         ),
       ),
+    loadGeminiLiveStatus: async (serverId) => runTeamRequest(getGeminiLiveVoiceStatus(geminiLiveApi(serverId))),
+    startGeminiLive: async (input, serverId) => runTeamRequest(startGeminiLiveVoice(geminiLiveApi(serverId), input)),
+    askGeminiLive: async (input, serverId) => runTeamRequest(askGeminiLiveVoice(geminiLiveApi(serverId), input)),
+    stopGeminiLive: async (sessionId, serverId) =>
+      runTeamRequest(stopGeminiLiveVoice(geminiLiveApi(serverId), sessionId)),
     compactContext: async (agentId, serverId, taskId) => {
       requireCapability(capabilities, serverId, CONTEXT_COMPACT_CAPABILITY, "mobile.agent.compact.unsupported");
       if (taskId === undefined)
@@ -2377,7 +2624,13 @@ export function createHostRequestActions({
     },
     deleteAgentHistory: async (agentId, serverId) => {
       requireCapability(capabilities, serverId, CHAT_HISTORY_CAPABILITY, "error.team.historyDeleteUnsupported");
-      await request("POST", CHAT_HISTORY_ROUTES.agentDelete, ignoreResponse, { agentId }, serverId);
+      await request(
+        "POST",
+        CHAT_HISTORY_ROUTES.agentDelete,
+        ignoreResponse,
+        { agentId, deleteProviderHistory: true },
+        serverId,
+      );
     },
     listSharedTables: async (serverId) => runTeamRequest(listSharedTables(sharedTablesAdmin(serverId))),
     deleteSharedTable: async (name, serverId) => runTeamRequest(deleteSharedTable(sharedTablesAdmin(serverId), name)),
@@ -2425,6 +2678,7 @@ export function createHostRequestActions({
                 : startMcpSignInRelay(relay, { config }),
             )
           ).flowId,
+        startEmail: async (address) => (await runTeamRequest(startEmailSignInRelay(relay, { address }))).flowId,
         status: (flowId) => runTeamRequest(signInRelayStatus(relay, flowId)),
         complete: (flowId, query) => runTeamRequest(completeSignInRelay(relay, flowId, query)),
         cancel: (flowId) => runTeamRequest(cancelSignInRelay(relay, flowId)),
@@ -2515,54 +2769,78 @@ export function createHostRequestActions({
       const running = savedKey ? savedDownloads.get(savedKey) : undefined;
       if (running && !running.status.cancelled) {
         running.wanted.push(wanted);
-        if (tapped) queue.prioritize(key);
+        if (tapped) {
+          running.status.tapped = true;
+          queue.prioritize(key);
+        }
         return running.promise;
       }
       const wants = [wanted];
       const stillWanted = () => wants.some((check) => check?.() !== false);
-      const download = async (cancelled: () => boolean) => {
-        const stopUnwanted = () => {
-          if (cancelled() || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
-        };
-        stopUnwanted();
+      const stopUnwanted = (status: SavedDownload["status"]) => {
+        if (status.cancelled || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      const waitAndDownload = async (status: SavedDownload["status"]) => {
+        stopUnwanted(status);
         await whenConnected(serverId);
-        stopUnwanted();
-        return request(
-          "GET",
-          TEAM_API_ROUTES.attachment(attachmentId),
-          (value) => decodeHostFile(value, largeDownload?.file),
-          undefined,
-          serverId,
-          undefined,
-          undefined,
-          largeDownload,
-          progress && {
-            size: progress.size,
-            onProgress: (received, total) => {
-              if (!cancelled()) progress.onProgress(received, total);
-            },
+        stopUnwanted(status);
+        return queue.run(
+          key,
+          async () => {
+            stopUnwanted(status);
+            await whenConnected(serverId);
+            stopUnwanted(status);
+            return request(
+              "GET",
+              TEAM_API_ROUTES.attachment(attachmentId),
+              (value) => decodeHostFile(value, largeDownload?.file),
+              undefined,
+              serverId,
+              undefined,
+              undefined,
+              largeDownload,
+              progress && {
+                size: progress.size,
+                onProgress: (received, total) => {
+                  if (!status.cancelled) progress.onProgress(received, total);
+                },
+              },
+            );
           },
+          status.tapped,
         );
       };
-      if (!savedKey || !file) return queue.run(key, () => download(() => false), tapped);
-      return startSavedDownload(savedKey, file, wants, (cancelled) =>
-        queue.run(key, () => download(cancelled), tapped),
-      );
+      if (!savedKey || !file) return waitAndDownload({ cancelled: false, tapped: Boolean(tapped) });
+      return startSavedDownload(savedKey, file, wants, Boolean(tapped), waitAndDownload);
     },
     cancelAttachmentDownload: (serverId, attachmentId) => {
       const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
       for (const [savedKey, entry] of savedDownloads) {
         if (!savedKey.startsWith(prefix) || entry.status.cancelled) continue;
-        entry.status.cancelled = true;
-        entry.wanted.splice(0, entry.wanted.length, () => false);
-        entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+        stopSavedDownload(entry);
         cancelDownload(serverId, entry.file);
       }
     },
-    hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
-    downloadAttachmentCopy: (serverId, attachmentId, wanted) =>
-      attachmentDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+    hasAttachmentCopies: (serverId) =>
+      hasCapability(
+        capabilities.has(serverId) ? capabilities : keptCapabilities,
+        serverId,
+        ATTACHMENT_PREVIEW_CAPABILITY,
+      ),
+    downloadAttachmentCopy: async (serverId, attachmentId, wanted) => {
+      const stopUnwanted = () => {
         if (wanted?.() === false) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      stopUnwanted();
+      try {
+        await whenConnected(serverId);
+      } catch (error) {
+        if (error instanceof Error && isConnectionStop(error)) throw error;
+        return null;
+      }
+      stopUnwanted();
+      return attachmentCopyDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+        stopUnwanted();
         try {
           return await request(
             "GET",
@@ -2575,23 +2853,51 @@ export function createHostRequestActions({
           if (error instanceof Error && isConnectionStop(error)) throw error;
           return null;
         }
-      }),
+      });
+    },
     prioritizeAttachmentDownload: (serverId, attachmentId) => {
       const key = attachmentDownloadKey(serverId, attachmentId);
+      const prefix = `${key}\n`;
+      for (const [savedKey, entry] of savedDownloads) {
+        if (savedKey.startsWith(prefix)) entry.status.tapped = true;
+      }
       attachmentDownloads.prioritize(key);
+      attachmentCopyDownloads.prioritize(`${key}\ncopy`);
       largeAttachmentDownloads.prioritize(key);
     },
-    downloadMessageFile: (serverId, file) =>
-      request(
-        "GET",
+    downloadMessageFile: (serverId, file, saved) => {
+      const path =
         file.kind === "shared"
           ? `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: file.path })}`
-          : // The released URL spells the agent `botId`.
-            `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`,
-        decodeHostFile,
-        undefined,
-        serverId,
-      ),
+          : `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`;
+      if (!saved) return request("GET", path, (value) => decodeHostFile(value), undefined, serverId);
+      return startSavedDownload(
+        messageFileDownloadKey(serverId, saved.uri),
+        saved.uri,
+        [undefined],
+        true,
+        async (status) => {
+          await whenConnected(serverId);
+          if (status.cancelled) throw new Error(sourceText("error.remote.downloadStopped"));
+          return request(
+            "GET",
+            path,
+            (value) => decodeHostFile(value, saved.uri),
+            undefined,
+            serverId,
+            undefined,
+            undefined,
+            { maxBytes: saved.size, file: saved.uri },
+          );
+        },
+      );
+    },
+    cancelMessageFileDownload: (serverId, uri) => {
+      const entry = savedDownloads.get(messageFileDownloadKey(serverId, uri));
+      if (!entry || entry.status.cancelled) return;
+      stopSavedDownload(entry);
+      cancelDownload(serverId, uri);
+    },
     findWorkspacePath: async (serverId, agentId, path) => {
       if (!has(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return null;
       const found = await request(
@@ -2608,6 +2914,25 @@ export function createHostRequestActions({
 }
 
 const OLDER_HOST_CALENDAR_REQUESTS = 4;
+
+function overviewOfKind<Kind extends RoutineCalendarOverviewKind>(
+  overview: RoutineCalendarOverview | undefined,
+  kind: Kind,
+): Extract<RoutineCalendarOverview, { kind: Kind }> | null {
+  const isKind = (value: RoutineCalendarOverview): value is Extract<RoutineCalendarOverview, { kind: Kind }> =>
+    value.kind === kind;
+  return overview && isKind(overview) ? overview : null;
+}
+
+function calendarOverviewBody(request: (RoutineCalendarOverviewRequest & { timeZone?: string }) | undefined) {
+  if (!request) return {};
+  const { timeZone, ...overview } = request;
+  return { ...(timeZone ? { timeZone } : {}), overview: { ...overview } };
+}
+
+function calendarFilter({ statuses, frequent = true }: RoutineCalendarFilter) {
+  return { statuses: statuses ? new Set(statuses) : null, frequent };
+}
 
 function hostCalendarRange(input: RoutineCalendarInput): { from: string; to: string } {
   const from = Date.parse(input.from);

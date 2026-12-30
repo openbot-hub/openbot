@@ -2,7 +2,7 @@ import type { EmailAccount, EmailSyncStatus } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { EmailMenuButton } from "@/features/email/components/email-bottom-bar";
@@ -38,6 +38,7 @@ import {
 import { openConnect, openFolderName } from "@/features/email/model/email-routes";
 import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { RowContextMenu } from "@/shared/components/row-context-menu";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
@@ -113,6 +114,7 @@ function MailboxRow({
   label,
   count,
   current,
+  expanded,
   depth,
   disclosure,
   menu,
@@ -124,6 +126,7 @@ function MailboxRow({
   label: string;
   count?: number;
   current?: boolean;
+  expanded?: boolean;
   depth?: number;
   disclosure?: { expanded: boolean; shown: boolean; label: string; onToggle: () => void };
   menu?: { actions: MenuAction[]; label: string; onAction: (id: string) => void };
@@ -135,21 +138,19 @@ function MailboxRow({
   const { format } = useText();
   const [accentColor, muted] = useThemeColor(["accent", "muted"]);
   const menuRef = useRef<MenuComponentRef | null>(null);
-  const [width, setWidth] = useState<number>();
   const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={count ? `${label}, ${format.number(count)}` : label}
-      accessibilityState={current === undefined ? undefined : { selected: current }}
+      accessibilityState={current === undefined && expanded === undefined ? undefined : { selected: current, expanded }}
       accessibilityActions={menu?.actions.flatMap((action) =>
         (action.subactions ?? [action])
           .filter((entry) => !entry.subactions && !entry.attributes?.disabled && entry.id)
           .map((entry) => ({ name: entry.id ?? "", label: entry.title })),
       )}
       onAccessibilityAction={menu ? (event) => menu.onAction(event.nativeEvent.actionName) : undefined}
-      className="min-h-12 flex-row items-center gap-3 py-3 pr-4"
+      className="min-h-12 flex-row items-center gap-3 bg-grouped py-3 pr-4"
       style={({ pressed }) => ({
-        width,
         paddingLeft: 16 + (depth ?? 0) * DEPTH_INDENT,
         opacity: pressed ? 0.6 : 1,
       })}
@@ -203,22 +204,14 @@ function MailboxRow({
   );
   if (!menu) return row;
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {width === undefined ? (
-        row
-      ) : (
-        <MenuView
-          {...(isAndroid
-            ? { ref: menuRef, colorScheme: theme === "dark" ? ("dark" as const) : ("light" as const) }
-            : null)}
-          shouldOpenOnLongPress
-          actions={menu.actions}
-          onPressAction={(event) => menu.onAction(event.nativeEvent.event)}
-        >
-          {row}
-        </MenuView>
-      )}
-    </View>
+    <RowContextMenu
+      ref={menuRef}
+      colorScheme={theme === "dark" ? "dark" : "light"}
+      loadActions={() => menu.actions}
+      onAction={menu.onAction}
+    >
+      {row}
+    </RowContextMenu>
   );
 }
 
@@ -449,8 +442,9 @@ export function EmailMailboxesScreen() {
                   depth={entry.depth}
                   leading={<FolderGlyph icon={folder.icon} />}
                   label={folder.name}
-                  count={folder.unread}
-                  current={isCurrent(target)}
+                  count={entry.group ? undefined : folder.unread}
+                  current={entry.group ? undefined : isCurrent(target)}
+                  expanded={entry.group ? !collapsed.includes(key) : undefined}
                   editing={editing}
                   disclosure={{
                     shown: branched,
@@ -458,12 +452,16 @@ export function EmailMailboxesScreen() {
                     label: t("mobile.email.folders.children", { name: folder.name }),
                     onToggle: () => mailbox.toggleCollapsed(key),
                   }}
-                  menu={{
-                    label: t("mobile.email.side.more", { name: folder.name }),
-                    actions: folderMenuActions(entry, context),
-                    onAction: (id) => runFolderAction(id, entry, deps),
-                  }}
-                  onPress={() => choose(target)}
+                  menu={
+                    entry.group
+                      ? undefined
+                      : {
+                          label: t("mobile.email.side.more", { name: folder.name }),
+                          actions: folderMenuActions(entry, tree, context),
+                          onAction: (id) => runFolderAction(id, entry, deps),
+                        }
+                  }
+                  onPress={() => (entry.group ? mailbox.toggleCollapsed(key) : choose(target))}
                 />
               );
             })}

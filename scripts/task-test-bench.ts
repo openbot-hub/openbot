@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
+import type { OpenBotToolResponse } from "../src/backend/agent/openbot-tool-result";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks } from "../src/backend/agent-tasks/agent-tasks";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
@@ -37,31 +37,33 @@ export async function taskTestBench(prefix: string, hooks: Partial<TaskHooks> = 
   const threads = new AgentThreadStore(database);
   const answers = new Map<string, string>();
   const reportWork: Promise<void>[] = [];
-  const tasks = new AgentTasks({
-    store: threads,
-    mailbox,
-    conversation,
-    models: agentThreadModels(store),
-    hooks: {
-      emit: () => {},
-      agent: (agentId) => store.list().find((agent) => agent.id === agentId),
-      defaultTaskLimit: () => 4,
-      hold: () => null,
-      queued: () => {},
-      messagedTask: () => {},
-      reportShown: () => Effect.void,
-      turnActive: () => false,
-      backgroundWork: () => false,
-      waitsForUser: () => false,
-      activeRoutineIds: () => new Set<string>(),
-      archived: () => Effect.void,
-      turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
-      closeTask: () => Effect.void,
-      fork: (work) => {
-        reportWork.push(Effect.runPromise(work));
+  const tasksWith = (taskMailbox: MailboxStore) =>
+    new AgentTasks({
+      store: threads,
+      mailbox: taskMailbox,
+      conversation,
+      models: agentThreadModels(store),
+      hooks: {
+        emit: () => {},
+        agent: (agentId) => store.list().find((agent) => agent.id === agentId),
+        defaultTaskLimit: () => 4,
+        hold: () => null,
+        queued: () => {},
+        messagedTask: () => {},
+        reportShown: () => Effect.void,
+        turnActive: () => false,
+        backgroundWork: () => false,
+        waitsForUser: () => false,
+        activeRoutineIds: () => new Set<string>(),
+        archived: () => Effect.void,
+        turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
+        closeTask: () => Effect.void,
+        fork: (work) => {
+          reportWork.push(Effect.runPromise(work));
+        },
+        ...hooks,
       },
-      ...hooks,
-    },
-  });
-  return { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks };
+    });
+  const tasks = tasksWith(mailbox);
+  return { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks, tasksWith };
 }

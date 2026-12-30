@@ -9,12 +9,14 @@ import {
 import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { useEffect, useRef, useState } from "react";
+import { type AlertButton, AppState } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
-import type { MediaStream, MediaStreamTrack, RTCPeerConnection } from "react-native-webrtc";
 import { scheduleOnRN } from "react-native-worklets";
+import { openProvidersButton } from "@/features/agents/components/provider-setup-failure";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { type LiveVoicePeer, phoneLivePeer, watchLivePeer } from "@/features/voice/model/live-voice-peer";
+import { hasWebRtcNativeModule } from "@/features/voice/model/live-voice-webrtc";
 import { stopActiveReading } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { retryNotSent } from "@/features/workspace/model/connection-waits";
@@ -22,7 +24,8 @@ import { subscribeLiveVoiceEvents } from "@/features/workspace/model/live-voice-
 import { haptics } from "@/shared/lib/haptics";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText } from "@/shared/lib/text";
-import { gptLiveCaption, gptLiveLevel, gptLiveTurn } from "../model/gpt-live-conversation";
+import { gptLiveCaption, gptLiveTurn } from "../model/gpt-live-conversation";
+import { createSpokenWords, type SpokenWords, type SpokenWordsChat } from "../model/gpt-live-words";
 import type { LiveConversationPhase } from "../model/live-conversation";
 import {
   CLOSE_LIMIT_MS,
@@ -33,11 +36,11 @@ import {
 } from "./use-live-conversation";
 
 const METER_MS = 160;
-const EVENTS_CHANNEL = "oai-events";
 const NOT_SENT_START_RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000];
 
 interface GptLiveConversationInput {
   active: boolean;
+  watch: boolean;
   enabled: boolean;
   online: boolean;
   focused: boolean;
@@ -50,8 +53,12 @@ interface GptLiveConversationInput {
   startSession: (input: LiveVoiceStartRequest) => Promise<LiveVoiceSessionResponse>;
   stopSession: (sessionId: string) => Promise<string | undefined>;
   keepWords: (words: string) => void;
+  hostKeepsWords: () => boolean;
+  chat: SpokenWordsChat;
   serverId: string;
-  onPhoneVoice: () => void;
+  canOpenProviders: () => boolean;
+  onPhoneVoice: (missingOnServer: boolean) => void;
+  onHeardCallEnd: () => void;
 }
 
 interface GptLiveState {
@@ -111,7 +118,7 @@ export function useGptLiveConversation(input: GptLiveConversationInput): LiveCon
     exit: state.exit,
     speakerId: null,
     spoke: false,
-    available: input.active && liveVoiceWebRtc !== null && codexMissingServer !== input.serverId,
+    available: input.active && hasWebRtcNativeModule && codexMissingServer !== input.serverId,
     micOpen: state.connected && state.phase === "listening",
     level,
     presence,
@@ -145,12 +152,11 @@ function createController({
   let said = "";
   let generation = 0;
   let sessionId: string | null = null;
+  let spokenWords: SpokenWords | null = null;
   let starting = false;
   const endedEarly = new Map<string, string | null>();
-  let peer: RTCPeerConnection | null = null;
-  let channel: ReturnType<RTCPeerConnection["createDataChannel"]> | null = null;
-  let microphone: MediaStream | null = null;
-  let reply: MediaStreamTrack | null = null;
+  let peer: LiveVoicePeer | null = null;
+  let peerConnected = false;
   let meterTimer: ReturnType<typeof setInterval> | null = null;
   let callAudio = false;
   let currentReply: string | null = null;
@@ -159,6 +165,7 @@ function createController({
   let ending: GoodbyeWait | null = null;
   let startedAt = 0;
   let turns = 0;
+  let heardUser = false;
 
   const update = (change: Partial<GptLiveState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
@@ -168,11 +175,11 @@ function createController({
   const showCaption = () => update({ caption: gptLiveCaption(phase === "speaking" ? said : heard) });
 
   function setReplyAudible(audible: boolean): void {
-    if (reply) reply.enabled = audible;
+    peer?.setReplyAudible(audible);
   }
 
   function updateMicrophone(): void {
-    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
+    peer?.setMicrophone(!muted && !ending);
   }
 
   function endWhenAsked(said: string): void {
@@ -197,9 +204,9 @@ function createController({
         level.set(withTiming(0, { duration: METER_MS }));
         return;
       }
-      current.getStats().then(
-        (reports: Map<string, unknown>) => {
-          if (peer === current) level.set(withTiming(gptLiveLevel(reports.values(), speaking), { duration: METER_MS }));
+      current.level(speaking).then(
+        (loudness) => {
+          if (peer === current) level.set(withTiming(loudness, { duration: METER_MS }));
         },
         () => undefined,
       );
@@ -217,21 +224,51 @@ function createController({
     void stopLiveCall(() => stopSession(call), keepWords);
   }
 
+  function trackSpokenWords(id: string): SpokenWords {
+    const { serverId, chat, keepWords } = input();
+    return createSpokenWords({
+      chat,
+      sessionId: id,
+      agentName: () => input().agentName,
+      listen: (listener) =>
+        subscribeLiveVoiceEvents((from, event) => {
+          if (from === serverId) listener(event);
+        }),
+      keep: keepWords,
+    });
+  }
+
+  function finishSession(): void {
+    const call = sessionId;
+    const words = spokenWords;
+    sessionId = null;
+    spokenWords = null;
+    if (!words) {
+      if (call) stopCall(call);
+      return;
+    }
+    const { stopSession, online } = input();
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state !== "active") words.finishNow();
+    });
+    words.finish(
+      () => {
+        if (call) void stopSession(call).catch(() => undefined);
+      },
+      online && AppState.currentState === "active",
+      () => appState.remove(),
+    );
+  }
+
   function release(): void {
     ending?.cancel();
     ending = null;
     generation += 1;
     stopMeter();
-    if (sessionId) stopCall(sessionId);
-    sessionId = null;
-    channel?.close();
-    channel = null;
+    finishSession();
     peer?.close();
     peer = null;
-    for (const track of microphone?.getTracks() ?? []) track.stop();
-    microphone?.release();
-    microphone = null;
-    reply = null;
+    peerConnected = false;
     if (callAudio) speechNative?.setCallAudio(false);
     callAudio = false;
     update({ connected: false });
@@ -245,25 +282,48 @@ function createController({
     update({ muted: true, error: message, caption: "" });
   }
 
-  function failWithAlert(title: string, caption: string, detail: string, error: unknown): void {
+  function failWithAlert(
+    title: string,
+    caption: string,
+    detail: string,
+    error: unknown,
+    buttons?: AlertButton[],
+  ): void {
+    if (input().watch) {
+      fail(detail);
+      return;
+    }
     fail(caption);
     if (detail === caption) return;
-    showFailureAlert(error, "voice", title, detail);
+    showFailureAlert(error, "voice", title, detail, buttons);
   }
 
-  function switchToPhoneVoice(): void {
+  function providerOffButtons(error: unknown): AlertButton[] | undefined {
+    if (!saysSourceKey(error, "error.provider.off") || !input().canOpenProviders()) return undefined;
+    return [openProvidersButton(input().serverId), { text: currentText().t("common.cancel"), style: "cancel" }];
+  }
+
+  function closeNow(): void {
     release();
     open = false;
     exiting = false;
     presence.set(0);
     setState(() => CLOSED);
+  }
+
+  function switchToPhoneVoice(missingOnServer = true): void {
+    closeNow();
+    if (input().watch) {
+      input().onPhoneVoice(missingOnServer);
+      return;
+    }
     codexMissing(input().serverId);
     const text = currentText();
     showWarningAlert(
       "voice",
       text.t("mobile.chat.liveVoice.gptCodexMissingTitle"),
       text.t("mobile.chat.liveVoice.gptCodexMissing"),
-      [{ text: text.t("common.continue"), style: "cancel", onPress: () => input().onPhoneVoice() }],
+      [{ text: text.t("common.continue"), style: "cancel", onPress: () => input().onPhoneVoice(missingOnServer) }],
     );
   }
 
@@ -295,6 +355,7 @@ function createController({
       turns += 1;
       if (phase !== "speaking" && !silenceNextReply) setPhase("thinking");
     } else if (turn.step === "request-started") {
+      spokenWords?.requestStarted();
       if (phase !== "speaking" && !silenceNextReply) setPhase("thinking");
     } else if (turn.step === "reply-started") {
       ending?.replyStarted();
@@ -323,8 +384,6 @@ function createController({
   }
 
   async function connect(): Promise<void> {
-    const webRtc = liveVoiceWebRtc;
-    if (!webRtc) return;
     release();
     const own = generation;
     failed = false;
@@ -336,9 +395,29 @@ function createController({
     setPhase("starting");
     update({ error: null, caption: "" });
     stopActiveReading();
-    let stream: MediaStream;
+    const events = {
+      message: (data: unknown) => {
+        if (own === generation) modelEvent(data);
+      },
+      replyReady: () => {
+        if (own !== generation) return;
+        setReplyAudible(silencedTurn === null);
+        routeCall();
+      },
+      connected: () => {
+        if (own !== generation || !open || exiting) return;
+        peerConnected = true;
+        routeCall();
+      },
+      failed: () => {
+        if (own !== generation || !open || exiting) return;
+        if (input().watch && !peerConnected) switchToPhoneVoice(false);
+        else failEnded(null);
+      },
+    };
+    let next: LiveVoicePeer;
     try {
-      stream = await webRtc.mediaDevices.getUserMedia({ audio: true, video: false });
+      next = await (input().watch ? watchLivePeer(events) : phoneLivePeer(events));
     } catch (error) {
       if (own !== generation) return;
       const denied =
@@ -358,36 +437,16 @@ function createController({
       return;
     }
     if (own !== generation) {
-      for (const track of stream.getTracks()) track.stop();
-      stream.release();
+      next.close();
       return;
     }
-    microphone = stream;
+    peer = next;
     updateMicrophone();
+    let offered = false;
     try {
-      const connection = new webRtc.RTCPeerConnection();
-      peer = connection;
-      for (const track of stream.getAudioTracks()) connection.addTrack(track, stream);
-      connection.addEventListener("track", (event) => {
-        if (peer !== connection || event.track?.kind !== "audio") return;
-        reply = event.track;
-        setReplyAudible(silencedTurn === null);
-        routeCall();
-      });
-      connection.addEventListener("connectionstatechange", () => {
-        if (peer !== connection || !open || exiting) return;
-        if (connection.connectionState === "connected") routeCall();
-        else if (connection.connectionState === "failed") failEnded(null);
-      });
-      const events = connection.createDataChannel(EVENTS_CHANNEL);
-      channel = events;
-      events.addEventListener("message", (event) => {
-        if (peer === connection) modelEvent(event.data);
-      });
-      const offer = await connection.createOffer({});
-      await connection.setLocalDescription(offer);
-      const sdp = connection.localDescription?.sdp ?? offer.sdp;
-      if (!sdp) throw new Error("No offer.");
+      const sdp = await next.offer();
+      if (own !== generation) return;
+      offered = true;
       const { agentId, voice, model } = input();
       starting = true;
       endedEarly.clear();
@@ -416,7 +475,8 @@ function createController({
       }
       endedEarly.clear();
       sessionId = session.sessionId;
-      await connection.setRemoteDescription({ type: "answer", sdp: session.sdp });
+      if (!input().hostKeepsWords()) spokenWords = trackSpokenWords(session.sessionId);
+      await next.answer(session.sdp);
       if (own !== generation) return;
       startMeter();
       routeCall();
@@ -430,7 +490,11 @@ function createController({
       });
     } catch (error) {
       if (own !== generation) return;
-      const missingCodex = isCodexMissing(error);
+      if (input().watch && !offered) {
+        switchToPhoneVoice(false);
+        return;
+      }
+      const missingCodex = saysSourceKey(error, "error.provider.codexMissing");
       mobileAnalytics.track("voice_conversation_action", {
         action: "start",
         server_kind: "remote",
@@ -444,7 +508,13 @@ function createController({
       }
       const text = currentText();
       const caption = text.t("mobile.chat.liveVoice.gptFailed");
-      failWithAlert(text.t("mobile.chat.liveVoice.gptFailedTitle"), caption, text.errorMessage(error, caption), error);
+      failWithAlert(
+        text.t("mobile.chat.liveVoice.gptFailedTitle"),
+        caption,
+        text.errorMessage(error, caption),
+        error,
+        providerOffButtons(error),
+      );
     }
   }
 
@@ -462,6 +532,7 @@ function createController({
     exiting = true;
     release();
     update({ exit: "cancel" });
+    if (heardUser) input().onHeardCallEnd();
     void haptics.selection();
     mobileAnalytics.track("voice_conversation_action", {
       action: "end",
@@ -488,10 +559,11 @@ function createController({
       }
       if (event.kind === "ended") {
         sessionId = null;
-        stopCall(event.sessionId);
+        if (!spokenWords) stopCall(event.sessionId);
         if (!exiting) failEnded(event.error);
         return;
       }
+      if (event.role === "user" && event.text.trim()) heardUser = true;
       if (event.role === "user") heard = event.final ? event.text : heard + event.text;
       else said = event.final ? event.text : said + event.text;
       if ((event.role === "user") === (phase !== "speaking")) showCaption();
@@ -517,12 +589,13 @@ function createController({
     },
     start(): void {
       const { active, enabled, online } = input();
-      if (open || !active || !enabled || !liveVoiceWebRtc) return;
+      if (open || !active || !enabled || !hasWebRtcNativeModule) return;
       open = true;
       exiting = false;
       muted = false;
       startedAt = performance.now();
       turns = 0;
+      heardUser = false;
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       presence.set(withTiming(1, PRESENCE_OPEN));
@@ -562,6 +635,6 @@ function createController({
   };
 }
 
-function isCodexMissing(error: unknown): boolean {
-  return error instanceof Error && matchingSourceKeys(error.message).includes("error.provider.codexMissing");
+function saysSourceKey(error: unknown, key: string): boolean {
+  return error instanceof Error && matchingSourceKeys(error.message).includes(key);
 }

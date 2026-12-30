@@ -25,15 +25,19 @@ import {
   quietTeammateTurnDelivery,
   teammateRequest,
   teammateUpdate,
+  withdrawsFailureReport,
 } from "./agent/routine-quiet-runs";
 import {
+  CLAUDE_IMPORTED_NOTE_SUFFIX,
+  CLAUDE_REASONING_SUFFIX,
+  isClaudeImportedNote,
   isClaudeReasoning,
   mergeProviderHistoryMessages,
   messagesFromThreadItems,
   threadTurnBaseTime,
 } from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
-import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
+import type { ProviderHistoryItemCursor, RetiredProviderHistory } from "./database/provider-history-store";
 import { storedMessageId } from "./database/stored-message-ids";
 import type { DeliveryContext } from "./mailbox-store";
 import { runIdOrigins } from "./message-run-ids";
@@ -101,6 +105,7 @@ export interface ProviderHistoryImportInput {
   quietRoutineDelivery(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
+  routineThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
   skippableTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
@@ -246,10 +251,39 @@ export function compactImportedProviderHistory(
       result.bytes += batch.bytes;
       result.batches += 1;
       afterRowId = batch.lastRowId;
-      yield* Effect.sleep(
-        Duration.isZero(pause) ? pause : Duration.max(pause, Duration.millis(worked * COMPACTION_REST)),
-      );
+      yield* restAfter(worked, pause);
     }
+  });
+}
+
+function restAfter(worked: number, pause: Duration.Duration): Effect.Effect<void> {
+  return Effect.sleep(Duration.isZero(pause) ? pause : Duration.max(pause, Duration.millis(worked * COMPACTION_REST)));
+}
+
+export function deleteRetiredProviderHistory<E>(
+  database: {
+    retiredProviderHistory(): RetiredProviderHistory[];
+    deleteRetiredProviderHistory(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number };
+  },
+  workStepsSaved: (session: RetiredProviderHistory) => Effect.Effect<boolean, E>,
+  pause: Duration.Duration = COMPACTION_PAUSE,
+): Effect.Effect<ProviderHistoryCompactionResult, ProviderClientOperationError | E> {
+  return Effect.gen(function* () {
+    const result = { rows: 0, bytes: 0, batches: 0 };
+    for (const session of yield* providerSync(() => database.retiredProviderHistory())) {
+      const saved = !session.replaced && (yield* workStepsSaved(session));
+      if (!session.replaced && !saved) continue;
+      for (;;) {
+        const started = performance.now();
+        const batch = yield* providerSync(() => database.deleteRetiredProviderHistory(session.sessionId, saved));
+        if (batch.rows === 0) break;
+        result.rows += batch.rows;
+        result.bytes += batch.bytes;
+        result.batches += 1;
+        yield* restAfter(performance.now() - started, pause);
+      }
+    }
+    return result;
   });
 }
 
@@ -301,7 +335,8 @@ function importCompletedTurn(
         : null) ??
       fragment.turnId;
     const answers = yield* routineTurnAnswers(input, fragment.turnId, liveTurnId);
-    const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
+    const completed = fragment.status === undefined || fragment.status === "completed";
+    const routine = completed ? answers.routine : "none";
     const routineKeep =
       routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
     const routineRun = routine !== "none" && answers.routinesOnly;
@@ -319,6 +354,7 @@ function importCompletedTurn(
     let importedCount = 0;
     let afterIndex = -1;
     let complete = false;
+    let hidesMarker = completed;
     let baseTime: number | undefined;
     while (!complete) {
       const page = yield* providerSync(() =>
@@ -358,9 +394,15 @@ function importCompletedTurn(
         input.findDelivery,
         input.findMessageDelivery,
       );
-      const pageMessages = (keep === null ? messages : messages.flatMap(keep)).map((message) =>
-        maskedReply(toLiveTurn(message), input.redactModelText),
-      );
+      const silentRun =
+        routine === "none" &&
+        completed &&
+        afterIndex < 0 &&
+        complete &&
+        page.every(({ item }) => item.type === "userMessage" || isThinkingOnly(item));
+      const pageMessages = (keep === null ? messages : messages.flatMap(keep))
+        .filter((message) => !silentRun || message.author !== "assistant")
+        .map((message) => maskedReply(toLiveTurn(message), input.redactModelText));
       const first = page[0];
       const prompt = pageMessages[0];
       if (
@@ -378,6 +420,8 @@ function importCompletedTurn(
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
         reconciled = mergeProviderHistoryMessages(previous, pageMessages, input.provider);
       }
+      hidesMarker &&= !page.some(({ item }) => keepsMarker(input, item));
+      if (hidesMarker) reconciled = reconciled.flatMap(withoutAnswer(isNoUpdateAnswer));
       yield* providerSync(() =>
         input.database.importProviderHistoryMessages({
           sessionId: input.sessionId,
@@ -484,6 +528,7 @@ function routineTurnAnswers(
     let failureReported = false;
     let failureQuestioned = false;
     let imageGenerated = false;
+    let quietCallStands = false;
     let needsNoUpdate = false;
     let reportsTask = false;
     let eligibleOnly = true;
@@ -541,9 +586,15 @@ function routineTurnAnswers(
         }
         answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
-        if (isNoUpdateToolCall(item)) noUpdateCalled = true;
+        if (isNoUpdateToolCall(item)) {
+          noUpdateCalled = true;
+          quietCallStands = !failureQuestioned;
+        }
         if (isCloseWaitCall(item)) waitClosed = true;
-        if (isAcceptedFailureReport(item)) failureQuestioned = true;
+        if (isAcceptedFailureReport(item)) {
+          failureQuestioned = !withdrawsFailureReport(item);
+          quietCallStands &&= !failureQuestioned;
+        }
       }
       const cursor = rows.at(-1)?.itemIndex;
       if (rows.length < query.limit || cursor === undefined || cursor <= query.afterIndex) break;
@@ -553,7 +604,7 @@ function routineTurnAnswers(
     const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
     if (waitClosed && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
-    if (noUpdateCalled && !failureQuestioned)
+    if (quietCallStands)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");
     if (requestsOnly)
       return turnAnswers(
@@ -567,6 +618,12 @@ function routineTurnAnswers(
   });
 }
 
+function isThinkingOnly(item: ThreadItem): boolean {
+  if (item.type === "reasoning") return true;
+  if (item.type !== "agentMessage") return false;
+  return !item.text || (typeof item.id === "string" && item.id.endsWith(CLAUDE_REASONING_SUFFIX));
+}
+
 function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: ProviderHistoryFragment): boolean {
   if (input.provider !== "claude" || fragment.liveTurnId === undefined) return false;
   const row = input.database.connection
@@ -577,6 +634,14 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
     )
     .get(input.publicThreadId, fragment.liveTurnId);
   return row === undefined;
+}
+
+function keepsMarker(input: ProviderHistoryImportInput, item: ThreadItem): boolean {
+  if (item.type !== "userMessage" || typeof item.clientId !== "string") return false;
+  const context = input.findDelivery(item.clientId);
+  return (
+    (context?.delivery.sender.kind === "routine" && input.routineThread !== true) || context?.channelId !== undefined
+  );
 }
 
 function withoutAnswer(hidden: (text: string) => boolean) {
@@ -685,7 +750,8 @@ function readStoredTurnMessages(
   turnId: string,
   imported: readonly ConversationMessage[],
 ): ConversationMessage[] {
-  const narrationLimit = imported.some(isClaudeReasoning) ? -1 : 1;
+  const importedNotes = imported.filter(isClaudeImportedNote);
+  const narrationLimit = importedNotes.length > 0 || imported.some(isClaudeReasoning) ? -1 : 1;
   const identityRows = database.connection
     .prepare(
       `SELECT message_id FROM projection_thread_messages
@@ -705,6 +771,7 @@ function readStoredTurnMessages(
       `${turnId}:reasoning`,
       ...identityIds,
       ...imported.flatMap((message) => (message.id ? [message.id] : [])),
+      ...importedNotes.map(({ id }) => `${id.slice(0, -CLAUDE_IMPORTED_NOTE_SUFFIX.length)}${CLAUDE_REASONING_SUFFIX}`),
     ]),
   ];
   const placeholders = ids.map(() => "?").join(", ");

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fsPromises, { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
@@ -32,6 +32,33 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
+
+const removeFiles = fsPromises.rm;
+let refusedFolderId: string | null = null;
+let refusedRemovals = 0;
+fsPromises.rm = async (path, options) => {
+  if (refusedFolderId === null || !String(path).endsWith(join("Agents", refusedFolderId)))
+    return removeFiles(path, options);
+  refusedRemovals += 1;
+  throw Object.assign(new Error("EPERM: operation not permitted, unlink"), { code: "EPERM" });
+};
+
+const changeMode = fsPromises.chmod;
+let foreignFolder: string | null = null;
+fsPromises.chmod = async (path, mode) => {
+  if (path === foreignFolder)
+    throw Object.assign(new Error("EPERM: operation not permitted, chmod"), { code: "EPERM" });
+  return changeMode(path, mode);
+};
+
+const listFolder = fsPromises.readdir;
+let vanishingFolder: string | null = null;
+Object.assign(fsPromises, {
+  readdir: async (...parameters: Parameters<typeof listFolder>) => {
+    if (parameters[0] === vanishingFolder) rmSync(vanishingFolder, { recursive: true });
+    return listFolder(...parameters);
+  },
+});
 
 const { AgentLifecycleFailed, AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -108,7 +135,9 @@ const agents = new AgentService({
 
 const approvals: { requestId: string | number; reason: string | null }[] = [];
 const queueEvents: { agentId: string; senders: string[] }[] = [];
+const folderNotices: string[] = [];
 agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "agent_folder_held") folderNotices.push(event.message);
   if (event.type === "approval") approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
   if (event.type === "queue-changed")
     queueEvents.push({
@@ -182,6 +211,16 @@ const callFromRoutine = (name: string, agentId: string, agentIds: string[]) =>
   routineCall(name, agentId, callText(agentIds));
 
 const heldReleases = () => readJsonLines<{ threadId: string; at: number }>(heldLog);
+
+function useWindowsFolderRemoval(): () => void {
+  const platform = process.platform;
+  const removalCode = /\/agent-(?:removal|store)\.ts/u;
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    get: () => (removalCode.test(new Error().stack?.split("\n").slice(2, 4).join("\n") ?? "") ? "win32" : platform),
+  });
+  return () => Object.defineProperty(process, "platform", { configurable: true, value: platform });
+}
 
 let outside: Awaited<ReturnType<typeof openOutsideAccess>> | null = null;
 const exists = (agentId: string) => agents.listAgents().some((agent) => agent.id === agentId);
@@ -561,6 +600,126 @@ try {
     exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
 
+  const deleteFromChat = async (label: string, agentId: string) => {
+    const cards = approvals.length;
+    const call = callFromChat(label, chief.id, [agentId]);
+    const card = await waitFor(`the card to ${label}`, () => approvals[cards]);
+    await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    const { text } = await call;
+    return { text, row: JSON.parse(text).results?.[0] };
+  };
+  const readOnlyFolder = (agentId: string, name: string) => {
+    const folder = join(agentFolder(agentId), "output", name);
+    mkdirSync(join(folder, "case"), { recursive: true });
+    writeFileSync(join(folder, "result.txt"), "result");
+    chmodSync(folder, 0o500);
+    return folder;
+  };
+
+  const racing = await profile("Read-only Output");
+  vanishingFolder = join(readOnlyFolder(racing.id, "locked"), "case");
+  const racingResult = await deleteFromChat("delete an agent with read-only folders", racing.id);
+  pass(
+    "An agent with read-only folders goes away also when one of its folders disappears during the delete",
+    racingResult.row?.ok === true &&
+      !exists(racing.id) &&
+      !existsSync(agentFolder(racing.id)) &&
+      !existsSync(vanishingFolder),
+    racingResult.text,
+  );
+  vanishingFolder = null;
+
+  const foreign = await profile("Foreign Folder");
+  foreignFolder = readOnlyFolder(foreign.id, "foreign");
+  const ownedFolders = ["before", "later"].map((name) => readOnlyFolder(foreign.id, name));
+  const foreignResult = await deleteFromChat("delete an agent with a folder of another user", foreign.id);
+  pass(
+    "A folder of another user keeps the agent, and the result says that some files may be gone",
+    foreignResult.row?.ok === false &&
+      foreignResult.row.error === sourceText("error.agent.deleteFolderPartlyRefused") &&
+      exists(foreign.id) &&
+      existsSync(join(foreignFolder, "result.txt")) &&
+      ownedFolders.every((folder) => !existsSync(folder) || (statSync(folder).mode & 0o700) === 0o700),
+    foreignResult.text,
+  );
+  chmodSync(foreignFolder, 0o700);
+  foreignFolder = null;
+  const freedResult = await deleteFromChat("delete the agent again", foreign.id);
+  pass(
+    "The agent goes away after the folder of the other user is free",
+    freedResult.row?.ok === true && !exists(foreign.id) && !existsSync(agentFolder(foreign.id)),
+    freedResult.text,
+  );
+
+  const refused = await profile("Refused Folder");
+  const refusedFolder = join(agentFolder(refused.id), "tmp");
+  mkdirSync(refusedFolder);
+  writeFileSync(join(refusedFolder, "notes.txt"), "refused");
+  chmodSync(refusedFolder, 0o500);
+  const restorePlatform = useWindowsFolderRemoval();
+  try {
+    const cards = approvals.length;
+    const refusedCall = callFromChat("delete an agent with a refused folder", chief.id, [refused.id]);
+    const refusedCard = await waitFor("the card for the refused folder", () => approvals[cards]);
+    await runCauseEffect(agents.respondToApproval({ requestId: refusedCard.requestId, decision: "accept" }));
+    const refusedResult = await refusedCall;
+    const refusedRow = JSON.parse(refusedResult.text).results?.[0];
+    pass(
+      "On Windows, an agent goes away also when the system refuses to remove its files",
+      !exists(refused.id) && refusedRow?.ok === true && refusedRow.folderLeft === true && existsSync(refusedFolder),
+      refusedResult.text,
+    );
+    await waitFor("the notice about the refused files", () => folderNotices.length > 0);
+    pass(
+      "One notice says that Windows refused to remove the files, and the removal stays saved",
+      folderNotices.length === 1 &&
+        folderNotices[0] === sourceText("error.agent.deletedFolderRefused") &&
+        existsSync(join(removals, `${refused.id}.json`)),
+      JSON.stringify(folderNotices),
+    );
+    chmodSync(refusedFolder, 0o700);
+    await waitFor("the refused folder to go", () => !existsSync(join(removals, `${refused.id}.json`)));
+    pass(
+      "OpenBot removes the files by itself when the system permits it, with no second notice",
+      !existsSync(agentFolder(refused.id)) && folderNotices.length === 1,
+    );
+
+    const locked = await profile("Locked File");
+    refusedFolderId = locked.id;
+    const lockedStarted = Date.now();
+    await runCauseEffect(agents.deleteAgent(locked.id));
+    const lockedMs = Date.now() - lockedStarted;
+    pass(
+      "On Windows, an agent with a locked file goes away after one short series of tries",
+      !exists(locked.id) && existsSync(agentFolder(locked.id)) && refusedRemovals === 11 && lockedMs < 15_000,
+      `${refusedRemovals} tries, ${lockedMs} ms`,
+    );
+    await waitFor("the next try to remove the locked file", () => refusedRemovals > 11);
+    const createStarted = Date.now();
+    const created = await profile("Made Meanwhile");
+    const createMs = Date.now() - createStarted;
+    pass(
+      "A new agent does not wait for the locked file",
+      exists(created.id) && createMs < 2_000 && folderNotices.length === 1,
+      `${createMs} ms`,
+    );
+    await waitFor("the notice about the locked file", () => folderNotices.length > 1, 40_000);
+    const triesAtNotice = refusedRemovals;
+    await waitFor("two more checks of the locked file", () => refusedRemovals >= triesAtNotice + 2);
+    pass(
+      "Checks that start during a long check show no second notice",
+      folderNotices.length === 2 && triesAtNotice === 33,
+      `${folderNotices.length} notices, ${triesAtNotice} tries`,
+    );
+    refusedFolderId = null;
+    await waitFor("the locked file to go", () => !existsSync(join(removals, `${locked.id}.json`)));
+    pass("OpenBot removes the locked file by itself later", !existsSync(agentFolder(locked.id)));
+  } finally {
+    refusedFolderId = null;
+    restorePlatform();
+    if (existsSync(refusedFolder)) chmodSync(refusedFolder, 0o700);
+  }
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -571,6 +730,8 @@ try {
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  if (foreignFolder !== null && existsSync(foreignFolder)) chmodSync(foreignFolder, 0o700);
+  if (vanishingFolder !== null && existsSync(vanishingFolder)) chmodSync(dirname(vanishingFolder), 0o700);
   await rm(root, { recursive: true, force: true });
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);

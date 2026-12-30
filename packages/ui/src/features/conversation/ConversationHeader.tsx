@@ -29,7 +29,7 @@ export interface ConversationHeaderProps {
 export interface ConversationHeaderPendingModel {
   running: string;
   next: string;
-  waitsForThreads?: boolean | undefined;
+  waitsFor?: "otherWork" | "backgroundWork" | undefined;
   onKeepRunning?: (() => void) | undefined;
 }
 
@@ -45,7 +45,21 @@ function PendingModelBadge(props: { change: ConversationHeaderPendingModel }) {
   );
 }
 
-function ThreadsHoldModel(props: { change: ConversationHeaderPendingModel }) {
+const MODEL_WAIT_TEXT = {
+  otherWork: {
+    label: "conversation.header.modelAfterWork",
+    detail: "conversation.header.modelAfterWorkDetail",
+  },
+  backgroundWork: {
+    label: "conversation.header.modelAfterBackground",
+    detail: "conversation.header.modelAfterBackgroundDetail",
+  },
+} as const;
+
+function WorkHoldsModel(props: {
+  change: ConversationHeaderPendingModel;
+  work: NonNullable<ConversationHeaderPendingModel["waitsFor"]>;
+}) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
   const keep = () => {
@@ -58,12 +72,12 @@ function ThreadsHoldModel(props: { change: ConversationHeaderPendingModel }) {
         class={`${badgeVariants({ variant: "info-light" })} conversation-model-pending conversation-model-wait-trigger`}
       >
         <Clock3 aria-hidden="true" />
-        {t("conversation.header.modelAfterThreads")}
+        {t(MODEL_WAIT_TEXT[props.work].label)}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="ui-popover-menu-surface conversation-model-wait">
           <Popover.Description class="conversation-model-wait-detail">
-            {t("conversation.header.modelAfterThreadsDetail", props.change)}
+            {t(MODEL_WAIT_TEXT[props.work].detail, { running: props.change.running, next: props.change.next })}
           </Popover.Description>
           <Show when={props.change.onKeepRunning}>
             <Button variant="outline" size="sm" type="button" onClick={keep}>
@@ -105,13 +119,25 @@ function AgentTitle(props: { title: string }) {
         });
     };
     const observer = new ResizeObserver(schedule);
-    const measure = () => {
-      if (!room) return;
+    const observed = new Set<Element>();
+    const syncObserved = () => {
+      for (const part of observed) {
+        if (!part.isConnected) {
+          observer.unobserve(part);
+          observed.delete(part);
+        }
+      }
       for (const part of header.querySelectorAll(
         ".conversation-title, .conversation-heading-group, .conversation-header-actions, .agent-threads-header",
       )) {
+        if (observed.has(part)) continue;
         observer.observe(part);
+        observed.add(part);
       }
+    };
+    const measure = () => {
+      if (!room) return;
+      syncObserved();
       room.removeAttribute("data-hidden");
       const style = getComputedStyle(room);
       if (style.display === "none") return;
@@ -121,10 +147,13 @@ function AgentTitle(props: { title: string }) {
     };
     observer.observe(room);
     observer.observe(header);
+    observed.add(room);
+    observed.add(header);
     measure();
     return () => {
       schedule = undefined;
       observer.disconnect();
+      observed.clear();
       cancelAnimationFrame(frame);
     };
   });
@@ -142,21 +171,58 @@ function fitHeaderPicker(header: HTMLElement) {
     header.querySelectorAll<HTMLElement>(
       ":scope > .conversation-heading-group, :scope > .conversation-header-actions, :scope > .conversation-header-actions > *",
     );
-  const overflows = () => [...parts()].some((part) => part.scrollWidth - part.clientWidth > 1);
-  const picker = modelPickerFit(header, overflows, () => measure());
-  const measure = () => {
-    for (const part of parts()) observer.observe(part);
+  const overflows = () => {
+    for (const part of parts()) {
+      if (part.scrollWidth - part.clientWidth > 1) return true;
+    }
+    return false;
+  };
+  let frame = 0;
+  const schedule = () => {
+    if (frame !== 0) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      measure();
+    });
+  };
+  const picker = modelPickerFit(header, overflows, schedule);
+  const observed = new Set<Element>();
+  const observer = new ResizeObserver(schedule);
+  const syncObserved = () => {
+    for (const part of observed) {
+      if (!part.isConnected) {
+        observer.unobserve(part);
+        observed.delete(part);
+      }
+    }
+    for (const part of parts()) {
+      if (observed.has(part)) continue;
+      observer.observe(part);
+      observed.add(part);
+    }
     const row = header.querySelector(":scope > .conversation-heading-group > .agent-threads-header");
-    if (row) observer.observe(row);
+    if (row && !observed.has(row)) {
+      observer.observe(row);
+      observed.add(row);
+    }
+  };
+  const measure = () => {
+    if (frame !== 0) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    syncObserved();
     if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) return;
     if (header.querySelector(".provider-model-trigger")) picker.fit();
     else delete header.dataset.modelFit;
   };
-  const observer = new ResizeObserver(measure);
   observer.observe(header);
+  observed.add(header);
   measure();
   return () => {
+    cancelAnimationFrame(frame);
     observer.disconnect();
+    observed.clear();
     picker.stop();
   };
 }
@@ -210,8 +276,8 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.agent && props.pendingModel}>
           {(change) => (
-            <Show when={change().waitsForThreads} fallback={<PendingModelBadge change={change()} />}>
-              <ThreadsHoldModel change={change()} />
+            <Show when={change().waitsFor} fallback={<PendingModelBadge change={change()} />}>
+              {(work) => <WorkHoldsModel change={change()} work={work()} />}
             </Show>
           )}
         </Show>

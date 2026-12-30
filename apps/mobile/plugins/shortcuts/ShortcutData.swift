@@ -36,6 +36,7 @@ struct ShortcutDirectory: Decodable {
   let text: [String: String]
   /// The app's accent color, as `#rrggbb`.
   let accent: String
+  let voiceReady: Bool?
 
   private static let appGroup = "group.run.openbot.mobile"
   private static let directoryFile = "shortcuts.json"
@@ -130,6 +131,10 @@ enum ShortcutText {
     "mobile.settings.shortcuts.card.message": "Message {name}",
     "mobile.settings.shortcuts.card.messagePrompt": "Message to {name}",
     "mobile.settings.shortcuts.card.talk": "Talk to {name}",
+    "mobile.settings.shortcuts.card.dictate": "Dictate to {name}",
+    "mobile.settings.shortcuts.dictate.failed": "OpenBot could not start dictation.",
+    "mobile.settings.shortcuts.dictate.inCall": "End the voice conversation first, then dictate.",
+    "mobile.chat.dictation.stopped": "Dictation stopped",
     "mobile.settings.shortcuts.voice.failed": "OpenBot could not start the voice conversation.",
     "mobile.settings.shortcuts.voice.noVoice": "Set up the voice conversation in OpenBot Settings > Voice.",
     "mobile.chat.liveVoice.phase.starting": "Starting",

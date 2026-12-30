@@ -37,6 +37,7 @@ const ACTION_LABELS = new Map<string, AppTextKey>([
   ["tasks", "server.mcp.tasks"],
   ["control", "server.mcp.control"],
   ["files", "server.mcp.files"],
+  ["apps", "server.mcp.apps"],
   ["publish", "server.mcp.publish"],
   ["delegate", "server.mcp.delegate"],
   ["routines", "server.mcp.routines"],
@@ -55,6 +56,7 @@ const ACTION_LABELS = new Map<string, AppTextKey>([
 const SHORT_ACTION_LABELS = new Map<string, AppTextKey>([
   ["tasks", "server.mcp.tasksShort"],
   ["control", "server.mcp.controlShort"],
+  ["apps", "server.mcp.appsShort"],
   ["publish", "server.mcp.publishShort"],
   ["delegate", "server.mcp.delegateShort"],
   ["admin", "server.mcp.adminShort"],
@@ -62,7 +64,7 @@ const SHORT_ACTION_LABELS = new Map<string, AppTextKey>([
 
 const SUMMARY_AGENT_NAMES = 3;
 
-const commonPermissions = new Set(["tasks", "control", "files", "agents"]);
+const commonPermissions = new Set(["tasks", "control", "files", "apps", "agents"]);
 const manualTargets = new Set(["tables", "crm", "admin", "delegate"]);
 
 function initialGrant() {
@@ -272,6 +274,7 @@ export function OpenBotMcpPanel(props: {
             serverId={props.serverId}
             hostId={hostId}
             issues={panel.state?.linkIssues}
+            registrationRefused={panel.state?.registrationRefused ?? false}
             links={panel.state?.links?.map((link) => link.hostId) ?? []}
             servers={props.servers ?? []}
             calls={props.calls}

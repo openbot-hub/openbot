@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "Attività",
   "mobile.channel.task.failed": "Non riuscita",
   "mobile.channel.task.paused": "In pausa",
-  "mobile.channel.task.resume": "Riprendi",
+  "mobile.channel.task.resume": "Continua",
   "mobile.channel.task.reassign": "Riassegna",
   "mobile.channel.task.cancel": "Annulla attività",
+  "mobile.channel.task.confirmRequest":
+    "Questo annulla l’intera richiesta, non solo questa attività. Gli agenti ancora al lavoro si fermano e non potrai riprenderla. Per mantenere il resto del lavoro, continua o riassegna questa attività.",
   "mobile.channel.task.assignmentLoop":
     "{names} si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -67,6 +69,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "In attesa - {holder} usa il browser prima di {name}",
   "mobile.channel.chat.waitLimit": "In attesa - {name} ha raggiunto il limite di utilizzo",
   "mobile.channel.chat.waitLimitReset": "In attesa - {name} ha raggiunto il limite di utilizzo fino a {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} è in attesa di {service}, che non invia nulla da alcuni minuti. Attendi o interrompi il lavoro.",
   "mobile.channel.chat.waitWork": "In attesa - {name} inizia quando termina il lavoro in corso",
   "mobile.channel.chat.waitStart": "In attesa - {name} non ha ancora iniziato",
   "mobile.channel.chat.waitRestart": "In attesa - {name} si riavvia quando le attività in corso sono finite",
@@ -79,6 +83,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Inizia quando termina un'attività in corso",
   "mobile.channel.chat.waitReasonFolder": "{holder} usa prima la cartella {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} usa prima il browser",
+  "mobile.channel.chat.serviceSilentReason": "{service} non invia nulla da alcuni minuti",
   "mobile.channel.chat.waitReasonWork": "Inizia quando termina il lavoro in corso",
   "mobile.channel.chat.waitReasonStart": "Non ha ancora iniziato",
   "mobile.channel.chat.waitReasonRestart": "Si riavvia quando le attività in corso sono finite",
@@ -162,7 +167,7 @@ export const messages = {
     "I messaggi vengono eliminati e i membri li dimenticano. La configurazione del canale resta.",
   "mobile.channel.deleteHistory.confirmTitle": "Eliminare la cronologia di {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Tutti i messaggi e i file di questo canale vengono eliminati da OpenBot e i membri li dimenticano. Non puoi annullare. Membri, istruzioni, memorie, routine e attività non cambiano.",
+    "Tutti i messaggi e i file di questo canale vengono eliminati da OpenBot e i membri li dimenticano. Non puoi annullare. Membri, istruzioni, memorie, routine e attività non cambiano. OpenBot elimina anche la cronologia salvata dal provider CLI. Una parte può restare: Codex archivia soltanto le sue chat, alcuni provider non possono eliminare la propria e un server con una versione precedente la conserva.",
   "mobile.channel.deleteHistory.confirm": "Elimina cronologia",
   "mobile.channel.deleteHistory.failed": "Impossibile eliminare la cronologia",
   "mobile.channel.deleteHistory.failedBody": "L'host non ha potuto eliminare la cronologia.",

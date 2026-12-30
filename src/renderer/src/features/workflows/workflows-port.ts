@@ -14,7 +14,6 @@ import {
   STORAGE_CAPABILITY,
   type StorageUsage,
   type StoredFileRow,
-  telegramChatIsDirect,
   WORKFLOW_ASSET_TYPES,
   WORKFLOW_PICTURE_TYPES,
   type WorkflowFileMediaKind,
@@ -22,6 +21,7 @@ import {
   type WorkflowFoldersSnapshot,
   workflowAssetClipMedia,
   workflowAssetType,
+  workflowEmailFolders,
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { WORKFLOWS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
@@ -54,6 +54,8 @@ import type {
   WorkflowTelegramChat,
 } from "@openbot/ui/features/workflows/workflow-model";
 import { currentText } from "@openbot/ui/text";
+import { onServerReconnect } from "../../server-reconnect";
+import { desktopAgentError } from "../agents/agent-error-text";
 import {
   type GitHubConnectorPort,
   githubConnectorPort,
@@ -61,6 +63,7 @@ import {
 } from "../connectors/github-connector-port";
 import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { isTaskEvent, type TaskEvent } from "../tasks/tasks-port";
+import { workflowPlaces, workflowSlackWorkspaces, workflowTelegramChats } from "./workflow-option-lists";
 
 type WorkflowsApi = OpenBotDesktopApi["workflows"];
 type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog";
@@ -131,7 +134,10 @@ export interface WorkflowHost {
   mediaUrl(attachmentId: string, kind: WorkflowFileMediaKind): string | null | undefined;
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
+  connectAgain?(): (() => Promise<void>) | undefined;
   remote(): boolean;
+  inBrowser(): boolean;
+  agentError(message: string): string;
   openUrl(url: string): Promise<void>;
 }
 
@@ -155,24 +161,7 @@ export async function workflowEmailMailboxes(
   overview: () => Promise<EmailOverview>,
 ): Promise<WorkflowEmailMailbox[]> {
   if (!(await settings()).enabled) return [];
-  const { accounts, folders, rules, domainRules = [] } = await overview();
-  return accounts.map((account) => {
-    const watched = new Set(
-      [...rules, ...domainRules].filter((rule) => rule.accountId === account.id).map((rule) => rule.folderPath),
-    );
-    return {
-      accountId: account.id,
-      address: account.address,
-      folders: folders
-        .filter(
-          (folder) =>
-            folder.accountId === account.id &&
-            folder.selectable &&
-            (folder.role === "inbox" || folder.path.toUpperCase() === "INBOX" || watched.has(folder.path)),
-        )
-        .map((folder) => ({ path: folder.path, name: folder.name })),
-    };
-  });
+  return workflowEmailFolders(await overview());
 }
 
 export function keptPicture(fileId: string, file: File, mimeType: string, previewUrl: string | null): StoredFileRow {
@@ -295,12 +284,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
         const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
           if (scoped.serverId === serverId && isWorkflowBuilderEvent(scoped.event)) apply(scoped.event);
         });
-        let online = true;
-        const reconnect = window.openbot.servers.onEvent((servers) => {
-          const now = servers.some((entry) => entry.id === serverId && entry.state === "online");
-          if (now && !online) reload();
-          online = now;
-        });
+        const reconnect = onServerReconnect(serverId, reload);
         return () => {
           unsubscribe();
           reconnect();
@@ -327,12 +311,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       const synced = window.openbot.agent.onSyncChanged((change) => {
         if (change.serverId === serverId && change.name === WORKFLOWS_SYNC_COLLECTION.name) changed(null);
       });
-      let online = true;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
-        const now = servers.some((server) => server.id === serverId && server.state === "online");
-        if (now && !online) changed(null);
-        online = now;
-      });
+      const reconnect = onServerReconnect(serverId, () => changed(null));
       return () => {
         unsubscribe();
         synced();
@@ -359,17 +338,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       }),
     async places() {
       if (!placesSupported()) return [];
-      const connections = await options();
-      return connections.flatMap((connection) =>
-        connection.places.map((place) => ({
-          connectionId: connection.connectionId,
-          placeId: place.id,
-          label: `${connection.connectionName} · ${place.name}`,
-          platform: connection.platform,
-          connection: connection.connectionName,
-          name: place.name,
-        })),
-      );
+      return workflowPlaces(await options());
     },
     async channels() {
       if (!channelsSupported()) return [];
@@ -403,23 +372,11 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     },
     async telegramChats() {
       if (!chatsSupported()) return [];
-      return (await options())
-        .filter((option) => option.platform === "telegram")
-        .map((option) => ({
-          connectionId: option.connectionId,
-          name: option.connectionName,
-          direct: telegramChatIsDirect(option.places),
-        }));
+      return workflowTelegramChats(await options());
     },
     async slackWorkspaces() {
       if (!chatsSupported()) return [];
-      return (await options())
-        .filter((option) => option.platform === "slack")
-        .map((option) => ({
-          connectionId: option.connectionId,
-          name: option.connectionName,
-          channels: option.places.map((place) => ({ id: place.id, name: place.name.replace(/^#/u, "") })),
-        }));
+      return workflowSlackWorkspaces(await options());
     },
     async emailMailboxes() {
       if (!serverCanAdminister(server(), WORKFLOWS_EMAIL_CAPABILITY)) return [];
@@ -473,7 +430,10 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     get githubConnector() {
       return local() ? githubConnectorPort() : hostGitHub;
     },
+    connectAgain: () => (local() ? () => window.openbot.events.connectAgain() : undefined),
     remote: () => !local(),
+    inBrowser: () => false,
+    agentError: (message) => desktopAgentError(message, server()),
     openUrl: (url) => window.openbot.openUrl(url),
   };
 }

@@ -92,7 +92,6 @@ import type {
   SpreadsheetCellInput,
   SpreadsheetCellValue,
   SteerQueuedMessageInput,
-  TeamInviteSummary,
   TeamMemberSummary,
   TeamRealtimeEvent,
   UpdateAgentInput,
@@ -141,6 +140,12 @@ import { guardedListDecoder, optionalHistoryExtent, requiredString } from "@open
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import {
+  isStudioExploreHostResult,
+  type StudioExploreHostInput,
+  type StudioExploreHostResult,
+} from "@openbot/contracts/studio-explore";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -181,6 +186,12 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
@@ -191,6 +202,7 @@ import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
+  remoteHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
@@ -319,6 +331,8 @@ import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
+import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY, STUDIO_EXPLORE_ROUTE } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -351,6 +365,7 @@ import {
   WORKSPACE_PATH_FIND_ROUTE,
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { matchingSourceKeys } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
 import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
@@ -368,8 +383,8 @@ import {
   RemoteDirectoryError,
   RemoteTeamDirectoryClient,
   type RemoteTeamHost,
-  type RemoteTeamInvite,
-  type RemoteTeamMember,
+  toTeamInvite,
+  toTeamMember,
 } from "@openbot/team-client/remote-directory";
 import {
   createRemoteTeamPeer,
@@ -456,6 +471,11 @@ export interface WebFile {
   name: string;
   mimeType: string;
   base64: string;
+  bytes?: Uint8Array<ArrayBuffer> | undefined;
+}
+
+export function webFileBytes(file: WebFile): Uint8Array<ArrayBuffer> {
+  return file.bytes ?? base64ToBytes(file.base64);
 }
 
 interface WebEarlyReads {
@@ -483,6 +503,8 @@ interface WebOwnerTransfers {
   decline(transferId: string): Promise<void>;
   listedKey?(): string | null;
 }
+
+type UploadProgressListener = (sent: number) => void;
 
 export interface WebWorkspaceRuntime {
   admin?: WebAdminRuntime;
@@ -581,15 +603,18 @@ export interface WebWorkspaceRuntime {
   reorderQueue(input: ReorderQueueInput): Promise<void>;
   approve(input: RespondToApprovalInput): Promise<void>;
   answer(input: RespondToPromptInput): Promise<void>;
-  upload(file: File): Promise<AttachmentSummary>;
+  upload(file: File, onProgress?: UploadProgressListener): Promise<AttachmentSummary>;
   cancelUpload(): Promise<void>;
   discard(attachmentId: string): Promise<void>;
   download(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebFile>;
   downloadPreview(attachmentId: string): Promise<WebFile>;
+  downloadPoster(attachmentId: string): Promise<WebFile>;
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
+  studioExplore(input: StudioExploreHostInput): Promise<StudioExploreHostResult>;
+  studioApp(input: StudioAppInput): Promise<StudioAppResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
@@ -628,6 +653,7 @@ export interface WebWorkspaceRuntime {
   setAvatar(agentId: string, image: AvatarImageInput | null): Promise<void>;
   agentAvatar(agentId: string, avatarUrl: string): Promise<string>;
   hostAgentPicture?: (hostId: string, agentId: string, source: string) => Promise<string>;
+  hostAgentColors?: (hostId: string) => Promise<AgentColors>;
   models(): Promise<ClientAgentModelOption[]>;
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
@@ -656,6 +682,7 @@ export interface WebRuntimeEvents {
   hostState?(hostId: string, state: WebHostState): void;
   hostSessionRevoked?(): void;
   hostTaken?(hostId: string): void;
+  holdsDraft?(draftId: string): boolean;
   hostNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
   liveTicket?(sessionId: string, clientPublicKey: string): Promise<RemoteSessionTicket | null>;
   liveHosts?(bookmark: string | null): Promise<AccountLiveHostList | null>;
@@ -804,6 +831,7 @@ export function createWebWorkspaceRuntime(
     },
   };
   const downloadProgress = new Map<string, RemoteDownloadWatch["onProgress"]>();
+  const uploadProgress = new Map<string, UploadProgressListener>();
   let waitingHostId: string | null = null;
   let sync: { hostId: string; state: ClientSync; paused: boolean } | null = null;
   const parkedAgents = new Map<string, AgentsSync>();
@@ -891,6 +919,7 @@ export function createWebWorkspaceRuntime(
     onAccountProfileChanged: events.accountChanged,
     onAccountServersChanged: async () => events.serversChanged?.(),
     onDownloadProgress: async ({ commandId, received, total }) => downloadProgress.get(commandId)?.(received, total),
+    onUploadProgress: async ({ commandId, sent }) => uploadProgress.get(commandId)?.(sent),
   };
   const hostProtocols = {
     get: (id: string) => savedHostProtocol(accountId, id),
@@ -956,6 +985,10 @@ export function createWebWorkspaceRuntime(
           : {}),
       })
     : undefined;
+  function backgroundHosts(): WebHostConnections {
+    if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
+    return hosts;
+  }
   hostChannel?.addEventListener("message", (event) => {
     const message = decodeWebHostTabMessage(event.data);
     if (!message || disposed || !("requestId" in message) || message.hostId !== lockedHostId) return;
@@ -1026,7 +1059,7 @@ export function createWebWorkspaceRuntime(
       draftCleanupRetryHosts.delete(hostId);
       return;
     }
-    for (const id of [...ids]) {
+    for (const id of [...ids].filter((draftId) => !events.holdsDraft?.(draftId))) {
       if (lockedHostId !== hostId) {
         draftCleanupRetryHosts.add(hostId);
         return;
@@ -1081,13 +1114,14 @@ export function createWebWorkspaceRuntime(
       ? request("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, {}).then(decodeProviderModelSources, () => [])
       : [];
   }
-  async function request(
+  async function requestResult(
     method: string,
     path: string,
     body: TeamProtocolV2Json = {},
     upload?: RemoteFileUploadSource,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
   ) {
     if (disposed) throw new Error(currentText().t("webClient.error.connectionClosed"));
     const current = generation;
@@ -1096,6 +1130,7 @@ export function createWebWorkspaceRuntime(
       method === "GET" && path === TEAM_API_ROUTES.me ? 15_000 : remoteWorkspaceReadTimeout(method, path);
     const id = crypto.randomUUID();
     if (download) downloadProgress.set(id, download.onProgress);
+    if (onUploadProgress) uploadProgress.set(id, onUploadProgress);
     const result = await peer
       .execute({
         id,
@@ -1110,6 +1145,7 @@ export function createWebWorkspaceRuntime(
       })
       .finally(() => {
         downloadProgress.delete(id);
+        uploadProgress.delete(id);
         noteSyncWrite(method, path, requestHostId);
       });
     if (disposed || generation !== current) throw new Error(currentText().t("webClient.error.hostChanged"));
@@ -1132,9 +1168,30 @@ export function createWebWorkspaceRuntime(
           (upload ? uploadFailure(result) : null) ??
           slowExport(path, result) ??
           currentText().t("webClient.error.requestIncomplete"),
-        result.status === undefined ? (result.reference ?? null) : referenceFrom("http", result.status),
+        result.status === undefined ? unsentReference(result) : referenceFrom("http", result.status),
       );
-    return result.body;
+    return result;
+  }
+  async function request(
+    method: string,
+    path: string,
+    body: TeamProtocolV2Json = {},
+    upload?: RemoteFileUploadSource,
+    largeDownload?: RemoteLargeDownload,
+    download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
+  ) {
+    return (await requestResult(method, path, body, upload, largeDownload, download, onUploadProgress)).body;
+  }
+  async function requestFile(
+    method: string,
+    path: string,
+    body: TeamProtocolV2Json = {},
+    largeDownload?: RemoteLargeDownload,
+    download?: RemoteDownloadWatch,
+  ) {
+    const result = await requestResult(method, path, body, undefined, largeDownload, download);
+    return result.binaryFile ?? result.body;
   }
   async function teamApi<T>(
     method: string,
@@ -1176,6 +1233,10 @@ export function createWebWorkspaceRuntime(
       () => ({ ...agent, providerAccountId: accountId }),
       () => agent,
     );
+  }
+  async function listOwnAgentColors(): Promise<AgentColors> {
+    if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
+    return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
   }
   async function writeAgentVoices(input: AgentVoiceChanges): Promise<AgentVoices> {
     if (!capabilities.includes(AGENT_VOICES_CAPABILITY))
@@ -1357,9 +1418,13 @@ export function createWebWorkspaceRuntime(
     if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
     if (size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
   }
-  const uploadWebFile = (file: AttachmentDataInput) =>
+  const uploadRequest =
+    (onProgress: UploadProgressListener): TeamApiRequest =>
+    async (method, path, decode, body, upload) =>
+      decode(await request(method, path, body, upload, undefined, undefined, onProgress));
+  const uploadWebFile = (file: AttachmentDataInput, onProgress?: UploadProgressListener) =>
     Effect.runPromise(
-      uploadAttachmentDraft(teamApi, {
+      uploadAttachmentDraft(onProgress ? uploadRequest(onProgress) : teamApi, {
         ...file,
         bytes: new Uint8Array(file.bytes),
         base64: "",
@@ -1609,38 +1674,53 @@ export function createWebWorkspaceRuntime(
     async browserTabs() {
       const value = await request("GET", TEAM_API_ROUTES.browser.tabs);
       if (!Array.isArray(value)) throw new Error(currentText().t("error.remote.invalidData"));
-      const held = capabilities.includes(BROWSER_USER_CONTROL_CAPABILITY)
-        ? new Set(decodeBrowserUserControlSnapshot(await request("POST", BROWSER_USER_CONTROL_ROUTES.state, {})).tabIds)
-        : new Set<string>();
-      const pageStates = capabilities.includes(BROWSER_PAGE_STATE_CAPABILITY)
-        ? new Map(
-            decodeBrowserPageStateSnapshot(await request("POST", BROWSER_PAGE_STATE_ROUTES.state, {})).tabs.map(
-              ({ tabId, ...state }) => [tabId, state],
-            ),
-          )
-        : new Map<string, { canGoBack: boolean; canGoForward: boolean }>();
-      const httpSignIns = capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY)
-        ? new Map(
-            decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, {})).tabs.map(
-              ({ tabId, origin, refused }) => [tabId, { origin, ...(refused ? { refused: true as const } : {}) }],
-            ),
-          )
-        : new Map<string, BrowserHttpSignIn>();
-      const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
-        ? new Map(
-            decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
-              ({ tabId, ...notes }) => [tabId, notes],
-            ),
-          )
-        : new Map<string, BrowserElementNotes>();
+      if (value.length === 0) return [];
+      const [held, pageStates, httpSignIns, appLinks, elementNotes] = await Promise.all([
+        capabilities.includes(BROWSER_USER_CONTROL_CAPABILITY)
+          ? request("POST", BROWSER_USER_CONTROL_ROUTES.state, {}).then(
+              (snapshot) => new Set(decodeBrowserUserControlSnapshot(snapshot).tabIds),
+            )
+          : new Set<string>(),
+        capabilities.includes(BROWSER_PAGE_STATE_CAPABILITY)
+          ? request("POST", BROWSER_PAGE_STATE_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserPageStateSnapshot(snapshot).tabs.map(({ tabId, ...state }) => [tabId, state])),
+            )
+          : new Map<string, { canGoBack: boolean; canGoForward: boolean }>(),
+        capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY)
+          ? request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(
+                  decodeBrowserHttpSignInSnapshot(snapshot).tabs.map(({ tabId, origin, refused }) => [
+                    tabId,
+                    { origin, ...(refused ? { refused: true as const } : {}) },
+                  ]),
+                ),
+            )
+          : new Map<string, BrowserHttpSignIn>(),
+        capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
+          ? request("POST", BROWSER_APP_LINKS_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserAppLinksSnapshot(snapshot).tabs.map(({ tabId, id }) => [tabId, { id }])),
+            )
+          : new Map<string, { id: string }>(),
+        capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
+          ? request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserElementNotesSnapshot(snapshot).tabs.map(({ tabId, ...notes }) => [tabId, notes])),
+            )
+          : new Map<string, BrowserElementNotes>(),
+      ]);
       return value.map(decodeWebBrowserTab).map((tab) => {
         const httpSignIn = httpSignIns.get(tab.id);
+        const appLink = appLinks.get(tab.id);
         const notes = elementNotes.get(tab.id);
         return {
           ...tab,
           ...(held.has(tab.id) ? { userControl: true as const } : {}),
           ...pageStates.get(tab.id),
           ...(httpSignIn ? { httpSignIn } : {}),
+          ...(appLink ? { appLink } : {}),
           ...(notes ? { elementNotes: notes } : {}),
         };
       });
@@ -1673,7 +1753,8 @@ export function createWebWorkspaceRuntime(
     async answerBrowserHttpSignIn(input) {
       if (!capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
         throw new Error(currentText().t("error.backend.browserHttpSignInUnsupported"));
-      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...input }));
+      const answer = remoteHttpSignInAnswer(input);
+      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...answer }));
     },
     async changeBrowserElementNotes(change) {
       if (!capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY))
@@ -1924,8 +2005,13 @@ export function createWebWorkspaceRuntime(
     async deleteHistory(input) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.historyDeleteUnsupported"));
-      if (input.kind === "agent") await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId });
-      else await request("POST", CHAT_HISTORY_ROUTES.channelDelete, { channelId: input.channelId });
+      if (input.kind === "agent")
+        await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId, deleteProviderHistory: true });
+      else
+        await request("POST", CHAT_HISTORY_ROUTES.channelDelete, {
+          channelId: input.channelId,
+          deleteProviderHistory: true,
+        });
     },
     async clearChannelContext(channelId) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
@@ -2052,8 +2138,10 @@ export function createWebWorkspaceRuntime(
         return readAgentPicture(accountId, hostId, agentId, source, async () =>
           agentPictureDataUrl(await request("GET", agentPicturePath(agentId, source))),
         );
-      if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-      return hosts.agentPicture(hostId, agentId, source);
+      return backgroundHosts().agentPicture(hostId, agentId, source);
+    },
+    async hostAgentColors(hostId) {
+      return hostId === lockedHostId ? listOwnAgentColors() : backgroundHosts().agentColors(hostId);
     },
     async send(id, text, attachmentDraftIds, replyToMessageId = null, clientMessageId, voiceRecordingDraftId, spoken) {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -2118,18 +2206,21 @@ export function createWebWorkspaceRuntime(
     async answer(input) {
       await request("POST", TEAM_API_ROUTES.respond.prompt, { ...input });
     },
-    async upload(file) {
+    async upload(file, onProgress) {
       const uploadHostGeneration = generation;
       const currentUpload = ++uploadGeneration;
       assertWebUpload(file.name, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (currentUpload !== uploadGeneration || uploadHostGeneration !== generation)
         throw new Error(currentText().t("webClient.error.uploadCancelled"));
-      const value = await uploadWebFile({
-        name: file.name,
-        mimeType: file.type || "application/octet-stream",
-        bytes,
-      });
+      const value = await uploadWebFile(
+        {
+          name: file.name,
+          mimeType: file.type || "application/octet-stream",
+          bytes,
+        },
+        onProgress,
+      );
       if (currentUpload !== uploadGeneration) {
         if (uploadHostGeneration === generation)
           await Effect.runPromise(
@@ -2157,39 +2248,57 @@ export function createWebWorkspaceRuntime(
     },
     async download(id, progress) {
       return decodeWebFile(
-        await request("GET", TEAM_API_ROUTES.attachment(id), {}, undefined, WEB_FILE_DOWNLOAD, progress),
+        await requestFile("GET", TEAM_API_ROUTES.attachment(id), {}, WEB_BINARY_FILE_DOWNLOAD, progress),
       );
     },
     async downloadPreview(id) {
       return decodeWebFile(
-        await request("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, WEB_BINARY_FILE_DOWNLOAD),
       );
+    },
+    async downloadPoster(id) {
+      return decodeWebFile(await requestFile("GET", attachmentPosterPath(id), {}, WEB_BINARY_FILE_DOWNLOAD));
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });
       return decodeWebFile(
-        await request("GET", `${TEAM_API_ROUTES.sharedFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", `${TEAM_API_ROUTES.sharedFiles}?${query}`, {}, WEB_BINARY_FILE_DOWNLOAD),
       );
     },
     async workspaceFile(agentId, path, options) {
       const query = new URLSearchParams({ botId: agentId, path });
       if (options?.exactPath) query.set(WORKSPACE_FILE_EXACT_PATH_QUERY, "1");
       return decodeWebFile(
-        await request("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
+        await requestFile("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, WEB_BINARY_FILE_DOWNLOAD),
       );
     },
     async studioHistory(input) {
       if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
-      const waits = input.kind === "preview" ? WEB_FILE_DOWNLOAD : undefined;
-      const value = await request("POST", STUDIO_HISTORY_ROUTE, input, undefined, waits);
+      const waits = input.kind === "preview" ? WEB_BINARY_FILE_DOWNLOAD : undefined;
+      const value = await requestFile("POST", STUDIO_HISTORY_ROUTE, input, waits);
       if (isStudioHistoryResult(value)) return value;
       if (input.kind !== "preview") throw new Error(currentText().t("error.team.requestFailed"));
-      return { kind: "web", html: new TextDecoder().decode(base64ToBytes(decodeWebFile(value).base64)) };
+      return { kind: "web", html: new TextDecoder().decode(webFileBytes(decodeWebFile(value))) };
     },
     async studioShare(input) {
       if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
       const value = await request("POST", STUDIO_SHARE_ROUTE, { ...input });
       if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
+    async studioExplore(input) {
+      if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "publish" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_EXPLORE_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioExploreHostResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
+    async studioApp(input) {
+      if (!connectedCompatibility) throw new Error(currentText().t("webClient.error.hostNotConnected"));
+      if (!capabilities.includes(STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "copy" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_APPS_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioAppResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
     async workspaceDirectory(agentId, path) {
@@ -2229,10 +2338,7 @@ export function createWebWorkspaceRuntime(
       runTeamEffect(listHiddenAgents(teamApi).pipe(Effect.mapError((error) => error.cause))),
     setAgentHidden: (input) =>
       runTeamEffect(setAgentHidden(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
-    async listAgentColors() {
-      if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
-      return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
-    },
+    listAgentColors: listOwnAgentColors,
     async listAgentVoices() {
       if (!capabilities.includes(AGENT_VOICES_CAPABILITY)) return { agents: [] };
       return runTeamEffect(readAgentVoices(teamApi).pipe(Effect.mapError((error) => error.cause)));
@@ -2257,10 +2363,7 @@ export function createWebWorkspaceRuntime(
         ),
     },
     async listAgentNotificationLevels(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.agentNotificationLevels(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().agentNotificationLevels(hostId);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY)) return { server: null, agents: [] };
       return readNotificationLevels();
     },
@@ -2269,10 +2372,7 @@ export function createWebWorkspaceRuntime(
       return supportsTeamCapability(capabilities, capability) ? teamApi : undefined;
     },
     async notificationSettings(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationSettings(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationSettings(hostId);
       const [agents, levels] = await Promise.all([
         syncedRead((state) => state.agents()) ?? readAgents(),
         capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY) ? readNotificationLevels() : null,
@@ -2280,36 +2380,24 @@ export function createWebWorkspaceRuntime(
       return { agents, levels };
     },
     async setHostAgentNotificationLevel(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setAgentNotificationLevel(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setAgentNotificationLevel(hostId, input);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY))
         throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
       return runTeamEffect(setAgentNotificationLevel(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setOwnServerNotificationLevel(hostId, level) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setOwnServerNotificationLevel(hostId, level);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setOwnServerNotificationLevel(hostId, level);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY))
         throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
       return runTeamEffect(setOwnServerNotificationLevel(teamApi, level).pipe(Effect.mapError((error) => error.cause)));
     },
     async notificationRules(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationRules(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationRules(hostId);
       if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return null;
       return runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause)));
     },
     async notificationRulesSettings(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationRulesSettings(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationRulesSettings(hostId);
       if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return { agents: [], channels: [], rules: null };
       const [rules, agents, list] = await Promise.all([
         runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause))),
@@ -2319,75 +2407,80 @@ export function createWebWorkspaceRuntime(
       return { agents, channels: list, rules };
     },
     async setNotificationDefaults(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setNotificationDefaults(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setNotificationDefaults(hostId, input);
       requireNotificationRules();
       return runTeamEffect(setNotificationDefaults(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setNotificationException(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setNotificationException(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setNotificationException(hostId, input);
       requireNotificationRules();
       return runTeamEffect(setNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async removeNotificationException(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.removeNotificationException(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().removeNotificationException(hostId, input);
       requireNotificationRules();
       return runTeamEffect(removeNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async models() {
-      const [listed, capabilities] = await Promise.all([
+      const [listed, metadata] = await Promise.all([
         request("GET", TEAM_API_ROUTES.agents.models),
-        negotiatedCapabilities(),
+        negotiatedCapabilities().then(async (negotiated) => {
+          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
+            negotiated.includes(AGENT_SPEED_CAPABILITY)
+              ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
+              : negotiated.includes(AGENT_FAST_MODE_CAPABILITY)
+                ? request("POST", AGENT_FAST_MODE_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
+                : [],
+            negotiated.includes(MODEL_VISIBILITY_CAPABILITY)
+              ? request("POST", MODEL_VISIBILITY_ROUTES.listing, {}).then(decodeAgentModelListings, () => [])
+              : [],
+            negotiated.includes(MODEL_STEERING_CAPABILITY)
+              ? request("POST", MODEL_STEERING_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(MODEL_VISIBILITY_KEPT_CAPABILITY)
+              ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(AGENT_MODEL_INPUTS_CAPABILITY)
+              ? request("POST", AGENT_MODEL_INPUTS_ROUTES.list, {}).then(decodeAgentModelInputs, () => [])
+              : [],
+            negotiated.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
+              ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+              ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+          ]);
+          return {
+            fast,
+            listings,
+            steering,
+            kept,
+            inputs,
+            hearing,
+            fixedEfforts,
+            workspaceOnlyLimit: negotiated.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
+          };
+        }),
       ]);
       const models = guardedListDecoder(isClientAgentModelOption, "models")(listed);
-      const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
-        capabilities.includes(AGENT_SPEED_CAPABILITY)
-          ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
-          : capabilities.includes(AGENT_FAST_MODE_CAPABILITY)
-            ? request("POST", AGENT_FAST_MODE_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
-            : [],
-        capabilities.includes(MODEL_VISIBILITY_CAPABILITY)
-          ? request("POST", MODEL_VISIBILITY_ROUTES.listing, {}).then(decodeAgentModelListings, () => [])
-          : [],
-        capabilities.includes(MODEL_STEERING_CAPABILITY)
-          ? request("POST", MODEL_STEERING_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(MODEL_VISIBILITY_KEPT_CAPABILITY)
-          ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(AGENT_MODEL_INPUTS_CAPABILITY)
-          ? request("POST", AGENT_MODEL_INPUTS_ROUTES.list, {}).then(decodeAgentModelInputs, () => [])
-          : [],
-        capabilities.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
-          ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
-          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-      ]);
       return withWorkspaceOnlyLimit(
         withAudioModels(
           withModelInputs(
             withSteeringModels(
               withKeptModels(
-                withModelListings(withFixedEffortModels(withFastServiceTiers(models, fast), fixedEfforts), listings),
-                kept,
+                withModelListings(
+                  withFixedEffortModels(withFastServiceTiers(models, metadata.fast), metadata.fixedEfforts),
+                  metadata.listings,
+                ),
+                metadata.kept,
               ),
-              steering,
+              metadata.steering,
             ),
-            inputs,
+            metadata.inputs,
           ),
-          hearing,
+          metadata.hearing,
         ),
-        capabilities.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
+        metadata.workspaceOnlyLimit,
       );
     },
     async status() {
@@ -2612,6 +2705,7 @@ export function createWebWorkspaceRuntime(
 
 const WEB_FILE_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 const WEB_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES };
+const WEB_BINARY_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES, binary: true };
 
 interface ChannelPicture {
   source: string;
@@ -2633,31 +2727,61 @@ function channelPictureVersion(source: string, channelId: string): string | null
 
 export function decodeWebFile(value: unknown): WebFile {
   if (!isDynamicRecord(value)) throw new Error(currentText().t("error.remote.invalidData"));
+  const name = requiredString(value, "name");
+  const mimeType = requiredString(value, "mimeType");
+  if (value.bytes instanceof Uint8Array) {
+    if (value.bytes.byteLength > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
+    const bytes =
+      value.bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(value.bytes.buffer, value.bytes.byteOffset, value.bytes.byteLength)
+        : new Uint8Array(value.bytes);
+    return {
+      name,
+      mimeType,
+      base64: isString(value.base64) ? value.base64 : "",
+      bytes,
+    };
+  }
   const base64 = requiredString(value, "base64");
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   if ((base64.length / 4) * 3 - padding > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
   return {
-    name: requiredString(value, "name"),
-    mimeType: requiredString(value, "mimeType"),
+    name,
+    mimeType,
     base64,
   };
 }
 
 const UPLOAD_FAILURE_KEYS = [
-  "error.remote.uploadTimeout",
-  "error.remote.attachmentConnectionClosed",
-  "error.remote.attachmentConnectionChanged",
   "error.remote.attachmentRejected",
   "error.remote.attachmentChanged",
   "error.remote.fileTooLarge",
   "error.remote.uploadCancelled",
 ] as const;
 
+const STOPPED_UPLOAD_KEYS = [
+  "error.remote.uploadTimeout",
+  "error.remote.attachmentConnectionClosed",
+  "error.remote.attachmentConnectionChanged",
+  "error.remote.channelBackpressure",
+  "error.remote.channelNotOpen",
+  "error.remote.requestNotSent",
+  "error.remote.selectedServerOffline",
+  "error.remote.serverDisconnected",
+] as const;
+
 function uploadFailure(result: RemoteTeamCommandResult): string | null {
   if (result.ok || result.status !== undefined || result.reference?.startsWith("host/") || !result.error) return null;
   const keys = matchingSourceKeys(result.error.trim());
+  if (STOPPED_UPLOAD_KEYS.some((candidate) => keys.includes(candidate)))
+    return currentText().t("error.remote.uploadStopped");
   const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
   return key ? currentText().t(key) : null;
+}
+
+function unsentReference(result: RemoteTeamCommandResult): string | null {
+  const dropped = !result.ok && result.error === sourceText("error.remote.serverDisconnected");
+  return result.reference ?? (dropped ? referenceFrom("http", 503, "remote_disconnected") : null);
 }
 
 function slowExport(path: string, result: RemoteTeamCommandResult): string | null {
@@ -2675,31 +2799,6 @@ function hostRefusal(result: RemoteTeamCommandResult): string | null {
   if (!isString(reason) || !reason.trim()) return null;
   const text = reason.trim();
   return text.length > 300 ? `${text.slice(0, 299)}…` : text;
-}
-
-function toTeamMember(member: RemoteTeamMember): TeamMemberSummary {
-  return {
-    id: member.membershipId,
-    username: member.email,
-    email: member.email,
-    name: member.name,
-    avatarUrl: member.avatarUrl ?? null,
-    role: member.role,
-    createdAt: new Date(member.createdAt ?? 0).toISOString(),
-    disabled: member.status !== "active",
-  };
-}
-
-function toTeamInvite(invite: RemoteTeamInvite): TeamInviteSummary {
-  return {
-    id: invite.inviteId,
-    role: invite.role,
-    expiresAt: new Date(invite.expiresAt).toISOString(),
-    usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
-    email: invite.email,
-    permanent: invite.permanent,
-    useCount: invite.useCount,
-  };
 }
 
 function queueSnapshot(agentId: string, value: unknown): QueueSnapshot {

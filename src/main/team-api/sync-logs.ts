@@ -48,7 +48,11 @@ type TeamSyncChannels = Pick<ChannelService, "store" | "taskWaits" | "startingTa
 export interface TeamSyncLogSources {
   agents(): Pick<
     TeamApiAgents,
-    "listAgents" | "queuedDeliveryPositions" | "readConversationPageFor" | "readConversationMetadataFor"
+    | "listAgents"
+    | "queuedDeliveryPositions"
+    | "readConversationHeaderFor"
+    | "readConversationPageFor"
+    | "readConversationMetadataFor"
   >;
   channels(): TeamSyncChannels | undefined;
   database(): Pick<OpenBotDatabase, "connection"> | undefined;
@@ -78,7 +82,7 @@ const QUEUE_MARK_WIDTH = 8;
 const ROW_BODY_BUDGET = Math.floor(SYNC_LIMITS.rowBytes * 0.75);
 const THREAD_ORDER_COLUMNS = "group_start, group_first, group_id, turn_rank, created_at, ordinal";
 
-export type TeamSyncLogBody = ConversationPage | ChannelPage;
+type TeamSyncLogBody = ConversationPage | ChannelPage;
 
 export function teamSyncLogs(sources: TeamSyncLogSources): SyncHostLog<TeamSyncViewer>[] {
   return [agentMessagesLog(sources), channelMessagesLog(sources)];
@@ -101,6 +105,10 @@ export function channelWaitsMark(sources: TeamSyncLogSources, channelId: string)
 
 export function teamSyncPageMetas(sources: TeamSyncLogSources): SyncHostCollection<TeamSyncViewer>[] {
   return [conversationPageMeta(sources), channelPageMeta(sources)];
+}
+
+function readConversationHeader(sources: TeamSyncLogSources, agentId: string) {
+  return runCauseEffect(sources.agents().readConversationHeaderFor(agentId));
 }
 
 function readConversationMetadata(sources: TeamSyncLogSources, viewer: TeamSyncViewer, agentId: string) {
@@ -236,7 +244,7 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
     async since(viewer, agentId, cursor): Promise<SyncLogDiff | "reset" | null> {
       const database = sources.database();
       if (!database || !readableAgent(sources, viewer, agentId)) return null;
-      const header = await readConversationMetadata(sources, viewer, agentId);
+      const header = await readConversationHeader(sources, agentId);
       const tag = cursorTag(viewer, "thread", header.threadId);
       const threadId = header.threadId ?? "";
       const sent = cursorQueueMark(cursor);

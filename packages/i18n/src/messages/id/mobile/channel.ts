@@ -36,8 +36,10 @@ export const messages = {
   "mobile.channel.task.failed": "Gagal",
   "mobile.channel.task.paused": "Dijeda",
   "mobile.channel.task.resume": "Lanjutkan",
-  "mobile.channel.task.reassign": "Alihkan tugas",
+  "mobile.channel.task.reassign": "Alihkan",
   "mobile.channel.task.cancel": "Batalkan tugas",
+  "mobile.channel.task.confirmRequest":
+    "Ini membatalkan seluruh permintaan, bukan hanya tugas ini. Agen yang masih mengerjakannya akan berhenti, dan Anda tidak dapat melanjutkannya. Untuk mempertahankan pekerjaan lain, lanjutkan atau alihkan tugas ini.",
   "mobile.channel.task.assignmentLoop":
     "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -66,6 +68,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Menunggu - {holder} menggunakan browser sebelum {name}",
   "mobile.channel.chat.waitLimit": "Menunggu - {name} mencapai batas penggunaan",
   "mobile.channel.chat.waitLimitReset": "Menunggu - {name} mencapai batas penggunaan hingga {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} menunggu {service}, yang tidak mengirim apa pun selama beberapa menit. Tunggu, atau hentikan pekerjaan.",
   "mobile.channel.chat.waitWork": "Menunggu - {name} mulai setelah pekerjaannya saat ini selesai",
   "mobile.channel.chat.waitStart": "Menunggu - {name} belum mulai",
   "mobile.channel.chat.waitRestart": "Menunggu - {name} dimulai ulang saat tugas yang berjalan selesai",
@@ -78,6 +82,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Mulai saat ada tugas yang selesai",
   "mobile.channel.chat.waitReasonFolder": "{holder} menggunakan folder {folder} dahulu",
   "mobile.channel.chat.waitReasonBrowser": "{holder} menggunakan browser dahulu",
+  "mobile.channel.chat.serviceSilentReason": "{service} tidak mengirim apa pun selama beberapa menit",
   "mobile.channel.chat.waitReasonWork": "Mulai setelah pekerjaan saat ini selesai",
   "mobile.channel.chat.waitReasonStart": "Belum mulai",
   "mobile.channel.chat.waitReasonRestart": "Dimulai ulang saat tugas yang berjalan selesai",
@@ -151,7 +156,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "Pesan dihapus dan anggota melupakannya. Konfigurasi saluran tetap sama.",
   "mobile.channel.deleteHistory.confirmTitle": "Hapus riwayat {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Semua pesan dan file saluran ini dihapus dari OpenBot dan anggota melupakannya. Tindakan ini tidak dapat diurungkan. Anggota, instruksi, memori, rutinitas, dan tugas tidak berubah.",
+    "Semua pesan dan file saluran ini dihapus dari OpenBot dan anggota melupakannya. Tindakan ini tidak dapat diurungkan. Anggota, instruksi, memori, rutinitas, dan tugas tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "mobile.channel.deleteHistory.confirm": "Hapus riwayat",
   "mobile.channel.deleteHistory.failed": "Gagal menghapus riwayat",
   "mobile.channel.deleteHistory.failedBody": "Host gagal menghapus riwayat.",

@@ -9,6 +9,10 @@ export const messages = {
   "queue.hold.unnamed": "In attesa: questo agente sta lavorando in {channel}",
   "queue.hold.providerRestart": "In attesa - {provider} si riavvia quando le attività in corso sono finite",
   "queue.hold.signIn": "In attesa: {provider} richiede l’accesso",
+  "queue.hold.turnLimit": "In attesa. Questo server esegue tanti thread quanti ne consente il suo limite.",
+  "queue.hold.usageLimitReset": "In attesa: limite di utilizzo, invio: {reset}",
+  "queue.hold.usageLimit": "In attesa: limite di utilizzo, invio alla fine del limite",
+  "queue.hold.usageLimitChange": "Altre opzioni",
   "queue.item.label": "Messaggio {position} in coda: {preview}",
   "queue.item.labelEditing": "Messaggio {position} in coda, in modifica: {preview}",
   "queue.item.editing": "Modifica in corso",
@@ -24,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "È in corso una routine, quindi il messaggio resta in coda.",
   "queue.item.steerFallback.agentRequest":
     "È in corso la richiesta di un altro agente, quindi il messaggio resta in coda.",
+  "queue.item.steerFallback.agentReport": "L'agente sta leggendo un rapporto, quindi il messaggio resta in coda.",
   "queue.item.runAsTask": "Esegui in un nuovo thread",
   "queue.item.runAsTaskLabel": "Esegui il messaggio in coda {position} in un nuovo thread",
   "queue.item.deleteLabel": "Elimina il messaggio {position} in coda",

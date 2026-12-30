@@ -9,6 +9,7 @@ import {
 } from "@openbot/contracts/first-touch";
 import { isBoolean, isOneOf } from "@openbot/contracts/runtime-values";
 import { OpenPanel, OpenPanelBase, type OpenPanelOptions, type TrackProperties } from "@openpanel/web";
+import { AUDIENCE_PATHS, type AudiencePath } from "./audience-paths";
 import { BRAND_ROUTE } from "./brand-page";
 import { CHROME_EXTENSION } from "./browser-extension";
 import { CLA_ROUTE } from "./cla";
@@ -46,17 +47,13 @@ export interface ArticleReference {
   slug: string;
 }
 
-export type BillingReturnKind = "plan" | "license" | "portal" | "credits";
-export const BILLING_RETURN_KINDS = [
-  "plan",
-  "license",
-  "portal",
-  "credits",
-] as const satisfies readonly BillingReturnKind[];
+export const BILLING_RETURN_KINDS = ["plan", "license", "portal", "credits"] as const;
+export type BillingReturnKind = (typeof BILLING_RETURN_KINDS)[number];
 type BillingReturnOutcome = "completed" | "cancelled";
 
 type ContactTopicId = (typeof CONTACT_TOPICS)[number]["id"];
-type ContactFormResult = "succeeded" | "failed" | "rate_limited";
+const FORM_RESULTS = ["succeeded", "failed", "rate_limited"] as const;
+export type FormResult = (typeof FORM_RESULTS)[number];
 const CONTACT_TOPIC_IDS = CONTACT_TOPICS.map((topic) => topic.id);
 
 interface LandingAnalyticsEvents {
@@ -71,24 +68,11 @@ interface LandingAnalyticsEvents {
     | { action: "open_app" }
     | { action: "download"; platform: DownloadPlatform };
   billing_return_viewed: { outcome: BillingReturnOutcome; kind?: BillingReturnKind };
-  contact_form_submitted: { topic?: ContactTopicId; result: ContactFormResult };
+  contact_form_submitted: { topic?: ContactTopicId; result: FormResult };
+  computer_link_requested: { result: FormResult };
 }
 
 type LandingEventName = keyof LandingAnalyticsEvents;
-type LandingPlacement =
-  | "header"
-  | "hero"
-  | "download_section"
-  | "teams_section"
-  | "teams_page"
-  | "pricing_page"
-  | "download_page"
-  | "footer"
-  | "content_index"
-  | "content_article"
-  | "content_related"
-  | "other";
-
 const LANDING_PLACEMENTS = [
   "header",
   "hero",
@@ -96,13 +80,15 @@ const LANDING_PLACEMENTS = [
   "teams_section",
   "teams_page",
   "pricing_page",
+  "audience_page",
   "download_page",
   "footer",
   "content_index",
   "content_article",
   "content_related",
   "other",
-] as const satisfies readonly LandingPlacement[];
+] as const;
+type LandingPlacement = (typeof LANDING_PLACEMENTS)[number];
 type LandingDownloadPlatform = "linux" | "macos" | "windows" | "ios" | "android" | "chrome";
 type LandingDestination =
   | "download_page"
@@ -150,6 +136,7 @@ export type LandingScreenPath =
   | typeof COMMERCIAL_LICENSE_ROUTE
   | typeof DPA_ROUTE
   | typeof CLA_ROUTE
+  | AudiencePath
   | DownloadPagePath
   | MarketplaceTabPath
   | PluginPath
@@ -171,6 +158,7 @@ const FIXED_SCREEN_PATHS = [
   COMMERCIAL_LICENSE_ROUTE,
   DPA_ROUTE,
   CLA_ROUTE,
+  ...AUDIENCE_PATHS,
   ...Object.values(OPENBOT_DOWNLOAD_PAGE_LINKS),
   ...Object.values(MARKETPLACE_TAB_ROUTES),
   "/news",
@@ -273,6 +261,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   join_page_action: ["action", "valid_invite", "platform"],
   billing_return_viewed: ["outcome", "kind"],
   contact_form_submitted: ["topic", "result"],
+  computer_link_requested: ["result"],
 } as const satisfies Record<LandingEventName, readonly string[]>;
 
 const PENDING_EVENT_LIMIT = 4;
@@ -353,11 +342,15 @@ class LandingAnalytics {
     return this.#replaceClickListener(document, () => undefined, "/billing/return");
   }
 
-  trackContactFormSubmitted(topic: string, result: ContactFormResult): void {
+  trackContactFormSubmitted(topic: string, result: FormResult): void {
     this.#track("contact_form_submitted", {
       ...(isOneOf(CONTACT_TOPIC_IDS, topic) ? { topic } : {}),
       result,
     });
+  }
+
+  trackComputerLinkRequested(result: FormResult): void {
+    this.#track("computer_link_requested", { result });
   }
 
   #replaceClickListener(
@@ -414,6 +407,7 @@ class LandingAnalytics {
     const href = link.getAttribute("href") ?? "";
     const downloadPlatform = DOWNLOAD_PLATFORMS_BY_HREF.get(href);
     if (downloadPlatform) {
+      if (link.dataset.downloadRetry === "true") return;
       this.#track("landing_download_clicked", { platform: downloadPlatform, placement });
       return;
     }
@@ -469,7 +463,9 @@ function isSafeLandingProperty(name: LandingEventName, key: string, value: unkno
   if (key === "kind") return name === "billing_return_viewed" && isOneOf(BILLING_RETURN_KINDS, value);
   if (key === "topic") return name === "contact_form_submitted" && isOneOf(CONTACT_TOPIC_IDS, value);
   if (key === "result")
-    return name === "contact_form_submitted" && isOneOf(["succeeded", "failed", "rate_limited"] as const, value);
+    return (
+      isOneOf(["contact_form_submitted", "computer_link_requested"] as const, name) && isOneOf(FORM_RESULTS, value)
+    );
   if (key === "valid_invite") return name === "join_page_action" && isBoolean(value);
   if (key === "detected") return name === "landing_download_selected" && isBoolean(value);
   if (key === "collection") return CONTENT_COLLECTIONS.some((collection) => collection.id === value);
@@ -497,7 +493,7 @@ const CAMPAIGN_PARAMETERS = [
   { parameter: "utm_term", field: "utmTerm" },
 ] as const satisfies readonly { parameter: string; field: (typeof FIRST_TOUCH_CAMPAIGN_FIELDS)[number] }[];
 
-function campaignTags(href: string): ((typeof CAMPAIGN_PARAMETERS)[number] & { value: string })[] {
+export function campaignTags(href: string): ((typeof CAMPAIGN_PARAMETERS)[number] & { value: string })[] {
   const search = new URL(href).searchParams;
   return CAMPAIGN_PARAMETERS.flatMap((tag) => {
     const value = search.get(tag.parameter)?.trim().toLowerCase() ?? "";
@@ -567,7 +563,7 @@ const SOURCE_PLATFORMS = [
   { platform: "instagram", category: "social", domains: ["instagram.com"], tags: ["instagram", "ig"] },
   { platform: "twitter", category: "social", domains: ["twitter.com", "x.com", "t.co"], tags: ["twitter", "x"] },
   { platform: "reddit", category: "social", domains: ["reddit.com", "redd.it"], tags: ["reddit"] },
-  { platform: "facebook", category: "social", domains: ["facebook.com", "fb.com"], tags: ["facebook", "fb"] },
+  { platform: "facebook", category: "social", domains: ["facebook.com", "fb.com"], tags: ["facebook", "fb", "meta"] },
   { platform: "linkedin", category: "social", domains: ["linkedin.com", "lnkd.in"], tags: ["linkedin"] },
   { platform: "discord", category: "social", domains: ["discord.com", "discord.gg"], tags: ["discord"] },
   { platform: "tiktok", category: "social", domains: ["tiktok.com"], tags: ["tiktok"] },
@@ -608,6 +604,7 @@ function landingPlacement(link: HTMLAnchorElement): LandingPlacement {
   if (link.closest(".post-more")) return "content_related";
   if (link.closest(".teams-main")) return "teams_page";
   if (link.closest(".pricing-page main")) return "pricing_page";
+  if (link.closest(".audience-page main")) return "audience_page";
   if (link.closest(".landing-hero")) return "hero";
   if (link.closest(".landing-download")) return "download_section";
   if (link.closest(".landing-teams")) return "teams_section";

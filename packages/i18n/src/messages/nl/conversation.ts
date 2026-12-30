@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",
-  "conversation.header.modelAfterThreads": "Na zijthreads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterWork": "Na ander werk",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} begint als het andere werk van de agent klaar is, zoals een zijthread of een kanaaltaak. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterBackground": "Na achtergrondwerk",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} begint als het achtergrondwerk klaar is. Tot dan beantwoordt {running} nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
   "conversation.header.modelSwitching": "Wisselen…",
   "conversation.sidePanel.label": "Zijpaneel",
@@ -181,9 +184,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Druk om te praten",
   "conversation.voice.holdToTalk": "Houd ingedrukt om te praten",
   "conversation.voice.downloading": "Voorbereiden {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live spraak kan niet starten",
+  "conversation.voice.liveCodexMissing.title": "GPT live spraak kan niet starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is niet gedownload op de computer waarop deze agent draait. Dit gesprek gebruikt de stem van OpenBot.",
+  "conversation.voice.geminiFallback.title": "Dit gesprek gebruikt de stem van OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Deze server ondersteunt geen Gemini live spraak in threads. Werk OpenBot bij op de computer waarop de server draait.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot kon niet controleren of deze agent Gemini live spraak kan gebruiken. Probeer het later opnieuw.",
   "conversation.voice.spaceKey": "Spatiebalk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -203,6 +211,8 @@ export const messages = {
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "conversation.voice.notSent": "Het bericht is niet verstuurd. Spreek opnieuw.",
   "conversation.voice.openSettings": "Spraakinstellingen",
+  "conversation.voice.chooseAccountLink": "Kies een ander",
+  "conversation.voice.signInAgainLink": "log opnieuw in",
   "conversation.voice.replyFailed": "De agent kon niet antwoorden. De chat toont de reden.",
   "conversation.voice.offline": "De server is niet verbonden. Het gesprek gaat verder zodra hij weer verbonden is.",
   "conversation.speech.label": "{name} leest het antwoord voor",

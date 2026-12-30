@@ -32,6 +32,9 @@ export const messages = {
   "files.count": {
     other: "共 {count} 個檔案",
   },
+  "files.countMore": {
+    other: "共 {count}+ 個檔案",
+  },
   "files.chatCount": {
     other: "{count} 個聊天",
   },
@@ -69,6 +72,7 @@ export const messages = {
   "files.library.otherFiles": "其他檔案",
   "files.library.searchIn": "在 {name} 中搜尋",
   "files.library.empty": "這裡沒有檔案",
+  "files.library.leftOut": "部分檔案未顯示。檔案庫最多顯示 {limit} 個檔案。",
   "files.library.recent": "最近",
   "files.library.unsorted": "未歸檔",
   "files.library.favorites": "收藏",
@@ -125,6 +129,7 @@ export const messages = {
   "files.storage.allFiles": "所有檔案",
   "files.storage.allFilesOn": "{host} 上的所有檔案",
   "files.storage.allFilesDescription": "所有智慧體和聊天的檔案",
+  "files.storage.leftOut": "部分檔案未顯示。此清單最多顯示 {limit} 個檔案。",
   "files.storage.openBotOn": "位於 {host} 的 OpenBot",
   "files.storage.measuring": "計算佔用中…",
   "files.storage.measureAgain": "再次計算",

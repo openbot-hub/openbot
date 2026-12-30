@@ -34,10 +34,12 @@ import {
 import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isBrowserProfileId } from "./ipc-browser-profiles";
+import { isClaudeCompactWindowTokens } from "./ipc-claude-compact-window";
 import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
+import { isWorkflowBuilderAgentId } from "./ipc-workflow-builder";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export {
@@ -63,9 +65,25 @@ export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boo
   return agent.memory !== false;
 }
 
+export function agentAutoContinueEnabled(agent: { autoContinue?: boolean | undefined }): boolean {
+  return agent.autoContinue !== false;
+}
+
+export function isAgentCompactionSize(value: unknown): value is number {
+  return value !== null && isClaudeCompactWindowTokens(value);
+}
+
+export const AGENT_AUTOMATION_LEVELS = ["off", "view", "full"] as const;
+export type AgentAutomationLevel = (typeof AGENT_AUTOMATION_LEVELS)[number];
+
+export function isAgentAutomationLevel(value: unknown): value is AgentAutomationLevel {
+  return isOneOf(AGENT_AUTOMATION_LEVELS, value);
+}
+
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
 export type AgentDefaultKey = (typeof AGENT_DEFAULT_KEYS)[number];
 export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
+  automationLevel?: AgentAutomationLevel;
   planStartAfterMs: number | null;
   automationRunsPerHour: number;
   commitCoAuthor: boolean;
@@ -114,17 +132,55 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
   return (
     isDynamicRecord(value) &&
     AGENT_DEFAULT_KEYS.every((key) => isBoolean(value[key])) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     isPlanStartAfterMs(value.planStartAfterMs) &&
     isAutomationRunsPerHour(value.automationRunsPerHour) &&
     isBoolean(value.commitCoAuthor)
   );
 }
 
+export function defaultAgentAutomationLevel(
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  return defaults.automationLevel ?? (defaults.allowAutomation ? "full" : "off");
+}
+
+export function ownAgentAutomationLevel(agent: {
+  allowAutomation?: boolean | undefined;
+  automationLevel?: AgentAutomationLevel | undefined;
+}): AgentAutomationLevel | undefined {
+  if (agent.automationLevel !== undefined) return agent.automationLevel;
+  if (agent.allowAutomation !== undefined) return agent.allowAutomation ? "full" : "off";
+  return undefined;
+}
+
+export function agentAutomationLevel(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  if (isWorkflowBuilderAgentId(agent.id)) return "off";
+  return ownAgentAutomationLevel(agent) ?? defaultAgentAutomationLevel(defaults);
+}
+
 export function agentAutomationAllowed(
-  agent: { allowAutomation?: boolean | undefined },
-  defaults: AgentDefaults,
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
 ): boolean {
-  return agent.allowAutomation ?? defaults.allowAutomation;
+  return agentAutomationLevel(agent, defaults) === "full";
+}
+
+export function agentAutomationViewAllowed(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): boolean {
+  return agentAutomationLevel(agent, defaults) !== "off";
+}
+
+export function automationLevelFields(level: AgentAutomationLevel): {
+  allowAutomation: boolean;
+  automationLevel: AgentAutomationLevel;
+} {
+  return { allowAutomation: level === "full", automationLevel: level };
 }
 
 export function agentNewChatAllowed(agent: { allowNewChat?: boolean | undefined }, defaults: AgentDefaults): boolean {
@@ -148,6 +204,19 @@ export interface AgentBackupModels {
   automatic: boolean;
   order: AgentBackupModelChoice[];
   switchAtPercentLeft?: number | undefined;
+}
+
+export function agentBackupModelFields({ automatic, order, switchAtPercentLeft }: AgentBackupModels) {
+  return {
+    automatic,
+    order: order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
+      provider,
+      model,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    })),
+    ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+  };
 }
 
 export const AGENT_BACKUP_SWITCH_PERCENT_MAX = 50;
@@ -191,11 +260,15 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
 
 export interface AgentPendingRuntime extends AgentModelChoice {
   reasoningEffort: AgentReasoningEffort;
+  leaveUsageLimit?: boolean | undefined;
 }
 
 export function isAgentPendingRuntime(value: unknown): value is AgentPendingRuntime {
   if (!isDynamicRecord(value) || !isAgentModelChoice(value)) return false;
-  return isReasoningEffort(value.reasoningEffort);
+  return (
+    isReasoningEffort(value.reasoningEffort) &&
+    (value.leaveUsageLimit === undefined || isBoolean(value.leaveUsageLimit))
+  );
 }
 
 export function agentNextProviderAccountId(agent: {
@@ -225,6 +298,30 @@ export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelCh
   );
 }
 
+export interface AgentMarketplaceProfile {
+  name: string;
+  title: string;
+  description: string;
+  avatarSeed: string;
+  avatarHue: AvatarHue | null;
+  avatarSha256: string | null;
+}
+
+export function isAgentMarketplaceProfile(value: unknown): value is AgentMarketplaceProfile {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.name) &&
+    value.name.length <= INPUT_LIMITS.agentName &&
+    isString(value.title) &&
+    value.title.length <= INPUT_LIMITS.agentTitle &&
+    isString(value.description) &&
+    value.description.length <= INPUT_LIMITS.agentDescription &&
+    isAvatarSeed(value.avatarSeed) &&
+    (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
+    (value.avatarSha256 === null || (isString(value.avatarSha256) && /^[0-9a-f]{64}$/.test(value.avatarSha256)))
+  );
+}
+
 export function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
   return (
     isDynamicRecord(value) &&
@@ -237,7 +334,8 @@ export function isAgentMarketplaceSource(value: unknown): value is NonNullable<A
     value.skillIds.every(isIdentifier) &&
     Array.isArray(value.routineIds) &&
     value.routineIds.length <= INPUT_LIMITS.agentRoutines &&
-    value.routineIds.every(isIdentifier)
+    value.routineIds.every(isIdentifier) &&
+    (value.profile === undefined || isAgentMarketplaceProfile(value.profile))
   );
 }
 
@@ -260,8 +358,11 @@ export interface AgentSummary {
   memory?: boolean;
   memorySource?: AgentMemorySource;
   allowAutomation?: boolean;
+  automationLevel?: AgentAutomationLevel;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
+  autoContinue?: boolean;
+  compactChatsAt?: number;
   ownBrowserSession?: boolean;
   browserProfileId?: string;
   fastMode?: boolean;
@@ -291,6 +392,7 @@ export interface AgentSummary {
     version: number;
     skillIds: string[];
     routineIds: string[];
+    profile?: AgentMarketplaceProfile;
   };
 }
 
@@ -322,8 +424,11 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.computerUse === undefined || isBoolean(value.computerUse)) &&
     (value.memory === undefined || isBoolean(value.memory)) &&
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
+    (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
+    (value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)) &&
     (value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)) &&
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
@@ -386,8 +491,11 @@ export interface UpdateAgentInput {
   memory?: boolean;
   memorySource?: AgentMemorySource | null;
   allowAutomation?: boolean | null;
+  automationLevel?: AgentAutomationLevel | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
+  autoContinue?: boolean;
+  compactChatsAt?: number | null;
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;

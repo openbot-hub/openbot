@@ -17,6 +17,7 @@ import {
   type WorkflowNodeKind,
   type WorkflowStepSource,
   workflowConstantsStart,
+  workflowEdgesBy,
   workflowLoopEdges,
 } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
@@ -520,21 +521,11 @@ function graphOrder(
 }
 
 function outgoing(edges: readonly WorkflowEdge[]): Map<string, WorkflowEdge[]> {
-  return edgesBy(edges, "from");
+  return workflowEdgesBy(edges, "from");
 }
 
 function incoming(edges: readonly WorkflowEdge[]): Map<string, WorkflowEdge[]> {
-  return edgesBy(edges, "to");
-}
-
-function edgesBy(edges: readonly WorkflowEdge[], end: "from" | "to"): Map<string, WorkflowEdge[]> {
-  const map = new Map<string, WorkflowEdge[]>();
-  for (const edge of edges) {
-    const list = map.get(edge[end]);
-    if (list) list.push(edge);
-    else map.set(edge[end], [edge]);
-  }
-  return map;
+  return workflowEdgesBy(edges, "to");
 }
 
 function reach(origin: string, next: ReadonlyMap<string, readonly WorkflowEdge[]>): Set<string> {
@@ -644,9 +635,35 @@ export function stepInputText(graph: WorkflowGraph, node: WorkflowNode, inputs: 
 
 const AGENT_INPUT_BLOCK = "\n\n--- input ---\n";
 
-export function agentStepText(workflowTitle: string, task: string, input: string): string {
+export function approvedInputNote(
+  graph: WorkflowGraph,
+  nodeId: string,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): string {
+  const kinds = new Map(graph.nodes.map((node) => [node.id, node.kind]));
+  const before = incoming(graph.edges);
+  const approved = (edge: WorkflowEdge, seen: ReadonlySet<string>): boolean => {
+    const source = latest.get(edge.from);
+    if (!source || !edgeActive(edge, source) || seen.has(edge.from)) return false;
+    const kind = kinds.get(edge.from);
+    if (kind !== "condition") return kind === "approval";
+    const used = source.sources && new Set(source.sources.flatMap((each) => (each.stepId ? [each.from] : [])));
+    const read = textEdges(kinds, before.get(edge.from) ?? []).filter((input) => !used || used.has(input.from));
+    return read.length > 0 && read.every((input) => approved(input, new Set([...seen, edge.from])));
+  };
+  const slots = textEdges(kinds, before.get(nodeId) ?? []);
+  const names = slots.flatMap((edge, index) => (approved(edge, new Set()) ? [`Input ${index + 1}`] : []));
+  if (names.length === 0) return "";
+  const all = names.length === slots.length;
+  const blank = all && slots.every((edge) => !latest.get(edge.from)?.output?.trim());
+  const place = blank ? "right before this step" : `for ${all ? "the text input of this step" : names.join(" and ")}`;
+  return `A person clicked Approve in this workflow ${place}. When the task needs that approval, you have it: do not ask for it again, and do not look for another record of it. It covers only ${blank ? "the start of this step" : "that text"}. It does not cover attached files, other values in the task, or other actions.`;
+}
+
+export function agentStepText(workflowTitle: string, task: string, input: string, approval = ""): string {
   const parts = [`The workflow "${workflowTitle}" gives you one step.`];
   parts.push(task.trim() || "Do this step of the workflow with the input below.");
+  if (approval) parts.push(approval);
   const text = parts.join("\n\n");
   return input ? `${text}${AGENT_INPUT_BLOCK}${input}` : text;
 }

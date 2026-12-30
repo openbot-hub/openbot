@@ -17,6 +17,8 @@ export interface DuplicationHooks {
   deleteAgentData(agent: AgentSummary): Effect.Effect<void, AgentDuplicationFailed>;
   hasAttentionFor(agentId: string): boolean;
   scheduleDrain(agentId: string): void;
+  keepApprovals(sourceAgentId: string, copyId: string): Effect.Effect<void, AgentDuplicationFailed>;
+  keepStudioCopy(sourceAgentId: string, copyId: string): Effect.Effect<void, AgentDuplicationFailed>;
   routinesDuplicated(copies: ReadonlyMap<string, { id: string }>): void;
 }
 
@@ -67,6 +69,10 @@ export class DuplicationGate {
     return agents.filter((agent) => !this.#pendingAgents.has(agent.id));
   }
 
+  isVisible(agentId: string): boolean {
+    return !this.#pendingAgents.has(agentId);
+  }
+
   readonly duplicate = Effect.fn("Agent.duplicate")(function* (
     this: DuplicationGate,
     sourceAgentId: string,
@@ -90,6 +96,10 @@ export class DuplicationGate {
       yield* duplicationStep(() => {
         this.#pendingAgents.add(copied.id);
         this.#pendingOperations.set(copied.id, { operationId, sourceAgentId });
+      });
+      yield* this.#hooks.keepApprovals(sourceAgentId, copied.id);
+      yield* this.#hooks.keepStudioCopy(sourceAgentId, copied.id);
+      yield* duplicationStep(() => {
         this.#assertSourceUnchanged(sourceAgentId, signature);
         this.#memories.duplicate(sourceAgentId, copied.id);
         const routines = this.#routines.duplicate(sourceAgentId, copied.id, new Date());

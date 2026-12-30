@@ -19,6 +19,7 @@ import {
   type ProviderAccountStatus,
   type ProviderApiKeyStatus,
 } from "@openbot/contracts/ipc";
+import type { QueryKey } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Chip, Typography } from "heroui-native";
 import { useRef, useState } from "react";
@@ -139,6 +140,7 @@ export function ServerProviderScreen() {
   const { theme } = useUniwind();
   const params = useLocalSearchParams<{ serverId: string; provider: string }>();
   const serverId = params.serverId;
+  const queryScope = useQueryScope();
   const provider = isAgentProvider(params.provider) ? params.provider : null;
   const providers = useServerProviders(serverId);
   const { available, admin, status, runtimes, offProviders, rows, applyRuntimes, applyOffProviders, refreshStatus } =
@@ -203,10 +205,11 @@ export function ServerProviderScreen() {
 
   const busy = pending !== null;
   const runtime = row.runtime;
+  const off = row.status?.off === true;
   const runtimeAction: RuntimeAction | null =
     runtime?.phase === "downloading"
       ? "cancel"
-      : !runtime || providerRuntimeBusy(row)
+      : !runtime || providerRuntimeBusy(row) || (off && runtime.phase !== "ready")
         ? null
         : row.updatable
           ? "update"
@@ -217,7 +220,6 @@ export function ServerProviderScreen() {
               : isInstallerProvider(runtime.provider)
                 ? null
                 : "check";
-  const off = row.status?.off === true;
   const connectable = !off && (!runtime || runtime.phase === "ready");
   const connect = row.signIn;
   const alternative = connectable ? row.alternativeSignIn : null;
@@ -545,13 +547,34 @@ export function ServerProviderScreen() {
       {(provider === "claude" || (provider === "pi" && admin.promptCache?.appliesToPi)) &&
       !off &&
       admin.cacheExpiryCompaction ? (
-        <CacheExpiryCompactionSection serverId={serverId} setting={admin.cacheExpiryCompaction} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerCacheExpiryCompaction(queryScope, serverId)}
+          setting={admin.cacheExpiryCompaction}
+          icon={Minimize2}
+          label={t("mobile.server.providers.cacheExpiryCompaction")}
+          hint={t("mobile.server.providers.cacheExpiryCompactionHint")}
+          loadFailed={t("mobile.server.providers.cacheExpiryCompactionLoadFailed")}
+        />
       ) : null}
       {(provider === "claude" || provider === "pi") && !off && admin.backgroundCompaction ? (
-        <BackgroundCompactionSection serverId={serverId} setting={admin.backgroundCompaction} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerBackgroundCompaction(queryScope, serverId)}
+          setting={admin.backgroundCompaction}
+          icon={Minimize2}
+          label={t("mobile.server.providers.backgroundCompaction")}
+          hint={t("mobile.server.providers.backgroundCompactionHint")}
+          loadFailed={t("mobile.server.providers.backgroundCompactionLoadFailed")}
+        />
       ) : null}
       {suggestsNextMessage(provider) && !off && admin.promptSuggestions ? (
-        <PromptSuggestionsSection serverId={serverId} setting={admin.promptSuggestions} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerPromptSuggestions(queryScope, serverId)}
+          setting={admin.promptSuggestions}
+          icon={Sparkles}
+          label={t("mobile.server.providers.promptSuggestions")}
+          hint={t("mobile.server.providers.promptSuggestionsHint")}
+          loadFailed={t("mobile.server.providers.promptSuggestionsLoadFailed")}
+        />
       ) : null}
       {!off && admin.compactWindow?.covers(provider) && isContextCompactionSizeProvider(provider) ? (
         <CompactWindowSection serverId={serverId} provider={provider} setting={admin.compactWindow} />
@@ -597,7 +620,7 @@ export function ServerProviderScreen() {
         <SettingsSection
           title={t("mobile.server.providers.sectionRuntime")}
           footer={
-            runtime?.phase === "download-error" && runtime.message
+            !off && runtime?.phase === "download-error" && runtime.message
               ? sourceText(runtime.message)
               : checked && !row.updatable
                 ? t("mobile.server.providers.upToDate", { name: row.name })
@@ -736,116 +759,38 @@ function PromptCacheSection({
   );
 }
 
-function CacheExpiryCompactionSection({
-  serverId,
+function ProviderSwitchSection({
+  queryKey,
   setting,
+  icon,
+  label,
+  hint,
+  loadFailed,
 }: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["cacheExpiryCompaction"]>;
+  queryKey: QueryKey;
+  setting: { read: () => Promise<{ enabled: boolean }>; set: (enabled: boolean) => Promise<{ enabled: boolean }> };
+  icon: OpenBotIcon;
+  label: string;
+  hint: string;
+  loadFailed: string;
 }) {
-  const { t, errorMessage } = useText();
+  const { errorMessage } = useText();
   const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerCacheExpiryCompaction(queryScope, serverId),
-    setting,
-  );
+  const { current, saving, error, failure, save } = useProviderSetting(queryKey, setting);
   return (
     <ProviderSettingSection
-      footer={t("mobile.server.providers.cacheExpiryCompactionHint")}
-      loadFailed={
-        current.isError
-          ? errorMessage(current.error, t("mobile.server.providers.cacheExpiryCompactionLoadFailed"))
-          : null
-      }
+      footer={hint}
+      loadFailed={current.isError ? errorMessage(current.error, loadFailed) : null}
       retrying={current.isFetching}
       onRetry={() => void current.refetch()}
       saveError={error}
       saveFailure={failure}
     >
-      <SettingsRow leading={<RowIcon icon={Minimize2} />}>
+      <SettingsRow leading={<RowIcon icon={icon} />}>
         <SettingsSwitch
           value={current.data?.enabled === true}
           disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.cacheExpiryCompaction")}
-          dark={theme === "dark"}
-          onValueChange={(enabled) => save(enabled)}
-        />
-      </SettingsRow>
-    </ProviderSettingSection>
-  );
-}
-
-function BackgroundCompactionSection({
-  serverId,
-  setting,
-}: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["backgroundCompaction"]>;
-}) {
-  const { t, errorMessage } = useText();
-  const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerBackgroundCompaction(queryScope, serverId),
-    setting,
-  );
-  return (
-    <ProviderSettingSection
-      footer={t("mobile.server.providers.backgroundCompactionHint")}
-      loadFailed={
-        current.isError
-          ? errorMessage(current.error, t("mobile.server.providers.backgroundCompactionLoadFailed"))
-          : null
-      }
-      retrying={current.isFetching}
-      onRetry={() => void current.refetch()}
-      saveError={error}
-      saveFailure={failure}
-    >
-      <SettingsRow leading={<RowIcon icon={Minimize2} />}>
-        <SettingsSwitch
-          value={current.data?.enabled === true}
-          disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.backgroundCompaction")}
-          dark={theme === "dark"}
-          onValueChange={(enabled) => save(enabled)}
-        />
-      </SettingsRow>
-    </ProviderSettingSection>
-  );
-}
-
-function PromptSuggestionsSection({
-  serverId,
-  setting,
-}: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["promptSuggestions"]>;
-}) {
-  const { t, errorMessage } = useText();
-  const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerPromptSuggestions(queryScope, serverId),
-    setting,
-  );
-  return (
-    <ProviderSettingSection
-      footer={t("mobile.server.providers.promptSuggestionsHint")}
-      loadFailed={
-        current.isError ? errorMessage(current.error, t("mobile.server.providers.promptSuggestionsLoadFailed")) : null
-      }
-      retrying={current.isFetching}
-      onRetry={() => void current.refetch()}
-      saveError={error}
-      saveFailure={failure}
-    >
-      <SettingsRow leading={<RowIcon icon={Sparkles} />}>
-        <SettingsSwitch
-          value={current.data?.enabled === true}
-          disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.promptSuggestions")}
+          label={label}
           dark={theme === "dark"}
           onValueChange={(enabled) => save(enabled)}
         />

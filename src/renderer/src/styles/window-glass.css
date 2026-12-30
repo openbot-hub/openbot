@@ -90,7 +90,8 @@
     .sidebar-agent-drag-preview,
     .sidebar-person-drag-preview,
     .sidebar-section-drag-preview,
-    .crm-drawer
+    .crm-drawer,
+    :where(.subagents-group[data-kind="subagents"][data-running])
   ) {
   --openbot-bg-canvas: var(--window-solid-canvas);
   --openbot-bg-sidebar: var(--window-solid-sidebar);
@@ -122,7 +123,11 @@
 }
 
 @supports (animation-timeline: view()) {
-  :root[data-openbot-window-glass] .app-window .sidebar:not(.sidebar-compact) .sidebar-folder > header {
+  :root[data-openbot-window-glass]
+    .app-window
+    .sidebar:not(.sidebar-compact)
+    .sidebar-folder[data-sticky-level]
+    > header {
     --openbot-bg-sidebar: transparent;
   }
 
@@ -159,7 +164,11 @@
 }
 
 @supports not (animation-timeline: view()) {
-  :root[data-openbot-window-glass] .app-window .sidebar:not(.sidebar-compact) .sidebar-folder > header {
+  :root[data-openbot-window-glass]
+    .app-window
+    .sidebar:not(.sidebar-compact)
+    .sidebar-folder[data-sticky-level]
+    > header {
     --openbot-bg-sidebar: var(--window-solid-sidebar);
   }
 }
@@ -195,6 +204,29 @@
   --openbot-text-muted: var(--openbot-text-secondary);
   --openbot-text-readable: var(--openbot-text-secondary);
   background: var(--sidebar-row-selected);
+}
+
+:root[data-openbot-window-glass]
+  .app-window
+  :is(
+    .conversation-header .agent-threads-fill,
+    .conversation-header .conversation-title.ui-button[data-tab][data-selected],
+    .conversation-header .agent-threads-switcher.ui-button:not(:hover, [aria-expanded="true"]),
+    .side-panel-header .side-panel-tab[data-selected]:not([data-dragged=""])
+  ) {
+  background-color: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
+}
+
+:root[data-openbot-window-glass]
+  .app-window
+  :is(
+    .conversation-header .conversation-title.ui-button[data-tab]:hover:not([data-selected]),
+    .conversation-header .agent-threads-switcher.ui-button:is(:hover, [aria-expanded="true"]),
+    .conversation-header
+      .agent-threads-tab:not([aria-selected="true"], [data-renaming], [data-dragged=""]):is(:hover, [data-menu-open]),
+    .side-panel-header .side-panel-tab:hover:not([data-selected], [data-dragged=""])
+  ) {
+  background-color: var(--openbot-hover);
 }
 
 :root[data-openbot-window-glass] .app-window .composer:not(:focus-within) {

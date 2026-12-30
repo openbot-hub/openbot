@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "Taak",
   "mobile.channel.task.failed": "Mislukt",
   "mobile.channel.task.paused": "Gepauzeerd",
-  "mobile.channel.task.resume": "Hervatten",
+  "mobile.channel.task.resume": "Doorgaan",
   "mobile.channel.task.reassign": "Opnieuw toewijzen",
   "mobile.channel.task.cancel": "Taak annuleren",
+  "mobile.channel.task.confirmRequest":
+    "Hiermee annuleer je het hele verzoek, niet alleen deze taak. Agents die er nog aan werken, stoppen en je kunt het niet hervatten. Wil je het andere werk behouden, ga dan door met deze taak of wijs die opnieuw toe.",
   "mobile.channel.task.assignmentLoop":
     "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -66,6 +68,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Wachten - {holder} gebruikt de browser vóór {name}",
   "mobile.channel.chat.waitLimit": "Wachten - {name} heeft zijn gebruikslimiet bereikt",
   "mobile.channel.chat.waitLimitReset": "Wachten - {name} heeft zijn gebruikslimiet bereikt tot {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} wacht op {service}, dat al enkele minuten niets heeft gestuurd. Wacht, of stop het werk.",
   "mobile.channel.chat.waitWork": "Wachten - {name} begint als het huidige werk klaar is",
   "mobile.channel.chat.waitStart": "Wachten - {name} is nog niet begonnen",
   "mobile.channel.chat.waitRestart": "Wachten - {name} herstart wanneer de lopende taken klaar zijn",
@@ -78,6 +82,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Begint als een lopende taak klaar is",
   "mobile.channel.chat.waitReasonFolder": "{holder} gebruikt eerst de map {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} gebruikt eerst de browser",
+  "mobile.channel.chat.serviceSilentReason": "{service} heeft al enkele minuten niets gestuurd",
   "mobile.channel.chat.waitReasonWork": "Begint als het huidige werk klaar is",
   "mobile.channel.chat.waitReasonStart": "Nog niet begonnen",
   "mobile.channel.chat.waitReasonRestart": "Herstart wanneer de lopende taken klaar zijn",
@@ -153,7 +158,7 @@ export const messages = {
     "De berichten worden gewist en de leden vergeten ze. De kanaalinstellingen blijven.",
   "mobile.channel.deleteHistory.confirmTitle": "Geschiedenis van {name} wissen?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Alle berichten en bestanden van dit kanaal worden uit OpenBot gewist en de leden vergeten ze. Dit kun je niet ongedaan maken. Leden, instructies, herinneringen, routines en taken veranderen niet.",
+    "Alle berichten en bestanden van dit kanaal worden uit OpenBot gewist en de leden vergeten ze. Dit kun je niet ongedaan maken. Leden, instructies, herinneringen, routines en taken veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "mobile.channel.deleteHistory.confirm": "Geschiedenis wissen",
   "mobile.channel.deleteHistory.failed": "Kan de geschiedenis niet wissen",
   "mobile.channel.deleteHistory.failedBody": "De host kan de geschiedenis niet verwijderen.",

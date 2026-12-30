@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Vuelve a intentarlo.",
   "mobile.chat.dictation.microphoneUnavailable":
     "No se pudo iniciar el micrófono. Es posible que lo esté usando una llamada u otra app. Finalízala y vuelve a intentarlo.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "El micrófono no se inició. Cierra otras apps que usen el micrófono o cambien el sonido de este teléfono y vuelve a intentarlo. Si no funciona, reinicia el teléfono.",
   "mobile.chat.dictation.unavailable": "El dictado no está disponible",
   "mobile.chat.dictation.languageUnsupported": "El reconocimiento de voz no admite tu idioma.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -17,6 +19,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Otra app está usando el reconocimiento de voz. Vuelve a intentarlo.",
   "mobile.chat.dictation.failed": "Falló el reconocimiento de voz. Vuelve a intentarlo.",
   "mobile.chat.dictation.noWords": "No se reconoció ninguna palabra. Vuelve a intentarlo.",
+  "mobile.chat.dictation.cancel": "Cancelar dictado",
+  "mobile.chat.dictation.phase.sending": "Enviando",
+  "mobile.chat.dictation.phase.waiting": "Pendiente de envío",
+  "mobile.chat.dictation.phase.failed": "No enviado",
+  "mobile.chat.dictation.phase.kept": "Guardado como borrador",
+  "mobile.chat.dictation.phase.empty": "No se reconocieron palabras",
   "mobile.chat.dictation.modelLoadFailed":
     "No se pudo cargar el modelo de voz. Quítalo y descárgalo de nuevo en Ajustes > Voz.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -166,6 +174,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Escribe tu respuesta en el campo de mensaje y envíala.",
   "mobile.chat.question.replyInChatHint": "Escribe tu propia respuesta en el campo de mensaje.",
   "mobile.chat.question.secretBelow": "Escríbela abajo, en el campo privado.",
+  "mobile.chat.question.apiKeyBelow": "Escribe la clave en el campo privado de la parte inferior de la pantalla.",
   "mobile.chat.question.skip": "Omitir",
   "mobile.chat.question.privatePlaceholder": "Introduce una respuesta privada",
   "mobile.chat.question.answerPlaceholder": "Escribe tu respuesta",
@@ -234,6 +243,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Elige un archivo con un nombre más corto.",
   "mobile.chat.attachment.damaged": "El archivo adjunto está dañado. Vuelve a seleccionarlo.",
   "mobile.chat.attachment.tooLarge": "{name} ocupa más de {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "En este teléfono, los archivos de un mensaje pueden ocupar {limit} en total. Envía los demás en un mensaje nuevo.",
   "mobile.chat.attachment.cameraPermission": "Permite el acceso a la cámara en Ajustes para hacer una foto.",
   "mobile.chat.attachment.cameraUnavailable": "Este dispositivo no tiene cámara.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -278,8 +289,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "El mensaje no se envió. Vuelve a hablar.",
   "mobile.chat.liveVoice.offline": "El servidor no está conectado. La conversación sigue cuando se vuelva a conectar.",
   "mobile.chat.liveVoice.speakFailed": "No se pudo leer la respuesta en voz alta.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "El altavoz no se inició. Cierra otras apps que reproduzcan o cambien el sonido de este teléfono y vuelve a intentarlo. Si no funciona, reinicia el teléfono.",
   "mobile.chat.liveVoice.voiceNotReady": "Elige una voz de respuesta en Ajustes > Voz.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voz de respuesta no está lista",
+  "mobile.chat.liveVoice.languageTitle": "¿Idioma equivocado?",
+  "mobile.chat.liveVoice.languageBody":
+    "Si la voz en directo escribió tus palabras en el idioma equivocado, elige el idioma que hablas. Tu próxima llamada ya lo esperará.",
+  "mobile.chat.liveVoice.languageAction": "Elegir idioma",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Para iniciar una conversación de voz, descarga el modelo de voz en Ajustes > Voz.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -288,6 +305,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "A la clave de ElevenLabs le falta un permiso. Revísalo en Ajustes > Voz.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs necesita conexión de red.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs no respondió. Comprueba tu conexión y vuelve a intentarlo.",
   "mobile.chat.liveVoice.voiceServerFailed": "Tu servidor de voz no pudo leer la respuesta. Revísalo en Ajustes > Voz.",
   "mobile.chat.liveVoice.gptUnsupported":
     "Este servidor no admite GPT Live Voice. Actualiza OpenBot en el ordenador que lo ejecuta.",
@@ -432,6 +450,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Un archivo",
   "mobile.chat.message.text": "Texto del mensaje",
+  "mobile.chat.message.showFull": "Ver mensaje completo",
   "mobile.chat.message.addReaction": "Añadir reacción",
   "mobile.chat.message.react": "Reaccionar con {emoji}",
   "mobile.chat.message.moreEmoji": "Más emojis",
@@ -470,7 +489,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartir varias imágenes necesitas la versión más reciente de la app.",
   "mobile.chat.fileGallery.count": { one: "{count} archivo", other: "{count} archivos" },
-  "mobile.chat.fileGallery.seeAll": { one: "Ver {count} archivo", other: "Ver los {count} archivos" },
   "mobile.chat.fileGallery.position": "{current} de {total}",
   "mobile.chat.fileGallery.options": "Opciones de archivos",
   "mobile.chat.fileGallery.downloadAll": "Descargar todo",
@@ -573,7 +591,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Espera al mensaje que no se envió",
   "mobile.chat.outbox.retryHeld": "Reintentar el mensaje que no se envió",
   "mobile.chat.outbox.failed": "No enviado",
+  "mobile.chat.outbox.expired": "Este mensaje esperó más de 24 horas. ¿Enviarlo ahora?",
+  "mobile.chat.outbox.sendNow": "Enviar ahora",
   "mobile.chat.outbox.cancelSend": "No enviar",
+  "mobile.chat.outbox.cancelTitle": "¿No enviar este mensaje?",
+  "mobile.chat.outbox.cancelBody":
+    "El mensaje y sus archivos se eliminan de este teléfono. Después se pueden enviar los mensajes que lo esperan.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Es posible que el servidor ya tenga este mensaje. Solo se quita de este teléfono. Después se pueden enviar los mensajes que lo esperan.",
   "mobile.chat.outbox.menuHint": "Muestra las opciones de este mensaje.",
   "mobile.chat.outbox.unconfirmed":
     "No confirmado. Revisa el chat y luego mantén pulsado el mensaje para editarlo o cancelarlo.",
@@ -589,6 +614,7 @@ export const messages = {
   "mobile.chat.reply.to": "Respuesta a: {text}",
   "mobile.chat.reply.attachment": "Archivo adjunto",
   "mobile.chat.reply.unavailable": "Mensaje no disponible",
+  "mobile.chat.reply.showOriginal": "Mostrar el mensaje original",
   "mobile.chat.reply.stillWorking": "Sigue trabajando en esto",
   "mobile.chat.question.inputRequired": "Se necesita una respuesta. {question}",
   "mobile.chat.activity.waitingForAnswer": "Esperando tu respuesta",
@@ -620,6 +646,23 @@ export const messages = {
   "mobile.chat.approval.skill.editsLost": "Perderás tus cambios en {files}.",
   "mobile.chat.approval.skill.keepEdits": "Conservar mis cambios",
   "mobile.chat.approval.skill.remove": "Eliminar",
+  "mobile.chat.approval.workflow.createTitle": "¿Crear {title}?",
+  "mobile.chat.approval.workflow.changeTitle": "¿Cambiar {title}?",
+  "mobile.chat.approval.workflow.create": "Crear flujo",
+  "mobile.chat.approval.workflow.approve": { one: "Aprobar {count} cambio", other: "Aprobar {count} cambios" },
+  "mobile.chat.approval.workflow.added": "Añadido",
+  "mobile.chat.approval.workflow.changed": "Cambiado",
+  "mobile.chat.approval.workflow.removed": "Eliminado",
+  "mobile.chat.approval.workflow.before": "Antes:",
+  "mobile.chat.approval.workflow.after": "Después:",
+  "mobile.chat.approval.workflow.name": "Nombre",
+  "mobile.chat.approval.workflow.connections": "Conexiones",
+  "mobile.chat.approval.workflow.layout": "Posición de los pasos",
+  "mobile.chat.approval.workflow.showAll": "Mostrar todos los cambios",
+  "mobile.chat.approval.workflow.showLess": "Mostrar menos",
+  "mobile.chat.approval.workflow.schedule.hourly": "Cada hora en el minuto {minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "El día {day} de cada mes a las {time}",
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Reintentar",
   "mobile.chat.approval.report.bugHeadline": "¿Encontraste un error? Vamos a corregirlo.",
   "mobile.chat.approval.report.ideaHeadline": "¿Tienes una idea? Vamos a hacerla realidad.",
@@ -638,10 +681,17 @@ export const messages = {
   "mobile.chat.activity.thinking": "Pensando…",
   "mobile.chat.activity.starting": "Iniciando {provider}…",
   "mobile.chat.activity.waitingForProvider": "Esperando a {provider}…",
+  "mobile.chat.activity.backgroundWork": "Esperando el trabajo en segundo plano…",
   "mobile.chat.providerSilent": {
     one: "{provider} no ha enviado nada en {count} minuto.",
     other: "{provider} no ha enviado nada en {count} minutos.",
   },
+  "mobile.chat.noAnswerTitle": "Aún no hay respuesta",
+  "mobile.chat.noAnswerRetry":
+    "{provider} no ha enviado nada en varios minutos. Al reintentar, se detiene este turno y se envía tu mensaje de nuevo.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} no ha enviado nada en varios minutos. No se puede reintentar porque es posible que el agente ya haya hecho parte del trabajo. Espera o detenlo.",
+  "mobile.chat.noAnswerStop": "Detener",
   "mobile.chat.thinking.titleLive": "Pensando",
   "mobile.chat.thinking.titleDone": "Pensó durante {duration}",
   "mobile.chat.thinking.summary": "Pensó durante {duration} · {steps}",
@@ -691,6 +741,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Solicitudes terminadas",
   "mobile.chat.queue.providerRestart": "Esperando a que {provider} se reinicie",
   "mobile.chat.queue.signIn": "Esperando el inicio de sesión en {provider}",
+  "mobile.chat.queue.serverBusy": "Esperando memoria libre en el host",
+  "mobile.chat.queue.turnLimit": "Esperando un hilo libre en el host",
+  "mobile.chat.queue.agentBusy": "Esperando otro trabajo de este agente",
+  "mobile.chat.queue.oneTurn": "Esperando el otro turno del agente",
   "mobile.chat.queue.usageLimit": "Límite de uso alcanzado",
   "mobile.chat.queue.usageLimitResets": "Límite de uso alcanzado · Se restablece el {time}",
   "mobile.chat.providerSignIn.title": "{provider} no tiene la sesión iniciada",
@@ -699,6 +753,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Trabajando",
   "mobile.chat.queue.replyState.replied": "Respondida",
   "mobile.chat.queue.replyState.failed": "Fallida",
+  "mobile.chat.queue.replyState.interrupted": "Interrumpida",
   "mobile.chat.queue.repliesReadNext": "{name} leerá las respuestas a continuación.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leerá las respuestas cuando todos los compañeros hayan terminado.",
   "mobile.chat.queue.repliesHide": "Ocultar esta lista",
@@ -728,6 +783,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Conservar",
   "mobile.chat.queue.editedElsewhere": "Otro dispositivo está editando este mensaje.",
   "mobile.chat.queue.waitsForAgent": "Esperando a otro agente",
+  "mobile.chat.queue.waitsForReport": "Después del informe actual",
+  "mobile.chat.queue.waitsForReportReason": "El agente está leyendo un informe, así que el mensaje espera en la cola.",
   "mobile.chat.queue.waitsForRoutine": "Esperando una rutina",
   "mobile.chat.queue.waitsForRoutineReason": "Ahora se ejecuta una rutina, así que el mensaje espera en la cola.",
   "mobile.chat.queue.waitsForAgentReason":
@@ -811,11 +868,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Compartir una vez",
   "mobile.chat.healthRequest.save": "Guardar una vez",
   "mobile.chat.healthRequest.alwaysAllow": "Permitir siempre",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Permitir siempre esta rutina",
   "mobile.chat.healthRequest.decline": "No compartir",
   "mobile.chat.healthRequest.declineSave": "No guardar",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Este agente lee tus datos de Salud sin preguntar mientras usas la app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Este agente guarda en Salud sin preguntar mientras usas la app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Esta rutina lee tus datos de Salud sin preguntar mientras este chat está abierto.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Esta rutina guarda en Salud sin preguntar mientras este chat está abierto.",
   "mobile.chat.healthRequest.askEveryTime": "Preguntar cada vez",
   "mobile.chat.healthRequest.reading": "Leyendo Salud…",
   "mobile.chat.healthRequest.loading": "Cargando la solicitud de Salud…",

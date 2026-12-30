@@ -19,6 +19,7 @@ interface ShimMode {
   combined: boolean;
   telegram: boolean;
   failWebhook: number;
+  d1DelayMs: number;
 }
 
 const ShimBody = Schema.Struct({
@@ -29,6 +30,7 @@ const ShimBody = Schema.Struct({
   combined: Schema.optional(Schema.Boolean),
   telegram: Schema.optional(Schema.Boolean),
   failWebhook: Schema.optional(Schema.Number),
+  d1DelayMs: Schema.optional(Schema.Number),
   ingressHome: Schema.optional(Schema.String),
   failedSignalUrl: Schema.optional(Schema.String),
   preferredSignalHome: Schema.optional(Schema.String),
@@ -50,10 +52,12 @@ const decodeSignalServiceBody = Schema.decodeUnknownSync(Schema.fromJsonString(S
 let seededHosts = 0;
 const counts: D1Counts = { roundTrips: 0, statements: 0, batches: 0 };
 const requests: string[] = [];
-const mode: ShimMode = { combined: true, telegram: true, failWebhook: 0 };
+const mode: ShimMode = { combined: true, telegram: true, failWebhook: 0, d1DelayMs: 0 };
 
 function countingD1(database: DatabaseSync): D1Database {
-  const source = sqliteD1(database);
+  const source = sqliteD1(database, async () => {
+    if (mode.d1DelayMs > 0) await Bun.sleep(Math.random() * mode.d1DelayMs);
+  });
   const inner = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
   const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
     const counted = (): void => {
@@ -258,6 +262,7 @@ async function control(path: string, body: ShimBody): Promise<Response> {
     if (body.combined !== undefined) mode.combined = body.combined;
     if (body.telegram !== undefined) mode.telegram = body.telegram;
     if (body.failWebhook !== undefined) mode.failWebhook = body.failWebhook;
+    if (body.d1DelayMs !== undefined) mode.d1DelayMs = body.d1DelayMs;
     return Response.json({ ...mode });
   }
   if (path === "/__signal-plan") {
@@ -271,6 +276,12 @@ async function control(path: string, body: ShimBody): Promise<Response> {
   if (path === "/__host" && body.hostId !== undefined && body.machineToken !== undefined) {
     return Response.json(seedHost(database, { hostId: body.hostId, machineToken: body.machineToken, telegramBotId }));
   }
+  if (path === "/__remove-webhook-routes" && body.hostId !== undefined) {
+    database.prepare("DELETE FROM webhook_routes WHERE host_id = ?").run(body.hostId);
+    return Response.json({});
+  }
+  if (path === "/__register-webhook-route" && body.hostId !== undefined && body.machineToken !== undefined)
+    return answer(planes.withTelegram.registerWebhookRoute(body.hostId, body.machineToken, `route-${body.hostId}`));
   return new Response("not found", { status: 404 });
 }
 
@@ -285,8 +296,7 @@ async function signalService(path: string, text: string): Promise<Response> {
     if (routeId === undefined) return Response.json({ hostId: null, state: "not_hosted" });
     const plane = planes.withoutTelegram;
     const located = Effect.gen(function* () {
-      const hostId = yield* plane.routeHost({ platform: "webhook", routeId });
-      const home = yield* plane.ingressHome(hostId);
+      const { hostId, home } = yield* plane.routeTarget({ platform: "webhook", routeId });
       return { hostId, state: "not_hosted", ...(home ? { home } : {}) };
     });
     return answer(located);

@@ -1,5 +1,4 @@
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
@@ -7,6 +6,7 @@ import {
   type AgentMemorySelectionChange,
   type AgentTaskInput,
   type ArchiveAgentTasksInput,
+  agentBackupModelFields,
   agentThreadTitle,
   type BranchAgentTaskInput,
   type CancelAgentWaitInput,
@@ -32,8 +32,10 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentAutomationLevel,
   isAgentBackupModelChoice,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentModel,
   isAgentModelChoice,
   isAgentProvider,
@@ -321,21 +323,18 @@ export function parseUpdateAgentMemory(value: unknown): UpdateAgentMemoryInput {
   };
 }
 
-export function parseDeleteAgentMemory(value: unknown): DeleteAgentMemoryInput {
-  if (!isObject(value)) throw new Error("Invalid memory deletion request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+function memoryRefParser(message: string) {
+  return (value: unknown): DeleteAgentMemoryInput & AgentMemoryArchiveInput => {
+    if (!isObject(value)) throw new Error(message);
+    return {
+      agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+      memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+    };
   };
 }
 
-export function parseAgentMemoryArchive(value: unknown): AgentMemoryArchiveInput {
-  if (!isObject(value)) throw new Error("Invalid memory archive request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
-  };
-}
+export const parseDeleteAgentMemory = memoryRefParser("Invalid memory deletion request.");
+export const parseAgentMemoryArchive = memoryRefParser("Invalid memory archive request.");
 
 export function parseCreateRoutine(value: unknown): CreateRoutineInput {
   return routineCreation(value, false);
@@ -624,7 +623,7 @@ export function parseSendMessage(value: unknown): SendMessageInput {
   const attachmentDraftIds = value.attachmentDraftIds ?? [];
   if (
     !Array.isArray(attachmentDraftIds) ||
-    attachmentDraftIds.length > INPUT_LIMITS.attachments ||
+    attachmentDraftIds.length > INPUT_LIMITS.messageAttachments ||
     !attachmentDraftIds.every((item) => isString(item) && item.length <= INPUT_LIMITS.identifier)
   ) {
     throw new Error("Invalid attachment drafts.");
@@ -898,6 +897,11 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
       throw new Error("Invalid automation value.");
     result.allowAutomation = value.allowAutomation;
   }
+  if (value.automationLevel !== undefined) {
+    if (value.automationLevel !== null && !isAgentAutomationLevel(value.automationLevel))
+      throw new Error("Invalid automation value.");
+    result.automationLevel = value.automationLevel;
+  }
   if (value.allowNewChat !== undefined) {
     if (value.allowNewChat !== null && !isBoolean(value.allowNewChat)) throw new Error("Invalid new chat value.");
     result.allowNewChat = value.allowNewChat;
@@ -905,6 +909,15 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.memory !== undefined) {
     if (!isBoolean(value.memory)) throw new Error("Invalid memory value.");
     result.memory = value.memory;
+  }
+  if (value.autoContinue !== undefined) {
+    if (!isBoolean(value.autoContinue)) throw new Error("Invalid auto continue value.");
+    result.autoContinue = value.autoContinue;
+  }
+  if (value.compactChatsAt !== undefined) {
+    if (value.compactChatsAt !== null && !isAgentCompactionSize(value.compactChatsAt))
+      throw new Error("Invalid agent compaction size.");
+    result.compactChatsAt = value.compactChatsAt;
   }
   if (value.quickAcknowledgement !== undefined) {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))
@@ -937,18 +950,7 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.backupModels !== undefined) {
     if (value.backupModels !== null && !isAgentBackupModels(value.backupModels))
       throw new Error("Invalid backup models.");
-    result.backupModels = value.backupModels && {
-      automatic: value.backupModels.automatic,
-      order: value.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-        provider,
-        model,
-        ...(providerAccountId === undefined ? {} : { providerAccountId }),
-        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-      })),
-      ...(value.backupModels.switchAtPercentLeft === undefined
-        ? {}
-        : { switchAtPercentLeft: value.backupModels.switchAtPercentLeft }),
-    };
+    result.backupModels = value.backupModels && agentBackupModelFields(value.backupModels);
   }
   if (value.leaveUsageLimit !== undefined) {
     if (!isBoolean(value.leaveUsageLimit)) throw new Error("Invalid usage limit switch.");
@@ -1003,8 +1005,8 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!isObject(value) || !Array.isArray(value.paths) || !Array.isArray(value.data)) {
     throw new Error("Invalid attachment import.");
   }
-  if (value.paths.length + value.data.length > INPUT_LIMITS.attachments) {
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.paths.length + value.data.length > INPUT_LIMITS.messageAttachments) {
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   }
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
@@ -1036,8 +1038,8 @@ function decodeAttachmentItems(items: unknown[]): ImportAttachmentsInput["data"]
 
 export function parseAttachmentData(value: unknown): ImportAttachmentsInput["data"] {
   if (!Array.isArray(value)) throw new Error("Invalid attachment data.");
-  if (value.length > INPUT_LIMITS.attachments)
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.length > INPUT_LIMITS.messageAttachments)
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   return decodeAttachmentItems(value);
 }
 
@@ -1053,7 +1055,7 @@ export function parseDownloadAttachments(value: unknown): DownloadAttachmentsInp
     !isObject(value) ||
     !Array.isArray(value.attachments) ||
     value.attachments.length < 3 ||
-    value.attachments.length > INPUT_LIMITS.attachments
+    value.attachments.length > INPUT_LIMITS.messageAttachments
   ) {
     throw new Error("Invalid attachment list.");
   }
@@ -1270,8 +1272,8 @@ export function parseReorderQueue(value: unknown): ReorderQueueInput {
 
 const identifierLimits = {
   "agent IDs": AGENT_ACTIVE_QUEUES_LIMIT,
-  "attachment ids": INPUT_LIMITS.messageRecipients,
-  "attachment drafts": INPUT_LIMITS.messageRecipients,
+  "attachment ids": INPUT_LIMITS.messageAttachments,
+  "attachment drafts": INPUT_LIMITS.messageAttachments,
   "delivery ids": INPUT_LIMITS.queueReorder,
 };
 

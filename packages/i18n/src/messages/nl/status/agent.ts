@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.choiceLimit": { one: "Kies er maar {count}.", other: "Kies er maximaal {count}." },
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
   "status.agent.mcpConsentAllowAlways": "Altijd toestaan",
@@ -39,7 +40,31 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedTooLate": "Overgeslagen: het volgende tijdstip kwam voordat deze uitvoering kon starten",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
+  "status.agent.routineSkippedFailures":
+    "Overgeslagen: de vorige uitvoeringen zijn mislukt, dus voert OpenBot deze routine minder vaak uit",
+  "status.agent.routinePausedNotice":
+    "OpenBot heeft de routine ‘{name}’ gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routinePausedAlert": "OpenBot heeft een routine gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routinePausedHold": "OpenBot heeft deze routine gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routineSlowedHold":
+    "OpenBot voert deze routine minder vaak uit omdat de laatste uitvoeringen zijn mislukt.",
+  "status.agent.routineSlowedNext": "Volgende uitvoering: {time}.",
+  "status.agent.routineCauseSignIn": "Je moet je opnieuw aanmelden bij de AI-aanbieder.",
+  "status.agent.routineCauseBilling": "Het account bij de AI-aanbieder heeft geen tegoed of geen actief abonnement.",
+  "status.agent.routineCauseModel": "Het AI-model is niet beschikbaar.",
+  "status.agent.routineCauseTemporary": "De AI-aanbieder antwoordde niet, of de gebruikslimiet was bereikt.",
+  "status.agent.routineCauseReported": "De agent meldde dat de taak niet kon worden voltooid.",
+  "status.agent.routineCauseOther": "De uitvoeringsgeschiedenis toont de laatste fout.",
+  "status.agent.routineFixSignIn": "Meld je aan, dan start OpenBot de routine weer.",
+  "status.agent.routineFixModel": "Kies een andere aanbieder of een ander model, dan start OpenBot de routine weer.",
+  "status.agent.routineFixOpen": "Open de routine, los het probleem op en zet de routine weer aan.",
+  "status.agent.routineFixResume": "Zet de routine weer aan als de aanbieder werkt.",
+  "status.agent.routineActionSignIn": "Aanmelden",
+  "status.agent.routineActionModel": "Model wijzigen",
+  "status.agent.routineActionOpen": "Routine openen",
+  "status.agent.routineActionResume": "Weer aanzetten",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForErrorReason": "Overgeschakeld naar {model} na een fout bij de aanbieder: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "Het antwoord van het model was drie keer langer dan de outputlimiet.",
@@ -47,10 +72,25 @@ export const messages = {
     "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden.",
   "status.agent.modelSwitchCauseStalled": "{provider} reageerde niet meer.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} heeft de verbinding verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini heeft het verzoek geweigerd, omdat een limiet op het aantal verzoeken of het quotum van het abonnement is bereikt.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini heeft het verzoek geweigerd, omdat je opgeslagen Gemini API-sleutel een limiet op het aantal verzoeken of zijn quotum heeft bereikt.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had geen vrije capaciteit voor het vorige model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini kon het vorige model niet gebruiken.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "De Gemini-service van Google heeft het verzoek niet voltooid.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google heeft de Gemini-aanmelding voor dit verzoek niet geaccepteerd.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini heeft de opgeslagen API-sleutel geweigerd.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google moet je account verifiëren voordat Gemini kan antwoorden.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google staat Gemini niet toe vanaf de netwerklocatie van de computer waarop deze agent draait.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Je opgeslagen Gemini API-sleutel heeft geen tegoed meer. Overgeschakeld naar {model}. De sleutel wordt gebruikt in plaats van je Google-abonnement. Voeg tegoed toe aan de sleutel, of verwijder de sleutel in Instellingen om je Google-abonnement te gebruiken. Kies daarna opnieuw {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -76,6 +116,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Het resultaat verschijnt in het kanaal {channel}, en elk lid van deze server dat het kanaal leest, kan het zien.",
   "status.agent.creditsHoldBalance": "Dit gebruikt {credits} credits en het saldo is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Dit gebruikt {credits} credits en het saldo is {balance} credits. Gratis credits ({free}) gelden niet voor {model}.",
   "status.agent.creditsHoldAgentsOff": "Agents op deze server kunnen geen credits gebruiken.",
   "status.agent.screenCapturePermissionNext": "macOS kan je daarna vragen om schermopname toe te staan voor OpenBot.",
   "status.agent.screenCaptureDisplay":
@@ -125,6 +167,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} bestanden laten wijzigen in {folders}.",
   "status.agent.newAgentFolders": "De agent {agent} maken en bestanden laten wijzigen in {folders}.",
   "status.agent.feedbackSending": "Je feedback wordt naar het OpenBot-team gestuurd…",
+  "status.agent.workflowCreate": "Maak de workflow {title} met de vermelde stappen.",
+  "status.agent.workflowChange": "Wijzig de workflow {title} zoals vermeld.",
   "status.agent.workflowDelete": "Verwijder de workflow {title} met zijn runs en versies. Zijn open stappen stoppen.",
   "status.agent.deleteAgents": "Verwijder {agents} met hun chats en bestanden. Je kunt dit niet ongedaan maken.",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -165,6 +209,8 @@ export const messages = {
   "status.agent.meetStepOpen": "De vergadering wordt geopend.",
   "status.agent.meetStepName": "De gastnaam {guest} wordt ingevuld.",
   "status.agent.meetStepRequest": "Toegang tot Google Meet wordt gevraagd als {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet heeft de gast geweigerd zonder een reden te geven. Selecteer ‘Reconnect’ om het opnieuw te proberen.",
   "status.agent.meetNotStarted": "Het Google Meet-gesprek is niet gestart. Probeer het over een paar minuten opnieuw.",
   "status.agent.meetStoppedAt": "Google Meet is gestopt bij deze stap: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet is gestopt terwijl {guest} wachtte om deel te nemen.",
@@ -177,6 +223,8 @@ export const messages = {
   "status.agent.browserReviewing": "Bekijkt de webpagina…",
   "status.agent.sharedComputerWaiting":
     "Wachten op {computer}. Als daar een verzoek verschijnt, sta de actie daar toe.",
+  "status.agent.nextStepWaiting": "Wachten tot de volgende stap…",
+  "status.agent.thinkingAgain": "Even goed nadenken…",
   "status.agent.memoriesSearching": "Doorzoekt de herinneringen…",
   "status.agent.chatsSearching": "Doorzoekt eerdere chats…",
   "status.agent.memoriesSearched": {
@@ -240,6 +288,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} heeft deze vraag beantwoord.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
   "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
+  "status.agent.emailNotSent": "OpenBot heeft deze e-mail niet verzonden. {reason}",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",
@@ -258,6 +307,9 @@ export const messages = {
   "status.agent.health.submit": "Versturen",
   "status.agent.health.shared": "Gezondheidsgegevens gedeeld",
   "status.agent.health.saved": "Opgeslagen in Gezondheid",
+  "status.agent.health.lateDenied": "Niet toegestaan in Gezondheid: {entries}",
+  "status.agent.health.lateFailed": "Niet opgeslagen in Gezondheid: {entries}",
+  "status.agent.health.lateTyped": "Ik heb een antwoord in de kaart getypt. Vraag me ernaar in deze chat.",
   "status.agent.vaultExpiryHint": "MM/JJ",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Gebruikersnaam of e-mail",
@@ -280,6 +332,18 @@ export const messages = {
   "status.agent.planContinues": "Het plan heeft open stappen. De agent gaat verder ({current} van {limit}).",
   "status.agent.planStopped": "De agent is gestopt met open stappen in het plan. Stuur een bericht om verder te gaan.",
   "status.agent.turnStopped": "De agent is gestopt.",
+  "status.agent.turnStoppedVideo":
+    "De agent is gestopt, maar de video die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedImage":
+    "De agent is gestopt, maar de afbeelding die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedMedia":
+    "De agent is gestopt, maar de {files} video's en afbeeldingen die hij startte stoppen niet. Ze kosten {credits} credits en verschijnen in deze chat als ze klaar zijn.",
+  "status.agent.turnStoppedMediaNotMade":
+    "De agent is gestopt. Een video of afbeelding die hij startte is niet gemaakt en heeft geen credits gekost.",
+  "status.agent.turnStoppedMediaMissing":
+    "De agent is gestopt. OpenBot kon een video of afbeelding die hij startte niet ophalen. {reason}",
+  "status.agent.turnStoppedMediaPart":
+    "{detail} OpenBot heeft een andere video of afbeelding die hij startte niet ontvangen.",
   "status.agent.restartStopped":
     "OpenBot is opnieuw gestart voordat de agent klaar was. Stuur een bericht om verder te gaan.",
   "status.agent.restartContinues": "OpenBot is opnieuw gestart voordat de agent klaar was. De agent gaat verder.",
@@ -312,6 +376,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Niet versturen",
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
+  "status.agent.emailSend.signature": "Handtekening",
+  "status.agent.emailSend.noSignature": "Geen. Deze mailbox heeft geen standaardhandtekening.",
+  "status.agent.emailSend.signatureUnread": "Geen. OpenBot kon de handtekeningen niet lezen.",
+  "status.agent.emailSend.original": "Oorspronkelijk bericht",
+  "status.agent.emailSend.originalNewPeople": "Niet toegevoegd. Een ontvanger staat niet in de oorspronkelijke e-mail.",
+  "status.agent.emailSend.originalTooLong": "Niet toegevoegd. Er is geen ruimte voor.",
   "status.agent.questionLateSkipped": "Ik heb deze vraag overgeslagen.",
   "status.agent.channelAssignedTo": "Toegewezen aan {name}.",
   "status.agent.channelContinuedWith": "{name} gaat verder met het bestaande werk.",

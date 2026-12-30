@@ -629,15 +629,6 @@
   }
 }
 
-.agent-dock-sr {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .agent-dock-wait {
   display: flex;
   align-items: center;
@@ -843,10 +834,6 @@
   height: 100%;
   overflow: hidden;
   background: transparent;
-}
-
-:root[data-surface="agent-dock"] .agent-dock {
-  right: -5px;
 }
 
 .agent-dock-seat-button .channel-avatar-cluster .agent-avatar,

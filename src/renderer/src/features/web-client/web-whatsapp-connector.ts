@@ -1,11 +1,16 @@
 import { withWhatsAppSettings } from "@openbot/contracts/ipc";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   messagingStatusMessages,
@@ -85,6 +90,8 @@ export function webHostWhatsApp(
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
+            noticeLanguageUz: has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
           })),
         ),
       ),
@@ -114,7 +121,9 @@ export function webHostWhatsApp(
     hostSetWhatsAppStatusReactions: (input, serverId) =>
       run(serverId, (target) => whatsappConnectorSetStatusReactions(target, input)),
     hostSetWhatsAppFailureNotices: (input, serverId) =>
-      run(serverId, (target) => whatsappConnectorSetFailureNotices(target, input)),
+      input.failureNotices.language === "uz" && !has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY)
+        ? Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")))
+        : run(serverId, (target) => whatsappConnectorSetFailureNotices(target, input)),
     hostSetWhatsAppSenderReadOnly: (input, serverId) =>
       run(serverId, (target) => whatsappConnectorSetSenderReadOnly(target, input)),
     hostSetWhatsAppGroupEveryMessage: (input, serverId) =>

@@ -33,7 +33,11 @@ import { chatPerfProbe } from "@/features/screen-metrics/chat-perf-probe";
 import { routinesPerfProbe } from "@/features/screen-metrics/routines-perf-probe";
 import { screenOpenProbe } from "@/features/screen-metrics/screen-open-probe";
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
-import { AppDrawerShell, useAppDrawer } from "@/features/servers/components/app-drawer-shell";
+import {
+  AppDrawerShell,
+  useAppDrawer,
+  useServerSwitchLeavesPage,
+} from "@/features/servers/components/app-drawer-shell";
 import { drawerRoutePath, isDrawerPage, usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
 import { FollowUpSync } from "@/features/servers/model/use-follow-ups";
 import { useMcpSignInReturns } from "@/features/servers/model/use-mcp-sign-in-returns";
@@ -42,8 +46,10 @@ import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import { AssistantLauncher } from "@/features/shortcuts/assistant-launcher";
 import { AssistantPanelHost } from "@/features/shortcuts/assistant-panel-controller";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
+import { handleShortcutDictation, openShortcutDictation } from "@/features/shortcuts/shortcut-dictation";
 import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
 import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
+import { ScreenError } from "@/features/support/components/screen-error";
 import { VoiceCallHost } from "@/features/voice/components/voice-call-host";
 import { setWidgetNavigator, type WidgetTarget } from "@/features/widgets/model/widget-links";
 import {
@@ -83,8 +89,11 @@ const refocusNameField = isAndroid
     }
   : undefined;
 
+export { ScreenError as ErrorBoundary };
+
 export const unstable_settings = {
   anchor: "connected",
+  screenErrorBoundary: ScreenError,
 };
 
 const WORKSPACE_PAGES = new Set([
@@ -154,7 +163,8 @@ function ShownScreenTracker({ onChange }: { onChange: (shown: ShownScreen) => vo
 function AuthenticatedStack() {
   const pushAnimation = useReducedMotion() ? "fade" : "slide_from_right";
   const splitShown = useSplitLayout() !== null;
-  const columnAnimation = splitShown ? "fade" : pushAnimation;
+  const switchLeavesPage = useServerSwitchLeavesPage();
+  const columnAnimation = switchLeavesPage ? "none" : splitShown ? "fade" : pushAnimation;
   const { t } = useText();
   const background = useThemeColor("background");
   const sheetBackground = String(useCSSVariable("--openbot-bg-sheet") ?? background);
@@ -317,6 +327,11 @@ function AuthenticatedStack() {
         whenUnlocked(() => startShortcutVoiceCall(target.agentId, target.serverId, target.background));
         return;
       }
+      if (target.screen === "dictation") {
+        logShortcutVoice("Shortcut dictation open reached the app");
+        whenUnlocked(() => openShortcutDictation(target));
+        return;
+      }
       whenUnlocked(() => {
         closeDrawer();
         if (router.canDismiss()) router.dismissAll();
@@ -326,6 +341,7 @@ function AuthenticatedStack() {
     [closeDrawer, openFromOutside],
   );
   useEffect(() => setShortcutNavigator(openShortcutTarget), [openShortcutTarget]);
+  useEffect(handleShortcutDictation, []);
   useEffect(() => setShareSheetOpener(() => whenUnlocked(() => router.push("/share"))), []);
   useEffect(() => (isAndroid ? watchAndroidShares() : undefined), []);
   useMcpSignInReturns();
@@ -503,6 +519,7 @@ function AuthenticatedStack() {
           }}
         />
         <Stack.Screen name="chat/[agentId]" options={chatPage} />
+        <Stack.Screen name="chat-link" options={largeTitlePage} />
         <Stack.Screen name="side-question/[agentId]" options={chatPage} />
         <Stack.Screen name="task/[taskId]" options={chatPage} />
         <Stack.Screen
@@ -595,6 +612,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="deleted-chats" options={formSheet([0.85])} />
         <Stack.Screen name="server-settings" options={formSheet([0.85])} />
         <Stack.Screen name="server-routines/index" options={largeTitlePage} />
+        <Stack.Screen name="schedule-filter" options={formSheet([0.85])} />
+        <Stack.Screen name="schedule-month" options={formSheet([isAndroid ? 0.5 : 0.45])} />
         <Stack.Screen name="server-routines/agent-routine" options={routinePage} />
         <Stack.Screen name="server-routines/channel-routine" options={routinePage} />
         <Stack.Screen name="server-tasks" options={largeTitlePage} />

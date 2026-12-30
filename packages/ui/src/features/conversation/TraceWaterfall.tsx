@@ -162,7 +162,15 @@ function spanEnd(span: TraceSpan, now: number): number {
 }
 
 function unfinished(span: TraceSpan): TraceSpan {
-  const { failed: _failed, tokens: _tokens, cachedInput: _cachedInput, costUsd: _costUsd, ...open } = span;
+  const {
+    failed: _failed,
+    tokens: _tokens,
+    cachedInput: _cachedInput,
+    costUsd: _costUsd,
+    modelRequests: _requests,
+    durationMs: _duration,
+    ...open
+  } = span;
   return { ...open, end: null };
 }
 
@@ -275,7 +283,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     const kept = new Set<string>();
     const parents = parentOf();
     for (const span of view().spans) {
-      const haystack = `${span.name} ${span.detail ?? ""} ${span.error ?? ""}`.toLocaleLowerCase();
+      const haystack = `${span.name} ${span.detail ?? ""} ${text.sourceText(span.error ?? "")}`.toLocaleLowerCase();
       if (!haystack.includes(query)) continue;
       for (let id: string | undefined = span.id; id !== undefined && !kept.has(id); id = parents.get(id)) kept.add(id);
     }
@@ -389,7 +397,8 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       if (span.kind === "model") modelCalls += 1;
       else if (span.kind === "tool" || span.kind === "handoff") toolCalls += 1;
     }
-    return { cost, tokens, cachedInput, modelCalls, toolCalls, errors };
+    const measured = children.get(null)?.[0]?.modelRequests;
+    return { cost, tokens, cachedInput, modelCalls: measured ?? modelCalls, toolCalls, errors };
   });
 
   const subtreeCost = createMemo(() => {
@@ -411,10 +420,14 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const slowestId = createMemo(() => {
     const children = tree();
     const finished = view().spans.filter(
-      (span) => span.end !== null && !children.has(span.id) && (span.kind === "model" || span.kind === "tool"),
+      (span) =>
+        span.end !== null &&
+        span.durationMs !== null &&
+        !children.has(span.id) &&
+        (span.kind === "model" || span.kind === "tool"),
     );
     if (finished.length < 2) return null;
-    const took = (span: TraceSpan) => spanEnd(span, 0) - span.start;
+    const took = (span: TraceSpan) => span.durationMs ?? spanEnd(span, 0) - span.start;
     return finished.reduce((slowest, span) => (took(span) > took(slowest) ? span : slowest)).id;
   });
 
@@ -489,7 +502,8 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const showNow = () => state.replay !== null || running();
 
   const barLabel = (span: TraceSpan) => {
-    const duration = formatDuration(spanEnd(span, view().now) - span.start, format);
+    if (span.durationMs === null) return t("chat.trace.unknownDuration");
+    const duration = formatDuration(span.durationMs ?? spanEnd(span, view().now) - span.start, format);
     const cost = subtreeCost().get(span.id);
     return cost === null || cost === undefined ? duration : `${duration} · ${formatCost(cost, format)}`;
   };
@@ -1070,11 +1084,12 @@ function TraceSpanError(props: { id: string; error: string; depth: number; onHei
     for (const entry of entries) if (entry.target instanceof HTMLElement) props.onHeight(entry.target.offsetHeight);
   });
   onCleanup(() => observer.disconnect());
+  const { sourceText } = useText();
   const rowStyle = () => ({ "--trace-depth": String(props.depth) });
   return (
     <div class="trace-span-error-row" style={rowStyle()} ref={(element) => observer.observe(element)}>
       <pre id={props.id} class="trace-span-error" dir="auto">
-        {props.error}
+        {sourceText(props.error)}
       </pre>
     </div>
   );

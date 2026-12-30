@@ -5,6 +5,7 @@ import type { Effect } from "effect";
 import type { AccountLive } from "./account-live-object";
 import type { ApnsProviderToken } from "./apns-provider-token-object";
 import type { EmailDeliveryError } from "./email-delivery";
+import type { AudienceLinkEmailInput } from "./email-templates";
 import type { HostCopySink } from "./host-copy-sink-object";
 import { hostD1Main } from "./host-d1";
 import type { HostState } from "./host-state-object";
@@ -76,6 +77,7 @@ export interface WorkerBindings {
   MEDIA_GATEWAY?: Fetcher;
   NEAR_INTENTS_PARTNER_KEY?: string;
   SITE_OPERATIONS_ADMIN_TOKEN?: string;
+  LIVE_CREDITS_SECRET?: string;
   SERVER_CLAIMS_ADMIN_TOKEN?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_ADMIN_AUD?: string;
@@ -168,6 +170,7 @@ export interface WorkerBindings {
   SES_EVENTS_TOPIC_ARN?: string;
   VIES_REQUESTER_VAT_ID?: string;
   LICENSE_TRIAL_END?: string;
+  CHECKOUT_DEFAULT_INTERVAL?: string;
   BILLING_COUNTRY_REQUIRED?: string;
   HOSTED_SERVERS_ENABLED?: string;
   HOSTED_SERVERS_ALLOWED_USER_IDS?: string;
@@ -311,6 +314,14 @@ export interface TeamInviteEmailDelivery {
     inviteUrl: string;
     role: "admin" | "member";
   }): Effect.Effect<void, EmailDeliveryError | SmtpFailure>;
+}
+
+export interface ComputerLinkEmailDelivery {
+  send(email: string): Effect.Effect<void, EmailDeliveryError | SmtpFailure>;
+}
+
+export interface AudienceLinkEmailDelivery {
+  send(message: AudienceLinkEmailInput & { email: string }): Effect.Effect<void, EmailDeliveryError | SmtpFailure>;
 }
 
 export interface WelcomeEmailDelivery {

@@ -11,13 +11,14 @@ import {
   VOICE_TURN_PAUSE_LIMITS,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import * as VoiceStorage from "./voice-storage";
 
 export type VoiceEngine = "supertonic" | "elevenlabs" | "voice-server";
 
 export type RecognitionEngine =
   | "system"
+  | "tinyasr"
   | "parakeet"
   | "parakeet-unified"
   | "qwen3-asr"
@@ -32,6 +33,7 @@ export type RecognitionEngine =
 
 const RECOGNITION_ENGINES: readonly RecognitionEngine[] = [
   "system",
+  "tinyasr",
   "parakeet",
   "parakeet-unified",
   "qwen3-asr",
@@ -82,6 +84,7 @@ interface VoiceSettings {
   carOnlyMyVoice: boolean;
   preferredLanguages: string[] | null;
   gptLive: boolean;
+  geminiLive: boolean;
   gptLiveVoice: CodexLiveVoice | null;
   gptLiveModel: CodexLiveModel | null;
 }
@@ -100,6 +103,7 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   carOnlyMyVoice: false,
   preferredLanguages: null,
   gptLive: false,
+  geminiLive: false,
   gptLiveVoice: null,
   gptLiveModel: null,
 };
@@ -153,6 +157,7 @@ function decodeSettings(raw: string | null): VoiceSettings {
     carOnlyMyVoice: value.carOnlyMyVoice === true,
     preferredLanguages: decodeLanguages(value.preferredLanguages),
     gptLive: value.gptLive === true,
+    geminiLive: value.geminiLive === true && value.gptLive !== true,
     gptLiveVoice: isCodexLiveVoice(value.gptLiveVoice) ? value.gptLiveVoice : null,
     gptLiveModel: isCodexLiveModel(value.gptLiveModel) ? value.gptLiveModel : null,
   };
@@ -162,9 +167,9 @@ export async function loadVoiceSettings(): Promise<void> {
   if (useVoiceSettings.getState().ready) return;
   try {
     const [settings, key, groqKey] = await Promise.all([
-      SecureStore.getItemAsync(SETTINGS_KEY),
-      SecureStore.getItemAsync(ELEVENLABS_KEY),
-      SecureStore.getItemAsync(GROQ_KEY),
+      VoiceStorage.getItemOnceReadable(SETTINGS_KEY),
+      VoiceStorage.getItemOnceReadable(ELEVENLABS_KEY),
+      VoiceStorage.getItemOnceReadable(GROQ_KEY),
     ]);
     if (!useVoiceSettings.getState().ready)
       useVoiceSettings.setState({
@@ -178,51 +183,33 @@ export async function loadVoiceSettings(): Promise<void> {
 }
 
 export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise<void> {
-  const {
-    engine,
-    recognition,
-    supertonicVoice,
-    elevenLabsVoice,
-    elevenLabsModel,
-    speed,
-    turnPauseMs,
-    interruptions,
-    cues,
-    onlyMyVoice,
-    carOnlyMyVoice,
-    preferredLanguages,
-    gptLive,
-    gptLiveVoice,
-    gptLiveModel,
-  } = {
-    ...useVoiceSettings.getState(),
-    ...change,
-  };
+  const next = { ...useVoiceSettings.getState(), ...change };
   const settings: VoiceSettings = {
-    engine,
-    recognition,
-    supertonicVoice,
-    elevenLabsVoice,
-    elevenLabsModel,
-    speed,
-    turnPauseMs,
-    interruptions,
-    cues,
-    onlyMyVoice,
-    carOnlyMyVoice,
-    preferredLanguages,
-    gptLive,
-    gptLiveVoice,
-    gptLiveModel,
+    engine: next.engine,
+    recognition: next.recognition,
+    supertonicVoice: next.supertonicVoice,
+    elevenLabsVoice: next.elevenLabsVoice,
+    elevenLabsModel: next.elevenLabsModel,
+    speed: next.speed,
+    turnPauseMs: next.turnPauseMs,
+    interruptions: next.interruptions,
+    cues: next.cues,
+    onlyMyVoice: next.onlyMyVoice,
+    carOnlyMyVoice: next.carOnlyMyVoice,
+    preferredLanguages: next.preferredLanguages,
+    gptLive: next.gptLive,
+    geminiLive: next.geminiLive,
+    gptLiveVoice: next.gptLiveVoice,
+    gptLiveModel: next.gptLiveModel,
   };
   useVoiceSettings.setState(settings);
-  await SecureStore.setItemAsync(SETTINGS_KEY, JSON.stringify(settings));
+  await VoiceStorage.setItemAsync(SETTINGS_KEY, JSON.stringify(settings));
 }
 
 let elevenLabsKey: Promise<string | null> | null = null;
 
 export function readElevenLabsKey(): Promise<string | null> {
-  const read = elevenLabsKey ?? SecureStore.getItemAsync(ELEVENLABS_KEY);
+  const read = elevenLabsKey ?? VoiceStorage.getItemAsync(ELEVENLABS_KEY);
   elevenLabsKey = read;
   read.catch(() => {
     if (elevenLabsKey === read) elevenLabsKey = null;
@@ -232,14 +219,14 @@ export function readElevenLabsKey(): Promise<string | null> {
 
 export async function saveElevenLabsKey(key: string): Promise<void> {
   elevenLabsKey = null;
-  await SecureStore.setItemAsync(ELEVENLABS_KEY, key);
+  await VoiceStorage.setItemAsync(ELEVENLABS_KEY, key);
   elevenLabsKey = Promise.resolve(key);
   useVoiceSettings.setState({ hasElevenLabsKey: true });
 }
 
 export async function removeElevenLabsKey(): Promise<void> {
   elevenLabsKey = null;
-  await SecureStore.deleteItemAsync(ELEVENLABS_KEY);
+  await VoiceStorage.deleteItemAsync(ELEVENLABS_KEY);
   elevenLabsKey = Promise.resolve(null);
   useVoiceSettings.setState({ hasElevenLabsKey: false });
   const { recognition } = useVoiceSettings.getState();
@@ -251,16 +238,16 @@ export async function removeElevenLabsKey(): Promise<void> {
 }
 
 export function readGroqKey(): Promise<string | null> {
-  return SecureStore.getItemAsync(GROQ_KEY);
+  return VoiceStorage.getItemAsync(GROQ_KEY);
 }
 
 export async function saveGroqKey(key: string): Promise<void> {
-  await SecureStore.setItemAsync(GROQ_KEY, key);
+  await VoiceStorage.setItemAsync(GROQ_KEY, key);
   useVoiceSettings.setState({ hasGroqKey: true });
 }
 
 export async function removeGroqKey(): Promise<void> {
-  await SecureStore.deleteItemAsync(GROQ_KEY);
+  await VoiceStorage.deleteItemAsync(GROQ_KEY);
   useVoiceSettings.setState({ hasGroqKey: false });
   if (useVoiceSettings.getState().recognition === "groq") await saveVoiceSettings({ recognition: "system" });
 }

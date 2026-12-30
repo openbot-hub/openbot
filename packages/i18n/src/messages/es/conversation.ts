@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Los modelos están disponibles cuando se conecta una CLI de agente.",
   "conversation.header.modelNextTurn": "Tras este turno",
   "conversation.header.modelNextTurnDetail": "{running} termina este turno. {next} empieza con el siguiente.",
-  "conversation.header.modelAfterThreads": "Tras los hilos laterales",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} empieza cuando terminen los hilos laterales. Hasta entonces, los mensajes nuevos esperan.",
+  "conversation.header.modelAfterWork": "Tras el otro trabajo",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} empieza cuando termine el otro trabajo del agente, como un hilo lateral o una tarea de un canal. Hasta entonces, los mensajes nuevos esperan.",
+  "conversation.header.modelAfterBackground": "Tras el segundo plano",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} empieza cuando termine el trabajo en segundo plano. Hasta entonces, {running} responde a los mensajes nuevos.",
   "conversation.header.modelKeepRunning": "Mantener {running}",
   "conversation.header.modelSwitching": "Cambiando…",
   "conversation.sidePanel.label": "Panel lateral",
@@ -180,9 +183,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Pulsa y habla",
   "conversation.voice.holdToTalk": "Pulsa y mantén para hablar",
   "conversation.voice.downloading": "Preparando {progress}%",
-  "conversation.voice.liveCodexMissing.title": "La voz en directo de Codex no puede iniciarse",
+  "conversation.voice.liveCodexMissing.title": "La voz en directo de GPT no puede iniciarse",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT no está descargado en el ordenador que ejecuta este agente. Esta conversación usa la voz de OpenBot.",
+  "conversation.voice.geminiFallback.title": "Esta conversación usa la voz de OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Este servidor no admite la voz en directo de Gemini en los hilos. Actualiza OpenBot en el equipo que lo ejecuta.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot no pudo comprobar si este agente puede usar la voz en directo de Gemini. Inténtalo de nuevo más tarde.",
   "conversation.voice.spaceKey": "Espacio",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -202,6 +210,8 @@ export const messages = {
     "El agente no recibió tus últimas palabras. Están en el cuadro de mensaje de su chat.",
   "conversation.voice.notSent": "El mensaje no se envió. Vuelve a hablar.",
   "conversation.voice.openSettings": "Ajustes de voz",
+  "conversation.voice.chooseAccountLink": "Elige otra",
+  "conversation.voice.signInAgainLink": "vuelve a iniciar sesión",
   "conversation.voice.replyFailed": "El agente no pudo responder. El chat muestra el motivo.",
   "conversation.voice.offline": "El servidor no está conectado. La conversación sigue cuando se vuelva a conectar.",
   "conversation.speech.label": "{name} lee la respuesta en voz alta",

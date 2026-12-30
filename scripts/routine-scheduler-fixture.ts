@@ -30,12 +30,18 @@ type TestHooks = Partial<
     | "usageLimited"
     | "routineThread"
     | "forkRun"
-    | "checkScriptSkips"
+    | "runCheckScript"
+    | "routineRunsOn"
+    | "signInFailed"
     | "endNoticeShown"
   >
 >;
 
-export function startTestScheduler(services: Services, options: TestHooks = {}) {
+export function startTestScheduler(
+  services: Services,
+  options: TestHooks = {},
+  folderRetryDelaysMs?: readonly number[],
+) {
   const { store, mailbox } = services;
   const idle = () => false;
   const ignore = () => {};
@@ -69,19 +75,28 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     syncMailboxMessages: ignore,
     queueHold: () => null,
     scheduleDrain: ignore,
-    awaitDrain: () => undefined,
+    endStarts: () => undefined,
     interrupt: () => Effect.void,
     waitThread: () => null,
+    reportThreadHasRoom: () => true,
+    openReportThread: () => true,
     routineThread: () => null,
     routineDeleted: () => Effect.void,
-    checkScriptSkips: () => Effect.succeed(false),
+    runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
     forkRun(work) {
       Effect.runFork(work);
     },
     ...options,
   };
   const timer = new RoutineTimer(() => [], idle, hooks.emitError);
-  const scheduler = new RoutineScheduler({ ...services, waits, timer, hooks, timezone: () => "UTC" });
+  const scheduler = new RoutineScheduler({
+    ...services,
+    waits,
+    timer,
+    hooks,
+    timezone: () => "UTC",
+    folderRetryDelaysMs,
+  });
   return { scheduler, timer };
 }
 
@@ -101,6 +116,7 @@ export function startTestMailboxSync(services: Services) {
       queueHold: () => null,
       channelRequests: () => [],
       threadRequestsChanged: () => {},
+      agentExists: () => true,
     },
   });
   const stop = async () => {
@@ -119,7 +135,8 @@ const defaultProfile = {
 
 interface ProfileOptions {
   profile?: typeof defaultProfile;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "runCheckScript" | "routineRunsOn" | "signInFailed">;
+  folderRetryDelaysMs?: readonly number[];
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {
@@ -159,6 +176,7 @@ export async function openFixture(root: string, options: ProfileOptions = {}) {
         usageLimited: (agentId) => limited.has(agentId),
         ...options.hooks,
       },
+      options.folderRetryDelaysMs,
     );
     clock = timer;
     return {

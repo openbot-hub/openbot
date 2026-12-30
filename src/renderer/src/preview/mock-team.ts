@@ -133,6 +133,24 @@ export function createMockTeam(
     emit(serverListeners, servers);
   }
 
+  const memberAdmin = {
+    listMembers: async () => clone(teamMembers),
+    updateMember: async (input: UpdateTeamMemberInput) => {
+      const member = teamMembers.find((candidate) => candidate.id === input.memberId);
+      if (!member) throw new Error("Member not found");
+      const updated = { ...member, ...input };
+      teamMembers = teamMembers.map((candidate) => (candidate.id === updated.id ? updated : candidate));
+      return clone(updated);
+    },
+    removeMember: async (memberId: string) => {
+      teamMembers = teamMembers.filter((member) => member.id !== memberId);
+    },
+    listInvites: async () => clone(invites),
+    revokeInvite: async (inviteId: string) => {
+      invites = invites.filter((invite) => invite.id !== inviteId);
+    },
+  };
+
   const serversApi: OpenBotDesktopApi["servers"] = {
     setMuted: async ({ serverId, muted, durationMs }) => {
       if (!servers.some((server) => server.id === serverId)) throw new Error("Remote server not found.");
@@ -198,6 +216,7 @@ export function createMockTeam(
       permanent: false,
     }),
     takePendingInvite: async () => null,
+    accountServerIds: async () => servers.map((server) => server.id),
     login: async (input) => {
       const server = servers.find((candidate) => candidate.id === input.serverId);
       if (!server) throw new Error("Server not found");
@@ -230,21 +249,7 @@ export function createMockTeam(
       if (!server) throw new Error("Server not found");
       return clone(server);
     },
-    listMembers: async () => clone(teamMembers),
-    updateMember: async (input: UpdateTeamMemberInput) => {
-      const member = teamMembers.find((candidate) => candidate.id === input.memberId);
-      if (!member) throw new Error("Member not found");
-      const updated = { ...member, ...input };
-      teamMembers = teamMembers.map((candidate) => (candidate.id === updated.id ? updated : candidate));
-      return clone(updated);
-    },
-    removeMember: async (memberId) => {
-      teamMembers = teamMembers.filter((member) => member.id !== memberId);
-    },
-    listInvites: async () => clone(invites),
-    revokeInvite: async (inviteId) => {
-      invites = invites.filter((invite) => invite.id !== inviteId);
-    },
+    ...memberAdmin,
     createInvite: async (input: CreateTeamInviteInput): Promise<InviteSummary> => ({
       id: `invite-${invites.length + 1}`,
       inviteUrl: "https://team.example.com/invite/story-invite",
@@ -283,14 +288,7 @@ export function createMockTeam(
       if (!input.anchor || input.anchor.type === "latest") {
         emit(latestDirectConversationListeners, input.memberId);
       }
-      const snapshot = clone(
-        directSnapshots[input.memberId] ?? {
-          threadId: `direct-${input.memberId}`,
-          otherMemberId: input.memberId,
-          messages: [],
-          revision: 0,
-        },
-      );
+      const snapshot = readDirectConversationSnapshot(input.memberId);
       const messages = snapshot.messages.slice(-Math.min(input.limit ?? 50, 100));
       return {
         ...snapshot,
@@ -308,15 +306,9 @@ export function createMockTeam(
         createdAt: new Date().toISOString(),
         sequence: directMessageCounter++,
       };
-      const snapshot = directSnapshots[input.memberId] ?? {
-        threadId: message.threadId,
-        otherMemberId: input.memberId,
-        messages: [],
-        revision: 0,
-      };
-      snapshot.messages = [...snapshot.messages, message];
-      snapshot.revision += 1;
-      directSnapshots[input.memberId] = snapshot;
+      updateDirectConversationSnapshot(input.memberId, (snapshot) => {
+        snapshot.messages = [...snapshot.messages, message];
+      });
       return clone(message);
     },
     markDirectRead: async (input) => {
@@ -402,17 +394,7 @@ export function createMockTeam(
       emitHostStatus(hostStatus);
       return clone(hostStatus);
     },
-    listMembers: async () => clone(teamMembers),
-    updateMember: async (input: UpdateTeamMemberInput) => {
-      const member = teamMembers.find((candidate) => candidate.id === input.memberId);
-      if (!member) throw new Error("Member not found");
-      const updated = { ...member, ...input };
-      teamMembers = teamMembers.map((candidate) => (candidate.id === updated.id ? updated : candidate));
-      return clone(updated);
-    },
-    removeMember: async (memberId) => {
-      teamMembers = teamMembers.filter((member) => member.id !== memberId);
-    },
+    ...memberAdmin,
     listSessions: async () => clone(sessions),
     revokeSession: async (sessionId) => {
       sessions = sessions.filter((session) => session.id !== sessionId);
@@ -426,10 +408,6 @@ export function createMockTeam(
       hostStatus = { ...hostStatus, remoteDesktopActiveSessions: 0 };
       emitHostStatus(hostStatus);
       return clone(hostStatus);
-    },
-    listInvites: async () => clone(invites),
-    revokeInvite: async (inviteId) => {
-      invites = invites.filter((invite) => invite.id !== inviteId);
     },
     createInvite: async (input: CreateTeamInviteInput): Promise<InviteSummary> => ({
       id: `invite-${invites.length + 1}`,
@@ -495,6 +473,7 @@ export function createMockTeam(
   let deletedDefault: ServerSummary | undefined;
   const localServersApi: OpenBotDesktopApi["localServers"] = {
     recoveryAvailable: async () => !!deletedDefault,
+    leftDefault: async () => false,
     restoreDefault: async () => {
       if (!deletedDefault) throw new Error("Server not found");
       servers = [{ ...deletedDefault, active: true }, ...servers.map((server) => ({ ...server, active: false }))];

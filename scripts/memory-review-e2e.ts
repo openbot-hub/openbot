@@ -21,7 +21,7 @@ import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import { readJsonLines } from "./complete-lines";
 import { makeRunCheck } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
+import { idleAgentBrowser, providerExited, unusedInCheck } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/memory-review-e2e");
@@ -85,6 +85,7 @@ const FAKE_CODEX = fakeCodexProgram({
   models: CODEX_MODELS,
   setup: `
 const fs = require("node:fs");
+log({ method: "process", text: String(process.pid) });
 const CONTROL = ${JSON.stringify(controlPath)};
 let readOnlyProfile = false;
 const finishTurn = (turn, text) => finish(turn.threadId, turn.turnId, text);
@@ -160,12 +161,12 @@ const callNext = (turn) => {
       }
       if (text.includes(${JSON.stringify(REVIEW_MARKER)})) {
         const control = JSON.parse(fs.readFileSync(CONTROL, "utf8"));
-        log({ method: "review", text, model: params.model });
+        log({ method: "review", text, model: params.model, result: process.pid });
         return setTimeout(() => finishTurn(turn, control.answer), control.delayMs || 5);
       }
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
-      log({ method: "turn", text });
+      log({ method: "turn", text, result: process.pid });
       return callNext(turn);
     }`,
   onMessage: `if (!message.method && waiting.has(message.id)) {
@@ -188,6 +189,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unusedInCheck,
   revise: () =>
     Effect.succeed({
@@ -208,6 +210,8 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
       instructions: "How the user wants release notes.",
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
+  separateFolders: () => Effect.succeed([]),
+  instructionsFile: () => Effect.succeed(undefined),
   list: unusedInCheck,
   get: unusedInCheck,
   install: unusedInCheck,
@@ -274,6 +278,7 @@ writer("Not JSON.");
 let reviewInterval = 20;
 let skillLearningMode: SkillLearningMode = "ask";
 let skillsFull = false;
+let stopsIdleProvider = false;
 const events: AgentEvent[] = [];
 const browsingFile = join(userData, "openbot-browsing-steps-v1.json");
 let browsingNow = Date.now();
@@ -305,8 +310,9 @@ function open() {
     },
     followUpIdleMs: IDLE_MS,
     promptSuggestions: () => !!followedAgent,
-    memoryReviewIdleMs: IDLE_MS,
+    memoryReviewIdleMs: stopsIdleProvider ? 2 * IDLE_MS : IDLE_MS,
     memoryReviewInterval: () => reviewInterval,
+    ...(stopsIdleProvider ? { providerIdleRelease: { afterMs: 300, checkMs: 50 } } : {}),
     reviewSkills: () => Effect.succeed(REVIEW_SKILLS),
     reviewSkillsFull: () => Effect.succeed(skillsFull),
     localSkillTools: () => LOCAL_SKILL_TOOLS,
@@ -1309,7 +1315,7 @@ try {
   });
 
   await check(
-    "automatic: a revision that drops text or letters, or a skill too long to rewrite, asks the user",
+    "automatic: a revision that drops text or letters, or a skill too long to change, asks the user",
     async () => {
       const keeper = await createAgent("Guarded");
       const saves = learned.length;
@@ -1346,10 +1352,10 @@ try {
         await ask(2, "ASCII letters");
         writer({ description: "How the user wants release notes.", instructions: "Kısa liste yaz." });
         await ask(3, "a summary");
-        localSkillInstructions = "Write release notes as a short list.\n".repeat(400);
+        localSkillInstructions = "Write release notes as a short list.\n".repeat(2_800);
         const writes = writers().length;
         await ask(4, "a long skill");
-        assert.equal(writers().length, writes, "No writer runs for a skill that is too long to rewrite.");
+        assert.equal(writers().length, writes, "No writer runs for a skill that is too long to change.");
         assert.equal(learnedLines(keeper.id).length, 0, "No saved skill shows.");
         assert.equal(learned.length, saves, "Nothing was saved.");
         return { questions: suggestionLines(keeper.id).length };
@@ -1359,6 +1365,86 @@ try {
       }
     },
   );
+
+  await check("a skill too long to write again gets the exact edits of the writer, and Update saves them", async () => {
+    const editor = await createAgent("Editor");
+    const lines = Array.from({ length: 400 }, (_, index) => `${index + 1}. Sürüm adımı ${index + 1}: listeyi yaz.`);
+    lines[199] = `🚀 ${lines[199]}`;
+    const review = async (index: number, answer: unknown) => {
+      const count = reviews().length;
+      writer(answer);
+      control({
+        operations: [],
+        skill: {
+          action: "update",
+          signal: "technique",
+          skillId: LOCAL_SKILL_ID,
+          name: "Notes",
+          message: `Tag each release (${index})?`,
+        },
+      });
+      await chat(editor.id, index === 2 ? 2 : 3, `Editor ${index}`);
+      await reviewed(count + 1);
+      control({ operations: [] });
+    };
+    const edit = (oldText: string, newText: string) => ({ oldText, newText });
+    const wrapped = `  ${lines[199]?.replaceAll(" ", "\n  ")}\n`;
+    const added = { edits: [edit(wrapped, `${lines[199]}\n   Önce etiketi oluştur: $& $1.\n`)] };
+    const refused: [string, unknown][] = [
+      ["no match", { edits: [edit("9999. Sürüm", "x")] }],
+      ["two matches", { edits: [edit("listeyi yaz.", "x")] }],
+      ["one good and one bad edit", { edits: [...added.edits, edit("9999. Sürüm", "x")] }],
+      ["overlapping edits", { edits: [edit(`${lines[10]}\n${lines[11]}`, "x"), edit(`${lines[11]}\n`, "y")] }],
+      ["no change", { edits: [edit(lines[10] ?? "", lines[10] ?? "")] }],
+      ["dropped text", { edits: [edit(lines.slice(0, 200).join("\n"), "Kısa liste.")] }],
+      ["a full rewrite", { description: "Notes.", instructions: "Kısa liste." }],
+    ];
+    try {
+      let turn = 1;
+      for (const lineBreak of ["\n", "\r\n"]) {
+        localSkillInstructions = lines.join(lineBreak);
+        assert.ok(localSkillInstructions.length > 12_000);
+        turn += 1;
+        const saves = learned.length;
+        await review(turn, added);
+        await waitFor("the saved edit", () => (learned.length > saves ? true : undefined));
+        const expected = [...lines.slice(0, 200), "   Önce etiketi oluştur: $& $1.", ...lines.slice(200)];
+        assert.deepEqual(learned.at(-1), {
+          agentId: editor.id,
+          source: "automatic",
+          draft: {
+            action: "update",
+            skillId: LOCAL_SKILL_ID,
+            expectedRevision: 1,
+            description: "How the user wants release notes.",
+            instructions: expected.join(lineBreak),
+          },
+        });
+      }
+      assert.equal(suggestionLines(editor.id).length, 0, "No question shows after a saved edit.");
+      localSkillInstructions = lines.join("\n");
+      const saves = learned.length;
+      for (const [index, [label, answer]] of refused.entries()) {
+        turn += 1;
+        await review(turn, answer);
+        await waitFor(`the question after ${label}`, () => suggestionLines(editor.id)[index]);
+      }
+      assert.equal(learned.length, saves, "No bad edit was saved.");
+      const question = suggestionLines(editor.id).at(-1);
+      assert.ok(question);
+      writer(added);
+      assert.deepEqual(
+        await runCauseEffect(service.saveSkillSuggestion({ agentId: editor.id, messageId: question.id })),
+        { saved: true },
+        "Update saves the long skill.",
+      );
+      assert.equal(learned.at(-1)?.source, "manual");
+      return { characters: localSkillInstructions.length, refused: refused.length };
+    } finally {
+      localSkillInstructions = "Write release notes as a short list.";
+      control({ operations: [] });
+    }
+  });
 
   await check("automatic: a revision that the secret filter would change asks the user", async () => {
     const filtered = await createAgent("Filtered");
@@ -1719,6 +1805,39 @@ try {
     );
     control({ operations: [] });
     return { memories: 3 };
+  });
+
+  await check("a review after the provider's idle stop runs without starting the provider again", async () => {
+    const interval = reviewInterval;
+    await restart(() => {
+      reviewInterval = 20;
+      stopsIdleProvider = true;
+    });
+    const rested = await createAgent("Rested");
+    const count = reviews().length;
+    control({ operations: [{ type: "add", text: "The user bakes bread.", inclusion: "searchable" }] });
+    await chat(rested.id, 2, "Rested");
+    const shared = Number(logged("turn").at(-1)?.result);
+    await waitFor("the idle stop", () => providerExited(shared));
+    assert.equal(reviews().length, count, "The provider stops before the review.");
+    const before = logged("process").length;
+    await reviewed(count + 1);
+    await waitFor("the memory of the review", () =>
+      service.listMemories(rested.id).find((memory) => memory.text === "The user bakes bread."),
+    );
+    const reviewer = Number(logged("review").at(-1)?.result);
+    await waitFor("the review's process to end", () => providerExited(reviewer));
+    const started = logged("process")
+      .slice(before)
+      .map((entry) => Number(entry.text));
+    assert.deepEqual(started, [reviewer], "Only the review's own process starts.");
+    await send(rested.id, "Good morning.");
+    control({ operations: [] });
+    await restart(() => {
+      reviewInterval = interval;
+      stopsIdleProvider = false;
+    });
+    return { started: started.length };
   });
 
   await check("a review learns from the user's browsing steps, redacted, and deletes them", async () => {

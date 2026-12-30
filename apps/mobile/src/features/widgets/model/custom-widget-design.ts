@@ -7,6 +7,7 @@ import {
   WIDGET_ICONS,
   WIDGET_LABEL_GAP,
   WIDGET_RING_SIZE,
+  WIDGET_SEMANTIC_SHADES,
   WIDGET_STACK_SPACING,
   WIDGET_TEXT_STYLES,
   type WidgetBackground,
@@ -20,6 +21,7 @@ import {
   type WidgetTextStyle,
   type WidgetValue,
   widgetBoundValue,
+  widgetHexColor,
   widgetTextSlots,
 } from "@openbot/contracts/custom-widget-design";
 import type { MobileText } from "@/shared/lib/text";
@@ -242,10 +244,6 @@ export function designBarRects(shares: readonly number[], width: number, height:
   });
 }
 
-const SEMANTIC_SHADES: Record<"light" | "dark", Record<"primary" | "secondary" | "tertiary", string>> = {
-  light: { primary: "#000000", secondary: "#3C3C4399", tertiary: "#3C3C434D" },
-  dark: { primary: "#FFFFFF", secondary: "#EBEBF599", tertiary: "#EBEBF54D" },
-};
 const SYSTEM_BACKGROUND: Record<"light" | "dark", string> = { light: "#FFFFFF", dark: "#1C1C1E" };
 const PICTURE_TONES: Record<"light" | "dark", string> = { light: "#C8C8C8", dark: "#595959" };
 const PLACEHOLDER = "#8E8E9355";
@@ -275,21 +273,10 @@ function channels(hex: string): [number, number, number, number] {
   return [read(0), read(2), read(4), alpha];
 }
 
-function hexOf(red: number, green: number, blue: number): string {
-  return `#${[red, green, blue]
-    .map((value) =>
-      Math.round(Math.min(255, Math.max(0, value)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")
-    .toUpperCase()}`;
-}
-
 function mixDesignColors(color: string, base: string, share: number): string {
   const [r1, g1, b1] = channels(color);
   const [r2, g2, b2] = channels(base);
-  return hexOf(r1 * share + r2 * (1 - share), g1 * share + g2 * (1 - share), b1 * share + b2 * (1 - share));
+  return widgetHexColor(r1 * share + r2 * (1 - share), g1 * share + g2 * (1 - share), b1 * share + b2 * (1 - share));
 }
 
 function opaque(color: string, ground: string): string {
@@ -306,7 +293,7 @@ function average(colors: readonly string[]): string {
     sums[2] = (sums[2] ?? 0) + b;
   }
   const count = Math.max(1, colors.length);
-  return hexOf((sums[0] ?? 0) / count, (sums[1] ?? 0) / count, (sums[2] ?? 0) / count);
+  return widgetHexColor((sums[0] ?? 0) / count, (sums[1] ?? 0) / count, (sums[2] ?? 0) / count);
 }
 
 const STRAIGHT: { from: DesignPoint; to: DesignPoint } = { from: { x: 0.5, y: 0 }, to: { x: 0.5, y: 1 } };
@@ -332,8 +319,8 @@ function isSemantic(value: WidgetColor): value is "primary" | "secondary" | "ter
 function colorPaint(value: WidgetColor, ground: Ground, role: "fore" | "back"): DesignPaint {
   if (isSemantic(value))
     return solid(
-      opaque(SEMANTIC_SHADES.light[value], ground.light),
-      opaque(SEMANTIC_SHADES.dark[value], ground.dark),
+      opaque(WIDGET_SEMANTIC_SHADES.light[value], ground.light),
+      opaque(WIDGET_SEMANTIC_SHADES.dark[value], ground.dark),
       role === "back" ? "quaternary" : value,
     );
   const level: DesignLevel = role === "back" ? "quaternary" : "primary";
@@ -354,7 +341,7 @@ function paintOf(value: WidgetPaint, ground: Ground, role: "fore" | "back"): Des
 
 function dimmed(color: string, dim: number): string {
   const [red, green, blue] = channels(color);
-  return hexOf(red * (1 - dim), green * (1 - dim), blue * (1 - dim));
+  return widgetHexColor(red * (1 - dim), green * (1 - dim), blue * (1 - dim));
 }
 
 function groundOf(paint: DesignPaint): Ground {
@@ -406,10 +393,10 @@ function iconValue(value: WidgetValue): WidgetIconName | undefined {
 
 const FIRST_WIDE_CHARACTER = 0x2e80;
 
-function textWidth(text: string, size: number): number {
+function textWidth(text: string, size: number, design: WidgetFontDesign = "default"): number {
   const characters = [...text];
   const wide = characters.filter((character) => (character.codePointAt(0) ?? 0) >= FIRST_WIDE_CHARACTER).length;
-  return Math.ceil((wide + (characters.length - wide) * 0.55) * size);
+  return Math.ceil((wide + (characters.length - wide) * (design === "monospaced" ? 0.6 : 0.55)) * size);
 }
 
 function box(key: string, w: number, h: number, flexH: boolean, flexV: boolean): DesignBox {
@@ -516,7 +503,7 @@ function resolveNode(
       return {
         ...box(
           key,
-          textWidth(text, style.size),
+          textWidth(text, style.size, node.design),
           style.line * Math.max(1, lines),
           (node.align === "center" || node.align === "end") && parent !== "h",
           false,
@@ -673,27 +660,91 @@ function share(total: number, fixed: number, count: number): number {
   return count > 0 ? Math.max(0, (total - fixed) / count) : 0;
 }
 
-function place(node: DesignNode, width: number, height: number): void {
+function shareLevel(least: number[], total: number, tight: boolean): number {
+  const level = share(total, 0, least.length);
+  const held = least.filter((value) => (tight ? value < level : value > level));
+  if (held.length === 0) return level;
+  const open = least.filter((value) => !held.includes(value));
+  return shareLevel(
+    open,
+    held.reduce((rest, value) => rest - value, total),
+    tight,
+  );
+}
+
+function shareOut(least: number[], total: number): number[] {
+  const tight = least.reduce((sum, value) => sum + value, 0) > total;
+  const level = shareLevel(least, total, tight);
+  return least.map((value) => (tight ? Math.min(value, level) : Math.max(value, level)));
+}
+
+function gapsOf(node: DesignStack): number {
+  return node.spacing * Math.max(0, node.children.length - 1);
+}
+
+function fixedRowWidth(node: DesignNode): number {
+  if (node.type === "spacer") return node.size;
+  return node.type === "text" || node.flexH ? 0 : node.w;
+}
+
+function childWidths(node: DesignStack): number[] {
+  const innerW = node.w - node.padding * 2;
+  if (node.axis !== "h") return node.children.map(() => innerW);
+  const texts = node.children.reduce((sum, child) => sum + (child.type === "text" ? child.w : 0), 0);
+  const others = node.children.reduce((sum, child) => sum + fixedRowWidth(child), gapsOf(node));
+  const shrink = Math.min(1, Math.max(0, innerW - others) / Math.max(1, texts));
+  return node.children.map((child) => (child.type === "text" ? child.w * shrink : child.w));
+}
+
+export function designContentHeight(node: DesignNode, width: number): number {
+  if (node.type === "spacer") return node.axis === "v" ? node.size : 0;
+  if (node.type === "text") {
+    const needed = Math.max(1, Math.ceil(node.w / Math.max(1, width)));
+    return node.line * (node.lines > 0 ? Math.min(needed, node.lines) : needed);
+  }
+  if (node.type !== "stack") return node.flexV ? 0 : node.h;
+  const widths = childWidths(node);
+  const heights = node.children.map((child, index) => designContentHeight(child, widths[index] ?? 0));
+  const content =
+    node.axis === "v" ? heights.reduce((sum, value) => sum + value, gapsOf(node)) : Math.max(0, ...heights);
+  return content + node.padding * 2;
+}
+
+function placeWidths(node: DesignNode, width: number): void {
   if (node.type === "text") return;
   node.w = Math.max(0, Math.round(node.flexH ? width : Math.min(node.w, width)));
-  node.h = Math.max(0, Math.round(node.flexV ? height : Math.min(node.h, height)));
   if (node.type !== "stack") return;
   const innerW = node.w - node.padding * 2;
+  if (node.axis !== "h") {
+    for (const child of node.children) placeWidths(child, innerW);
+    return;
+  }
+  const fixed = node.children.filter((child) => !child.flexH).reduce((sum, child) => sum + child.w, 0);
+  const each = share(innerW - gapsOf(node), fixed, node.children.filter((child) => child.flexH).length);
+  for (const child of node.children) placeWidths(child, child.flexH ? each : Math.min(child.w, innerW));
+}
+
+function placeHeights(node: DesignNode, height: number): void {
+  if (node.type === "text") return;
+  node.h = Math.max(0, Math.round(node.flexV ? height : Math.min(node.h, height)));
+  if (node.type !== "stack") return;
   const innerH = node.h - node.padding * 2;
-  const gaps = node.spacing * Math.max(0, node.children.length - 1);
-  if (node.axis === "v") {
-    const fixed = node.children.filter((child) => !child.flexV).reduce((sum, child) => sum + child.h, 0);
-    const each = share(innerH - gaps, fixed, node.children.filter((child) => child.flexV).length);
-    for (const child of node.children) place(child, innerW, child.flexV ? each : Math.min(child.h, innerH));
+  if (node.axis !== "v") {
+    for (const child of node.children) placeHeights(child, innerH);
     return;
   }
-  if (node.axis === "h") {
-    const fixed = node.children.filter((child) => !child.flexH).reduce((sum, child) => sum + child.w, 0);
-    const each = share(innerW - gaps, fixed, node.children.filter((child) => child.flexH).length);
-    for (const child of node.children) place(child, child.flexH ? each : Math.min(child.w, innerW), innerH);
-    return;
-  }
-  for (const child of node.children) place(child, innerW, innerH);
+  const innerW = node.w - node.padding * 2;
+  const heights = node.children.map((child) => designContentHeight(child, innerW));
+  const least = heights.filter((_, index) => node.children[index]?.flexV);
+  const fixed = heights.reduce((sum, value, index) => sum + (node.children[index]?.flexV ? 0 : value), gapsOf(node));
+  const shares = shareOut(least, innerH - fixed);
+  for (const [index, child] of node.children.entries())
+    placeHeights(child, child.flexV ? (shares.shift() ?? 0) : Math.min(heights[index] ?? 0, innerH));
+}
+
+function place(node: DesignNode, width: number, height: number): void {
+  placeWidths(node, width);
+  placeHeights(node, height);
 }
 
 function artPair(plan: DesignArtPlan, make: (dark: boolean) => CustomWidgetArtSpec): DesignArt | null {

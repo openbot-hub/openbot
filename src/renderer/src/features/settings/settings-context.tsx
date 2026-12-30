@@ -1,5 +1,6 @@
 import type { MobilePlatformLogoVariant } from "@openbot/brand";
 import {
+  type AppBehaviorPreferenceChange,
   type ApprovalAutomationPreference,
   agentAutoApprovalEnabled,
   type DynamicIslandGeometry,
@@ -55,6 +56,7 @@ function islandSettings(preference: DynamicIslandPreference) {
     macBookNotchHeightPercent: preference.heightPercent,
     macBookNotchServers: preference.serverVisibility,
     macBookNotchNewServers: preference.newServersVisible,
+    macBookNotchPositions: preference.positions,
   } satisfies Partial<GeneralSettingsValue>;
 }
 
@@ -79,6 +81,21 @@ function showSaveFailure(error: unknown): void {
   actionToast.error(errorMessage(error, t("settings.preferences.saveFailed")), {
     id: "settings-preference-save-failed",
     report: { operation: "settings", source: "action", cause_code: "unknown" },
+  });
+}
+
+type AppBehaviorSetting = Exclude<keyof AppBehaviorPreferenceChange, "keepAwakeOfferAnswered">;
+
+async function trackAppUpdated(fromVersion: string, toVersion: string): Promise<void> {
+  const analytics = desktopAnalytics.scope();
+  const automatic = await settingsPort()
+    .update.getStatus()
+    .then((status) => status.installedAutomatically === true)
+    .catch(() => false);
+  analytics.track("app_updated", {
+    from_version: fromVersion,
+    to_version: toVersion,
+    trigger: automatic ? "automatic" : "user",
   });
 }
 
@@ -198,13 +215,7 @@ const Settings = createSimpleContext({
     let agentMemoryLimitChanged = false;
     let acceptInitialSessionPreference = true;
     let externalLinkTargetChanged = false;
-    let launchAtLoginChanged = false;
-    let keepRunningInBackgroundChanged = false;
-    let showInDockChanged = false;
-    let keepAwakeChanged = false;
-    let keepAwakeOnBatteryChanged = false;
-    let quitGuardChanged = false;
-    let useGpuChanged = false;
+    const appBehaviorChanged = new Set<AppBehaviorSetting>();
 
     createEffect(
       () => ({
@@ -225,7 +236,7 @@ const Settings = createSimpleContext({
           try {
             const previousVersion = window.localStorage.getItem(ANALYTICS_APP_VERSION_STORAGE_KEY);
             if (previousVersion && previousVersion !== info.version) {
-              desktopAnalytics.track("app_updated", { from_version: previousVersion, to_version: info.version });
+              void trackAppUpdated(previousVersion, info.version);
             }
             window.localStorage.setItem(ANALYTICS_APP_VERSION_STORAGE_KEY, info.version);
           } catch {}
@@ -258,6 +269,11 @@ const Settings = createSimpleContext({
             setGeneralField(key, previous[key]);
             showSaveFailure(error);
           });
+      }
+      function saveAppBehavior(key: AppBehaviorSetting, change: AppBehaviorPreferenceChange): void {
+        if (previous[key] === value[key]) return;
+        appBehaviorChanged.add(key);
+        persistField(key, settingsPort().setAppBehaviorPreference(change), (preference) => preference[key]);
       }
 
       setGeneralSettings(value);
@@ -345,65 +361,15 @@ const Settings = createSimpleContext({
         if (previous.notificationPreview !== value.notificationPreview)
           persistField("notificationPreview", saved, (preference) => preference.messagePreview);
       }
-      if (value.launchAtLogin !== null && previous.launchAtLogin !== value.launchAtLogin) {
-        launchAtLoginChanged = true;
-        persistField(
-          "launchAtLogin",
-          settingsPort().setAppBehaviorPreference({ launchAtLogin: value.launchAtLogin }),
-          (preference) => preference.launchAtLogin,
-        );
-      }
-      if (
-        value.keepRunningInBackground !== null &&
-        previous.keepRunningInBackground !== value.keepRunningInBackground
-      ) {
-        keepRunningInBackgroundChanged = true;
-        persistField(
-          "keepRunningInBackground",
-          settingsPort().setAppBehaviorPreference({ keepRunningInBackground: value.keepRunningInBackground }),
-          (preference) => preference.keepRunningInBackground,
-        );
-      }
-      if (value.showInDock !== null && previous.showInDock !== value.showInDock) {
-        showInDockChanged = true;
-        persistField(
-          "showInDock",
-          settingsPort().setAppBehaviorPreference({ showInDock: value.showInDock }),
-          (preference) => preference.showInDock,
-        );
-      }
-      if (value.keepAwake !== null && previous.keepAwake !== value.keepAwake) {
-        keepAwakeChanged = true;
-        persistField(
-          "keepAwake",
-          settingsPort().setAppBehaviorPreference({ keepAwake: value.keepAwake }),
-          (preference) => preference.keepAwake,
-        );
-      }
-      if (value.keepAwakeOnBattery !== null && previous.keepAwakeOnBattery !== value.keepAwakeOnBattery) {
-        keepAwakeOnBatteryChanged = true;
-        persistField(
-          "keepAwakeOnBattery",
-          settingsPort().setAppBehaviorPreference({ keepAwakeOnBattery: value.keepAwakeOnBattery }),
-          (preference) => preference.keepAwakeOnBattery,
-        );
-      }
-      if (value.quitGuard !== null && previous.quitGuard !== value.quitGuard) {
-        quitGuardChanged = true;
-        persistField(
-          "quitGuard",
-          settingsPort().setAppBehaviorPreference({ quitGuard: value.quitGuard }),
-          (preference) => preference.quitGuard,
-        );
-      }
-      if (value.useGpu !== null && previous.useGpu !== value.useGpu) {
-        useGpuChanged = true;
-        persistField(
-          "useGpu",
-          settingsPort().setAppBehaviorPreference({ useGpu: value.useGpu }),
-          (preference) => preference.useGpu,
-        );
-      }
+      if (value.launchAtLogin !== null) saveAppBehavior("launchAtLogin", { launchAtLogin: value.launchAtLogin });
+      if (value.keepRunningInBackground !== null)
+        saveAppBehavior("keepRunningInBackground", { keepRunningInBackground: value.keepRunningInBackground });
+      if (value.showInDock !== null) saveAppBehavior("showInDock", { showInDock: value.showInDock });
+      if (value.keepAwake !== null) saveAppBehavior("keepAwake", { keepAwake: value.keepAwake });
+      if (value.keepAwakeOnBattery !== null)
+        saveAppBehavior("keepAwakeOnBattery", { keepAwakeOnBattery: value.keepAwakeOnBattery });
+      if (value.quitGuard !== null) saveAppBehavior("quitGuard", { quitGuard: value.quitGuard });
+      if (value.useGpu !== null) saveAppBehavior("useGpu", { useGpu: value.useGpu });
       if (!sameExternalLinkTarget(previous.externalLinkTarget, value.externalLinkTarget)) {
         externalLinkTargetChanged = true;
         persistField(
@@ -425,7 +391,8 @@ const Settings = createSimpleContext({
         previous.macBookNotchWidthPercent !== value.macBookNotchWidthPercent ||
         previous.macBookNotchHeightPercent !== value.macBookNotchHeightPercent ||
         previous.macBookNotchServers !== value.macBookNotchServers ||
-        previous.macBookNotchNewServers !== value.macBookNotchNewServers
+        previous.macBookNotchNewServers !== value.macBookNotchNewServers ||
+        !samePlainValue(previous.macBookNotchPositions, value.macBookNotchPositions)
       ) {
         const save = ++dynamicIslandSaveCount;
         void settingsPort()
@@ -438,6 +405,7 @@ const Settings = createSimpleContext({
             heightPercent: value.macBookNotchHeightPercent,
             serverVisibility: value.macBookNotchServers,
             newServersVisible: value.macBookNotchNewServers,
+            positions: value.macBookNotchPositions,
           })
           .then((preference) => {
             if (save !== dynamicIslandSaveCount) return;
@@ -459,6 +427,7 @@ const Settings = createSimpleContext({
               macBookNotchHeightPercent: previous.macBookNotchHeightPercent,
               macBookNotchServers: previous.macBookNotchServers,
               macBookNotchNewServers: previous.macBookNotchNewServers,
+              macBookNotchPositions: previous.macBookNotchPositions,
             }));
           });
       }
@@ -675,17 +644,17 @@ const Settings = createSimpleContext({
           .then((preference) => {
             setGeneralSettings((current) => ({
               ...current,
-              launchAtLogin: launchAtLoginChanged ? current.launchAtLogin : preference.launchAtLogin,
-              keepRunningInBackground: keepRunningInBackgroundChanged
+              launchAtLogin: appBehaviorChanged.has("launchAtLogin") ? current.launchAtLogin : preference.launchAtLogin,
+              keepRunningInBackground: appBehaviorChanged.has("keepRunningInBackground")
                 ? current.keepRunningInBackground
                 : preference.keepRunningInBackground,
-              showInDock: showInDockChanged ? current.showInDock : preference.showInDock,
-              keepAwake: keepAwakeChanged ? current.keepAwake : preference.keepAwake,
-              keepAwakeOnBattery: keepAwakeOnBatteryChanged
+              showInDock: appBehaviorChanged.has("showInDock") ? current.showInDock : preference.showInDock,
+              keepAwake: appBehaviorChanged.has("keepAwake") ? current.keepAwake : preference.keepAwake,
+              keepAwakeOnBattery: appBehaviorChanged.has("keepAwakeOnBattery")
                 ? current.keepAwakeOnBattery
                 : preference.keepAwakeOnBattery,
-              quitGuard: quitGuardChanged ? current.quitGuard : preference.quitGuard,
-              useGpu: useGpuChanged ? current.useGpu : preference.useGpu,
+              quitGuard: appBehaviorChanged.has("quitGuard") ? current.quitGuard : preference.quitGuard,
+              useGpu: appBehaviorChanged.has("useGpu") ? current.useGpu : preference.useGpu,
               useGpuAtStart: preference.useGpuAtStart,
             }));
           }),
@@ -732,12 +701,30 @@ const Settings = createSimpleContext({
         .getApprovalAutomation()
         .then(setApprovalAutomation)
         .catch(() => undefined);
-      if (platform.secondaryWindow) return;
-      void settingsPort()
-        .dynamicIsland.getBuiltInDisplayGeometry()
-        .then((geometry) => setBuiltInDisplayGeometry(geometry))
-        .catch(() => undefined);
     });
+
+    createEffect(
+      () => appSettingsOpen() && !platform.secondaryWindow,
+      (load) => {
+        if (!load) return;
+        void settingsPort()
+          .dynamicIsland.getBuiltInDisplayGeometry()
+          .then((geometry) => setBuiltInDisplayGeometry(geometry))
+          .catch(() => undefined);
+      },
+    );
+
+    async function turnOnKeepAwake(): Promise<boolean> {
+      appBehaviorChanged.add("keepAwake");
+      try {
+        const preference = await settingsPort().setAppBehaviorPreference({ keepAwake: true });
+        setGeneralField("keepAwake", preference.keepAwake);
+        return preference.keepAwake === true;
+      } catch (error) {
+        showSaveFailure(error);
+        return false;
+      }
+    }
 
     const sendTestNotification = () => settingsPort().notifications.test();
     const openNotificationSettings = () => settingsPort().notifications.openSettings();
@@ -750,6 +737,7 @@ const Settings = createSimpleContext({
       generalSettings,
       builtInDisplayGeometry,
       updateGeneralSettings,
+      turnOnKeepAwake,
       sendTestNotification,
       openNotificationSettings,
       agentAutoApproves,
