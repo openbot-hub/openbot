@@ -28,7 +28,7 @@ import { isLineBreakTag, tableCellLines } from "@openbot/contracts/markdown-tabl
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
-import { Typography } from "heroui-native";
+import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { Token, Tokens } from "marked";
 import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -615,7 +615,7 @@ function MarkdownAction({
   return (
     <Pressable
       collapsable={false}
-      className={chip.className}
+      className="max-w-full flex-row items-center rounded-full"
       style={[
         chip.style,
         { paddingHorizontal: 8 * presentation.fontScale, opacity: state === "other" ? 0.5 : 1 },
@@ -630,6 +630,106 @@ function MarkdownAction({
       <Text style={[chip.label, chosen ? { color: chosenText } : null]}>{label}</Text>
     </Pressable>
   );
+}
+
+interface LinkAction {
+  action: string;
+  label: string;
+}
+
+interface ActionLine {
+  tokens: Token[];
+  actions: LinkAction[];
+}
+
+function linkAction(token: Token): LinkAction | null {
+  if (!tokenIs(token, "link")) return null;
+  const action = dashboardPageActionId(token.href);
+  return action ? { action, label: decodeHtmlEntities(markdownInlinePlainText(token.text)) } : null;
+}
+
+function lineActions(tokens: readonly Token[]): LinkAction[] {
+  const filled = tokens.filter((token) => token.raw.trim() !== "");
+  const actions = filled.flatMap((token) => linkAction(token) ?? []);
+  return actions.length === filled.length ? actions : [];
+}
+
+function actionLines(tokens: readonly Token[]): ActionLine[] {
+  const lines: Token[][] = [[]];
+  for (const token of tokens) {
+    if (token.type === "br") lines.push([]);
+    else lines.at(-1)?.push(token);
+  }
+  const blocks: ActionLine[] = [];
+  for (const line of lines) {
+    const actions = lineActions(line);
+    const last = blocks.at(-1);
+    if (actions.length === 0 && last?.actions.length === 0) {
+      last.tokens.push({ type: "br", raw: "\n" }, ...line);
+    } else {
+      blocks.push({ tokens: line, actions });
+    }
+  }
+  return blocks.filter((block) => markdownRaw(block.tokens).trim() !== "");
+}
+
+function MarkdownActionLines({
+  token,
+  tokens,
+  presentation,
+  inList,
+}: {
+  token: Tokens.Paragraph | Tokens.Text;
+  tokens: Token[];
+  presentation: TextPresentation;
+  inList: boolean;
+}) {
+  const actions = useMarkdownActions();
+  if (!actions || actions.disabled) return textParagraph(token, presentation, inList);
+  return (
+    <View className="min-w-0 gap-2">
+      {sourceEntries(actionLines(tokens), (line) => markdownRaw(line.tokens)).map(({ value: line, offset }) => {
+        if (line.actions.length === 0) {
+          const raw = markdownRaw(line.tokens);
+          return (
+            <Fragment key={offset}>
+              {textParagraph({ ...token, raw, text: raw, tokens: line.tokens }, presentation, inList)}
+            </Fragment>
+          );
+        }
+        const labels = line.actions.map(({ label }) => label).join(" ");
+        return (
+          <View
+            key={offset}
+            className="flex-row flex-wrap gap-2"
+            style={{ direction: textDirection(labels, presentation.direction) }}
+          >
+            {sourceEntries(line.actions, ({ action }) => action).map(({ value: { action, label }, offset: place }) => {
+              const state = actions.state(action);
+              const chosen = state === "chosen";
+              return (
+                <Button
+                  key={place}
+                  size="sm"
+                  variant={chosen ? "primary" : "secondary"}
+                  className="h-auto min-h-10 max-w-full py-2"
+                  accessibilityState={{ selected: chosen }}
+                  style={state === "other" ? { opacity: 0.5 } : undefined}
+                  onPress={() => actions.choose(action, label)}
+                >
+                  <Button.Label className="shrink text-center">{label}</Button.Label>
+                </Button>
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function markdownRaw(tokens: readonly Token[]): string {
+  return tokens.map((token) => token.raw).join("");
 }
 
 function TabMention({ id, name, presentation }: { id: string; name: string; presentation: TextPresentation }) {
@@ -1488,7 +1588,14 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
   );
 });
 
-function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
+function paragraph(token: Tokens.Paragraph | Tokens.Text, presentation: TextPresentation, inList: boolean) {
+  const { tokens } = token;
+  if (tokens?.some(linkAction) && actionLines(tokens).some((line) => line.actions.length > 0))
+    return <MarkdownActionLines token={token} tokens={tokens} presentation={presentation} inList={inList} />;
+  return textParagraph(token, presentation, inList);
+}
+
+function textParagraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
   const presentation = withTallScript(blockPresentation, token.raw);
   if (
     inList &&
