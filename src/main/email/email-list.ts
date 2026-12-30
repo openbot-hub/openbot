@@ -6,7 +6,6 @@ import type { FetchMessageObject, FetchQueryObject, MailboxObject, MessageAddres
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
 import type { ImapSession } from "./email-imap";
-import type { EmailError } from "./email-operations";
 import { hasAttachments, partText, type TextPart, textPart } from "./email-structure";
 import { messageIds, parseHeaderBlock, previewText } from "./email-text";
 import type { ListedMessage } from "./email-threads";
@@ -197,7 +196,7 @@ const textSearchWith = Effect.fn("EmailList.textSearchWith")(function* (session:
   return answer;
 });
 
-function withinTextCheckTime<A>(check: Effect.Effect<A, EmailError>): Effect.Effect<A, EmailError> {
+function withinTextCheckTime<A, E>(check: Effect.Effect<A, E>) {
   return check.pipe(
     Effect.timeoutOrElse({ duration: TEXT_CHECK_TIMEOUT_MS, orElse: () => Effect.fail(emailError("timeout")) }),
   );
