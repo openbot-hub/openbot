@@ -430,6 +430,21 @@ To check a saved report without a model call, run
 a `results` array with an `id` and a `reply` for each prompt. The check compares the data,
 marks, gaps, events and forecast dates with the requests.
 
+### Glide checks
+
+Run each command from the worktree root. Only the voice check needs the development app.
+Start one instance in this worktree before you run that check. These checks use no paid model.
+
+| Command | What it checks |
+| --- | --- |
+| `bun scripts/screen-assistant-e2e.ts` | The controller and driver client with a local test receiver |
+| `bun scripts/screen-assistant-upgrades-e2e.ts` | Model selection, the single-app lock, display changes and editor input |
+| `bun scripts/screen-assistant-voice-e2e.ts --allow-mutations` | First use and the voice controls with generated sound and a test transcriber |
+| `bun scripts/glide-analytics-e2e.ts` | Glide event fields and removal of private data with a test OpenPanel client |
+
+The [Glide Team API routes](architecture/computer-use.md#joined-servers) have separate checks
+in `scripts/team-api-routes-e2e.ts`.
+
 ## Test environment guard
 
 `tools/vitest/hermetic-setup.ts` is the first setup file of the `node` and `renderer` projects, so it

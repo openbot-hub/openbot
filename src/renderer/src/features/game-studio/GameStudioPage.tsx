@@ -136,6 +136,7 @@ export function GameStudioPage(props: { serverId: string }) {
     answer: (prompt, answers) => turns.answerPromptRequest(prompt.agentId, prompt.threadId, prompt.requestId, answers),
     suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
     media,
+    wholeApproval: turns.wholeApproval,
   };
   async function exportRemoteWeb(agentId: string) {
     const result = await latestStudioWeb(agentId, port.history);

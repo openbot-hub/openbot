@@ -9,6 +9,7 @@ import { isCodexMissing } from "../live-voice-fallback";
 import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
+import { createLiveMicrophone } from "./live-microphone";
 import {
   createSilentMicrophoneNotice,
   LEVEL_INTERVAL_MS,
@@ -56,6 +57,7 @@ export function createCodexLiveConversation(
   let peer: RTCPeerConnection | undefined;
   let channel: RTCDataChannel | undefined;
   let microphone: MediaStream | undefined;
+  let microphoneSender: RTCRtpSender | undefined;
   let context: AudioContext | undefined;
   let microphoneMeter: AnalyserNode | undefined;
   let replyMeter: AnalyserNode | undefined;
@@ -77,6 +79,18 @@ export function createCodexLiveConversation(
     setError: (error) => {
       setState((draft) => {
         draft.error = error;
+      });
+    },
+    heard: () => liveMicrophone.heard(),
+    silent: () => liveMicrophone.silent(),
+  });
+  const liveMicrophone = createLiveMicrophone({
+    usable: () => !muted && !ending && !failed && !disposed,
+    use: useMicrophone,
+    lost: (error) => {
+      applyMute(true);
+      setState((draft) => {
+        draft.error = voiceCaptureError(error);
       });
     },
   });
@@ -167,6 +181,13 @@ export function createCodexLiveConversation(
     for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
   }
 
+  async function useMicrophone(stream: MediaStream): Promise<void> {
+    microphone = stream;
+    updateMicrophone();
+    microphoneMeter = meter(stream);
+    await microphoneSender?.replaceTrack(stream.getAudioTracks()[0] ?? null);
+  }
+
   function onModelEvent(data: unknown): void {
     if (typeof data !== "string") return;
     let event: unknown;
@@ -216,7 +237,14 @@ export function createCodexLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" && !holding ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
-      if (analyser && analyser === microphoneMeter && !muted && !ending && context?.state === "running")
+      if (
+        analyser &&
+        analyser === microphoneMeter &&
+        !muted &&
+        !ending &&
+        !liveMicrophone.opening() &&
+        context?.state === "running"
+      )
         silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
@@ -240,10 +268,7 @@ export function createCodexLiveConversation(
     holding = false;
     reply.muted = false;
     try {
-      microphone = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      microphone = await liveMicrophone.open();
     } catch (error) {
       if (!disposed) fail(voiceCaptureError(error));
       return;
@@ -258,7 +283,7 @@ export function createCodexLiveConversation(
       microphoneMeter = meter(microphone);
       peer = new RTCPeerConnection();
       watchConnection(peer);
-      for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
+      for (const track of microphone.getAudioTracks()) microphoneSender = peer.addTrack(track, microphone);
       peer.addEventListener("track", (event) => {
         const [stream] = event.streams;
         if (!stream) return;
@@ -318,7 +343,8 @@ export function createCodexLiveConversation(
     channel = undefined;
     peer?.close();
     peer = undefined;
-    for (const track of microphone?.getTracks() ?? []) track.stop();
+    liveMicrophone.release();
+    microphoneSender = undefined;
     microphone = undefined;
     microphoneMeter = undefined;
     replyMeter = undefined;
@@ -328,10 +354,10 @@ export function createCodexLiveConversation(
   }
 
   const talk = createTalkControl({
-    modeChanged(push) {
-      endHold(false);
-      if (muted !== push) applyMute(push);
-    },
+    muted: () => muted,
+    applyMute,
+    toggleMute: () => applyMute(!muted),
+    modeChanged: () => endHold(false),
     pressed() {
       holdReply();
       if (muted) applyMute(false);
@@ -340,7 +366,10 @@ export function createCodexLiveConversation(
       endHold(!cancelled);
       const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
-      if (heldInSilence) silentMicrophone.show();
+      if (heldInSilence) {
+        silentMicrophone.show();
+        liveMicrophone.replaceAtUnmute();
+      }
     },
   });
 
@@ -364,6 +393,11 @@ export function createCodexLiveConversation(
     setState((draft) => {
       draft.muted = disableInput;
     });
+    if (muted) liveMicrophone.pause();
+    else if (liveMicrophone.resume())
+      setState((draft) => {
+        draft.error = null;
+      });
     if (!muted && failed && !disposed) {
       failed = false;
       toast.dismiss(endedToastId);
@@ -406,7 +440,6 @@ export function createCodexLiveConversation(
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute: () => applyMute(!muted),
     interrupt,
   };
 }

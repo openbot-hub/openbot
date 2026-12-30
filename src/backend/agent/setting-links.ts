@@ -19,6 +19,7 @@ interface SettingLinkEntry {
   about: string;
   words: string;
   phonePlace?: string;
+  details?: string;
 }
 
 const APP = "OpenBot Settings";
@@ -86,13 +87,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "appearance.interface-font": {
     title: "Interface font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of menus, chats and settings.",
     words: "typeface font family",
   },
   "appearance.code-font": {
     title: "Code font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of code, terminals and file paths.",
     words: "monospace typeface terminal",
   },
@@ -209,6 +210,16 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower",
   },
+  "voice.turn-pause": {
+    title: "Pause before sending",
+    place: `On a computer: ${APP} > Voice.`,
+    about: "How long OpenBot waits after the user stops talking in a voice conversation.",
+    details:
+      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
+    words:
+      "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
+    phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
+  },
   "voice.talk-key": {
     title: "Push to talk key",
     place: `${APP} > Voice`,
@@ -294,6 +305,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about:
       "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
     words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
+  },
+  "computer-use.browser-profiles": {
+    title: "Use signed-in browser profiles",
+    place: `${APP} > Computer Use`,
+    about:
+      "Let agents with Computer Use connect to Chrome or another browser where the user is already signed in, for all agents. It is not the browser profile of an agent in the OpenBot browser: agent.browser-profile is. Show it for launch_grant_required. It is only in the main window, and it must be on in OpenBot on the computer that runs that browser. The card opens the settings of the computer that shows this chat: for another computer, tell the user to open the setting there. If it is not there, that OpenBot is older than 0.93.0: ask the user to update it.",
+    words: "signed in existing own chrome edge brave profile consent grant launch_grant_required remote debugging",
   },
   "updates.track": {
     title: "Early access",
@@ -456,6 +474,10 @@ export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
   return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
 }
 
+export function settingLinkDetails(id: SettingLinkId): string | undefined {
+  return SETTING_LINKS[id].details;
+}
+
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
   workspace: "Workspace only",
   ask: "Ask first",
@@ -489,7 +511,7 @@ function hits(term: string, words: readonly string[]): boolean {
 function score(queryTerms: readonly string[], entry: SettingLinkEntry, sentences: boolean) {
   const title = terms(entry.title);
   const words = terms(entry.words);
-  const rest = sentences ? terms(`${entry.about} ${entry.place}`) : [];
+  const rest = sentences ? terms(`${entry.about} ${entry.details ?? ""} ${entry.place}`) : [];
   let total = 0;
   for (const term of queryTerms) {
     if (hits(term, title)) total += 3;
@@ -548,13 +570,30 @@ function asksAboutAnalytics(query: readonly string[]): boolean {
   return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
 }
 
+const VOICE_WORDS = terms("voice speech speak talk mic microphone listening");
+const VOICE_PAUSE_WORDS = terms(
+  "pause silence silent quiet wait delay timeout duration detection cut cuts interrupt early soon finish split sentence auto",
+);
+
+function asksAboutVoicePause(query: readonly string[]): boolean {
+  return (
+    query.join(" ").includes("pause before send") ||
+    (query.some((term) => hits(term, VOICE_WORDS)) && query.some((term) => hits(term, VOICE_PAUSE_WORDS)))
+  );
+}
+
+const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[]) => boolean>> = {
+  "general.analytics": asksAboutAnalytics,
+  "voice.turn-pause": asksAboutVoicePause,
+};
+
 const SETTING_LINK_RESULTS = 5;
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
   const queryTerms = terms(query);
   const ids = isUsagePageQuery(queryTerms)
     ? USAGE_SETTINGS
-    : SETTING_LINK_IDS.filter((id) => id !== "general.analytics" || asksAboutAnalytics(queryTerms));
+    : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
   const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
@@ -849,6 +888,14 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
   },
   {
+    title: "CRM",
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Experimental > CRM turns it on. Then the CRM page is in More (the button after the page buttons at the top of the narrow bar on the left) > CRM, and in that bar when it is pinned. The phone app has no CRM page.`,
+    about:
+      "Only the owner or an admin turns on and opens the CRM; it is off by default. It keeps customers, plans and payments. To let an agent use it: CRM > Suggestions > the button with the number of agents > choose Suggest changes for the agent, or Edit customers to let it change customers without approval. The plug button (Connectors) copies customers and payments from Stripe.",
+    words: "crm customer customers client clients lead leads experimental",
+    foundWithoutServerWord: ["crm"],
+  },
+  {
     title: "Providers",
     section: PROVIDERS_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider. On the phone app: Server settings > Providers.`,
@@ -943,6 +990,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin. On: only the user's “Message yourself” chat and the people that the user allowed reach the agents; unknown people get no reply and no code, and the waiting code requests are deleted. Off: each unknown person who writes gets a code (“This number answers only people that its owner allowed. Give the owner this code”), and the user approves them in Requests. To stop all replies of the number, also to allowed people: Pause on a computer, or turn off Answer messages on the phone app.",
     words:
       "code codes pairing pair unknown stranger strangers sender senders contact contacts reply replies answer automatic auto stop block ignore allow allowed people request requests private personal own",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
+  {
+    title: "WhatsApp: Read only",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the list on the row of the contact or group in the section Who can write to (the number). On the phone app: Marketplace > Apps > WhatsApp, then tap the contact or group.",
+    about:
+      "Only the owner or an admin. For one allowed contact or group. Read only: agents read the chat, and OpenBot never replies or posts there. To let OpenBot reply again, on a computer select Can give work for a contact, or Mentions only or Every message for a group; on the phone app tap Let it give work. An agent can ask to turn Read only on, but cannot turn it off.",
+    words:
+      "read only readonly contact contacts group groups chat reply replies answer answers post send write again allow access silent stop work mention mentions",
     matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },

@@ -62,6 +62,8 @@ browser. A joined server shows no Slack page.
   `@here`, `@everyone` or a user group.
 - An approval appears in the thread with **Approve** and **Deny**. Only the person who wrote the
   message can answer it there. The OpenBot host can always answer it.
+- When an approval is too long for one message, OpenBot posts the start of it with a note and only
+  **Deny**. The OpenBot host can read all of it and allow it in OpenBot. This applies to each chat app.
 - `stop` or `cancel` in the thread, or the **Stop** button, stops the request of the person who
   sends it.
 
@@ -194,9 +196,10 @@ What happens in the agent chat:
 
 - A message gets a read mark and a typing indicator. The answer is a new message: the API cannot edit
   or delete a message, so OpenBot posts no "Working on it…".
-- An approval ends with "Reply 1 to approve or 2 to deny."
+- An approval ends with "Reply 1 to approve or 2 to deny." When it is too long to show in full, it
+  ends with "Reply 2 to deny."
 - Text up to 4096 characters per message (longer answers are split), pictures up to 5 MB, other files
-  up to 16 MB. A voice message arrives as an audio file.
+  up to 16 MB. A voice message arrives as an audio file with its [text](#voice-messages-as-text).
 - WhatsApp keeps messages for 30 days. OpenBot answers messages up to one day old.
 - The messages are not end-to-end encrypted. See [PRIVACY.md](../PRIVACY.md#whatsapp-connections).
 - WhatsApp limits each key to 12 sends and 15 polls a minute.
@@ -249,15 +252,40 @@ this change deletes the agent with the last number, and the dialog says so.
   In a group, OpenBot finds the person in the member list, also when a Brazilian or Mexican number is
   written in its other form. A tag that does not match exactly one member is plain text and pings nobody. The
   result of `messaging_post` names these tags, so the agent can tell you.
-- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
-  person who wrote the request can answer it. `stop` stops the request.
+- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." When it
+  is too long to show in full, it ends with "Reply 2 to deny." Only the person who wrote the request
+  can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
-- Files up to 64 MB go both ways. A voice message arrives as an audio file. When an agent sends a mono
+- Files up to 64 MB go both ways. A voice message arrives as an audio file with its
+  [text](#voice-messages-as-text). When an agent sends a mono
   Opus file in an Ogg container (`.ogg`, `.oga` or `.opus`), WhatsApp shows it as a voice message. The
   text of the post is then a message of its own. All other audio goes as a document.
 - A message that arrives while OpenBot is off waits on WhatsApp's servers and arrives when the number
   connects again. OpenBot answers messages up to one day old. It saves an older message and its
   files in the chat history, but does not answer it.
+
+## Voice messages as text
+
+This applies to a linked WhatsApp number and to a WhatsApp agent. The computer that runs OpenBot turns
+a voice message into text before the agent gets it (`src/main/voice-note-reader.ts`). The agent gets the
+text and the audio file. A voice message that the person replies to gets its text too.
+
+- Only a speech model that runs on that computer is used. The recording does not go to a cloud model, so
+  it costs nothing. OpenBot uses the model of Settings > Voice when it is a local model, else Parakeet TDT
+  0.6B v3 or Whisper when one of them is installed. It does not download a model for this. On a joined
+  server, this is the model of the server.
+- The language of Settings > Voice applies to the models that support it.
+- When there is no text, the agent gets the reason: no installed model, no words that the model understood, a file that OpenBot cannot
+  decode, or a failure.
+- OpenBot reads the first 10 minutes of a recording, for at most 2 minutes. The agent is told when a part is
+  missing. A recording larger than 4 MB gets no text.
+- Later messages of the same conversation wait for the text, so the agent gets them in order. `stop` does
+  not wait: it ends the transcription, and the agent gets neither the voice message nor the messages of the same
+  person that wait for it.
+- WhatsApp gives a message again after a crash until OpenBot has saved it: the journal entry of a linked number
+  and the saved position of a WhatsApp agent change only then.
+- The text goes to the agent only. `messaging_history` still shows the name and the path of the file. An audio
+  file that is not a voice message gets no text.
 
 ## Test Telegram locally
 

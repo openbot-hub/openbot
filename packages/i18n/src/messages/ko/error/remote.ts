@@ -128,6 +128,8 @@ export const messages = {
   "error.remote.tooManyStreams": "열려 있는 호스트 스트림이 너무 많아요.",
   "error.remote.streamSocketFailed": "호스트 스트림 소켓에 실패했어요.",
   "error.remote.signalRecoveryFailed": "원격 Signal 복구에 실패했어요.",
+  "error.remote.hostConnectionServiceTimeout":
+    "이 컴퓨터가 제시간에 OpenBot 연결 서비스에 연결하지 못했어요. 인터넷 연결, VPN 또는 프록시를 확인한 다음 다시 시도하세요.",
   "error.remote.signalTimeout": "원격 Signal 연결 시간이 초과되었어요.",
   "error.remote.serverConnectionReplaced": "서버 연결이 교체되었어요.",
   "error.remote.selectedServerOffline": "선택한 서버가 오프라인이에요.",

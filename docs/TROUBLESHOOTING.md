@@ -61,10 +61,10 @@ as in a container, start it with `--appimage-extract-and-run`.
 
 ## Remote desktop is missing on Linux
 
-Remote desktop on Linux needs the x64 AppImage and an X11 session. Sunshine captures the X11 screen
+Remote desktop on Linux needs the x64 or arm64 AppImage and an X11 session. Sunshine captures the X11 screen
 and sends mouse and keyboard input through the XTest extension. Under Wayland, or with no `DISPLAY`,
 remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
-under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
+under `xvfb-run` on a server.
 
 ## Voice prompts fail on an older Linux
 
@@ -177,7 +177,8 @@ island or the dock shows, OpenBot runs a short KWin script that puts only these 
 rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
 always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
 
-On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+On XWayland, the island and the dock are windows of their own. Each time one of them shows, OpenBot asks the desktop to
+keep it off the taskbar. If a taskbar still shows them, a window rule can use their titles, such as "OpenBot — Agent dock".
 
 On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
 such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
@@ -319,6 +320,24 @@ your old chats and can be large. Delete them when you do not need them.
 4. Report the app version, the time of the restart and the values from that log entry. Older versions
    can have no entry. Keep your database, private paths, full logs and chat text out of the report.
 
+## The Shared folder is a link to Shared-data
+
+A different app that is also named OpenBot (CopilotKit/OpenBot) keeps its files in the same `OpenBot`
+folder. Its update deletes a folder named `shared`. macOS and Windows usually ignore upper and lower
+case, so this is also your `Shared` folder.
+
+When OpenBot finds the record file of that app (`.openbot-deployment`), at a start or while it runs, it
+moves your files to `OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old
+place. Do not delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
+`OpenBot/Shared`. When the update takes the link, OpenBot puts it back.
+
+- `Shared-data/OpenBot` also has links to the folders beside `Shared`, such as `Agents`. They keep relative
+  paths from your shared files correct.
+- When two Shared folders have a file with the same name, the newer folder's file is in
+  `Shared/Recovered files`.
+- Files that an update deleted before this do not come back. Restore them from a backup.
+- To copy or move your files to a different computer, copy the whole `OpenBot` folder.
+
 ## OpenBot will not start and names a stored agent profile
 
 The message reads `Stored agent profile <id> has an unreadable "<field>" value`. Your data is intact:
@@ -423,9 +442,22 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show an OpenBot entry named `WebRTC has active PeerConnections`. It
-exists only while another device is connected to this computer, so the computer can sleep after that
-device disconnects. With the setting on, the entry is named `Electron`.
+An open connection can also keep the computer awake with the setting off. On a Mac,
+`pmset -g assertions` then shows an OpenBot entry named `WebRTC has active PeerConnections`:
+
+- **You joined a server.** A Mac can sleep when idle while OpenBot stays connected to the server. If
+  the entry stays for more than 6 minutes with no use, look for `Unable to let this Mac sleep` in
+  `logs/main/main.log` and report it. On Windows and Linux, the connection keeps the computer awake
+  until OpenBot uses Electron 47. Quit OpenBot to let the computer sleep.
+- **A phone, a browser or another computer is connected to this computer.** The computer stays awake
+  until the device disconnects, and a Mac 5 minutes longer. A device that can connect only through
+  the encrypted relay does not keep it awake. This also changes with Electron 47. A
+  computer that must stay reachable then needs the setting on. Linux has no such setting: change the
+  sleep time of the system.
+
+An entry named `Electron` is from the setting, or from a connection in use: a file transfer, a remote
+desktop session, shared browsing, a Google Meet call of an agent, or on a Mac a connected device. It
+goes away 5 minutes after the use.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot

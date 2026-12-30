@@ -41,6 +41,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "voice.read-replies": { tab: "voice", row: "settings.voice.speech.readReplies.title" },
   "voice.speech-voice": { tab: "voice", row: "settings.voice.speech.voice.title" },
   "voice.speech-speed": { tab: "voice", row: "settings.voice.speech.speed.title" },
+  "voice.turn-pause": { tab: "voice", row: "settings.voice.pause.title" },
   "voice.talk-key": { tab: "voice", row: "settings.voice.talkKey.title" },
   "voice.codex-live": { tab: "voice", row: "settings.voice.speech.codexLive.title" },
   "voice.server": { tab: "voice", row: "settings.voice.server.section" },
@@ -53,6 +54,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "dock.show": { tab: "agent-dock", row: "settings.agentDock.show.title" },
   "dock.agents": { tab: "agent-dock", row: "settings.agentDock.agents.title" },
   "computer-use.permissions": { tab: "computer-use", row: "computerUse.permissions.title" },
+  "computer-use.browser-profiles": { tab: "computer-use", row: "computerUse.browserProfileAccess.title" },
   "updates.track": { tab: "updates", row: "settings.updates.earlyAccess.title" },
   "updates.auto-install": { tab: "updates", row: "settings.updates.autoInstall.title" },
 };
@@ -74,6 +76,7 @@ export function appSettingRowOpener(
 ): (settingId: AppSettingLinkId) => (() => void) | undefined {
   return (settingId) => {
     const current = surface();
+    if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
     const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
     const rowShown = row === undefined || settingsRowShown(row, current.platform);

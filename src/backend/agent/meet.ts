@@ -8,7 +8,7 @@ import type {
   QueuedMessageReceipt,
   SendMessageInput,
 } from "@openbot/contracts/ipc";
-import { DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
+import { DEFAULT_MEET_MODEL_ID } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import {
@@ -463,6 +463,10 @@ export class AgentMeet {
     this.#gate.withPermit,
   ).bind(this);
 
+  get inCall() {
+    return this.#active !== undefined;
+  }
+
   taskProgress(taskId: string) {
     return this.#active?.work.taskId === taskId ? this.#active.work.progress : undefined;
   }
@@ -767,12 +771,12 @@ export class AgentMeet {
           const call = this.#active;
           if (call?.id !== id) return yield* browserFailure("Inactive meeting");
           const selected = call.modelId;
-          if (selected !== DEFAULT_VOICE_MODEL_ID) {
+          if (selected !== DEFAULT_MEET_MODEL_ID) {
             const ready = yield* this.#options.models.available().pipe(
               Effect.map(({ available }) => available.includes(selected)),
               Effect.orElseSucceed(() => false),
             );
-            if (!ready) call.modelId = DEFAULT_VOICE_MODEL_ID;
+            if (!ready) call.modelId = DEFAULT_MEET_MODEL_ID;
           }
           call.flushAudio = () => evaluate(page, path, "openbotListener.switchModel()");
           yield* progress(sourceText("status.agent.meetJoined"));
@@ -991,16 +995,16 @@ export class AgentMeet {
     const audio = new Uint8Array(pcm);
     const text = yield* this.#options.transcribe(audio, modelId).pipe(
       Effect.catch((error) => {
-        if (modelId === DEFAULT_VOICE_MODEL_ID) return Effect.fail(error);
-        return this.#options.transcribe(audio, DEFAULT_VOICE_MODEL_ID).pipe(
+        if (modelId === DEFAULT_MEET_MODEL_ID) return Effect.fail(error);
+        return this.#options.transcribe(audio, DEFAULT_MEET_MODEL_ID).pipe(
           Effect.tap(() =>
             this.#audio.withPermit(
               browserSync(() => {
                 call.queuedModels = call.queuedModels.map((queued) =>
-                  queued === modelId ? DEFAULT_VOICE_MODEL_ID : queued,
+                  queued === modelId ? DEFAULT_MEET_MODEL_ID : queued,
                 );
                 if (call.modelId !== modelId || this.#active !== call) return;
-                call.modelId = DEFAULT_VOICE_MODEL_ID;
+                call.modelId = DEFAULT_MEET_MODEL_ID;
                 this.#chat.publish(agentId, sourceText("status.agent.meetModelFallback"), false, undefined, id);
               }),
             ),

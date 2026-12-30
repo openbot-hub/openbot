@@ -98,7 +98,7 @@ import {
   resolvePiCli,
   savedHermesHomeEnvironment,
 } from "./cli";
-import { clineFreeModels } from "./cline-free-models";
+import { clineFreeModels, clineRetiredFreeModels } from "./cline-free-models";
 import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import { CustomAcpAgentsClient, type CustomAgentConfig, type CustomAgentSource } from "./custom-acp-agents-client";
 import { discoveryFolder } from "./discovery-folder";
@@ -112,7 +112,7 @@ import { kimiSavedSignInCheck, kimiSavedSignInVersion } from "./kimi-sign-in-che
 import { kimiTurnFailure } from "./kimi-turn-failure";
 import { readKimiUsage } from "./kimi-usage";
 import type { McpOAuthAuthority } from "./mcp-oauth-provider";
-import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
+import type { McpApprovalHandler, McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type {
   McpDropReporter,
   McpEndpointSource,
@@ -147,6 +147,7 @@ import {
   openCodeModelName,
   openCodeSignInMessage,
 } from "./opencode-config";
+import { OPENCODE_DISCOVERED_MODELS_PLUGIN } from "./opencode-discovered-models-plugin";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import type { OpenCodeHost } from "./opencode-host";
 import {
@@ -177,6 +178,7 @@ import { PiAgentClient } from "./pi-client";
 import {
   antigravityStatePaths,
   COPILOT_CONFINED_ENV,
+  canConfineProcesses,
   clineStatePaths,
   codexHomeDirectory,
   confineSpawnTarget,
@@ -449,6 +451,21 @@ const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): rea
   `--app-data-dir=${antigravityAppDataName(env)}`,
 ];
 
+const ANTIGRAVITY_SHARED_PROCESS_VARIABLE = "OPENBOT_GEMINI_SHARED_PROCESS";
+const ANTIGRAVITY_SHARED_PROCESS_SINCE = "1.6.1";
+const SWITCHED_OFF = new Set(["0", "false", "no", "off"]);
+
+function antigravitySharesProcess(version: string, context: ProviderClientContext): boolean {
+  const variables = { ...process.env, ...context.providerEnvironment?.("antigravity") };
+  const setting = variables[ANTIGRAVITY_SHARED_PROCESS_VARIABLE]?.trim().toLowerCase() ?? "";
+  return (
+    process.platform !== "win32" &&
+    !SWITCHED_OFF.has(setting) &&
+    isVersion(version) &&
+    compareReleases(version, ANTIGRAVITY_SHARED_PROCESS_SINCE) >= 0
+  );
+}
+
 function antigravityCommandHooks(version: string, directory: string | undefined): string[] {
   if (!directory || !isVersion(version) || compareReleases(version, "1.6.0") < 0) return [];
   const root = join(directory, "antigravity", process.platform === "win32" ? "windows" : "posix");
@@ -609,6 +626,7 @@ export interface ProviderClientContext {
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
   readonly mcpEndpoint?: McpEndpointSource;
   readonly mcpReconnect?: McpReconnectSource;
+  readonly mcpApproval?: McpApprovalHandler;
   readonly openCodeHost?: OpenCodeHost;
   readonly mcpOAuth?: McpOAuthAuthority;
   readonly mcpOAuthProxySettings?: McpOAuthProxySettingsStore;
@@ -651,6 +669,26 @@ export function agentEnvironmentFor(context: ProviderClientContext, agentId: str
   const { agentEnvironment } = context;
   if (!agentEnvironment) return context;
   return { ...context, agentEnvironment: (inherited, gitConfig) => agentEnvironment(inherited, gitConfig, agentId) };
+}
+
+const XCODE_SETTINGS_VARIABLE = "XCODE_XCCONFIG_FILE";
+
+export function confinedProcessContext(
+  context: ProviderClientContext,
+  confinement: ProcessConfinement | undefined,
+): ProviderClientContext {
+  const { agentEnvironment, agentRuntimeDirectory } = context;
+  if (!confinement || !agentRuntimeDirectory || !canConfineProcesses()) return context;
+  const settingsFile = join(agentRuntimeDirectory, "xcode", "workspace-only.xcconfig");
+  return {
+    ...context,
+    agentEnvironment: (inherited, gitConfig, agentId) => {
+      const environment = agentEnvironment?.(inherited, gitConfig, agentId) ?? {};
+      return XCODE_SETTINGS_VARIABLE in { ...(inherited ?? process.env), ...environment }
+        ? environment
+        : { ...environment, [XCODE_SETTINGS_VARIABLE]: settingsFile };
+    },
+  };
 }
 
 const CODEX_ADDRESS_VARIABLE = "OPENAI_BASE_URL";
@@ -904,6 +942,11 @@ function mediaProviderPlugin(cli: AgentCliInfo, context: ProviderClientContext):
   return olderVersion(cli.version, OPENCODE_SENDS_NO_PROVIDER_TEXT_SINCE)
     ? writeOpenCodePlugin(OPENCODE_MEDIA_PROVIDER_PLUGIN, context.providerStateDirectory, cli.version)
     : null;
+}
+
+function discoveredModelsPlugin(cli: AgentCliInfo, context: ProviderClientContext, env: NodeJS.ProcessEnv) {
+  const address = writeOpenCodePlugin(OPENCODE_DISCOVERED_MODELS_PLUGIN, context.providerStateDirectory, cli.version);
+  return address === null ? null : { package: address, options: { configFiles: openCodeUserConfigFiles(env) } };
 }
 
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
@@ -1261,6 +1304,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
                 thinkingLimit: thinkingLimitPlugin(cli, context),
                 mediaProvider: mediaProviderPlugin(cli, context),
+                discoveredModels: discoveredModelsPlugin(cli, context, processEnv),
               },
             ),
             ...keyEnv,
@@ -1280,6 +1324,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 name: endpoint.name,
                 ...(host ? { host } : {}),
                 hasCredentials: Boolean(endpoint.apiKey) || endpoint.headers.length > 0,
+                hosted: !isLocalModelServer(endpoint.baseUrl),
                 stallMs: CUSTOM_ENDPOINT_SILENCE_MS,
                 ...(contextWindow === undefined ? {} : { contextWindow }),
                 answers: Effect.suspend(() =>
@@ -1374,6 +1419,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
             goKey: savedGoKeyPlugin(cli, context),
             thinkingLimit: thinkingLimitPlugin(cli, context),
+            discoveredModels: discoveredModelsPlugin(cli, context, {
+              ...process.env,
+              ...context.agentEnvironment?.(),
+              ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
+            }),
           }),
           ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
         }),
@@ -1429,6 +1479,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...acpAgentOptions(context),
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
+        mcpApproval: context.mcpApproval,
         argv: [
           ...antigravityArgv({ ...process.env, ...context.accountEnvironment }),
           ...antigravityCommandHooks(cli.version, context.agentRuntimeDirectory),
@@ -1437,6 +1488,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         encodesModelIds: "whole",
         discoveryCwd: () => discoveryFolder("antigravity"),
         processFolder: antigravityProcessFolder,
+        sharesSessionProcess: antigravitySharesProcess(cli.version, context),
         privateTemp: antigravityTemp(context),
         ...(confinement
           ? { confine: (target) => confineSpawnTarget(target, confinement, antigravityAccountStatePaths(context)) }
@@ -1544,6 +1596,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(confinement ? { confine: (target) => confineClineTarget(target, confinement) } : {}),
         extraEnv: () => ({ ...context.agentEnvironment?.() }),
         additionalModels: clineFreeModels(),
+        retiredModels: clineRetiredFreeModels(),
         encodesModelIds: "whole",
         signInMessage: sourceText("error.provider.clineSignIn"),
         history: context.history?.("cline"),

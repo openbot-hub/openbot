@@ -102,7 +102,12 @@ import {
 } from "./billing-tax";
 import { type CheckoutIntervalMode, defaultCheckoutInterval } from "./checkout-interval";
 import { CreditGrants } from "./credit-grants";
-import { CreditService, isCreditCheckoutEvent, isCreditInvoiceEvent } from "./credit-service";
+import {
+  CreditService,
+  type CreditServiceOptions,
+  isCreditCheckoutEvent,
+  isCreditInvoiceEvent,
+} from "./credit-service";
 import type { HostedFailure } from "./hosted-server-service";
 import {
   type FailedLicenseInvoice,
@@ -342,6 +347,7 @@ export interface BillingServiceOptions {
   billingReads?: D1Database | null;
   walletCopy?: BillingWalletCopy | null;
   serverWallets?: ServerWalletCache | null;
+  serverWalletsCopy?: CreditServiceOptions["serverWalletsCopy"];
   secretKey: string;
   webhookSecret: string | null;
   licenseTrialEnd?: number | null;
@@ -515,6 +521,7 @@ export class BillingService {
       billingReads: options.billingReads ?? null,
       walletCopy: options.walletCopy ?? null,
       serverWallets: options.serverWallets ?? null,
+      ...(options.serverWalletsCopy ? { serverWalletsCopy: options.serverWalletsCopy } : {}),
       stripe,
       secretKey: options.secretKey,
       checkoutTax: (customerId) => this.#checkoutTax(customerId).pipe(Effect.provide(this.#layer)),

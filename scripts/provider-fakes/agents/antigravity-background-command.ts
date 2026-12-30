@@ -202,14 +202,19 @@ function selfWakeTool(text: string): keyof typeof SELF_WAKE_TOOLS | null {
   return word === "subagent" || word === "timer" || word === "daemon" ? word : null;
 }
 
-async function endQuietly(peer: AcpPeer, sessionId: string, answers: boolean): Promise<void> {
+interface OpenBotCall {
+  name: string;
+  arguments: { text?: string; name?: string; arguments?: { text: string } };
+}
+
+async function callOpenBot(peer: AcpPeer, sessionId: string, call: OpenBotCall): Promise<void> {
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
   if (!server) return;
-  const toolCallId = `tool-no-update-${randomUUID()}`;
+  const toolCallId = `tool-openbot-${randomUUID()}`;
   peer.update(sessionId, {
     sessionUpdate: "tool_call",
     toolCallId,
-    title: "openbot/routine_no_update",
+    title: `openbot/${call.name}`,
     kind: "other",
     status: "in_progress",
   });
@@ -218,10 +223,25 @@ async function endQuietly(peer: AcpPeer, sessionId: string, answers: boolean): P
     capabilities: {},
     clientInfo: { name: "antigravity", version: "1.0.0" },
   });
-  await mcpRequest(server, "tools/call", { name: "routine_no_update", arguments: {} });
+  await mcpRequest(server, "tools/call", call);
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+async function endQuietly(peer: AcpPeer, sessionId: string, answers: boolean): Promise<void> {
+  await callOpenBot(peer, sessionId, { name: "routine_no_update", arguments: {} });
   logEntry({ event: "no-update", sessionId });
   if (answers) sayResponse(peer, sessionId, "[[no-update]]");
+}
+
+const RESULT_WORDS: ReadonlySet<string> = new Set(["result-blank", "result-silent", "result-refused"]);
+
+async function postResult(peer: AcpPeer, sessionId: string, word: string): Promise<void> {
+  const result = { text: word };
+  const direct = { name: "channel_result", arguments: result };
+  const wrapped = { name: "tool_call", arguments: { name: "openbot.channel_result", arguments: result } };
+  await callOpenBot(peer, sessionId, word === "result-silent" ? direct : wrapped);
+  logEntry({ event: "result", sessionId });
+  if (word !== "result-silent") sayResponse(peer, sessionId, "\n");
 }
 
 function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, text: string): void {
@@ -267,6 +287,7 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
   followedSessions.set(sessionId, peer);
   startCommand(peer, sessionId, COMMAND);
   if (quiet) void endQuietly(peer, sessionId, word === "quiet");
+  else if (word && RESULT_WORDS.has(word)) void postResult(peer, sessionId, word);
   else sayResponse(peer, sessionId, "The report is ready.");
   followHeldCommand(peer, sessionId);
 }
@@ -344,6 +365,12 @@ serveFakeAcpAgent(
       if (wakeTool) {
         runSelfWakeTool(peer, sessionId, wakeTool);
         peer.say(sessionId, "The report is ready.");
+      } else if (text.endsWith("result-blank") && session) {
+        session.commandAt = Date.now();
+        session.finished = false;
+        startCommand(peer, sessionId, COMMAND);
+        void postResult(peer, sessionId, "result-blank").then(() => answerPrompt(peer, request));
+        return;
       } else if (text.endsWith("linger") && session) {
         session.commandAt = Date.now();
         session.finished = false;

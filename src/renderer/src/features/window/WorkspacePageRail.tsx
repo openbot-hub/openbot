@@ -12,6 +12,7 @@ import { waitsForIdleInstall } from "@openbot/ui/features/updates/update-status"
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, Show } from "solid-js";
+import { desktopAnalytics } from "../../analytics";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
@@ -228,7 +229,9 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       hidden={props.hidden}
       current={current()}
       pinned={layout.railPinned()}
+      unpinned={layout.railUnpinned()}
       onPinChange={layout.setRailPinned}
+      onPageOpened={(page, source) => desktopAnalytics.track("rail_page_opened", { page, source })}
       usageRows={usageRows()}
       onRefreshUsage={refreshUsage}
       usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}

@@ -145,6 +145,7 @@ import {
   FILE_INFO_ROUTE,
   FILE_RANGES_CAPABILITY,
   type HostFileTarget,
+  hostFilePath,
 } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
@@ -164,6 +165,7 @@ import {
   NOTIFICATION_RULES_ROUTES,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
+import type { ScreenAssistantPreviewEvent } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { TEAM_SIDE_ROUTE_WRITE_OPTIONS, teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
@@ -175,6 +177,7 @@ import {
   type ThreadMessageSearchRequest,
 } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { decodeTeamProtocolV1CurrentHttpResponse } from "@openbot/contracts/team-protocol/v1-adapter";
+import { FILE_REQUEST_ID_CAPABILITY } from "@openbot/contracts/team-protocol/webrtc-framing";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
   WORKFLOW_SPOT_CONTROL,
@@ -299,6 +302,7 @@ interface RemoteServerEvents {
   machineAlert: [serverId: string, event: MachineAlertEvent];
   liveVoice: [serverId: string, event: LiveVoiceEvent];
   geminiLive: [serverId: string, event: GeminiLiveVoiceEvent];
+  screenInk: [serverId: string, event: ScreenAssistantPreviewEvent];
   clientComputerCommand: [serverId: string, event: ClientComputerEvent];
   syncChanged: [serverId: string, name: string];
   remoteChatContent: [serverId: string, enabled: boolean];
@@ -426,6 +430,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #fileStreams = new RemoteFileStreams();
   readonly #noPreview = new Set<string>();
   readonly #pictures: RemotePictureCache;
+  readonly #pictureDownloads = new Map<string, Deferred.Deferred<RemotePicture, RemoteWorkflowError>>();
   readonly #attachmentStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();
   readonly #localLevels: LocalNotificationLevels | null;
   readonly #syncedLevels = new Map<string, AgentNotificationLevelsSnapshot>();
@@ -631,6 +636,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onMachineAlert: (serverId, event) => this.emit("machineAlert", serverId, event),
       onLiveVoice: (serverId, event) => this.emit("liveVoice", serverId, event),
       onGeminiLive: (serverId, event) => this.emit("geminiLive", serverId, event),
+      onScreenInk: (serverId, event) => this.emit("screenInk", serverId, event),
       onClientComputerCommand: (serverId, event) => this.emit("clientComputerCommand", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
       onChanged: () => this.#emitChanged(),
@@ -2684,7 +2690,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
               : Buffer.from(bytes),
         },
         true,
-        undefined,
+        server.transport === "webrtc-v2" ? undefined : TRANSFER_RESUME_MILLISECONDS,
         undefined,
         progress,
         TRANSFER_RESUME_MILLISECONDS,
@@ -2961,9 +2967,44 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     const saved = yield* this.#pictures.read(key);
     if (saved) return saved;
     const token = this.#pictures.token(serverId);
-    const picture = yield* download;
-    yield* this.#pictures.write(key, picture, token);
-    return picture;
+    const flightKey = `${token}\0${account}\0${serverId}\0${kind}\0${id}\0${version}`;
+    const deferred = yield* Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        if (this.#stopped) {
+          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) });
+        }
+        const existing = this.#pictureDownloads.get(flightKey);
+        if (existing) return existing;
+        const created = Deferred.makeUnsafe<RemotePicture, RemoteWorkflowError>();
+        this.#pictureDownloads.set(flightKey, created);
+        yield* Effect.forkIn(
+          download.pipe(
+            Effect.tap((picture) =>
+              Effect.sync(() => {
+                this.#background(this.#owned(this.#pictures.write(key, picture, token)));
+              }),
+            ),
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                if (this.#pictureDownloads.get(flightKey) === created) this.#pictureDownloads.delete(flightKey);
+              }).pipe(Effect.andThen(Deferred.done(created, exit))),
+            ),
+            Effect.ignore,
+          ),
+          this.#scope,
+          { startImmediately: true },
+        );
+        if (this.#stopped) {
+          if (this.#pictureDownloads.get(flightKey) === created) this.#pictureDownloads.delete(flightKey);
+          yield* Deferred.fail(
+            created,
+            new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) }),
+          );
+        }
+        return created;
+      }),
+    );
+    return yield* Deferred.await(deferred);
   });
 
   readonly setChannelImage = Effect.fn("RemoteManager.setChannelImage")(
@@ -3098,7 +3139,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 new URL(TEAM_API_ROUTES.attachment(attachmentId), server.apiUrl),
                 {},
                 true,
-                undefined,
+                server.transport === "webrtc-v2" ? undefined : TRANSFER_RESUME_MILLISECONDS,
                 progress,
               );
               return {
@@ -3355,6 +3396,47 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  readonly downloadPageFile = Effect.fn("RemoteManager.downloadPageFile")(
+    function* (
+      this: RemoteServerManager,
+      file: HostFileTarget,
+      serverId: string,
+      maxBytes: number,
+      signal?: AbortSignal,
+    ): Effect.fn.Return<Uint8Array, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const stop = Deferred.makeUnsafe<never, RemoteWorkflowError>();
+      const refuse = (cause: Error) => Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause })));
+      const onAbort = () => refuse(new AttachmentDownloadStopped());
+      if (signal?.aborted) onAbort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const progress: RemoteFileProgress | undefined = this.supportsCapability(serverId, FILE_REQUEST_ID_CAPABILITY)
+        ? {
+            size: maxBytes,
+            onProgress: (_received, total) => {
+              if (total > maxBytes) refuse(new Error(sourceText("error.attachment.previewTooLarge")));
+            },
+          }
+        : undefined;
+      const download = this.#client
+        .fetch(server, new URL(hostFilePath(file), server.apiUrl), {}, true, undefined, progress)
+        .pipe(
+          Effect.flatMap((response) =>
+            remoteCall(async () => {
+              if (Number(response.headers.get("content-length")) <= maxBytes)
+                return new Uint8Array(await response.arrayBuffer());
+              await response.body?.cancel();
+              throw new Error(sourceText("error.attachment.previewTooLarge"));
+            }),
+          ),
+        );
+      return yield* Effect.raceFirst(download, Deferred.await(stop)).pipe(
+        Effect.ensuring(Effect.sync(() => signal?.removeEventListener("abort", onAbort))),
+      );
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   readonly downloadEmailAttachment = Effect.fn("RemoteManager.downloadEmailAttachment")(
     function* (
       this: RemoteServerManager,
@@ -3446,16 +3528,27 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#noPreview.clear();
       if (this.#remoteViewerProxy) yield* this.#remoteViewerProxy.stop().pipe(Effect.catch(() => Effect.void));
       if (this.#webrtcTransport) yield* this.#webrtcTransport.stop().pipe(Effect.catch(() => Effect.void));
+      this.#stopped = true;
       yield* Scope.close(this.#scope, Exit.void);
+      const cancelled = new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) });
+      for (const deferred of this.#pictureDownloads.values()) yield* Deferred.fail(deferred, cancelled);
+      this.#pictureDownloads.clear();
       while (this.#operations.size)
         yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
       yield* this.#selections.withPermit(Effect.void);
-      this.#stopped = true;
     }).pipe(Effect.onExit((exit) => Deferred.done(done, exit)));
   }).bind(this);
 
   hasActiveTransfers(): boolean {
     return this.#webrtcTransport?.hasActiveTransfers() ?? false;
+  }
+
+  hasOpenViewer(): boolean {
+    return this.#remoteViewerProxy?.hasOpenViewer() ?? false;
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return this.#webrtcTransport?.hasRequestRunningFor(milliseconds) ?? false;
   }
 
   forgetSavedPictures(): Effect.Effect<void> {
@@ -3571,6 +3664,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
+    else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply")
+      this.emit("screenInk", serverId, event);
     else if (event.type === "client-browser-command" || event.type === "spoken-reply") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));

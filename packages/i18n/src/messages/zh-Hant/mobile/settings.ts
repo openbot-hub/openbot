@@ -762,6 +762,7 @@ export const messages = {
     "{car} 中的語音對話需要此設定。OpenBot 只聽取車載麥克風中你的聲音，因此揚聲器中智慧體的聲音和車內其他人的聲音不會進入你的訊息。",
   "mobile.settings.voice.carPlay.needsProfile":
     "在你用車載麥克風錄製聲音之前，{car} 中的語音對話保持關閉。車載麥克風聽到的聲音與手機不同，所以 OpenBot 會為車輛單獨儲存一份錄音。",
-  "mobile.settings.voice.carPlay.connect": "將這部手機連線到 {car}，即可用車載麥克風錄製。請在停車時進行。",
+  "mobile.settings.voice.carPlay.connect":
+    "將這部手機連線到 {car}，並在車載螢幕上開啟 OpenBot。然後在停車時，在此處用車載麥克風錄製。",
   "mobile.settings.voice.carPlay.deleteBody": "在你重新在車內錄製聲音之前，{car} 中的語音對話保持關閉。",
 } as const satisfies PartialTranslation<typeof source>;

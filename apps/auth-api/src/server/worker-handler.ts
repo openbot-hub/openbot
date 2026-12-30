@@ -44,7 +44,7 @@ import {
   tickHostD1,
   withHostD1Truth,
 } from "./host-d1";
-import { retryPendingHostTruthSyncs, sweepPendingHostTruth } from "./host-truth";
+import { hostTruthOwnerReader, retryPendingHostTruthSyncs, sweepPendingHostTruth } from "./host-truth";
 import { createHostedBilling } from "./hosted-billing";
 import { createHostedPoolAlert } from "./hosted-pool-alert";
 import { readHostedPool } from "./hosted-pool-snapshot";
@@ -585,7 +585,23 @@ function tickAnalytics(bindings: AnalyticsBindings) {
 }
 
 const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
-  bindings: AnalyticsBindings & HostD1ModeBindings & { MEDIA_GATEWAY?: Fetcher | undefined },
+  bindings: AnalyticsBindings &
+    HostD1ModeBindings &
+    Partial<
+      Pick<
+        WorkerBindings,
+        | "HOST_STATE"
+        | "HOST_TRUTH_MODE"
+        | "HOST_TRUTH_SAMPLE"
+        | "HOST_TRUTH_READ_WAIT_MS"
+        | "HOST_TRUTH_SOURCE"
+        | "TICKET_TRUTH_MODE"
+        | "TRUTH_COUNTERS"
+        | "TRUTH_COUNTER_SINK"
+        | "TRUTH_LOCAL_CACHE"
+        | "TRUTH_LOCAL_CACHE_TTL_S"
+      >
+    > & { MEDIA_GATEWAY?: Fetcher | undefined },
   now: number,
 ) {
   const { analytics, flush } = tickAnalytics(bindings);
@@ -596,6 +612,7 @@ const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
     gateway: mediaGatewayFromBinding(bindings.MEDIA_GATEWAY),
     now: () => now,
     analytics,
+    hostOwner: hostTruthOwnerReader(bindings),
   })
     .sweep()
     .pipe(Effect.ensuring(flush));
@@ -605,7 +622,24 @@ const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
 });
 
 const tickCreditGrants = Effect.fn("CreditGrants.tick")(function* (
-  bindings: AnalyticsBindings & HostD1ModeBindings & Pick<WorkerBindings, "TOKEN_OWNER_READS">,
+  bindings: AnalyticsBindings &
+    HostD1ModeBindings &
+    Partial<
+      Pick<
+        WorkerBindings,
+        | "TOKEN_OWNER_READS"
+        | "HOST_STATE"
+        | "HOST_TRUTH_MODE"
+        | "HOST_TRUTH_SAMPLE"
+        | "HOST_TRUTH_READ_WAIT_MS"
+        | "HOST_TRUTH_SOURCE"
+        | "TICKET_TRUTH_MODE"
+        | "TRUTH_COUNTERS"
+        | "TRUTH_COUNTER_SINK"
+        | "TRUTH_LOCAL_CACHE"
+        | "TRUTH_LOCAL_CACHE_TTL_S"
+      >
+    >,
   now: number,
 ) {
   const { analytics, flush } = tickAnalytics(bindings);
@@ -616,6 +650,7 @@ const tickCreditGrants = Effect.fn("CreditGrants.tick")(function* (
     now: () => now,
     analytics,
     replicaOwnerReads: tokenOwnerReadsOn(bindings),
+    hostOwner: hostTruthOwnerReader(bindings),
   })
     .sweep()
     .pipe(Effect.ensuring(flush));

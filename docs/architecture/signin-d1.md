@@ -8,8 +8,7 @@ only after a `SIGNIN_DB` miss or failure.
 
 The account service moves `email_login_challenges` and `auth_rate_limits` from the main D1 to a
 second database, `openbot-signin` (binding `SIGNIN_DB`, migrations in
-`apps/auth-api/migrations-signin/`). This is part C3 of the
-[main D1 split plan](main-d1-split-plan.md#6-cutover-openbot-signin-signin_d1_mode). A code
+`apps/auth-api/migrations-signin/`). A code
 is valid for 60 minutes and a rate window for 15, so the move drains: no backfill, no outbox and no
 fence. An expired code stays for one more day only to give the correct answer.
 

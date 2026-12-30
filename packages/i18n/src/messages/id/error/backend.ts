@@ -98,6 +98,8 @@ export const messages = {
     "{provider} menolak memadatkan obrolan ini. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} menolak memadatkan obrolan ini. Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionCancelled":
+    "Ekstensi Pi membatalkan pemadatan ini, jadi obrolan tidak berubah. Ekstensi itu dapat memperkecil obrolan sendiri. Agar OpenBot dapat memadatkannya, ubah pengaturan ekstensi atau nonaktifkan.",
   "error.backend.contextCompactionTimedOut":
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":
@@ -126,6 +128,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Awal penugasan di saluran ini belum dikonfirmasi. Periksa hasilnya sebelum menghapus saluran.",
   "error.backend.channelNotFound": "Saluran tidak ditemukan.",
+  "error.backend.channelIdNear":
+    "Tidak ada saluran dengan ID {id}. Saluran {name} memiliki ID {nearId} yang hampir sama. Jika itu saluran yang Anda maksud, coba lagi dengan ID saluran tersebut.",
   "error.backend.channelMemberUnavailable": "Salah satu anggota saluran tidak tersedia.",
   "error.backend.channelInstructionsTooLong":
     "Persingkat instruksi menjadi maksimal 2.000 karakter. Instruksi yang lebih panjang tidak disimpan.",
@@ -221,6 +225,8 @@ export const messages = {
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
   "error.backend.routineRunNotStarted":
     "OpenBot tidak dapat membuka folder agen, sehingga pelaksanaan ini tidak dimulai.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot tidak dapat membuka folder agen, sehingga pelaksanaan ini tidak dimulai. Saat folder tersedia lagi, buka rutinitas dan pilih Uji coba.",
   "error.backend.turnNotStarted": "Penyedia tidak memulai giliran ini.",
   "error.backend.turnStartUnconfirmed":
     "{provider} tidak mengonfirmasi tepat waktu bahwa pesan ini mulai diproses. OpenBot tidak mengirim ulang pesan agar pekerjaan tidak dijalankan dua kali. OpenBot menunggu hingga 5 menit agar agen mulai bekerja.",
@@ -455,6 +461,8 @@ export const messages = {
     "Server berhenti dengan kode keluar {code} sebelum merespons dan tidak menulis teks kesalahan. OpenBot menjalankannya dengan lebih sedikit variabel lingkungan daripada terminal, dan tidak di folder terminal. Jika server memerlukan variabel, seperti kunci API, tambahkan nama variabel di Variabel lingkungan yang diteruskan: server lalu mendapat nilainya dari komputer yang menjalankan OpenBot. Jika server membaca file dari sebuah folder, atur Direktori kerja ke folder tersebut: maka hanya agen Claude dan Codex yang mendapat server ini.",
   "error.backend.mcpServerDownloadFailed":
     "Server gagal dimulai karena unduhan gagal. Periksa koneksi internet, lalu coba lagi.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Server tidak dimulai karena unduhannya belum selesai dalam {seconds} detik. Belum ada kunci yang diperiksa. Coba lagi: bagian yang sudah diunduh tetap disimpan.",
   "error.backend.mcpServerCaFileUnusable":
     "Server gagal dimulai karena file sertifikat {path} tidak ada atau tidak valid. Perbaiki atau hapus baris cafile di file .npmrc atau .bunfig.toml dalam folder utama komputer yang menjalankan OpenBot, lalu coba lagi.",
   "error.backend.mcpServerFailedToStart": "Server gagal dimulai: {reason}",
@@ -493,6 +501,12 @@ export const messages = {
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Terakhir kali {provider} memulai server MCP {name}, jawaban server itu tidak diterima. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima format alat {tool}. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -538,7 +552,7 @@ export const messages = {
   "error.backend.mcpApprovalNobodyAnswers":
     "Aplikasi ini meminta persetujuan pengguna untuk tindakan ini, tetapi tidak ada yang dapat menjawab permintaan persetujuan di percakapan ini. Ini dapat terjadi di percakapan aplikasi obrolan atau jika OpenBot tidak mengetahui asal panggilan. Aplikasi tidak menjalankan tindakan ini. Minta pengguna melakukannya di obrolan OpenBot atau langsung di aplikasi tersebut.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Server MCP memerlukan akses lebih untuk permintaan ini daripada yang dapat diberikan oleh proses masuk Google OpenBot. Sesi masuk tetap disimpan untuk alat lain, dan masuk lagi tidak dapat memberikan akses ini. Pengguna dapat melakukan tindakan ini di aplikasi itu sendiri, misalnya di halaman webnya, atau menyimpan aplikasi masuk sendiri untuk server ini di OpenBot.",
+    "Server MCP memerlukan akses lebih untuk permintaan ini daripada yang dapat diberikan oleh proses masuk OpenBot. Sesi masuk tetap disimpan untuk alat lain, dan masuk lagi tidak dapat memberikan akses ini. Pengguna dapat melakukan tindakan ini di aplikasi itu sendiri, misalnya di halaman webnya, atau menyimpan aplikasi masuk sendiri untuk server ini di OpenBot.",
   "error.backend.mcpApprovalUnavailable":
     "Aplikasi ini meminta persetujuan pengguna untuk tindakan ini, tetapi agen belum dapat menampilkan permintaan persetujuan. Tidak ada perubahan. Pengguna dapat melakukan tindakan ini langsung di aplikasi, misalnya di halaman webnya.",
   "error.backend.mcpServerUnreachable": "OpenBot gagal menghubungi server. Periksa URL dan jaringan Anda.",
@@ -589,6 +603,10 @@ export const messages = {
   "error.backend.dashboardChart": "Bagan pada kartu tidak valid.",
   "error.backend.dashboardContent": "Judul atau isi kartu kosong atau terlalu panjang.",
   "error.backend.dashboardRefresh": "Pembaruan otomatis memerlukan perintah dan interval antara 10 detik dan 1 hari.",
+  "error.backend.dashboardTabLimit": "Dasbor hanya dapat memuat {limit} tab.",
+  "error.backend.dashboardTabGone": "Tab tidak ada atau sudah dihapus.",
+  "error.backend.dashboardTabAccess":
+    "Tab ini berisi kartu dari agen yang tidak dapat Anda gunakan. Minta admin untuk mengubahnya.",
   "error.backend.dashboardPageLimit": "Dasbor hanya dapat memuat {limit} halaman.",
   "error.backend.dashboardPageGone": "Halaman tidak ada atau sudah dihapus.",
   "error.backend.dashboardPagePublishUnavailable": "Masuk ke OpenBot untuk memublikasikan halaman.",
@@ -632,6 +650,9 @@ export const messages = {
   "error.backend.promptInactive": "Prompt ini sudah tidak aktif.",
   "error.backend.promptAnswerMismatch": "Salah satu jawaban tidak sesuai dengan pertanyaan yang aktif.",
   "error.backend.promptChoiceOnly": "Pertanyaan ini hanya menerima pilihan yang tercantum. Jawab dengan salah satunya.",
+  "error.backend.promptTooManyChoices": {
+    other: "Pertanyaan ini menerima maksimal {count} pilihan. Hapus sebagian, lalu kirim lagi jawabanmu.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",
@@ -782,6 +803,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Agen ini memiliki {count} tugas terbuka. Tutup satu tugas, lalu mulai atau buka tugas lain.",
   "error.backend.taskRemoteUnsupported": "Tugas hanya tersedia untuk agen di komputer ini.",
+  "error.backend.taskFollowUpFailed": "Tindak lanjut pukul {time} UTC di “{title}” gagal. {reason}",
   "error.backend.taskMessageFailed": "OpenBot gagal mengirim pesan ke tugas. Coba lagi nanti.",
   "error.backend.taskStartFailed": "OpenBot gagal memulai tugas. Kerjakan tugasnya dalam giliran ini.",
   "error.backend.uiBlockActionRunning": "OpenBot masih mengerjakannya. Tunggu hingga selesai.",

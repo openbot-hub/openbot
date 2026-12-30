@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Hay demasiados flujos del host abiertos.",
   "error.remote.streamSocketFailed": "El socket del flujo del host falló.",
   "error.remote.signalRecoveryFailed": "La recuperación de Remote Signal falló.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este ordenador no pudo conectarse a tiempo al servicio de conexión de OpenBot. Comprueba su conexión a internet, la VPN o el proxy e inténtalo de nuevo.",
   "error.remote.signalTimeout": "Se agotó el tiempo de la conexión de Remote Signal.",
   "error.remote.serverConnectionReplaced": "Se reemplazó la conexión al servidor.",
   "error.remote.selectedServerOffline": "El servidor seleccionado está sin conexión.",

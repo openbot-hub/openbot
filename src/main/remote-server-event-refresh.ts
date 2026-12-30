@@ -53,6 +53,7 @@ const MODEL_SOURCE_READ_INTERVAL_MS = 1_000;
 const USAGE_LIMIT_READ_INTERVAL_MS = 1_000;
 const WAITS_READ_INTERVAL_MS = 500;
 const INVALIDATED_CONVERSATION_LIMIT = 50;
+const CONVERSATION_READ_INTERVAL_MS = 250;
 const INVALIDATED_CONVERSATION_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 const AGENT_STATE_REFRESH_CONCURRENCY = 4;
 
@@ -118,6 +119,108 @@ export class RemoteEventRefresh {
     this.#hasSyncedConversation = options.hasSyncedConversation;
   }
 
+  forwardSync(
+    serverId: string,
+    received: AgentEvent | AgentTaskConversationChangeEvent,
+    bufferedLive = false,
+  ): boolean {
+    if (
+      received.type === "agent-task-conversation-change" ||
+      received.type === "conversation-invalidated" ||
+      received.type === "queue-invalidated" ||
+      received.type === "waits-invalidated" ||
+      (received.type === "status" && this.#hasModelSources(serverId)) ||
+      (received.type === "runtime-snapshot" && this.#hasUsageLimits(serverId)) ||
+      ((received.type === "turn-started" || received.type === "turn-completed") && this.#hasAgentWaits(serverId))
+    )
+      return false;
+    if (received.type === "agent-task-conversation-delta" && this.#taskConversations.has(serverId)) return false;
+    this.#advance(serverId);
+    if (received.type === "agent-task-conversation") {
+      const { event } = this.#taskConversationsOf(serverId).receive<AgentEvent>(received);
+      if (event) this.#emitSimple(serverId, event, bufferedLive);
+      return true;
+    }
+    if (received.type === "runtime-snapshot") this.#onReceivedRuntimeSnapshot(serverId, received.snapshot);
+    if (received.type === "agents-changed") {
+      this.#rosterLoads.delete(serverId);
+      this.#emitRoster(serverId, addRemotePreviewUrls(received.agents, serverId), bufferedLive);
+      return true;
+    }
+    if (received.type === "agent-colors-changed") {
+      this.rememberAgentColors(serverId, received);
+      return true;
+    }
+    if (received.type === "chat-colors-changed") {
+      this.rememberChatColors(serverId, received);
+      return true;
+    }
+    if (received.type === "agent-voices-changed") {
+      this.rememberAgentVoices(serverId, received);
+      return true;
+    }
+    if (
+      received.type === "browser-user-control-changed" ||
+      received.type === "browser-page-state-changed" ||
+      received.type === "browser-permissions-changed" ||
+      received.type === "browser-http-sign-in-changed" ||
+      received.type === "browser-app-links-changed" ||
+      received.type === "browser-element-notes-changed"
+    ) {
+      this.#applyBrowserSideState(serverId, received);
+      return true;
+    }
+    this.#emitSimple(serverId, received, bufferedLive);
+    return true;
+  }
+
+  #applyBrowserSideState(
+    serverId: string,
+    event: Extract<
+      AgentEvent,
+      | { type: "browser-user-control-changed" }
+      | { type: "browser-page-state-changed" }
+      | { type: "browser-permissions-changed" }
+      | { type: "browser-http-sign-in-changed" }
+      | { type: "browser-app-links-changed" }
+      | { type: "browser-element-notes-changed" }
+    >,
+  ): void {
+    if (event.type === "browser-user-control-changed") this.#browserHolds.set(serverId, new Set(event.tabIds));
+    else if (event.type === "browser-page-state-changed")
+      this.#browserPageStates.set(serverId, new Map(event.tabs.map(({ tabId, ...state }) => [tabId, state])));
+    else if (event.type === "browser-permissions-changed")
+      this.#browserPermissions.set(serverId, new Map(event.requests.map(({ tabId, ...request }) => [tabId, request])));
+    else if (event.type === "browser-app-links-changed")
+      this.#browserAppLinks.set(serverId, new Map(event.tabs.map(({ tabId, id }) => [tabId, { id }])));
+    else if (event.type === "browser-element-notes-changed")
+      this.#browserElementNotes.set(
+        serverId,
+        new Map(event.tabs.map(({ tabId, picking, notes }) => [tabId, { picking, notes }])),
+      );
+    else
+      this.#browserHttpSignIns.set(
+        serverId,
+        new Map(
+          event.tabs.map(({ tabId, origin, refused }) => [tabId, { origin, ...(refused ? { refused: true } : {}) }]),
+        ),
+      );
+    this.#emit(serverId, event);
+    const state = this.#browserStates.get(serverId);
+    if (state) this.#emit(serverId, addRemotePreviewUrls(this.#withBrowserHolds(serverId, state), serverId));
+  }
+
+  #emitSimple(serverId: string, event: AgentEvent, bufferedLive: boolean): void {
+    if (event.type === "browser-changed")
+      this.#browserStates.set(serverId, { tabs: event.tabs, activeTabId: event.activeTabId });
+    const remoteEvent = addRemotePreviewUrls(
+      event.type === "browser-changed" ? this.#withBrowserHolds(serverId, event) : event,
+      serverId,
+    );
+    if (bufferedLive) this.#emit(serverId, remoteEvent, true);
+    else this.#emit(serverId, remoteEvent);
+  }
+
   readonly forward = Effect.fn("RemoteEvents.forward")(function* (
     this: RemoteEventRefresh,
     serverId: string,
@@ -132,7 +235,12 @@ export class RemoteEventRefresh {
     if (event.type === "agents-changed") this.#rosterLoads.delete(serverId);
     if (event.type === "conversation-invalidated") {
       if (!this.#hasSyncedConversation(serverId, event.agentId))
-        yield* this.refreshConversationPage(serverId, event.agentId, event.revision);
+        yield* this.refreshConversationPage(
+          serverId,
+          event.agentId,
+          event.revision,
+          bufferedLive ? 0 : CONVERSATION_READ_INTERVAL_MS,
+        );
     } else if (event.type === "queue-invalidated") {
       yield* this.#refreshQueue(serverId, event.agentId);
     } else if (event.type === "waits-invalidated") {
@@ -154,31 +262,7 @@ export class RemoteEventRefresh {
       event.type === "browser-app-links-changed" ||
       event.type === "browser-element-notes-changed"
     ) {
-      if (event.type === "browser-user-control-changed") this.#browserHolds.set(serverId, new Set(event.tabIds));
-      else if (event.type === "browser-page-state-changed")
-        this.#browserPageStates.set(serverId, new Map(event.tabs.map(({ tabId, ...state }) => [tabId, state])));
-      else if (event.type === "browser-permissions-changed")
-        this.#browserPermissions.set(
-          serverId,
-          new Map(event.requests.map(({ tabId, ...request }) => [tabId, request])),
-        );
-      else if (event.type === "browser-app-links-changed")
-        this.#browserAppLinks.set(serverId, new Map(event.tabs.map(({ tabId, id }) => [tabId, { id }])));
-      else if (event.type === "browser-element-notes-changed")
-        this.#browserElementNotes.set(
-          serverId,
-          new Map(event.tabs.map(({ tabId, picking, notes }) => [tabId, { picking, notes }])),
-        );
-      else
-        this.#browserHttpSignIns.set(
-          serverId,
-          new Map(
-            event.tabs.map(({ tabId, origin, refused }) => [tabId, { origin, ...(refused ? { refused: true } : {}) }]),
-          ),
-        );
-      this.#emit(serverId, event);
-      const state = this.#browserStates.get(serverId);
-      if (state) this.#emit(serverId, addRemotePreviewUrls(this.#withBrowserHolds(serverId, state), serverId));
+      this.#applyBrowserSideState(serverId, event);
     } else if (event.type === "status" && this.#hasModelSources(serverId)) {
       this.#statuses.set(serverId, event.status);
       this.#emitStatus(serverId, bufferedLive);
@@ -188,14 +272,7 @@ export class RemoteEventRefresh {
       this.#emitRuntimeSnapshot(serverId, bufferedLive);
       yield* this.#refreshUsageLimits(serverId, bufferedLive ? 0 : USAGE_LIMIT_READ_INTERVAL_MS);
     } else {
-      if (event.type === "browser-changed")
-        this.#browserStates.set(serverId, { tabs: event.tabs, activeTabId: event.activeTabId });
-      const remoteEvent = addRemotePreviewUrls(
-        event.type === "browser-changed" ? this.#withBrowserHolds(serverId, event) : event,
-        serverId,
-      );
-      if (bufferedLive) this.#emit(serverId, remoteEvent, true);
-      else this.#emit(serverId, remoteEvent);
+      this.#emitSimple(serverId, event, bufferedLive);
     }
     if ((event.type === "turn-started" || event.type === "turn-completed") && this.#hasAgentWaits(serverId)) {
       yield* this.#refreshWaits(serverId, event.agentId, bufferedLive ? 0 : WAITS_READ_INTERVAL_MS);
@@ -439,7 +516,7 @@ export class RemoteEventRefresh {
         if (!this.#hasServer(serverId)) return;
         const previous = this.#modelSources.get(serverId);
         this.#modelSources.set(serverId, result.success);
-        if (JSON.stringify(previous ?? []) !== JSON.stringify(result.success)) this.#emitStatus(serverId);
+        if (!sameModelSources(previous ?? [], result.success)) this.#emitStatus(serverId);
         yield* waitForInterval(startedAt, intervalMs);
       } while (read.dirty && this.#modelSourceReads.get(serverId) === read);
     }).pipe(
@@ -562,6 +639,7 @@ export class RemoteEventRefresh {
     serverId: string,
     agentId: string,
     revision: number,
+    intervalMs = CONVERSATION_READ_INTERVAL_MS,
   ) {
     const key = `${serverId}\0${agentId}`;
     const pending = this.#conversations.get(key);
@@ -579,21 +657,29 @@ export class RemoteEventRefresh {
       !this.#hasSyncedConversation(serverId, agentId);
     yield* Effect.gen({ self: this }, function* () {
       let retries = 0;
+      let emitted = { revision: -1, sequence: 0 };
       while (current()) {
         const requestedRevision = request.revision;
         const requestedSequence = request.sequence;
+        const startedAt = yield* Clock.currentTimeMillis;
         const result = yield* this.#conversationPageEffect(serverId, agentId, INVALIDATED_CONVERSATION_LIMIT).pipe(
           Effect.result,
         );
+        const page = Result.isSuccess(result) ? result.success : null;
         if (
-          Result.isSuccess(result) &&
-          request.sequence === requestedSequence &&
-          result.success.revision >= request.revision
+          page &&
+          current() &&
+          (page.revision > emitted.revision ||
+            (page.revision === emitted.revision && requestedSequence > emitted.sequence))
         ) {
-          if (current()) this.#emit(serverId, { type: "conversation-page", page: result.success });
-          return;
+          emitted = { revision: page.revision, sequence: requestedSequence };
+          this.#emit(serverId, { type: "conversation-page", page });
         }
-        if (request.sequence !== requestedSequence || request.revision !== requestedRevision) {
+        const upToDate = () =>
+          page !== null && request.sequence === requestedSequence && page.revision >= request.revision;
+        if (upToDate() || request.sequence !== requestedSequence || request.revision !== requestedRevision) {
+          yield* waitForInterval(startedAt, intervalMs);
+          if (upToDate()) return;
           retries = 0;
           continue;
         }
@@ -737,4 +823,19 @@ function sameColors(
     previous.size === next.size &&
     [...next].every(([id, color]) => previous.get(id) === color)
   );
+}
+
+function sameModelSources(
+  left: readonly ProviderModelSourceEntry[],
+  right: readonly ProviderModelSourceEntry[],
+): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i];
+    const b = right[i];
+    if (!a || !b || a.provider !== b.provider || a.source.kind !== b.source.kind) return false;
+    if (a.source.kind === "provider" && b.source.kind === "provider" && a.source.name !== b.source.name) return false;
+  }
+  return true;
 }

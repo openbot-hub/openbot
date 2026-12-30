@@ -3,6 +3,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "使用代理已連線的應用",
+  "server.mcp.appsShort": "應用",
   "server.mcp.place": "應用執行位置",
   "server.mcp.placeLocal": "在此伺服器的電腦上",
   "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",

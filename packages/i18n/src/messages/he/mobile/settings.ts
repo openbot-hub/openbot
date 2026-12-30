@@ -785,6 +785,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "שיחות קוליות ב-{car} כבויות עד שמקליטים את הקול שלך במיקרופון הרכב. מיקרופון הרכב שומע את הקול שלך אחרת מהטלפון, ולכן OpenBot שומר הקלטה נפרדת לרכב.",
   "mobile.settings.voice.carPlay.connect":
-    "יש לחבר את הטלפון הזה ל-{car} כדי להקליט במיקרופון הרכב. מומלץ לעשות זאת כשהרכב חונה.",
+    "יש לחבר את הטלפון הזה ל-{car} ולפתוח את OpenBot במסך הרכב. אחר כך יש להקליט כאן במיקרופון הרכב כשהרכב חונה.",
   "mobile.settings.voice.carPlay.deleteBody": "שיחות קוליות ב-{car} כבויות עד שמקליטים את הקול שלך ברכב שוב.",
 } as const satisfies PartialTranslation<typeof source>;
