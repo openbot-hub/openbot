@@ -441,8 +441,8 @@ export class McpOAuth implements McpOAuthAuthority {
     const key = mcpOAuthAccountKey(url);
     const stored = key === null ? null : yield* mcpSync(() => this.#options.storage.read(key));
     const appScope = key === null ? undefined : this.#ownAppScope(mcpOAuthServerUrl(key), stored);
-    const named =
-      scope !== null && appScope !== undefined ? grantableScope(scope, appScope, stored?.tokens?.scope) : scope;
+    const granted = stored?.tokens?.scope ?? (stored?.tokens && !stored.app ? appScope : undefined);
+    const named = scope !== null && appScope !== undefined ? grantableScope(scope, appScope, granted) : scope;
     if (named === "") return "unavailable";
     if (key === null || stored?.tokens?.access_token !== rejected) return "sign-in";
     const union = scopeUnion(stored.neededScope, named);

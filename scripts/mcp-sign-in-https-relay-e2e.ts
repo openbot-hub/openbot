@@ -70,7 +70,13 @@ interface Report {
   store?: { client: McpOAuthRecord["client"] | null; issuer: string | null };
   grant?: RelayResult & { delivered: Delivery[] };
   refusal?: RelayResult & { refused: Refusal[] };
-  scopeRefusal?: { unapproved: string; approved: string; storedNeed: string | null; pageScope: string | null };
+  scopeRefusal?: {
+    unapproved: string;
+    mixed: string[];
+    approved: string;
+    storedNeed: string | null;
+    pageScope: string | null;
+  };
   hosted?: HostedSignIn;
   hostedOtherTokenAddress?: HostedSignIn;
   impostor?: { pages: { origin: string; clientId: string | null }[]; error: string | null };
@@ -291,6 +297,18 @@ try {
   const unapproved = await runCauseEffect(
     oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", UNAPPROVED_SCOPE),
   );
+  const mixed: string[] = [];
+  for (const scope of [APPROVED_SCOPES, undefined]) {
+    records.set(META_ADS_MCP_URL, {
+      ...signedIn,
+      tokens: { access_token: "e2e-meta-token", token_type: "Bearer", issuer: META_ISSUER, scope },
+    });
+    mixed.push(
+      await runCauseEffect(
+        oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", `ads_read ${UNAPPROVED_SCOPE}`),
+      ),
+    );
+  }
   const storedNeed = records.get(META_ADS_MCP_URL)?.neededScope ?? null;
   const approved = await runCauseEffect(oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", APPROVED_SCOPES));
   records.set(META_ADS_MCP_URL, { ...signedIn, neededScope: `ads_read ${UNAPPROVED_SCOPE}` });
@@ -301,8 +319,12 @@ try {
   oauth.cancelSignIn(META_ADS_MCP_URL);
   const pageScope = URL.parse(pages.slice(pagesBeforeNeed).at(-1) ?? "")?.searchParams.get("scope") ?? null;
   records.delete(META_ADS_MCP_URL);
-  report.scopeRefusal = { unapproved, approved, storedNeed, pageScope };
+  report.scopeRefusal = { unapproved, mixed, approved, storedNeed, pageScope };
   check(unapproved === "unavailable", `a refusal of ${UNAPPROVED_SCOPE} asked for a new sign-in`);
+  check(
+    mixed.every((refusal) => refusal === "unavailable"),
+    `a refusal of ads_read and ${UNAPPROVED_SCOPE} gave ${mixed.join()} with and without a token scope`,
+  );
   check(storedNeed === null, `the store keeps the need for ${storedNeed}`);
   check(approved === "sign-in", "a refusal of the approved scopes did not ask for a new sign-in");
   check(pageScope === APPROVED_SCOPES, `the page after a scope refusal asks for ${pageScope}`);
