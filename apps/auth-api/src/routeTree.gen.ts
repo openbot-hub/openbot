@@ -66,6 +66,7 @@ import { Route as CompareRssDotxmlRouteImport } from './routes/compare/rss[.]xml
 import { Route as DiscordConnectRouteImport } from './routes/discord/connect'
 import { Route as DownloadIndexRouteImport } from './routes/download/index'
 import { Route as DownloadPlatformRouteImport } from './routes/download/$platform'
+import { Route as ForAudienceRouteImport } from './routes/for/$audience'
 import { Route as GuidesIndexRouteImport } from './routes/guides/index'
 import { Route as GuidesSlugRouteImport } from './routes/guides/$slug'
 import { Route as GuidesRssDotxmlRouteImport } from './routes/guides/rss[.]xml'
@@ -91,6 +92,7 @@ import { Route as ProvidersIndexRouteImport } from './routes/providers/index'
 import { Route as ProvidersSlugRouteImport } from './routes/providers/$slug'
 import { Route as ProvidersRssDotxmlRouteImport } from './routes/providers/rss[.]xml'
 import { Route as SlackConnectRouteImport } from './routes/slack/connect'
+import { Route as V1ComputerLinkRouteImport } from './routes/v1/computer-link'
 import { Route as V1ContactRouteImport } from './routes/v1/contact'
 import { Route as V1FeedbackRouteImport } from './routes/v1/feedback'
 import { Route as V1MeRouteImport } from './routes/v1/me'
@@ -643,6 +645,11 @@ const DownloadPlatformRoute = DownloadPlatformRouteImport.update({
   path: '/download/$platform',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForAudienceRoute = ForAudienceRouteImport.update({
+  id: '/for/$audience',
+  path: '/for/$audience',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuidesIndexRoute = GuidesIndexRouteImport.update({
   id: '/guides/',
   path: '/guides/',
@@ -766,6 +773,11 @@ const ProvidersRssDotxmlRoute = ProvidersRssDotxmlRouteImport.update({
 const SlackConnectRoute = SlackConnectRouteImport.update({
   id: '/slack/connect',
   path: '/slack/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1ComputerLinkRoute = V1ComputerLinkRouteImport.update({
+  id: '/v1/computer-link',
+  path: '/v1/computer-link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const V1ContactRoute = V1ContactRouteImport.update({
@@ -2255,6 +2267,7 @@ export interface FileRoutesByFullPath {
   '/compare/rss.xml': typeof CompareRssDotxmlRoute
   '/discord/connect': typeof DiscordConnectRoute
   '/download/$platform': typeof DownloadPlatformRoute
+  '/for/$audience': typeof ForAudienceRoute
   '/guides/$slug': typeof GuidesSlugRoute
   '/guides/rss.xml': typeof GuidesRssDotxmlRoute
   '/health/hosting': typeof HealthHostingRoute
@@ -2275,6 +2288,7 @@ export interface FileRoutesByFullPath {
   '/providers/$slug': typeof ProvidersSlugRoute
   '/providers/rss.xml': typeof ProvidersRssDotxmlRoute
   '/slack/connect': typeof SlackConnectRoute
+  '/v1/computer-link': typeof V1ComputerLinkRoute
   '/v1/contact': typeof V1ContactRoute
   '/v1/feedback': typeof V1FeedbackRouteWithChildren
   '/v1/me': typeof V1MeRouteWithChildren
@@ -2603,6 +2617,7 @@ export interface FileRoutesByTo {
   '/compare/rss.xml': typeof CompareRssDotxmlRoute
   '/discord/connect': typeof DiscordConnectRoute
   '/download/$platform': typeof DownloadPlatformRoute
+  '/for/$audience': typeof ForAudienceRoute
   '/guides/$slug': typeof GuidesSlugRoute
   '/guides/rss.xml': typeof GuidesRssDotxmlRoute
   '/health/hosting': typeof HealthHostingRoute
@@ -2623,6 +2638,7 @@ export interface FileRoutesByTo {
   '/providers/$slug': typeof ProvidersSlugRoute
   '/providers/rss.xml': typeof ProvidersRssDotxmlRoute
   '/slack/connect': typeof SlackConnectRoute
+  '/v1/computer-link': typeof V1ComputerLinkRoute
   '/v1/contact': typeof V1ContactRoute
   '/v1/feedback': typeof V1FeedbackRouteWithChildren
   '/v1/me': typeof V1MeRouteWithChildren
@@ -2955,6 +2971,7 @@ export interface FileRoutesById {
   '/compare/rss.xml': typeof CompareRssDotxmlRoute
   '/discord/connect': typeof DiscordConnectRoute
   '/download/$platform': typeof DownloadPlatformRoute
+  '/for/$audience': typeof ForAudienceRoute
   '/guides/$slug': typeof GuidesSlugRoute
   '/guides/rss.xml': typeof GuidesRssDotxmlRoute
   '/health/hosting': typeof HealthHostingRoute
@@ -2975,6 +2992,7 @@ export interface FileRoutesById {
   '/providers/$slug': typeof ProvidersSlugRoute
   '/providers/rss.xml': typeof ProvidersRssDotxmlRoute
   '/slack/connect': typeof SlackConnectRoute
+  '/v1/computer-link': typeof V1ComputerLinkRoute
   '/v1/contact': typeof V1ContactRoute
   '/v1/feedback': typeof V1FeedbackRouteWithChildren
   '/v1/me': typeof V1MeRouteWithChildren
@@ -3306,6 +3324,7 @@ export interface FileRouteTypes {
     | '/compare/rss.xml'
     | '/discord/connect'
     | '/download/$platform'
+    | '/for/$audience'
     | '/guides/$slug'
     | '/guides/rss.xml'
     | '/health/hosting'
@@ -3326,6 +3345,7 @@ export interface FileRouteTypes {
     | '/providers/$slug'
     | '/providers/rss.xml'
     | '/slack/connect'
+    | '/v1/computer-link'
     | '/v1/contact'
     | '/v1/feedback'
     | '/v1/me'
@@ -3654,6 +3674,7 @@ export interface FileRouteTypes {
     | '/compare/rss.xml'
     | '/discord/connect'
     | '/download/$platform'
+    | '/for/$audience'
     | '/guides/$slug'
     | '/guides/rss.xml'
     | '/health/hosting'
@@ -3674,6 +3695,7 @@ export interface FileRouteTypes {
     | '/providers/$slug'
     | '/providers/rss.xml'
     | '/slack/connect'
+    | '/v1/computer-link'
     | '/v1/contact'
     | '/v1/feedback'
     | '/v1/me'
@@ -4005,6 +4027,7 @@ export interface FileRouteTypes {
     | '/compare/rss.xml'
     | '/discord/connect'
     | '/download/$platform'
+    | '/for/$audience'
     | '/guides/$slug'
     | '/guides/rss.xml'
     | '/health/hosting'
@@ -4025,6 +4048,7 @@ export interface FileRouteTypes {
     | '/providers/$slug'
     | '/providers/rss.xml'
     | '/slack/connect'
+    | '/v1/computer-link'
     | '/v1/contact'
     | '/v1/feedback'
     | '/v1/me'
@@ -4339,6 +4363,7 @@ export interface RootRouteChildren {
   CompareRssDotxmlRoute: typeof CompareRssDotxmlRoute
   DiscordConnectRoute: typeof DiscordConnectRoute
   DownloadPlatformRoute: typeof DownloadPlatformRoute
+  ForAudienceRoute: typeof ForAudienceRoute
   GuidesSlugRoute: typeof GuidesSlugRoute
   GuidesRssDotxmlRoute: typeof GuidesRssDotxmlRoute
   HealthHostingRoute: typeof HealthHostingRoute
@@ -4359,6 +4384,7 @@ export interface RootRouteChildren {
   ProvidersSlugRoute: typeof ProvidersSlugRoute
   ProvidersRssDotxmlRoute: typeof ProvidersRssDotxmlRoute
   SlackConnectRoute: typeof SlackConnectRoute
+  V1ComputerLinkRoute: typeof V1ComputerLinkRoute
   V1ContactRoute: typeof V1ContactRoute
   V1FeedbackRoute: typeof V1FeedbackRouteWithChildren
   V1MeRoute: typeof V1MeRouteWithChildren
@@ -4939,6 +4965,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof DownloadPlatformRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/for/$audience': {
+      id: '/for/$audience'
+      path: '/for/$audience'
+      fullPath: '/for/$audience'
+      preLoaderRoute: typeof ForAudienceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guides/': {
       id: '/guides/'
       path: '/guides'
@@ -5112,6 +5145,13 @@ declare module '@tanstack/solid-router' {
       path: '/slack/connect'
       fullPath: '/slack/connect'
       preLoaderRoute: typeof SlackConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/computer-link': {
+      id: '/v1/computer-link'
+      path: '/v1/computer-link'
+      fullPath: '/v1/computer-link'
+      preLoaderRoute: typeof V1ComputerLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v1/contact': {
@@ -7430,6 +7470,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRssDotxmlRoute: CompareRssDotxmlRoute,
   DiscordConnectRoute: DiscordConnectRoute,
   DownloadPlatformRoute: DownloadPlatformRoute,
+  ForAudienceRoute: ForAudienceRoute,
   GuidesSlugRoute: GuidesSlugRoute,
   GuidesRssDotxmlRoute: GuidesRssDotxmlRoute,
   HealthHostingRoute: HealthHostingRoute,
@@ -7450,6 +7491,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProvidersSlugRoute: ProvidersSlugRoute,
   ProvidersRssDotxmlRoute: ProvidersRssDotxmlRoute,
   SlackConnectRoute: SlackConnectRoute,
+  V1ComputerLinkRoute: V1ComputerLinkRoute,
   V1ContactRoute: V1ContactRoute,
   V1FeedbackRoute: V1FeedbackRouteWithChildren,
   V1MeRoute: V1MeRouteWithChildren,

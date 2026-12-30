@@ -157,7 +157,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a link to OpenBot that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -439,11 +439,12 @@ and incomplete billing inputs remain marked as unavailable or partial.
 ## Product analytics
 
 The production website records anonymous page views using only fixed paths: `/`, `/join`, the
-download pages, the news and guide indexes, and published articles. It also records download clicks,
+download pages, the news and guide indexes, published articles, and the `openbot.run/for/` pages. It also records download clicks,
 clicks on allowlisted public links, invitation validity, and open-app actions on invitation pages.
 It also records the topic and result of a contact form send, and whether a return from Stripe
 completed or was cancelled, for a plan, a license or the billing portal. The contact form message,
-name and email are not sent to analytics.
+name and email are not sent to analytics. When you ask for a link by email on an `openbot.run/for/`
+page, it records the result, but not the email address or the link.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
 approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
@@ -1402,6 +1403,14 @@ address. The message contains the setup steps and no other data of yours. The se
 these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
 and the number of messages, and deletes them after 7 days.
 
+On a phone, the `openbot.run/for/` pages can email you a link to the same page, so that you can open
+it on your computer. You do not need an account. The account service uses the address that you enter
+only to send this one message, and does not store the address. The message contains the link, with
+the campaign values (`utm_*`) of the page address when it has them, and no other data of yours. The
+limit of 3 messages above, its keyed hash and the 7 days also apply to this message, and both kinds
+count together. To limit requests, the service also keeps a hash of your IP address in its
+rate-limit records.
+
 The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
@@ -1413,8 +1422,8 @@ Service sends it. A new sign-in code goes through the services in the same order
 Each service that sends receives the same recipient address and message content. OpenBot does not
 use the next service after an unconfirmed send, so you do not get the same message twice.
 
-Before it sends a sign-in code or a team invitation, the account service
-checks that the domain of the recipient address can receive mail. For a domain that is not a common
+Before it sends a sign-in code, a team invitation or a link that you asked for on an
+`openbot.run/for/` page, the account service checks that the domain of the recipient address can receive mail. For a domain that is not a common
 mail provider, it asks Cloudflare DNS over HTTPS (`cloudflare-dns.com`) for the MX, A and AAAA
 records of the domain. The query has only the domain, not the address. The service keeps the result
 (the domain and whether it can receive mail) in memory and in the Cloudflare cache of the data center
@@ -1426,8 +1435,8 @@ The SMTP provider (Amazon SES through Amazon SNS, and Resend for messages that i
 sent, when it bounced and when the recipient marked it as spam. The account service keeps the event
 ID, the kind of event and its time for 8 days, to count the bounce and spam rates of the last 24
 hours. When a message bounced for good or was marked as spam, the service keeps a keyed hash (HMAC)
-of the recipient address, the reason and the time. It blocks sign-in codes, invitations and custom
-server notices to that address for 30 days after a bounce and permanently after a spam report. To
+of the recipient address, the reason and the time. It blocks sign-in codes, invitations, links to
+OpenBot that were asked for on a phone, and custom server notices to that address for 30 days after a bounce and permanently after a spam report. To
 limit sign-in codes (10 for each address in each UTC day; 2 a day and 3 in 7 days for an address
 that has no account), it also keeps a keyed hash of the address, the day, the number of codes and
 the number of passed person checks, and deletes them after 7 days. These records do not contain the

@@ -191,6 +191,14 @@ export const STORY_MODELS: ClientAgentModelOption[] = [
   },
   {
     provider: "claude",
+    id: "claude-opus-5-6",
+    name: "Claude Opus 5.6",
+    description: "Most capable Claude model for complex work.",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    provider: "claude",
     id: "claude-sonnet-5-6",
     name: "Claude Sonnet 5.6",
     description: "Balanced Claude model for general agent work.",
