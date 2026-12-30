@@ -1,10 +1,14 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
+import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { Message, PluralMessage } from "@openbot/i18n";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import { MARKETPLACE_PLUGINS } from "../src/renderer/src/features/settings/marketplace-plugin-catalog";
+import { pluginCatalogTexts } from "../src/renderer/src/features/settings/marketplace-plugin-text";
+import { t3CodePlugin } from "../src/renderer/src/features/settings/t3-code-app";
 import { HANT_LOCALE, HANT_SOURCE_LOCALE, staleHantFiles, writeHantCatalog } from "./i18n-hant";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -24,6 +28,7 @@ const CODE_ROOTS = [
 const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
+  "error.provider.opencodeContextTooSmall",
   "error.agent.deleteFolderInUse",
   "error.agent.deleteFolderLocked",
   "error.agent.deleteFolderNoPermission",
@@ -64,6 +69,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
   "error.backend.googleAppsNoCredits",
+  "error.vault.unreadable",
+  "error.skill.installPathSymlink",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");
@@ -347,9 +354,19 @@ const codeTexts = CODE_ROOTS.flatMap((root) => files(resolve(ROOT, root), CODE_E
   .filter((path) => !path.startsWith(MESSAGES))
   .map((path) => readFileSync(path, "utf8"));
 const literals = new Set(codeTexts.flatMap((text) => Array.from(text.matchAll(KEY_LITERAL), (match) => match[2])));
+const pluginTexts = [...MARKETPLACE_PLUGINS, ...OUTLOOK_MCP_PLUGINS, t3CodePlugin(undefined)].flatMap((plugin) =>
+  pluginCatalogTexts(plugin),
+);
+const pluginTextKeys = new Set(pluginTexts.map(([key]) => key));
+for (const [key, text] of pluginTexts) {
+  const name = owner.get(key);
+  if (name === undefined || english.get(name)?.[key] !== text) {
+    failures.push(`${key}: add it to en/marketplace.ts with the Marketplace catalog text ${JSON.stringify(text)}.`);
+  }
+}
 for (const [key, name] of owner) {
   if (RELEASED_SOURCE_KEYS.has(key)) continue;
-  if (!literals.has(key)) {
+  if (!literals.has(key) && !pluginTextKeys.has(key)) {
     failures.push(`en/${name}.ts: ${key} is not used. Remove it, or name it as a literal where it renders.`);
   }
 }

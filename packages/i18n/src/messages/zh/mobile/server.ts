@@ -3,12 +3,13 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
+  "mobile.server.incomingMcp.action.apps": "使用代理已连接的应用",
+  "mobile.server.incomingMcp.short.apps": "应用",
   "mobile.server.drawer.local": "本机",
   "mobile.server.remoteDesktop.title": "控制电脑",
   "mobile.server.remoteDesktop.unlockPrompt": "解锁以控制电脑",
   "mobile.server.remoteDesktop.connecting": "正在连接电脑…",
   "mobile.server.remoteDesktop.unsupported": "该服务器无法共享屏幕。请在电脑上更新 OpenBot。",
-  "mobile.server.remoteDesktop.notReady": "这台电脑尚未设置远程桌面。请在电脑上打开 OpenBot，在“设置”中进行设置。",
   "mobile.server.remoteDesktop.offline": "服务器未连接。请在服务器上线后重试。",
   "mobile.server.remoteDesktop.appUpdate": "请更新应用以控制电脑。",
   "mobile.server.remoteDesktop.streamNotReady": "电脑没有发送屏幕画面。请重试。",
@@ -355,6 +356,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "撤销",
   "mobile.server.threads.reopen": "恢复",
   "mobile.server.threads.queued": "在此话题中等待的消息",
+  "mobile.server.threads.queuedCount": { other: "{count} 条消息等待中" },
   "mobile.server.threads.failedTitle": "话题失败",
   "mobile.server.threads.failedBody": "服务商没有给出原因，发一条消息可以重试。",
   "mobile.server.threads.messagePlaceholder": "给话题发消息",
@@ -445,6 +447,14 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} / {limit} 位成员",
   },
+  "mobile.server.members.licensed": "OpenBot 许可证",
+  "mobile.server.organization.access": "此服务器属于 {name}。只有拥有许可证的人可以加入。",
+  "mobile.server.organization.emailHint":
+    "只有该组织的所有者或管理者可以邀请没有许可证的人。对方会获得一份空闲许可证。",
+  "mobile.server.organization.linkHint": "只有已拥有许可证的人可以通过链接加入。要给某人许可证，请通过邮件邀请。",
+  "mobile.server.organization.guest": "访客",
+  "mobile.server.organization.noLicense": "无许可证",
+  "mobile.server.members.licensedCredits": { other: "每月 {amount} 积分" },
   "mobile.server.members.loadFailedTitle": "无法加载成员",
   "mobile.server.members.empty": "暂无成员。",
   "mobile.server.members.loading": "成员加载中…",
@@ -637,7 +647,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "无法保存话题数限制，请重试。",
   "mobile.server.settings.turnLimitsUnsupported": "请更新该服务器上的 OpenBot，才能在此更改其话题数限制。",
   "mobile.server.settings.agentTaskLimit": "每个助手的并行话题数",
-  "mobile.server.settings.agentTaskLimitDescription": "没有自身限制的每个助手可以同时运行的话题数。",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "没有自身限制的每个助手可以同时运行的话题数。大于 8 时，助手还可以自行启动更多话题。",
   "mobile.server.settings.agentTaskLimitDefault": "默认（{count}）",
   "mobile.server.settings.agentLimit": "此服务器上的助手",
   "mobile.server.settings.agentLimitDescription": {
@@ -788,6 +799,8 @@ export const messages = {
   "mobile.server.browserProxies.change": "更改代理",
   "mobile.server.browserProxies.choiceHint": "“自动”使用运行服务器的电脑的代理设置。更改会关闭该配置文件打开的标签页。",
   "mobile.server.browserProxies.shareHint": "要使用你的电脑，请在 OpenBot 桌面应用中共享它。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} 上的 OpenBot 无法读取保险库文件。请在 {host} 上解锁系统密钥环，然后退出 OpenBot 并重新打开。只有在这样做无效时才在那里重置保险库。",
   "mobile.server.vault.importFailedTitle": "无法导入密码",
   "mobile.server.vault.payWithoutAsking": "无需询问即付款",
   "mobile.server.vault.cardLimitPayment": "单笔付款限额（美元）",

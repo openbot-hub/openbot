@@ -45,6 +45,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compact",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Aéré",
+  "settings.chatWidth.title": "Largeur du chat",
+  "settings.chatWidth.description": "L’espace que les messages occupent dans une fenêtre large.",
+  "settings.chatWidth.narrow": "Étroite",
+  "settings.chatWidth.default": "Par défaut",
+  "settings.chatWidth.full": "Pleine",
   "settings.motion.title": "Mouvement",
   "settings.backgroundBlur.title": "Flou d’arrière-plan",
   "settings.backgroundBlur.description":
@@ -444,6 +449,9 @@ export const messages = {
     "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif. Sur un écran avec encoche, amenez le pointeur sur l’encoche pour les voir.",
   "settings.notch.displays.title": "Afficher sur les écrans supplémentaires",
   "settings.notch.displays.description": "Afficher l’îlot dynamique sur les écrans externes connectés.",
+  "settings.notch.position.title": "Position",
+  "settings.notch.position.description": "Faites glisser l’îlot n’importe où sur l’écran.",
+  "settings.notch.position.reset": "Réinitialiser",
   "settings.notch.haptics.title": "Retour haptique",
   "settings.notch.haptics.description":
     "Utiliser le trackpad Force Touch pour confirmer les interactions avec l’îlot dynamique.",
@@ -451,7 +459,8 @@ export const messages = {
   "settings.notch.servers.description": "Choisissez les serveurs dont l’îlot affiche les éléments.",
   "settings.notch.servers.later": "Afficher les serveurs ajoutés plus tard",
   "settings.notch.size.title": "Taille",
-  "settings.notch.size.description": "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche.",
+  "settings.notch.size.description":
+    "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche. À la largeur minimale, il reste dans l’encoche et n’affiche l’état que lorsque vous l’ouvrez.",
   "settings.notch.size.reset": "Rétablir par défaut",
   "settings.notch.size.width": "Largeur",
   "settings.notch.size.height": "Hauteur",
@@ -492,6 +501,8 @@ export const messages = {
     "Faites glisser pour changer la taille du dock au-dessus des autres apps. Dans la fenêtre principale, le dock suit la taille de l’interface.",
   "settings.agentDock.autoHide.title": "Masquer quand inutilisé",
   "settings.agentDock.autoHide.description": "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher. Avec le choix actuel pour « Écran », le dock se masque quand la fenêtre OpenBot est au premier plan, même si cette option est désactivée.",
   "settings.agentDock.edgeStrip.title": "Afficher une bande au bord",
   "settings.agentDock.edgeStrip.description":
     "Une fine bande reste là où le dock se cache. Approchez le pointeur pour afficher le dock. Une vague de couleur monte dans la bande quand un agent vous pose une question.",
@@ -525,6 +536,49 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "Autoriser les agents de l'OpenBot de cet ordinateur à voir et utiliser ses apps. Les agents d'un autre serveur utilisent l'ordinateur de ce serveur.",
+  "settings.tab.glide.description": "Choisissez comment Glide démarre, répond et planifie sur cet ordinateur.",
+  "settings.glide.permissions.title": "Autorisations",
+  "settings.glide.permissions.description": "Glide les utilise pour voir l'écran, utiliser les apps et vous entendre.",
+  "settings.glide.microphone.title": "Micro",
+  "settings.glide.microphone.description": "Permet à Glide d'entendre vos demandes à voix haute.",
+  "settings.glide.start.title": "À l'ouverture de Glide",
+  "settings.glide.talkKey.title": "Touche Push-to-talk",
+  "settings.glide.talkKey.description":
+    "En mode appuyer pour parler, maintenez la touche enfoncée dans n’importe quelle application tant que Glide est ouvert sur Mac et Windows, ou quand la fenêtre Glide est active sur Linux. Relâchez-la pour envoyer la demande.",
+  "settings.glide.start.input.title": "Mode de saisie",
+  "settings.glide.start.input.description":
+    "En mode texte, le micro reste désactivé. En mode appuyer pour parler sur Mac et Windows, maintenez le raccourci de Glide dans n’importe quelle app pour parler.",
+  "settings.glide.start.screen.title": "Partager l'écran",
+  "settings.glide.start.screen.description":
+    "Glide voit et utilise l'écran dès son ouverture. Il ne demande pas à chaque fois.",
+  "settings.glide.voice.title": "Reconnaissance vocale",
+  "settings.glide.voice.description": "Glide utilise le modèle vocal et les langues des réglages Voix.",
+  "settings.glide.reply.title": "Réponses à l'écran",
+  "settings.glide.replySize.title": "Taille du texte",
+  "settings.glide.replySize.description": "Glide utilise cette taille quand le modèle n'en choisit pas.",
+  "settings.glide.replySize.small": "Petite",
+  "settings.glide.replySize.medium": "Moyenne",
+  "settings.glide.replySize.large": "Grande",
+  "settings.glide.replySize.huge": "Très grande",
+  "settings.glide.replyColor.title": "Couleur du texte",
+  "settings.glide.replyColor.description": "Glide utilise cette couleur quand le modèle n'en choisit pas.",
+  "settings.glide.replyColor.automatic": "Automatique",
+  "settings.glide.replyColor.white": "Blanc",
+  "settings.glide.replyColor.yellow": "Jaune",
+  "settings.glide.replyColor.blue": "Bleu",
+  "settings.glide.replyColor.green": "Vert",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rose",
+  "settings.glide.speakReplies.title": "Lire les réponses",
+  "settings.glide.speakReplies.description":
+    "Lit à voix haute les courtes réponses de Glide et s'arrête dès que vous parlez.",
+  "settings.glide.choice.title": "Réglages du modèle",
+  "settings.glide.model.title": "Modèle",
+  "settings.glide.model.description":
+    "Glide utilise un modèle du serveur actif. Vous n’avez pas besoin d’un agent de discussion.",
+  "settings.glide.model.automatic": "Automatique",
+  "settings.glide.fastMode.title": "Mode rapide",
+  "settings.glide.fastMode.description": "Le modèle répond plus tôt et utilise davantage l'usage de votre forfait.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Gérer votre apparence dans OpenBot.",
   "settings.tab.mobileConnect.title": "Appli mobile",
@@ -939,12 +993,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "La langue que vous parlez. Ce modèle ne connaît que ces langues et ne détecte pas la langue lui-même.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
+    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.englishOnly":
     "Bark reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
+    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot détecte sur cet ordinateur quand vous avez fini de parler. Il peut envoyer vos paroles avant la fin de la pause ci-dessous.",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
     "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex et Gemini détecte la fin elle-même.",
@@ -1096,6 +1153,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Aucun modèle ici ne connaît encore bien ces langues : {languages}.",
   "settings.voice.model.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
+  "settings.voice.model.tinyasr.description":
+    "Le plus rapide. Téléchargement léger par langue, pour 65 langues. Détecte la langue parlée automatiquement, ou vous pouvez en choisir une.",
   "settings.voice.model.parakeetUltra.description":
     "Moins d’erreurs que Parakeet TDT, dans les mêmes 25 langues européennes. Détecte seul la langue parlée.",
   "settings.voice.model.qwen.description":
@@ -1110,6 +1169,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
+  "settings.voice.languages.tinyasrDescription":
+    "Choisissez les langues que vous parlez. TinyASR installe l’anglais et un petit pack pour chaque langue ici, et les détecte automatiquement.",
   "settings.voice.languages.description":
     "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
@@ -1230,6 +1291,12 @@ export const messages = {
     "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.historyDescription":
+    "Les discussions, les fils secondaires et les messages des canaux, avec leurs fichiers. Les messages de canaux des agents non sélectionnés ne sont pas copiés. La copie peut prendre plus de temps.",
   "settings.transfer.copy.submit": { one: "Copier {count} agent", other: "Copier {count} agents" },
   "settings.transfer.copy.duplicatesTitle": "Copier des agents en double ?",
   "settings.transfer.copy.duplicatesDescription":

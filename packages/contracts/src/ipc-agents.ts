@@ -39,6 +39,7 @@ import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
+import { isWorkflowBuilderAgentId } from "./ipc-workflow-builder";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export {
@@ -130,9 +131,10 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 }
 
 export function agentAutomationAllowed(
-  agent: { allowAutomation?: boolean | undefined },
+  agent: { id: string; allowAutomation?: boolean | undefined },
   defaults: AgentDefaults,
 ): boolean {
+  if (isWorkflowBuilderAgentId(agent.id)) return false;
   return agent.allowAutomation ?? defaults.allowAutomation;
 }
 
@@ -213,11 +215,15 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
 
 export interface AgentPendingRuntime extends AgentModelChoice {
   reasoningEffort: AgentReasoningEffort;
+  leaveUsageLimit?: boolean | undefined;
 }
 
 export function isAgentPendingRuntime(value: unknown): value is AgentPendingRuntime {
   if (!isDynamicRecord(value) || !isAgentModelChoice(value)) return false;
-  return isReasoningEffort(value.reasoningEffort);
+  return (
+    isReasoningEffort(value.reasoningEffort) &&
+    (value.leaveUsageLimit === undefined || isBoolean(value.leaveUsageLimit))
+  );
 }
 
 export function agentNextProviderAccountId(agent: {

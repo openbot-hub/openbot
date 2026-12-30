@@ -283,6 +283,15 @@ export const messages = {
   "routine.calendar.upcoming": "Предстоящие запуски",
   "routine.calendar.upcomingEmpty": "Предстоящих запусков нет.",
   "routine.calendar.dayEmpty": "Запусков в этот день нет.",
+  "routine.calendar.dayOnlyRepeating": "В этот день работают только частые автозадачи.",
+  "routine.calendar.repeating": "Частые",
+  "routine.calendar.failedToday": {
+    one: "{count} с ошибкой сегодня",
+    few: "{count} с ошибкой сегодня",
+    many: "{count} с ошибкой сегодня",
+    other: "{count} с ошибкой сегодня",
+  },
+  "routine.calendar.less": "Свернуть",
   "routine.calendar.emptyLead": "Настройте один раз.",
   "routine.calendar.emptyTitle": "Утром всё {done}.",
   "routine.calendar.emptyDone": "готово",
@@ -369,6 +378,8 @@ export const messages = {
     "Хост не в сети. Запросы к этому эндпоинту будут отклоняться, пока он не подключится.",
   "routine.webhook.hostRemoved":
     "Этот OpenBot удалён из вашего аккаунта, поэтому этот эндпоинт больше не работает. Подключите его снова, чтобы получить новый эндпоинт, и передайте его отправителю.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "routine.webhook.connectAgain": "Подключить снова",
   "routine.webhook.connectAgainFailed": "Не удалось снова подключить этот OpenBot. Попробуйте ещё раз.",
   "routine.webhook.events": "События",
@@ -415,6 +426,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Секрет отправителя",
   "routine.webhook.senderSecretConfirm": "Использовать",
   "routine.webhook.senderSecretFailed": "Не удалось сохранить секрет отправителя.",
+  "routine.webhook.verifyNotion": "Подтвердить вебхук Notion",
+  "routine.webhook.notionTitle": "Подтвердить вебхук Notion",
+  "routine.webhook.notionWaiting":
+    "Создайте подписку вебхука в Notion с адресом этой рутины. OpenBot ждёт здесь токен подтверждения от Notion.",
+  "routine.webhook.notionReady":
+    "Вставьте этот токен в Notion, чтобы завершить подтверждение. OpenBot сохранил его как секрет подписи.",
+  "routine.webhook.notionToken": "Токен подтверждения",
+  "routine.webhook.notionCopyToken": "Копировать токен подтверждения",
+  "routine.webhook.notionFailed": "Не удалось начать подтверждение вебхука Notion.",
+  "routine.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
+  "routine.webhook.notionRetry": "Повторить",
   "routine.webhook.giveSecret": "Передать секрет подписи агенту {name}",
   "routine.webhook.giveSecretTitle": "Передать новый секрет подписи агенту {name}?",
   "routine.webhook.giveSecretDescription":
@@ -435,6 +457,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Дождаться сброса и запустить",
   "routine.settings.limitPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy": "Если OpenBot был закрыт в запланированное время",
+  "routine.settings.missedPolicyBusy": "Если OpenBot был закрыт или занят в запланированное время",
   "routine.settings.missedPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy.runOnce": "Запустить один раз при открытии OpenBot",
   "routine.settings.runInThread": "Запускать в отдельной ветке",

@@ -173,7 +173,7 @@ export const messages = defineMessages("sitePage", {
     "Look for the gift icon. Your welcome credits must cover the full request. You cannot combine them with paid credits or move them to a server.",
   "sitePage.credits.license": "Packs and licenses",
   "sitePage.credits.licenseBody":
-    "Open Credits in the app to buy a pack for yourself or a server. Each month, Starter includes {starter} credits. Team includes {team} for {people} people, plus {extra} per extra person. Unused license credits expire each month.",
+    "Open Credits in the app to buy a pack for yourself or a server. Each month, each person with a license gets {amount} credits. Unused license credits expire each month.",
   "sitePage.credits.googleAppsBody":
     "With OpenBot’s Google sign-in, Gmail, Google Calendar and Google Drive share {free} free calls per server each month. After that, 1 credit pays for {perCredit} calls. In Gmail, each thread search or request to list drafts counts as {search} calls.",
   "sitePage.credits.unavailable": "Model prices are temporarily unavailable.",

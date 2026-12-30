@@ -85,6 +85,7 @@ export const messages = {
     "{name}: Der Server hat die Fähigkeit „{skill}“ bereits. Der Agent verwendet daher diese Fähigkeit. Bitte einen Administrator, sie zu aktualisieren.",
   "error.import.skillRenamed":
     "{name}: Der Name der Fähigkeit „{skill}“ ist dem Namen einer anderen Fähigkeit zu ähnlich. Daher wird sie als „{renamed}“ gespeichert.",
+  "error.import.hermesSkillSkipped": "{name}: Die Fähigkeit „{skill}“ wird übersprungen. {reason}",
   "error.import.transferRemoteTooLarge":
     "Eine Übertragungsdatei für einen beigetretenen Server muss kleiner als 100 MB sein. Deaktiviere die Dateien der Arbeitsbereiche oder exportiere weniger Agenten.",
   "error.import.transferNotFile": "Diese Datei ist keine OpenBot-Übertragungsdatei.",
@@ -97,6 +98,8 @@ export const messages = {
     "Eine Übertragungsdatei muss kleiner als 64 GB sein und weniger als 500.000 Dateien enthalten. Deaktiviere die Dateien der Arbeitsbereiche oder exportiere weniger Agenten.",
   "error.import.transferHostUpdate":
     "Dieser Server nimmt Übertragungsdateien unter 2 GB und mit weniger als 50.000 Dateien an. Aktualisiere den Server, um eine größere Datei zu senden.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Einer dieser Server kann den Chatverlauf nicht kopieren. Aktualisiere OpenBot dort oder schalte „Chatverlauf“ aus.",
   "error.import.transferMessagesHostUpdate":
     "Auf diesem Server läuft eine ältere OpenBot-Version, die keine Chat- und Kanalnachrichten importieren kann. Um sie zu behalten, aktualisiere den Server, bevor du diese Datei importierst.",
   "error.import.transferAgentInvalid": "Agent {number} in der Datei ist ungültig und wird übersprungen.",

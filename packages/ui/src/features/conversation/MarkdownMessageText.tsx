@@ -1,12 +1,18 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
+import { chatChartSyncGroup, isChatChartLanguage } from "@openbot/contracts/chat-chart";
 import { holdsInnerFence, MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { dashboardPageActionId, dashboardPageLinkId, mailLinkAddress } from "@openbot/contracts/ipc";
+import {
+  dashboardPageActionId,
+  dashboardPageLinkId,
+  isDashboardStatsLanguage,
+  mailLinkAddress,
+} from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
@@ -18,20 +24,31 @@ import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { Marked, type MarkedExtension, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
-import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { blockDirectionOverride, textDirection } from "../../content-direction";
 import type { ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AttachmentReferenceVisual } from "./AttachmentReference";
+import { ChatStats, parsedChatStats } from "./ChatStats";
 import { CodeBlock, type MessageCodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
 import { ComparisonTable } from "./ComparisonTable";
 import { useCodePreviewKind } from "./chat-chart-view";
 import { DataTable, TableRows } from "./DataTable";
 import { MathFormula } from "./MathFormula";
-import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
+import {
+  createRichMessageLookups,
+  isPlainRichText,
+  linkTitle,
+  MessageLink,
+  RichMessageLookupsContext,
+  RichMessageText,
+  type RichMessageTextProps,
+  StreamingTailText,
+  safeBrowserUrl,
+} from "./RichMessageText";
 import {
   sameStreamingTailOffsets,
   streamingTailInside,
@@ -60,8 +77,9 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   excerpt?: boolean | undefined;
   document?: boolean | undefined;
   math?: boolean | undefined;
-  onAction?: ((action: string, label: string) => void) | undefined;
+  onAction?: ((action: string, label: string, button: HTMLElement) => void) | undefined;
   actionState?: ((action: string) => MarkdownActionState | undefined) | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   mailLinks?: boolean | undefined;
 };
 
@@ -184,11 +202,20 @@ class LexerCache<T> {
   #characters = 0;
 
   get(body: string): T | undefined {
-    return this.#entries.get(body);
+    const value = this.#entries.get(body);
+    if (value === undefined) return undefined;
+    this.#entries.delete(body);
+    this.#entries.set(body, value);
+    return value;
   }
 
   set(body: string, tokens: T): void {
-    if (body.length > LEXER_CACHE_CHARACTERS || this.#entries.has(body)) return;
+    if (body.length > LEXER_CACHE_CHARACTERS) return;
+    if (this.#entries.has(body)) {
+      this.#entries.delete(body);
+      this.#entries.set(body, tokens);
+      return;
+    }
     this.#entries.set(body, tokens);
     this.#characters += body.length;
     for (const oldest of this.#entries.keys()) {
@@ -263,9 +290,23 @@ function endsWithBlock(tokens: Token[], block: SourceToken): boolean {
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
   const fromAgentText = () => props.agentReply === true || props.agentText === true;
-  const tokens = createMemo(() => {
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+  createEffect(
+    () => props.streaming === true || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
+  const tokens = createMemo<TokensList>((previous) => {
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
     const fromAgent = fromAgentText();
+    if (props.streaming === true && hidden() && previous !== undefined) return previous;
     if (props.streaming !== true) {
       streamed = undefined;
       const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
@@ -299,6 +340,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
     return splitChatPages(all, props.pages?.ids);
   });
+  const lookups = createRichMessageLookups(props);
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
   });
@@ -329,13 +371,14 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       remoteContent: props.remoteContent,
       onAction: props.onAction,
       actionState: props.actionState,
+      onQuote: props.onQuote,
       mailLinks: props.mailLinks,
       fileDirectory: fileDirectory(),
     }),
   );
 
   return (
-    <>
+    <RichMessageLookupsContext value={lookups}>
       <MarkdownBlocks
         tokens={shownTokens()}
         agentReply={props.agentReply}
@@ -347,7 +390,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       <Show when={props.showCitationFooter !== false && (props.citations?.length ?? 0) > 0}>
         <RichMessageText {...contentProps()} body="" />
       </Show>
-    </>
+    </RichMessageLookupsContext>
   );
 }
 
@@ -355,13 +398,20 @@ export function MarkdownInlineText(
   props: Pick<MarkdownMessageTextProps, "body" | "agents" | "onSelectAgent" | "onOpenLink">,
 ) {
   const tokens = createMemo(() => lexInlineTokens(props.body));
-  const contentProps = (): MarkdownContentProps => ({
-    agents: props.agents,
-    onSelectAgent: props.onSelectAgent,
-    onOpenLink: props.onOpenLink,
-    fileDirectory: messageFileDirectory(tokens()),
-  });
-  return <MarkdownInline tokens={tokens()} content={contentProps()} />;
+  const lookups = createRichMessageLookups(props);
+  const contentProps = createMemo(
+    (): MarkdownContentProps => ({
+      agents: props.agents,
+      onSelectAgent: props.onSelectAgent,
+      onOpenLink: props.onOpenLink,
+      fileDirectory: messageFileDirectory(tokens()),
+    }),
+  );
+  return (
+    <RichMessageLookupsContext value={lookups}>
+      <MarkdownInline tokens={tokens()} content={contentProps()} />
+    </RichMessageLookupsContext>
+  );
 }
 
 interface RenderedToken {
@@ -390,6 +440,18 @@ function tailInside(token: Token, children: readonly Token[] | undefined, after:
   return children ? streamingTailInside(token.raw, children, after) : after;
 }
 
+type RenderedCodeToken = Readonly<{ index: number; token: Tokens.Code; streaming: boolean }>;
+
+type RenderedBlockEntry =
+  | { kind: "single"; item: RenderedToken }
+  | { kind: "chart-pair"; left: RenderedCodeToken; right: RenderedCodeToken; syncId: string };
+
+function asChartCodeItem(item: RenderedToken): RenderedCodeToken | null {
+  return tokenIs(item.token, "code") && isChatChartLanguage(item.token.lang)
+    ? { index: item.index, token: item.token, streaming: item.streaming }
+    : null;
+}
+
 function MarkdownBlocks(props: {
   tokens: Token[];
   linkDefinitions: string;
@@ -398,6 +460,9 @@ function MarkdownBlocks(props: {
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;
 }) {
+  const blockGroupId = createUniqueId();
+  const codePreviewKind = useCodePreviewKind();
+  const hasChartView = () => codePreviewKind("chart") === "chart";
   const tokens = createMemo(() => props.tokens);
   const directories = createMemo(() => (props.agentReply ? replyFileDirectories(tokens()) : undefined), {
     equals: sameFileDirectories,
@@ -424,97 +489,171 @@ function MarkdownBlocks(props: {
     }
     return { linkDefinitions, items };
   });
+  const groupedEntries = createMemo<RenderedBlockEntry[]>((previous) => {
+    const items = renderedTokens().items;
+    const canPair = !props.content.excerpt && hasChartView();
+    if (!canPair) return items.map((item) => ({ kind: "single", item }));
+    const entries: RenderedBlockEntry[] = [];
+    for (let index = 0; index < items.length; index += 1) {
+      const current = items[index];
+      if (!current) continue;
+      const next = items[index + 1];
+      const left = asChartCodeItem(current);
+      const right = next ? asChartCodeItem(next) : null;
+      const earlier = previous?.[entries.length];
+      if (left && right) {
+        if (
+          earlier?.kind === "chart-pair" &&
+          earlier.left.index === left.index &&
+          earlier.left.token === left.token &&
+          earlier.left.streaming === left.streaming &&
+          earlier.right.index === right.index &&
+          earlier.right.token === right.token &&
+          earlier.right.streaming === right.streaming
+        ) {
+          entries.push(earlier);
+        } else {
+          entries.push({
+            kind: "chart-pair",
+            left,
+            right,
+            syncId:
+              chatChartSyncGroup(left.token.text) ??
+              chatChartSyncGroup(right.token.text) ??
+              `pair-${blockGroupId}-${left.index}`,
+          });
+        }
+        index += 1;
+      } else if (earlier?.kind === "single" && earlier.item === current) {
+        entries.push(earlier);
+      } else {
+        entries.push({ kind: "single", item: current });
+      }
+    }
+    return entries;
+  });
+  const renderSingle = (item: () => RenderedToken) => {
+    const tokenOf = <K extends keyof MarkdownTokenByType>(type: K): MarkdownTokenByType[K] | undefined => {
+      const token = item().token;
+      if (tokenIs(token, type)) return token;
+    };
+    const directory = createMemo(() => directories()?.get(item().index), {
+      equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
+    });
+    const content = createMemo(() => {
+      const dir = directory();
+      return dir ? { ...props.content, fileDirectory: dir } : props.content;
+    });
+    const after = () => tailAfter()[item().index];
+    const streamingContainer = () => {
+      const { token, streaming } = item();
+      return (
+        streaming && (tokenIs(token, "list") || tokenIs(token, "blockquote")) && !containerClosesFinalNestedTable(token)
+      );
+    };
+    return (
+      <Switch>
+        <Match when={tokenOf("code")}>
+          {(token) => <MarkdownCode token={token()} content={content()} streaming={item().streaming} />}
+        </Match>
+        <Match when={tokenOf("table")}>
+          {(token) => (
+            <MarkdownTable
+              token={token()}
+              linkDefinitions={props.linkDefinitions}
+              content={content()}
+              streaming={item().streaming}
+              agentReply={props.agentReply}
+            />
+          )}
+        </Match>
+        <Match when={tokenOf("list")}>
+          {(token) => (
+            <MarkdownList
+              token={token()}
+              content={content()}
+              linkDefinitions={props.linkDefinitions}
+              streaming={streamingContainer()}
+              streamingTailAfter={after()}
+            />
+          )}
+        </Match>
+        <Match when={tokenOf("blockquote")}>
+          {(token) => (
+            <blockquote dir={tokensDirection(token().tokens)} data-holds-table={holdsTableAttribute(token().tokens)}>
+              <MarkdownBlocks
+                tokens={token().tokens}
+                content={content()}
+                linkDefinitions={props.linkDefinitions}
+                streaming={streamingContainer()}
+                streamingTailAfter={tailInside(token(), token().tokens, after())}
+              />
+            </blockquote>
+          )}
+        </Match>
+        <Match when={tokenOf("chatPage")?.messageId} keyed>
+          {(messageId) => (
+            <div class="message-markdown-page">
+              <RichMessageLookupsContext value={null}>
+                {untrack(() => content().pages)?.render(messageId)}
+              </RichMessageLookupsContext>
+            </div>
+          )}
+        </Match>
+        <Match when={item().token.type} keyed>
+          {(type) => (
+            <MarkdownTextBlock
+              type={type}
+              token={item().token}
+              linkDefinitions={props.linkDefinitions}
+              content={content()}
+              streaming={item().streaming}
+              streamingTailAfter={after()}
+            />
+          )}
+        </Match>
+      </Switch>
+    );
+  };
+  const chartPairOf = (entry: RenderedBlockEntry) => (entry.kind === "chart-pair" ? entry : null);
   return (
-    <For each={renderedTokens().items} keyed={false}>
-      {(item) => {
-        const tokenOf = <K extends keyof MarkdownTokenByType>(type: K): MarkdownTokenByType[K] | undefined => {
-          const token = item().token;
-          if (tokenIs(token, type)) return token;
-        };
-        const directory = createMemo(() => directories()?.get(item().index), {
-          equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
-        });
-        const content = createMemo(() => {
-          const dir = directory();
-          return dir ? { ...props.content, fileDirectory: dir } : props.content;
-        });
-        const after = () => tailAfter()[item().index];
-        const streamingContainer = () => {
-          const { token, streaming } = item();
-          return (
-            streaming &&
-            (tokenIs(token, "list") || tokenIs(token, "blockquote")) &&
-            !containerClosesFinalNestedTable(token)
-          );
-        };
-        return (
-          <Switch>
-            <Match when={tokenOf("code")}>
-              {(token) => <MarkdownCode token={token()} content={content()} streaming={item().streaming} />}
-            </Match>
-            <Match when={tokenOf("table")}>
-              {(token) => (
-                <MarkdownTable
-                  token={token()}
-                  linkDefinitions={props.linkDefinitions}
-                  content={content()}
-                  streaming={item().streaming}
-                  agentReply={props.agentReply}
-                />
-              )}
-            </Match>
-            <Match when={tokenOf("list")}>
-              {(token) => (
-                <MarkdownList
-                  token={token()}
-                  content={content()}
-                  linkDefinitions={props.linkDefinitions}
-                  streaming={streamingContainer()}
-                  streamingTailAfter={after()}
-                />
-              )}
-            </Match>
-            <Match when={tokenOf("blockquote")}>
-              {(token) => (
-                <blockquote
-                  dir={tokensDirection(token().tokens)}
-                  data-holds-table={holdsTableAttribute(token().tokens)}
-                >
-                  <MarkdownBlocks
-                    tokens={token().tokens}
-                    content={content()}
-                    linkDefinitions={props.linkDefinitions}
-                    streaming={streamingContainer()}
-                    streamingTailAfter={tailInside(token(), token().tokens, after())}
-                  />
-                </blockquote>
-              )}
-            </Match>
-            <Match when={tokenOf("chatPage")?.messageId} keyed>
-              {(messageId) => (
-                <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>
-              )}
-            </Match>
-            <Match when={item().token.type} keyed>
-              {(type) => (
-                <MarkdownTextBlock
-                  type={type}
-                  token={item().token}
-                  linkDefinitions={props.linkDefinitions}
-                  content={content()}
-                  streaming={item().streaming}
-                  streamingTailAfter={after()}
-                />
-              )}
-            </Match>
-          </Switch>
-        );
-      }}
+    <For each={groupedEntries()} keyed={false}>
+      {(entry) => (
+        <Show
+          when={chartPairOf(entry())}
+          fallback={renderSingle(() => {
+            const current = entry();
+            return current.kind === "single" ? current.item : current.left;
+          })}
+        >
+          {(pair) => (
+            <div class="message-chart-row">
+              <MarkdownCode
+                token={pair().left.token}
+                content={props.content}
+                streaming={pair().left.streaming}
+                syncId={pair().syncId}
+              />
+              <MarkdownCode
+                token={pair().right.token}
+                content={props.content}
+                streaming={pair().right.streaming}
+                syncId={pair().syncId}
+              />
+            </div>
+          )}
+        </Show>
+      )}
     </For>
   );
 }
 
-function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps; streaming: boolean }) {
+function MarkdownCode(props: {
+  token: Tokens.Code;
+  content: MarkdownContentProps;
+  streaming: boolean;
+  syncId?: string | undefined;
+}) {
   const codePreviewKind = useCodePreviewKind();
   const language = createMemo(() => props.token.lang?.trim().split(/\s+/u)[0] ?? "");
   const wholeToken = (): Tokens.Code => {
@@ -531,6 +670,17 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
     const filename = name.join(" ");
     const { text } = previewToken() ?? props.token;
     return { type: "code", language: language(), code: text, ...(filename ? { filename } : {}) };
+  });
+  const statSource = createMemo(() => {
+    if (!isDashboardStatsLanguage(language())) return "";
+    const code = block().code;
+    if (!props.streaming || code.endsWith("\n")) return code;
+    const lastBreak = code.lastIndexOf("\n");
+    return lastBreak < 0 ? "" : code.slice(0, lastBreak + 1);
+  });
+  const statTiles = createMemo(() => {
+    const source = statSource();
+    return source ? parsedChatStats(source, props.streaming) : [];
   });
   const copyText = () => untrack(() => wholeToken().text);
   const preview = createMemo(
@@ -559,6 +709,9 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
           <code>{props.token.text}</code>
         </pre>
       </Match>
+      <Match when={statTiles().length > 0}>
+        <ChatStats tiles={statTiles()} onQuote={props.content.onQuote} />
+      </Match>
       <Match when={props.content.math !== false && block().language.toLowerCase() === "math"}>
         <MathFormula tex={props.token.text} raw={props.token.raw} display block />
       </Match>
@@ -571,6 +724,8 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
             document={props.content.document}
             streaming={props.streaming}
             takeArrival={takeArrival}
+            syncId={props.syncId}
+            onQuote={props.content.onQuote}
             onOpenLink={props.content.onOpenLink}
             remoteContent={props.content.remoteContent}
           />
@@ -997,7 +1152,7 @@ function MarkdownInline(props: {
                     type="button"
                     aria-pressed={pressed()}
                     data-action-state={state()}
-                    onClick={() => props.content.onAction?.(action, label)}
+                    onClick={(event) => props.content.onAction?.(action, label, event.currentTarget)}
                   >
                     {label}
                   </Button>
@@ -1325,17 +1480,37 @@ function RichText(props: {
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;
 }) {
+  const trail = useStreamingReveal();
+  const body = () => (props.streaming ? hideIncompleteEmphasisMarker(props.body) : props.body);
+  const tailAfter = () => props.streamingTailAfter ?? 0;
+  const mode = createMemo<"plain" | "tail" | "rich">(() => {
+    const text = body();
+    if (!isPlainRichText(text, props.content.agents, props.content.attachments, props.content.citations)) {
+      return "rich";
+    }
+    const after = props.streamingTailAfter;
+    if (after !== undefined && after < streamingTrailReach(trail?.() ?? [])) return "tail";
+    return "plain";
+  });
   return (
-    <RichMessageText
-      {...props.content}
-      body={props.streaming ? hideIncompleteEmphasisMarker(props.body) : props.body}
-      showCitationFooter={false}
-      streamingTailAfter={props.streamingTailAfter}
-    />
+    <Switch fallback={body()}>
+      <Match when={mode() === "rich"}>
+        <RichMessageText
+          {...props.content}
+          body={body()}
+          showCitationFooter={false}
+          streamingTailAfter={props.streamingTailAfter}
+        />
+      </Match>
+      <Match when={mode() === "tail"}>
+        <StreamingTailText body={body()} after={tailAfter()} />
+      </Match>
+    </Switch>
   );
 }
 
 function hideIncompleteEmphasisMarker(body: string): string {
+  if (!body.includes("*") && !body.includes("_")) return body;
   const characters = [...body];
   const markers = incompleteEmphasisMarkers(characters);
   for (const marker of markers.reverse()) characters.splice(marker.index, marker.length);
@@ -1505,6 +1680,11 @@ function isEscapedMarkdownCharacter(value: string, index: number): boolean {
     slashCount += 1;
   }
   return slashCount % 2 === 1;
+}
+
+export function markdownDirection(body: string): "ltr" | "rtl" | undefined {
+  const tokens = lexInlineTokens(body);
+  return blockDirectionOverride(proseText(tokens)) ?? tokensDirection(tokens);
 }
 
 export function markdownPlainText(body: string): string {

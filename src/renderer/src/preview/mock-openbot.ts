@@ -135,6 +135,7 @@ import {
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MCP_SERVER_ACCESS,
   DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
+  DEFAULT_MEET_MODEL_ID,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
   DEFAULT_PROMPT_CACHE_TTL,
   DEFAULT_PROMPT_SUGGESTIONS,
@@ -146,7 +147,6 @@ import {
   DEFAULT_RETENTION_POLICY,
   DEFAULT_SKILL_LEARNING_MODE,
   DEFAULT_TRANSPARENT_WINDOW,
-  DEFAULT_VOICE_MODEL_ID,
   type DirectConversationSnapshot,
   type DirectMessageRealtimeEvent,
   type DirectTypingRealtimeEvent,
@@ -237,6 +237,7 @@ import {
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { foldApostrophes } from "@openbot/contracts/search-text";
 import { type StudioAnswer, studioAppPatch } from "@openbot/contracts/studio-apps";
 import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
@@ -443,6 +444,7 @@ function mockTurnTrace(turnId: string, endedAt: Date): ConversationTurnTrace {
       { id: `${turnId}:answer`, kind: "message", startedAt: at(5_560), endedAt: at(6_400) },
     ],
     tokens: 18_342,
+    modelRequests: 4,
     cachedInput: 14_120,
     costUsd: 0.0427,
   };
@@ -622,7 +624,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let appStudio: AppStudioSetting = { ...DEFAULT_APP_STUDIO };
   let promptSuggestions: PromptSuggestionsSetting = { ...DEFAULT_PROMPT_SUGGESTIONS };
   let voiceAudioProviders: string[] = [];
-  let defaultMeetModel: MeetModelId = DEFAULT_VOICE_MODEL_ID;
+  let defaultMeetModel: MeetModelId = DEFAULT_MEET_MODEL_ID;
   const callModels = new Map<string, MeetModelId>();
   let mediaApprovalCredits: MediaApprovalCreditsSetting = { ...DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING };
   let googleAppsUsage: GoogleAppsUsage = clone(options.googleAppsUsage ?? previewGoogleAppsUsage());
@@ -1884,9 +1886,32 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       finish: async () => undefined,
     },
     screenAsk: {
-      configure: async () => "unavailable",
+      configure: async () => ({ askScreen: "unavailable", screenMode: "unavailable" }),
+      openMode: async () => undefined,
+      dismissMode: async () => undefined,
+      onModeChange: () => () => undefined,
+      modeClosed: async () => undefined,
+      setIncludeScreen: async () => false,
+      assistantCommand: async () => undefined,
+      takeInk: async () => ({
+        busy: false,
+        model: "",
+        title: "",
+        marks: [],
+        reply: null,
+        error: null,
+        confirmation: null,
+      }),
+      onAssistantView: () => () => undefined,
       previewShortcut: async () => "unavailable",
+      onShortcutTaken: () => () => undefined,
       open: async () => undefined,
+      startSession: async () => false,
+      setCompact: async () => undefined,
+      captureSession: async () => {
+        throw new Error("Screen selection requires the desktop app.");
+      },
+      stopControl: async () => undefined,
       takeSnapshot: async () => {
         throw new Error("Screen selection requires the desktop app.");
       },
@@ -1896,9 +1921,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       showChat: async () => undefined,
       openMainChat: async () => undefined,
       onFocusChat: () => () => undefined,
+      openVoiceSettings: async () => undefined,
+      onFocusVoiceSettings: () => () => undefined,
       onWatch: () => () => undefined,
       publishReplies: async () => undefined,
       onReplies: () => () => undefined,
+      microphoneAccess: async () => "granted",
+      requestMicrophone: async () => "granted",
     },
     agentDock: {
       publishPresentation: async () => undefined,
@@ -1926,6 +1955,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     gameStudio: {
       history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
+      exportRemoteWeb: async () => ({ kind: "saved", name: "index.html" }),
       share: async ({ kind, agentId }) => {
         if (kind === "share")
           sharedGames.set(agentId, {
@@ -1968,6 +1998,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       engine: async () => IDLE_GAME_ENGINE,
       build: async () => undefined,
       saveApp: async () => ({ kind: "saved", name: "My app.app" }),
+      exportWeb: async () => ({ kind: "saved", name: "My app.html" }),
+      openExport: async () => undefined,
       onEngineStatus: () => () => {},
       openWindow: async () => undefined,
       closeWindow: async () => undefined,
@@ -1988,16 +2020,19 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       requestPublishWake: async () => undefined,
       onPublishWake: () => () => undefined,
       getPresentation: async () => clone(dynamicIslandPresentation),
+      getLayout: async () => ({ detached: false, alignX: 0.5, expandDirection: "down" as const }),
       getBuiltInDisplayGeometry: async () => ({ width: 192, height: 32 }),
       openBrowserTakeover: async () => undefined,
       onPreference: () => () => undefined,
       onPresentation: () => () => undefined,
       onGeometry: () => () => undefined,
+      onLayout: () => () => undefined,
       performAction: async () => undefined,
       performHaptic: async () => undefined,
       onAction: () => () => undefined,
       setInteractive: async () => undefined,
       setInputRegion: async () => undefined,
+      drag: async () => undefined,
       setXWayland: async () => undefined,
     },
     macAutomation: {
@@ -2875,7 +2910,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           modelId: (callId === null ? defaultMeetModel : callModels.get(callId)) ?? defaultMeetModel,
           defaultModelId: defaultMeetModel,
           serverModelName: null,
-          available: [DEFAULT_VOICE_MODEL_ID, "whisper-turbo", "groq-whisper-large-v3-turbo"],
+          available: [DEFAULT_MEET_MODEL_ID, "whisper-turbo", "groq-whisper-large-v3-turbo"],
         };
       },
       readAgentSessionSettings: async (agentId) => clone(previewSessionSettings(agentId)),
@@ -3320,6 +3355,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       cancelMcpSignIn: async () => {
         cancelPendingMcpSignIn?.();
       },
+      mcpSignInLinkReady: async () => true,
       copyMcpSignInLink: async () => undefined,
       signOutMcpServer: async ({ mcpServerId }) => {
         forgetMcpSignIn(mcpServerId);
@@ -3818,9 +3854,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       pasteMessageLink: async () => undefined,
       cancelMessageLink: async () => undefined,
       searchConversationMessages: async (input) => {
-        const query = input.query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+        const query = foldApostrophes(input.query.trim().replace(/\s+/g, " ").toLocaleLowerCase());
         const matches = (message: ConversationMessage) =>
-          message.text.replace(/\s+/g, " ").toLocaleLowerCase().includes(query);
+          foldApostrophes(message.text.replace(/\s+/g, " ").toLocaleLowerCase()).includes(query);
         const results = agents
           .filter((agent) => input.agentId === undefined || agent.id === input.agentId)
           .flatMap((agent) => [
@@ -4571,6 +4607,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return () => agentListeners.delete(notify);
       },
       onWorkflowOpened: () => () => undefined,
+      onAgentPictureRequested: () => () => undefined,
+      answerAgentPicture: async () => undefined,
     },
     maintenance: {
       exportData: async () => ({ saved: true }),

@@ -3,13 +3,13 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Verzoeken en antwoorden gaan via OpenBot. OpenBot slaat ze niet op.",
+  "mobile.server.incomingMcp.action.apps": "Gekoppelde apps van agenten gebruiken",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Lokaal",
   "mobile.server.remoteDesktop.title": "Computer bedienen",
   "mobile.server.remoteDesktop.unlockPrompt": "Ontgrendel om de computer te bedienen",
   "mobile.server.remoteDesktop.connecting": "Verbinden met de computer…",
   "mobile.server.remoteDesktop.unsupported": "Deze server kan zijn scherm niet delen. Werk OpenBot bij op de computer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Extern bureaublad is niet ingesteld op deze computer. Stel het in via Instellingen in OpenBot op de computer.",
   "mobile.server.remoteDesktop.offline": "De server is niet verbonden. Probeer het opnieuw als hij online is.",
   "mobile.server.remoteDesktop.appUpdate": "Werk de app bij om een computer te bedienen.",
   "mobile.server.remoteDesktop.streamNotReady": "De computer heeft zijn scherm niet verstuurd. Probeer het opnieuw.",
@@ -362,6 +362,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Ongedaan maken",
   "mobile.server.threads.reopen": "Herstellen",
   "mobile.server.threads.queued": "Berichten die in deze thread wachten",
+  "mobile.server.threads.queuedCount": { one: "{count} bericht wacht", other: "{count} berichten wachten" },
   "mobile.server.threads.failedTitle": "De thread is mislukt",
   "mobile.server.threads.failedBody": "De aanbieder gaf geen reden. Stuur een bericht om het opnieuw te proberen.",
   "mobile.server.threads.messagePlaceholder": "Bericht aan de thread",
@@ -460,6 +461,16 @@ export const messages = {
   "mobile.server.members.linkHint": "Deel een eenmalige link om iemand voor deze server uit te nodigen.",
   "mobile.server.members.updateFailed": "Kan dit lid niet bijwerken. Probeer het opnieuw.",
   "mobile.server.members.limitCount": { other: "{count} van {limit} leden" },
+  "mobile.server.members.licensed": "OpenBot-licentie",
+  "mobile.server.organization.access":
+    "Deze server hoort bij {name}. Alleen personen met een licentie kunnen deelnemen.",
+  "mobile.server.organization.emailHint":
+    "Alleen de eigenaar of een beheerder van de organisatie kan een persoon zonder licentie uitnodigen. Die krijgt een vrije licentie.",
+  "mobile.server.organization.linkHint":
+    "Met een link kunnen alleen personen deelnemen die al een licentie hebben. Nodig iemand per e-mail uit om die persoon een licentie te geven.",
+  "mobile.server.organization.guest": "Gast",
+  "mobile.server.organization.noLicense": "Geen licentie",
+  "mobile.server.members.licensedCredits": { one: "{amount} credit per maand", other: "{amount} credits per maand" },
   "mobile.server.members.loadFailedTitle": "Kan de leden niet laden",
   "mobile.server.members.empty": "Geen leden.",
   "mobile.server.members.loading": "Leden laden…",
@@ -669,7 +680,7 @@ export const messages = {
     "Werk OpenBot bij op deze server om de threadlimiet hier te wijzigen.",
   "mobile.server.settings.agentTaskLimit": "Parallelle threads per agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien.",
+    "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien. Boven 8 kan een agent ook zelf meer threads starten.",
   "mobile.server.settings.agentTaskLimitDefault": "Standaard ({count})",
   "mobile.server.settings.agentLimit": "Agents op deze server",
   "mobile.server.settings.agentLimitDescription": {
@@ -843,6 +854,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot op {host} kan het kluisbestand niet lezen. Ontgrendel op {host} de sleutelhanger van het systeem, stop OpenBot daarna en open het opnieuw. Reset de kluis daar alleen als dat niet helpt.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
   "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
   "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",

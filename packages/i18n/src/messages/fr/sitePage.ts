@@ -155,7 +155,7 @@ export const messages = {
     "Repérez le symbole du cadeau. Vos crédits de bienvenue doivent couvrir la totalité de la demande. Vous ne pouvez ni les cumuler avec des crédits achetés ni les transférer vers un serveur.",
   "sitePage.credits.license": "Packs et licences",
   "sitePage.credits.licenseBody":
-    "Ouvrez Crédits dans l’application pour acheter un pack pour vous ou pour un serveur. Chaque mois, Starter inclut {starter} crédits. Team en inclut {team} pour {people} personnes, puis {extra} par personne supplémentaire. Les crédits de licence inutilisés expirent chaque mois.",
+    "Ouvrez Crédits dans l’application pour acheter un pack pour vous ou pour un serveur. Chaque mois, chaque personne avec une licence reçoit {amount} crédits. Les crédits de licence inutilisés expirent chaque mois.",
   "sitePage.credits.googleAppsBody":
     "Avec la connexion Google via OpenBot, Gmail, Google Agenda et Google Drive se partagent {free} appels gratuits par serveur et par mois. Ensuite, 1 crédit couvre {perCredit} appels. Dans Gmail, chaque recherche de conversations ou demande de la liste des brouillons compte pour {search} appels.",
   "sitePage.credits.unavailable": "Les tarifs des modèles sont temporairement indisponibles.",

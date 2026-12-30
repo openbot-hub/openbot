@@ -87,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
   "composer.voice.transcribing": "Sprachanweisung wird transkribiert",
+  "composer.voice.transcribingPlaceholder": "Aufnahme wird transkribiert…",
+  "composer.voice.textAfterStop": "Der Text erscheint hier, wenn du die Aufnahme beendest.",
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube OpenBot in den Systemeinstellungen den Zugriff auf das Mikrofon.",
@@ -141,7 +143,7 @@ export const messages = {
   "composer.voice.stopped.left":
     "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
-    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, wähle deine Sprache. Das Diktat verwendet dann ein größeres Modell ({size}), und der Text erscheint erst nach dem Stoppen.",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
@@ -179,7 +181,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
   "composer.voice.otherLanguageOffer":
-    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",

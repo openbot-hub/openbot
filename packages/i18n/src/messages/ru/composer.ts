@@ -84,6 +84,8 @@ export const messages = {
   "composer.voice.starting": "Запуск голосовой записи",
   "composer.voice.requesting": "Запрашиваем доступ к микрофону",
   "composer.voice.transcribing": "Расшифровываем голосовой запрос",
+  "composer.voice.transcribingPlaceholder": "Расшифровываем запись…",
+  "composer.voice.textAfterStop": "Текст появится здесь, когда вы остановите запись.",
   "composer.voice.start": "Надиктовать запрос",
   "composer.voice.blocked":
     "Доступ к микрофону заблокирован. Разрешите OpenBot пользоваться микрофоном в системных настройках.",
@@ -136,7 +138,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Микрофон перестал работать.",
   "composer.voice.stopped.left": "Запись остановлена: вы вышли из сообщения, которое диктовали.",
   "composer.voice.languageNotice":
-    "Диктовка сама определяет язык среди 25 европейских языков, например английского. Для другого языка или если ваши слова получаются не на том языке, выберите свой язык. Тогда диктовка использует модель побольше ({size}), и текст появится после остановки.",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Выберите другой язык, чтобы установить его небольшой пакет ({size}) из 65 языков, или переключитесь на более крупную модель для остальных языков.",
   "composer.voice.languageNotice.action": "Я говорю на другом языке",
   "composer.send.saveQueued": "Сохранить сообщение из очереди",
   "composer.send.voice": "Отправить голосом",
@@ -171,7 +173,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
   "composer.voice.otherLanguageOffer":
-    "Диктовка знает 25 европейских языков, например английский. Если вы говорили на другом языке, выберите его. Тогда диктовка будет использовать модель побольше ({size}).",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Если вы говорили на другом языке, выберите его, чтобы установить пакет ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
   "composer.voice.silentMicrophone": "Микрофон «{microphone}» не передал звук.",
   "composer.voice.silentMicrophoneUnnamed": "Микрофон не передал звук.",

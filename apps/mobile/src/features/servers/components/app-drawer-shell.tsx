@@ -6,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,17 +36,20 @@ import { ServerDrawerContent } from "@/features/servers/components/server-drawer
 import {
   activeAppStack,
   drawerNavigation,
-  drawerRoutePath,
   isDrawerPage,
+  shownServerId,
   usePushFromAgentList,
 } from "@/features/servers/model/drawer-navigation";
 import { useDrawerSwipePreference } from "@/features/settings/model/drawer-swipe";
 import {
   useMobileWorkspaceActions,
+  useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { PANEL_SPRING } from "@/shared/lib/motion-values";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
@@ -63,9 +65,8 @@ interface AppDrawerContextValue {
 const AppDrawerContext = createContext<AppDrawerContextValue | null>(null);
 const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
-const NAVIGATE_AT_PROGRESS = 0.05;
+const NAVIGATE_AT_PROGRESS = 0.5;
 const DRAWER_SURFACE_ELEVATION = 16;
-const DRAWER_SPRING = { mass: 1, stiffness: 440, damping: 42, energyThreshold: 1e-5, overshootClamping: true } as const;
 const PAGE_TOUCH_PROGRESS = 0.02;
 const DRAWER_CONTENT_SCALE = 0.97;
 const DRAWER_CONTENT_FADE = { start: 0.12, end: 0.76 } as const;
@@ -106,7 +107,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const reducedMotion = useReducedMotion();
   const drawerSpring = useMemo(
     () => ({
-      ...DRAWER_SPRING,
+      ...PANEL_SPRING,
       reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
     }),
     [reducedMotion],
@@ -126,14 +127,16 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
   const drawerOpenOnUI = useSharedValue(false);
   const drawerClosing = useSharedValue(false);
+  const closingForPage = useSharedValue(false);
   const moveDrawer = useCallback(
     (open: boolean, finish: (finished?: boolean) => void, velocity = 0) => {
       "worklet";
       drawerClosing.set(!open);
+      closingForPage.set(false);
       if (open) drawerOpenOnUI.set(true);
       drawerProgress.set(withSpring(open ? 1 : 0, { ...drawerSpring, velocity }, finish));
     },
-    [drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
+    [closingForPage, drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
   );
   useAnimatedReaction(
     () => drawerClosing.get() && drawerProgress.get() <= PAGE_TOUCH_PROGRESS,
@@ -147,17 +150,25 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   }, []);
   const settleDrawer = useCallback(() => setDrawerSettled(true), []);
   const pendingServerId = useRef<string | null>(null);
-  const shownPage = useRef({ drawerPage, pageServerId });
-  useLayoutEffect(() => {
-    shownPage.current = { drawerPage, pageServerId };
-  }, [drawerPage, pageServerId]);
+  const navigation = useNavigationContainerRef();
+  const workspace = useMobileWorkspaceReader();
+  const openPageServerId = useCallback(
+    (unknownAgentServerId: string) => {
+      const { agents, activeServer } = workspace();
+      return shownServerId(
+        activeAppStack(navigation.current?.getRootState()),
+        (agentId) => findChatAgent(agents, agentId, undefined, activeServer.id)?.serverId ?? unknownAgentServerId,
+      );
+    },
+    [navigation, workspace],
+  );
   const changeServer = useCallback(
     (serverId: string) => {
+      const shown = openPageServerId(workspace().activeServer.id);
       selectServer(serverId);
-      const shown = shownPage.current;
-      if (shown.drawerPage && shown.pageServerId !== serverId) returnToAgents();
+      if (shown !== null && shown !== serverId) returnToAgents();
     },
-    [selectServer],
+    [openPageServerId, selectServer, workspace],
   );
   const selectPendingServer = useCallback(() => {
     const serverId = pendingServerId.current;
@@ -184,20 +195,11 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     [commitDrawerState, drawerOpenOnUI, selectPendingServer],
   );
 
-  const navigation = useNavigationContainerRef();
   const closeServerPage = useCallback(
     (serverId: string) => {
-      const stack = activeAppStack(navigation.current?.getRootState());
-      const route = stack?.routes[stack.index];
-      if (
-        route?.params &&
-        "serverId" in route.params &&
-        route.params.serverId === serverId &&
-        isDrawerPage(drawerRoutePath(route.name), route.params)
-      )
-        returnToAgents();
+      if (openPageServerId(serverId) === serverId) returnToAgents();
     },
-    [navigation],
+    [openPageServerId],
   );
   const pushFromAgentList = usePushFromAgentList();
   const navigate = useCallback(
@@ -407,12 +409,24 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         navigate(href);
         return;
       }
+      if (drawerClosing.get() && closingForPage.get()) return;
       pendingHref.current = href;
       navigatePending.set(true);
       triggerDrawerHaptic();
       moveDrawer(false, finishClosingAndNavigate);
+      closingForPage.set(true);
     },
-    [closeDrawer, drawerOpenOnUI, finishClosingAndNavigate, moveDrawer, navigate, navigatePending, reducedMotion],
+    [
+      closeDrawer,
+      closingForPage,
+      drawerClosing,
+      drawerOpenOnUI,
+      finishClosingAndNavigate,
+      moveDrawer,
+      navigate,
+      navigatePending,
+      reducedMotion,
+    ],
   );
 
   const selectServerAndClose = useCallback(

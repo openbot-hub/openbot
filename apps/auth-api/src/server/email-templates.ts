@@ -69,7 +69,18 @@ interface LicenseEndedEmailInput {
   reason: "unpaid" | "canceled";
 }
 
+interface LicenseAssignedEmailInput {
+  buyerEmail: string;
+}
+
+interface LicenseRemovedEmailInput {
+  buyerEmail: string;
+  organizationAccessLost?: boolean;
+}
+
 export type LicenseEmailInput =
+  | ({ kind: "assigned" } & LicenseAssignedEmailInput)
+  | ({ kind: "removed" } & LicenseRemovedEmailInput)
   | ({ kind: "welcome" } & LicenseWelcomeEmailInput)
   | ({ kind: "payment_failed" } & LicensePaymentFailedEmailInput)
   | ({ kind: "ended" } & LicenseEndedEmailInput);
@@ -399,6 +410,10 @@ export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
 
 export function renderLicenseEmail(input: LicenseEmailInput): RenderedEmail {
   switch (input.kind) {
+    case "assigned":
+      return renderLicenseAssigned(input);
+    case "removed":
+      return renderLicenseRemoved(input);
     case "welcome":
       return renderLicenseWelcome(input);
     case "payment_failed":
@@ -408,15 +423,100 @@ export function renderLicenseEmail(input: LicenseEmailInput): RenderedEmail {
   }
 }
 
+interface PlainLicenseEmail {
+  subject: string;
+  preheader: string;
+  title: string;
+  paragraphs: string[];
+  rows: [label: string, value: string][];
+  button: { label: string; url: string };
+  closing: string;
+  footer: string;
+}
+
+function renderPlainLicenseEmail(input: PlainLicenseEmail): RenderedEmail {
+  return {
+    subject: input.subject,
+    preheader: input.preheader,
+    text: textBody(
+      [
+        "Hi,",
+        "",
+        ...input.paragraphs.flatMap((text) => [text, ""]),
+        ...input.rows.map(([label, value]) => `${label}: ${value}`),
+        "",
+        `${input.button.label}: ${input.button.url}`,
+        "",
+        input.closing,
+        ...SIGNATURE_TEXT,
+      ],
+      input.footer,
+    ),
+    html: renderLayout({
+      title: input.subject,
+      preheader: input.preheader,
+      body: [
+        heading(input.title, { gap: 16 }),
+        paragraph("Hi,", { gap: 16 }),
+        ...input.paragraphs.map((text) => paragraph(escapeHtml(text), { gap: 16 })),
+        detailRows(input.rows),
+        button(input.button.label, input.button.url),
+        paragraph(input.closing, { gap: 24 }),
+        SIGNATURE_HTML,
+      ].join(""),
+      footer: input.footer,
+    }),
+  };
+}
+
+function renderLicenseAssigned(input: LicenseAssignedEmailInput): RenderedEmail {
+  return renderPlainLicenseEmail({
+    subject: "You have an OpenBot license",
+    preheader: `${input.buyerEmail} gave you an OpenBot license.`,
+    title: "You have an OpenBot license",
+    paragraphs: [
+      `${input.buyerEmail} gave you an OpenBot license.`,
+      "You can use OpenBot for work. Sign in to OpenBot with this email address to use the license.",
+    ],
+    rows: [
+      ["Plan", "OpenBot license"],
+      ["Given by", input.buyerEmail],
+    ],
+    button: { label: "Download OpenBot", url: DOWNLOAD_URL },
+    closing: "If you do not know this person, ignore this email. You do not pay for anything.",
+    footer: "You receive this email because a person gave an OpenBot license to this email address.",
+  });
+}
+
+function renderLicenseRemoved(input: LicenseRemovedEmailInput): RenderedEmail {
+  const accessSentence = input.organizationAccessLost
+    ? " You also lose access to the servers of that organization."
+    : "";
+  return renderPlainLicenseEmail({
+    subject: "Your OpenBot license was removed",
+    preheader: `${input.buyerEmail} removed the OpenBot license that they gave you.`,
+    title: "Your license was removed",
+    paragraphs: [
+      `${input.buyerEmail} removed the OpenBot license that they gave you.`,
+      `Your account stays, and you keep the credits that you already have until they expire.${accessSentence}`,
+      "To use OpenBot for work, you need a license. If you have no other license, ask this person or buy your own.",
+    ],
+    rows: [["Removed by", input.buyerEmail]],
+    button: { label: "See prices", url: PRICING_URL },
+    closing: "If you have a question about this license, ask the person who gave it to you.",
+    footer: "You receive this email because a person removed an OpenBot license from this email address.",
+  });
+}
+
 function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
   const tierName = LICENSE_TIER_NAMES[input.plan.tier];
-  const seats = `${input.users} seat${input.users === 1 ? "" : "s"}`;
+  const seats = `${input.users} license${input.users === 1 ? "" : "s"}`;
   const subject = `Your OpenBot ${tierName} license is active`;
-  const preheader = `Thank you for buying OpenBot. Your license covers ${seats}.`;
+  const preheader = `Thank you for buying OpenBot. You have ${seats}.`;
   const active = "Your license is active. You can use OpenBot for work now.";
   const team =
     input.plan.tier === "team"
-      ? "Invite your teammates from your server’s Members settings. The license counts each person once."
+      ? "Give each license to a person: open Settings, then Billing, and enter their email address. The license applies on every server."
       : "Your license covers you. Change to the Team license when you invite teammates.";
   const devices = `Each user can use OpenBot on up to ${LICENSE_DEVICES_PER_USER} devices.`;
   const reply = "If something does not work, or you have an idea, reply to this email. I read every reply.";
@@ -662,7 +762,7 @@ const SIGNATURE_HTML = paragraph("Best,<br>Kamil", { last: true });
 function licenseRows(plan: LicensePlan, users: number): [label: string, value: string][] {
   return [
     ["License", `${LICENSE_TIER_NAMES[plan.tier]} license${plan.bundle ? " (bundle)" : ""}`],
-    ["Seats", String(users)],
+    ["Licenses", String(users)],
   ];
 }
 

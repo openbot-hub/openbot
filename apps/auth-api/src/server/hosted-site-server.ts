@@ -9,7 +9,7 @@ import {
 } from "@openbot/contracts/hosted-sites";
 import { LICENSE_SITES_PER_USER } from "@openbot/contracts/license";
 import { Effect } from "effect";
-import { accountLicense, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
+import { accountLicensedPeople, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
 import { sha256 } from "./crypto";
 import { HOSTED_SITE_LIMITS, HostedSiteInputError } from "./hosted-site-contract";
 import { siteCall, siteFailure } from "./hosted-site-effects";
@@ -85,11 +85,10 @@ export const siteLifetime = Effect.fn("HostedSites.siteLifetime")(function* (
   now: number,
 ) {
   if (description !== SHARED_GAME_DESCRIPTION) return HOSTED_SITE_LIMITS.siteLifetimeMs;
-  const license =
-    bucket.kind === "server" ? null : yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
-  return bucket.kind === "server" || license?.entitled
-    ? HOSTED_SITE_LIMITS.paidAppLifetimeMs
-    : HOSTED_SITE_LIMITS.siteLifetimeMs;
+  const paid =
+    bucket.kind === "server" ||
+    (yield* accountLicensedPeople(billing, userId, now).pipe(Effect.mapError(siteFailure))) > 0;
+  return paid ? HOSTED_SITE_LIMITS.paidAppLifetimeMs : HOSTED_SITE_LIMITS.siteLifetimeMs;
 });
 
 export function bucketServerId(bucket: HostedSiteBucket): string | null {
@@ -144,8 +143,8 @@ export const resolveHostedSiteBucket = Effect.fn("HostedSites.resolveBucket")(fu
     Effect.mapError(siteFailure),
   );
   if (entitlement) return { kind: "server", serverId, limit: siteLimitForPlan(entitlement.plan), custom: false };
-  const license = yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
-  const limit = license?.entitled ? license.users * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
+  const people = yield* accountLicensedPeople(billing, userId, now).pipe(Effect.mapError(siteFailure));
+  const limit = people > 0 ? people * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
   return {
     kind: "shared",
     serverId,

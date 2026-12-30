@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Kompakt",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Weit",
+  "settings.chatWidth.title": "Chatbreite",
+  "settings.chatWidth.description": "Wie viel Platz Nachrichten in einem breiten Fenster nutzen.",
+  "settings.chatWidth.narrow": "Schmal",
+  "settings.chatWidth.default": "Standard",
+  "settings.chatWidth.full": "Voll",
   "settings.motion.title": "Bewegung",
   "settings.backgroundBlur.title": "Hintergrundunschärfe",
   "settings.backgroundBlur.description":
@@ -424,13 +429,17 @@ export const messages = {
     "OpenBot-Logo und Begrüßung anzeigen, wenn kein Status aktiv ist. Auf einem Display mit Aussparung beweg den Zeiger auf die Aussparung, um beides zu sehen.",
   "settings.notch.displays.title": "Auf weiteren Displays anzeigen",
   "settings.notch.displays.description": "Dynamic Island auf angeschlossenen externen Displays anzeigen.",
+  "settings.notch.position.title": "Position",
+  "settings.notch.position.description": "Ziehe die Insel an eine beliebige Stelle auf dem Bildschirm.",
+  "settings.notch.position.reset": "Zurücksetzen",
   "settings.notch.haptics.title": "Haptisches Feedback",
   "settings.notch.haptics.description": "Interaktionen mit Dynamic Island über das Force Touch Trackpad bestätigen.",
   "settings.notch.servers.title": "Server",
   "settings.notch.servers.description": "Server auswählen, deren Einträge die Insel anzeigt.",
   "settings.notch.servers.later": "Später hinzugefügte Server anzeigen",
   "settings.notch.size.title": "Größe",
-  "settings.notch.size.description": "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung.",
+  "settings.notch.size.description":
+    "Auf einem Display mit Aussparung ist die Insel nie kleiner als die Aussparung. Bei der kleinsten Breite bleibt sie in der Aussparung und zeigt den Status erst, wenn du sie öffnest.",
   "settings.notch.size.reset": "Auf Standard zurücksetzen",
   "settings.notch.size.width": "Breite",
   "settings.notch.size.height": "Höhe",
@@ -471,6 +480,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ausblenden, wenn nicht benutzt",
   "settings.agentDock.autoHide.description":
     "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen. Mit der aktuellen Auswahl bei „Display“ blendet sich das Dock aus, solange das OpenBot-Fenster vorn ist, auch wenn dies ausgeschaltet ist.",
   "settings.agentDock.edgeStrip.title": "Streifen am Rand zeigen",
   "settings.agentDock.edgeStrip.description":
     "Ein schmaler Streifen bleibt dort, wo das Dock verschwindet. Beweg den Zeiger in seine Nähe, um das Dock zu zeigen. Wenn ein Agent dich etwas fragt, läuft eine Farbwelle über den Streifen.",
@@ -504,6 +515,49 @@ export const messages = {
   "settings.tab.computerUse.title": "PC-Steuerung",
   "settings.tab.computerUse.description":
     "Agenten im OpenBot dieses Computers dürfen seine Apps sehen und bedienen. Agenten auf einem anderen Server nutzen dessen Computer.",
+  "settings.tab.glide.description": "Legen Sie fest, wie Glide auf diesem Computer startet, antwortet und plant.",
+  "settings.glide.permissions.title": "Berechtigungen",
+  "settings.glide.permissions.description":
+    "Glide braucht diese, um den Bildschirm zu sehen, die Apps zu bedienen und Sie zu hören.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Glide kann Ihre gesprochenen Anfragen hören.",
+  "settings.glide.start.title": "Wenn Glide öffnet",
+  "settings.glide.talkKey.title": "Taste für Push-to-Talk",
+  "settings.glide.talkKey.description":
+    "Halte im Modus „Push-to-Talk“ die Taste auf Mac und Windows in jeder App gedrückt, solange Glide geöffnet ist, oder auf Linux, wenn Glide den Fokus hat. Lass sie los, um die Anfrage zu senden.",
+  "settings.glide.start.input.title": "Eingabemodus",
+  "settings.glide.start.input.description":
+    "Beim Tippen bleibt das Mikrofon aus. Im Modus „Push-to-Talk“ hältst du auf Mac und Windows in jeder App das Glide-Tastenkürzel gedrückt, um zu sprechen.",
+  "settings.glide.start.screen.title": "Bildschirm teilen",
+  "settings.glide.start.screen.description":
+    "Glide sieht und bedient den Bildschirm, sobald es geöffnet wird. Es fragt nicht jedes Mal.",
+  "settings.glide.voice.title": "Spracherkennung",
+  "settings.glide.voice.description": "Glide verwendet das Sprachmodell und die Sprachen aus den Spracheinstellungen.",
+  "settings.glide.reply.title": "Antworten auf dem Bildschirm",
+  "settings.glide.replySize.title": "Textgröße",
+  "settings.glide.replySize.description": "Glide nutzt diese Größe, wenn das Modell keine wählt.",
+  "settings.glide.replySize.small": "Klein",
+  "settings.glide.replySize.medium": "Mittel",
+  "settings.glide.replySize.large": "Groß",
+  "settings.glide.replySize.huge": "Sehr groß",
+  "settings.glide.replyColor.title": "Textfarbe",
+  "settings.glide.replyColor.description": "Glide nutzt diese Farbe, wenn das Modell keine wählt.",
+  "settings.glide.replyColor.automatic": "Automatisch",
+  "settings.glide.replyColor.white": "Weiß",
+  "settings.glide.replyColor.yellow": "Gelb",
+  "settings.glide.replyColor.blue": "Blau",
+  "settings.glide.replyColor.green": "Grün",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rosa",
+  "settings.glide.speakReplies.title": "Antworten vorlesen",
+  "settings.glide.speakReplies.description": "Kurze Glide-Antworten vorlesen und sofort stoppen, wenn du sprichst.",
+  "settings.glide.choice.title": "Modelleinstellungen",
+  "settings.glide.model.title": "Modell",
+  "settings.glide.model.description":
+    "Glide verwendet ein Modell auf dem aktiven Server. Du brauchst keinen Chat-Agenten.",
+  "settings.glide.model.automatic": "Automatisch",
+  "settings.glide.fastMode.title": "Schnellmodus",
+  "settings.glide.fastMode.description": "Das Modell antwortet früher und verbraucht mehr Nutzung deines Plans.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Verwalte, wie du in OpenBot angezeigt wirst.",
   "settings.tab.mobileConnect.title": "Mobilverbindung",
@@ -927,12 +981,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Englisch verwendet Parakeet Unified EN ({englishSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
+    "Parakeet erkennt die gesprochene Sprache selbst. Wenn es die falsche Sprache schreibt, wähle hier deine Sprache. Englisch verwendet Parakeet Unified EN ({englishSize}). Thailändisch verwendet TinyASR ({thaiSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.englishOnly":
     "Bark erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified erkennt nur Englisch. „Automatisch“ verwendet Parakeet TDT ({automaticSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
+    "Parakeet Unified erkennt nur Englisch. „Automatisch“ verwendet Parakeet TDT ({automaticSize}). Thailändisch verwendet TinyASR ({thaiSize}). Chinesisch und Kantonesisch verwenden Qwen3-ASR ({chineseSize}), das die Sprache selbst erkennt. Andere Sprachen verwenden Whisper large-v3 turbo ({size}). Beide zeigen den Text erst nach dem Stoppen.",
   "settings.voice.language.automatic": "Automatisch",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot erkennt auf diesem Computer, wann du fertig bist. Es kann deine Worte vor dem Ende der unten festgelegten Pause senden.",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
     "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex- und Gemini-Live-Sprache erkennen das Ende selbst.",
@@ -1084,6 +1141,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Noch kein Modell hier kann diese Sprachen gut: {languages}.",
   "settings.voice.model.gradeHelp":
     "Die Noten sind OpenBots Einschätzung, wie gut ein Modell jede deiner Sprachen kann, von A (am besten) bis C. Bei 3 oder mehr Sprachen zeigt die Zeile die schwächste Note. Ein Strich bedeutet, dass das Modell die Sprache nicht unterstützt.",
+  "settings.voice.model.tinyasr.description":
+    "Am schnellsten. Kleiner Download pro Sprache, für 65 Sprachen. Erkennt die gesprochene Sprache selbst oder du legst eine fest.",
   "settings.voice.model.parakeetUltra.description":
     "Weniger Fehler als Parakeet TDT, in denselben 25 europäischen Sprachen. Erkennt die gesprochene Sprache selbst.",
   "settings.voice.model.qwen.description":
@@ -1099,6 +1158,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open erkennt nur Thai. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.languages.title": "Bevorzugte Sprachen",
+  "settings.voice.languages.tinyasrDescription":
+    "Wähle die Sprachen, die du sprichst. TinyASR installiert Englisch und ein kleines Paket für jede Sprache hier und erkennt sie automatisch.",
   "settings.voice.languages.description":
     "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
@@ -1226,6 +1287,12 @@ export const messages = {
     "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.historyDescription":
+    "Die Chats, Nebenthreads und Kanalnachrichten mit ihren Dateien. Kanalnachrichten von nicht ausgewählten Agenten werden nicht kopiert. Das Kopieren kann länger dauern.",
   "settings.transfer.copy.submit": { one: "{count} Agenten kopieren", other: "{count} Agenten kopieren" },
   "settings.transfer.copy.duplicatesTitle": "Doppelte Agenten kopieren?",
   "settings.transfer.copy.duplicatesDescription":

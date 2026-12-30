@@ -1,7 +1,11 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ConversationRuntime } from "../../src/backend/agent/conversation-runtime";
-import { type ProviderHooks, ProviderRuntime } from "../../src/backend/agent/provider-runtime";
+import {
+  type ProviderHooks,
+  type ProviderIdleRelease,
+  ProviderRuntime,
+} from "../../src/backend/agent/provider-runtime";
 import type { AgentStore } from "../../src/backend/agent-store";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../../src/backend/provider-drivers";
 import { idleProviderHooks } from "./host";
@@ -52,7 +56,7 @@ export async function installFakeAgy(root: string, version: string): Promise<str
 export const antigravityRuntime = (
   store: AgentStore,
   root: string,
-  options: { executable: string; hooks?: Partial<ProviderHooks> },
+  options: { executable: string; hooks?: Partial<ProviderHooks>; idleRelease?: ProviderIdleRelease },
 ) =>
   new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "antigravity"),
@@ -65,6 +69,7 @@ export const antigravityRuntime = (
     emit: () => undefined,
     emitError: () => undefined,
     requestTimeoutMs: 5_000,
+    ...(options.idleRelease ? { idleRelease: options.idleRelease } : {}),
     preferredProvider: "antigravity",
     clientFactory: null,
     bundledExecutables: { antigravity: options.executable },

@@ -74,6 +74,8 @@ export type TraceSpanIcon = "agent" | "thinking" | "text" | "search" | "read" | 
 
 export interface TraceSpan {
   id: string;
+  modelRequests?: number;
+  durationMs?: number | null;
   parentId: string | null;
   name: string;
   detail?: string;
@@ -150,6 +152,7 @@ export interface RoutineRunMarkerModel extends Omit<RoutineRunConversationEvent,
   previousTransitions?: Array<RoutineRunMarkerTransition>;
   expanded?: boolean;
   card?: boolean;
+  foldedReport?: { messageIds: string[]; text: string };
 }
 
 interface RoutineRunList {

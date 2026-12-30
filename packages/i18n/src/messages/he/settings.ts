@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "צפוף",
   "settings.chatLineSpacing.regular": "רגיל",
   "settings.chatLineSpacing.relaxed": "מרווח",
+  "settings.chatWidth.title": "רוחב הצ'אט",
+  "settings.chatWidth.description": "כמה מקום ההודעות תופסות בחלון רחב.",
+  "settings.chatWidth.narrow": "צר",
+  "settings.chatWidth.default": "ברירת מחדל",
+  "settings.chatWidth.full": "מלא",
   "settings.motion.title": "תנועה",
   "settings.backgroundBlur.title": "טשטוש רקע",
   "settings.backgroundBlur.description": "טשטוש מאחורי תפריטים ותיבות דו-שיח. כבוי בהתחלה במחשב בלי GPU.",
@@ -428,13 +433,17 @@ export const messages = {
     "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל. בתצוגה עם חריץ, הזזת המצביע אל החריץ מציגה אותם.",
   "settings.notch.displays.title": "הצגה בתצוגות נוספות",
   "settings.notch.displays.description": "הצגת Dynamic Island בתצוגות חיצוניות מחוברות.",
+  "settings.notch.position.title": "מיקום",
+  "settings.notch.position.description": "אפשר לגרור את האי לכל מקום על המסך.",
+  "settings.notch.position.reset": "איפוס",
   "settings.notch.haptics.title": "משוב haptic",
   "settings.notch.haptics.description": "שימוש במשטח המגע Force Touch לאישור אינטראקציות עם Dynamic Island.",
   "settings.notch.servers.title": "שרתים",
   "settings.notch.servers.description": "בחירת השרתים שמציגים פריטים באי.",
   "settings.notch.servers.later": "הצגת שרתים שיתווספו בהמשך",
   "settings.notch.size.title": "גודל",
-  "settings.notch.size.description": "בתצוגה עם חריץ, האי אינו קטן מהחריץ.",
+  "settings.notch.size.description":
+    "בתצוגה עם חריץ, האי אינו קטן מהחריץ. ברוחב הקטן ביותר, האי נשאר בתוך החריץ ומציג סטטוס רק כשפותחים אותו.",
   "settings.notch.size.reset": "איפוס לברירת המחדל",
   "settings.notch.size.width": "רוחב",
   "settings.notch.size.height": "גובה",
@@ -472,6 +481,8 @@ export const messages = {
     "גררו כדי לשנות את גודל המעגן מעל אפליקציות אחרות. בחלון הראשי, המעגן עוקב אחר גודל הממשק.",
   "settings.agentDock.autoHide.title": "הסתרה כשלא בשימוש",
   "settings.agentDock.autoHide.description": "המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    'המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו. עם הבחירה הנוכחית ב"תצוגה", המעגן מוסתר כשחלון OpenBot מלפנים, גם כשהאפשרות הזו כבויה.',
   "settings.agentDock.edgeStrip.title": "הצגת פס בקצה",
   "settings.agentDock.edgeStrip.description":
     "פס דק נשאר במקום שבו המעגן נעלם. קירוב המצביע אליו מציג את המעגן. גל צבע עולה בפס כשסוכן שואל אותך משהו.",
@@ -504,6 +515,46 @@ export const messages = {
   "settings.tab.computerUse.title": "שליטה במחשב",
   "settings.tab.computerUse.description":
     "מאפשר לסוכנים של OpenBot במחשב הזה לראות את האפליקציות שלו ולהשתמש בהן. סוכנים בשרת אחר משתמשים במחשב של אותו שרת.",
+  "settings.tab.glide.description": "בחרו איך Glide נפתח, עונה ומתכנן במחשב הזה.",
+  "settings.glide.permissions.title": "הרשאות",
+  "settings.glide.permissions.description": "Glide משתמש בהן כדי לראות את המסך, להשתמש באפליקציות ולשמוע אתכם.",
+  "settings.glide.microphone.title": "מיקרופון",
+  "settings.glide.microphone.description": "מאפשר ל-Glide לשמוע בקשות קוליות.",
+  "settings.glide.start.title": "כש-Glide נפתח",
+  "settings.glide.talkKey.title": "מקש ללחיצה ודיבור",
+  "settings.glide.talkKey.description":
+    "במצב לחיצה לדיבור, יש להחזיק את המקש לחוץ בכל יישום כש-Glide פתוח ב-Mac וב-Windows, או כשהחלון של Glide פעיל ב-Linux. שחרור המקש ישלח את הבקשה.",
+  "settings.glide.start.input.title": "מצב קלט",
+  "settings.glide.start.input.description":
+    "במצב הקלדה המיקרופון נשאר כבוי. במצב לחיצה לדיבור ב-Mac וב-Windows, יש להחזיק את קיצור הדרך של Glide לחוץ בכל אפליקציה כדי לדבר.",
+  "settings.glide.start.screen.title": "שיתוף המסך",
+  "settings.glide.start.screen.description": "Glide רואה את המסך ומשתמש בו מיד כשהוא נפתח. הוא לא שואל בכל פעם.",
+  "settings.glide.voice.title": "זיהוי דיבור",
+  "settings.glide.voice.description": "Glide משתמש במודל הדיבור ובשפות מהגדרות הקול.",
+  "settings.glide.reply.title": "תשובות על המסך",
+  "settings.glide.replySize.title": "גודל טקסט",
+  "settings.glide.replySize.description": "Glide משתמש בגודל הזה כשהמודל לא בוחר גודל.",
+  "settings.glide.replySize.small": "קטן",
+  "settings.glide.replySize.medium": "בינוני",
+  "settings.glide.replySize.large": "גדול",
+  "settings.glide.replySize.huge": "גדול מאוד",
+  "settings.glide.replyColor.title": "צבע טקסט",
+  "settings.glide.replyColor.description": "Glide משתמש בצבע הזה כשהמודל לא בוחר צבע.",
+  "settings.glide.replyColor.automatic": "אוטומטי",
+  "settings.glide.replyColor.white": "לבן",
+  "settings.glide.replyColor.yellow": "צהוב",
+  "settings.glide.replyColor.blue": "כחול",
+  "settings.glide.replyColor.green": "ירוק",
+  "settings.glide.replyColor.orange": "כתום",
+  "settings.glide.replyColor.pink": "ורוד",
+  "settings.glide.speakReplies.title": "הקראת תשובות",
+  "settings.glide.speakReplies.description": "הקראת תשובות קצרות של Glide בקול ועצירה מיד כשמתחילים לדבר.",
+  "settings.glide.choice.title": "הגדרות המודל",
+  "settings.glide.model.title": "מודל",
+  "settings.glide.model.description": "Glide משתמש במודל בשרת הפעיל. אין צורך בסוכן צ׳אט.",
+  "settings.glide.model.automatic": "אוטומטי",
+  "settings.glide.fastMode.title": "מצב מהיר",
+  "settings.glide.fastMode.description": "המודל עונה מוקדם יותר ומשתמש ביותר מהשימוש של התוכנית שלכם.",
   "settings.tab.profile.title": "פרופיל",
   "settings.tab.profile.description": "ניהול האופן שבו מוצגים ב-OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -907,12 +958,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
+    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). תאית משתמשת ב-TinyASR ({thaiSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
+    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). תאית משתמשת ב-TinyASR ({thaiSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.automatic": "אוטומטי",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "‏OpenBot מזהה במחשב הזה מתי סיימת לדבר. הוא יכול לשלוח את דבריך לפני תום ההשהיה שלמטה.",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
     "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex ושל Gemini מזהה את הסוף בעצמו.",
@@ -1085,6 +1139,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "עדיין אין כאן מודל שמכיר היטב את השפות האלה: {languages}.",
   "settings.voice.model.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
+  "settings.voice.model.tinyasr.description":
+    "המהיר ביותר. הורדה קטנה לכל שפה, ב-65 שפות. מזהה את השפה המדוברת בעצמו, או שאפשר לבחור שפה.",
   "settings.voice.model.parakeetUltra.description":
     "פחות שגיאות מ-Parakeet TDT, באותן 25 שפות אירופיות. מזהה בעצמו את השפה המדוברת.",
   "settings.voice.model.qwen.description": "איטי יותר. 30 שפות, גם סינית מעורבת באנגלית. מזהה בעצמו את השפה המדוברת.",
@@ -1098,6 +1154,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open מזהה תאית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.languages.title": "שפות מועדפות",
+  "settings.voice.languages.tinyasrDescription":
+    "אפשר לבחור את השפות המדוברות. TinyASR מתקין אנגלית וחבילה קטנה לכל שפה כאן, ומזהה אותן אוטומטית.",
   "settings.voice.languages.description":
     "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
@@ -1215,6 +1273,12 @@ export const messages = {
     "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
   "settings.transfer.copy.notCopiedNoFiles":
     "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.historyDescription":
+    "הצ'אטים, השרשורים הצדדיים והודעות הערוצים, עם הקבצים שלהם. הודעות ערוצים של סוכנים שלא נבחרו לא מועתקות. ההעתקה עשויה להימשך זמן רב יותר.",
   "settings.transfer.copy.submit": { one: "העתקת סוכן אחד", two: "העתקת שני סוכנים", other: "העתקת {count} סוכנים" },
   "settings.transfer.copy.duplicatesTitle": "להעתיק סוכנים כפולים?",
   "settings.transfer.copy.duplicatesDescription":

@@ -242,6 +242,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Signaturgeheimnis",
   "mobile.agent.webhook.secretHidden": "Signaturgeheimnis, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopiere dieses Geheimnis jetzt. Es wird nicht erneut angezeigt.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kann das Signaturgeheimnis dieser Routine nicht lesen und lehnt daher jede Anfrage ab. Erstelle das Geheimnis neu und gib das neue Geheimnis dem Absender.",
   "mobile.agent.webhook.copySecret": "Geheimnis kopieren",
   "mobile.agent.webhook.secretUrl": "URL mit Geheimnis",
   "mobile.agent.webhook.copySecretUrl": "URL mit Geheimnis kopieren",
@@ -266,6 +268,16 @@ export const messages = {
   "mobile.agent.webhook.giveFailed":
     "Das Signaturgeheimnis konnte nicht an den Agenten weitergegeben werden. Versuche es erneut.",
   "mobile.agent.webhook.given": "{name} hat das neue Signaturgeheimnis.",
+  "mobile.agent.webhook.verifyNotion": "Notion-Webhook verifizieren",
+  "mobile.agent.webhook.notionWaiting": "Warten auf Notion… Erstelle das Webhook-Abo in Notion mit dem Endpunkt oben.",
+  "mobile.agent.webhook.notionReady":
+    "Füge dieses Token in Notion zur Verifizierung ein. OpenBot hat es als Signaturgeheimnis gespeichert.",
+  "mobile.agent.webhook.notionToken": "Notion-Bestätigungstoken",
+  "mobile.agent.webhook.copyNotionToken": "Bestätigungstoken kopieren",
+  "mobile.agent.webhook.notionFailed": "Die Notion-Verifizierung konnte nicht gestartet werden.",
+  "mobile.agent.webhook.notionExpired":
+    "Zeitüberschreitung bei der Verifizierung. Starte erneut, um auf Notion zu warten.",
+  "mobile.agent.webhook.notionCancel": "Verifizierung abbrechen",
   "mobile.agent.webhook.activity": "Aktivität",
   "mobile.agent.webhook.activityFailed": "Die Aktivität konnte nicht geladen werden. Versuche es erneut.",
   "mobile.agent.webhook.activity.ignored": "Ignoriert",
@@ -324,6 +336,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minute",
   "mobile.agent.record.timeZone": "Zeitzone",
   "mobile.agent.record.missedPolicy": "Wenn der Server zur geplanten Zeit aus war",
+  "mobile.agent.record.missedPolicyBusy": "Wenn der Server zur geplanten Zeit aus oder beschäftigt war",
   "mobile.agent.record.missedPolicy.skip": "Diese Ausführung überspringen",
   "mobile.agent.record.missedPolicy.runOnce": "Einmal ausführen, wenn der Server wieder läuft",
   "mobile.agent.record.checkScript": "Prüfskript",

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Плотный",
   "settings.chatLineSpacing.regular": "Обычный",
   "settings.chatLineSpacing.relaxed": "Свободный",
+  "settings.chatWidth.title": "Ширина чата",
+  "settings.chatWidth.description": "Сколько места сообщения занимают в широком окне.",
+  "settings.chatWidth.narrow": "Узкая",
+  "settings.chatWidth.default": "По умолчанию",
+  "settings.chatWidth.full": "Полная",
   "settings.motion.title": "Движение",
   "settings.backgroundBlur.title": "Размытие фона",
   "settings.backgroundBlur.description": "Размытие за меню и диалогами. На компьютере без GPU сначала выключено.",
@@ -448,13 +453,17 @@ export const messages = {
     "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
+  "settings.notch.position.title": "Положение",
+  "settings.notch.position.description": "Перетащите остров в любое место на экране.",
+  "settings.notch.position.reset": "Сбросить",
   "settings.notch.haptics.title": "Вибрация",
   "settings.notch.haptics.description": "Трекпад Force Touch подтверждает действия с Dynamic Island.",
   "settings.notch.servers.title": "Серверы",
   "settings.notch.servers.description": "Выберите серверы, элементы которых показывает панель.",
   "settings.notch.servers.later": "Показывать серверы, добавленные позже",
   "settings.notch.size.title": "Размеры",
-  "settings.notch.size.description": "На экране с вырезом остров никогда не бывает меньше выреза.",
+  "settings.notch.size.description":
+    "На экране с вырезом остров никогда не бывает меньше выреза. При минимальной ширине он остается внутри выреза и показывает статус, только когда вы его открываете.",
   "settings.notch.size.reset": "Сбросить размер",
   "settings.notch.size.width": "Ширина",
   "settings.notch.size.height": "Высота",
@@ -493,6 +502,8 @@ export const messages = {
     "Перетащите, чтобы изменить размер дока поверх других приложений. В главном окне док следует размеру интерфейса.",
   "settings.agentDock.autoHide.title": "Скрывать, когда не используется",
   "settings.agentDock.autoHide.description": "Док уходит за край. Подведите указатель к краю, чтобы показать его.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Док уходит за край. Подведите указатель к краю, чтобы показать его. При текущем выборе в поле «Дисплей» док скрывается, пока окно OpenBot на переднем плане, даже если этот параметр выключен.",
   "settings.agentDock.edgeStrip.title": "Показывать полоску у края",
   "settings.agentDock.edgeStrip.description":
     "Там, где прячется док, остаётся тонкая полоска. Подведите к ней указатель, чтобы показать док. Когда агент о чём-то спрашивает, по полоске проходит цветная волна.",
@@ -526,6 +537,49 @@ export const messages = {
   "settings.tab.computerUse.title": "Управление компьютером",
   "settings.tab.computerUse.description":
     "Разрешите агентам OpenBot на этом компьютере видеть его приложения и работать с ними. Агенты на другом сервере используют компьютер этого сервера.",
+  "settings.tab.glide.description": "Выберите, как Glide запускается, отвечает и планирует на этом компьютере.",
+  "settings.glide.permissions.title": "Разрешения",
+  "settings.glide.permissions.description":
+    "Glide использует их, чтобы видеть экран, управлять приложениями и слышать вас.",
+  "settings.glide.microphone.title": "Микрофон",
+  "settings.glide.microphone.description": "Glide слышит ваши голосовые запросы.",
+  "settings.glide.start.title": "Когда Glide открывается",
+  "settings.glide.talkKey.title": "Клавиша «нажми и говори»",
+  "settings.glide.talkKey.description":
+    "В режиме «Нажмите, чтобы говорить» удерживайте клавишу в любом приложении, пока Glide открыт на Mac и Windows, или когда окно Glide активно на Linux. Отпустите её, чтобы отправить запрос.",
+  "settings.glide.start.input.title": "Режим ввода",
+  "settings.glide.start.input.description":
+    "В режиме ввода текста микрофон остаётся выключенным. В режиме «Нажмите, чтобы говорить» на Mac и Windows удерживайте сочетание клавиш Glide в любом приложении, чтобы говорить.",
+  "settings.glide.start.screen.title": "Показать экран",
+  "settings.glide.start.screen.description":
+    "Glide сразу после открытия видит экран и управляет им. Он не спрашивает каждый раз.",
+  "settings.glide.voice.title": "Распознавание речи",
+  "settings.glide.voice.description": "Glide использует речевую модель и языки из настроек голоса.",
+  "settings.glide.reply.title": "Ответы на экране",
+  "settings.glide.replySize.title": "Размер текста",
+  "settings.glide.replySize.description": "Glide использует этот размер, если модель не выбрала свой.",
+  "settings.glide.replySize.small": "Маленький",
+  "settings.glide.replySize.medium": "Средний",
+  "settings.glide.replySize.large": "Большой",
+  "settings.glide.replySize.huge": "Очень большой",
+  "settings.glide.replyColor.title": "Цвет текста",
+  "settings.glide.replyColor.description": "Glide использует этот цвет, если модель не выбрала свой.",
+  "settings.glide.replyColor.automatic": "Автоматически",
+  "settings.glide.replyColor.white": "Белый",
+  "settings.glide.replyColor.yellow": "Жёлтый",
+  "settings.glide.replyColor.blue": "Синий",
+  "settings.glide.replyColor.green": "Зелёный",
+  "settings.glide.replyColor.orange": "Оранжевый",
+  "settings.glide.replyColor.pink": "Розовый",
+  "settings.glide.speakReplies.title": "Озвучивать ответы",
+  "settings.glide.speakReplies.description":
+    "Читает короткие ответы Glide вслух и останавливается, когда вы начинаете говорить.",
+  "settings.glide.choice.title": "Настройки модели",
+  "settings.glide.model.title": "Модель",
+  "settings.glide.model.description": "Glide использует модель на активном сервере. Агент чата не нужен.",
+  "settings.glide.model.automatic": "Автоматически",
+  "settings.glide.fastMode.title": "Быстрый режим",
+  "settings.glide.fastMode.description": "Модель отвечает раньше и расходует больше лимита вашего плана.",
   "settings.tab.profile.title": "Профиль",
   "settings.tab.profile.description": "Настройте, как вы выглядите в OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -967,12 +1021,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot определяет на этом компьютере, когда вы закончили говорить. Он может отправить ваши слова до конца указанной ниже паузы.",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
     "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex и Gemini сам находит конец.",
@@ -1123,6 +1180,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Здесь пока нет модели, которая хорошо знает эти языки: {languages}.",
   "settings.voice.model.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
+  "settings.voice.model.tinyasr.description":
+    "Самый быстрый. Небольшая загрузка на язык, 65 языков. Определяет язык речи сам, или вы можете выбрать его вручную.",
   "settings.voice.model.parakeetUltra.description":
     "Меньше ошибок, чем у Parakeet TDT, на тех же 25 европейских языках. Сама определяет язык речи.",
   "settings.voice.model.qwen.description":
@@ -1137,6 +1196,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open распознаёт только тайский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.languages.title": "Предпочтительные языки",
+  "settings.voice.languages.tinyasrDescription":
+    "Выберите языки, на которых вы говорите. TinyASR устанавливает английский и небольшой пакет для каждого выбранного языка и определяет их автоматически.",
   "settings.voice.languages.description":
     "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
@@ -1270,6 +1331,12 @@ export const messages = {
     "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.historyDescription":
+    "Чаты, боковые ветки и сообщения каналов с их файлами. Сообщения каналов от невыбранных агентов не копируются. Копирование может занять больше времени.",
   "settings.transfer.copy.submit": {
     one: "Копировать {count} агента",
     few: "Копировать {count} агентов",

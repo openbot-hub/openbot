@@ -150,7 +150,7 @@ export const messages = {
     "Hediye simgesine bakın. Hoş geldin kredileriniz isteğin tüm ücretini karşılamalıdır. Bu kredileri satın aldığınız kredilerle birleştiremez veya bir sunucuya aktaramazsınız.",
   "sitePage.credits.license": "Paketler ve lisanslar",
   "sitePage.credits.licenseBody":
-    "Kendiniz veya bir sunucu için paket satın almak üzere uygulamada Krediler bölümünü açın. Starter her ay {starter} kredi içerir. Team ise {people} kişi için {team} kredi ve her ek kişi için {extra} kredi içerir. Kullanılmayan lisans kredilerinin süresi her ay dolar.",
+    "Kendiniz veya bir sunucu için paket satın almak üzere uygulamada Krediler bölümünü açın. Lisansı olan her kişi her ay {amount} kredi alır. Kullanılmayan lisans kredilerinin süresi her ay dolar.",
   "sitePage.credits.googleAppsBody":
     "OpenBot üzerinden Google’da oturum açtığınızda Gmail, Google Takvim ve Google Drive her sunucuda ayda {free} ücretsiz çağrıyı paylaşır. Sonrasında 1 krediyle {perCredit} çağrı yapabilirsiniz. Gmail’de her ileti dizisi araması veya taslakları listeleme isteği {search} çağrı sayılır.",
   "sitePage.credits.unavailable": "Model fiyatları geçici olarak kullanılamıyor.",

@@ -87,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Ses kaydı başlatılıyor",
   "composer.voice.requesting": "Mikrofon erişimi talep ediliyor",
   "composer.voice.transcribing": "Sesli istem metne dökülüyor",
+  "composer.voice.transcribingPlaceholder": "Kayıt metne dökülüyor…",
+  "composer.voice.textAfterStop": "Kaydı durdurduğunuzda metin burada görünür.",
   "composer.voice.start": "İstemi sesle oluştur",
   "composer.voice.blocked":
     "Mikrofon erişimi engellenmiş. Sistem ayarlarından OpenBot'un mikrofonu kullanmasına izin verin.",
@@ -138,7 +140,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon durdu.",
   "composer.voice.stopped.left": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu.",
   "composer.voice.languageNotice":
-    "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa dilinizi seçin. Dikte o zaman daha büyük bir model ({size}) kullanır ve metin durduktan sonra görünür.",
+    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. 65 dil arasından küçük paketini ({size}) yüklemek için başka bir dil seçin veya diğer diller için daha büyük bir modele geçin.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
   "composer.send.saveQueued": "Sıradaki mesajı kaydet",
   "composer.send.voice": "Sesli mesajı gönder",
@@ -173,7 +175,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
   "composer.voice.otherLanguageOffer":
-    "Dikte, İngilizce gibi 25 Avrupa dilini bilir. Başka bir dil konuştuysanız o dili seçin. Dikte o zaman daha büyük bir model ({size}) kullanır.",
+    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofonu ses göndermedi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",

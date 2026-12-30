@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, AVATAR_HUES } from "@openbot/contracts/ipc";
 import { UI_API_KEY_SCOPE_FIELD_ID, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -257,12 +257,21 @@ try {
     imagePath: "channel.png",
   });
   pass("An icon and an image together are refused", !both.success && both.text.includes("not both"), both.text);
-  const badHue = await callFromChat("create with an unknown hue", lead.id, "create_channel", {
-    name: "launch",
-    memberAgentIds: [lead.id],
-    icon: { name: "megaphone", hue: 31 },
-  });
-  pass("An unknown hue is refused", !badHue.success && channelCount() === 0, badHue.text);
+  for (const hue of [200, 205]) {
+    const badHue = await callFromChat(`create with the unknown hue ${hue}`, lead.id, "create_channel", {
+      name: "launch",
+      memberAgentIds: [lead.id],
+      icon: { name: "megaphone", hue },
+    });
+    pass(
+      `The unknown hue ${hue} is refused with the accepted colors`,
+      !badHue.success &&
+        AVATAR_HUES.every((accepted) => new RegExp(`\\b${accepted} [a-z]+`).test(badHue.text)) &&
+        !badHue.text.includes("null") &&
+        channelCount() === 0,
+      badHue.text,
+    );
+  }
   const miscopied = await callFromChat("create with a miscopied member id", lead.id, "create_channel", {
     name: "launch",
     memberAgentIds: [lead.id, tester.id.slice(0, -1)],
@@ -358,6 +367,19 @@ try {
     iconAgain.text,
   );
 
+  const badIcon = await callFromChat("set an icon with an unknown hue", lead.id, "update_channel", {
+    channelId,
+    icon: { name: "star", hue: 205 },
+  });
+  pass(
+    "An update with an unknown hue names the accepted colors and keeps the icon",
+    !badIcon.success &&
+      badIcon.text.includes("215 blue") &&
+      channelOf(channelId).icon?.name === "code" &&
+      channelOf(channelId).icon?.hue === 245,
+    badIcon.text,
+  );
+
   const noLead = await callFromChat("remove the lead", lead.id, "update_channel", {
     channelId,
     removeMemberAgentIds: [writer.id],
@@ -410,6 +432,16 @@ try {
     name: "x",
   });
   pass("An unknown channel is refused", !unknown.success && unknown.text.includes("list_channels"), unknown.text);
+  const nearId = `${channelId.slice(0, 20)}${channelId[20] === "4" ? "7" : "4"}${channelId.slice(21)}`;
+  const near = await callFromChat("update a near channel ID", lead.id, "update_channel", {
+    channelId: nearId,
+    name: "x",
+  });
+  pass(
+    "A near channel ID names the channel and changes nothing",
+    !near.success && near.text.includes(`has the ID ${channelId}`) && channelOf(channelId).name !== "x",
+    near.text,
+  );
 
   const savedText = { name: channelOf(channelId).name, title: channelOf(channelId).title };
   const astralName = `🏭${"x".repeat(79)}`;

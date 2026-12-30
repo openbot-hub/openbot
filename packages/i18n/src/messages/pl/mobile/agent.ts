@@ -249,6 +249,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Sekret podpisu",
   "mobile.agent.webhook.secretHidden": "Sekret podpisu, ukryty",
   "mobile.agent.webhook.secretOnce": "Skopiuj ten sekret teraz. Nie zostanie pokazany ponownie.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot nie może odczytać sekretu podpisu tej rutyny, więc odrzuca każde żądanie. Wygeneruj nowy sekret i przekaż go nadawcy.",
   "mobile.agent.webhook.copySecret": "Kopiuj sekret",
   "mobile.agent.webhook.secretUrl": "URL z sekretem",
   "mobile.agent.webhook.copySecretUrl": "Kopiuj URL z sekretem",
@@ -276,6 +278,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Przekaż",
   "mobile.agent.webhook.giveFailed": "Nie udało się przekazać sekretu podpisu agentowi. Spróbuj ponownie.",
   "mobile.agent.webhook.given": "Agent {name} ma nowy sekret podpisu.",
+  "mobile.agent.webhook.verifyNotion": "Zweryfikuj webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "Oczekiwanie na Notion… Utwórz subskrypcję webhooka w Notion z adresem powyżej.",
+  "mobile.agent.webhook.notionReady":
+    "Wklej ten token w Notion, aby zweryfikować. OpenBot zapisał go jako sekret podpisu.",
+  "mobile.agent.webhook.notionToken": "Token weryfikacyjny Notion",
+  "mobile.agent.webhook.copyNotionToken": "Kopiuj token weryfikacyjny",
+  "mobile.agent.webhook.notionFailed": "Nie udało się rozpocząć weryfikacji Notion.",
+  "mobile.agent.webhook.notionExpired": "Upłynął limit czasu weryfikacji. Rozpocznij ponownie, aby poczekać na Notion.",
+  "mobile.agent.webhook.notionCancel": "Anuluj weryfikację",
   "mobile.agent.webhook.activity": "Aktywność",
   "mobile.agent.webhook.activityFailed": "Nie udało się wczytać aktywności. Spróbuj ponownie.",
   "mobile.agent.webhook.activity.ignored": "Zignorowano",
@@ -339,6 +351,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuta",
   "mobile.agent.record.timeZone": "Strefa czasowa",
   "mobile.agent.record.missedPolicy": "Gdy serwer był wyłączony w zaplanowanym czasie",
+  "mobile.agent.record.missedPolicyBusy": "Gdy serwer był wyłączony lub zajęty w zaplanowanym czasie",
   "mobile.agent.record.missedPolicy.skip": "Pomiń to uruchomienie",
   "mobile.agent.record.missedPolicy.runOnce": "Uruchom raz, gdy serwer wróci",
   "mobile.agent.record.checkScript": "Skrypt sprawdzający",

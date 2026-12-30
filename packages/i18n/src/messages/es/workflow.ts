@@ -431,6 +431,9 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot no puede ver {repository} en GitHub.",
   "workflow.github.alert.readOnly": "OpenBot no puede cambiar incidencias ni pull requests en {repository}.",
   "workflow.github.alert.eventsOff": "GitHub aún no envía eventos de {repository}.",
+  "workflow.github.alert.hostRemoved": "Este OpenBot se quitó de tu cuenta, así que no recibe eventos de GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Ahora no llegan eventos de {repository}. OpenBot intenta volver a conectarse por sí solo.",
   "workflow.github.alert.notReceiving":
     "OpenBot no recibe eventos de {repository} ahora. Los eventos nuevos no inician ejecuciones hasta que se vuelva a conectar.",
   "workflow.github.alert.noEvent":
@@ -545,6 +548,8 @@ export const messages = {
   "workflow.canvas.label": "Lienzo del flujo de trabajo: {name}",
   "workflow.canvas.untitled": "Flujo de trabajo sin título",
   "workflow.canvas.opening": "Abriendo flujo de trabajo…",
+  "workflow.canvas.failed.title": "No se pudo abrir este flujo de trabajo",
+  "workflow.canvas.failed.open": "Abrir {name}",
   "workflow.canvas.updating": "Actualizando…",
   "workflow.canvas.copyOf": "Copia de {name}",
   "workflow.canvas.step": "Paso",
@@ -777,11 +782,6 @@ export const messages = {
   "workflow.canvas.deleteConfirm.title": "¿Eliminar {name}?",
   "workflow.canvas.deleteConfirm.body":
     "El flujo de trabajo y sus ejecuciones se eliminan para todos los miembros del servidor.",
-  "workflow.canvas.none.lead": "Configura los pasos una vez.",
-  "workflow.canvas.none.title": "Déjalo {run}.",
-  "workflow.canvas.none.run": "funcionar",
-  "workflow.canvas.none.trigger": "Un disparador inicia el flujo de trabajo.",
-  "workflow.canvas.none.handoff": "Cada paso envía su resultado al siguiente.",
   "workflow.builder.minimize": "Minimizar el chat del flujo de trabajo",
   "workflow.builder.expand": "Expandir el chat del flujo de trabajo",
   "workflow.builder.title": "Chat del flujo de trabajo",

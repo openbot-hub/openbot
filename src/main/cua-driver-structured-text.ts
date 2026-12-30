@@ -1,5 +1,6 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { jsonWithoutBinaryText } from "../backend/mcp-result-text";
 import { withBrowserSetupHint } from "./cua-driver-browser-setup";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
 
@@ -26,6 +27,11 @@ const FRONT_TIME_REPORT = "input interrupted: borrowed focus expired";
 
 const FRONT_TIME_LEAD =
   "The calls before the failed one took effect, so do not run this whole step list again. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call. Without bring_to_front, one call can keep a window in front only for 2 seconds in total, and for 250 ms without input. The driver stopped for this reason. Only if you may not bring the window to the front, or that is refused, send each missing action in its own call.";
+
+const FOCUS_LEFT_REPORT = "foreground_unavailable: focus left the guarded window";
+
+const FOCUS_LEFT_LEAD =
+  "The driver refused this input, because it could not confirm that the window is active and has the keyboard focus. In run_steps, the steps before it did run, so do not run the whole step list again. Call get_window_state for the same window and see what is still missing. Call bring_to_front with the same pid and window_id, then send only the first missing action again, one time. Only if the same refusal comes back, stop input that names this window: this desktop cannot confirm the active window. Then use desktop input for it, with each action in its own call and not in run_steps. Call get_desktop_state. If the control is visible there and no other window covers it, call click with scope desktop and its x,y from that picture, and no pid, window_id or element_token. To type, click the field in the same way first, check in a new picture that this field has the focus, then call type_text with scope desktop and no pid or window_id. Look at the result after each action. If something covers the control, or desktop input is refused too, tell the user what stops you.";
 
 const LAUNCH_TOOL = "launch_app";
 const UNFINISHED_LAUNCH =
@@ -90,8 +96,6 @@ const PASSWORD_HELPER_LEAD =
   "The driver sent nothing for this action. In run_steps, the steps before it did run. A KDE password helper stopped the action, not the window that you addressed. KDE has more than one: polkit-kde-authentication-agent-1 asks for permissions, and ksecretd and kwalletd ask for the password of the wallet. They run in the background, and the driver can count one as an open prompt also when no prompt is open. The driver names only the first helper that it finds, and the open prompt can belong to another one. The driver then refuses clicks and typing in every app. Call list_windows now, after this refusal and before you answer, and read the entry of every password helper, not only of the one that the driver names. Do this after each refusal, also if you did it before in this chat: a prompt can open or close at any time, so an earlier list or size does not count. If the width and height of any of them are above 0, a password or permission prompt is open: leave it to the user, tell them that it waits for them, and wait. If they are 0 for all of them, the driver found no prompt window, and its refusal is most likely a mistake. That is not proof, so do not say that a prompt is open, and do not promise that none is. Tell the user in plain words that a KDE password helper in the background blocks your clicks and typing on this computer, and that you see no open password prompt. Ask them to look at the screen: if a prompt is there, it is for them to answer. If not, ask them to do this one step by hand. Do not send this input again or in another way unless the user says that they answered a prompt, and do not stop a helper or change a setting of the driver. When the user asks you to try again or asks about this later, call list_windows again before you answer, also when you send no input.";
 
 const REPEATED_TEXT_MIN_CHARS = 256;
-const BINARY_TEXT_MIN_CHARS = 1_024;
-const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 
 export function rewriteCallAnswer(
   parsed: DynamicRecord,
@@ -110,6 +114,8 @@ export function rewriteCallAnswer(
     withUnconfirmedTyping(parsed.result) ??
     withStoppedInputLead(parsed.result, tool, MENU_STOPPED_REPORT, MENU_STOPPED_LEAD) ??
     withStoppedInputLead(parsed.result, tool, FRONT_TIME_REPORT, FRONT_TIME_LEAD) ??
+    withStoppedInputLead(parsed.result, tool, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
+    withRefusedInputLead(parsed.result, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
     withUnfinishedLaunchLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
     (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
@@ -219,6 +225,14 @@ function stoppedWith(report: string, { steps }: DynamicRecord, tool: string | un
     (step) =>
       isDynamicRecord(step) && step.ok === false && typeof step.message === "string" && step.message.includes(report),
   );
+}
+
+function withRefusedInputLead(result: unknown, report: string, lead: string): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !isDynamicRecord(result.structuredContent)) return null;
+  const { refusal } = result.structuredContent;
+  if (!isDynamicRecord(refusal) || typeof refusal.message !== "string" || !refusal.message.includes(report))
+    return null;
+  return withDriverText(result, (text) => afterLead(lead, text));
 }
 
 export function isUnfinishedLaunch(driverText: string): boolean {
@@ -498,17 +512,8 @@ function isRepeatedText(value: unknown, texts: readonly string[]): boolean {
   return typeof value === "string" && value.length >= REPEATED_TEXT_MIN_CHARS && texts.some((t) => t.includes(value));
 }
 
-function readableText(value: string): string {
-  return isBinaryText(value) ? `[${value.length} characters of base64 data]` : value;
-}
-
-function isBinaryText(value: string): boolean {
-  if (value.length < BINARY_TEXT_MIN_CHARS) return false;
-  return (value.startsWith("data:") && value.includes(";base64,")) || BASE64_TEXT.test(value.replace(/\r?\n/gu, ""));
-}
-
 function structuredText(copy: DynamicRecord): string {
-  const json = JSON.stringify(copy, (_key, value) => (typeof value === "string" ? readableText(value) : value));
+  const json = jsonWithoutBinaryText(copy);
   if (json.length <= MAX_STRUCTURED_TEXT_CHARS) return `${STRUCTURED_TEXT_LABEL}\n${json}`;
   const lastKept = json.charCodeAt(MAX_STRUCTURED_TEXT_CHARS - 1);
   const end = lastKept >= 0xd800 && lastKept <= 0xdbff ? MAX_STRUCTURED_TEXT_CHARS - 1 : MAX_STRUCTURED_TEXT_CHARS;

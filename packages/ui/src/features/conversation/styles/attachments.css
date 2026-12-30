@@ -1,6 +1,8 @@
 .message-attachments {
   display: grid;
-  width: min(100%, 320px);
+  width: fit-content;
+  min-width: min(100%, 320px);
+  max-width: min(100%, 440px);
   gap: var(--openbot-space-1-5);
   margin-top: 10px;
 }
@@ -48,7 +50,9 @@
 
 .message-attachments-group {
   display: grid;
-  width: min(100%, 320px);
+  width: fit-content;
+  min-width: min(100%, 320px);
+  max-width: min(100%, 440px);
   margin-top: var(--openbot-space-2);
   gap: var(--openbot-space-1-5);
 }
@@ -325,6 +329,7 @@
 .message-attachments-group:has(.message-attachment[data-player="video"]),
 .message-attachments:has(.message-attachment[data-player="video"]) {
   width: min(100%, 480px);
+  max-width: 100%;
 }
 
 .message-entry .ui-bubble:has(.message-attachment[data-player="video"]) {
@@ -353,7 +358,18 @@
 }
 
 .message-attachment[data-player="video"] .attachment-media-player {
-  width: min(480px, calc(480px * (var(--media-generation-ratio))));
+  width: clamp(200px, calc(480px * (var(--media-generation-ratio))), 480px);
   max-width: 100%;
+  max-height: 480px;
   border-radius: var(--openbot-radius-bubble);
+}
+
+@container media-generation-bar (width < 280px) {
+  .attachment-media-player .media-generation-bar .ui-button {
+    flex: none;
+  }
+
+  .attachment-media-player .media-generation-time {
+    display: none;
+  }
 }

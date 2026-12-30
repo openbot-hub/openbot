@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "緊湊",
   "settings.chatLineSpacing.regular": "常規",
   "settings.chatLineSpacing.relaxed": "寬鬆",
+  "settings.chatWidth.title": "聊天寬度",
+  "settings.chatWidth.description": "訊息在寬視窗中佔用的寬度。",
+  "settings.chatWidth.narrow": "窄",
+  "settings.chatWidth.default": "預設",
+  "settings.chatWidth.full": "全寬",
   "settings.motion.title": "動效",
   "settings.backgroundBlur.title": "背景模糊",
   "settings.backgroundBlur.description": "選單和對話方塊背後的模糊效果。在沒有 GPU 的電腦上預設關閉。",
@@ -387,13 +392,17 @@ export const messages = {
     "沒有活動狀態時，顯示 OpenBot 徽標和問候語。在有劉海的顯示器上，將指標移到劉海即可看到。",
   "settings.notch.displays.title": "在其他螢幕上也顯示",
   "settings.notch.displays.description": "在連線的外部顯示器上也顯示靈動島。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "可將靈動島拖動到螢幕上的任意位置。",
+  "settings.notch.position.reset": "重置",
   "settings.notch.haptics.title": "觸感回饋",
   "settings.notch.haptics.description": "用 Force Touch 觸控板確認靈動島上的操作。",
   "settings.notch.servers.title": "顯示哪些伺服器",
   "settings.notch.servers.description": "選擇在靈動島中顯示事項的伺服器。",
   "settings.notch.servers.later": "顯示你之後新增的伺服器",
   "settings.notch.size.title": "大小",
-  "settings.notch.size.description": "在有劉海的顯示器上，靈動島不會比劉海更小。",
+  "settings.notch.size.description":
+    "在有劉海的顯示器上，靈動島不會比劉海更小。寬度設為最小時，靈動島會留在劉海內，只在你開啟時顯示狀態。",
   "settings.notch.size.reset": "還原為預設值",
   "settings.notch.size.width": "寬",
   "settings.notch.size.height": "高",
@@ -430,6 +439,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖動以更改顯示在其他應用上方的停靠欄大小。在主視窗中，停靠欄跟隨介面大小。",
   "settings.agentDock.autoHide.title": "不使用時隱藏",
   "settings.agentDock.autoHide.description": "停靠欄會滑入邊緣。將指標移到邊緣即可顯示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠欄會滑入邊緣。將指標移到邊緣即可顯示。按目前的「顯示器」選項，即使關閉此項，OpenBot 視窗在最前面時停靠欄也會隱藏。",
   "settings.agentDock.edgeStrip.title": "在邊緣顯示細條",
   "settings.agentDock.edgeStrip.description":
     "停靠欄隱藏後，邊緣會留下一條細條。將指標移近即可顯示停靠欄。當代理向你提問時，細條上會有一道彩色波浪經過。",
@@ -462,6 +473,46 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "允許這台電腦上 OpenBot 的助手檢視並操作這台電腦上的應用。其他伺服器上的助手使用那台伺服器的電腦。",
+  "settings.tab.glide.description": "選擇 Glide 在這台電腦上如何啟動、回覆和規劃。",
+  "settings.glide.permissions.title": "權限",
+  "settings.glide.permissions.description": "Glide 用這些權限檢視螢幕、使用應用並聽到你的聲音。",
+  "settings.glide.microphone.title": "麥克風",
+  "settings.glide.microphone.description": "讓 Glide 聽到你說出的請求。",
+  "settings.glide.start.title": "Glide 開啟時",
+  "settings.glide.talkKey.title": "按鍵說話的按鍵",
+  "settings.glide.talkKey.description":
+    "在按住說話模式下，在 Mac 和 Windows 上只要 Glide 已開啟即可在任意應用中按住按鍵說話，在 Linux 上需在 Glide 視窗處於活動狀態時按住按鍵。鬆開按鍵即可傳送請求。",
+  "settings.glide.start.input.title": "輸入模式",
+  "settings.glide.start.input.description":
+    "在打字模式下，麥克風會保持關閉。在 Mac 和 Windows 的按住說話模式下，在任意應用中按住 Glide 快速鍵即可說話。",
+  "settings.glide.start.screen.title": "共享螢幕",
+  "settings.glide.start.screen.description": "Glide 一開啟就檢視和使用螢幕，不會每次詢問。",
+  "settings.glide.voice.title": "語音識別",
+  "settings.glide.voice.description": "Glide 使用語音設定中的語音模型和語言。",
+  "settings.glide.reply.title": "螢幕上的回覆",
+  "settings.glide.replySize.title": "文字大小",
+  "settings.glide.replySize.description": "模型未選擇大小時，Glide 使用此大小。",
+  "settings.glide.replySize.small": "小",
+  "settings.glide.replySize.medium": "中",
+  "settings.glide.replySize.large": "大",
+  "settings.glide.replySize.huge": "特大",
+  "settings.glide.replyColor.title": "文字顏色",
+  "settings.glide.replyColor.description": "模型未選擇顏色時，Glide 使用此顏色。",
+  "settings.glide.replyColor.automatic": "自動",
+  "settings.glide.replyColor.white": "白色",
+  "settings.glide.replyColor.yellow": "黃色",
+  "settings.glide.replyColor.blue": "藍色",
+  "settings.glide.replyColor.green": "綠色",
+  "settings.glide.replyColor.orange": "橙色",
+  "settings.glide.replyColor.pink": "粉色",
+  "settings.glide.speakReplies.title": "朗讀回覆",
+  "settings.glide.speakReplies.description": "朗讀簡短的 Glide 回覆，並在你開口時立即停止。",
+  "settings.glide.choice.title": "模型設定",
+  "settings.glide.model.title": "模型",
+  "settings.glide.model.description": "Glide 使用目前伺服器上的模型，無需聊天智慧體。",
+  "settings.glide.model.automatic": "自動",
+  "settings.glide.fastMode.title": "快速模式",
+  "settings.glide.fastMode.description": "模型回覆更快，並會消耗更多方案用量。",
   "settings.tab.profile.title": "我的資料",
   "settings.tab.profile.description": "設定你在 OpenBot 裡的展示資訊。",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -843,11 +894,14 @@ export const messages = {
   "settings.voice.language.description": "你所說的語言。「自動」會根據錄音識別語言。",
   "settings.voice.language.modelLanguages": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
+    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。泰語使用 TinyASR（{thaiSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.englishOnly": "Bark 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
+    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。泰語使用 TinyASR（{thaiSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.automatic": "自動識別",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot 會在這台電腦上檢測你何時說完，並可在下方設定的停頓時間結束前傳送你的話。",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":
     "在語音對話中，如果你在這段時間內沒有說話，OpenBot 會發送你的話。如果你說話較慢或會停下來思考，請選擇更長的停頓。Codex 和 Gemini 即時語音會自行判斷結束。",
@@ -992,6 +1046,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "這裡還沒有能很好支援這些語言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等級是 OpenBot 對模型掌握你每種語言程度的估計，從 A（最好）到 C。有 3 種或更多語言時，該行顯示最低的等級。短橫線表示模型不支援該語言。",
+  "settings.voice.model.tinyasr.description":
+    "最快。支援 65 種語言，每種語言下載體積小。可自動識別所說語言，也可以手動指定。",
   "settings.voice.model.parakeetUltra.description":
     "在同樣的 25 種歐洲語言中，錯誤比 Parakeet TDT 更少。可自動識別語言。",
   "settings.voice.model.qwen.description": "速度較慢，支援 30 種語言，也支援中英混說。可自動識別語言。",
@@ -1003,6 +1059,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open 只能識別泰語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.languages.title": "首選語言",
+  "settings.voice.languages.tinyasrDescription":
+    "選擇你使用的語言。TinyASR 會安裝英語以及此處每種語言的小體積語音包，並自動識別。",
   "settings.voice.languages.description":
     "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
@@ -1123,6 +1181,12 @@ export const messages = {
     "助手所在的頻道、自動化任務流程、工作流和共享資料夾也會被複制。API 金鑰、登入、聯結器和聊天記錄不會被複制。請在另一台伺服器上重新設定。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的頻道、自動化任務流程和工作流也會被複制。API 金鑰、登入、聯結器和聊天記錄不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的頻道、自動化任務流程、工作流和共享資料夾也會被複制。API 金鑰、登入和聯結器不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的頻道、自動化任務流程和工作流也會被複制。API 金鑰、登入和聯結器不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.historyDescription":
+    "對話、側邊執行緒和頻道訊息，以及其檔案。未選中的助手的頻道訊息不會被複制。複製可能需要更長時間。",
   "settings.transfer.copy.submit": { one: "複製 {count} 個助手", other: "複製 {count} 個助手" },
   "settings.transfer.copy.duplicatesTitle": "複製重複的助手？",
   "settings.transfer.copy.duplicatesDescription":

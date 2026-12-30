@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "檢視所有餘額",
   "mobile.settings.credits.onServers": { other: "{amount} 台伺服器有點數" },
   "mobile.settings.credits.yours": "個人帳戶",
+  "mobile.settings.credits.activity.license": "許可證點數",
+  "mobile.settings.credits.activity.licenseExpired": "許可證點數已到期",
   "mobile.settings.credits.move.serverHas": { other: "{name} 有 {amount} 點數" },
   "mobile.settings.credits.move.from": "轉出方",
   "mobile.settings.credits.move.to": "接收方",
@@ -86,6 +88,8 @@ export const messages = {
   "mobile.settings.sessions.disconnectFailed": "無法斷開該裝置。",
   "mobile.settings.dictation.footer": "「自動」會使用你打字所用鍵盤的語言，其次是手機設定中第一個受支援的語言。",
   "mobile.settings.dictation.serviceFooter": "選擇「自動」時，語音服務會自己識別語言。",
+  "mobile.settings.dictation.modelFooter":
+    "選擇「自動」時，模型會自己識別語言。選擇一種語言後，用其他語言說的話也可能會寫成該語言。",
   "mobile.settings.dictation.automatic": "自動識別",
   "mobile.settings.dictation.otherEngineInUse":
     "目前使用 {model} 進行語音識別。它不使用語音輸入語言。要用這種語言進行語音輸入，請使用手機語音識別。",
@@ -521,10 +525,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "在同樣的 25 種歐洲語言中，錯誤比 Parakeet v3 更少。",
   "mobile.settings.voice.models.description.zipformerThai": "僅泰語。小而快。",
   "mobile.settings.voice.models.description.lomasubOpen": "僅泰語。錯誤比 Zipformer Thai 少。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "支援 65 種語言，每種語言下載體積小。可識別所說語言，也可以手動指定。",
   "mobile.settings.voice.models.description.senseVoice": "中文、粵語、日語、韓語和英語。快。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 多種語言。會把你的語音傳送到 ElevenLabs。",
   "mobile.settings.voice.models.description.serverListen": "在你自己的語音伺服器上執行，例如 Whisper。",
@@ -760,6 +767,7 @@ export const messages = {
     "{car} 中的語音對話需要此設定。OpenBot 只聽取車載麥克風中你的聲音，因此揚聲器中智慧體的聲音和車內其他人的聲音不會進入你的訊息。",
   "mobile.settings.voice.carPlay.needsProfile":
     "在你用車載麥克風錄製聲音之前，{car} 中的語音對話保持關閉。車載麥克風聽到的聲音與手機不同，所以 OpenBot 會為車輛單獨儲存一份錄音。",
-  "mobile.settings.voice.carPlay.connect": "將這部手機連線到 {car}，即可用車載麥克風錄製。請在停車時進行。",
+  "mobile.settings.voice.carPlay.connect":
+    "將這部手機連線到 {car}，並在車載螢幕上開啟 OpenBot。然後在停車時，在此處用車載麥克風錄製。",
   "mobile.settings.voice.carPlay.deleteBody": "在你重新在車內錄製聲音之前，{car} 中的語音對話保持關閉。",
 } as const satisfies PartialTranslation<typeof source>;

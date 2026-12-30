@@ -86,6 +86,7 @@ export const messages = {
     "{name} : le serveur a déjà la compétence « {skill} », l’agent utilise donc celle-ci. Demandez à un administrateur de la mettre à jour.",
   "error.import.skillRenamed":
     "{name} : le nom de la compétence « {skill} » est trop proche de celui d’une autre compétence, elle est donc enregistrée sous « {renamed} ».",
+  "error.import.hermesSkillSkipped": "{name} : la compétence « {skill} » est ignorée. {reason}",
   "error.import.transferRemoteTooLarge":
     "Un fichier de transfert pour un serveur rejoint doit faire moins de 100 Mo. Désactivez les fichiers des espaces de travail ou exportez moins d’agents.",
   "error.import.transferNotFile": "Ce fichier n’est pas un fichier de transfert OpenBot.",
@@ -98,6 +99,8 @@ export const messages = {
     "Un fichier de transfert doit faire moins de 64 Go et contenir moins de 500 000 fichiers. Désactivez les fichiers des espaces de travail ou exportez moins d’agents.",
   "error.import.transferHostUpdate":
     "Ce serveur accepte les fichiers de transfert de moins de 2 Go et de moins de 50 000 fichiers. Mettez le serveur à jour pour envoyer un fichier plus grand.",
+  "error.import.transferCopyHistoryUnavailable":
+    "L’un de ces serveurs ne peut pas copier l’historique des discussions. Mettez OpenBot à jour sur ce serveur ou désactivez « Historique des discussions ».",
   "error.import.transferMessagesHostUpdate":
     "Ce serveur utilise une version plus ancienne d’OpenBot qui ne peut pas importer les messages des discussions et des canaux. Pour les conserver, mettez le serveur à jour avant d’importer ce fichier.",
   "error.import.transferAgentInvalid": "L’agent {number} du fichier n’est pas valide. Il est ignoré.",

@@ -149,7 +149,7 @@ export const messages = {
     "Szukaj ikony prezentu. Kredyty powitalne muszą wystarczyć na całe żądanie. Nie możesz ich łączyć z kupionymi kredytami ani przenieść na serwer.",
   "sitePage.credits.license": "Pakiety i licencje",
   "sitePage.credits.licenseBody":
-    "Otwórz Kredyty w aplikacji, aby kupić pakiet dla siebie lub serwera. Co miesiąc licencja Starter daje {starter} kredytów. Licencja Team daje {team} kredytów dla {people} osób i {extra} za każdą kolejną osobę. Niewykorzystane kredyty z licencji wygasają co miesiąc.",
+    "Otwórz Kredyty w aplikacji, aby kupić pakiet dla siebie lub serwera. Co miesiąc każda osoba z licencją otrzymuje {amount} kredytów. Niewykorzystane kredyty z licencji wygasają co miesiąc.",
   "sitePage.credits.googleAppsBody":
     "Jeśli logujesz się do Google przez OpenBot, Gmail, Kalendarz Google i Dysk Google mają wspólną pulę {free} bezpłatnych wywołań miesięcznie na serwer. Potem 1 kredyt wystarcza na {perCredit} wywołań. W Gmailu każde wyszukanie wątków lub pobranie listy wersji roboczych liczy się jako {search} wywołań.",
   "sitePage.credits.unavailable": "Ceny modeli są tymczasowo niedostępne.",

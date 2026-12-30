@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servidores tienen créditos",
   },
   "mobile.settings.credits.yours": "Cuenta personal",
+  "mobile.settings.credits.activity.license": "Créditos de licencia",
+  "mobile.settings.credits.activity.licenseExpired": "Créditos de licencia caducados",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} tiene {amount} crédito",
     other: "{name} tiene {amount} créditos",
@@ -96,6 +98,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "«Automático» usa el idioma del teclado con el que escribes y, si no, el primer idioma de los ajustes del teléfono que admite.",
   "mobile.settings.dictation.serviceFooter": "Con «Automático», el servicio de voz detecta el idioma.",
+  "mobile.settings.dictation.modelFooter":
+    "Con «Automático», el modelo detecta el idioma. Si eliges un idioma, lo que digas en otros idiomas también puede escribirse en él.",
   "mobile.settings.dictation.automatic": "Automático",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} está en uso para el reconocimiento de voz. No usa el idioma del dictado. Para dictar en este idioma, usa el reconocimiento del teléfono.",
@@ -564,10 +568,13 @@ export const messages = {
     "Menos errores que Parakeet v3, en los mismos 25 idiomas europeos.",
   "mobile.settings.voice.models.description.zipformerThai": "Solo tailandés. Pequeño y rápido.",
   "mobile.settings.voice.models.description.lomasubOpen": "Solo tailandés. Menos errores que Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 idiomas con una descarga pequeña por idioma. Detecta el idioma hablado o puedes elegir uno.",
   "mobile.settings.voice.models.description.senseVoice": "Chino, cantonés, japonés, coreano e inglés. Rápido.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Más de 90 idiomas. Envía tu voz a ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen":
@@ -818,7 +825,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Las conversaciones por voz en {car} siguen desactivadas hasta que grabes tu voz con el micrófono del coche. Ese micrófono oye tu voz de forma distinta al teléfono, así que OpenBot guarda una grabación aparte para el coche.",
   "mobile.settings.voice.carPlay.connect":
-    "Conecta este teléfono a {car} para grabar con el micrófono del coche. Hazlo con el coche aparcado.",
+    "Conecta este teléfono a {car} y abre OpenBot en la pantalla del coche. Luego graba aquí con el micrófono del coche, con el coche aparcado.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Las conversaciones por voz en {car} siguen desactivadas hasta que vuelvas a grabar tu voz en el coche.",
 } as const satisfies PartialTranslation<typeof source>;

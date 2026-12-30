@@ -84,6 +84,7 @@ import type { TeamApiRequestContext } from "./request-context";
 
 export const JSON_LIMIT = 1024 * 1024;
 export const WEBRTC_FRAME_BODY_BUDGET = Math.floor(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES * 0.75);
+export const THREAD_EVENT_BODY_BUDGET = Math.floor(JSON_LIMIT * 0.75);
 
 export function skillListForPeer(
   skills: readonly InstalledSkill[],
@@ -94,6 +95,16 @@ export function skillListForPeer(
     ? skills
     : firstSkillsOfEachFolder(skills, SKILLS_PER_FOLDER_WITHOUT_LONG_LISTS);
   return skillsWithinBytes(firstSkills(shown, rows), WEBRTC_FRAME_BODY_BUDGET);
+}
+
+export function threadSnapshotWithin(snapshot: ConversationSnapshot, budget: number): ConversationSnapshot {
+  const sizes = snapshot.messages.map(({ trace: _addedAfterTheFit, ...message }) => jsonBytes(message) + 1);
+  let bytes = jsonBytes({ ...snapshot, messages: [] }) + sizes.reduce((sum, size) => sum + size, 0);
+  if (bytes <= budget) return snapshot;
+  let first = 0;
+  for (; first < sizes.length - 1 && bytes > budget; first += 1) bytes -= sizes[first] ?? 0;
+  const messages = snapshot.messages.slice(first);
+  return { ...snapshot, messages: bytes <= budget ? messages : messages.map(messageTextCut(messages, bytes - budget)) };
 }
 
 const CUT_TEXT_BYTES = 256 * 1024;

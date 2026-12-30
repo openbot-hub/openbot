@@ -86,6 +86,8 @@ export const messages = {
   "composer.voice.starting": "音声録音を開始しています",
   "composer.voice.requesting": "マイクへのアクセスを要求しています",
   "composer.voice.transcribing": "音声プロンプトを文字起こししています",
+  "composer.voice.transcribingPlaceholder": "録音を文字起こししています…",
+  "composer.voice.textAfterStop": "録音を停止すると、ここにテキストが表示されます。",
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で OpenBot にマイクの使用を許可してください。",
@@ -137,7 +139,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "マイクが停止しました。",
   "composer.voice.stopped.left": "音声入力中のメッセージから移動したため、録音を停止しました。",
   "composer.voice.languageNotice":
-    "音声入力は英語など 25 のヨーロッパ言語から言語を自動で判別します。ほかの言語の場合や、違う言語で書かれる場合は、使う言語を選んでください。音声入力は大きなモデル（{size}）を使い、テキストは停止後に表示されます。",
+    "音声入力は既定で英語と選択した言語をインストールします。別の言語を選ぶと65言語から小さなパック（{size}）を追加でき、その他の言語ではより大きなモデルに切り替えられます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
@@ -172,7 +174,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
   "composer.voice.otherLanguageOffer":
-    "音声入力が対応しているのは、英語など 25 のヨーロッパ言語です。ほかの言語で話した場合は、その言語を選択してください。その後、音声入力は大きなモデル（{size}）を使います。",
+    "音声入力は既定で英語と選択した言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
   "composer.voice.silentMicrophone": "マイク「{microphone}」から音が届いていません。",
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",

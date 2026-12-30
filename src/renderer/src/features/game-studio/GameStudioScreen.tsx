@@ -23,6 +23,8 @@ import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { createFirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { GameStudio, StudioFrame } from "@openbot/ui/features/game-studio/GameStudio";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/game-studio/game-studio.css";
 import { STARTERS } from "@openbot/ui/features/game-studio/starters";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
@@ -182,6 +184,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
     }
   }
   const [gamesFound, setGamesFound] = createSignal<Readonly<Record<string, boolean>>>({});
+  const [savedExports, setSavedExports] = createSignal<Readonly<Record<string, boolean>>>({});
   const engine = createGameEngineStatus(untrack(() => props.port.engine));
   async function saveApp(id: string) {
     const save = props.port.saveApp;
@@ -191,11 +194,36 @@ export function GameStudioScreen(props: StudioScreenProps) {
     const result = await trackedStudioAction("save_app", props.server?.kind, () => save(id), savedAppProblem).catch(
       (): SaveGameAppResult => ({ kind: "failed", problem: "broken" }),
     );
-    if (result.kind === "saved")
+    if (result.kind === "saved") {
       actionToast.success(t("app.gameStudio.savedApp", { name: result.name }), { id: toastId });
-    else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
+    } else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
     else if (result.kind === "copied") actionToast.warning(t("app.gameStudio.saveAppCopied"), { id: toastId });
     else actionToast.error(t(SAVE_PROBLEM_TEXT[result.problem]), { id: toastId });
+  }
+  async function exportWeb(id: string) {
+    const exportWeb = props.port.exportWeb;
+    if (!exportWeb) return;
+    const toastId = `studio-export-${id}`;
+    toast.loading(t("app.gameStudio.exportingWeb"), { id: toastId });
+    const result = await trackedStudioAction(
+      "save_app",
+      props.server?.kind,
+      () => exportWeb(id),
+      savedAppProblem,
+    ).catch((): SaveGameAppResult => ({ kind: "failed", problem: "broken" }));
+    if (result.kind === "saved") {
+      setSavedExports((exports) => ({ ...exports, [id]: true }));
+      actionToast.success(t("app.gameStudio.exportedWeb", { name: result.name }), { id: toastId });
+    } else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
+    else if (result.kind === "failed") actionToast.error(t(SAVE_PROBLEM_TEXT[result.problem]), { id: toastId });
+    else actionToast.warning(t("app.gameStudio.saveAppCopied"), { id: toastId });
+  }
+  async function openExport(id: string) {
+    try {
+      await props.port.openExport?.(id);
+    } catch (error) {
+      actionToast.error(errorMessage(error, t("app.error.actionFailed")));
+    }
   }
   function share(kind: StudioShareInput["kind"], agentId: string) {
     const input = { kind, agentId };
@@ -253,6 +281,10 @@ export function GameStudioScreen(props: StudioScreenProps) {
       onRemix={supportsData() && canChange() ? remix : undefined}
       hasGame={gamesFound()[selected() ?? ""] === true}
       onSaveApp={props.ready && props.port.saveApp ? (id) => void saveApp(id) : undefined}
+      onExportWeb={props.ready && props.port.exportWeb ? (id) => void exportWeb(id) : undefined}
+      onOpenSavedApp={
+        props.port.openExport && savedExports()[selected() ?? ""] ? (id) => void openExport(id) : undefined
+      }
       onEraseData={supportsData() && canChange() && gamesFound()[selected() ?? ""] ? eraseData : undefined}
       answerCount={supportsData() ? answers.count(selected()) : 0}
       onAnswers={answers.read}

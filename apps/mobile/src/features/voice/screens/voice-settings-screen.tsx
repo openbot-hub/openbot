@@ -17,6 +17,7 @@ import { CAR_NAME_KEY, carPlaySupported } from "@/features/car-play/car-play-nat
 import { modelCaptureAvailable } from "@/features/chat/components/use-model-dictation";
 import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import {
+  SETTINGS_GAP,
   SettingsContent,
   SettingsNote,
   SettingsRow,
@@ -24,6 +25,7 @@ import {
 } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { Disclosure } from "@/shared/components/disclosure";
 import { SaveError } from "@/shared/components/save-error";
 import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
@@ -35,7 +37,8 @@ import { GptLiveServerRows } from "../components/gpt-live-servers";
 import { PauseSlider } from "../components/pause-slider";
 import { useVoicePreview } from "../components/use-voice-preview";
 import { loadElevenLabsVoices, useElevenLabsVoices } from "../model/elevenlabs-voices";
-import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
+import { takesModelLanguage } from "../model/recognition-language";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
 import { conversationAudioSupported, speechNative } from "../model/speech-native";
@@ -254,27 +257,25 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
           />
         </SettingsRow>
       </SettingsSection>
-      {enabled ? (
-        <>
-          <SettingsSection>
-            <SettingsRow
-              supportingText={gptLiveVoiceLabel(voice, t)}
-              onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live" } })}
-            >
-              <Typography.Paragraph>{t("mobile.settings.voice.voice")}</Typography.Paragraph>
-            </SettingsRow>
-            <SettingsRow
-              supportingText={gptLiveModelLabel(model, t)}
-              onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live-model" } })}
-            >
-              <Typography.Paragraph>{t("mobile.settings.voice.gptLive.model")}</Typography.Paragraph>
-            </SettingsRow>
-          </SettingsSection>
-          <SettingsSection title={t("mobile.settings.voice.gptLive.serversTitle")}>
-            <GptLiveServerRows />
-          </SettingsSection>
-        </>
-      ) : null}
+      <Disclosure open={enabled} gap={SETTINGS_GAP} className="gap-7">
+        <SettingsSection>
+          <SettingsRow
+            supportingText={gptLiveVoiceLabel(voice, t)}
+            onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live" } })}
+          >
+            <Typography.Paragraph>{t("mobile.settings.voice.voice")}</Typography.Paragraph>
+          </SettingsRow>
+          <SettingsRow
+            supportingText={gptLiveModelLabel(model, t)}
+            onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live-model" } })}
+          >
+            <Typography.Paragraph>{t("mobile.settings.voice.gptLive.model")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title={t("mobile.settings.voice.gptLive.serversTitle")}>
+          <GptLiveServerRows />
+        </SettingsSection>
+      </Disclosure>
     </>
   );
 }
@@ -290,6 +291,7 @@ export function VoiceSettingsScreen() {
   const canRecognize = modelCaptureAvailable() || layoutPreview;
   const activeRecognition = useActiveRecognition();
   const languages = useChosenLanguages(useCanBeAutomatic(takesDictationLanguage(activeRecognition)));
+  const languageModel = takesModelLanguage(activeRecognition) ? activeRecognition : null;
   const showsDictationLanguage =
     (speechRecognition !== null || layoutPreview) && (!canRecognize || takesDictationLanguage(activeRecognition));
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
@@ -352,13 +354,16 @@ export function VoiceSettingsScreen() {
           footer={
             activeRecognition === "system"
               ? t("mobile.settings.dictation.footer")
-              : t("mobile.settings.dictation.serviceFooter")
+              : languageModel
+                ? t("mobile.settings.dictation.modelFooter")
+                : t("mobile.settings.dictation.serviceFooter")
           }
+          model={languageModel}
           serviceLanguages={activeRecognition === "system" ? undefined : WHISPER_LANGUAGES}
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
+      {hasWebRtcNativeModule || layoutPreview ? <GptLiveSection onError={showError} /> : null}
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>
   );

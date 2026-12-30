@@ -50,16 +50,14 @@ const phoneSecrets = new Map<string, string>();
 const phoneSecureStore = {
   getItem: (key: string) => phoneSecrets.get(key) ?? null,
   setItem: (key: string, value: string) => void phoneSecrets.set(key, value),
+  getItemAsync: async (key: string) => phoneSecrets.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void phoneSecrets.set(key, value),
   deleteItemAsync: async (key: string) => void phoneSecrets.delete(key),
 };
 
 plugin({
   name: `${NAME}-module-paths`,
   setup(build) {
-    build.module("@openbot/ui/components/SkillPreview", () => ({
-      loader: "object",
-      exports: { skillExamplePrompt: () => "" },
-    }));
     build.module("expo-file-system/legacy", () => ({ loader: "object", exports: phoneFileSystem }));
     build.module("expo-secure-store", () => ({ loader: "object", exports: phoneSecureStore }));
     build.module("expo-crypto", () => ({ loader: "object", exports: { randomUUID: () => crypto.randomUUID() } }));
@@ -241,12 +239,12 @@ const {
   } | null;
 } = await import(pathToFileURL(MOBILE_OUTBOX_FILES).href);
 const {
-  readQueueEdit,
+  readQueueEditAsync,
   saveQueueEdit,
   deleteQueueEdit,
 }: {
-  readQueueEdit(key: string): { keepAttachmentIds: string[] } | null;
-  saveQueueEdit(key: string, edit: { keepAttachmentIds: string[] }): void;
+  readQueueEditAsync(key: string): Promise<{ keepAttachmentIds: string[] } | null>;
+  saveQueueEdit(key: string, edit: { keepAttachmentIds: string[] }): Promise<void>;
   deleteQueueEdit(key: string): Promise<void>;
 } = await import(pathToFileURL(MOBILE_QUEUE_EDIT).href);
 const { OutboxStore }: { OutboxStore: new (options: MobileStoreOptions) => MobileStoreView } = await import(
@@ -1045,13 +1043,13 @@ const cases: { name: string; run: () => Promise<void> }[] = [
         keepAttachmentIds: attachments(count).map(({ id }) => id),
         addedAttachments: [],
       });
-      saveQueueEdit("queue-edit", edit(10));
+      await saveQueueEdit("queue-edit", edit(10));
       assert.ok(phoneSecrets.get("queue-edit"));
-      saveQueueEdit("queue-edit", edit(50));
+      await saveQueueEdit("queue-edit", edit(50));
       assert.equal(phoneSecrets.get("queue-edit"), "", "The released app finds no edit that it cannot read.");
-      assert.equal(readQueueEdit("queue-edit")?.keepAttachmentIds.length, 50);
-      saveQueueEdit("queue-edit", edit(3));
-      assert.equal(readQueueEdit("queue-edit")?.keepAttachmentIds.length, 3);
+      assert.equal((await readQueueEditAsync("queue-edit"))?.keepAttachmentIds.length, 50);
+      await saveQueueEdit("queue-edit", edit(3));
+      assert.equal((await readQueueEditAsync("queue-edit"))?.keepAttachmentIds.length, 3);
       await deleteQueueEdit("queue-edit");
       assert.equal(phoneSecrets.size, 0);
     },

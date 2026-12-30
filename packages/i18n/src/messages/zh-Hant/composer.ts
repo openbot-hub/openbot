@@ -77,6 +77,8 @@ export const messages = {
   "composer.voice.starting": "正在開始語音錄製",
   "composer.voice.requesting": "正在申請麥克風權限",
   "composer.voice.transcribing": "正在轉寫語音指令",
+  "composer.voice.transcribingPlaceholder": "正在轉寫錄音…",
+  "composer.voice.textAfterStop": "停止錄音後，文字會顯示在這裡。",
   "composer.voice.start": "用語音建立指令",
   "composer.voice.blocked": "麥克風權限已被阻止。請在系統設定中允許 OpenBot 使用麥克風。",
   "composer.voice.noMicrophone": "找不到可用的麥克風。",
@@ -125,7 +127,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "麥克風已停止。",
   "composer.voice.stopped.left": "你離開了正在口述的訊息，錄音已停止。",
   "composer.voice.languageNotice":
-    "聽寫會在英語等 25 種歐洲語言中自動識別語言。如果你說其他語言，或者文字變成了錯誤的語言，請選擇你的語言。聽寫隨後會使用更大的模型（{size}），文字會在你停止後顯示。",
+    "聽寫預設安裝英語和您選擇的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
   "composer.voice.languageNotice.action": "我說其他語言",
   "composer.send.saveQueued": "儲存排隊中的訊息",
   "composer.send.voice": "發出語音訊息",
@@ -157,7 +159,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "未錄到語音。",
   "composer.voice.noSpeechDetected": "沒有聽到語音。",
   "composer.voice.otherLanguageOffer":
-    "聽寫支援英語等 25 種歐洲語言。如果你說的是其他語言，請選擇該語言。聽寫隨後會使用更大的模型（{size}）。",
+    "聽寫預設安裝英語和您選擇的語言。如果您說了其他語言，請選擇它以安裝語言包（{size}）。",
   "composer.voice.transcriptTooShort": "此錄音只轉寫了一小部分。",
   "composer.voice.silentMicrophone": "麥克風「{microphone}」沒有傳來聲音。",
   "composer.voice.silentMicrophoneUnnamed": "麥克風沒有傳來聲音。",

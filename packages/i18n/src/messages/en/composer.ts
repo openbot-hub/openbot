@@ -81,6 +81,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.starting": "Starting voice recording",
   "composer.voice.requesting": "Requesting microphone access",
   "composer.voice.transcribing": "Transcribing voice prompt",
+  "composer.voice.transcribingPlaceholder": "Transcribing your recording…",
+  "composer.voice.textAfterStop": "Your text appears here when you stop recording.",
   "composer.voice.start": "Create prompt with voice",
   "composer.voice.blocked": "Microphone access is blocked. Allow OpenBot to use the microphone in system settings.",
   "composer.voice.noMicrophone": "No microphone is available.",
@@ -131,7 +133,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.stopped.microphone": "The microphone stopped.",
   "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
-    "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
+    "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
@@ -166,7 +168,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
   "composer.voice.otherLanguageOffer":
-    "Dictation knows 25 European languages, such as English. If you spoke another language, select it. Dictation then uses a larger model ({size}).",
+    "Dictation installs English and your chosen language by default. If you spoke another language, select it to install its pack ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",

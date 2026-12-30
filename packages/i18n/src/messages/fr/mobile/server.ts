@@ -3,14 +3,14 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Les requêtes et les réponses passent par OpenBot. OpenBot ne les stocke pas.",
+  "mobile.server.incomingMcp.action.apps": "Utiliser les apps connectées des agents",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Contrôler l’ordinateur",
   "mobile.server.remoteDesktop.unlockPrompt": "Déverrouillez pour contrôler l’ordinateur",
   "mobile.server.remoteDesktop.connecting": "Connexion à l’ordinateur…",
   "mobile.server.remoteDesktop.unsupported":
     "Ce serveur ne peut pas partager son écran. Mettez à jour OpenBot sur l’ordinateur.",
-  "mobile.server.remoteDesktop.notReady":
-    "Le bureau à distance n’est pas configuré sur cet ordinateur. Configurez-le dans OpenBot sur l’ordinateur, dans Réglages.",
   "mobile.server.remoteDesktop.offline": "Le serveur n’est pas connecté. Réessayez quand il sera en ligne.",
   "mobile.server.remoteDesktop.appUpdate": "Mettez à jour l’app pour contrôler un ordinateur.",
   "mobile.server.remoteDesktop.streamNotReady": "L’ordinateur n’a pas envoyé son écran. Réessayez.",
@@ -363,6 +363,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Annuler",
   "mobile.server.threads.reopen": "Restaurer",
   "mobile.server.threads.queued": "Messages en attente dans ce fil",
+  "mobile.server.threads.queuedCount": { one: "{count} message en attente", other: "{count} messages en attente" },
   "mobile.server.threads.failedTitle": "Le fil a échoué",
   "mobile.server.threads.failedBody": "Le fournisseur n’a donné aucune raison. Envoyez un message pour réessayer.",
   "mobile.server.threads.messagePlaceholder": "Message au fil",
@@ -461,6 +462,16 @@ export const messages = {
   "mobile.server.members.linkHint": "Partagez un lien à usage unique pour inviter une personne sur ce serveur.",
   "mobile.server.members.updateFailed": "Impossible de mettre à jour ce membre. Réessayez.",
   "mobile.server.members.limitCount": { one: "{count} membre sur {limit}", other: "{count} membres sur {limit}" },
+  "mobile.server.members.licensed": "Licence OpenBot",
+  "mobile.server.organization.access":
+    "Ce serveur appartient à {name}. Seules les personnes qui ont une licence peuvent le rejoindre.",
+  "mobile.server.organization.emailHint":
+    "Seul le propriétaire ou un admin de l’organisation peut inviter une personne sans licence. Elle reçoit une licence libre.",
+  "mobile.server.organization.linkHint":
+    "Avec un lien, seules les personnes qui ont déjà une licence peuvent rejoindre le serveur. Pour donner une licence à une personne, invitez-la par e-mail.",
+  "mobile.server.organization.guest": "Invité",
+  "mobile.server.organization.noLicense": "Sans licence",
+  "mobile.server.members.licensedCredits": { one: "{amount} crédit par mois", other: "{amount} crédits par mois" },
   "mobile.server.members.loadFailedTitle": "Impossible de charger les membres",
   "mobile.server.members.empty": "Aucun membre.",
   "mobile.server.members.loading": "Chargement des membres…",
@@ -673,7 +684,7 @@ export const messages = {
     "Mettez à jour OpenBot sur ce serveur pour changer sa limite de fils ici.",
   "mobile.server.settings.agentTaskLimit": "Fils en parallèle par agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps. Au-delà de 8, un agent peut aussi lancer lui-même plus de fils.",
   "mobile.server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "mobile.server.settings.agentLimit": "Agents sur ce serveur",
   "mobile.server.settings.agentLimitDescription": {
@@ -852,6 +863,8 @@ export const messages = {
     "« Automatique » utilise les réglages de proxy de l’ordinateur qui exécute le serveur. Un changement ferme les onglets ouverts du profil.",
   "mobile.server.browserProxies.shareHint":
     "Pour utiliser votre ordinateur, partagez-le dans l’application de bureau OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot sur {host} ne peut pas lire le fichier du Vault. Sur {host}, déverrouillez le trousseau du système, puis quittez OpenBot et rouvrez-le. Réinitialisez-y le Vault seulement si cela ne suffit pas.",
   "mobile.server.vault.importFailedTitle": "Impossible d’importer les mots de passe",
   "mobile.server.vault.payWithoutAsking": "Payer sans demander",
   "mobile.server.vault.cardLimitPayment": "Limite par paiement (USD)",

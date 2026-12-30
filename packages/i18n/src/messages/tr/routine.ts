@@ -241,6 +241,10 @@ export const messages = {
   "routine.calendar.upcoming": "Sıradaki çalışmalar",
   "routine.calendar.upcomingEmpty": "Sırada çalışma yok.",
   "routine.calendar.dayEmpty": "Bu gün hiç çalışma yok.",
+  "routine.calendar.dayOnlyRepeating": "Bu gün yalnızca yinelenen rutinler çalışır.",
+  "routine.calendar.repeating": "Yinelenen",
+  "routine.calendar.failedToday": { one: "bugün {count} başarısız", other: "bugün {count} başarısız" },
+  "routine.calendar.less": "Daha az göster",
   "routine.calendar.emptyLead": "Bir kez kurun.",
   "routine.calendar.emptyTitle": "Sabah uyanın, iş {done}.",
   "routine.calendar.emptyDone": "bitmiş",
@@ -326,6 +330,8 @@ export const messages = {
     "Ana makine çevrim dışı. Bağlanana kadar bu uç noktaya gelen istekler başarısız olur.",
   "routine.webhook.hostRemoved":
     "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden bu uç nokta artık çalışmıyor. Yeni bir uç nokta almak için yeniden bağlayın ve onu gönderene verin.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot bu rutinin imzalama gizli anahtarını okuyamıyor, bu yüzden her isteği reddediyor. Gizli anahtarı yeniden oluşturun ve yenisini gönderene verin.",
   "routine.webhook.connectAgain": "Yeniden bağla",
   "routine.webhook.connectAgainFailed": "Bu OpenBot yeniden bağlanamadı. Tekrar deneyin.",
   "routine.webhook.events": "Olaylar",
@@ -370,6 +376,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Gönderenin gizli anahtarı",
   "routine.webhook.senderSecretConfirm": "Kullan",
   "routine.webhook.senderSecretFailed": "Gönderenin gizli anahtarı kaydedilemedi.",
+  "routine.webhook.verifyNotion": "Notion webhook doğrula",
+  "routine.webhook.notionTitle": "Notion webhook doğrulama",
+  "routine.webhook.notionWaiting":
+    "Bu rutinin uç noktasıyla Notion içinde webhook aboneliğini oluşturun. OpenBot burada Notion doğrulama belirtecini bekler.",
+  "routine.webhook.notionReady":
+    "Doğrulamayı tamamlamak için bu belirteci Notion’a yapıştırın. OpenBot bunu imzalama sırrı olarak kaydetti.",
+  "routine.webhook.notionToken": "Doğrulama belirteci",
+  "routine.webhook.notionCopyToken": "Doğrulama belirtecini kopyala",
+  "routine.webhook.notionFailed": "Notion webhook doğrulaması başlatılamadı.",
+  "routine.webhook.notionExpired": "Doğrulama zaman aşımına uğradı. Notion’ı beklemek için tekrar başlatın.",
+  "routine.webhook.notionRetry": "Tekrar dene",
   "routine.webhook.giveSecret": "İmzalama gizli anahtarını {name} ajanına ver",
   "routine.webhook.giveSecretTitle": "{name} ajanına yeni bir imzalama gizli anahtarı verilsin mi?",
   "routine.webhook.giveSecretDescription":
@@ -389,6 +406,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Bekle ve sıfırlamadan sonra çalıştır",
   "routine.settings.limitPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy": "Planlanan zamanda OpenBot kapalıysa",
+  "routine.settings.missedPolicyBusy": "Planlanan zamanda OpenBot kapalı veya meşgulse",
   "routine.settings.missedPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy.runOnce": "OpenBot açıldığında bir kez çalıştır",
   "routine.settings.runInThread": "Ayrı bir dizide çalıştır",

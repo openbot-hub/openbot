@@ -1,4 +1,4 @@
-import { DEFAULT_VOICE_MODEL_ID, isMeetModelId, type MeetModelId } from "@openbot/contracts/ipc";
+import { DEFAULT_MEET_MODEL_ID, isMeetModelId, type MeetModelId } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 
 interface MeetMessage {
@@ -151,7 +151,7 @@ function meetEvent(message: MeetMessage, body: string) {
   const modelId = sourceTextValues(body, "status.agent.meetModel")?.modelId;
   if (isMeetModelId(modelId)) return { kind: "model" as const, modelId, fallback: false };
   if (body === sourceText("status.agent.meetModelFallback"))
-    return { kind: "model" as const, modelId: DEFAULT_VOICE_MODEL_ID, fallback: true };
+    return { kind: "model" as const, modelId: DEFAULT_MEET_MODEL_ID, fallback: true };
   const taskId = sourceTextValues(body, "status.agent.meetThread")?.id;
   if (taskId?.startsWith("openbot-thread-") && meetId.test(taskId.slice("openbot-thread-".length)))
     return { kind: "thread" as const, taskId };

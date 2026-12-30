@@ -248,6 +248,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Segredo de assinatura",
   "mobile.agent.webhook.secretHidden": "Segredo de assinatura, oculto",
   "mobile.agent.webhook.secretOnce": "Copie este segredo agora. Ele não será mostrado de novo.",
+  "mobile.agent.webhook.secretUnreadable":
+    "O OpenBot não consegue ler o segredo de assinatura desta rotina, então recusa cada requisição. Regenere o segredo e passe o novo segredo ao remetente.",
   "mobile.agent.webhook.copySecret": "Copiar segredo",
   "mobile.agent.webhook.secretUrl": "URL com segredo",
   "mobile.agent.webhook.copySecretUrl": "Copiar URL com segredo",
@@ -271,6 +273,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Dar segredo",
   "mobile.agent.webhook.giveFailed": "Não foi possível dar o segredo de assinatura ao agente. Tente de novo.",
   "mobile.agent.webhook.given": "{name} tem o novo segredo de assinatura.",
+  "mobile.agent.webhook.verifyNotion": "Verificar webhook do Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "Aguardando o Notion… Crie a assinatura de webhook no Notion com o endpoint acima.",
+  "mobile.agent.webhook.notionReady":
+    "Cole este token no Notion para verificar. O OpenBot o salvou como segredo de assinatura.",
+  "mobile.agent.webhook.notionToken": "Token de verificação do Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copiar token de verificação",
+  "mobile.agent.webhook.notionFailed": "Não foi possível iniciar a verificação do Notion.",
+  "mobile.agent.webhook.notionExpired": "A verificação expirou. Inicie novamente para aguardar o Notion.",
+  "mobile.agent.webhook.notionCancel": "Cancelar verificação",
   "mobile.agent.webhook.activity": "Atividade",
   "mobile.agent.webhook.activityFailed": "Não foi possível carregar a atividade. Tente de novo.",
   "mobile.agent.webhook.activity.ignored": "Ignorada",
@@ -329,6 +341,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuto",
   "mobile.agent.record.timeZone": "Fuso horário",
   "mobile.agent.record.missedPolicy": "Se o servidor estava desligado no horário agendado",
+  "mobile.agent.record.missedPolicyBusy": "Se o servidor estava desligado ou ocupado no horário agendado",
   "mobile.agent.record.missedPolicy.skip": "Pular esta execução",
   "mobile.agent.record.missedPolicy.runOnce": "Executar uma vez quando o servidor voltar",
   "mobile.agent.record.checkScript": "Script de verificação",
@@ -793,7 +806,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Verifique se o app para computador está em execução e tente de novo.",
   "mobile.agent.home.noServers": "Sem servidores disponíveis",
   "mobile.agent.home.noServersBody":
-    "Abra o OpenBot no seu computador com esta conta e ative Publicar este servidor em Configurações do servidor → Membros. Ou entre em um servidor remoto.",
+    "Abra o OpenBot no seu computador com esta conta e ative “Tornar este servidor público” em Configurações de servidor → Membros. Ou entre em um servidor remoto.",
   "mobile.agent.home.chooseServer": "Selecione um servidor",
   "mobile.agent.home.openServers": "Ver servidores",
   "mobile.agent.home.noChatOpen": "Nenhum chat aberto",
@@ -802,7 +815,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Esperando pela conexão",
   "mobile.agent.home.waitingBody": "A lista de agentes é carregada quando este servidor se conectar.",
   "mobile.agent.home.waitingOwnerBody":
-    "Verifique se o computador de {name} está ligado e se o OpenBot está aberto nele. Se este servidor roda no app OpenBot para computador, verifique também se Publicar este servidor está ativado em Configurações do servidor → Membros.",
+    "Verifique se o computador de {name} está ligado e se o OpenBot está aberto nele. Se este servidor roda no app OpenBot para computador, verifique também se “Tornar este servidor público” está ativado em Configurações de servidor → Membros.",
   "mobile.agent.home.noAgents": "Este servidor não tem agentes",
   "mobile.agent.home.noAgentsBody": "Adicione um agente e comece a trabalhar direto do celular.",
   "mobile.agent.home.chatOptions": "Opções de chat",

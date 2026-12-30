@@ -244,6 +244,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Secret de signature",
   "mobile.agent.webhook.secretHidden": "Secret de signature, masqué",
   "mobile.agent.webhook.secretOnce": "Copiez ce secret maintenant. Il ne sera plus affiché.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot ne peut pas lire le secret de signature de cette routine et refuse donc chaque requête. Régénérez le secret, puis donnez le nouveau secret à l’expéditeur.",
   "mobile.agent.webhook.copySecret": "Copier le secret",
   "mobile.agent.webhook.secretUrl": "URL avec secret",
   "mobile.agent.webhook.copySecretUrl": "Copier l’URL avec secret",
@@ -267,6 +269,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Donner",
   "mobile.agent.webhook.giveFailed": "Impossible de donner le secret de signature à l’agent. Réessayez.",
   "mobile.agent.webhook.given": "{name} a le nouveau secret de signature.",
+  "mobile.agent.webhook.verifyNotion": "Vérifier le webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "En attente de Notion… Créez l’abonnement webhook dans Notion avec le point de terminaison ci-dessus.",
+  "mobile.agent.webhook.notionReady":
+    "Collez ce jeton dans Notion pour vérifier. OpenBot l’a enregistré comme secret de signature.",
+  "mobile.agent.webhook.notionToken": "Jeton de vérification Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copier le jeton de vérification",
+  "mobile.agent.webhook.notionFailed": "Impossible de démarrer la vérification Notion.",
+  "mobile.agent.webhook.notionExpired": "La vérification a expiré. Recommencez pour attendre Notion.",
+  "mobile.agent.webhook.notionCancel": "Annuler la vérification",
   "mobile.agent.webhook.activity": "Activité",
   "mobile.agent.webhook.activityFailed": "Impossible de charger l’activité. Réessayez.",
   "mobile.agent.webhook.activity.ignored": "Ignoré",
@@ -326,6 +338,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minute",
   "mobile.agent.record.timeZone": "Fuseau horaire",
   "mobile.agent.record.missedPolicy": "Si le serveur était éteint à l’heure prévue",
+  "mobile.agent.record.missedPolicyBusy": "Si le serveur était éteint ou occupé à l’heure prévue",
   "mobile.agent.record.missedPolicy.skip": "Ignorer cette exécution",
   "mobile.agent.record.missedPolicy.runOnce": "Exécuter une fois au retour du serveur",
   "mobile.agent.record.checkScript": "Script de vérification",

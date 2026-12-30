@@ -239,6 +239,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ondertekeningsgeheim",
   "mobile.agent.webhook.secretHidden": "Ondertekeningsgeheim, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "mobile.agent.webhook.copySecret": "Kopieer geheim",
   "mobile.agent.webhook.secretUrl": "URL met geheim",
   "mobile.agent.webhook.copySecretUrl": "URL met geheim kopiëren",
@@ -261,6 +263,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Geven",
   "mobile.agent.webhook.giveFailed": "Kan het ondertekeningsgeheim niet aan de agent geven. Probeer het opnieuw.",
   "mobile.agent.webhook.given": "{name} heeft het nieuwe ondertekeningsgeheim.",
+  "mobile.agent.webhook.verifyNotion": "Notion-webhook verifiëren",
+  "mobile.agent.webhook.notionWaiting":
+    "Wachten op Notion… Maak het webhook-abonnement in Notion aan met het eindpunt hierboven.",
+  "mobile.agent.webhook.notionReady":
+    "Plak dit token in Notion om te verifiëren. OpenBot heeft het opgeslagen als ondertekeningsgeheim.",
+  "mobile.agent.webhook.notionToken": "Notion-verificatietoken",
+  "mobile.agent.webhook.copyNotionToken": "Verificatietoken kopiëren",
+  "mobile.agent.webhook.notionFailed": "De Notion-verificatie kon niet worden gestart.",
+  "mobile.agent.webhook.notionExpired": "De verificatie is verlopen. Start opnieuw om op Notion te wachten.",
+  "mobile.agent.webhook.notionCancel": "Verificatie annuleren",
   "mobile.agent.webhook.activity": "Activiteit",
   "mobile.agent.webhook.activityFailed": "Kan de activiteit niet laden. Probeer het opnieuw.",
   "mobile.agent.webhook.activity.ignored": "Genegeerd",
@@ -319,6 +331,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuut",
   "mobile.agent.record.timeZone": "Tijdzone",
   "mobile.agent.record.missedPolicy": "Als de server uitstond op het geplande tijdstip",
+  "mobile.agent.record.missedPolicyBusy": "Als de server uitstond of bezig was op het geplande tijdstip",
   "mobile.agent.record.missedPolicy.skip": "Deze run overslaan",
   "mobile.agent.record.missedPolicy.runOnce": "Eenmaal uitvoeren als de server terug is",
   "mobile.agent.record.checkScript": "Controlescript",

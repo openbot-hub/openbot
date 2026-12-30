@@ -39,8 +39,9 @@ interface TasksPanelProps {
 }
 
 export function TasksPanel(props: TasksPanelProps) {
-  const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest, turnStepLines } = useTurns();
+  const { agentList, allProfiles } = useAgents();
+  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines, wholeApproval } =
+    useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -83,7 +84,9 @@ export function TasksPanel(props: TasksPanelProps) {
       source={desktopTasksSource()}
       failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
       agents={agentList()}
+      namedAgents={allProfiles()}
       mediaApproval={mediaApproval}
+      wholeApproval={wholeApproval}
       voice={createTasksVoice}
       onOpenLink={(url) => void appPort().openUrl(url)}
       onAttachmentAction={attachmentFiles.open}
@@ -96,6 +99,7 @@ export function TasksPanel(props: TasksPanelProps) {
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+      compactingThread={(threadId) => threadContextStates()[threadId]?.compaction?.status === "running"}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);

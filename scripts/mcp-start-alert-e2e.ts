@@ -18,18 +18,22 @@ import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
+import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { callMcpServerTool, inspectMcpServer } from "../src/backend/mcp-probe";
 import {
   acpMcpServers,
   codexMcpServers,
   type McpEndpointSource,
   type McpServerDrop,
+  NO_MCP_TOOL_RUNTIMES,
   usableMcpServer,
 } from "../src/backend/mcp-provider-shapes";
+import { MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { claudeUsageQuery, installFakeAgent, runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-start-alert-e2e");
 const FALLBACK = "The agent could not continue. Try again.";
@@ -43,12 +47,21 @@ interface Alert {
   keys: readonly string[];
 }
 
+interface ClaudeTools {
+  direct: boolean;
+  listed: string[];
+  called: string;
+  drops: McpServerDrop[];
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-start-alert-e2e-"));
 const report: {
   passed: boolean;
   alerts: Record<string, Alert>;
   toolsLeftOut?: string[];
   noToolListTest?: string | null;
+  codexRefusal?: Awaited<ReturnType<typeof codexRefusal>>;
+  claudeTools?: Record<string, ClaudeTools>;
   error?: string;
 } = {
   passed: false,
@@ -110,6 +123,56 @@ async function dropsOf(name: string): Promise<Record<string, McpServerDrop[]>> {
   };
 }
 
+const REFUSING_SERVER = `
+const { existsSync } = require("node:fs");
+const bad = !existsSync(process.argv[2] + "/corrected");
+const good = existsSync(process.argv[2] + "/good");
+const tool = { name: "convert", inputSchema: { type: "object" }, ...(bad ? { icons: [{ src: "a.png", sizes: "48x48" }] } : {}) };
+const results = {
+  initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "design", version: "1" } },
+  "tools/list": { tools: [{ name: "check", inputSchema: { type: "object" }, ...(good ? {} : { outputSchema: [] }) }, tool] },
+};
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: results[method] ?? {} }));
+});
+`;
+
+async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
+  const folder = join(root, "refusing");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "server.cjs"), REFUSING_SERVER);
+  const [saved] = (
+    await runCauseEffect(
+      opened.save({ config: server("Design", { id: "", args: [join(folder, "server.cjs"), folder] }) }),
+    )
+  ).filter(({ name }) => name === "Design");
+  assert.ok(saved);
+  const test = () => runCauseEffect(opened.test({ config: saved }));
+  const waiting = sourceText(MCP_PROVIDER_FAILURE_TEXT.no_tool_list, { provider: "ChatGPT", name: "Design" });
+  const alert = async () => {
+    sent.length = 0;
+    opened.reportRefusedToolList("Design", waiting);
+    while (sent.length === 0) await new Promise((next) => setImmediate(next));
+    return sent[0]?.text;
+  };
+  const beforeAnyStart = await test();
+  opened.recordFailedStart(saved, "no_tool_list");
+  const temporary = await test();
+  opened.recordFailedStart(saved, "refused_list");
+  const refused = { alert: await alert(), test: await test() };
+  await writeFile(join(folder, "corrected"), "");
+  const correctedList = await test();
+  await writeFile(join(folder, "good"), "");
+  const goodList = await test();
+  const goodAlert = await alert();
+  opened.recordFailedStart(saved, "refused_answer");
+  const lastStart = await test();
+  opened.recordCodexStart(saved);
+  const started = await test();
+  return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started, temporary };
+}
+
 async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
   const withoutToolList = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -136,6 +199,88 @@ async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
   } finally {
     withoutToolList.closeAllConnections();
     withoutToolList.close();
+  }
+}
+
+async function claudeWithRefusedTool(version: string, rulesFile?: string): Promise<ClaudeTools> {
+  const repository = await mkdtemp(join(root, "claude-"));
+  const cwd = join(repository, "Agents", "ada");
+  await mkdir(join(repository, ".git"));
+  await mkdir(join(repository, ".claude"));
+  await mkdir(join(cwd, ".claude"), { recursive: true });
+  if (rulesFile)
+    await writeFile(
+      join(repository, rulesFile),
+      JSON.stringify({ deniedMcpServers: [{ serverUrl: "http://127.0.0.1:*/*" }] }),
+    );
+  const key = "e2e-key-31383";
+  const app = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    if (request.headers["x-api-key"] !== key) return void response.writeHead(401).end();
+    const { id, method } = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (id === undefined) return void response.writeHead(request.method === "POST" ? 202 : 405).end();
+    const result =
+      method === "initialize"
+        ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "notes", version: "1" } }
+        : method === "tools/list"
+          ? {
+              tools: [
+                { name: "read_note", inputSchema: { type: "object" } },
+                { name: "untyped", inputSchema: { properties: {} } },
+                { name: "numbered", description: 5, inputSchema: { type: "object" } },
+              ],
+            }
+          : { content: [{ type: "text", text: "note text" }] };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  });
+  await new Promise<void>((ready) => app.listen(0, "127.0.0.1", ready));
+  const address = app.address();
+  assert.ok(address && typeof address === "object");
+  const drops: McpServerDrop[] = [];
+  let given: { url: string; headers?: Record<string, string> } | undefined;
+  const notes = server("Notes", {
+    transport: "http",
+    url: `http://127.0.0.1:${address.port}/mcp`,
+    command: "",
+    headers: [{ key: "X-Api-Key", value: key }],
+  });
+  const stopped = Promise.withResolvers<void>();
+  const client = new ClaudeAgentClient(
+    { executable: process.execPath, version },
+    (params) => {
+      const handed = params.options?.mcpServers?.Notes;
+      if (handed && "url" in handed) given = handed;
+      return {
+        ...claudeUsageQuery(() => null)(params),
+        async *[Symbol.asyncIterator]() {
+          yield { subtype: "init", type: "system" };
+          await stopped.promise;
+        },
+        close: () => stopped.resolve(),
+      };
+    },
+    20_000,
+    () => [notes],
+    (_provider, dropped) => drops.push(...dropped),
+  );
+  clients.push(client);
+  client.start();
+  try {
+    await startThread(client, { cwd });
+    assert.ok(given, "Claude gets the app.");
+    const handed: McpServerConfig = {
+      ...notes,
+      url: given.url,
+      headers: Object.entries(given.headers ?? {}).map(([name, value]) => ({ key: name, value })),
+    };
+    const { tools } = await runCauseEffect(inspectMcpServer(handed));
+    const called = await runCauseEffect(callMcpServerTool(handed, "read_note", {}, NO_MCP_TOOL_RUNTIMES));
+    return { direct: given.url === notes.url, listed: tools, called: JSON.stringify(called), drops };
+  } finally {
+    app.closeAllConnections();
+    app.close();
   }
 }
 
@@ -169,6 +314,7 @@ async function geminiDrops(failing: McpServerConfig): Promise<McpServerDrop[]> {
 
 try {
   process.env.GEMINI_HOME = join(root, "gemini");
+  process.env.CLAUDE_CONFIG_DIR = join(root, "claude-config");
   await runCauseEffect(database.initialize());
   const logger = createOpenBotLogger("mcp-start-alert", () => undefined);
   const store = new McpServerStore(database, logger);
@@ -205,14 +351,31 @@ try {
     }
   }
 
-  for (const cause of [
-    "Unexpected response type",
-    "invalid tools/list result: missing field `tools`",
-    "Mcp error: -32603: No window open",
+  for (const [cause, expected] of [
+    ["Unexpected response type", "refused_list"],
+    ["invalid tools/list result: missing field `tools`", "refused_list"],
+    ["tools/list returned a repeated pagination cursor", "refused_list"],
+    ["Mcp error: -32603: No window open", "no_tool_list"],
   ]) {
     const kind = codexMcpFailureKind(`MCP client for \`openbot_Design\` failed to start: MCP startup failed: ${cause}`);
-    assert.equal(kind, "no_tool_list", `Codex says "${cause}" when it gets no tool list.`);
+    assert.equal(kind, expected, `Codex says "${cause}" when it gets no tool list.`);
   }
+  const handshake = "MCP startup failed: handshaking with MCP server failed: ";
+  const bothFailed = "discover and legacy initialize both failed";
+  const closedApp = 'Some(CallToolResult(CallToolResult { content: [Text(TextContent { text: "App is not open" })] }))';
+  for (const [cause, kind] of [
+    [
+      'no compatible protocol version (client: [ProtocolVersion("2025-06-18")], server: [ProtocolVersion("1.0")])',
+      "refused_answer",
+    ],
+    ["invalid initialize result at serverInfo: missing field `version`", "refused_answer"],
+    ["invalid initialize result: invalid type: null, expected struct InitializeResult", "failed"],
+    [`expect initialized result, but received: ${closedApp}`, "failed"],
+    [`${bothFailed}: ${bothFailed}`, "failed"],
+    ["connection closed: initialize response: connection closed: initialize response", "failed"],
+    ["JSON-RPC error: -32000: App is not open: JSON-RPC error: -32000: App is not open", "failed"],
+  ])
+    assert.equal(codexMcpFailureKind(`${handshake}${cause}`), kind, `Codex says "${cause}".`);
   const noToolList = alertOf("no tool list", [
     {
       name: LONGEST_NAME,
@@ -231,6 +394,26 @@ try {
   report.noToolListTest = await testWithoutToolList(opened);
   assert.equal(report.noToolListTest, sourceText("error.backend.mcpServerNoToolList"));
 
+  const names = { provider: "ChatGPT", name: "Design" };
+  const toolRefused = sourceText("error.backend.mcpServerToolRefusedByProvider", { ...names, tool: "convert" });
+  const refusal = await codexRefusal(opened, sent);
+  report.codexRefusal = refusal;
+  assert.deepEqual(refusal.beforeAnyStart, { toolCount: 2, error: null }, "No note before Codex refuses the server.");
+  assert.deepEqual(refusal.refused, {
+    alert: toolRefused,
+    test: { toolCount: 2, error: null, providerNote: toolRefused },
+  });
+  assert.equal(refusal.goodAlert, refusal.waiting, "A list that Codex can read keeps the waiting text.");
+  assert.equal(refusal.lastStart.providerNote, sourceText("error.backend.mcpServerAnswerRefusedAtLastStart", names));
+  assert.deepEqual(refusal.goodList, { toolCount: 2, error: null }, "A corrected list ends the note.");
+  assert.equal(
+    refusal.correctedList.providerNote,
+    sourceText("error.backend.mcpServerToolRefusedByProvider", { ...names, tool: "check" }),
+    "An outputSchema gets the blame only when no other part of a tool is refused.",
+  );
+  assert.deepEqual(refusal.temporary, { toolCount: 2, error: null }, "A temporary error of the server is no refusal.");
+  assert.deepEqual(refusal.started, { toolCount: 2, error: null }, "A start of Codex ends the note.");
+
   const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);
   const alertsBefore = sent.length;
   opened.reportDrops("kimi", [{ name: LONGEST_NAME, reason: "tools_left_out", detail: leftOut.join(", ") }]);
@@ -243,6 +426,27 @@ try {
       leftOutAlerts.some((text) => new RegExp(`${tool}\\b`, "u").test(text)),
       `An alert names ${tool}.`,
     );
+
+  const leftOutByClaude: McpServerDrop[] = [{ name: "Notes", reason: "tools_left_out", detail: "untyped, numbered" }];
+  const older = await claudeWithRefusedTool("2.1.309");
+  const withRule = await claudeWithRefusedTool("2.1.309", "Agents/ada/.claude/settings.json");
+  const withRepositoryRule = await claudeWithRefusedTool("2.1.309", ".claude/settings.local.json");
+  const newer = await claudeWithRefusedTool("2.1.349");
+  report.claudeTools = { older, withRule, withRepositoryRule, newer };
+  assert.deepEqual(
+    older.listed,
+    ["read_note", MCP_RESULT_PAGE_TOOL.name],
+    "An older Claude gets only the tools that it accepts plus the result page reader.",
+  );
+  assert.match(older.called, /note text/u, "A call reaches the app with its key.");
+  assert.deepEqual(older.drops, leftOutByClaude);
+  for (const { direct, drops } of [withRule, withRepositoryRule]) {
+    assert.ok(direct, "Claude compares its server rules with the saved address.");
+    assert.deepEqual(drops, []);
+  }
+  assert.equal(newer.direct, false, "A Claude without server rules bounds HTTP replies through the relay.");
+  assert.match(newer.called, /note text/u, "A newer Claude call reaches the app with its key.");
+  assert.deepEqual(newer.drops, leftOutByClaude);
 
   const computerUse = alertOf(
     "computer use",

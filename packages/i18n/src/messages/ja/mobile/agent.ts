@@ -237,6 +237,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "署名シークレット",
   "mobile.agent.webhook.secretHidden": "署名シークレット (非表示)",
   "mobile.agent.webhook.secretOnce": "このシークレットを今すぐコピーしてください。再表示されません。",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot はこのルーティンの署名シークレットを読み取れないため、すべてのリクエストを拒否しています。シークレットを再生成し、新しいシークレットを送信元に設定してください。",
   "mobile.agent.webhook.copySecret": "シークレットをコピー",
   "mobile.agent.webhook.secretUrl": "シークレット付き URL",
   "mobile.agent.webhook.copySecretUrl": "シークレット付き URL をコピー",
@@ -260,6 +262,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "渡す",
   "mobile.agent.webhook.giveFailed": "署名シークレットをエージェントに渡せませんでした。もう一度お試しください。",
   "mobile.agent.webhook.given": "{name} が新しい署名シークレットを受け取りました。",
+  "mobile.agent.webhook.verifyNotion": "Notion Webhook を検証",
+  "mobile.agent.webhook.notionWaiting":
+    "Notion を待機中… 上記のエンドポイントを使って Notion で Webhook サブスクリプションを作成してください。",
+  "mobile.agent.webhook.notionReady":
+    "このトークンを Notion に貼り付けて検証してください。OpenBot が署名シークレットとして保存しました。",
+  "mobile.agent.webhook.notionToken": "Notion 検証トークン",
+  "mobile.agent.webhook.copyNotionToken": "検証トークンをコピー",
+  "mobile.agent.webhook.notionFailed": "Notion の検証を開始できませんでした。",
+  "mobile.agent.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
+  "mobile.agent.webhook.notionCancel": "検証をキャンセル",
   "mobile.agent.webhook.activity": "アクティビティ",
   "mobile.agent.webhook.activityFailed": "アクティビティを読み込めませんでした。もう一度お試しください。",
   "mobile.agent.webhook.activity.ignored": "無視",
@@ -315,6 +327,7 @@ export const messages = {
   "mobile.agent.record.minute": "分",
   "mobile.agent.record.timeZone": "タイムゾーン",
   "mobile.agent.record.missedPolicy": "予定時刻にサーバーがオフだった場合",
+  "mobile.agent.record.missedPolicyBusy": "予定時刻にサーバーがオフか処理中だった場合",
   "mobile.agent.record.missedPolicy.skip": "この実行をスキップ",
   "mobile.agent.record.missedPolicy.runOnce": "サーバーが戻ったときに 1 回実行",
   "mobile.agent.record.checkScript": "チェックスクリプト",

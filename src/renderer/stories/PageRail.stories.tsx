@@ -1,5 +1,6 @@
 import type { CreditsState } from "@openbot/contracts/credits";
 import type { MachineMetrics } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
 import { createRailCreditMove, creditsRailMenu } from "@openbot/ui/features/credits/credits-store";
@@ -12,9 +13,9 @@ import {
   PageRail,
   type PageRailHideableItem,
   type PageRailPage,
-  type PageRailPinnablePage,
   type PageRailProps,
 } from "@openbot/ui/features/window/PageRail";
+import type { PageRailPinnablePage } from "@openbot/ui/features/window/rail-pages";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
@@ -132,6 +133,28 @@ const manyAccountRows = accountUsageProviderRows(
         account("default", "Personal"),
         account("a3a2b3c4d5e6f7083", "Team"),
         account("a4a2b3c4d5e6f7084", "Client"),
+      ],
+    },
+  ],
+);
+
+const sharedLoginRows = accountUsageProviderRows(
+  {
+    limits: [
+      { id: "codex", primary: window5h(28), secondary: windowWeek(41) },
+      { id: "codex", accountId: "a1a2b3c4d5e6f7081", primary: window5h(28), secondary: windowWeek(41) },
+    ],
+  },
+  [
+    {
+      id: "codex",
+      state: "available",
+      accounts: [
+        {
+          ...account("default", "Personal"),
+          message: sourceText("status.provider.codexAccountShared", { provider: "ChatGPT", account: "Work" }),
+        },
+        { ...account("a1a2b3c4d5e6f7081", "Work"), email: "personal@example.com" },
       ],
     },
   ],
@@ -360,6 +383,7 @@ export const Accounts: Story = {
       ],
       onSwitch: fn(),
       onAdd: fn(),
+      onOpenLicensed: fn(),
     },
   },
 };
@@ -378,6 +402,10 @@ export const CustomAgentUsage: Story = {
 
 export const SharedQuota: Story = {
   args: { usageRows: sharedQuotaRows },
+};
+
+export const SharedLogin: Story = {
+  args: { usageRows: sharedLoginRows },
 };
 
 export const UsageReadFailed: Story = {

@@ -4,14 +4,14 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import * as Sharing from "expo-sharing";
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Platform, View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
@@ -26,7 +26,7 @@ import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { FileText } from "@/shared/ui/icons";
 import { showsAsImage } from "../model/attachment-groups";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
-import { createImageDimensionCache } from "../model/image-dimension-cache";
+import { chatImageDimensionCache } from "../model/image-dimension-cache";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import {
   fileLimitText,
@@ -41,24 +41,20 @@ import { shareTypeOptions } from "../model/share-file-type";
 import { shareFilesNative } from "../model/share-files-native";
 import { fileWantedOrDropped, holdFile, mediaCopyFile, mediaFile, requestFile, writeMediaFile } from "./use-media-file";
 
-const dimensionCache = createImageDimensionCache({
-  read: () => {
-    const file = new File(Paths.cache, "chat-image-dimensions-v1.json");
-    return file.exists ? file.textSync() : null;
-  },
-  write: (text) => new File(Paths.cache, "chat-image-dimensions-v1.json").writeSync(text),
-});
-
 export function rememberImageDimensions(id: string, dimensions: ImageDimensions) {
-  dimensionCache.remember(id, dimensions);
+  chatImageDimensionCache.remember(id, dimensions);
 }
 
 export function knownImageDimensions(id: string): ImageDimensions | null {
-  return dimensionCache.get(id);
+  return chatImageDimensionCache.get(id);
+}
+
+export function useKnownImageDimensions(id: string): ImageDimensions | null {
+  return useSyncExternalStore(chatImageDimensionCache.subscribe, () => chatImageDimensionCache.get(id));
 }
 
 function knownDimensions(attachment: AttachmentSummary): ImageDimensions | null {
-  return dimensionCache.get(attachment.id) ?? knownImageSize(attachment);
+  return chatImageDimensionCache.get(attachment.id) ?? knownImageSize(attachment);
 }
 
 export function thumbhashPlaceholder(attachment: Pick<AttachmentSummary, "thumbhash">) {
@@ -147,15 +143,21 @@ async function keptFile(
 
 async function rememberKeptImageDimensions(attachment: AttachmentSummary, file: File) {
   if (!attachment.mimeType.startsWith("image/") || knownDimensions(attachment)) return;
+  const size = await imageFileDimensions(file);
+  if (size) rememberImageDimensions(attachment.id, size);
+}
+
+export async function imageFileDimensions(file: File): Promise<ImageDimensions | null> {
   try {
     const handle = file.open(FileMode.ReadOnly);
     try {
-      const size = imageSizeFromBytes(await handle.readBytes(IMAGE_SIZE_HEADER_BYTES));
-      if (size) rememberImageDimensions(attachment.id, size);
+      return imageSizeFromBytes(await handle.readBytes(IMAGE_SIZE_HEADER_BYTES));
     } finally {
       handle.close();
     }
-  } catch {}
+  } catch {
+    return null;
+  }
 }
 
 async function writeFileData(file: File, data: RemoteFileUpload & { fileUri?: string }) {
@@ -344,6 +346,14 @@ function attachmentFileQuery(
   });
 }
 
+function savedFileLost(data: AttachmentFileData | undefined): boolean {
+  return Boolean(data?.fileUri && !data.base64 && !new File(data.fileUri).exists);
+}
+
+function fetchTappedFile(client: QueryClient, query: ReturnType<typeof attachmentFileQuery>) {
+  return client.fetchQuery({ ...query, staleTime: ({ state }) => (savedFileLost(state.data) ? 0 : Infinity) });
+}
+
 const COPY_MIN_BYTES = 256 * 1024;
 
 function hasCopy(attachment: AttachmentSummary) {
@@ -474,23 +484,28 @@ export function useAttachmentFile(
   }, [waitingForTap, prioritizeAttachmentDownload, serverId, attachment.id]);
   const data = query.data;
   const { id, width, height } = attachment;
-  const dimensions = useMemo(() => {
-    const known = dimensionCache.get(id);
-    if (known || !data?.mimeType.startsWith("image/")) return known ?? knownImageSize({ width, height });
-    const read = imageDimensions(data.base64) ?? knownImageSize({ width, height });
-    if (read) rememberImageDimensions(id, read);
-    return read;
-  }, [id, width, height, data]);
+  const cachedDimensions = useKnownImageDimensions(id);
+  const measuredDimensions = useMemo(() => {
+    if (cachedDimensions || !data?.mimeType.startsWith("image/")) return null;
+    return imageDimensions(data.base64) ?? null;
+  }, [cachedDimensions, data]);
+  useEffect(() => {
+    if (measuredDimensions) rememberImageDimensions(id, measuredDimensions);
+  }, [id, measuredDimensions]);
+  const dimensions = useMemo(
+    () => cachedDimensions ?? measuredDimensions ?? knownImageSize({ width, height }),
+    [cachedDimensions, measuredDimensions, width, height],
+  );
   const localUri = local ?? query.data?.localUri;
   const uri =
     localUri ?? query.data?.fileUri ?? (query.data ? `data:${query.data.mimeType};base64,${query.data.base64}` : null);
   const loadTapped = async () => {
     const loaded = queryClient.getQueryData(fileQuery(true).queryKey);
-    if (loaded) return loaded;
+    if (loaded && !savedFileLost(loaded)) return loaded;
     prioritizeAttachmentDownload(serverId, attachment.id);
     return requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
       loadAfterBackgroundStop(
-        () => queryClient.fetchQuery(fileQuery(true)),
+        () => fetchTappedFile(queryClient, fileQuery(true)),
         (stop) => whenServerBack(serverId, stop),
       ),
     );
@@ -582,7 +597,8 @@ export function useAttachmentFiles(serverId: string, attachments: readonly Attac
   const [busy, setBusy] = useState(false);
   const load = (attachment: AttachmentSummary) =>
     requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
-      queryClient.fetchQuery(
+      fetchTappedFile(
+        queryClient,
         attachmentFileQuery(
           serverId,
           attachment,
@@ -770,7 +786,7 @@ export async function shareLocalAttachment(file: { name: string; mimeType: strin
       if (!file.base64) throw new Error(t("mobile.chat.attachment.unavailable"));
       folder = newShareFolder();
       const temporary = shareCopy(folder, file.name);
-      temporary.writeSync(file.base64, { encoding: "base64" });
+      await temporary.write(file.base64, { encoding: "base64" });
       uri = temporary.uri;
     }
     await inShareSheetTurn(() =>

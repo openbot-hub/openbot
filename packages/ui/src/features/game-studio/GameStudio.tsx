@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   Ellipsis,
   Eraser,
+  ExternalLink,
   History,
   IconButton,
   LabelTooltip,
@@ -56,6 +57,8 @@ export function StudioFrame(
       onRemix?: RemixGame | undefined;
       hasGame: boolean;
       onSaveApp?: ((id: string) => void) | undefined;
+      onExportWeb?: ((id: string) => void) | undefined;
+      onOpenSavedApp?: ((id: string) => void) | undefined;
       renderProject: (id: string | null) => JSX.Element;
     },
 ) {
@@ -98,7 +101,12 @@ export function StudioFrame(
     return selectedProject()?.name ?? newLabel();
   };
   const hasGameActions = () =>
-    canOpenHistory() || (!!props.onShare && !canShareNow()) || !!props.onSaveApp || !!props.onEraseData;
+    canOpenHistory() ||
+    (!!props.onShare && !canShareNow()) ||
+    !!props.onSaveApp ||
+    !!props.onExportWeb ||
+    !!props.onOpenSavedApp ||
+    !!props.onEraseData;
   const hasProjectActions = () => !!rename() || !!remove();
   const slot = (id: string | null) =>
     id !== null && props.selected === id && !props.historyOpen ? gameActions() : undefined;
@@ -197,6 +205,26 @@ export function StudioFrame(
                       >
                         <Download aria-hidden="true" />
                         <span>{t("app.gameStudio.saveApp")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onExportWeb}>
+                      <DropdownMenu.Item
+                        onSelectAfterClose={() => {
+                          if (props.selected) props.onExportWeb?.(props.selected);
+                        }}
+                      >
+                        <Download aria-hidden="true" />
+                        <span>{t("app.gameStudio.exportWeb")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onOpenSavedApp}>
+                      <DropdownMenu.Item
+                        onSelectAfterClose={() => {
+                          if (props.selected) props.onOpenSavedApp?.(props.selected);
+                        }}
+                      >
+                        <ExternalLink aria-hidden="true" />
+                        <span>{t("common.open")}</span>
                       </DropdownMenu.Item>
                     </Show>
                     <Show when={props.onEraseData}>
