@@ -1171,11 +1171,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Elige los idiomas que hablas. TinyASR instala inglés y un paquete pequeño para cada idioma aquí y los detecta automáticamente.",
   "settings.voice.languages.description":
-    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos. La voz en directo de GPT también espera oír estos idiomas.",
-  "settings.voice.languages.liveDescription": "La voz en directo de GPT espera oír estos idiomas.",
+    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos. La voz en directo de GPT y Gemini también espera oír estos idiomas.",
+  "settings.voice.languages.liveDescription": "La voz en directo de GPT y Gemini espera oír estos idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription":
-    "OpenBot sugiere los modelos de voz que mejor conocen estos idiomas. La voz en directo de GPT también espera oír estos idiomas.",
+    "OpenBot sugiere los modelos de voz que mejor conocen estos idiomas. La voz en directo de GPT y Gemini también espera oír estos idiomas.",
   "settings.voice.languages.search": "Buscar idiomas",
   "settings.voice.languages.chosen": "Tus idiomas",
   "settings.voice.languages.all": "Todos los idiomas",

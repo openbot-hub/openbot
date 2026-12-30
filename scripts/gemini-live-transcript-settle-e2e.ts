@@ -5,15 +5,19 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
   type AgentSummary,
+  AUTOMATIC_VOICE_LANGUAGE,
   GEMINI_LIVE_ANSWERED_MARK,
   GEMINI_LIVE_LONG_ANSWER_MARK,
   type GeminiLiveAsk,
   type GeminiLiveEvent,
   type GeminiLiveLine,
   type GeminiLiveSession,
+  type GeminiLiveStart,
   LIVE_VOICE_APPROVAL_NOTICE,
+  multilingualVoiceModelId,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
+
 import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -296,8 +300,13 @@ let hostEvent: (event: GeminiLiveEvent) => void = () => undefined;
 let lastAskArrived: () => void = () => undefined;
 let holdAsk: Promise<void> | undefined;
 const session: GeminiLiveSession = { sessionId: "gemini-session", token: tuned.token, setup: tuned.setup };
+const startedWith: (string[] | undefined)[] = [];
+let nextSession = session;
 const port = {
-  startGeminiLive: async () => session,
+  startGeminiLive: async ({ languages }: Pick<GeminiLiveStart, "languages">) => {
+    startedWith.push(languages);
+    return languages?.length === 0 ? session : nextSession;
+  },
   askGeminiLive: async (input: GeminiLiveAsk) => {
     asks.push(input);
     await holdAsk;
@@ -327,7 +336,7 @@ interface GeminiLiveStoreModule {
     agentName: () => string;
     end: () => void;
     keepWords: (words: string) => void;
-    port: typeof port;
+    port?: typeof port;
   }): LiveConversation;
 }
 function isGeminiLiveStoreModule(value: unknown): value is GeminiLiveStoreModule {
@@ -2213,6 +2222,125 @@ check(
   "in the web client, a call that ends after a change of server gets its words from the server of the call (#39102)",
   wordsWhileOffline === 0 && webWords.join() === "Fix the pricing page." && stopsSent.join() === "first",
   { webWords, stopsSent },
+);
+
+const hintedSetup: Json = JSON.parse(session.setup, (key: string, value: Json) =>
+  key === "inputAudioTranscription" ? { languageCodes: ["ru-RU"] } : value,
+);
+const refuseConnection = async (refusals: number) => {
+  nextSession = { ...session, sessionId: "gemini-hinted", setup: JSON.stringify(hintedSetup) };
+  startedWith.length = 0;
+  const sockets: SocketStub[] = [];
+  socketOpened = (opened) => {
+    sockets.push(opened);
+    opened.open();
+    if (sockets.length <= refusals) opened.emit("close", { code: 1007, reason: "Unsupported language code." });
+    else opened.receive({ setupComplete: {} });
+  };
+  createRoot((dispose) => {
+    conversation = createGeminiLiveConversation({
+      agentId: agent.id,
+      serverId: "local",
+      agentName: () => agent.name,
+      end: dispose,
+      keepWords: () => undefined,
+      port,
+    });
+    disposeConversation = dispose;
+  });
+  for (let turn = 0; turn < 20; turn += 1) await Bun.sleep(0);
+  const result = {
+    startedWith: [...startedWith],
+    sentCodes: sockets.map((opened) => (opened.sent[0] ?? "").includes("languageCodes")),
+    phase: conversation?.phase(),
+  };
+  disposeConversation();
+  nextSession = session;
+  return result;
+};
+const accepted = await refuseConnection(0);
+const refusedOnce = await refuseConnection(1);
+const refusedTwice = await refuseConnection(2);
+check(
+  "a call that Google refuses at the connection with language codes starts once more without them (#40031)",
+  JSON.stringify(accepted.sentCodes) === "[true]" &&
+    accepted.phase === "listening" &&
+    JSON.stringify(refusedOnce.startedWith) === JSON.stringify([null, []]) &&
+    JSON.stringify(refusedOnce.sentCodes) === JSON.stringify([true, false]) &&
+    refusedOnce.phase === "listening",
+  { accepted, refusedOnce },
+);
+check(
+  "a second refusal ends the call (#40031)",
+  refusedTwice.startedWith.length === 2 && refusedTwice.phase === "ended",
+  refusedTwice,
+);
+
+const languagesSentBy = async (languages: string[]) => {
+  const before = { window: globalThis.window, navigator: globalThis.navigator };
+  const voice = {
+    ...port,
+    getSettings: async () => ({
+      language: AUTOMATIC_VOICE_LANGUAGE,
+      modelId: multilingualVoiceModelId([]),
+      preferredLanguages: null,
+    }),
+    getServer: async () => null,
+  };
+  startedWith.length = 0;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { ...before.navigator, languages } });
+  Object.assign(globalThis, { window: { openbot: { voice } } });
+  createRoot((dispose) => {
+    conversation = createGeminiLiveConversation({
+      agentId: agent.id,
+      serverId: "local",
+      agentName: () => agent.name,
+      end: dispose,
+      keepWords: () => undefined,
+    });
+    disposeConversation = dispose;
+  });
+  for (let turn = 0; turn < 20; turn += 1) await Bun.sleep(0);
+  disposeConversation();
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: before.navigator });
+  Object.assign(globalThis, { window: before.window });
+  return startedWith.at(-1);
+};
+const sentFor: Record<string, string[] | undefined> = {};
+for (const locales of [
+  "zh-TW",
+  "zh-Hant-TW",
+  "zh-HK",
+  "zh-Hant-MO",
+  "zh-CN",
+  "zh-Hans-HK",
+  "zh",
+  "zh-CN zh zh-TW zh-HK",
+  "zh-TW zh-HK zh-CN",
+  "zh-Hant en-HK zh-HK",
+  "zh-Hant",
+  "ru-RU",
+  "en-GB",
+])
+  sentFor[locales] = await languagesSentBy(locales.split(" "));
+check(
+  "a call sends the Chinese script and Cantonese of the computer, and no list when it knows only English (#40031)",
+  isDeepStrictEqual(sentFor, {
+    "zh-TW": ["en", "zh-Hant"],
+    "zh-Hant-TW": ["en", "zh-Hant"],
+    "zh-HK": ["en", "yue", "zh-Hant"],
+    "zh-Hant-MO": ["en", "yue", "zh-Hant"],
+    "zh-CN": ["en", "zh"],
+    "zh-Hans-HK": ["en", "zh"],
+    zh: ["en", "zh"],
+    "zh-CN zh zh-TW zh-HK": ["en", "zh"],
+    "zh-TW zh-HK zh-CN": ["en", "zh-Hant"],
+    "zh-Hant en-HK zh-HK": ["en", "yue", "zh-Hant"],
+    "zh-Hant": ["en", "zh-Hant"],
+    "ru-RU": ["en", "ru"],
+    "en-GB": [],
+  }),
+  sentFor,
 );
 
 await mkdir(OUT, { recursive: true });

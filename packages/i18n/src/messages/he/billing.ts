@@ -372,7 +372,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} מתוך {total}",
   "billing.credits.explainer.pages": "עמודים",
   "billing.credits.explainer.mediaTitle": "קרדיטים משלמים על מדיה",
-  "billing.credits.explainer.mediaText": "כשסוכן יוצר תמונה, סרטון או קול, הוא משתמש בקרדיטים.",
+  "billing.credits.explainer.mediaText": "כשסוכן יוצר תמונה או סרטון, הוא משתמש בקרדיטים.",
   "billing.credits.explainer.chatTitle": "הצ׳אטים נשארים חינם",
   "billing.credits.explainer.chatText": "הצ׳אטים משתמשים בספק ה-AI שלך. שיחה עם הסוכנים שלך לא משתמשת בקרדיטים.",
   "billing.credits.explainer.chatFree": "0 קרדיטים",

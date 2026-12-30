@@ -97,6 +97,8 @@ export const messages = {
   "composer.voice.startFailed": "OpenBot konnte die Sprachaufnahme nicht starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot konnte das Mikrofon nicht öffnen. Schließe andere Apps, die es verwenden, prüfe, ob es angeschlossen und in den Systemeinstellungen erlaubt ist, und versuche es erneut.",
+  "composer.voice.microphoneDidNotStart":
+    "Das Mikrofon ist nicht gestartet. Schließe andere Apps, die das Mikrofon verwenden oder den Ton dieses Computers verändern, und versuche es erneut.",
   "composer.voice.transcribeFailed": "OpenBot konnte diese Aufnahme nicht transkribieren.",
   "composer.reply.toYou": "Antwort auf deine Nachricht",
   "composer.reply.toAgent": "Antwort an den Agenten",

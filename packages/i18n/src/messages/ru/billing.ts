@@ -402,7 +402,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} из {total}",
   "billing.credits.explainer.pages": "Страницы",
   "billing.credits.explainer.mediaTitle": "Кредиты оплачивают медиа",
-  "billing.credits.explainer.mediaText": "Когда агент создаёт картинку, видео или голос, он тратит кредиты.",
+  "billing.credits.explainer.mediaText": "Когда агент создаёт картинку или видео, он тратит кредиты.",
   "billing.credits.explainer.chatTitle": "Чаты остаются бесплатными",
   "billing.credits.explainer.chatText": "Чаты используют вашего ИИ-провайдера. Общение с агентами не тратит кредиты.",
   "billing.credits.explainer.chatFree": "0 кредитов",

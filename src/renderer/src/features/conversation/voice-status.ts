@@ -6,6 +6,7 @@ import { normalizeMessage } from "@openbot/user-errors/reference";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { playVoiceStop } from "../../voice-limit-sound";
 import type { ConversationTarget } from "./conversation-types";
+import { MicrophoneStartTimeout } from "./microphone-start";
 
 export type VoiceStopReason = "limit" | "microphone" | "left";
 
@@ -45,6 +46,7 @@ export function announceLostRecording(): void {
 
 export function voiceCaptureError(error: unknown) {
   const { t } = currentText();
+  if (error instanceof MicrophoneStartTimeout) return t("composer.voice.microphoneDidNotStart");
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")) {
     return t("composer.voice.blocked");
   }

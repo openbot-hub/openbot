@@ -97,6 +97,8 @@ export const messages = {
   "composer.voice.startFailed": "Ses kaydı OpenBot tarafından başlatılamadı.",
   "composer.voice.microphoneUnavailable":
     "OpenBot mikrofonu açamadı. Mikrofonu kullanan diğer uygulamaları kapatın, bağlı olduğundan ve sistem ayarlarında izin verildiğinden emin olun, sonra tekrar deneyin.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon başlamadı. Mikrofonu kullanan veya bu bilgisayarın sesini değiştiren diğer uygulamaları kapatın, sonra tekrar deneyin.",
   "composer.voice.transcribeFailed": "OpenBot bu kaydı metne dökemedi.",
   "composer.reply.toYou": "Mesajınız yanıtlanıyor",
   "composer.reply.toAgent": "Ajanı yanıtlıyorsunuz",

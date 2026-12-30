@@ -22,7 +22,7 @@ import { Effect } from "effect";
 import { createShortcutPreference } from "../../send-shortcut-preference";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
 import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
-import { systemLocales, withSpokenLanguage } from "../conversation/voice-languages";
+import { geminiLiveLanguages, systemLocales, withSpokenLanguage } from "../conversation/voice-languages";
 
 const isStoredTrue = (stored: string | null) => stored === "true";
 const codexLive = createShortcutPreference<boolean>("openbot:web-live-voice", isStoredTrue, String, import.meta.hot);
@@ -139,7 +139,11 @@ export function webGeminiLivePort(
 ): GeminiLivePort {
   return {
     startGeminiLive: (input) =>
-      runTeamEffect(startGeminiLiveVoice(request(), { ...input }).pipe(Effect.mapError((error) => error.cause))),
+      runTeamEffect(
+        startGeminiLiveVoice(request(), { languages: geminiLiveLanguages(spokenLiveLanguages()), ...input }).pipe(
+          Effect.mapError((error) => error.cause),
+        ),
+      ),
     askGeminiLive: (input) =>
       runTeamEffect(askGeminiLiveVoice(request(), input).pipe(Effect.mapError((error) => error.cause))),
     stopGeminiLive: (input) =>

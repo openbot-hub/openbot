@@ -2157,6 +2157,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     getSentMessageStats: async () =>
       options.sentMessageStats ?? { firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 },
     fileWindowsWork: async () => true,
+    microphoneAllowed: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),

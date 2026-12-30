@@ -308,7 +308,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} van {total}",
   "billing.credits.explainer.pages": "Pagina’s",
   "billing.credits.explainer.mediaTitle": "Credits betalen voor media",
-  "billing.credits.explainer.mediaText": "Wanneer een agent een afbeelding, video of stem maakt, gebruikt die credits.",
+  "billing.credits.explainer.mediaText": "Wanneer een agent een afbeelding of video maakt, gebruikt die credits.",
   "billing.credits.explainer.chatTitle": "Chats blijven gratis",
   "billing.credits.explainer.chatText": "Chats gebruiken je eigen AI-provider. Praten met je agents kost geen credits.",
   "billing.credits.explainer.chatFree": "0 credits",

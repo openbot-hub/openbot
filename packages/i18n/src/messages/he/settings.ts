@@ -1162,11 +1162,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "אפשר לבחור את השפות המדוברות. TinyASR מתקין אנגלית וחבילה קטנה לכל שפה כאן, ומזהה אותן אוטומטית.",
   "settings.voice.languages.description":
-    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של GPT מצפה לשמוע את השפות האלה.",
-  "settings.voice.languages.liveDescription": "הקול החי של GPT מצפה לשמוע את השפות האלה.",
+    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של GPT ושל Gemini מצפה לשמוע את השפות האלה.",
+  "settings.voice.languages.liveDescription": "הקול החי של GPT ושל Gemini מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
   "settings.voice.languages.dialogDescription":
-    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של GPT מצפה לשמוע את השפות האלה.",
+    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של GPT ושל Gemini מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.search": "חיפוש שפות",
   "settings.voice.languages.chosen": "השפות שלך",
   "settings.voice.languages.all": "כל השפות",
