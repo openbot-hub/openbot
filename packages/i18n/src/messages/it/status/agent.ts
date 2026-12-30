@@ -221,6 +221,8 @@ export const messages = {
   "status.agent.meetNotStarted": "La chiamata Google Meet non è iniziata. Riprova tra qualche minuto.",
   "status.agent.meetStoppedAt": "Google Meet si è interrotto in questo passaggio: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet si è interrotto mentre {guest} aspettava di partecipare.",
+  "status.agent.meetRefused":
+    "Google Meet ha rifiutato l’ospite senza indicare il motivo. Seleziona “Reconnect” per riprovare.",
   "status.agent.browserOpening": "Apertura di una pagina web…",
   "status.agent.browserReading": "Lettura della pagina web…",
   "status.agent.browserClicking": "Clic sulla pagina web…",

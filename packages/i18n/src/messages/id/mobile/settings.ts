@@ -594,6 +594,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
   "mobile.settings.voice.models.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "Suara langsung GPT aktif. Jika server mendukungnya, percakapan suara dengan agen memakai suara langsung GPT, bukan suara balasan ini. Untuk memakai suara balasan di sana, matikan suara langsung GPT di Pengaturan > Suara.",
   "mobile.settings.voice.models.gradeUnknown": "tergantung server",
   "mobile.settings.voice.models.notSupported": "tidak didukung",
   "mobile.settings.voice.models.allLanguages": "Semua",

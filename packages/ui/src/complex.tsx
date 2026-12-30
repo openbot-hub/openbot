@@ -29,6 +29,8 @@ import { useMenuMotion } from "./menu-motion";
 import { useTypeAheadSpaceGuard } from "./menu-type-ahead";
 import { createPressedPopupCue, cx } from "./utils";
 
+export { DomCollectionContext, useDomCollectionContext } from "@kobalte/core/primitives/create-dom-collection";
+
 type OpenChangeHandler = (open: boolean) => void;
 
 const MENU_SUBMENU_GUTTER = 10;

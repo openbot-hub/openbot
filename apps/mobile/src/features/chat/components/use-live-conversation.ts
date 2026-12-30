@@ -472,7 +472,7 @@ function createController({
     stopWatching();
     cancelAnimation(speechLevel);
     speechLevel.set(0);
-    speechNative?.pausePlayback();
+    reading.pause();
     setHeld(true);
   }
 
@@ -976,6 +976,7 @@ function createController({
     if (turnId && readUpdates) readNewestUpdate(conversation.messages, turnId, readUpdates.ids, spokenAnswer, active);
     if (spokenAnswer) {
       forgetGrace(current);
+      if (provider === "grok" && spokenAnswer.status === "streaming") return;
       if (active && !readTexts.has(spokenAnswer.id) && voiceIsBehind()) return;
       const completed = spokenAnswer.status === "completed";
       readAnswer(spokenAnswer, completed && !active, completed);
@@ -1134,7 +1135,7 @@ function createController({
       if (phase === "sending" || (!changed && !settled)) return;
       const now = performance.now();
       if (changed) heardChangedAt = now;
-      if (text.trim()) heardAt ??= now;
+      heardAt = text.trim() ? (heardAt ?? now) : null;
       if (changed) waitForPause(text);
       checkTurnEnd(now);
     },

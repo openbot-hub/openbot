@@ -790,6 +790,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Deine Anmeldungen auf allen Computern und Telefonen",
   "settings.profile.deletion.dialog.deletedServers":
     "Die Verbindung deiner Server zu OpenBot, deine Mitgliedschaften und deine offenen Einladungen",
+  "settings.profile.deletion.dialog.deletedSites": "Deine Websites und deine Apps in „Entdecken“",
   "settings.profile.deletion.dialog.kept": "Bleibt erhalten",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenten, Chats und Dateien auf deinen Computern und Servern. Sie haben diese nie verlassen.",
@@ -868,17 +869,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Alle angemeldeten Servermitglieder können ein Update anfordern, wenn dieser Computer inaktiv ist. Eigentümer und Administratoren können auch einen Neustart erzwingen.",
   "settings.hostedSites.title": "Veröffentlichte Websites",
+  "settings.hostedSites.edits": "Neue Änderungen",
+  "settings.hostedSites.paused": "Pausiert",
+  "settings.hostedSites.manage": "Verwalten",
+  "settings.hostedSites.manageLabel": "{title} verwalten",
+  "settings.hostedSites.delete": "Website löschen",
   "settings.hostedSites.unavailable": "Website-Hosting ist nicht verfügbar.",
   "settings.hostedSites.usage": {
     one: "{used} von {count} Website",
     other: "{used} von {count} Websites",
   },
-  "settings.hostedSites.expiryNote":
-    "Websites laufen 30 Tage nach der Veröffentlichung ab. Bitte einen Agenten, eine Website zu veröffentlichen oder zu aktualisieren.",
   "settings.hostedSites.empty":
     "Dieser Server hat noch keine gehostete Website. Bitte einen Agenten, eine zu veröffentlichen.",
-  "settings.hostedSites.expires": "Läuft am {date} ab",
-  "settings.hostedSites.expiryUnavailable": "Ablaufdatum nicht verfügbar",
+  "settings.hostedSites.limitSaveFailed": "Das Limit konnte nicht gespeichert werden.",
+  "settings.hostedSites.slotBuyFailed": "Der Website-Platz konnte nicht hinzugefügt werden.",
   "settings.hostedSites.blocked": "Gesperrt",
   "settings.hostedSites.unlinked": "Mit keinem Server verknüpft",
   "settings.hostedSites.openLabel": "{hostname} öffnen",
@@ -992,7 +996,7 @@ export const messages = {
     "OpenBot erkennt auf diesem Computer, wann du fertig bist. Es kann deine Worte vor dem Ende der unten festgelegten Pause senden.",
   "settings.voice.pause.title": "Pause vor dem Senden",
   "settings.voice.pause.description":
-    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. Codex- und Gemini-Live-Sprache erkennen das Ende selbst.",
+    "In einem Sprachgespräch sendet OpenBot deine Worte, wenn du so lange nicht sprichst. Wähle eine längere Pause, wenn du langsam sprichst oder zum Nachdenken innehältst. GPT- und Gemini-Live-Sprache erkennen das Ende selbst.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Eigene Zeit",
   "settings.voice.pause.range": "Gib einen Wert von {min} bis {max} Sekunden ein.",
@@ -1017,11 +1021,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Antworten vorlesen",
   "settings.voice.speech.readReplies.description":
     "Wenn du eine Nachricht diktierst, wird die Antwort vorgelesen. Diktiere erneut, um sie zu stoppen.",
-  "settings.voice.speech.codexLive.title": "Codex-Live-Sprache",
+  "settings.voice.speech.codexLive.title": "GPT-Live-Sprache",
   "settings.voice.speech.codexLive.description":
-    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit deiner Codex-Anmeldung. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit deiner ChatGPT-Anmeldung. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit der Codex-Anmeldung des Servers. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
+    "Sprachgespräche mit jedem Agenten nutzen OpenAI-Live-Sprache mit der ChatGPT-Anmeldung des Servers. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an OpenAI.",
   "settings.voice.geminiLive.title": "Gemini-Live-Sprache",
   "settings.voice.geminiLive.description":
     "Sprachgespräche mit jedem Agenten nutzen Gemini 4 Live mit deinem Gemini-API-Schlüssel. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen an Google.",
@@ -1161,10 +1165,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Wähle die Sprachen, die du sprichst. TinyASR installiert Englisch und ein kleines Paket für jede Sprache hier und erkennt sie automatisch.",
   "settings.voice.languages.description":
-    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
+    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
+  "settings.voice.languages.liveDescription": "Die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
   "settings.voice.languages.dialogDescription":
-    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
+    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch die GPT- und Gemini-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.search": "Sprachen suchen",
   "settings.voice.languages.chosen": "Deine Sprachen",
   "settings.voice.languages.all": "Alle Sprachen",

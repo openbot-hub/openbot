@@ -180,6 +180,9 @@ export const messages = {
     "Buka Kredit di aplikasi untuk membeli paket bagi Anda sendiri atau server. Setiap bulan, setiap orang dengan lisensi mendapatkan {amount} kredit. Kredit lisensi yang tidak digunakan kedaluwarsa setiap bulan.",
   "sitePage.credits.googleAppsBody":
     "Jika Anda masuk ke Google melalui OpenBot, Gmail, Google Kalender, dan Google Drive berbagi {free} panggilan gratis per server setiap bulan. Setelah itu, 1 kredit membayar {perCredit} panggilan. Di Gmail, setiap pencarian utas atau permintaan daftar draf dihitung sebagai {search} panggilan.",
+  "sitePage.credits.hosting": "Hosting aplikasi dan data langsung",
+  "sitePage.credits.hostingBody":
+    "Situs web dan aplikasi yang dipublikasikan tetap online tanpa kedaluwarsa dan tidak menggunakan kredit untuk halaman statis. Fitur langsung (multipemain, survei, papan peringkat, dan status bersama) mencakup kuota awal bulanan kecil per akun. Setelah itu, aktifkan kredit per aplikasi dengan batas bulanan: 1 kredit mencakup sekitar 50 menit multipemain atau 2.000 simpanan dan jawaban. Slot situs tambahan berbiaya {slotCredits} kredit per slot.",
   "sitePage.credits.unavailable": "Harga model untuk sementara tidak tersedia.",
   "sitePage.credits.search": "Cari model atau pembuat",
   "sitePage.credits.categories": "Jenis model",

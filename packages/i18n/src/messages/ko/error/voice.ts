@@ -69,6 +69,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google이 OpenBot이 읽을 수 없는 응답을 보냈어요. 다시 시도하세요.",
   "error.voice.geminiLive.connectionLost":
     "Gemini 라이브 음성 연결이 끊어졌어요. 마이크 음소거를 해제하면 다시 시작해요.",
+  "error.voice.server.routeOff": "음성 서버가 이 용도로 설정되어 있지 않습니다. 설정 → 음성을 확인하세요.",
+  "error.voice.server.keyRefused": "{host}에서 API 키를 거부했습니다.",
+  "error.voice.server.invalidAnswer": "{host}에서 OpenAI 호환 응답을 보내지 않았습니다.",
+  "error.voice.server.invalidAudio":
+    "{host}에서 보낸 오디오를 OpenBot이 재생할 수 없습니다. WAV를 보내는 서버를 사용하세요.",
+  "error.voice.server.tooLarge": "{host}의 응답이 너무 큽니다.",
   "error.voice.server.modelUnsupported":
     "{host}에서 {model}(으)로 받아쓰기를 할 수 없습니다. 설정 → 음성에서 음성 서버의 다른 받아쓰기 모델을 선택하세요.",
   "error.voice.server.speechModelUnsupported":

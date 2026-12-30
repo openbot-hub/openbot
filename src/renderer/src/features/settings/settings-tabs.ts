@@ -205,6 +205,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.voice.speech.codexLive.title",
         descriptionKey: "settings.voice.speech.codexLive.description",
+        searchKeys: ["settings.voice.live.signIn"],
       },
       { titleKey: "settings.voice.geminiLive.title", descriptionKey: "settings.voice.geminiLive.description" },
     ],

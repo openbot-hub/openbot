@@ -73,6 +73,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google stuurde een antwoord dat OpenBot niet kan lezen. Probeer het opnieuw.",
   "error.voice.geminiLive.connectionLost":
     "Gemini live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
+  "error.voice.server.routeOff": "De spraakserver is hier niet voor ingesteld. Controleer Instellingen.",
+  "error.voice.server.keyRefused": "{host} heeft de API-sleutel geweigerd.",
+  "error.voice.server.invalidAnswer": "{host} stuurde geen OpenAI-compatibel antwoord.",
+  "error.voice.server.invalidAudio":
+    "{host} stuurde audio die OpenBot niet kan afspelen. Gebruik een server die WAV stuurt.",
+  "error.voice.server.tooLarge": "Het antwoord van {host} is te groot.",
   "error.voice.server.modelUnsupported":
     "{host} kan niet transcriberen met {model}. Kies in Instellingen een ander dicteermodel voor de spraakserver.",
   "error.voice.server.speechModelUnsupported":

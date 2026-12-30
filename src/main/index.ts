@@ -335,7 +335,8 @@ const disabledChromiumFeatures = [
   "WebRtcAllowInputVolumeAdjustment",
   "WebRtcSuspendInhibition",
   ...(process.platform === "darwin" ? ["RWHVMacHasFocusReturnsFalseForNonKeyWindow"] : []),
-];
+  app.commandLine.getSwitchValue("disable-features"),
+].filter(Boolean);
 app.commandLine.appendSwitch("disable-features", disabledChromiumFeatures.join(","));
 if (developmentRemoteDebuggingPort) {
   app.commandLine.appendSwitch("remote-debugging-port", developmentRemoteDebuggingPort);
@@ -1185,6 +1186,7 @@ async function registerIpcHandlers(
     }),
     ...gameStudioIpcHandlers({
       service,
+      centralAuth,
       engineStatus: gameStudio.engineStatus,
       saveApp: gameStudio.saveApp,
       exportWeb: gameStudio.exportWeb,

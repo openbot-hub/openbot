@@ -494,6 +494,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "여기에는 모든 언어를 잘 아는 모델이 없습니다.",
   "mobile.settings.voice.models.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice가 켜져 있어요. 서버가 지원하면 에이전트와의 음성 대화는 이 답변 목소리가 아니라 GPT Live Voice를 사용해요. 음성 대화에서 답변 목소리를 사용하려면 설정 > 음성에서 GPT Live Voice를 끄세요.",
   "mobile.settings.voice.models.gradeUnknown": "서버에 따라 다름",
   "mobile.settings.voice.models.notSupported": "지원 안 함",
   "mobile.settings.voice.models.allLanguages": "전체",

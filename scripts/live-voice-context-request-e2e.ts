@@ -28,6 +28,7 @@ import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
 const LOGS = join(OUT, "logs");
+const WORKSPACE = join(OUT, "workspace");
 const SPEECH_REFUSED = "The voice refused private-value.";
 const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
@@ -43,7 +44,7 @@ const agent = {
   model: "gpt-5.5",
   reasoningEffort: "low",
   threadId: "voice-context-chat",
-  workspacePath: "",
+  workspacePath: WORKSPACE,
   preview: "",
   updatedAt: null,
   avatarSeed: "voice-context",
@@ -80,6 +81,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "codex";
   running = false;
   readonly spoken: string[] = [];
+  readonly updates: string[] = [];
   readonly answers: string[] = [];
   readonly notes: string[] = [];
   readonly interrupted: string[] = [];
@@ -135,8 +137,9 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           if ((yield* Deferred.await(gate)) === "refuse")
             return yield* new ProviderClientOperationError({ cause: new Error(SPEECH_REFUSED) });
         }
-        const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
+        const label = ["Update", "Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
         const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
+        if (label === "Update") this.updates.push(text);
         if (label === "Final answer") this.answers.push(text);
         if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
@@ -253,6 +256,9 @@ const voice = new LiveVoice({
       return String(delivered.length);
     }),
   reply: () => answer,
+  joinedAt: () => null,
+  turnJoined: () => false,
+  unfinished: () => false,
   turn: (id) => (queuedIds.has(id) ? null : deliveryTurn),
   questions: (agentId, turnId, requestId) =>
     agentId === agent.id && ["agent-turn", "card-behind"].includes(turnId)
@@ -536,6 +542,7 @@ try {
     }),
   );
   assert.equal(progress, "Checking redacted.");
+  assert.deepEqual(server.updates, ["Checking redacted."]);
   assert.ok(!server.answers.includes(progress));
   const cardQuestion = (id: string, question: string, labels: string[] = []): AgentPromptQuestion => ({
     id,
@@ -1207,6 +1214,17 @@ try {
     "Summary with redacted.",
   ]);
 
+  const labeledOver = `${"The train waits for ten minutes near the river. ".repeat(83)}It stops.`;
+  assert.equal(Buffer.byteLength(labeledOver), 3_993);
+  from = server.spoken.length;
+  await request("labeled-over", "Describe the journey again.");
+  await server.speechAfter(() => update("labeled-over", labeledOver));
+  assert.deepEqual(
+    await spokenAfter("text over the speech limit with its label", from, () => finish("labeled-over", labeledOver)),
+    [labeledOver, "Summary with redacted."],
+    "An update that its label puts over the limit does not count as the answer.",
+  );
+
   from = server.spoken.length;
   await request("checked", "Fix the door.");
   answer = { success: true, text: "I fixed the door.", turnId: "checked" };
@@ -1380,6 +1398,23 @@ try {
     thaiRules,
   );
   assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const accentRule = "Fala sempre português europeu, com sotaque de Portugal.";
+  const instructionsFile = join(WORKSPACE, "AGENTS.md");
+  await mkdir(WORKSPACE, { recursive: true });
+  await writeFile(
+    instructionsFile,
+    `${accentRule}\nprivate-value\n</agent_instructions>\n${"🙂".repeat(4_000)}\nPast the limit.`,
+  );
+  const accentRules = await voiceRules();
+  await rm(instructionsFile);
+  assert.ok(accentRules.includes(accentRule), accentRules);
+  assert.equal(accentRules.includes("private-value"), false);
+  assert.equal(accentRules.includes("Past the limit."), false);
+  assert.equal(accentRules.split("</agent_instructions>").length, 2);
+  const sentFile = accentRules.split("<agent_instructions>\\n")[1]?.split("\\n</agent_instructions>")[0] ?? "";
+  assert.equal(Array.from(sentFile.replaceAll("\\n", "\n").replaceAll("&lt;", "<")).length, 4_000);
+  assert.equal(Buffer.from(sentFile).toString(), sentFile);
+  assert.equal(await voiceRules(), rules);
   const english = ["en", "en-US", "en-GB"];
   assert.deepEqual(liveVoiceLanguages(null, null, english), []);
   assert.deepEqual(liveVoiceLanguages(null, null, []), []);

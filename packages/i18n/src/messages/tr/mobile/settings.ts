@@ -511,6 +511,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Buradaki hiçbir model tüm dillerinizi iyi bilmiyor.",
   "mobile.settings.voice.models.gradeHelp":
     "Notlar, bir modelin dillerinizin her birini ne kadar iyi bildiğine dair OpenBot tahminidir; A (en iyi) ile C arasındadır. 3 veya daha fazla dilde satır en düşük notu gösterir. Tire, modelin o dili desteklemediği anlamına gelir.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice açık. Sunucu desteklediğinde, bir ajanla yapılan sesli konuşmalar bu yanıt sesini değil GPT Live Voice'u kullanır. Orada yanıt sesini kullanmak için Ayarlar > Ses bölümünden GPT Live Voice'u kapatın.",
   "mobile.settings.voice.models.gradeUnknown": "sunucuya bağlı",
   "mobile.settings.voice.models.notSupported": "desteklenmiyor",
   "mobile.settings.voice.models.allLanguages": "Tümü",

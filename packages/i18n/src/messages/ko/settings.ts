@@ -748,6 +748,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "프로필, 이름, 사진",
   "settings.profile.deletion.dialog.deletedSessions": "모든 컴퓨터와 휴대폰의 로그인",
   "settings.profile.deletion.dialog.deletedServers": "서버와 OpenBot의 연결, 멤버십, 대기 중인 초대",
+  "settings.profile.deletion.dialog.deletedSites": "웹사이트와 ‘탐색’의 앱",
   "settings.profile.deletion.dialog.kept": "유지되는 항목",
   "settings.profile.deletion.dialog.keptLocal":
     "컴퓨터와 서버에 있는 에이전트, 채팅, 파일. 이 데이터는 그곳을 벗어난 적이 없어요.",
@@ -823,13 +824,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "로그인한 모든 서버 멤버가 이 컴퓨터가 유휴 상태일 때 업데이트를 요청할 수 있어요. 소유자와 관리자는 강제로 다시 시작할 수도 있어요.",
   "settings.hostedSites.title": "게시된 사이트",
+  "settings.hostedSites.edits": "새 변경 사항",
+  "settings.hostedSites.paused": "일시 중지됨",
+  "settings.hostedSites.manage": "관리",
+  "settings.hostedSites.manageLabel": "{title} 관리",
+  "settings.hostedSites.delete": "사이트 삭제",
   "settings.hostedSites.unavailable": "사이트 호스팅을 사용할 수 없어요.",
   "settings.hostedSites.usage": { other: "사이트 {count}개 중 {used}개 사용 중" },
-  "settings.hostedSites.expiryNote":
-    "사이트는 게시 후 30일이 지나면 만료돼요. 사이트를 게시하거나 업데이트하려면 에이전트에게 요청해 주세요.",
   "settings.hostedSites.empty": "이 서버에는 아직 호스팅 사이트가 없어요. 에이전트에게 게시를 요청해 보세요.",
-  "settings.hostedSites.expires": "{date}에 만료",
-  "settings.hostedSites.expiryUnavailable": "만료일을 확인할 수 없음",
+  "settings.hostedSites.limitSaveFailed": "한도를 저장할 수 없습니다.",
+  "settings.hostedSites.slotBuyFailed": "사이트 자리를 추가할 수 없습니다.",
   "settings.hostedSites.blocked": "차단됨",
   "settings.hostedSites.unlinked": "서버에 연결되지 않음",
   "settings.hostedSites.openLabel": "{hostname} 열기",
@@ -933,7 +937,7 @@ export const messages = {
     "이 컴퓨터에서 말이 끝나는 시점을 감지합니다. 아래 대기 시간이 지나기 전에 말을 전송할 수 있습니다.",
   "settings.voice.pause.title": "보내기 전 멈춤",
   "settings.voice.pause.description":
-    "음성 대화에서 이 시간 동안 말하지 않으면 OpenBot이 말을 보냅니다. 천천히 말하거나 생각하려고 멈춘다면 더 긴 멈춤을 선택하세요. Codex 및 Gemini 라이브 음성은 끝을 스스로 찾습니다.",
+    "음성 대화에서 이 시간 동안 말하지 않으면 OpenBot이 말을 보냅니다. 천천히 말하거나 생각하려고 멈춘다면 더 긴 멈춤을 선택하세요. GPT 및 Gemini 라이브 음성은 끝을 스스로 찾습니다.",
   "settings.voice.pause.seconds": "{seconds}초",
   "settings.voice.pause.custom": "직접 설정",
   "settings.voice.pause.range": "{min}초에서 {max}초 사이의 값을 입력하세요.",
@@ -958,11 +962,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "답변 소리 내어 읽기",
   "settings.voice.speech.readReplies.description":
     "음성으로 메시지를 입력하면 답변을 소리 내어 읽어줘요. 다시 음성 입력을 하면 멈춰요.",
-  "settings.voice.speech.codexLive.title": "Codex 라이브 음성",
+  "settings.voice.speech.codexLive.title": "GPT 라이브 음성",
   "settings.voice.speech.codexLive.description":
-    "모든 에이전트와의 음성 대화는 Codex 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+    "모든 에이전트와의 음성 대화는 ChatGPT 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
   "settings.voice.speech.codexLive.serverDescription":
-    "모든 에이전트와의 음성 대화는 서버의 Codex 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+    "모든 에이전트와의 음성 대화는 서버의 ChatGPT 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
   "settings.voice.geminiLive.title": "Gemini 라이브 음성",
   "settings.voice.geminiLive.description":
     "모든 에이전트와의 음성 대화는 Gemini API 키로 Gemini 4 Live를 사용해요. 음성, 요청, 에이전트의 답변은 Google로 전송돼요.",
@@ -1099,10 +1103,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "사용하는 언어를 선택하세요. TinyASR은 영어와 여기에 추가한 각 언어의 작은 팩을 설치하고 자동으로 감지합니다.",
   "settings.voice.languages.description":
-    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
+    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
+  "settings.voice.languages.liveDescription": "GPT 및 Gemini 라이브 음성은 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
   "settings.voice.languages.dialogDescription":
-    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.search": "언어 검색",
   "settings.voice.languages.chosen": "내 언어",
   "settings.voice.languages.all": "모든 언어",

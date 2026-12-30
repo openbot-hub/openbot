@@ -483,6 +483,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "这里没有能很好支持你所有语言的模型。",
   "mobile.settings.voice.models.gradeHelp":
     "等级是 OpenBot 对模型掌握你每种语言程度的估计，从 A（最好）到 C。有 3 种或更多语言时，该行显示最低的等级。短横线表示模型不支持该语言。",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice 已开启。在服务器支持时，与助手的语音对话会使用 GPT Live Voice，而不是此回复语音。要在对话中使用回复语音，请在“设置 > 语音”中关闭 GPT Live Voice。",
   "mobile.settings.voice.models.gradeUnknown": "取决于服务器",
   "mobile.settings.voice.models.notSupported": "不支持",
   "mobile.settings.voice.models.allLanguages": "全部",

@@ -27,7 +27,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
-import { automaticWithoutPreferredLanguages } from "../conversation/voice-languages";
+import { automaticWithoutPreferredLanguages, tinyAsrInstalled } from "../conversation/voice-languages";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
@@ -214,11 +214,11 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
-    const tinyAsrPhase = state.statuses.tinyasr?.phase;
-    const tinyAsrInstalled =
-      current.modelId === "tinyasr" &&
-      state.server?.routes.dictation !== true &&
-      (tinyAsrPhase === "ready" || tinyAsrPhase === "downloading");
+    const keepTinyAsrReady = tinyAsrInstalled(
+      current,
+      state.statuses.tinyasr?.phase,
+      state.server?.routes.dictation === true,
+    );
     const merged = { ...current, ...patch };
     const next: VoiceSettings = {
       modelId: merged.modelId,
@@ -238,7 +238,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
           draft.settings = saved;
         });
         if (
-          tinyAsrInstalled &&
+          keepTinyAsrReady &&
           saved.modelId === "tinyasr" &&
           (patch.preferredLanguages !== undefined || patch.language !== undefined)
         ) {

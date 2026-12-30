@@ -185,9 +185,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Bas ve konuş",
   "conversation.voice.holdToTalk": "Konuşmak için tuşu basılı tutun",
   "conversation.voice.downloading": "Hazırlanıyor %{progress}",
-  "conversation.voice.liveCodexMissing.title": "Codex canlı ses başlatılamıyor",
+  "conversation.voice.liveCodexMissing.title": "GPT canlı ses başlatılamıyor",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT bu ajanı çalıştıran bilgisayara indirilmemiş. Bu konuşma OpenBot sesini kullanır.",
+  "conversation.voice.geminiFallback.title": "Bu konuşma OpenBot sesini kullanır",
+  "conversation.voice.geminiFallback.threads":
+    "Bu sunucu mesaj dizilerinde Gemini canlı sesi desteklemiyor. Sunucuyu çalıştıran bilgisayardaki OpenBot'u güncelleyin.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot, bu ajanın Gemini canlı sesi kullanıp kullanamayacağını kontrol edemedi. Daha sonra tekrar deneyin.",
   "conversation.voice.spaceKey": "Boşluk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
