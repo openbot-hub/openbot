@@ -195,6 +195,8 @@ export const messages = {
   "status.agent.meetNotStarted": "Google Meet 통화가 시작되지 않았습니다. 몇 분 후에 다시 시도하세요.",
   "status.agent.meetStoppedAt": "Google Meet이 이 단계에서 중지되었습니다: {detail}",
   "status.agent.meetStoppedWaiting": "{guest}이(가) 참여를 기다리는 동안 Google Meet이 중지되었습니다.",
+  "status.agent.meetRefused":
+    "Google Meet에서 이유를 알리지 않고 게스트의 참여를 거부했습니다. 다시 시도하려면 ‘Reconnect’를 선택하세요.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",

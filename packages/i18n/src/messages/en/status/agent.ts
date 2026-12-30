@@ -272,6 +272,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetGap": "Some speech could not be transcribed.",
   "status.agent.meetGuestBlocked":
     "Google Meet did not let {guest} ask to join. Google can block guests that it thinks are automated.",
+  "status.agent.meetRefused": "Google Meet refused the guest and did not say why. Select Reconnect to try again.",
   "status.agent.meetAdmitTimeout": "Nobody admitted {guest} in 3 minutes.",
   "status.agent.meetModel": "Google Meet transcription model — {modelId}",
   "status.agent.meetModelFallback": "The selected speech model is unavailable. This call now uses local Parakeet.",
@@ -294,6 +295,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetSwitching": "Switching to {target}…",
   "status.agent.meetUpdating": "I’ll use your correction…",
   "status.agent.meetCancelled": "I’ve cancelled that request.",
+  "status.agent.meetMentionNeeded":
+    "I answered several messages in a row. For another answer, start your message with @{name}.",
   "status.agent.meetReviewing": "Reading the meeting notes…",
   "status.agent.meetThinking": "I’m working on your question…",
   "status.agent.meetSending": "Sending the reply to Meet…",

@@ -93,6 +93,7 @@ function geminiVoice(refuseTurnEnd: boolean, hooks: Partial<GeminiLiveVoiceHooks
     inFinishCheck: () => false,
     earlierTurns: () => [],
     answer: () => null,
+    textsBeforeAnswer: () => [],
     turn: () => null,
     waitingApprovals: () => [],
     emit: () => undefined,

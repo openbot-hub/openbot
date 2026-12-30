@@ -281,6 +281,12 @@ export const requestApiKeyToolSchema = z.strictObject({
   title: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
   placeholder: uiLabelSchema.optional().describe("Hint, e.g. sk-… (never real key)."),
   submit: uiLabelSchema.optional(),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a saved key: true only if the user wants to change it or who can use it, or the service refused it. Never because its path cannot be read.",
+    ),
 });
 
 export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
@@ -911,7 +917,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "request_api_key",
     description:
-      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
+      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, {"status":"already_saved","path","next"} (no form), or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
     shape: requestApiKeyToolSchema.shape,
   },
   {

@@ -37,6 +37,7 @@ import { D1AuthRepository } from "./d1-auth-repository";
 import { DiscordAppError, DiscordAppService } from "./discord-app";
 import { runApiEffect } from "./effect-runtime";
 import {
+  createAudienceLinkEmailDelivery,
   createComputerLinkEmailDelivery,
   createContactMessageDelivery,
   createEmailCodeDelivery,
@@ -70,7 +71,7 @@ import { type HumanCheckDependencies, HumanCheckError } from "./human-check";
 import { JsonBodyError } from "./json-body";
 import type { ApnsRelaySender } from "./live-activity-relay";
 import { LiveAppCreditsService } from "./live-app-credits";
-import { createMailDomainCheck } from "./mail-domain";
+import { acceptEveryMailDomain, createMailDomainCheck } from "./mail-domain";
 import { humanChecksConfigured, mailGuardFor } from "./mail-guard";
 import { MarketplaceQueryError } from "./marketplace-pagination";
 import {
@@ -116,6 +117,7 @@ import {
   type TeamInviteEmailDelivery,
   type WorkerBindings,
 } from "./types";
+import type { VisitorComputerLinkServices } from "./visitor-computer-link";
 import { WatchSessionStoreError, WatchSessions } from "./watch-sessions";
 
 function accountAnalytics(bindings: WorkerBindings): AccountAnalytics {
@@ -803,6 +805,16 @@ export function requestTeamInviteEmailDelivery(): TeamInviteEmailDelivery | null
 export function requestComputerLinkEmailDelivery(): ComputerLinkEmailDelivery | null {
   const bindings = requireWorkerBindings(env);
   return createComputerLinkEmailDelivery(bindings, accountAnalytics(bindings));
+}
+
+export function requestVisitorComputerLinkServices(): VisitorComputerLinkServices {
+  const bindings = requireWorkerBindings(env);
+  return {
+    ...requestContactMessageServices(),
+    mailGuard: mailGuardFor(bindings),
+    receivesMail: bindings.AUTH_EXPOSE_DEVELOPMENT_CODE === "true" ? acceptEveryMailDomain : createMailDomainCheck(),
+    delivery: () => createAudienceLinkEmailDelivery(bindings, accountAnalytics(bindings)),
+  };
 }
 
 export function requestOwnerTransferEmailDelivery(): OwnerTransferEmailDelivery | null {
