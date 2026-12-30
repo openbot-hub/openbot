@@ -26,6 +26,9 @@ export const WORKFLOW_FILE_EXTENSION = "openbot-workflow.json";
 export const WORKFLOW_FILE_MAX_BYTES =
   2 * INPUT_LIMITS.workflowGraphBytes + Math.ceil((ATTACHMENT_LIMITS.totalBytes * 4) / 3) + 64 * 1024;
 
+export const WORKFLOW_FILE_MATCH_LIMIT = 16;
+export const WORKFLOW_FILE_MATCH_LENGTH = 32;
+
 const REFERENCE_KINDS = ["agent", "channel"] as const;
 export type WorkflowFileReferenceKind = (typeof REFERENCE_KINDS)[number];
 
@@ -101,12 +104,14 @@ export interface WorkflowFileSource {
   channels: ReadonlyMap<string, { name: string }>;
   assets: ReadonlyMap<string, WorkflowFileSourceAsset>;
   hasSecret: (text: string) => boolean;
+  secretMatches: (text: string) => string[];
 }
 
 export interface WorkflowFileField {
   node: string;
   step: string;
   field: string;
+  matches?: string[];
 }
 
 export type WorkflowFileExportProblem =
@@ -238,13 +243,15 @@ function resolvedTimezone(node: WorkflowNode, timezone: string): WorkflowFields 
 }
 
 function secretFields(source: WorkflowFileSource, graph: WorkflowGraph): WorkflowFileField[] {
-  const title = source.hasSecret(source.title) ? [{ node: "", step: "", field: "title" }] : [];
+  const title = source.hasSecret(source.title)
+    ? [{ node: "", step: "", field: "title", matches: source.secretMatches(source.title) }]
+    : [];
   return [
     ...title,
     ...graph.nodes.flatMap((node) =>
       Object.entries(node.fields).flatMap(([field, value]) =>
         isString(value) && value && source.hasSecret(value)
-          ? [{ node: node.id, step: workflowFileStepName(node), field }]
+          ? [{ node: node.id, step: workflowFileStepName(node), field, matches: source.secretMatches(value) }]
           : [],
       ),
     ),
@@ -400,7 +407,11 @@ function isFileField(value: unknown): value is WorkflowFileField {
     isDynamicRecord(value) &&
     isBoundedString(value.node, NAME_LIMIT) &&
     isBoundedString(value.step, NAME_LIMIT) &&
-    isBoundedString(value.field, NAME_LIMIT)
+    isBoundedString(value.field, NAME_LIMIT) &&
+    (value.matches === undefined ||
+      (Array.isArray(value.matches) &&
+        value.matches.length <= WORKFLOW_FILE_MATCH_LIMIT &&
+        value.matches.every((match: unknown) => isBoundedString(match, WORKFLOW_FILE_MATCH_LENGTH))))
   );
 }
 

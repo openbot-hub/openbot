@@ -765,6 +765,7 @@ try {
         ]),
       ),
       hasSecret,
+      secretMatches: () => [],
     };
     const exported = encodeWorkflowFile(source);
     assert.ok(exported.ok, JSON.stringify(exported));

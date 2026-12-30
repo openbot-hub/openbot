@@ -8,6 +8,7 @@ import {
   type WorkflowConcurrency,
   type WorkflowDetail,
   type WorkflowFile,
+  type WorkflowFileField,
   type WorkflowFileSaveResult,
   type WorkflowFolderAction,
   type WorkflowFoldersSnapshot,
@@ -62,6 +63,7 @@ import {
   Search,
   SendToBack,
   Spinner,
+  TOAST_DURATION,
   Trash2,
   Type,
   toast,
@@ -161,7 +163,7 @@ import {
 import { type WorkflowBuild, workflowBuildPlan } from "./workflow-build";
 import { type Camera, type CameraMotion, glideCamera } from "./workflow-camera";
 import { CLIP_TYPE, type Clip, copied, setCopied } from "./workflow-clipboard";
-import { workflowExportProblemText, workflowImportProblemText } from "./workflow-file-text";
+import { workflowExportProblemText, workflowImportProblemText, workflowSecretWarning } from "./workflow-file-text";
 import type { WorkflowGitHubCanvas } from "./workflow-github";
 import {
   type CanvasGroup,
@@ -1327,15 +1329,55 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   let importInput: HTMLInputElement | undefined;
   const [importing, setImporting] = createSignal<WorkflowFile>();
   const [exporting, setExporting] = createSignal(false);
+  let secretToast: { id: string | number; leave: () => void } | undefined;
+  const warnOfSecrets = (exported: { id: string; title: string }, fields: readonly WorkflowFileField[]) => {
+    const { title, description, steps } = workflowSecretWarning(t, fields);
+    const away = workflowSecretWarning(t, fields, exported.title).title;
+    if (exported.id !== openId() || !viewport?.isConnected) {
+      toast.error(away, { description });
+      return;
+    }
+    const id = toast.error(title, {
+      description,
+      duration: Number.POSITIVE_INFINITY,
+      onDismiss: () => {
+        if (secretToast?.id === id) secretToast = undefined;
+      },
+      ...(steps.length > 0
+        ? {
+            action: {
+              label: t("workflow.file.export.show"),
+              onClick: (event: MouseEvent) => {
+                event.preventDefault();
+                showSteps(steps);
+              },
+            },
+          }
+        : {}),
+    });
+    secretToast = {
+      id,
+      leave: () => toast.error(away, { id, description, duration: TOAST_DURATION, action: undefined }),
+    };
+  };
+  const secretToastWorkflow = createMemo(openId);
+  createEffect(secretToastWorkflow, () => () => {
+    secretToast?.leave();
+    secretToast = undefined;
+  });
   const exportWorkflow = () => {
     const run = props.onExport;
     if (!run || exporting()) return;
     setExporting(true);
+    if (secretToast) toast.dismiss(secretToast.id);
+    secretToast = undefined;
     const nodes = graph().nodes;
-    run(openId())
+    const exported = { id: openId(), title: name() };
+    run(exported.id)
       .then(
         (result) => {
-          if (result.problem) toast.error(workflowExportProblemText(t, result.problem, nodes));
+          if (result.problem?.kind === "secret") warnOfSecrets(exported, result.problem.fields);
+          else if (result.problem) toast.error(workflowExportProblemText(t, result.problem, nodes));
         },
         (cause: unknown) => {
           toast.error(errorMessage(cause, t("workflow.file.export.failed")));
@@ -1578,10 +1620,22 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     props.onRunsOpenChange?.(next);
   };
   const effectiveFitCover = () => Math.max(props.fitCover?.() ?? 0, runsDrawerOpen() ? 368 : 0);
-  const fitView = (byUser: boolean) => {
+  const cameraAround = (boxes: readonly Box[]): Camera | undefined => {
     const { width: full, height } = view();
     const width = full - Math.min(effectiveFitCover(), full / 2);
-    const boxes = [
+    const area = union(boxes);
+    if (!width || !height || !area) return undefined;
+    const scale = clampScale(
+      Math.min((width - FIT_MARGIN * 2) / area.width, (height - FIT_MARGIN * 2) / area.height, 1),
+    );
+    return {
+      scale,
+      x: Math.max((width - area.width * scale) / 2, FIT_MARGIN) - area.x * scale,
+      y: Math.max((height - area.height * scale) / 2, FIT_MARGIN) - area.y * scale,
+    };
+  };
+  const fitView = (byUser: boolean) => {
+    const next = cameraAround([
       ...live().flatMap((node) => {
         const box = boxOf(node.id);
         if (box) return [box];
@@ -1592,20 +1646,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       ...strokes()
         .filter((stroke) => stroke.points.length > 0)
         .map(strokeBox),
-    ];
-    if (!width || !height || boxes.length === 0) return;
-    const left = Math.min(...boxes.map((box) => box.x));
-    const top = Math.min(...boxes.map((box) => box.y));
-    const right = Math.max(...boxes.map((box) => box.x + box.width));
-    const bottom = Math.max(...boxes.map((box) => box.y + box.height));
-    const scale = clampScale(
-      Math.min((width - FIT_MARGIN * 2) / (right - left), (height - FIT_MARGIN * 2) / (bottom - top), 1),
-    );
-    const next = {
-      scale,
-      x: Math.max((width - (right - left) * scale) / 2, FIT_MARGIN) - left * scale,
-      y: Math.max((height - (bottom - top) * scale) / 2, FIT_MARGIN) - top * scale,
-    };
+    ]);
+    if (!next) return;
     if (byUser) glideTo(next, "flight");
     else moveCamera(next, false);
     fitted = true;
@@ -2840,6 +2882,24 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       "flight",
     );
     canvas.select(entry?.folded ? entry.members : [id]);
+  };
+
+  const showSteps = (ids: readonly string[]) => {
+    const found = ids.filter((id) => kindOf(id) && !board.isRemoved(id));
+    const folded = [...new Set(found.flatMap((id) => groupIndex().get(id) ?? []))].filter((entry) => entry.folded);
+    const kept = folded.filter((entry) => !changeable(entry));
+    const inKept = new Set(kept.flatMap((entry) => entry.members));
+    const shown = found.filter((id) => !inKept.has(id));
+    const next = cameraAround([...boxesOf(shown), ...kept.flatMap((entry) => frameOf(entry) ?? [])]);
+    if (!next) return;
+    canvas.patchFields(
+      Object.assign(
+        {},
+        ...folded.filter(changeable).map((entry) => groupPatch(entry, WORKFLOW_GROUP_FIELDS.folded, undefined)),
+      ),
+    );
+    glideTo(next, "flight");
+    canvas.select([...shown, ...inKept]);
   };
 
   const reveal = (id: string) => {

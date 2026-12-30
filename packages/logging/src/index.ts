@@ -368,6 +368,21 @@ export function redactSecrets(value: string): string {
   return redact(value, false, "keepPastScanBound");
 }
 
+export type SecretMatch = "label" | "format" | "saved" | "unchecked";
+
+export function secretMatches(value: string): SecretMatch[] {
+  const redacted = redactSecrets(value);
+  if (redacted === value) return [];
+  const beforeLabels = redactKeyFormatsBeforeLabels(value);
+  const found: Record<SecretMatch, boolean> = {
+    label: redactLabeledValues(beforeLabels) !== beforeLabels,
+    format: applyKeyFormatRules(value) !== value,
+    saved: markSavedValues(value) !== value,
+    unchecked: redacted.split(UNSCANNED).length > value.split(UNSCANNED).length,
+  };
+  return SECRET_MATCHES.filter((match) => found[match]);
+}
+
 export function redactSecretsKeepingUnscanned(value: string): string {
   return redact(value, false, "keep");
 }
@@ -563,14 +578,18 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
-function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(
+function markSavedValues(value: string): string {
+  return markRegisteredSecrets(
     markLabeledNumbers(
       value,
       () => savedValues.values,
       () => true,
     ),
   );
+}
+
+function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
+  const marked = markSavedValues(value);
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
@@ -668,18 +687,23 @@ function redactKeyFormatsAfterLabels(value: string): string {
   return result;
 }
 
-function applyTextRules(value: string, emails: boolean): string {
-  const labeled = redactKeyFormatsBeforeLabels(value)
+function redactLabeledValues(value: string): string {
+  return value
     .replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue)
     .replace(JSON_BARE_KEY, redactAssignedValue)
     .replace(QUERY_SECRET, "$1[redacted]");
-  const redacted = redactKeyFormatsAfterLabels(labeled);
+}
+
+function applyTextRules(value: string, emails: boolean): string {
+  const redacted = redactKeyFormatsAfterLabels(redactLabeledValues(redactKeyFormatsBeforeLabels(value)));
   return emails ? redacted.replace(EMAIL, "[redacted-email]") : redacted;
 }
 
 const MAX_EMBEDDED_SCANS = 16;
 
 const UNSCANNED = "[redacted-unscanned]";
+
+const SECRET_MATCHES: readonly SecretMatch[] = ["label", "format", "saved", "unchecked"];
 
 const JSON_ONLY_SECRET_SHAPE = new RegExp(
   String.raw`"headers"\s*:|"(?:name|key)"\s*:\s*"(?:${SECRET_LABEL}|keys?)"|(?:^|[^A-Za-z0-9_.-])(?:["']?(?:${SECRET_LABEL})["']?|"keys?")\s*[=:]\s*[{[]`,

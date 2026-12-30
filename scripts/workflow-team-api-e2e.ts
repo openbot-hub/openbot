@@ -8,6 +8,7 @@ import {
   type AgentAccessChange,
   decodeWorkflowFile,
   fillWorkflowFileText,
+  isWorkflowFileHostExport,
   type StorageUsage,
   type StoredFileRow,
   WORKFLOW_FORMAT,
@@ -3377,8 +3378,22 @@ try {
       const secretProblem = record(secret.problem, "secret problem");
       assert.equal(secretProblem.kind, "secret");
       assert.deepEqual(
-        list(secretProblem.fields, "secret fields").map((field) => record(field, "field").node),
-        ["agent"],
+        list(secretProblem.fields, "secret fields").map((field) => record(field, "field")),
+        [{ node: "agent", step: "agent", field: "task", matches: ["format"] }],
+      );
+      const fromOlderHost = {
+        ...secret,
+        problem: { kind: "secret", fields: [{ node: "agent", step: "agent", field: "task" }] },
+      };
+      assert.deepEqual(codec.response(200, fromOlderHost), fromOlderHost);
+      assert.ok(isWorkflowFileHostExport(fromOlderHost), "A client refuses an older host that names no match.");
+      const fromNewerHost = {
+        ...secret,
+        problem: { kind: "secret", fields: [{ node: "agent", step: "agent", field: "task", matches: ["new-match"] }] },
+      };
+      assert.ok(
+        isWorkflowFileHostExport(codec.response(200, fromNewerHost)),
+        "A client refuses a match it does not know.",
       );
 
       const missingWorkflow = await hostWorkflow("Missing file", withAsset(open, MISSING_FILE));

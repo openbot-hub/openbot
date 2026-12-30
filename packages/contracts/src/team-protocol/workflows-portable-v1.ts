@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "../input-limits";
+import { WORKFLOW_FILE_MATCH_LENGTH, WORKFLOW_FILE_MATCH_LIMIT } from "../ipc-workflow-file";
 import {
   adminRoute,
   fields,
@@ -23,7 +24,13 @@ const FILE_TEXT_LIMIT = 2 * INPUT_LIMITS.workflowGraphBytes;
 const problem = variant({
   secret: fields({
     kind: oneOf("secret"),
-    fields: list(fields({ node: NAME, step: NAME, field: NAME }), INPUT_LIMITS.workflowNodes * 32),
+    fields: list(
+      fields(
+        { node: NAME, step: NAME, field: NAME },
+        { matches: list(string(WORKFLOW_FILE_MATCH_LENGTH), WORKFLOW_FILE_MATCH_LIMIT) },
+      ),
+      INPUT_LIMITS.workflowNodes * 32,
+    ),
   }),
   "asset-missing": fields({ kind: oneOf("asset-missing"), node: NAME, step: NAME }),
   "asset-too-large": fields({ kind: oneOf("asset-too-large"), node: NAME, step: NAME }),

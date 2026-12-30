@@ -7,7 +7,7 @@ import {
   workflowFileHostExport,
   workflowFileNeeds,
 } from "@openbot/contracts/ipc";
-import { redactSecrets } from "@openbot/logging";
+import { redactSecrets, secretMatches } from "@openbot/logging";
 import { Effect } from "effect";
 
 interface WorkflowFileAttachment {
@@ -74,6 +74,7 @@ export function createWorkflowFileExporter(dependencies: WorkflowFileExportDepen
           channels,
           assets,
           hasSecret,
+          secretMatches,
         }),
       );
     }),

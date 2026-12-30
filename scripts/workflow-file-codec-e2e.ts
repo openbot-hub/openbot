@@ -23,7 +23,7 @@ import {
   workflowFromFile,
   workflowGraphFormat,
 } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
+import { redactText, secretMatches } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -111,6 +111,7 @@ const source = (title: string, graph: WorkflowGraph, assets: WorkflowFileSource[
   channels: hostA.channels,
   assets,
   hasSecret,
+  secretMatches,
 });
 
 const withNode = (file: WorkflowFile, id: string, fields: WorkflowNode["fields"]): WorkflowFile => ({
@@ -374,8 +375,8 @@ try {
       secret.problem.kind === "secret" &&
       JSON.stringify(secret.problem.fields) ===
         JSON.stringify([
-          { node: "agent", step: "Writer", field: "task" },
-          { node: "model", step: "llm", field: "prompt" },
+          { node: "agent", step: "Writer", field: "task", matches: ["format"] },
+          { node: "model", step: "llm", field: "prompt", matches: ["format"] },
         ]),
     secret,
   );

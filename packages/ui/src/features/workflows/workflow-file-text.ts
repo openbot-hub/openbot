@@ -1,13 +1,14 @@
 import {
   WORKFLOW_STEP_NAME_FIELD,
   type WorkflowFileExportProblem,
+  type WorkflowFileField,
   type WorkflowFileImportProblem,
   type WorkflowNode,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { KIND_LABEL } from "./WorkflowAddMenu";
 
-const LISTED_FIELDS = 6;
+const LISTED_STEPS = 6;
 
 type StepNode = Pick<WorkflowNode, "id" | "kind" | "fields">;
 
@@ -23,6 +24,13 @@ const FIELD_LABEL: Readonly<Record<string, AppTextKey>> = {
   path: "workflow.output.path",
   text: "workflow.text.title",
 };
+
+const MATCH_LABEL: ReadonlyMap<string, AppTextKey> = new Map([
+  ["label", "workflow.file.export.match.label"],
+  ["format", "workflow.file.export.match.format"],
+  ["saved", "workflow.file.export.match.saved"],
+  ["unchecked", "workflow.file.export.match.unchecked"],
+]);
 
 const APP_LABEL: Readonly<Record<string, AppTextKey>> = {
   discord: "workflow.trigger.type.discord",
@@ -51,24 +59,40 @@ function fieldText(t: AppTranslate, field: string): string {
   return key ? t(key) : field;
 }
 
+function matchText(t: AppTranslate, fields: readonly WorkflowFileField[]): string | undefined {
+  const reported = fields.flatMap(({ matches }) => (matches ? [matches] : []));
+  if (reported.length === 0) return undefined;
+  const known = [...MATCH_LABEL].filter(([match]) => reported.some((matches) => matches.includes(match)));
+  const listed = known.map(([, key]) => t(key));
+  if (reported.some((matches) => !matches.some((match) => MATCH_LABEL.has(match))))
+    listed.push(t("workflow.file.export.match.other"));
+  return t("workflow.file.export.match", { matches: listed.join("; ") });
+}
+
+export function workflowSecretWarning(t: AppTranslate, fields: readonly WorkflowFileField[], workflow?: string) {
+  const inSteps = fields.filter((field) => field.node);
+  const steps = [...new Set(inSteps.map((field) => field.node))];
+  const inName = inSteps.length < fields.length;
+  const places = inName ? [t("workflow.canvas.switcher.name")] : workflow ? [workflow] : [];
+  if (steps.length > 0)
+    places.push(
+      t("workflow.file.export.field", {
+        step: t("workflow.canvas.switcher.steps", { count: steps.length }),
+        field: [...new Set(inSteps.map((field) => fieldText(t, field.field)))].join(", "),
+      }),
+    );
+  return {
+    title: t("workflow.file.export.secret", { fields: places.join(", ") }),
+    description: matchText(t, fields),
+    steps,
+  };
+}
+
 export function workflowExportProblemText(
   t: AppTranslate,
-  problem: WorkflowFileExportProblem,
+  problem: Exclude<WorkflowFileExportProblem, { kind: "secret" }>,
   nodes: readonly StepNode[],
 ): string {
-  if (problem.kind === "secret") {
-    const listed = problem.fields.slice(0, LISTED_FIELDS).map((field) =>
-      field.node
-        ? t("workflow.file.export.field", {
-            step: stepText(t, nodes, field.node, field.step),
-            field: fieldText(t, field.field),
-          })
-        : fieldText(t, field.field),
-    );
-    const more = problem.fields.length - listed.length;
-    if (more > 0) listed.push(t("workflow.canvas.status.more", { count: more }));
-    return t("workflow.file.export.secret", { fields: listed.join(", ") });
-  }
   if (problem.kind === "asset-missing")
     return t("workflow.file.export.assetMissing", { step: stepText(t, nodes, problem.node, problem.step) });
   if (problem.kind === "asset-too-large")
@@ -83,7 +107,7 @@ export function workflowImportProblemText(t: AppTranslate, problem: WorkflowFile
     ? t("workflow.file.import.newer", { version: problem.minAppVersion })
     : t("workflow.file.import.newerUnknown");
   if (problem.steps.length === 0) return version;
-  const listed = problem.steps.slice(0, LISTED_FIELDS);
+  const listed = problem.steps.slice(0, LISTED_STEPS);
   const more = problem.steps.length - listed.length;
   if (more > 0) listed.push(t("workflow.canvas.status.more", { count: more }));
   return `${version} ${t("workflow.file.import.newerSteps", { steps: listed.join(", ") })}`;
