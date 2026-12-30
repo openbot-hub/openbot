@@ -32,10 +32,10 @@ import {
   type WatchWait,
   watchAgentsWithinLimit,
   watchChannelsWithinLimit,
-  watchQuestion,
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
+import { watchQuestion } from "@openbot/contracts/watch-question";
 import { type AppFormat, createFormat, formatUpdatedAt } from "@openbot/i18n/format";
 import {
   localizeSourceText,

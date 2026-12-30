@@ -19,10 +19,10 @@ import {
   type WatchWait,
   watchAgentsWithinLimit,
   watchChannelsWithinLimit,
-  watchQuestion,
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
+import { watchQuestion } from "@openbot/contracts/watch-question";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";

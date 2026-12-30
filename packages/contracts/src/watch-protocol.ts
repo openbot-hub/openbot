@@ -1,4 +1,3 @@
-import { type AgentPromptQuestion, promptQuestionDetail } from "./ipc-conversation-messages";
 import { isDynamicRecord, isString } from "./runtime-values";
 import type { ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 import { ANDROID_PUSH_TOKEN_PATTERN } from "./team-protocol/push-notifications-android-v1";
@@ -26,7 +25,7 @@ export interface WatchApprovalWait {
   whole: boolean;
 }
 
-interface WatchQuestion {
+export interface WatchQuestion {
   id: string;
   header: string;
   question: string;
@@ -326,16 +325,4 @@ export function watchText(value: string | null | undefined, limit = WATCH_TEXT_L
   const text = value?.trim();
   if (!text) return null;
   return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
-}
-
-export function watchQuestion(question: AgentPromptQuestion): WatchQuestion {
-  const { id, header, options, multiSelect, maxChoices } = question;
-  const detail = promptQuestionDetail(question, () => "")?.trim();
-  return {
-    id,
-    header: question.question.startsWith(header) ? "" : (watchText(header, 80) ?? ""),
-    question: watchText([question.question, detail].filter(Boolean).join("\n")) ?? header,
-    options: (options ?? []).map((option) => option.label).slice(0, 8),
-    multiSelect: multiSelect === true && maxChoices !== 1,
-  };
 }

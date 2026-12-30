@@ -9,6 +9,7 @@ import {
   takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { localeDirection } from "@openbot/i18n";
+import { sourceText as sourceMessage } from "@openbot/i18n/source-english";
 import {
   Bubble,
   BubbleContent,
@@ -26,6 +27,7 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,
+  createMemo,
   createSignal,
   createStore,
   createUniqueId,
@@ -135,6 +137,8 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
   if (value.endsWith("s")) return (Number.parseFloat(value) || fallback / 1_000) * 1_000;
   return fallback;
 }
+
+const [MORE_CHOICES = ""] = sourceMessage("status.agent.elicitationMoreOptions", { options: "\n" }).split("\n");
 
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
@@ -589,20 +593,33 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     );
   }
 
-  function QuestionDetail(detailProps: { text: string }) {
+  function QuestionDetail(detailProps: { question: AgentPromptQuestion; text: string }) {
+    const parts = createMemo(() => {
+      const hides = detailProps.question.options?.length === INPUT_LIMITS.promptOptions;
+      const start = hides ? detailProps.text.indexOf(MORE_CHOICES) : -1;
+      if (start < 0) return { written: detailProps.text, choices: "" };
+      return { written: detailProps.text.slice(0, start).trim(), choices: detailProps.text.slice(start) };
+    });
     return (
-      <Show
-        when={!isBlockQuestion(detailProps.text)}
-        fallback={
+      <>
+        <Show when={isBlockQuestion(parts().written)}>
           <div class="ui-block-subtitle question-prompt-detail">
-            <QuestionBody question={detailProps.text} onOpenLink={props.onOpenLink} />
+            <QuestionBody question={parts().written} onOpenLink={props.onOpenLink} />
           </div>
-        }
-      >
-        <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
-          <QuestionText question={detailProps.text} />
-        </Questionnaire.Description>
-      </Show>
+        </Show>
+        <Show when={parts().written && !isBlockQuestion(parts().written)}>
+          <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+            <QuestionText question={parts().written} />
+          </Questionnaire.Description>
+        </Show>
+        <Show when={parts().choices}>
+          {(choices) => (
+            <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+              <DirectedText text={choices()} />
+            </Questionnaire.Description>
+          )}
+        </Show>
+      </>
     );
   }
 
@@ -659,7 +676,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                 {t("app.questionnaire.step", { current: pageProps.page + 1, total: total() })}
               </span>
             </Show>
-            <Show when={detail(question())}>{(text) => <QuestionDetail text={text()} />}</Show>
+            <Show when={detail(question())}>{(text) => <QuestionDetail question={question()} text={text()} />}</Show>
           </div>
         </header>
         <Show
