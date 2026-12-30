@@ -3380,10 +3380,19 @@ export class MailboxStore {
       const delivery = this.#deliveryById(id);
       const sender = this.#messageById(delivery?.messageId)?.sender;
       if (!delivery || sender?.kind !== "agent") continue;
-      const revisions = this.#requestRevisions.get(delivery.recipientAgentId) ?? new Map<string, number>();
-      revisions.set(sender.agentId, (revisions.get(sender.agentId) ?? 0) + 1);
-      this.#requestRevisions.set(delivery.recipientAgentId, revisions);
+      this.#noteChangedRequest(delivery.recipientAgentId, sender.agentId);
     }
+  }
+
+  #noteChangedRequest(agentId: string, senderAgentId: string): void {
+    const revisions = this.#requestRevisions.get(agentId) ?? new Map<string, number>();
+    revisions.set(senderAgentId, (revisions.get(senderAgentId) ?? 0) + 1);
+    this.#requestRevisions.set(agentId, revisions);
+  }
+
+  threadRenamed(agentId: string, taskId: string): void {
+    const starter = this.#threadStarter(taskId);
+    if (starter !== null) this.#noteChangedRequest(agentId, starter);
   }
 
   nextQueued(

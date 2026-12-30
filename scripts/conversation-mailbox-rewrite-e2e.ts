@@ -579,6 +579,31 @@ async function runPastSendersCase(result: CaseReport): Promise<void> {
     assert.deepEqual(refreshed(), [worker, second].sort(), "The end of the thread is read for the chat that waits.");
     assert.deepEqual(shown(second, secondRequest), [{ status: "completed", position: null }]);
     result.checks.push("a request that a thread continues shows as running until the thread ends");
+
+    let title = "Old title";
+    mailbox.useThreads((taskId) => (taskId === "task-renamed" ? { title, origin: "agent" } : null));
+    const job = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: third },
+        recipientAgentIds: [worker],
+        text: "Do this in a new thread",
+        taskId: "task-renamed",
+        idempotencyKey: `${third}:turn:thread`,
+      }),
+    );
+    const jobDelivery = job.deliveries[0]?.id;
+    assert.ok(jobDelivery);
+    await finish(jobDelivery);
+    refreshed();
+    const shownTitle = (): string | undefined =>
+      conversation.loadedSnapshot(third)?.messages.find((message) => message.exchange?.messageId === job.messageId)
+        ?.exchange?.recipientThread?.title;
+    assert.equal(shownTitle(), "Old title");
+    title = "New title";
+    mailbox.threadRenamed(worker, "task-renamed");
+    assert.deepEqual(refreshed(), [worker, third].sort(), "The chat that started the renamed thread is read.");
+    assert.equal(shownTitle(), "New title");
+    result.checks.push("a renamed thread shows its new title in the chat that started it");
     result.passed = true;
   } finally {
     await close();
