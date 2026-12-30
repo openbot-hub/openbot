@@ -551,6 +551,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Partager l'écran",
   "settings.glide.start.screen.description":
     "Glide voit et utilise l'écran dès son ouverture. Il ne demande pas à chaque fois.",
+  "settings.glide.voice.title": "Reconnaissance vocale",
+  "settings.glide.voice.description": "Glide utilise le modèle vocal et les langues des réglages Voix.",
   "settings.glide.reply.title": "Réponses à l'écran",
   "settings.glide.replySize.title": "Taille du texte",
   "settings.glide.replySize.description": "Glide utilise cette taille quand le modèle n'en choisit pas.",

@@ -22,6 +22,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { conversationPort } from "../conversation/conversation-port";
 import { useVoiceTalkKey } from "../conversation/voice-talk-key";
 import { useServers } from "../servers/servers-context";
+import { useSettings } from "../settings/settings-context";
 import { glidePreferences } from "./glide-preference";
 import { screenAskPort } from "./screen-ask-port";
 
@@ -37,6 +38,7 @@ export function ScreenAskHost() {
   if (!window.openbot?.screenAsk) return null;
   const platform = usePlatform();
   const { activeServer } = useServers();
+  const settings = useSettings();
   const { activeAgent, agentList, userHiddenAgentIds, userPausedAgentIds } = useAgents();
   const { asOwn } = useDockReader();
   const { conversations, loadLatestAgentMessages, watchConversation } = useConversation();
@@ -123,11 +125,15 @@ export function ScreenAskHost() {
       if (serverId !== activeServer()?.id || !selectAgent(agentId, MAIN_THREAD_ID)) return;
       if (conversations[agentId]?.windowMode === "around") void loadLatestAgentMessages(agentId);
     });
+    const stopVoiceSettings = port.onFocusVoiceSettings(() => {
+      settings.openAppSettingRow("voice", "settings.voice.dictation.section");
+    });
     return () => {
       generation++;
       unsubscribe();
       stopTaken();
       stopFocus();
+      stopVoiceSettings();
       void port.configure(null).catch(() => undefined);
     };
   });

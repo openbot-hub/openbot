@@ -516,6 +516,8 @@ export const messages = {
     "Yazma modunda mikrofon kapalı kalır. Mac ve Windows’ta bas konuş modunda konuşmak için herhangi bir uygulamada Glide kısayolunu basılı tutun.",
   "settings.glide.start.screen.title": "Ekranı paylaş",
   "settings.glide.start.screen.description": "Glide açılır açılmaz ekranı görür ve kullanır. Her seferinde sormaz.",
+  "settings.glide.voice.title": "Konuşma tanıma",
+  "settings.glide.voice.description": "Glide, Ses ayarlarındaki konuşma modelini ve dilleri kullanır.",
   "settings.glide.reply.title": "Ekrandaki yanıtlar",
   "settings.glide.replySize.title": "Metin boyutu",
   "settings.glide.replySize.description": "Model bir boyut seçmediğinde Glide bu boyutu kullanır.",

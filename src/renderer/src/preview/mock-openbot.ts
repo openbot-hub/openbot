@@ -1921,6 +1921,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       showChat: async () => undefined,
       openMainChat: async () => undefined,
       onFocusChat: () => () => undefined,
+      openVoiceSettings: async () => undefined,
+      onFocusVoiceSettings: () => () => undefined,
       onWatch: () => () => undefined,
       publishReplies: async () => undefined,
       onReplies: () => () => undefined,

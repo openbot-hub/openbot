@@ -531,6 +531,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Bildschirm teilen",
   "settings.glide.start.screen.description":
     "Glide sieht und bedient den Bildschirm, sobald es geöffnet wird. Es fragt nicht jedes Mal.",
+  "settings.glide.voice.title": "Spracherkennung",
+  "settings.glide.voice.description": "Glide verwendet das Sprachmodell und die Sprachen aus den Spracheinstellungen.",
   "settings.glide.reply.title": "Antworten auf dem Bildschirm",
   "settings.glide.replySize.title": "Textgröße",
   "settings.glide.replySize.description": "Glide nutzt diese Größe, wenn das Modell keine wählt.",

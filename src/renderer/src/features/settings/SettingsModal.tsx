@@ -481,7 +481,11 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Show when={glideShown()}>
           <Tabs.Content value="glide" class="settings-modal-tab-panel" data-tab="glide">
-            <SettingsGlideTab platform={appPlatform()} selectMount={modalElement} />
+            <SettingsGlideTab
+              platform={appPlatform()}
+              selectMount={modalElement}
+              onOpenVoice={() => setActiveTab("voice")}
+            />
           </Tabs.Content>
         </Show>
 

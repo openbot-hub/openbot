@@ -2273,14 +2273,18 @@ Network traffic can also occur when:
   pins from `cache.agilebits.com`, checks its SHA-256, and keeps it in
   `~/Library/Application Support/OpenBot/provider-state/1password-cli`. The request carries no user
   data;
-- the user dictates or starts a voice conversation for the first time, or presses Download in **Settings →
-  Voice**. OpenBot downloads the speech model that it pins, Parakeet TDT, Parakeet Unified EN,
-  Underdog Bark 3.0 Plus, Whisper turbo, Cohere Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes` in
-  the application data folder. When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot
-  downloads them in the background the next time it recognizes speech, and uses the files that it has
-  until then. The request carries no user data. Dictation audio from these models
-  stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
-  the same folder;
+- the user finishes the onboarding language step (or opens an existing desktop installation with
+  TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
+  or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
+  TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
+  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
+  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
+  app or preferred language packs automatically in the background unless the user cancels or removes
+  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
+  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
+  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Dictation audio from these models stays on the computer, and the chosen model and language are
+  saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,

@@ -529,6 +529,8 @@ export const messages = {
     "במצב הקלדה המיקרופון נשאר כבוי. במצב לחיצה לדיבור ב-Mac וב-Windows, יש להחזיק את קיצור הדרך של Glide לחוץ בכל אפליקציה כדי לדבר.",
   "settings.glide.start.screen.title": "שיתוף המסך",
   "settings.glide.start.screen.description": "Glide רואה את המסך ומשתמש בו מיד כשהוא נפתח. הוא לא שואל בכל פעם.",
+  "settings.glide.voice.title": "זיהוי דיבור",
+  "settings.glide.voice.description": "Glide משתמש במודל הדיבור ובשפות מהגדרות הקול.",
   "settings.glide.reply.title": "תשובות על המסך",
   "settings.glide.replySize.title": "גודל טקסט",
   "settings.glide.replySize.description": "Glide משתמש בגודל הזה כשהמודל לא בוחר גודל.",

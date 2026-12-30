@@ -505,6 +505,8 @@ export const messages = {
     "텍스트 입력 모드에서는 마이크가 꺼져 있습니다. Mac과 Windows의 눌러서 말하기 모드에서는 어느 앱에서나 Glide 단축키를 길게 누르고 말하세요.",
   "settings.glide.start.screen.title": "화면 공유",
   "settings.glide.start.screen.description": "Glide가 열리자마자 화면을 보고 사용합니다. 매번 묻지 않습니다.",
+  "settings.glide.voice.title": "음성 인식",
+  "settings.glide.voice.description": "Glide는 음성 설정의 음성 모델과 언어를 사용합니다.",
   "settings.glide.reply.title": "화면의 답변",
   "settings.glide.replySize.title": "글자 크기",
   "settings.glide.replySize.description": "모델이 크기를 고르지 않을 때 이 크기를 사용합니다.",

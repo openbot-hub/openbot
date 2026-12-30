@@ -486,6 +486,8 @@ export const messages = {
     "在打字模式下，麦克风会保持关闭。在 Mac 和 Windows 的按住说话模式下，在任意应用中按住 Glide 快捷键即可说话。",
   "settings.glide.start.screen.title": "共享屏幕",
   "settings.glide.start.screen.description": "Glide 一打开就查看和使用屏幕，不会每次询问。",
+  "settings.glide.voice.title": "语音识别",
+  "settings.glide.voice.description": "Glide 使用语音设置中的语音模型和语言。",
   "settings.glide.reply.title": "屏幕上的回复",
   "settings.glide.replySize.title": "文字大小",
   "settings.glide.replySize.description": "模型未选择大小时，Glide 使用此大小。",

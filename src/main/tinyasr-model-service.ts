@@ -56,6 +56,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #abortController: AbortController | null = null;
   #stopping = false;
   #cancelled = false;
+  #backgroundOnly = false;
 
   constructor(options: TinyAsrModelServiceOptions) {
     super();
@@ -90,13 +91,17 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   readonly prepare = Effect.fn("TinyAsrModel.prepare")(function* (
     this: TinyAsrModelService,
     explicitLanguage?: string | null,
+    options?: { background?: boolean | undefined },
   ) {
+    const background = options?.background === true;
+    if (!background) this.#backgroundOnly = false;
     if (this.#removal) yield* Fiber.await(this.#removal);
     if (this.#preparation) {
       const running = yield* Fiber.join(this.#preparation);
       if (running.phase !== "ready" || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) return running;
     }
     this.#cancelled = false;
+    this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete(this.#requiredFiles(explicitLanguage))) {
@@ -104,7 +109,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           return this.#copyStatus();
         }
         if (this.#stopping) {
-          this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
+          if (!this.#backgroundOnly)
+            this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
           return this.#copyStatus();
         }
         if (this.#cancelled) {
@@ -135,6 +141,12 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           }).pipe(Effect.ensuring(Effect.sync(() => controller.abort()))),
         );
         if (Result.isFailure(downloaded) && this.#cancelled) {
+          this.#setStatus({ phase: "missing", progress: null, message: null });
+        } else if (Result.isFailure(downloaded) && this.#backgroundOnly) {
+          const cause = downloaded.failure.cause;
+          const stopped = cause instanceof Error && cause.name === "AbortError";
+          const reason = downloadFailureReason(cause);
+          if (!stopped) logger.warn("Could not download the tinyasr model in the background.", reason);
           this.#setStatus({ phase: "missing", progress: null, message: null });
         } else if (Result.isFailure(downloaded)) {
           const cause = downloaded.failure.cause;
