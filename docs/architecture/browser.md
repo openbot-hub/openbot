@@ -1032,6 +1032,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+The reload then sets the page environment with a limit of 10 seconds. A page that crashes again or does not
+answer gives no reply to that CDP command, and without the limit the tab queue stayed blocked.
 A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
 refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes

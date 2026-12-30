@@ -3058,7 +3058,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab?.pageStopped || tab.secret || tab.filledCard || tab.pendingRestore || tab.contents.isDestroyed()) return;
     if (this.#takeoverTabIds.has(tabId) || this.#userControlTabIds.has(tabId) || !tab.contents.isCrashed()) return;
-    tab.pendingRestore = () => reloadCrashedPage(tab);
+    tab.pendingRestore = reloadCrashedPage;
     tab.diagnostics.add({
       kind: "load",
       level: "error",
@@ -6498,7 +6498,7 @@ export class BrowserHost {
         level: "error",
         message: this.#crashText(tab, reload ? BROWSER_PAGE_CRASH_RELOADED : BROWSER_PAGE_CRASH_KEPT),
       });
-      if (reload) tab.pendingRestore = () => reloadCrashedPage(tab);
+      if (reload) tab.pendingRestore = reloadCrashedPage;
       this.#emitChanged();
     });
     let focusedBeforeCommit: WebContents | null = null;
@@ -7849,6 +7849,8 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
 const POPUP_ENVIRONMENT_TIMEOUT_MS = 10_000;
 
 const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
@@ -7864,13 +7866,22 @@ const STOPPED_PAGE_ERROR =
 
 const VIEW_START_CHECK_MS = 3_000;
 
-const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (tab: BrowserHostTab) {
+const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (
+  tab: BrowserHostTab,
+  keepQueueBlocked: KeepQueueBlocked,
+) {
   const url = currentTabUrl(tab);
   yield* browserCall(() => tab.contents.loadURL(url && url !== "about:blank" ? url : tab.requestedUrl)).pipe(
     Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS),
     Effect.ignore,
   );
-  yield* tab.engine.setEnvironment(tab.environment);
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.setEnvironment(tab.environment),
+    CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS,
+    "Browser environment change timed out.",
+    keepQueueBlocked,
+  );
 });
 
 const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (

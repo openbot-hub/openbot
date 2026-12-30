@@ -1061,6 +1061,24 @@ async function main(): Promise<void> {
     recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
 
+    phase("page-crash-after-reload");
+    const crashingAgain = await open("/form");
+    const firstCrash = new Promise<void>((resolve) =>
+      crashingAgain.contents.once("render-process-gone", () => resolve()),
+    );
+    crashingAgain.contents.forcefullyCrashRenderer();
+    await firstCrash;
+    crashingAgain.contents.once("did-finish-load", () => crashingAgain.contents.forcefullyCrashRenderer());
+    const crashedAgain = await call("snapshot", { tabId: crashingAgain.tab.id, image: "never" });
+    assert.equal(crashedAgain.success, false, "A snapshot of a page that crashed again did not fail.");
+    const afterCrashesStarted = Date.now();
+    const afterCrashes = await readPage("navigate", { tabId: crashingAgain.tab.id, url: `${origin}/form` });
+    measurements.navigateAfterSecondCrashMs = Date.now() - afterCrashesStarted;
+    assert(names(afterCrashes.page).includes("Search"), "The tab did not load a page after its second crash.");
+    assert(measurements.navigateAfterSecondCrashMs < 60_000, "The crash reload kept the tab blocked.");
+    recordCases("second-crash-frees-tab");
+    await close(crashingAgain.tab.id);
+
     phase("close-crashed-tab");
     const closingTab = await open("/answers-once");
     const closingPageGone = new Promise<void>((resolve) =>
