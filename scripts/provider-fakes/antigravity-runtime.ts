@@ -1,5 +1,6 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { ConversationRuntime } from "../../src/backend/agent/conversation-runtime";
 import {
   type ProviderHooks,
@@ -56,10 +57,17 @@ export async function installFakeAgy(root: string, version: string): Promise<str
 export const antigravityRuntime = (
   store: AgentStore,
   root: string,
-  options: { executable: string; hooks?: Partial<ProviderHooks>; idleRelease?: ProviderIdleRelease },
+  options: {
+    executable: string;
+    on?: readonly AgentProviderId[];
+    hooks?: Partial<ProviderHooks>;
+    idleRelease?: ProviderIdleRelease;
+  },
 ) =>
   new ProviderRuntime({
-    offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "antigravity"),
+    offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
+      (id) => !(options.on ?? ["antigravity"]).includes(id),
+    ),
     conversation: new ConversationRuntime(
       store,
       () => undefined,
