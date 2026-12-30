@@ -68,6 +68,13 @@ const LARGE_UPLOAD_END = "large upload end";
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  if (url.pathname === "/large-chat-page") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    const turns = Number(url.searchParams.get("turns") || "40000");
+    const scrollBottom = url.searchParams.get("scroll") === "bottom";
+    response.end(largeChatPage(turns, scrollBottom));
+    return;
+  }
   if (answerLateDraw(url.pathname, response)) return;
   if (answerSiteData(url.pathname, response)) return;
   if (url.pathname === "/photo-page" || url.pathname === "/clear-photo-page") {
@@ -823,6 +830,7 @@ const SCENARIOS = [
   "styled-radio",
   "screenshot-format",
   "page-part-proxy",
+  "large-page",
 ];
 
 void main().catch((error) => {
@@ -969,6 +977,8 @@ async function main(): Promise<void> {
           await runScreenshotFormatScenario(browser, origin, temporaryRoot);
         } else if (scenario === "page-part-proxy") {
           await runPagePartProxyScenario(temporaryRoot);
+        } else if (scenario === "large-page") {
+          await runLargePageScenario(browser, origin);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`);
           try {
@@ -6939,6 +6949,177 @@ async function waitFor(check: () => Promise<boolean>, waitedFor: string, timeout
     }
     throw new Error(`Timed out waiting for ${waitedFor}.`);
   });
+}
+
+function largeChatPage(turns: number, scrollBottom: boolean): string {
+  const chunks: string[] = [
+    `<!doctype html><html><head><title>Large chat (${turns} turns)</title><style>
+      body { margin: 0; font: 14px/1.4 sans-serif; }
+      #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 120px; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; }
+      #composer { position: fixed; left: 120px; right: 0; bottom: 0; height: 48px; background: #fafafa; border-top: 1px solid #ddd; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box; }
+      #chat { margin-left: 120px; padding-bottom: 56px; }
+      .turn { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #eee; align-items: center; }
+      .turn-body { flex: 1; }
+      .turn-actions { display: flex; gap: 4px; }
+      #status { position: fixed; top: 4px; right: 4px; background: #fff; padding: 2px 6px; border: 1px solid #ccc; }
+      .masked-pin { -webkit-text-security: disc; }
+    </style></head><body><aside id="sidebar" role="menu"><button type="button">Channels</button></aside><div id="composer"><input id="secret-pin" class="masked-pin" aria-label="PIN" value="987654"><div contenteditable="true" class="masked-pin" aria-label="Masked note">topsecret</div><input id="attach" type="file" aria-label="Attach"><button type="button">Send</button></div><div id="status">idle</div><main id="chat">`,
+  ];
+  for (let i = 1; i <= turns; i += 1) {
+    chunks.push(
+      `<article class="turn" data-turn="${i}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><div class="turn-body"><span class="author">Speaker ${i}</span><p>Message body for turn ${i} with conversation history.</p></div><div class="turn-actions"><button type="button" data-reply="${i}">Reply ${i}</button><button type="button" data-copy="${i}">Copy ${i}</button></div></article>`,
+    );
+  }
+  chunks.push(`</main><script>
+    window.lastClicked = "";
+    document.getElementById("chat").addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      window.lastClicked = button.textContent.trim();
+      document.getElementById("status").textContent = window.lastClicked;
+    });
+    ${scrollBottom ? "window.scrollTo(0, document.body.scrollHeight);" : ""}
+  </script></body></html>`);
+  return chunks.join("");
+}
+
+async function runLargePageScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const TURNS = 40_000;
+  const waitRendered = (contents: WebContents) =>
+    contents.executeJavaScript(
+      "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+      true,
+    );
+  let topOpenMs = 0;
+  let topSnapshotMs = 0;
+  let topError: string | null = null;
+  let topElements = 0;
+  let topHasTurn1Text = false;
+  let topHasReply1 = false;
+  let topClickMs: number | null = null;
+  let topClickResult: unknown = null;
+  const topOpenStart = Date.now();
+  const top = await openTabWithContents(browser, `${origin}/large-chat-page?turns=${TURNS}`, {});
+  await waitRendered(top.contents);
+  topOpenMs = Date.now() - topOpenStart;
+  try {
+    const topSnapStart = Date.now();
+    let topSnap: Effect.Success<ReturnType<BrowserHost["snapshot"]>> | null = null;
+    try {
+      topSnap = await runCauseEffect(browser.snapshot(top.tab.id));
+    } catch (error) {
+      topError = error instanceof Error ? error.message : String(error);
+    }
+    topSnapshotMs = Date.now() - topSnapStart;
+    topElements = topSnap?.elements.length ?? 0;
+    topHasTurn1Text = topSnap?.text.includes("Message body for turn 1") ?? false;
+    const pinElement = topSnap?.elements.find((element) => element.name === "PIN");
+    const maskedNoteElement = topSnap?.elements.find((element) => element.name === "Masked note");
+    const attachElement = topSnap?.elements.find((element) => element.name === "Attach");
+    if (pinElement?.value !== "••••••") {
+      throw new Error(`Oversized DOM did not mask -webkit-text-security input: ${JSON.stringify(pinElement)}`);
+    }
+    if (maskedNoteElement?.value !== "•••••••••" || maskedNoteElement.name !== "Masked note") {
+      throw new Error(
+        `Oversized DOM did not mask -webkit-text-security contenteditable: ${JSON.stringify(maskedNoteElement)}`,
+      );
+    }
+    if (!attachElement || attachElement.value !== null) {
+      throw new Error(`Oversized DOM file input had unexpected value: ${JSON.stringify(attachElement)}`);
+    }
+    if (topSnap?.elementsNote) {
+      throw new Error(`Non-modal role="menu" sidebar falsely triggered elementsNote: ${topSnap.elementsNote}`);
+    }
+    const reply1 = topSnap?.elements.find((element) => element.role === "button" && element.name === "Reply 1");
+    topHasReply1 = Boolean(reply1);
+    if (topSnap && reply1) {
+      const clickStart = Date.now();
+      await runCauseEffect(browser.act(top.tab.id, topSnap.revision, { type: "click", ref: reply1.ref }));
+      topClickMs = Date.now() - clickStart;
+      topClickResult = await top.contents.executeJavaScript("window.lastClicked", true);
+    }
+  } finally {
+    await runCauseEffect(browser.close(top.tab.id));
+  }
+
+  const bottomOpenStart = Date.now();
+  const bottom = await openTabWithContents(browser, `${origin}/large-chat-page?turns=${TURNS}&scroll=bottom`, {});
+  await waitRendered(bottom.contents);
+  const bottomOpenMs = Date.now() - bottomOpenStart;
+  try {
+    const bottomSnapStart = Date.now();
+    let bottomSnap: Effect.Success<ReturnType<BrowserHost["snapshot"]>> | null = null;
+    let bottomError: string | null = null;
+    try {
+      bottomSnap = await runCauseEffect(browser.snapshot(bottom.tab.id));
+    } catch (error) {
+      bottomError = error instanceof Error ? error.message : String(error);
+    }
+    const bottomSnapshotMs = Date.now() - bottomSnapStart;
+    const replyLast = bottomSnap?.elements.find(
+      (element) => element.role === "button" && element.name === `Reply ${TURNS}`,
+    );
+    let bottomClickMs: number | null = null;
+    let bottomClickResult: unknown = null;
+    if (bottomSnap && replyLast) {
+      const clickStart = Date.now();
+      await runCauseEffect(browser.act(bottom.tab.id, bottomSnap.revision, { type: "click", ref: replyLast.ref }));
+      bottomClickMs = Date.now() - clickStart;
+      bottomClickResult = await bottom.contents.executeJavaScript("window.lastClicked", true);
+    }
+
+    await bottom.contents.executeJavaScript(
+      `document.body.append(Object.assign(document.createElement("div"), { id: "large-overlay", role: "dialog", ariaModal: "true", style: "position:fixed;top:40px;left:40px;background:#fff;padding:12px;border:1px solid #000", innerHTML: "<p>Oversized modal text</p><button type='button'>Confirm modal</button>" })); true`,
+      true,
+    );
+    const overlaySnapStart = Date.now();
+    let overlaySnap: Effect.Success<ReturnType<BrowserHost["snapshot"]>> | null = null;
+    let overlayError: string | null = null;
+    try {
+      overlaySnap = await runCauseEffect(browser.snapshot(bottom.tab.id));
+    } catch (error) {
+      overlayError = error instanceof Error ? error.message : String(error);
+    }
+    const overlaySnapshotMs = Date.now() - overlaySnapStart;
+
+    const metrics = {
+      turns: TURNS,
+      topOpenMs,
+      topSnapshotMs,
+      topError,
+      topElements,
+      topHasTurn1Text,
+      topHasReply1,
+      topClickMs,
+      topClickResult,
+      bottomOpenMs,
+      bottomSnapshotMs,
+      bottomError,
+      bottomElements: bottomSnap?.elements.length ?? 0,
+      bottomHasLastTurnText: bottomSnap?.text.includes(`Message body for turn ${TURNS}`) ?? false,
+      bottomHasReplyLast: Boolean(replyLast),
+      bottomClickMs,
+      bottomClickResult,
+      overlaySnapshotMs,
+      overlayError,
+      overlayHasConfirm: overlaySnap?.elements.some((element) => element.name === "Confirm modal") ?? false,
+    };
+    process.stdout.write(`LargePageBenchmark: ${JSON.stringify(metrics)}\n`);
+
+    if (topError) throw new Error(`Top snapshot failed: ${topError}`);
+    if (topElements === 0) throw new Error("Top snapshot returned no elements.");
+    if (!topHasTurn1Text) throw new Error("Top snapshot missed turn 1 text.");
+    if (!topHasReply1 || topClickResult !== "Reply 1") throw new Error("Top Reply 1 click failed.");
+    if (bottomError) throw new Error(`Bottom snapshot failed: ${bottomError}`);
+    if (!bottomSnap || bottomSnap.elements.length === 0) throw new Error("Bottom snapshot returned no elements.");
+    if (!metrics.bottomHasLastTurnText) throw new Error(`Bottom snapshot missed turn ${TURNS} text.`);
+    if (!replyLast || bottomClickResult !== `Reply ${TURNS}`) throw new Error(`Bottom Reply ${TURNS} click failed.`);
+    if (overlayError || !metrics.overlayHasConfirm) {
+      throw new Error(`Oversized page overlay snapshot failed: ${overlayError ?? "missing Confirm modal"}`);
+    }
+  } finally {
+    await runCauseEffect(browser.close(bottom.tab.id));
+  }
 }
 
 async function waitForValue<T>(check: () => T | undefined): Promise<T> {

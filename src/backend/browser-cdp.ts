@@ -64,6 +64,7 @@ import {
   controlIdentity,
   cssObjectMatch,
   describeTargetCandidates,
+  domControlIdentityScript,
   ELEMENT_TEXT_EXPRESSION,
   elementRules,
   fallbackRole,
@@ -1602,11 +1603,12 @@ export class BrowserCdpEngine {
     return yield* this.#readSnapshot(context, false);
   });
 
-  #findChallenge(send: SendCommand) {
+  #findChallenge(send: SendCommand, mainContextId?: number) {
     return detectChallenge(
       this.#contents,
       send,
       this.#pageFrames().map((frame) => frame.targetId),
+      mainContextId,
     );
   }
 
@@ -1628,7 +1630,8 @@ export class BrowserCdpEngine {
         const documentGeneration = this.#documentGeneration;
         const controlDeadline =
           context.deadline - Math.min(SNAPSHOT_CONTROL_RESERVE_MS, (context.deadline - Date.now()) / 4);
-        const collect = () =>
+        const mainContextId = yield* automationContextId(send).pipe(Effect.catch(() => Effect.succeed(undefined)));
+        const collect = (contextId?: number) =>
           Effect.all(
             [
               collectBoundedSnapshot(
@@ -1639,14 +1642,20 @@ export class BrowserCdpEngine {
                 undefined,
                 controlDeadline,
                 this.#cardScrub.documentSecretShown,
+                contextId,
               ),
-              collectFocus(send).pipe(Effect.catch(() => Effect.succeed(null))),
+              collectFocus(send, undefined, contextId).pipe(Effect.catch(() => Effect.succeed(null))),
             ],
             { concurrency: "unbounded" },
           );
-        const findChallenge = () => this.#findChallenge(send);
+        const findChallenge = (contextId?: number) => this.#findChallenge(send, contextId);
         let [metrics, [parsed, focus], challenge, settle] = yield* Effect.all(
-          [send("Page.getLayoutMetrics"), collect(), findChallenge(), probeSettle(send)],
+          [
+            send("Page.getLayoutMetrics"),
+            collect(mainContextId),
+            findChallenge(mainContextId),
+            probeSettle(send, mainContextId),
+          ],
           { concurrency: "unbounded" },
         );
         const isBlank = (page: typeof parsed) =>
@@ -2041,7 +2050,14 @@ export class BrowserCdpEngine {
             const verify = () =>
               Effect.gen({ self: this }, function* () {
                 yield* checkPage;
-                const current = yield* this.#targetFingerprint(send, resolved.backendNodeId).pipe(
+                const current = yield* this.#targetFingerprint(
+                  send,
+                  resolved.backendNodeId,
+                  undefined,
+                  record.drawnOnly,
+                  contextId,
+                  record.domOnly,
+                ).pipe(
                   Effect.catch(() =>
                     Effect.fail(fillFieldsFailure(Date.now() >= deadline ? "deadline" : "target_changed")),
                   ),
@@ -5175,9 +5191,14 @@ export class BrowserCdpEngine {
         const current =
           record.ownFrame && contextId === undefined
             ? null
-            : yield* this.#targetFingerprint(send, record.backendNodeId, sessionId, record.drawnOnly, contextId).pipe(
-                Effect.catch(() => Effect.succeed(null)),
-              );
+            : yield* this.#targetFingerprint(
+                send,
+                record.backendNodeId,
+                sessionId,
+                record.drawnOnly,
+                contextId,
+                record.domOnly,
+              ).pipe(Effect.catch(() => Effect.succeed(null)));
         yield* browserSync(() => assertBeforeDeadline(deadline));
         const concealedLater = current?.hiddenInput === "secret" && !record.hiddenSecretField;
         if (concealedLater || (!current?.visible && !current?.hiddenInput))
@@ -5453,6 +5474,7 @@ export class BrowserCdpEngine {
     sessionId?: string,
     drawnOnly = false,
     contextId?: number,
+    domOnly = false,
   ): Effect.fn.Return<
     {
       role: string;
@@ -5464,6 +5486,27 @@ export class BrowserCdpEngine {
     },
     BrowserOperationError
   > {
+    if (domOnly) {
+      const [description, pageState] = yield* Effect.all(
+        [
+          send("DOM.describeNode", { backendNodeId, depth: 0 }, sessionId),
+          this.#callOnNode(send, backendNodeId, domControlIdentityScript(!drawnOnly), [], sessionId, contextId),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const node = recordValue(description.node);
+      const state = recordValue(pageState);
+      const visibleText = stringValue(state?.visibleText);
+      const hiddenInput = hiddenInputUse(state?.hiddenInput);
+      return {
+        role: stringValue(state?.role) || fallbackRole(node ?? {}),
+        name: stringValue(state?.name).slice(0, 500),
+        tag: (stringValue(node?.localName) || stringValue(node?.nodeName)).toLowerCase(),
+        visibleText,
+        visible: state !== undefined && !hiddenInput,
+        hiddenInput,
+      };
+    }
     yield* send("Accessibility.enable", {}, sessionId);
     const [description, partialAxTree, pageState] = yield* Effect.all(
       [
