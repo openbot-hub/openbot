@@ -132,6 +132,11 @@ const approvalGraph = (agentId: string): WorkflowGraph => ({
     { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the approved work." } },
     { id: "mixed", kind: "agent", at: { x: 900, y: 300 }, fields: { agentId, task: "Do the mixed work." } },
     { id: "open", kind: "agent", at: { x: 900, y: 600 }, fields: { agentId, task: "Do the other work." } },
+    { id: "joined", kind: "condition", at: { x: 600, y: 1200 }, fields: { rule: "Is it a plan?" } },
+    { id: "partly", kind: "agent", at: { x: 900, y: 1200 }, fields: { agentId, task: "Do the partly approved work." } },
+    { id: "blank", kind: "prompt", at: { x: 0, y: 1500 }, fields: { text: "" } },
+    { id: "go", kind: "approval", at: { x: 300, y: 1500 }, fields: { question: "Continue?" } },
+    { id: "next", kind: "agent", at: { x: 900, y: 1500 }, fields: { agentId, task: "Do the next work." } },
   ],
   edges: [
     { id: "plan>gate", from: "plan", to: "gate", type: "text" },
@@ -141,6 +146,11 @@ const approvalGraph = (agentId: string): WorkflowGraph => ({
     { id: "notes>mixed", from: "notes", to: "mixed", type: "text" },
     { id: "gate>mixed", from: "gate", to: "mixed", type: "text" },
     { id: "notes>open", from: "notes", to: "open", type: "text" },
+    { id: "gate>joined", from: "gate", to: "joined", type: "text" },
+    { id: "notes>joined", from: "notes", to: "joined", type: "text" },
+    { id: "joined>partly", from: "joined", to: "partly", type: "text", branch: "yes" },
+    { id: "blank>go", from: "blank", to: "go", type: "text" },
+    { id: "go>next", from: "go", to: "next", type: "text" },
   ],
   strokes: [],
 });
@@ -346,15 +356,14 @@ try {
 
   const approval = await startRun(workflows, "Publish", "agent-approved", approvalGraph("agent-approved"));
   const asked = await runUntil(workflows, approval.runId, (detail) =>
-    detail.steps.some((step) => step.nodeId === "gate" && step.status === "approval"),
+    ["gate", "go"].every((id) => detail.steps.some((step) => step.nodeId === id && step.status === "approval")),
   );
   const sentFor = (task: string) => report.handoffs.find((handoff) => handoff.text.includes(task))?.text;
   check("no step after an approval starts before the person decides", !sentFor("Do the approved work."), asked);
-  const gate = asked.steps.find((step) => step.nodeId === "gate");
-  assert.ok(gate);
-  await runCauseEffect(workflows.decide({ stepId: gate.id, approved: true }));
+  for (const step of asked.steps.filter((each) => each.status === "approval"))
+    await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
   await runUntil(workflows, approval.runId, (detail) =>
-    ["agent", "mixed", "open"].every((id) => detail.steps.some((step) => step.nodeId === id)),
+    ["agent", "mixed", "open", "partly", "next"].every((id) => detail.steps.some((step) => step.nodeId === id)),
   );
   const approvedText = sentFor("Do the approved work.") ?? "";
   check(
@@ -366,13 +375,23 @@ try {
   check(
     "the approval note does not cover a file that the person did not see",
     approvedText.includes("The attached file comes from a step before this one.") &&
-      approvedText.includes("It does not cover attached files or any other action."),
+      approvedText.includes("It does not cover attached files, other values in the task, or other actions."),
     approvedText,
   );
   check(
     "an agent step with one approved input learns which input a person approved",
     sentFor("Do the mixed work.")?.includes(`${APPROVED} Input 2.`) === true,
     sentFor("Do the mixed work."),
+  );
+  check(
+    "an agent step gets no approval note when a condition joined approved text with other text",
+    sentFor("Do the partly approved work.")?.includes(APPROVED.slice(0, -4)) === false,
+    sentFor("Do the partly approved work."),
+  );
+  check(
+    "an agent step after an approval with no text learns of the approval and of no input",
+    sentFor("Do the next work.")?.includes("in this workflow right before this step.") === true,
+    sentFor("Do the next work."),
   );
   check(
     "an agent step with no approval before it gets no approval note",

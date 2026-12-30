@@ -642,22 +642,21 @@ export function approvedInputNote(
 ): string {
   const kinds = new Map(graph.nodes.map((node) => [node.id, node.kind]));
   const before = incoming(graph.edges);
-  const gives = (edge: WorkflowEdge) => {
-    const source = latest.get(edge.from);
-    return source !== undefined && edgeActive(edge, source);
-  };
   const approved = (edge: WorkflowEdge, seen: ReadonlySet<string>): boolean => {
-    if (!gives(edge) || seen.has(edge.from)) return false;
+    const source = latest.get(edge.from);
+    if (!source || !edgeActive(edge, source) || seen.has(edge.from)) return false;
     const kind = kinds.get(edge.from);
     if (kind !== "condition") return kind === "approval";
-    const read = textEdges(kinds, before.get(edge.from) ?? []).filter(gives);
+    const read = textEdges(kinds, before.get(edge.from) ?? []);
     return read.length > 0 && read.every((input) => approved(input, new Set([...seen, edge.from])));
   };
   const slots = textEdges(kinds, before.get(nodeId) ?? []);
   const names = slots.flatMap((edge, index) => (approved(edge, new Set()) ? [`Input ${index + 1}`] : []));
   if (names.length === 0) return "";
-  const what = names.length === slots.length ? "the text input of this step" : names.join(" and ");
-  return `A person clicked Approve in this workflow for ${what}. That is the approval to do the task above with it: do not ask for it again, and do not look for another record of it. It does not cover attached files or any other action.`;
+  const all = names.length === slots.length;
+  const blank = all && slots.every((edge) => !latest.get(edge.from)?.output?.trim());
+  const place = blank ? "right before this step" : `for ${all ? "the text input of this step" : names.join(" and ")}`;
+  return `A person clicked Approve in this workflow ${place}. When the task needs that approval, you have it: do not ask for it again, and do not look for another record of it. It covers only ${blank ? "the start of this step" : "that text"}. It does not cover attached files, other values in the task, or other actions.`;
 }
 
 export function agentStepText(workflowTitle: string, task: string, input: string, approval = ""): string {
