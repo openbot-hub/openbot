@@ -525,6 +525,41 @@ async function endedPlan() {
   }
 }
 
+async function localCommandKeepsSignInNotice() {
+  writeSignIn("rt-local-command");
+  let service = await openService("local-command", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Local", "LOCAL-FIRST");
+    const signInNotices = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith(SIGN_IN_FAILURE_ITEM_TYPE_PREFIX),
+      ).length;
+    writeFileSync(refusalFile, "Failed to authenticate. API Error: 401 OAuth access token is invalid.");
+    const refused = await service.send(agent, "LOCAL-REFUSED");
+    await runCauseEffect(service.agents.cancelQueuedMessage(agent, refused.deliveryId));
+    await service.close();
+    service = await openService("local-command", null);
+    await runCauseEffect(service.agents.initialize());
+    const local = await service.send(agent, "LOCAL-COMMAND");
+    const noticesAfterCommand = await signInNotices();
+    await rm(refusalFile);
+    const works = await service.send(agent, "LOCAL-WORKS");
+    const noticesAfterWork = await signInNotices();
+    pass(
+      "After a restart, a command that Claude Code answers itself keeps the sign-in notice, and an answer removes it",
+      local.status === "completed" &&
+        noticesAfterCommand === 1 &&
+        works.status === "completed" &&
+        noticesAfterWork === 0,
+      { local, noticesAfterCommand, works, noticesAfterWork },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
 async function scriptMessagesWaitForSignIn() {
   writeSignIn("rt-script");
   let service = await openService("script-messages", null);
@@ -2207,6 +2242,7 @@ try {
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  await localCommandKeepsSignInNotice();
   claudeFolderPathsInTheChat();
   await brokenClaudeFolder();
   await refusedSavedKey();

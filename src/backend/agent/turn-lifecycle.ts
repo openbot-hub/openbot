@@ -990,6 +990,7 @@ interface RunningTurn extends TokenCounter {
   wroteOutput: boolean;
   acted: boolean;
   ranStep?: boolean;
+  noModelAnswer?: boolean;
   promptBlock?: string;
   carriedHistory: boolean;
   workedBesidesReaction: boolean;
@@ -4821,6 +4822,7 @@ export class TurnLifecycle {
           return;
         }
         const running = this.#runningTurns.get(turnId);
+        if (running && source.provider === "claude" && turn?.modelAnswered !== true) running.noModelAnswer = true;
         this.#runningTurns.delete(turnId);
         this.#compaction.threadIdle(agentId, threadId, source);
         yield* this.#requeueUnreadSteers(agentId, threadId, turnId, getArray(turn, "unreadSteers").filter(isString));
@@ -7636,6 +7638,7 @@ export class TurnLifecycle {
         ownLane &&
         outcome === "completed" &&
         !this.#handledCommandTurns.has(turnId) &&
+        running?.noModelAnswer !== true &&
         !this.#hooks.signInMissing(agentId) &&
         !this.#hooks.runsOnBackup(agentId, model);
       if (signInWorks && provider !== undefined) this.#removeSignInNotices(agentId, turnId, provider, snapshot);
