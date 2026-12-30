@@ -1,4 +1,4 @@
-import { notifyAfterMotion } from "../../../shared/lib/motion-hold";
+import { forgetWaitingListener, notifyAfterMotion } from "../../../shared/lib/motion-hold";
 
 type Listener = () => void;
 
@@ -33,6 +33,7 @@ export class AgentRecordStore<Agent extends { id: string; serverId: string; upda
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
+      forgetWaitingListener(listener);
       if (listeners.size === 0 && this.#listeners.get(key) === listeners) this.#listeners.delete(key);
     };
   }
@@ -41,6 +42,7 @@ export class AgentRecordStore<Agent extends { id: string; serverId: string; upda
     this.#allListeners.add(listener);
     return () => {
       this.#allListeners.delete(listener);
+      forgetWaitingListener(listener);
     };
   }
 
@@ -48,6 +50,7 @@ export class AgentRecordStore<Agent extends { id: string; serverId: string; upda
     this.#updatedAtListeners.add(listener);
     return () => {
       this.#updatedAtListeners.delete(listener);
+      forgetWaitingListener(listener);
     };
   }
 

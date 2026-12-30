@@ -149,6 +149,8 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const pageExitDistance = width - drawerWidth + PAGE_EXIT_MARGIN;
   const pullFocus = useSharedValue(0);
   const chosenServer = useSharedValue<string | null>(null);
+  const choiceOnUI = useSharedValue(0);
+  const lastChoice = useRef(0);
   const drawerPull = useMemo(
     () => ({
       exit: pageExit,
@@ -186,8 +188,10 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const endServerSwitch = useCallback(() => {
     setSwitchedFrom(null);
     setSwitchLeavesPage(false);
-    chosenServer.set(null);
-  }, [chosenServer]);
+  }, []);
+  useEffect(() => {
+    if (switchedFrom === null && awaitedServerId.current === null && activeServerId) chosenServer.set(null);
+  }, [activeServerId, chosenServer, switchedFrom]);
   const awaitedServerId = useRef<string | null>(null);
   const returnLimit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const commitDrawerState = useCallback(
@@ -318,12 +322,13 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     awaitedServerId.current = null;
     clearTimeout(returnLimit.current);
     endServerSwitch();
+    chosenServer.set(null);
     pageExit.set(0);
     drawerOpenOnUI.set(false);
     setDrawerOpen(false);
     setDrawerSettled(false);
     drawerProgress.set(0);
-  }, [drawerOpenOnUI, drawerProgress, endServerSwitch, pageExit, session]);
+  }, [chosenServer, drawerOpenOnUI, drawerProgress, endServerSwitch, pageExit, session]);
 
   const changeDrawerPhase = useCallback((phase: DrawerPhase) => {
     setDrawerPhase(phase);
@@ -552,19 +557,23 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     },
   );
 
-  const finishCancelledSwitch = useCallback(() => {
-    const serverId = awaitedServerId.current;
-    if (serverId === null) return;
-    awaitedServerId.current = null;
-    clearTimeout(returnLimit.current);
-    if (serverId !== workspace().activeServer.id) changeServer(serverId);
-    endServerSwitch();
-    releaseUpdates();
-  }, [changeServer, endServerSwitch, workspace]);
+  const finishCancelledSwitch = useCallback(
+    (choice: number) => {
+      const serverId = awaitedServerId.current;
+      if (serverId === null || choice !== lastChoice.current) return;
+      awaitedServerId.current = null;
+      clearTimeout(returnLimit.current);
+      if (serverId === workspace().activeServer.id) chosenServer.set(null);
+      else changeServer(serverId);
+      endServerSwitch();
+      releaseUpdates();
+    },
+    [changeServer, chosenServer, endServerSwitch, workspace],
+  );
   useAnimatedReaction(
     () => pageExit.get() <= 0,
     (atRest, before) => {
-      if (atRest && before === false) scheduleOnRN(finishCancelledSwitch);
+      if (atRest && before === false) scheduleOnRN(finishCancelledSwitch, choiceOnUI.get());
     },
   );
 
@@ -586,6 +595,8 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       clearTimeout(returnLimit.current);
       const shown = openPageServerId(active);
       chosenServer.set(serverId);
+      lastChoice.current += 1;
+      choiceOnUI.set(lastChoice.current);
       if (shown !== null && shown !== serverId) setSwitchLeavesPage(true);
       holdUpdates();
       const hidden = pageExit.get() >= pageHiddenExit;
@@ -594,6 +605,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       if (hidden) requestAnimationFrame(changeAwaitedServer);
     },
     [
+      choiceOnUI,
       chosenServer,
       changeAwaitedServer,
       changeServer,

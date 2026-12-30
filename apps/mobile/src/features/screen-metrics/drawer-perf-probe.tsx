@@ -90,23 +90,27 @@ function createDrawerPerfProbe() {
     if (!current) throw new Error("The drawer is not mounted.");
     const runs = [];
     const stopWork = eventsPerSecond > 0 ? workloadProbe?.work(eventsPerSecond) : undefined;
-    if (stopWork) await wait(WORK_WARM_UP_MS);
-    for (let round = 0; round < rounds; round += 1) {
-      const { active, ids } = current.servers();
-      const target = ids[(ids.indexOf(active) + 1) % ids.length];
-      if (!target || target === active) throw new Error("The switch needs two shown servers.");
-      current.open();
-      await wait(DRAWER_REST_MS);
-      const marks: Partial<Record<SwitchMark, number>> = {};
-      const frames = await measure(() => {
-        switching = { startedAt: performance.now(), marks };
-        current.select(target);
-      }, windowMs);
+    try {
+      if (stopWork) await wait(WORK_WARM_UP_MS);
+      for (let round = 0; round < rounds; round += 1) {
+        const { active, ids } = current.servers();
+        const target = ids[(ids.indexOf(active) + 1) % ids.length];
+        if (!target || target === active) throw new Error("The switch needs two shown servers.");
+        current.open();
+        await wait(DRAWER_REST_MS);
+        const marks: Partial<Record<SwitchMark, number>> = {};
+        const frames = await measure(() => {
+          switching = { startedAt: performance.now(), marks };
+          current.select(target);
+        }, windowMs);
+        switching = null;
+        runs.push({ marks, js: frames.js, ui: frames.ui, page: readPageMotion?.() ?? null });
+      }
+      return { runs };
+    } finally {
       switching = null;
-      runs.push({ marks, js: frames.js, ui: frames.ui, page: readPageMotion?.() ?? null });
+      stopWork?.();
     }
-    stopWork?.();
-    return { runs };
   };
 
   const number = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);

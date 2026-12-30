@@ -5,7 +5,7 @@ import type {
   TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import { notifyAfterMotion } from "../../../shared/lib/motion-hold";
+import { forgetWaitingListener, notifyAfterMotion } from "../../../shared/lib/motion-hold";
 import type { MobileAppLinks, MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities } from "./agent-activity";
 import type { MobileContextStates } from "./context-states";
@@ -143,6 +143,7 @@ function addListener<Id>(listeners: Map<Id, Set<Listener>>, id: Id, listener: Li
   set.add(listener);
   return () => {
     set.delete(listener);
+    forgetWaitingListener(listener);
     if (set.size === 0 && listeners.get(id) === set) listeners.delete(id);
   };
 }
@@ -179,6 +180,7 @@ export class LiveWorkspaceStore {
     this.#listeners.add(listener);
     return () => {
       this.#listeners.delete(listener);
+      forgetWaitingListener(listener);
     };
   };
 

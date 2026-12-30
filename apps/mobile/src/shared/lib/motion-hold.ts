@@ -25,6 +25,10 @@ export function holdUpdates(): void {
   limit = setTimeout(releaseUpdates, HOLD_LIMIT_MS);
 }
 
+export function forgetWaitingListener(listener: Listener): void {
+  waiting.delete(listener);
+}
+
 export function notifyAfterMotion(listener: Listener): void {
   if (held) waiting.add(listener);
   else listener();

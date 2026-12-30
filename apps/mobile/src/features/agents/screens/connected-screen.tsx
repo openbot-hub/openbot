@@ -1069,8 +1069,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       .catch(() => undefined);
   }, [workspace]);
   const listItemLayoutAnimation = useMemo(
-    () => listLayoutMotion(listReveal.finished, listReveal.reducedMotion),
-    [listReveal.finished, listReveal.reducedMotion],
+    () => listLayoutMotion(listReveal.finished && !serverSwitching, listReveal.reducedMotion),
+    [listReveal.finished, listReveal.reducedMotion, serverSwitching],
   );
   const listStyle = useMemo(
     () => ({ marginLeft: insets.left, marginRight: insets.right }),
