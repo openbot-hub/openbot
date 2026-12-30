@@ -65,7 +65,6 @@ import {
   knownProcessExitText,
   type QuietBackgroundRelease,
 } from "./../agent-client";
-import { agentScopeLowMemoryStopText } from "./../agent-process-scope";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
 import { CLAUDE_MODELS_LISTED } from "./../claude-client";
@@ -5467,7 +5466,8 @@ export class ProviderRuntime implements ProviderPort {
 
   noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
     const cli = this.#cli.get(provider);
-    if (cli?.source !== "managed" || agentScopeLowMemoryStopText(exit, provider) !== null) return;
+    if (cli?.source !== "managed") return;
+    if (exit && KILLED.test(exit.message) && this.#hooks.lowMemoryStopText?.(provider, exit)) return;
     if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
     noteManagedStartFailure(cli.executable);
     this.#setStatus({});
