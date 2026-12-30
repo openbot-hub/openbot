@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -38,7 +37,6 @@ interface RunningTrace {
 
 const TOOL_STEPS_PAST_LIMIT = 30;
 const TRACE_OUTCOME_TEXT_LIMIT = CONVERSATION_TRACE_TEXT_LIMIT;
-const TRACE_OUTCOME_EVIDENCE_LIMIT = 256;
 const TURN_OUTCOME_CHARS_LIMIT = 128 * 1024;
 
 function clipPreservingEdges(value: string, limit: number, keepTail: boolean): string {
@@ -53,11 +51,6 @@ function clipPreservingEdges(value: string, limit: number, keepTail: boolean): s
 
 function boundTraceText(value: string, limit = TRACE_OUTCOME_TEXT_LIMIT, keepTail = false): string {
   return clipPreservingEdges(redactText(value), limit, keepTail);
-}
-
-function boundEvidence(value: string): string {
-  if (value.length <= TRACE_OUTCOME_EVIDENCE_LIMIT) return value;
-  return createHash("sha256").update(value).digest("base64url");
 }
 
 function outcomePayloadChars(outcome: ToolOutcome): number {
@@ -212,7 +205,7 @@ export class TurnTraces {
         tool: outcome?.tool ?? (event.tool ? event.tool.slice(0, TRACE_OUTCOME_TEXT_LIMIT) : null),
         result: event.result ? boundTraceText(event.result, TRACE_OUTCOME_TEXT_LIMIT, true) : (outcome?.result ?? null),
         input: event.input ? boundTraceText(event.input, TRACE_OUTCOME_TEXT_LIMIT, false) : (outcome?.input ?? null),
-        evidence: event.evidence ? boundEvidence(event.evidence) : (outcome?.evidence ?? null),
+        evidence: event.evidence ?? outcome?.evidence ?? null,
         folder: outcome?.folder ?? (event.folder ? event.folder.slice(0, TRACE_OUTCOME_TEXT_LIMIT) : null),
         picture: event.picture === true || outcome?.picture === true,
       };

@@ -535,21 +535,13 @@ export class ConversationRuntime {
     const connection = this.#store.database.connection;
     if (this.#taskThreads.has(threadId)) {
       return (
-        connection
-          .prepare("SELECT 1 FROM projection_agent_threads WHERE thread_id = ? AND archived_at IS NULL")
-          .get(threadId) === undefined
+        connection.prepare("SELECT 1 FROM projection_agent_threads WHERE thread_id = ?").get(threadId) === undefined
       );
     }
     const channelId = this.#channelThreads.get(threadId);
     if (channelId !== undefined) {
       return connection.prepare("SELECT 1 FROM projection_channels WHERE channel_id = ?").get(channelId) === undefined;
     }
-    if (
-      connection
-        .prepare("SELECT 1 FROM projection_agent_threads WHERE thread_id = ? AND archived_at IS NOT NULL")
-        .get(threadId) !== undefined
-    )
-      return true;
     if (snapshot.revision > 0) {
       return connection.prepare("SELECT 1 FROM projection_threads WHERE thread_id = ?").get(threadId) === undefined;
     }

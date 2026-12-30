@@ -193,8 +193,15 @@ async function runCase(name: CaseName, result: CaseReport): Promise<void> {
         titleSource: "auto",
         origin: "user",
       }).threadId;
+      const deletedThreadId = threads.create({
+        agentId: agent.id,
+        title: "Deleted side thread",
+        titleSource: "auto",
+        origin: "user",
+      }).threadId;
       conversation.registerTaskThread(agent.id, execThreadId);
       conversation.registerTaskThread(agent.id, archivedThreadId);
+      conversation.registerTaskThread(agent.id, deletedThreadId);
       const seededExec: ConversationSnapshot = {
         agentId: agent.id,
         threadId: execThreadId,
@@ -208,16 +215,29 @@ async function runCase(name: CaseName, result: CaseReport): Promise<void> {
         "e2e.seeded",
         {},
       );
+      conversation.emitConversation(
+        { agentId: agent.id, threadId: deletedThreadId, activeTurnId: null, revision: 0, messages: [answer(0)] },
+        "e2e.seeded",
+        {},
+      );
       database.connection
         .prepare("UPDATE projection_agent_threads SET archived_at = ? WHERE thread_id = ?")
         .run(new Date().toISOString(), archivedThreadId);
+      database.connection.prepare("DELETE FROM projection_agent_threads WHERE thread_id = ?").run(deletedThreadId);
+      database.connection.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(deletedThreadId);
       assert.ok(conversation.loadedExecutionSnapshot(execThreadId), "execution snapshot is loaded before eviction");
       conversation.evictIdleSnapshots(Date.now() + IDLE_LATER_MS);
       assert.equal(conversation.loadedExecutionSnapshot(execThreadId), undefined, "idle execution snapshot is evicted");
       assert.equal(conversation.isExecutionThread(execThreadId), true, "open execution thread stays registered");
       assert.equal(conversation.isTaskThread(execThreadId), true, "open task thread stays registered");
-      assert.equal(conversation.isExecutionThread(archivedThreadId), false, "archived idle stub is pruned");
-      assert.equal(conversation.isTaskThread(archivedThreadId), false, "archived task registration is pruned");
+      assert.equal(
+        conversation.isExecutionThread(archivedThreadId),
+        true,
+        "archived execution thread stays registered",
+      );
+      assert.equal(conversation.isTaskThread(archivedThreadId), true, "archived task registration stays intact");
+      assert.equal(conversation.isExecutionThread(deletedThreadId), false, "deleted idle stub is pruned");
+      assert.equal(conversation.isTaskThread(deletedThreadId), false, "deleted task registration is pruned");
       const reloaded = conversation.ensureSnapshot(agent.id, execThreadId);
       assert.ok(reloaded.messages.length > 0, "execution snapshot re-hydrates from SQLite");
       const edited = reloaded.messages.at(-1);

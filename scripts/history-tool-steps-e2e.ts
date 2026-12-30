@@ -412,7 +412,6 @@ try {
       tool: "mcp.heavy_tool",
       input: `{"key":"${secretToken}","blob":"${"a".repeat(12_000)}"}`,
       result: `head-marker ${"b".repeat(12_000)} tail-marker`,
-      evidence: `${"c".repeat(4_000)}-${index}`,
       error: index === 349 ? `err-head ${"e".repeat(2_000)} err-tail` : null,
       folder: root,
     });
@@ -422,7 +421,6 @@ try {
   for (const outcome of boundedOutcomes.values()) {
     totalPayloadChars += (outcome.input?.length ?? 0) + (outcome.result?.length ?? 0);
     assert.ok(!outcome.input?.includes(secretToken), "TurnTraces redacts secrets in tool inputs.");
-    assert.ok((outcome.evidence?.length ?? 0) <= 256, "TurnTraces bounds evidence strings.");
   }
   assert.ok(totalPayloadChars <= 128 * 1024, "TurnTraces enforces per-turn outcome payload budget.");
   const newestOutcome = boundedOutcomes.get("heavy-349");

@@ -336,7 +336,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #userInputs = new Map<string, Set<string>>();
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, { deferred: Deferred.Deferred<void>; resumes: boolean }>();
-  readonly #threadClosingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, McpRetry>();
   readonly #closedMcpServers = new Map<string, Map<string, McpRetry>>();
@@ -550,7 +549,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #threadClosed(threadId: string): void {
     const keep = this.#threadClosings.get(threadId)?.resumes === true && this.running;
-    this.#forgetThreadState(threadId, { keepEffort: keep, keepSubagents: keep });
+    this.#forgetThreadState(threadId, { keepEffort: keep, keepSubagents: keep, clearAbandoned: true });
     const relays = this.#threadMcpRelays.get(threadId);
     if (relays) {
       this.#threadMcpRelays.delete(threadId);
@@ -560,15 +559,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   #setThreadClosing(threadId: string, closing: { deferred: Deferred.Deferred<void>; resumes: boolean }): void {
-    const existingTimer = this.#threadClosingTimers.get(threadId);
-    if (existingTimer) clearTimeout(existingTimer);
     this.#threadClosings.delete(threadId);
     this.#threadClosings.set(threadId, closing);
-    const timer = setTimeout(() => {
-      if (this.#threadClosings.get(threadId) === closing) this.#clearThreadClosing(threadId);
-    }, CODEX_THREAD_CLOSE_WAIT_MS);
-    timer.unref?.();
-    this.#threadClosingTimers.set(threadId, timer);
     for (const oldest of [...this.#threadClosings.keys()]) {
       if (this.#threadClosings.size <= THREAD_CLOSING_LIMIT) break;
       if (oldest !== threadId) this.#clearThreadClosing(oldest);
@@ -582,7 +574,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #forgetThreadState(threadId: string, options: { keepEffort?: boolean; keepSubagents?: boolean } = {}): void {
+  #forgetThreadState(
+    threadId: string,
+    options: { keepEffort?: boolean; keepSubagents?: boolean; clearAbandoned?: boolean } = {},
+  ): void {
     const prefix = threadKeyPrefix(threadId);
     const hasRunningDescendant = this.#hasRunningDescendant(threadId);
     const keepSubagents = options.keepSubagents === true || hasRunningDescendant;
@@ -597,12 +592,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#liveTurns,
       this.#unsandboxedTurns,
       this.#linuxSandboxTurns,
-      this.#abandonedTurns,
       this.#steers,
       this.#userInputs,
       this.#hostNotes,
     ]) {
       for (const key of [...keys.keys()]) if (key.startsWith(prefix)) keys.delete(key);
+    }
+    if (options.clearAbandoned) {
+      for (const key of [...this.#abandonedTurns.keys()]) if (key.startsWith(prefix)) this.#abandonedTurns.delete(key);
     }
     for (const [id, request] of [...this.#hostRequests]) {
       if (request.threadId === threadId) this.#hostRequests.delete(id);
@@ -1398,11 +1395,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   });
 
   #clearThreadClosing(threadId: string): void {
-    const timer = this.#threadClosingTimers.get(threadId);
-    if (timer) {
-      clearTimeout(timer);
-      this.#threadClosingTimers.delete(threadId);
-    }
     const closing = this.#threadClosings.get(threadId);
     if (!closing) return;
     this.#threadClosings.delete(threadId);
@@ -2065,7 +2057,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     } else if (method === "thread/archive" || method === "thread/delete") {
       this.#turnContext.forget(params.threadId);
       this.#forgetThreadMcpFailures(params.threadId);
-      this.#forgetThreadState(params.threadId);
+      this.#forgetThreadState(params.threadId, { clearAbandoned: true });
     } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
     else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
