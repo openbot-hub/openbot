@@ -643,8 +643,10 @@ export const ChatComposer = memo(function ChatComposer({
   }, [files, sendGate]);
 
   useLayoutEffect(() => {
-    if (sendRetryVersion > 0) sendGate.allowRetry();
-  }, [sendGate, sendRetryVersion]);
+    if (sendRetryVersion === 0) return;
+    sentText.drop();
+    sendGate.allowRetry();
+  }, [sendGate, sentText, sendRetryVersion]);
 
   useEffect(() => {
     latestTextRef.current = draft;
