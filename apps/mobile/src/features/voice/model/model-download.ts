@@ -100,7 +100,7 @@ export function createModelDownload(options: {
     partial.delete();
     if (file.exists) file.delete();
     await unpacked.move(file);
-    unpackedMarkerOf(directory, item.unpackedName).write(item.sha256);
+    await unpackedMarkerOf(directory, item.unpackedName).write(item.sha256);
   }
 
   async function fetchFiles(directory: Directory, files: readonly ModelFile[], signal: AbortSignal): Promise<boolean> {
