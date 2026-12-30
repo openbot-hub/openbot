@@ -591,6 +591,43 @@
       }
     }
   },
+  "uz": {
+    "ios": {
+      "Localizable.strings": {
+        "Needs you": "Sizni kutmoqda",
+        "See the agents that wait for your approval or answer.": "Tasdigʻingiz yoki javobingizni kutayotgan agentlarni koʻring.",
+        "Agents": "Agentlar",
+        "Open the chat of a pinned agent and see its state.": "Qadalgan agent chatini oching va uning holatini koʻring.",
+        "Agent": "Agent",
+        "Choose the agent that the small widget shows.": "Kichik vidjetda koʻrsatiladigan agentni tanlang.",
+        "First pinned agent": "Birinchi qadalgan agent",
+        "Recent chats": "Oxirgi chatlar",
+        "Read the newest replies of your agents.": "Agentlaringizning eng yangi javoblarini oʻqing.",
+        "Routines": "Muntazam vazifalar",
+        "See the next routine runs and the last run that failed.": "Keyingi muntazam vazifalar va oxirgi muvaffaqiyatsiz ishga tushirishni koʻring.",
+        "Custom widget": "Maxsus vidjet",
+        "Show a widget that an agent made for you. Ask an agent in a chat to make one.": "Agent siz uchun yaratgan vidjetni koʻrsating. Yaratish uchun chatda agentdan soʻrang.",
+        "Widget": "Vidjet",
+        "Choose the widget to show.": "Koʻrsatiladigan vidjetni tanlang.",
+        "Newest widget": "Eng yangi vidjet",
+        "Ask your agent": "Agentingizdan soʻrang",
+        "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.": "Sozlamalar > Yorliqlar boʻlimida tanlangan agentdan soʻrang, rasm qoʻshing, aytib yozing yoki ovozli suhbat boshlang.",
+        "List Agents": "Agentlar roʻyxati",
+        "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.": "OpenBot agentlaringizni koʻrsatadi. Agentni bosish uning chatini ochadi. Xabar tugmasi xabar yuboradi va ilova ochilmaydi.",
+        "Send Message": "Xabar yuborish",
+        "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingizga xabar yuboradi. Ilova ochilmaydi.",
+        "Message": "Xabar",
+        "What should it say?": "Nima deb yozilsin?",
+        "Send ${message} to my agent": "Agentimga ${message} yuborish",
+        "Open Agent": "Agentni ochish",
+        "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz chatini ochadi.",
+        "Talk to Agent": "Agent bilan gaplashish",
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz bilan ovozli suhbat boshlaydi.",
+        "Dictate to Agent": "Agentga aytib yozish",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlangan agent uchun xabar yozib oladi. Toʻxtatish va yuborish uchun uni qayta ishga tushiring."
+      }
+    }
+  },
   "zh-Hans": {
     "ios": {
       "Localizable.strings": {

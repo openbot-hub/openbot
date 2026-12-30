@@ -406,13 +406,13 @@ import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import {
   agentErrorDetails,
+  agentErrorForServer,
   claimErrorToast,
   createTurnErrorBanners,
   isCompactionRefusal,
   isWarningNotice,
   mcpFailureFixableInMarketplace,
   readableAgentError,
-  remoteAgentError,
   runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
@@ -1806,6 +1806,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
     admin: () => canAdministerServer(workspace.state.host?.role),
+    agentError: (message) => agentErrorForServer(message, server()),
     onHostEvent: workspace.onHostEvent,
     setSpot: (input) => workspace.runtime.setWorkflowSpot(input),
     onReconnect(listener) {
@@ -3041,7 +3042,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             key: `${serverId}:${event.agentId}`,
             agentName: agent.name,
             model: event.model,
-            reason: event.reason,
+            reason: agentErrorForServer(event.reason, server()),
             returnsInMinutes: event.returnsInMinutes,
           });
         return;
@@ -3049,7 +3050,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.type !== "error") return;
       if (event.agentId && serverId) {
         const key = composerDraftKey({ agentId: event.agentId, serverId });
-        const message = readableAgentError(remoteAgentError(event.message));
+        const message = readableAgentError(agentErrorForServer(event.message, server()));
         const closed = errorBanners.userClosedReroute(
           key,
           event.message,
@@ -3085,7 +3086,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         });
         return;
       }
-      const description = readableAgentError(remoteAgentError(event.message));
+      const description = readableAgentError(agentErrorForServer(event.message, server()));
       if (!claimErrorToast(description)) return;
       if (event.code === "mcp_server_not_started") {
         showMcpStartFailureToast(server()?.id ?? "", description, {
@@ -5486,7 +5487,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onBack={closeHostPage}
                       ownChatColor={account().chatColor ?? undefined}
                       source={tasksSource}
-                      failureText={remoteAgentError}
+                      failureText={(text) => agentErrorForServer(text, server())}
                       responseStyle={responseStyle()}
                       turnStepLines={workspace.stepLines()}
                       mediaSource={runtime.attachmentMedia.withCopies}

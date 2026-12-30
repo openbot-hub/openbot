@@ -981,6 +981,12 @@ After such a check, the other checks and download retries of that session also g
 later release keeps its stage. No check gets a paused release (0%). A member of a joined server does
 not see the rolling-out text, because `host-update-v1` has no field for it. `UpdateService` does this through the `isUserWithinRollout` test of electron-updater.
 
+When the last update restart did not install the update on Windows or macOS, the automatic checks also
+skip the stage, for each release above 0%, until a different version runs. Without this, a newer
+release at 10% hides the failed update, and OpenBot says that it is up to date. OpenBot shows the
+release with **Restart**. It does not install it by itself before the stage includes the install,
+unless the version is required.
+
 The publish job writes the percentage into the four manifests before it uploads them, with
 `scripts/update-rollout.ts`. `scripts/first-rollout-percentage.ts` selects it: 10, or more for
 [a patch over a paused release](#ship-a-patch-over-a-paused-release). To use a different first percentage, set the

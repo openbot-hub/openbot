@@ -412,9 +412,9 @@ export const messages = {
   "error.provider.opencodeThinkingLimit":
     "Ce modèle a besoin d’une limite de sortie supérieure à {tokens} jetons pour réfléchir. Choisissez un effort plus faible ou un autre modèle, ou définissez une limite de sortie plus grande pour ce modèle dans votre configuration OpenCode. Puis réessayez.",
   "error.provider.opencodeOutputLimitEndpoint":
-    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. plus grande pour ce modèle. Ou choisissez un effort plus faible ou un autre modèle.",
+    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. supérieure pour ce modèle. Ou choisissez un effort plus faible ou un autre modèle.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
-    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. plus grande pour ce modèle. Ou choisissez un autre modèle.",
+    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. supérieure pour ce modèle. Ou choisissez un autre modèle.",
   "error.provider.opencodeOutputLimitNoLowerEffort":
     "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Choisissez un autre modèle, puis renvoyez votre message.",
   "error.provider.opencodeContextFull":

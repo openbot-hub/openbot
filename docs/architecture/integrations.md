@@ -1614,7 +1614,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   member who shares a computer can use it; that turn gets a note in its prompt with the name, platform,
   home folder, shell and approval mode of each shared computer. `machine` (a name or an id) chooses the
   computer; it is necessary when the member shares more than one, and an unknown or shared name gives a
-  text with the names. `list_machines` answers on the host and sends nothing to a computer.
+  text with the names. When the server lost the named computer and another one is still shared, the text
+  says so, how long ago, and what to do. `list_machines` answers on the host, sends nothing to a computer,
+  and also names the computers that the server lost.
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
   there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the
