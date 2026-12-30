@@ -676,9 +676,9 @@ const {
   ownNotificationRules: () => services?.notificationRules.savedRules(OWNER_NOTIFICATION_KEY) ?? null,
 });
 
-function workingAgents(): AgentSummary[] {
+function quitWarningAgents(): AgentSummary[] {
   if (!services) return [];
-  return [...services.service.workingAgents(), ...(services.localServers?.workingAgents() ?? [])];
+  return [...services.service.quitWarningAgents(), ...(services.localServers?.quitWarningAgents() ?? [])];
 }
 
 function quitGuard(): QuitGuard {
@@ -715,7 +715,7 @@ const windows = createMainWindowController({
   },
   reportError: (message, error) => logger.error(message, toLogValue(error)),
   quitFromShortcut: () => quitFor("shortcut"),
-  workingAgents,
+  workingAgents: quitWarningAgents,
   quitGuard,
   onHiddenWhileWorking: (hidden) => backgroundTray?.setHiddenWhileWorking(hidden),
 });
@@ -2460,7 +2460,7 @@ if (!hasSingleInstanceLock) {
           interfaceSize,
           language.translate,
           () => windowHolder.current,
-          workingAgents,
+          quitWarningAgents,
           quitGuard,
           quitFor,
           askScreenMenu,

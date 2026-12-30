@@ -4555,11 +4555,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   workingAgents(): AgentSummary[] {
+    return this.#agentsWithWork((agentId) => this.#mailbox.hasUnfinishedDelivery(agentId));
+  }
+
+  quitWarningAgents(): AgentSummary[] {
+    return this.#agentsWithWork((agentId) => this.#mailbox.hasOpenDelivery(agentId));
+  }
+
+  #agentsWithWork(hasDelivery: (agentId: string) => boolean): AgentSummary[] {
     const working = new Set<string>();
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (snapshot.activeTurnId) working.add(agentId);
     }
-    return this.listAgents().filter((agent) => working.has(agent.id) || this.#mailbox.hasUnfinishedDelivery(agent.id));
+    return this.listAgents().filter((agent) => working.has(agent.id) || hasDelivery(agent.id));
   }
 
   hasActiveWork(): string[] {

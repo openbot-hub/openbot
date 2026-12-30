@@ -6408,7 +6408,10 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      read: () => ({
+        agents: service.workingAgents(),
+        quitWarningAgentIds: service.quitWarningAgents().map((agent) => agent.id),
+      }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });

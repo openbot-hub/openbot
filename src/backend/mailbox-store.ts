@@ -5943,7 +5943,11 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   hasUnfinishedDelivery(agentId: string): boolean {
-    return this.#inFinishCheck(agentId) || this.#openDeliveriesOf(agentId).length > 0;
+    return this.#inFinishCheck(agentId) || this.hasOpenDelivery(agentId);
+  }
+
+  hasOpenDelivery(agentId: string): boolean {
+    return this.#openDeliveriesOf(agentId).length > 0;
   }
 
   hasUnfinishedDeliveryOutsideTasks(
