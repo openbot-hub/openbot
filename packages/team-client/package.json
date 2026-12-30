@@ -36,6 +36,8 @@
     "./sync-write-scope": "./src/sync-write-scope.ts",
     "./client-sync": "./src/client-sync.ts",
     "./routine-calendar": "./src/routine-calendar.ts",
+    "./routine-calendar-overview": "./src/routine-calendar-overview.ts",
+    "./routine-calendar-older-host": "./src/routine-calendar-older-host.ts",
     "./routine-calendar-dates": "./src/routine-calendar-dates.ts",
     "./follow-ups": "./src/follow-ups.ts",
     "./routine-failure-text": "./src/routine-failure-text.ts",

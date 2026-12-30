@@ -231,6 +231,7 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | `/guides/<slug>` with a designed card | `social/guides/<slug>.png` (1200×630) |
 | `/`, `/guides`, `/brand`, `/changelog`, `/contact`, `/download` | `social/home.png` (`/`), `social/<page>.png` (1600×900) |
 | The 404 page | `social/404.png` (1600×900) |
+| `/for/<slug>` | `social/for/<slug>.png` (1600×900) |
 | `/marketplace/agents/<id>` of an OpenBot agent | `social/marketplace/agents/<id>.png` (1200×630) |
 | `/marketplace/skills/<slug>` of an OpenBot skill | `social/marketplace/skills/<slug>.png` (1200×630) |
 | `/cla` | `social/cla.png` (1600×900) |
@@ -257,7 +258,8 @@ The home page beam is a SolidJS port of
 [LaserFlow from React Bits](https://reactbits.dev/animations/laser-flow). Its license lets the
 website use it, but does not let this public repository contain it. The port is in the private
 `openbot-hub/openbot-laser-flow` repository. Git ignores its path here, and a checkout without it
-builds a home page with no beam. To see the beam locally, clone it into that path:
+builds a home page with no beam. The hero of the `/for` pages uses the same beam. To see the beam
+locally, clone it into that path:
 
 ```bash
 git clone git@github.com:openbot-hub/openbot-laser-flow.git apps/auth-api/src/vendor/laser-flow
@@ -559,6 +561,13 @@ The D1 counter of sign-in allows 3 messages for each IP address and 15 in total 
 window, so the form cannot spend the quota that sign-in codes need. A Cloudflare rate-limit binding
 counts in each location separately, so it cannot hold a total. Without SMTP the route answers 503
 `email_delivery_not_configured`, and the form tells the visitor to write to `hello@openbot.run`.
+
+The phone form on the `/for/<slug>` pages posts to `/v1/computer-link`, with no account. The Worker
+emails the link of that page to the address, with the valid `utm_*` values, and does not store the
+address. The D1 counter allows 10 requests for each IP address and 60 in total in each 15-minute
+window. The mail guard allows 3 messages to an address in each UTC day, together with the signed-in
+route `/v1/me/computer-link`. A suppressed address gets no message, and the route answers as for any
+other address, so that the caller does not learn the state of the address.
 
 ## Cloudflare deployment
 

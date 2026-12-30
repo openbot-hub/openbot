@@ -1066,11 +1066,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "选择你使用的语言。TinyASR 会安装英语以及此处每种语言的小体积语音包，并自动识别。",
   "settings.voice.languages.description":
-    "最擅长这些语言的模型会作为推荐，显示在最前面。GPT 实时语音也会按这些语言来听。",
-  "settings.voice.languages.liveDescription": "GPT 实时语音会按这些语言来听。",
+    "最擅长这些语言的模型会作为推荐，显示在最前面。GPT 和 Gemini 实时语音也会按这些语言来听。",
+  "settings.voice.languages.liveDescription": "GPT 和 Gemini 实时语音会按这些语言来听。",
   "settings.voice.languages.edit": "编辑首选语言",
   "settings.voice.languages.dialogDescription":
-    "OpenBot 会推荐最擅长这些语言的语音模型。GPT 实时语音也会按这些语言来听。",
+    "OpenBot 会推荐最擅长这些语言的语音模型。GPT 和 Gemini 实时语音也会按这些语言来听。",
   "settings.voice.languages.search": "搜索语言",
   "settings.voice.languages.chosen": "你的语言",
   "settings.voice.languages.all": "所有语言",

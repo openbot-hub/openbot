@@ -215,6 +215,8 @@ export const messages = {
   "status.agent.meetNotStarted": "Звонок Google Meet не начался. Повторите попытку через несколько минут.",
   "status.agent.meetStoppedAt": "Google Meet остановился на этом шаге: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet остановился во время ожидания подключения: {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet отклонил гостя и не указал причину. Нажмите «Reconnect», чтобы повторить попытку.",
   "status.agent.browserOpening": "Открытие веб-страницы…",
   "status.agent.browserReading": "Чтение веб-страницы…",
   "status.agent.browserClicking": "Нажатие на веб-странице…",

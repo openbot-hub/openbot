@@ -111,6 +111,7 @@ import { Effect } from "effect";
 import { onCleanup } from "solid-js";
 import type { SkillCatalogCalls } from "../../skills-port";
 import type { AgentEmailSendCalls, ConversationRuntime } from "../conversation/conversation-runtime";
+import { browserMicrophoneAllowed } from "../conversation/microphone-start";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { FilesPort } from "../files/files-port";
 import type { VaultCalls } from "../vault/vault-port";
@@ -630,6 +631,7 @@ export function createWebConversationRuntime(
       cancelStream: async () => {},
       onStreamTranscript: () => () => {},
     },
+    microphoneAllowed: browserMicrophoneAllowed,
     openUrl: openWebLink,
     get dictation() {
       return dictationPort() !== undefined;

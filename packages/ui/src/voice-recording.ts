@@ -233,11 +233,14 @@ export function createLoudnessTracker(analyser: AnalyserNode) {
       recentIndex = 0;
       recentCount = 0;
     }
-    const range = Math.max(VOICE_MIN_RANGE_DB, peakDb - noiseDb - VOICE_NOISE_MARGIN_DB);
-    const loudness = Math.min(1, Math.max(0, (db - noiseDb - VOICE_NOISE_MARGIN_DB) / range));
+    const loudnessAgainst = (loudestDb: number) => {
+      const range = Math.max(VOICE_MIN_RANGE_DB, loudestDb - noiseDb - VOICE_NOISE_MARGIN_DB);
+      return Math.min(1, Math.max(0, (db - noiseDb - VOICE_NOISE_MARGIN_DB) / range));
+    };
+    const loudness = loudnessAgainst(peakDb);
     const level = loudness * loudness;
     shown += (level - shown) * (level > shown ? 0.7 : 0.45);
-    return { audible, loudness, shown };
+    return { audible, db, noiseDb, loudness, loudnessAgainst, shown };
   };
 }
 

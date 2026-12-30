@@ -60,7 +60,12 @@ import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
 import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait } from "../browser-tool-actions";
-import { CLAUDE_REASONING_SUFFIX, newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
+import {
+  CLAUDE_REASONING_SUFFIX,
+  isWrittenAnswer,
+  newAssistantMessage,
+  normalizeCompletionStatus,
+} from "../conversation-snapshots";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
@@ -345,6 +350,7 @@ import { codexSandboxMode } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("turn-lifecycle");
 const turnMetrics = createOpenBotLogger("provider-turn");
+const UNFINISHED_TEXT_LIMIT = 50;
 const RETRY_NOTICE_ATTEMPTS = 3;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
 const LEFT_SUBAGENT_LIMIT = 256;
@@ -1123,6 +1129,7 @@ export class TurnLifecycle {
   readonly #turnRetries = new Map<string, number>();
   readonly #retriedAnswers = new Map<string, Set<string>>();
   readonly #failedAttempts = new Map<string, string>();
+  readonly #unfinishedTexts = new Set<string>();
   readonly #lastTurnItems = new Map<string, string>();
   readonly #capacityNotices = new Set<string>();
   readonly #toldAutoReviewRequired = new Set<string>();
@@ -1844,6 +1851,7 @@ export class TurnLifecycle {
     this.#turnRetries.clear();
     this.#retriedAnswers.clear();
     this.#failedAttempts.clear();
+    this.#unfinishedTexts.clear();
     this.#lastTurnItems.clear();
     this.#capacityNotices.clear();
     this.#retryNotices.clear();
@@ -5576,11 +5584,23 @@ export class TurnLifecycle {
     if (!this.#runningTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const lastItemId = this.#lastTurnItems.get(turnId);
-    const answer = this.#turnAnswers(snapshot, turnId).find(
-      (message) => message.id === lastItemId && (isReplyAnswer(message) || isCutAnswer(message)),
-    );
+    const answer = this.#turnAnswers(snapshot, turnId).find((message) => message.id === lastItemId);
     if (!answer) return;
+    if (isWrittenAnswer(answer)) this.#noteUnfinishedText(answer.id);
+    if (!isReplyAnswer(answer) && !isCutAnswer(answer)) return;
     this.#retriedAnswers.set(turnId, (this.#retriedAnswers.get(turnId) ?? new Set<string>()).add(answer.id));
+  }
+
+  isUnfinishedText(messageId: string): boolean {
+    return this.#unfinishedTexts.has(messageId);
+  }
+
+  #noteUnfinishedText(messageId: string): void {
+    this.#unfinishedTexts.add(messageId);
+    for (const id of this.#unfinishedTexts) {
+      if (this.#unfinishedTexts.size <= UNFINISHED_TEXT_LIMIT) break;
+      this.#unfinishedTexts.delete(id);
+    }
   }
 
   isFailedAttempt(messageId: string): boolean {
@@ -6786,6 +6806,7 @@ export class TurnLifecycle {
       for (const message of snapshot.messages) {
         if (message.status !== "streaming") continue;
         if (message.turnId !== turnId && this.#itemTurns.get(message.id) !== turnId) continue;
+        if (isCutText(message)) this.#noteUnfinishedText(message.id);
         message.status = normalizeCompletionStatus(
           repeatable ||
             resumed ||
@@ -7998,6 +8019,7 @@ export class TurnLifecycle {
           stopRunningSubagents(rows, now, { background: false });
         if (message.subagents && this.#trackSubagents(agentId, turnId, message.subagents))
           this.#hooks.emitRuntimeSnapshot();
+        if (isCutText(message)) this.#noteUnfinishedText(message.id);
         message.status = status;
         markIncompleteMediaGeneration(message, status);
         changedIds.add(message.id);
@@ -8994,6 +9016,8 @@ export class TurnLifecycle {
     const held = this.#holdsQuietAnswer(agentId, threadId, threadId, turnId, snapshot, message, fresh);
     if (item.failedAttempt === true) this.#failedAttempts.set(item.id, turnId);
     else this.#failedAttempts.delete(item.id);
+    if (item.failedAttempt === true) this.#noteUnfinishedText(item.id);
+    else if (completed) this.#unfinishedTexts.delete(item.id);
     const replacedAnswerIds = getArray(item, "replacedAnswerIds").filter(isString);
     if (replacedAnswerIds.length > 0) this.#retriedAnswers.set(turnId, new Set(replacedAnswerIds));
     if (completed && isReplyAnswer(message)) this.#dropRetriedAnswers(agentId, snapshot, turnId, item.id);
@@ -10173,6 +10197,10 @@ function isCutAnswer(message: ConversationMessage): boolean {
     message.status === "streaming" &&
     message.text.trim() !== ""
   );
+}
+
+function isCutText(message: ConversationMessage): boolean {
+  return message.status === "streaming" && (isWrittenAnswer(message) || message.itemType === "commentary");
 }
 
 function hasText(item: { text?: unknown }): boolean {

@@ -1,0 +1,3 @@
+### Fixed
+
+- Gemini live voice now gets the languages that you speak, as GPT live voice does. Before, Google guessed the language, and Russian speech could show in the chat as English words with no meaning. OpenBot uses the dictation language and the preferred languages in Settings > Voice, or the languages of the app and the system. If the app and the system have only English, add your language to "Preferred languages". In the web app, that row is now in Preferences when Gemini live voice is on. On a computer set to Traditional Chinese, it asks for Traditional Chinese, and also for Cantonese in Hong Kong and Macao. On a joined server, the server must also be on the new version.

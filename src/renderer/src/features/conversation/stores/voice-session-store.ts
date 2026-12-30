@@ -69,7 +69,7 @@ export function createVoiceSessions() {
   const owner = getOwner();
   let session: VoiceSession | undefined;
   const [activeChat, setActiveChat] = createSignal<VoiceChat | null>(null);
-  const [ownVoiceChat, setOwnVoiceChat] = createSignal<VoiceChat | null>(null);
+  const [switched, setSwitched] = createSignal<{ chat: VoiceChat; kind: VoiceConversationKind } | null>(null);
   let carriedMute = false;
 
   function end(ended: VoiceSession | undefined = session): void {
@@ -85,24 +85,25 @@ export function createVoiceSessions() {
     start(chat: VoiceChat): void {
       if (sameChat(activeChat(), chat)) return;
       if (!sameChat(session?.chat, chat)) end();
-      setOwnVoiceChat(null);
+      setSwitched(null);
       carriedMute = false;
       setActiveChat(chat);
     },
     stop(chat: VoiceChat): void {
       if (!sameChat(activeChat(), chat)) return;
-      setOwnVoiceChat(null);
+      setSwitched(null);
       carriedMute = false;
       setActiveChat(null);
       if (sameChat(session?.chat, chat)) end();
     },
-    ownVoice(chat: VoiceChat): boolean {
-      return sameChat(ownVoiceChat(), chat);
+    switchedKind(chat: VoiceChat): VoiceConversationKind | null {
+      const latest = switched();
+      return latest && sameChat(latest.chat, chat) ? latest.kind : null;
     },
-    switchToOwnVoice(chat: VoiceChat, muted: boolean): void {
+    switchVoice(chat: VoiceChat, kind: VoiceConversationKind, muted: boolean): void {
       if (!sameChat(activeChat(), chat)) return;
       carriedMute = muted;
-      setOwnVoiceChat(chat);
+      setSwitched({ chat, kind });
     },
     running(chat: VoiceChat): VoiceConversationKind | null {
       return session && sameChat(session.chat, chat) ? session.kind : null;

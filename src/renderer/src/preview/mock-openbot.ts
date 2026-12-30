@@ -221,6 +221,7 @@ import {
   type RoutineSchedule,
   routineCardMessageId,
   routineRunConversationEventItemType,
+  type SentMessageStats,
   type ServerAuditEntry,
   type SharedTable,
   SIDEBAR_PEOPLE_SECTION_ID,
@@ -352,6 +353,7 @@ export interface MockOpenBotOptions
   setupState?: AppSetupState;
   agentStatus?: AgentStatus;
   usage?: AccountUsage;
+  sentMessageStats?: SentMessageStats;
   agents?: ClientAgentSummary[];
   welcomeReply?: (initialMessage: string) => string;
   welcomeReplyMs?: number;
@@ -2152,8 +2154,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       onStateChanged: () => () => undefined,
     },
     openExternal: async () => undefined,
-    getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    getSentMessageStats: async () =>
+      options.sentMessageStats ?? { firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 },
     fileWindowsWork: async () => true,
+    microphoneAllowed: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),

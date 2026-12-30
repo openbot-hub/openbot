@@ -383,8 +383,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} sur {total}",
   "billing.credits.explainer.pages": "Pages",
   "billing.credits.explainer.mediaTitle": "Les crédits paient les médias",
-  "billing.credits.explainer.mediaText":
-    "Quand un agent crée une image, une vidéo ou une voix, il utilise des crédits.",
+  "billing.credits.explainer.mediaText": "Quand un agent crée une image ou une vidéo, il utilise des crédits.",
   "billing.credits.explainer.chatTitle": "Les chats restent gratuits",
   "billing.credits.explainer.chatText":
     "Les chats utilisent votre propre fournisseur d’IA. Parler à vos agents n’utilise pas de crédits.",

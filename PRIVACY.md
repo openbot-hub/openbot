@@ -157,7 +157,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a link to OpenBot that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -228,7 +228,7 @@ If the selected model fails, OpenBot tries local Parakeet. It does not send audi
 The Meet setting is separate from dictation. OpenBot uses the audio indicators on participant tiles to estimate who spoke.
 The transcript, speaker names and agent replies stay in the agent chat. The usual chat access and history rules apply.
 OpenBot reads names and messages visible in Meet chat. It keeps this chat history in memory during the call.
-Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with `@OpenBot` or `@` and the agent’s name.
+Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with “OpenBot” or the agent’s name, with or without `@`. A greeting can come first.
 While a request is open, OpenBot can use a correction, addition or cancellation from the same display name.
 For 30 seconds after a request or change, this can include speech or chat without the agent’s name.
 OpenBot estimates who spoke. A display name does not prove a participant’s identity.
@@ -439,11 +439,12 @@ and incomplete billing inputs remain marked as unavailable or partial.
 ## Product analytics
 
 The production website records anonymous page views using only fixed paths: `/`, `/join`, the
-download pages, the news and guide indexes, and published articles. It also records download clicks,
+download pages, the news and guide indexes, published articles, and the `openbot.run/for/` pages. It also records download clicks,
 clicks on allowlisted public links, invitation validity, and open-app actions on invitation pages.
 It also records the topic and result of a contact form send, and whether a return from Stripe
 completed or was cancelled, for a plan, a license or the billing portal. The contact form message,
-name and email are not sent to analytics.
+name and email are not sent to analytics. When you ask for a link by email on an `openbot.run/for/`
+page, it records the result, but not the email address or the link.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
 approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
@@ -1402,6 +1403,14 @@ address. The message contains the setup steps and no other data of yours. The se
 these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
 and the number of messages, and deletes them after 7 days.
 
+On a phone, the `openbot.run/for/` pages can email you a link to the same page, so that you can open
+it on your computer. You do not need an account. The account service uses the address that you enter
+only to send this one message, and does not store the address. The message contains the link, with
+the campaign values (`utm_*`) of the page address when it has them, and no other data of yours. The
+limit of 3 messages above, its keyed hash and the 7 days also apply to this message, and both kinds
+count together. To limit requests, the service also keeps a hash of your IP address in its
+rate-limit records.
+
 The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
@@ -1413,8 +1422,8 @@ Service sends it. A new sign-in code goes through the services in the same order
 Each service that sends receives the same recipient address and message content. OpenBot does not
 use the next service after an unconfirmed send, so you do not get the same message twice.
 
-Before it sends a sign-in code or a team invitation, the account service
-checks that the domain of the recipient address can receive mail. For a domain that is not a common
+Before it sends a sign-in code, a team invitation or a link that you asked for on an
+`openbot.run/for/` page, the account service checks that the domain of the recipient address can receive mail. For a domain that is not a common
 mail provider, it asks Cloudflare DNS over HTTPS (`cloudflare-dns.com`) for the MX, A and AAAA
 records of the domain. The query has only the domain, not the address. The service keeps the result
 (the domain and whether it can receive mail) in memory and in the Cloudflare cache of the data center
@@ -1426,8 +1435,8 @@ The SMTP provider (Amazon SES through Amazon SNS, and Resend for messages that i
 sent, when it bounced and when the recipient marked it as spam. The account service keeps the event
 ID, the kind of event and its time for 8 days, to count the bounce and spam rates of the last 24
 hours. When a message bounced for good or was marked as spam, the service keeps a keyed hash (HMAC)
-of the recipient address, the reason and the time. It blocks sign-in codes, invitations and custom
-server notices to that address for 30 days after a bounce and permanently after a spam report. To
+of the recipient address, the reason and the time. It blocks sign-in codes, invitations, links to
+OpenBot that were asked for on a phone, and custom server notices to that address for 30 days after a bounce and permanently after a spam report. To
 limit sign-in codes (10 for each address in each UTC day; 2 a day and 3 in 7 days for an address
 that has no account), it also keeps a keyed hash of the address, the day, the number of codes and
 the number of passed person checks, and deletes them after 7 days. These records do not contain the
@@ -2371,8 +2380,8 @@ Network traffic can also occur when:
   names of the languages that the user speaks: the dictation language and the preferred languages in
   **Settings → Voice**, or the languages of the app and the system if they are not only English. OpenBot does not send the chat
   history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
-  the chat. For work or questions about the user's chat or files, the voice sends the request to the
-  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  the chat. For work or questions about the user, the agent, or the user's chat or files, the voice sends the
+  request to the agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
   context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
   the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
   handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
@@ -2391,8 +2400,10 @@ Network traffic can also occur when:
 - the user turns on Gemini live voice in **Settings → Voice**, saves a Gemini API key there, and
   starts a voice conversation with an agent on this computer, with any provider. OpenBot sends the key
   to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
-  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, and the tool that
-  passes a request to the agent. The app window then opens a WebSocket to Google with that token: the
+  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, the tool that
+  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition:
+  the dictation language and the preferred languages in **Settings → Voice**, or the languages of the app
+  and the system if they are not only English. The app window then opens a WebSocket to Google with that token: the
   microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
   until the pane closes. The key itself stays on this computer, encrypted in `gemini-live-key.json` in
   the application data folder; **Remove** deletes it. Each request that the voice gives to the agent
@@ -2402,8 +2413,9 @@ Network traffic can also occur when:
   is kept. Google handles the audio and the text under its own policy and the terms of the user's
   Gemini API key. The setting is saved in `speech-preference.json`. It is off by default;
 - an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
-  that server starts Gemini live voice from the desktop app or the web client. The server gets the
-  token from Google as above, with its own key, and gives only the token to the member's device. The
+  that server starts Gemini live voice from the desktop app or the web client. The member's device sends
+  the language codes of the member (in the web client, the languages that the member chose there, or the languages of the app and the browser) to the
+  server. The server gets the token from Google as above, with its own key, and gives only the token to the member's device. The
   microphone audio and the spoken reply then go directly between the member's device and Google, not
   through the server. Each request goes into the chat as the member's message, and the agent's answer
   goes back to the member's device, which gives it to Google to be spoken. The session stops when the

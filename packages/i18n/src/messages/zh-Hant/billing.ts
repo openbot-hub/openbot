@@ -332,7 +332,7 @@ export const messages = {
   "billing.credits.explainer.page": "第 {page} 頁，共 {total} 頁",
   "billing.credits.explainer.pages": "頁面",
   "billing.credits.explainer.mediaTitle": "點數用於支付媒體",
-  "billing.credits.explainer.mediaText": "智慧體生成圖片、影片或語音時，會消耗點數。",
+  "billing.credits.explainer.mediaText": "智慧體生成圖片或影片時，會消耗點數。",
   "billing.credits.explainer.chatTitle": "聊天保持免費",
   "billing.credits.explainer.chatText": "聊天使用你自己的 AI 供應商。與智慧體對話不消耗點數。",
   "billing.credits.explainer.chatFree": "0 點數",

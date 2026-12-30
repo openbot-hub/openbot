@@ -902,6 +902,16 @@ import {
   REMOTE_CHAT_CONTENT_ROUTES,
 } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import {
+  ROUTINE_CALENDAR_DAY_PARTS,
+  ROUTINE_CALENDAR_OVERVIEW_LIMITS,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
+import {
+  decodeRoutineCalendarPage,
+  ROUTINE_CALENDAR_PAGE_CODECS,
+  ROUTINE_CALENDAR_PAGE_ROUTE,
+  ROUTINE_CALENDAR_PAGES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
+import {
   decodeRoutineCalendarResponse,
   ROUTINE_CALENDAR_CAPABILITY,
   ROUTINE_CALENDAR_ROUTES,
@@ -4354,6 +4364,20 @@ const geminiApi = createServer((request, response) => {
     const body: Json = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
     geminiTokenRequests.push({ path: request.url, key: typeof key === "string" ? key : undefined, body });
     response.setHeader("content-type", "application/json");
+    if (key === "no-languages-key" && JSON.stringify(body).includes("languageCodes")) {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message:
+              "Invalid JSON payload received. Unknown name \"languageCodes\" at 'auth_token.bidi_generate_content_setup.input_audio_transcription': Cannot find field.",
+            status: "INVALID_ARGUMENT",
+          },
+        }),
+      );
+      return;
+    }
     if (key === "rejected-key") {
       response.statusCode = 400;
       response.end(
@@ -4413,6 +4437,7 @@ const geminiVoice = new GeminiLiveVoice({
   inFinishCheck: (deliveryId) => geminiInFinishCheck.has(deliveryId),
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
+  textsBeforeAnswer: () => [],
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
   waitingApprovals: () => geminiWaitingApprovals,
   emit: (event, memberId) => {
@@ -26836,7 +26861,68 @@ try {
         !JSON.stringify(started.body).includes("gemini-test-key"),
       [summary(started), tokenRequest?.path, field(tokenRequest?.body, "uses")],
     );
-    const sessionId = String(field(started.body, "sessionId"));
+    const setupOf = (response: { body: Json }) => {
+      const setup: Json = JSON.parse(String(field(response.body, "setup") ?? "null"));
+      return {
+        transcription: field(setup, "setup", "inputAudioTranscription"),
+        instructions: String(field(setup, "setup", "systemInstruction", "parts", 0, "text")),
+      };
+    };
+    const startWith = (languages: Json) =>
+      call("POST", route.start, { token: bobToken, ...v10, json: { ...start, languages } });
+    const russian = await startWith(["ru", "no", "zh", "en"]);
+    const russianRequest = geminiTokenRequests.at(-1);
+    const welsh = await startWith(["cy", "en"]);
+    const taiwan = await startWith(["zh-Hant", "en"]);
+    const hongKong = await startWith(["yue", "zh-Hant"]);
+    const empty = await startWith([]);
+    const requestsBeforeWrong = geminiTokenRequests.length;
+    const wrong = await Promise.all(
+      [["Russian"], ["zh-TW"], ["ru", 1], "ru", Array.from({ length: 10 }, () => "zh-Hant")].map(startWith),
+    );
+    const requestsAfterWrong = geminiTokenRequests.length;
+    geminiKey = "no-languages-key";
+    const refused = await startWith(["ru"]);
+    const requestsAfterRefused = geminiTokenRequests.length;
+    geminiKey = "gemini-test-key";
+    check(
+      "Gemini gets the languages of the member in its instructions and as the tags that Google lists, only the instructions when one is not listed, and nothing for a client that sends none (#40031)",
+      isDeepStrictEqual(setupOf(started).transcription, {}) &&
+        !setupOf(started).instructions.includes("The user's languages") &&
+        setupOf(empty).instructions === setupOf(started).instructions &&
+        isDeepStrictEqual(setupOf(empty).transcription, {}) &&
+        isDeepStrictEqual(setupOf(russian).transcription, {
+          languageCodes: ["ru-RU", "nb-NO", "cmn-Hans-CN", "en-US"],
+        }) &&
+        setupOf(russian).instructions.includes("most used first: Russian, Norwegian, Chinese, English.") &&
+        isDeepStrictEqual(
+          field(russianRequest?.body, "bidiGenerateContentSetup", "inputAudioTranscription"),
+          setupOf(russian).transcription,
+        ) &&
+        isDeepStrictEqual(setupOf(welsh).transcription, {}) &&
+        setupOf(welsh).instructions.includes("most used first: Welsh, English."),
+      [setupOf(russian), setupOf(welsh)],
+    );
+    check(
+      "Traditional Chinese keeps its script and Cantonese its own tag, and neither gets the Simplified Mandarin tag (#40031)",
+      isDeepStrictEqual(setupOf(taiwan).transcription, { languageCodes: ["zh-Hant", "en-US"] }) &&
+        setupOf(taiwan).instructions.includes("most used first: Traditional Chinese, English.") &&
+        isDeepStrictEqual(setupOf(hongKong).transcription, { languageCodes: ["yue-Hant-HK", "zh-Hant"] }) &&
+        setupOf(hongKong).instructions.includes("most used first: Cantonese, Traditional Chinese."),
+      [setupOf(taiwan), setupOf(hongKong)],
+    );
+    check(
+      "a wrong Gemini language list gets 400, and a call starts without tags when Google refuses them (#40031)",
+      wrong.every((response) => response.status === 400) &&
+        requestsAfterWrong === requestsBeforeWrong &&
+        refused.status === 200 &&
+        requestsAfterRefused === requestsAfterWrong + 2 &&
+        isDeepStrictEqual(setupOf(refused).transcription, {}) &&
+        setupOf(refused).instructions.includes("most used first: Russian."),
+      [wrong.map(summary), summary(refused), requestsAfterRefused - requestsAfterWrong],
+    );
+    const startedAgain = await call("POST", route.start, { token: bobToken, ...v10, json: start });
+    const sessionId = String(field(startedAgain.body, "sessionId"));
     const heard = [
       { role: "user", text: "  What is on my list?  " },
       { role: "assistant", text: "Let me ask." },
@@ -30634,6 +30720,164 @@ try {
     const releasedChannelRoutines = channelRoutineRecords;
     const [template] = releasedChannelRoutines;
     assert.ok(template, "The fake host has no channel routine.");
+    const onOverview = {
+      ...onCalendar,
+      capabilities: [ROUTINE_CALENDAR_PAGES_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+    };
+    const pageCodec = ROUTINE_CALENDAR_PAGE_CODECS.get(ROUTINE_CALENDAR_PAGE_ROUTE);
+    assert.ok(pageCodec, "No routine-calendar-pages-v1 codec.");
+    const overview = (kind: string, token: string, filter: Record<string, Json> = {}, asked = future) =>
+      call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+        token,
+        ...onOverview,
+        json: { ...range(start, start + day), kind: "day", timeZone: "UTC", overview: { kind, ...asked, ...filter } },
+      });
+    const pageOf = (reply: Reply) => decodeRoutineCalendarPage(pageCodec.response(reply.status, reply.body));
+    const monthOf = (reply: Reply) => {
+      const found = pageOf(reply).overview;
+      assert.ok(found?.kind === "month", "The host sent no routine month.");
+      return found;
+    };
+    const agentCountsOf = (reply: Reply) => {
+      const found = pageOf(reply).overview;
+      assert.ok(found?.kind === "agents", "The host sent no routine counts.");
+      return found.agents;
+    };
+    const overviewUnsupported = await call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+      token: adaToken,
+      ...onCalendar,
+      json: { ...future, kind: "week", overview: { kind: "month", ...future } },
+    });
+    const badOverviews = [
+      await overview("year", adaToken),
+      await overview("month", adaToken, {}, range(start, start + 60 * day)),
+      await overview("month", adaToken, { statuses: ["late"] }),
+      await overview("day", adaToken),
+      await overview("day", adaToken, { cursor: "bad" }, range(start, start + day)),
+    ];
+    const recordsOnly = await call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+      token: owner.sessionToken,
+      ...onOverview,
+      json: { ...future, kind: "records" },
+    });
+    check(
+      "a routine overview needs routine-calendar-pages-v1, a bad kind, range, status or cursor gets 400, and a page without an overview request keeps the released answer",
+      errorIs(overviewUnsupported, 400, sourceText("error.team.routineCalendarUnsupported")) &&
+        badOverviews.every((reply) => reply.status === 400) &&
+        pageOf(recordsOnly).overview === undefined &&
+        isDeepStrictEqual(byId(pageOf(recordsOnly).routines), byId(decoded.routines)),
+      [summary(overviewUnsupported), ...badOverviews.map(summary), summary(recordsOnly)],
+    );
+
+    const oftenCount = 2 * ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage + 5;
+    channelRoutineRecords = [
+      ...releasedChannelRoutines,
+      ...Array.from({ length: oftenCount }, (_, index): ChannelRoutine => {
+        const id = `channel-routine-often-${index}`;
+        return {
+          ...template,
+          id,
+          name: `Often ${index}`,
+          trigger: {
+            ...template.trigger,
+            id: `trigger-${id}`,
+            routineId: id,
+            schedule: { kind: "interval", amount: 3, unit: "minutes", anchorAt: new Date(start).toISOString() },
+          },
+        };
+      }),
+    ];
+    const monthReply = await overview("month", owner.sessionToken);
+    const listedReply = await overview("month", owner.sessionToken, { frequent: false });
+    const failedReply = await overview("month", owner.sessionToken, { statuses: ["failed"] });
+    const adaReply = await overview("month", owner.sessionToken, { agentIds: ["agent-ada"] });
+    const nobodyReply = await overview("month", owner.sessionToken, { agentIds: ["agent-nobody"] });
+    const wholeMonth = monthOf(monthReply);
+    const listedMonth = monthOf(listedReply);
+    const oftenRunsADay = oftenCount * 480;
+    const releasedPerDay = (at: number) =>
+      decoded.runs.filter((run) => Date.parse(run.at) >= at && Date.parse(run.at) < at + day).length;
+    check(
+      "the routine month counts each local day like the released calendar, also with hundreds of runs an hour, stays small, and follows the frequent, status and agent filters",
+      wholeMonth.days.length === 3 &&
+        wholeMonth.total === decoded.routines.length + oftenCount &&
+        wholeMonth.days.every(({ count }, index) => count === releasedPerDay(start + index * day) + oftenRunsADay) &&
+        listedMonth.days.every(({ count }) => count < oftenRunsADay) &&
+        JSON.stringify(monthReply.body).length < 4_096 &&
+        monthOf(failedReply).days.every(({ count }) => count === 0) &&
+        monthOf(adaReply).total > 0 &&
+        monthOf(nobodyReply).total === 0,
+      [summary(monthReply), wholeMonth.days, listedMonth.days, summary(adaReply), summary(nobodyReply)],
+    );
+
+    const dayOf = async (filter: Record<string, Json>) => {
+      const found = pageOf(await overview("day", owner.sessionToken, filter, range(start, start + day))).overview;
+      assert.ok(found?.kind === "day", "The host sent no routine day.");
+      return found;
+    };
+    const firstDay = await dayOf({});
+    const shownItems = new Set<string>();
+    let dayRuns = 0;
+    let largestPage = 0;
+    const partSizes: Record<string, number> = {};
+    for (const part of ROUTINE_CALENDAR_DAY_PARTS) {
+      let size = 0;
+      for (let cursor: string | null | undefined; cursor !== null; ) {
+        const page = await dayOf({ part, ...(cursor ? { cursor } : {}) });
+        const ids = [...page.runs.map(({ id }) => id), ...page.frequent.map(({ routineId }) => routineId)];
+        for (const id of ids) {
+          assert.ok(!shownItems.has(id), "A routine day shows an item again.");
+          shownItems.add(id);
+        }
+        size += ids.length;
+        largestPage = Math.max(largestPage, ids.length);
+        dayRuns += page.runs.length + page.frequent.reduce((sum, item) => sum + item.count, 0);
+        cursor = page.next;
+      }
+      partSizes[part] = size;
+    }
+    const wrongPart = await overview(
+      "day",
+      owner.sessionToken,
+      { part: "completed", cursor: (await dayOf({ part: "frequent" })).next },
+      range(start, start + day),
+    );
+    const agentCounts = agentCountsOf(await overview("agents", owner.sessionToken));
+    check(
+      "a routine day starts with a small reply of the first items and the size of each part; the pages of its parts show each item one time and agree with the totals and the month; a cursor of another part gets 400; and the agent counts include channel routines",
+      firstDay.next === null &&
+        firstDay.frequent.length === ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstFrequent &&
+        firstDay.runs.length > 0 &&
+        firstDay.runs.length <=
+          ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstPlanned + ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstCompleted &&
+        firstDay.parts.frequent >= oftenCount &&
+        JSON.stringify(firstDay).length < 16_384 &&
+        isDeepStrictEqual(partSizes, { ...firstDay.parts }) &&
+        largestPage === ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage &&
+        dayRuns === firstDay.count &&
+        firstDay.count === wholeMonth.days[0]?.count &&
+        wrongPart.status === 400 &&
+        agentCounts.some(({ agentId, count }) => agentId === "agent-ada" && count > oftenCount),
+      [firstDay, partSizes, largestPage, dayRuns, summary(wrongPart), agentCounts],
+    );
+
+    accessLevels = { revision: 42, everyone: { "agent-ada": "none" }, roles: [] };
+    const blockedMonth = monthOf(await overview("month", bobToken));
+    const blockedAda = monthOf(await overview("month", bobToken, { agentIds: ["agent-ada"] }));
+    const blockedCounts = agentCountsOf(await overview("agents", bobToken));
+    accessLevels = { revision: 43, everyone: {}, roles: [] };
+    check(
+      "a member without access to an agent gets no count, mark or filter result of that agent",
+      blockedMonth.total === blockedRoutines.length &&
+        blockedAda.total === 0 &&
+        blockedMonth.days.every(({ owners }) =>
+          owners.every((item) => item.kind !== "agent" || item.agentId !== "agent-ada"),
+        ) &&
+        !blockedCounts.some(({ agentId }) => agentId === "agent-ada"),
+      [blockedMonth, blockedAda, blockedCounts],
+    );
+    channelRoutineRecords = releasedChannelRoutines;
+
     channelRoutineRecords = [
       ...releasedChannelRoutines,
       ...Array.from({ length: 12 }, (_, index): ChannelRoutine => {

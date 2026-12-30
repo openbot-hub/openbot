@@ -331,7 +331,7 @@ export const messages = {
   "billing.credits.explainer.page": "第 {page} 页，共 {total} 页",
   "billing.credits.explainer.pages": "页面",
   "billing.credits.explainer.mediaTitle": "积分用于支付媒体",
-  "billing.credits.explainer.mediaText": "智能体生成图片、视频或语音时，会消耗积分。",
+  "billing.credits.explainer.mediaText": "智能体生成图片或视频时，会消耗积分。",
   "billing.credits.explainer.chatTitle": "聊天保持免费",
   "billing.credits.explainer.chatText": "聊天使用你自己的 AI 服务商。与智能体对话不消耗积分。",
   "billing.credits.explainer.chatFree": "0 积分",

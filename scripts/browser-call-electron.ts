@@ -291,7 +291,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* sendChat(initial, "You", "@Chief skip this", "self");
         yield* sendChat(initial, "Sam", "That was for @Chief", "ordinary");
         yield* sendChat(initial, "Sam", "@Chiefly skip this", "other");
-        yield* sendChat(initial, "Sam", "@Chief tell us about the launch", "first");
+        yield* sendChat(initial, "Sam", "Hey Chief, tell us about the launch", "first");
         yield* Deferred.await(started);
         yield* sendChat(initial, "Sam", "@OpenBot where is the retreat?", "second");
         assert.equal(discussion.pending.length, 1);
@@ -339,6 +339,23 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
       }),
     ).pipe(Effect.timeout(5000)),
   );
+  phase("stop two agents that answer each other");
+  const loop: string[] = [];
+  const settled = Deferred.makeUnsafe<void>();
+  const limited: MeetChatReplies = new MeetChatReplies({
+    ...port,
+    generate: () => Effect.succeed({ reply: "OpenBot, do you agree?" }),
+    post: (text) => Effect.sync(() => void loop.push(text)),
+    thinking: (active) => (active ? Effect.void : Deferred.succeed(settled, undefined)).pipe(Effect.asVoid),
+  });
+  for (let index = 0; index < 8; index++) limited.queueChat("Scout", `Chief, what is next? ${index}`);
+  limited.queueChat("Scout", "@Chief what is next?");
+  await Effect.runPromise(
+    Effect.scoped(limited.start().pipe(Effect.andThen(Deferred.await(settled)))).pipe(Effect.timeout(5000)),
+  );
+  const notice = sourceText("status.agent.meetMentionNeeded", { name: chat.name });
+  assert.equal(loop.length, 7);
+  assert.equal(loop.indexOf(notice), 5);
   report.typedRepliesVerified = true;
   report.workRecoveryVerified = true;
 }

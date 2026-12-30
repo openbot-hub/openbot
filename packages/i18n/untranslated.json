@@ -13528,6 +13528,23 @@
     "tr",
     "zh"
   ],
+  "status.agent.meetMentionNeeded": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "zh"
+  ],
   "status.agent.meetMissing": [
     "ar",
     "de",

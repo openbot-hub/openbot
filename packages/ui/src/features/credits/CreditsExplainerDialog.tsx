@@ -11,7 +11,6 @@ import { LICENSE_SEAT_MONTHLY_CREDITS } from "@openbot/contracts/license";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   ArrowRight,
-  AudioLines,
   BriefcaseBusiness,
   Button,
   CalendarClock,
@@ -89,7 +88,6 @@ function barShare(model: CreditModelCost, top: number): number {
 const ORBIT = [
   { key: "picture", icon: () => <Image /> },
   { key: "video", icon: () => <Film /> },
-  { key: "voice", icon: () => <AudioLines /> },
 ] as const;
 
 function SceneMedia() {

@@ -42,6 +42,7 @@ import type { ComposerDraft, ConversationTarget } from "../conversation-types";
 import { createSmartTurn, SMART_TURN_MINIMUM_PAUSE_MS } from "../smart-turn";
 import { createSpeechCheck, SPEECH_CHECK_WINDOW_MS } from "../speech-check";
 import { createInterruptionCheck, type InterruptionCheck, normalizeInto } from "../voice-interruption-check";
+import { createSpeechLevel, type SpeechLevel } from "../voice-speech-level";
 import {
   microphoneName,
   notUnderstoodError,
@@ -57,6 +58,7 @@ import { LEVEL_INTERVAL_MS, quietLevels } from "./live-voice-levels";
 import { usesUnsavedDefaultModel } from "./voice-store";
 
 const SPEECH_LOUDNESS = 0.3;
+const EARLIER_VOICE_MAXIMUM_DB = 36;
 const MODEL_CHECK_MS = 80;
 const SPEECH_START_MS = 240;
 const SCREEN_COMMAND_START_MS = 160;
@@ -69,6 +71,11 @@ const WORD = /[\p{L}\p{N}]/u;
 const SILENT_RECORDING_MS = 4_000;
 const TURN_MAXIMUM_SECONDS = 120;
 const RESTART_QUIET_MS = 600;
+const AUDIBLE_REPLY_LEVEL = 0.3;
+const QUIET_MICROPHONE_LOUDNESS = 0.05;
+const UNHEARD_REPLY_MS = 800;
+const LEAD_IN_MS = 1_000;
+const VOICE_HEARD_MS = 160;
 const QUIET_SPEECH_MAXIMUM_MS = 30_000;
 const RECORDING_SLICE_MS = 1_200;
 const SILENT_MICROPHONE_MS = 8_000;
@@ -91,7 +98,7 @@ function createRecorder(stream: MediaStream): MediaRecorder {
     : new MediaRecorder(stream);
 }
 
-function currentRecording(turn: Recording): Recording {
+function currentRecording(turn: Turn): Recording {
   return {
     recorder: turn.recorder,
     chunks: turn.chunks,
@@ -99,6 +106,7 @@ function currentRecording(turn: Recording): Recording {
     interrupted: turn.interrupted,
     heldCheck: turn.heldCheck,
     openMicrophone: turn.openMicrophone,
+    voiceDb: turn.level.turnLoudestDb(),
   };
 }
 
@@ -162,6 +170,7 @@ interface Recording {
   interrupted: boolean;
   heldCheck: Promise<void> | undefined;
   openMicrophone: boolean;
+  voiceDb?: number;
   utterance?: { id: number; ended: boolean };
 }
 
@@ -192,6 +201,9 @@ interface Turn extends Recording {
   spoke: boolean;
   quietSpeechAt: number;
   roomNoise: boolean;
+  heardOverReplyAt: number;
+  voiceHeard: boolean;
+  level: SpeechLevel;
 }
 
 export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoiceDeps) {
@@ -407,7 +419,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     if (!isTarget(agent)) return;
     if (followingReplies > 0) followingReplies -= 1;
     else if (held) heldReplyEnded = true;
-    else if (step === "waiting") resumeListening();
+    else if (step === "waiting") resumeListening(userSpeaksOverReplyEnd());
     if (end === "failed" && online)
       setState((draft) => {
         draft.error = currentText().t("conversation.voice.replyFailed");
@@ -654,7 +666,11 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     return true;
   }
 
-  function resumeListening(): void {
+  function userSpeaksOverReplyEnd(): boolean {
+    return turn !== undefined && !talk.push() && performance.now() - turn.heardOverReplyAt < RESTART_QUIET_MS;
+  }
+
+  function resumeListening(keepRecording = false): void {
     if (leaving || finishLostRecording()) return;
     if (!turn) {
       void listen();
@@ -662,9 +678,12 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     }
     turn.own = ++generation;
     if (!speaking(turn)) {
-      turn.tap?.clear();
       forgetSound(turn);
-      restartRecording(turn);
+      if (keepRecording) turn.quietSpeechAt = performance.now();
+      else {
+        turn.tap?.clear();
+        restartRecording(turn);
+      }
     }
     setStep("listening");
     setState((draft) => {
@@ -764,6 +783,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       spoke: false,
       quietSpeechAt: Number.NEGATIVE_INFINITY,
       roomNoise: false,
+      heardOverReplyAt: Number.NEGATIVE_INFINITY,
+      voiceHeard: false,
+      level: createSpeechLevel(),
       heldCheck: undefined,
       openMicrophone: !talk.push(),
     };
@@ -824,6 +846,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     current.startedAt = performance.now();
     current.openMicrophone = !talk.push();
     current.quietSpeechAt = Number.NEGATIVE_INFINITY;
+    current.heardOverReplyAt = Number.NEGATIVE_INFINITY;
+    current.voiceHeard = false;
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) chunks.push(event.data);
     });
@@ -894,13 +918,18 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       return;
     }
     const measure = createLoudnessTracker(analyser);
+    const { level } = current;
+    let turnLevelStarted = false;
+    let replyUnheard = false;
+    let replyUnheardFor = 0;
+    let voicedFor = 0;
     let loudFor = 0;
     let quietFor = 0;
     let silentFor = 0;
     let digitalSilenceFor = 0;
     current.timers.push(
       setInterval(() => {
-        const { audible, loudness, shown } = measure(current.roomNoise);
+        const { audible, db, noiseDb, loudness, loudnessAgainst, shown } = measure(current.roomNoise);
         if (audible) {
           if (current.roomNoise) {
             current.roomNoise = false;
@@ -925,7 +954,20 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
           draft.levels = [...draft.levels.slice(1), shown];
           draft.speaking = current.spoke;
         });
-        silentFor = loudness >= SPEECH_LOUDNESS ? 0 : silentFor + LEVEL_INTERVAL_MS;
+        if ((step === "listening" || step === "transcribing") && !current.spoke && loudFor === 0) {
+          level.startTurn(0);
+          turnLevelStarted = true;
+        } else if (current.spoke && !turnLevelStarted) {
+          level.startTurn(loudFor / LEVEL_INTERVAL_MS);
+          turnLevelStarted = true;
+        } else if (step === "waiting" && !current.spoke) turnLevelStarted = false;
+        level.hear(db);
+        const earlierVoiceDb = quick
+          ? level.earlierVoiceDb()
+          : Math.min(level.earlierVoiceDb(), noiseDb + EARLIER_VOICE_MAXIMUM_DB);
+        const loudestDb = current.spoke ? level.turnLoudestDb() : Math.max(level.turnLoudestDb(), earlierVoiceDb);
+        const speechLoudness = loudnessAgainst(loudestDb);
+        silentFor = speechLoudness >= SPEECH_LOUDNESS ? 0 : silentFor + LEVEL_INTERVAL_MS;
         const restartWhenQuiet = () => {
           if (
             !current.spoke &&
@@ -945,11 +987,31 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             restartWhenQuiet();
           });
         } else restartWhenQuiet();
-        const replying = step === "waiting" && reading() !== null;
+        const reply = step === "waiting" ? reading() : null;
+        const replying = reply !== null;
+        const replyAudible = reply !== null && !reply.paused && (reply.levels.at(-1) ?? 0) >= AUDIBLE_REPLY_LEVEL;
+        if (step !== "waiting") {
+          replyUnheardFor = 0;
+          replyUnheard = false;
+        } else if (loudness >= QUIET_MICROPHONE_LOUDNESS) replyUnheardFor = 0;
+        else if (replyAudible) replyUnheardFor += LEVEL_INTERVAL_MS;
+        const foundUnheard = !replyUnheard && replyUnheardFor >= UNHEARD_REPLY_MS;
+        if (foundUnheard) replyUnheard = true;
+        const leadInOver =
+          replyUnheard &&
+          !current.voiceHeard &&
+          loudness < QUIET_MICROPHONE_LOUDNESS &&
+          silentFor >= RESTART_QUIET_MS &&
+          performance.now() - current.startedAt >= LEAD_IN_MS;
+        if ((foundUnheard || leadInOver) && !current.spoke && !talk.holding() && !current.interruption?.checking())
+          restartRecording(current);
+        voicedFor = silentFor === 0 ? voicedFor + LEVEL_INTERVAL_MS : 0;
+        if (voicedFor >= VOICE_HEARD_MS) current.voiceHeard = true;
+        if (voicedFor > 0 && replyUnheard && replying) current.heardOverReplyAt = performance.now();
         const interruption = replying && !talk.push() ? current.interruption : undefined;
         const speechCheck = talk.push() || !(quick || current.spoke) ? undefined : current.speechCheck;
         const noSpeechFor = quick ? 0 : (speechCheck?.noSpeechFor() ?? 0);
-        const loud = loudness >= (replying ? REPLY_SPEECH_LOUDNESS : SPEECH_LOUDNESS);
+        const loud = replying ? loudness >= REPLY_SPEECH_LOUDNESS : speechLoudness >= SPEECH_LOUDNESS;
         const noise = loud && current.spoke && (quick ? speechCheck?.noise() === true : noSpeechFor > 0);
         if (loud) {
           current.sound ??= { at: performance.now() - LEVEL_INTERVAL_MS, enough: false };
@@ -1288,6 +1350,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (!quick && fromHold && !silent && !nextHoldWaits) showNoSpeechAfterHold();
       return;
     }
+    if (current.voiceDb !== undefined) turn?.level.keepVoice(current.voiceDb);
     if (deps.screenCommand) {
       const sent = await (current.utterance
         ? deps.screenCommand(text, current.utterance.id)

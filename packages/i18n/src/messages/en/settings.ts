@@ -1173,11 +1173,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.tinyasrDescription":
     "Choose the languages you speak. TinyASR installs English and a small pack for each language here, and detects them automatically.",
   "settings.voice.languages.description":
-    "Models that know these languages well show first, as suggested. GPT live voice also expects to hear these languages.",
-  "settings.voice.languages.liveDescription": "GPT live voice expects to hear these languages.",
+    "Models that know these languages well show first, as suggested. GPT and Gemini live voice also expect to hear these languages.",
+  "settings.voice.languages.liveDescription": "GPT and Gemini live voice expect to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggests the speech models that know these languages best. GPT live voice also expects to hear these languages.",
+    "OpenBot suggests the speech models that know these languages best. GPT and Gemini live voice also expect to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

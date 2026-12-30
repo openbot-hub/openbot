@@ -1000,6 +1000,11 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
+export function decodeMicrophoneAllowed(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid microphone access response.");
+}
+
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
 export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
 export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(

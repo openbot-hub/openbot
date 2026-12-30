@@ -642,9 +642,11 @@ sign-in, `openai_base_url` keeps the gateway, because the key can belong to it. 
 The host starts a temporary voice thread with Codex-managed handoffs. OpenBot supplies the voice
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice
-must ask the agent for tasks, chat history, files, tools, private or current information, and any
-request that names the agent as the one to answer. The host gives the agent recent lines from the
-call as context. It masks secrets in the request and the context before it sends them to the agent.
+must ask the agent for tasks, chat history, files, tools, private or current information, questions
+about the user or about the agent itself (its model, memory, instructions, team or tools), and any
+request that names the agent as the one to answer. It must not say that it has no memory (#32490).
+The host gives the agent recent lines from the call as context. It masks secrets in the request and
+the context before it sends them to the agent.
 Only the new request appears as the member's message.
 
 The host sends each new `handoff_request` directly to the selected agent through the usual chat
@@ -678,8 +680,10 @@ while an announced card still waits gets no notice of its own. Just before it sp
 the host checks that the card still waits. The voice does not read the text of the card, and it does not
 say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
 
-The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
-answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
+The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read updates
+and short answers exactly, and to keep each name, number, unit and currency code as written: the
+model can otherwise change, for example, an amount in USDT into dollars (#32752). For longer answers
+the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
 keeps the end of the answer in the input to the summary. The full answer stays in the chat. The
 host removes secrets before it requests a summary and before it sends text for speech. If the
@@ -690,6 +694,12 @@ updates that it sent for each request, and does not send a final answer that sou
 (#30572). An update that waits in the queue, or that the voice refuses, does not count. The host
 still sends a failure, an answer that is too long for one update, and a long answer with a table,
 code, a picture or HTML, because an update leaves these out.
+
+A request that the user says while the agent works joins the running turn, so the reply can come before
+the last answer of the turn. In a turn that another message joined, the host also sends an answer that
+the agent wrote after the request before it wrote more, and does not send it again as the last answer
+(#26920). The first progress update after the request joined can be the reply to it, so a later update or
+the last answer does not replace it while the voice speaks.
 
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
@@ -753,9 +763,7 @@ shows Automatic, and the user can choose English there to send it. After the fir
 list in which the user spoke, the client asks once for the spoken language (#41690): a notice above the
 message box, or an alert on the phone. The desktop and the phone save the choice in the preferred
 languages, the web client in the browser. A host without the capability gives no question. Gemini live
-voice gets no list.
-`gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
-only for an empty list, and no test with a real call shows the effect of the codes.
+voice uses the same list (below), and does not ask.
 
 `live-voice-threads-v1` (protocol 10) adds an optional `taskId` to `POST /v1/live-voice/start` and
 `POST /v1/gemini-live-voice/start`. The call then belongs to that thread: the host checks that the
@@ -832,6 +840,22 @@ resumes the session with the resumption handle when Google closes the connection
 When Google refuses the resume, or the 3 tries end, the client starts one new session through the start
 route. The new session does not know the earlier spoken turns.
 
+`POST /v1/gemini-live-voice/start` takes an optional `languages`: the same list as in
+`live-voice-languages-v1`, with the same rule for a computer that knows only English (#40031). It has no
+capability: each released host ignores the field and starts the call without languages, and the
+protocol 10 list of a host has no free place (256 names). `zh` has no script, so the client replaces it
+when the first Chinese locale of the app and the system is Traditional Chinese (`geminiLiveLanguages`): `zh-Hant` for
+Taiwan, and `yue` and `zh-Hant` for Hong Kong and Macao. The region comes from the first
+Traditional Chinese locale that has one. The host uses the list two times,
+because the transcript in the chat and the request that Gemini writes for the agent are separate texts:
+it adds the sentence with the language names to the relay instructions, and it sends
+`inputAudioTranscription.languageCodes` for the transcript. The codes are the tags that Google lists for
+live transcription (`googleLanguageTags` in `spoken-languages.ts`), and `zh-Hant` from the list of
+`gemini-4-live`. If Google does not list one of the languages, the host
+sends no codes and keeps the sentence. Google can refuse a code. At the token request, the host asks again
+without codes. At the first connection (close code 1007 or 1008), the client starts the session once more with an empty list.
+No test with a real call has measured the effect of the codes.
+
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
 request. The host sends the request to the agent as the member's message, as Codex live voice does.
@@ -898,6 +922,12 @@ when they are in the request, or in the newest user lines of an accepted `ask` t
 long speech at the end of a sentence, so the agent gets all of it when it fits. When the host cannot give the request to the agent, it sends the
 reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
+
+A request that joins a running turn gets the text that the agent wrote after the request: the replies,
+the progress updates and the last answer, in order (#26920). When another message joins the turn of a
+request, that request also gets the answer that the agent wrote before the join. A session gets each text of
+a turn once: when two requests have the same text, the later call gets it. Neither voice reads an answer or a
+progress update that the provider cut off, or an answer that it tries again, unless it is the last answer.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,

@@ -444,7 +444,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} จาก {total}",
   "billing.credits.explainer.pages": "หน้า",
   "billing.credits.explainer.mediaTitle": "เครดิตใช้จ่ายค่าสื่อ",
-  "billing.credits.explainer.mediaText": "เมื่อเอเจนต์สร้างรูปภาพ วิดีโอ หรือเสียง จะใช้เครดิต",
+  "billing.credits.explainer.mediaText": "เมื่อเอเจนต์สร้างรูปภาพหรือวิดีโอ จะใช้เครดิต",
   "billing.credits.explainer.chatTitle": "แชทยังฟรี",
   "billing.credits.explainer.chatText": "แชทใช้ผู้ให้บริการ AI ของคุณเอง การคุยกับเอเจนต์ไม่ใช้เครดิต",
   "billing.credits.explainer.chatFree": "0 เครดิต",
