@@ -7427,6 +7427,13 @@ export class ProviderRuntime implements ProviderPort {
 
   #relistLateModels(client: AgentClient): void {
     const provider = client.provider;
+    const account = this.#clientAccount(client);
+    if (account && this.#providerAccounts) {
+      Effect.runFork(
+        this.#providerAccounts.readAgentModels(provider, account.id, client).pipe(Effect.forkIn(this.#scope)),
+      );
+      return;
+    }
     if (this.#clients.get(provider) !== client) return;
     if (this.#relisting.has(provider)) {
       this.#lateRelists.add(provider);

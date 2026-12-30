@@ -387,6 +387,7 @@ function settingsBaseUrl(settings: DynamicRecord): string | undefined {
 const CLAUDE_GATEWAY_LIST_MS = 3_000;
 const CLAUDE_GATEWAY_LIST_MAX_MS = 60_000;
 const CLAUDE_GATEWAY_LIST_SAVE_MS = 500;
+const CLAUDE_LATE_LIST_KEEP_MS = 60_000;
 export const CLAUDE_MODELS_LISTED = "openbot/claudeModels/listed";
 
 function claudeGatewayListWaitMs(environment: DynamicRecord): number {
@@ -1435,7 +1436,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
   readonly #modelEffortCapabilities = new Map<string, ClaudeEffortCapability>();
   #modelSdkValues: ReadonlyMap<string, string> = new Map();
-  #lateModels: unknown[] | null = null;
+  #lateModels: { models: unknown[]; listedAt: number } | null = null;
   #lateModelsWaitMs = 0;
   readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
   readonly #turnContext: TurnContext;
@@ -2257,7 +2258,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       case "model/list": {
         const late = this.#lateModels;
         this.#lateModels = null;
-        const response = { data: late ?? (yield* this.#listModelsEffect(timeoutMs)) };
+        const current = late && Date.now() - late.listedAt < CLAUDE_LATE_LIST_KEEP_MS ? late.models : null;
+        const response = { data: current ?? (yield* this.#listModelsEffect(timeoutMs)) };
         return yield* providerSync(() => decoder(response));
       }
       case "thread/start": {
@@ -2554,7 +2556,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       Effect.flatMap((listed) =>
         Effect.sync(() => {
           if (listed.length === 0 || isDeepStrictEqual(listed, models)) return;
-          this.#lateModels = listed;
+          this.#lateModels = { models: listed, listedAt: Date.now() };
           this.emit("notification", { method: CLAUDE_MODELS_LISTED, params: {} });
         }),
       ),
