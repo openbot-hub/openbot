@@ -628,11 +628,12 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
 
 async function checkServerForms(folder: string): Promise<string[]> {
   const asked: string[] = [];
-  let answer: McpFormAnswer | null | "wait" = { action: "accept", content: {} };
+  let answer: McpFormAnswer | null | "wait" | "fail" = { action: "accept", content: {} };
   const forms = (limitMs: number): StdioMcpForms => ({
     limitMs,
     ask: ({ tool, message }, signal) => {
       asked.push(`${tool}: ${message}`);
+      if (answer === "fail") throw new Error("The card was not saved.");
       if (answer !== "wait") return Effect.succeed(answer);
       return Effect.callback((resume) => {
         const close = () => resume(Effect.succeed({ action: "cancel", content: null }));
@@ -641,7 +642,7 @@ async function checkServerForms(folder: string): Promise<string[]> {
       });
     },
   });
-  const closed = sourceText("error.backend.mcpApprovalClosed");
+  const closed = "closed before the user answered";
   const nobody = sourceText("error.backend.mcpApprovalNobodyAnswers");
   const server = await lateServer(folder, "forms");
   const session = await server.session({ forms: forms(60_000) });
@@ -657,6 +658,9 @@ async function checkServerForms(folder: string): Promise<string[]> {
     const refused = await call();
     assert.ok(refused.includes(nobody), "a form that nobody can answer ends at once");
     assert.equal(refused.split(nobody).length, 2, "the agent reads the reason one time");
+    answer = "fail";
+    const broken = await call();
+    assert.ok(broken.includes(sourceText("error.backend.mcpApprovalUnavailable")), "a failed card ends the wait");
   }
   const shown = asked.length;
   assert.deepEqual([...new Set(asked)], ["ask: Continue?"]);
@@ -669,6 +673,7 @@ async function checkServerForms(folder: string): Promise<string[]> {
   const left = session.client.callTool({ name: "ask", arguments: {} }, undefined, { signal: stopped.signal });
   await waitUntil("the form is open", () => asked.length === shown + 1);
   assert.match(await hidden(), /cannot tell which call/u, "two open calls get no form");
+  assert.doesNotMatch(JSON.stringify(await session.client.callTool({ name: "read", arguments: {} })), /approv/u);
   stopped.abort();
   await assert.rejects(left);
   answer = { action: "accept", content: {} };

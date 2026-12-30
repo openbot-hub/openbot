@@ -952,8 +952,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         child.stdin.write(serializeMessage({ jsonrpc: "2.0", id: message.id, error }));
         continue;
       }
-      const noted = withFormNote(message, formNote);
-      const asText = launch.resultsAsText ? withResultAsText(noted) : noted;
+      const asText = withFormNote(launch.resultsAsText ? withResultAsText(message) : message, formNote);
       const withTools = isToolsList
         ? withBoundedTools(asText, launch.advertisePageTool === true && isFirstToolsPage)
         : asText;

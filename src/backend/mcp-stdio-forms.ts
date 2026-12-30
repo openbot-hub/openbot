@@ -1,6 +1,7 @@
 import {
   CancelledNotificationSchema,
   ErrorCode,
+  isJSONRPCErrorResponse,
   isJSONRPCNotification,
   isJSONRPCRequest,
   isJSONRPCResultResponse,
@@ -12,7 +13,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect, Exit } from "effect";
 import type { McpFormAnswer } from "./mcp-approval-relay";
 
 export interface McpServerForm {
@@ -26,6 +28,8 @@ export interface StdioMcpForms {
   ask: (form: McpServerForm, signal: AbortSignal) => Effect.Effect<McpFormAnswer | null>;
 }
 
+const logger = createOpenBotLogger("mcp-stdio-forms");
+
 interface OpenCall {
   readonly tool: string;
   readonly startedAt: number;
@@ -35,6 +39,9 @@ interface OpenCall {
 
 const SEVERAL_CALLS_TEXT =
   "This app asks for the user's approval while it runs several calls, so OpenBot cannot tell which call the approval is for. OpenBot did not approve it. Call the tools of this app one at a time.";
+
+const CLOSED_CARD_NOTE =
+  "OpenBot note: the approval card of this app closed before the user answered. The result above shows what the app did without an answer. Ask the user before you try it again.";
 
 export class StdioMcpCalls {
   readonly #calls = new Map<RequestId, OpenCall>();
@@ -84,10 +91,11 @@ export class StdioMcpCalls {
   ): Effect.fn.Return<JSONRPCResultResponse | JSONRPCErrorResponse | null> {
     const open = [...this.#calls.values()].filter(({ ended }) => !ended.signal.aborted);
     const [call] = open;
-    const refuse = (message: string): JSONRPCErrorResponse => {
-      for (const asking of open) asking.note = message;
-      return { jsonrpc: "2.0", id: request.id, error: { code: ErrorCode.InvalidRequest, message } };
-    };
+    const refuse = (message: string): JSONRPCErrorResponse => ({
+      jsonrpc: "2.0",
+      id: request.id,
+      error: { code: ErrorCode.InvalidRequest, message },
+    });
     if (open.length > 1) return refuse(SEVERAL_CALLS_TEXT);
     const { mode, message, requestedSchema } = request.params ?? {};
     if (!call || (mode !== undefined && mode !== "form") || !isDynamicRecord(requestedSchema))
@@ -96,18 +104,23 @@ export class StdioMcpCalls {
     this.#forms.set(request.id, closed);
     const leftMs = call.startedAt + forms.limitMs - Date.now();
     const timer = setTimeout(() => closed.abort(), Math.max(leftMs, 0));
-    const answer: McpFormAnswer | null =
+    const form = { tool: call.tool, message: isString(message) ? message : "", requestedSchema };
+    const asked: Exit.Exit<McpFormAnswer | null> =
       leftMs <= 0
-        ? { action: "cancel", content: null }
-        : yield* forms.ask(
-            { tool: call.tool, message: isString(message) ? message : "", requestedSchema },
-            AbortSignal.any([closed.signal, call.ended.signal]),
+        ? Exit.succeed({ action: "cancel", content: null })
+        : yield* Effect.exit(
+            Effect.suspend(() => forms.ask(form, AbortSignal.any([closed.signal, call.ended.signal]))),
           );
     clearTimeout(timer);
     if (!this.#forms.delete(request.id)) return null;
+    if (Exit.isFailure(asked)) {
+      logger.warn("OpenBot could not show the form of an MCP server.", { cause: toLogValue(asked.cause) });
+      return refuse(sourceText("error.backend.mcpApprovalUnavailable"));
+    }
+    const answer = asked.value;
     if (!answer) return refuse(sourceText("error.backend.mcpApprovalNobodyAnswers"));
     const { action, content } = answer;
-    call.note = action === "cancel" ? sourceText("error.backend.mcpApprovalClosed") : null;
+    call.note = action === "cancel" ? CLOSED_CARD_NOTE : null;
     return {
       jsonrpc: "2.0",
       id: request.id,
@@ -121,8 +134,10 @@ export function asksForForm(message: JSONRPCMessage): message is JSONRPCRequest 
 }
 
 export function withFormNote<Message extends JSONRPCMessage>(message: Message, note: string | null): Message {
-  if (note === null || !isJSONRPCResultResponse(message) || !Array.isArray(message.result.content)) return message;
+  if (note === null) return message;
+  if (isJSONRPCErrorResponse(message))
+    return { ...message, error: { ...message.error, message: `${message.error.message}\n${note}` } };
+  if (!isJSONRPCResultResponse(message) || !Array.isArray(message.result.content)) return message;
   const content: unknown[] = message.result.content;
-  if (content.some((part) => isDynamicRecord(part) && isString(part.text) && part.text.includes(note))) return message;
   return { ...message, result: { ...message.result, content: [...content, { type: "text", text: note }] } };
 }
