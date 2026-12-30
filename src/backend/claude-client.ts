@@ -1,8 +1,8 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, realpath as realpathByLinks, rmSync } from "node:fs";
+import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -351,7 +351,7 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   const memoryExcludes = sources.includes("project")
     ? [
         ...(sources.includes("user") ? [] : claudeHomeMemoryFiles()),
-        ...claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles),
+        ...(yield* claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles)),
       ]
     : [];
   const env = {
@@ -395,9 +395,17 @@ function claudeHomeMemoryFiles(): string[] {
 
 const CLAUDE_EXCLUDE_PATTERN_CHARACTERS = /[*?[\]{}()!]/g;
 
-function claudeWorkspaceInstructionExcludes(cwd: string, fileNames: readonly string[]): string[] {
-  return fileNames.map((fileName) => join(cwd, fileName).replace(CLAUDE_EXCLUDE_PATTERN_CHARACTERS, "?"));
-}
+const claudeWorkspaceInstructionExcludes = Effect.fn("claudeWorkspaceInstructionExcludes")(function* (
+  cwd: string,
+  fileNames: readonly string[],
+) {
+  const realFolders = yield* Effect.forEach([realpath, promisify(realpathByLinks)], (resolveFolder) =>
+    Effect.tryPromise(() => resolveFolder(cwd)).pipe(Effect.orElseSucceed(() => cwd)),
+  );
+  return [...new Set([cwd, ...realFolders])].flatMap((folder) =>
+    fileNames.map((fileName) => join(folder, fileName).replace(CLAUDE_EXCLUDE_PATTERN_CHARACTERS, "?")),
+  );
+});
 
 const CLAUDE_EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL";
 
