@@ -1,7 +1,6 @@
 .audience-visual {
   --audience-visual-line: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
   --audience-visual-line-strong: color-mix(in srgb, var(--openbot-text-primary) 26%, transparent);
-  --audience-visual-fill: color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
   --audience-visual-surface: var(--openbot-bg-canvas);
   --audience-visual-raised: #2e2e30;
   --audience-visual-ink: var(--openbot-paper-text);

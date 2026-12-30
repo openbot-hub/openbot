@@ -185,22 +185,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.audience-next, .audience-step-panel[data-active="true"]) .audience-installer-dragged {
+  .audience-next .audience-installer-dragged {
     animation: audience-installer-drag 1300ms 600ms cubic-bezier(0.65, 0, 0.35, 1) both;
   }
 
-  :is(.audience-next, .audience-step-panel[data-active="true"]) .audience-installer-progress::after {
+  .audience-next .audience-installer-progress::after {
     animation: audience-installer-progress 1600ms 500ms var(--openbot-ease-out) both;
   }
 
-  :is(.audience-next, .audience-step-panel[data-active="true"]) .audience-installer-switch::after {
+  .audience-next .audience-installer-switch::after {
     animation: audience-installer-switch 320ms 900ms var(--openbot-ease-out) both;
-  }
-
-  .audience-steps-stage[data-revealed="false"] .audience-step-panel .audience-installer-dragged,
-  .audience-steps-stage[data-revealed="false"] .audience-step-panel .audience-installer-progress::after,
-  .audience-steps-stage[data-revealed="false"] .audience-step-panel .audience-installer-switch::after {
-    animation-play-state: paused;
   }
 }
 

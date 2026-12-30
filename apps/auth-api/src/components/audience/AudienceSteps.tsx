@@ -91,7 +91,7 @@ export function AudienceSteps(props: { page: AudiencePageContent }) {
             )}
           </For>
         </div>
-        <div ref={stage} class="audience-steps-stage" data-revealed={revealed() ? "true" : "false"}>
+        <div ref={stage} class="audience-steps-stage">
           <StepPanel id={id} step={0} scene="arrive" active={active()} />
           <StepPanel id={id} step={1} scene="connect" active={active()}>
             <PlansNote />
