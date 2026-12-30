@@ -12,7 +12,7 @@ import {
 import { Schema } from "effect";
 
 const STUDIO_TEMPLATES_REPOSITORY = "https://github.com/openbot-hub/studio-templates.git";
-export const STUDIO_TEMPLATES_COMMIT = "72622dfb8d1c8ea1ce990a912826769fd266c6f6";
+export const STUDIO_TEMPLATES_COMMIT = "ff7074b7019cbd06decfd8f480cf054274f2a4ba";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const cache = join(projectRoot, ".openbot-build", "studio-templates.git");
