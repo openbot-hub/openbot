@@ -387,7 +387,7 @@ export const messages = {
   "server.settings.unavailableTitle": "Sunucu ayarlarına ulaşılamıyor",
   "server.settings.reset": "Baştan al",
   "server.settings.unsavedChanges": "Kaydedilmeyen değişiklikler var",
-  "server.settings.changesNotSaved": "Değişiklikler kaydedilemedi",
+  "server.settings.changesNotSaved": "Değişiklikler kaydedilmedi",
   "server.settings.group.agents": "Ajanlar",
   "server.settings.group.people": "Kişiler",
   "server.settings.group.server": "Sunucu",

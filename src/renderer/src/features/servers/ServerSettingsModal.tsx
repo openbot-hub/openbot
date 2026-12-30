@@ -85,6 +85,7 @@ import {
   type HostedSiteDeleteResult,
 } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -93,6 +94,7 @@ import type { CrmHost } from "../crm/crm-port";
 import { serverHasEmailMultiAccount } from "../email/email-access";
 import type { EmailHost } from "../email/email-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
+import { createRetentionDraft } from "../files/server-retention";
 import { hostedPlanStorageGb } from "../files/storage-usage";
 import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
@@ -589,6 +591,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const audit = createServerAuditSection(host, () => section() === "audit");
   const agents = createServerAgentsSection(host, () => section() === "agents");
   const memory = createServerMemorySection(host);
+  const retentionDraft = createRetentionDraft();
+  useUnsavedEdits(retentionDraft.held);
 
   const sectionSupported = (value: ServerSettingsSection): boolean => {
     switch (value) {
@@ -763,6 +767,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         audit.resetForServer();
         agents.resetForServer();
         hostedSites.resetForServer();
+        retentionDraft.clear();
       }
       if (!editing) general.syncFromServer(name, logoUrl);
     },
@@ -1089,6 +1094,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 serverId={props.server.id}
                 storageGb={hostedPlanStorageGb(props.server)}
                 members={props.members}
+                retentionDraft={retentionDraft}
                 {...storage()}
               />
             </Tabs.Content>
