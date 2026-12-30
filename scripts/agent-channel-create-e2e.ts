@@ -865,7 +865,7 @@ try {
   );
   const removedOverShared = await callFromChat("remove an own key over a shared key", lead.id, "remove_api_key", {
     name: "FORM_TOKEN",
-    confirm: confirmWord,
+    confirm: confirmWord ?? "",
   });
   pass(
     "Removing an own key says that a Vault key with the same name remains (#35833)",
