@@ -2362,6 +2362,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       messagingThread: (threadId) => this.messaging.store.linkForThread(threadId) !== null,
       messagingRequestTurn: (agentId, turnId) => this.#mailbox.answersMessagingRequest(agentId, turnId),
+      channelRoutineTurn: (turnId) => {
+        const context = this.#mailbox.findDeliveryByTurn(turnId);
+        return context !== null && this.channels.runsRoutine(context.delivery.id);
+      },
       approvalChatThread: (agentId, threadId) =>
         this.messaging.store.linkForThread(threadId) ? (this.#store.get(agentId)?.threadId ?? threadId) : threadId,
       emit: (event) => {

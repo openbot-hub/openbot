@@ -2759,7 +2759,11 @@ cannot run after a corrected one, and it does not leave its turn while the actio
 one. The Gemini CLI answers each app form with `cancel` itself (`cancelsMcpForms`), so for a local (stdio) server
 OpenBot shows the form and answers the server (`mcp-stdio-forms.ts`). That card closes 165 seconds after the
 start of the tool call, before the 3-minute limit of the CLI. Two cards use the same path but come from Codex, which keeps waiting (`codexAsksItself`), so they have no
-limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. These hold
+limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. The second one has
+the 10-minute limit in a routine run, a workflow step and a channel routine run (`#runsUnattended`, #46305),
+because Codex holds all tool results while it waits and the later runs would be skipped. After the limit, the same
+request in that turn gets `cancel` at once. Equal requests of one turn (same app, account and reason) share one card,
+and its answer goes to each of them (`waitingCalls`). In a chat, that card still waits for the answer. These hold
 their turn until the answer: permission approvals, secret questions, app forms with a secret field, location
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
