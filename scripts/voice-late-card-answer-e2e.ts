@@ -194,8 +194,8 @@ const CASES: Case[] = [
 type ShownStep =
   | { do: "ask"; dictation?: true }
   | { do: "show" | "start" | "end" | "continue"; turn: string; joined?: true }
-  | { do: "type" | "begin" | "row" | "run" | "note"; turn: string }
-  | { do: "slow" | "requeue" }
+  | { do: "type" | "begin" | "row" | "run" | "host" | "note" | "card"; turn: string }
+  | { do: "slow" | "requeue" | "mark" }
   | { do: "wait" }
   | { do: "interrupt" };
 
@@ -208,10 +208,12 @@ interface ShownCase {
 
 type ShownReply = Pick<ConversationMessage, "id" | "turnId" | "author" | "status" | "text" | "createdAt" | "itemType">;
 
+type QueueRow = Pick<QueueDelivery, "id" | "status" | "turnId">;
+
 type ShownEvent =
   | {
       type: "queue-changed";
-      snapshot: { agentId: string; deliveries: Pick<QueueDelivery, "id" | "status" | "turnId">[] };
+      snapshot: { agentId: string; deliveries: QueueRow[] };
     }
   | { type: "conversation"; snapshot: { agentId: string; messages: ShownReply[] } }
   | { type: "turn-started"; turnId: string; origin: "user" }
@@ -361,17 +363,45 @@ const SHOWN_CASES: ShownCase[] = [
   },
   {
     joined: true,
-    name: "joined client: turn that the queue does not show stops the shown reply at the next queue update",
+    name: "joined client: turn that the queue does not show stops the shown reply with no queue update",
     steps: [
       { do: "ask" },
       { do: "start", turn: "a", joined: true },
       { do: "show", turn: "a" },
       { do: "end", turn: "a" },
       { do: "begin", turn: "hidden" },
-      { do: "row", turn: "a" },
       { do: "wait" },
     ],
     expected: ["read a", "turn ended a", "cut a", "listening"],
+  },
+  {
+    joined: true,
+    name: "joined client: late card answer stops the shown reply at once",
+    steps: [
+      { do: "ask" },
+      { do: "start", turn: "a", joined: true },
+      { do: "show", turn: "a" },
+      { do: "end", turn: "a" },
+      { do: "card", turn: "a" },
+      { do: "begin", turn: "hidden" },
+      { do: "mark" },
+      { do: "wait" },
+    ],
+    expected: ["read a", "turn ended a", "cut a", "turn started", "listening"],
+  },
+  {
+    joined: true,
+    name: "joined client: the queue of the host shows continued work when no queue update comes",
+    steps: [
+      { do: "ask" },
+      { do: "start", turn: "a", joined: true },
+      { do: "show", turn: "a" },
+      { do: "continue", turn: "a", joined: true },
+      { do: "host", turn: "b" },
+      { do: "begin", turn: "b" },
+      { do: "wait" },
+    ],
+    expected: ["read a", "turn ended a", "waiting", "finished a", "listening"],
   },
   {
     joined: true,
@@ -531,6 +561,7 @@ const shownOutcomes = await page.evaluate(
     const messages: ShownReply[] = [];
     let log: string[] = [];
     let pageDelay = 0;
+    let hostRows: QueueRow[] = [];
     let playing: { name: string; done: () => void; ended: Promise<void> } | undefined;
     const finish = (how: string) => {
       const current = playing;
@@ -549,7 +580,7 @@ const shownOutcomes = await page.evaluate(
               await new Promise((done) => setTimeout(done, pageDelay));
               return page;
             },
-            listQueue: async () => ({ deliveries: [] }),
+            listQueue: async () => ({ deliveries: hostRows }),
           },
         },
         voice: {
@@ -563,7 +594,7 @@ const shownOutcomes = await page.evaluate(
             log.push(`read ${name}`);
             const { promise, resolve } = Promise.withResolvers<void>();
             playing = { name, done: resolve, ended: promise };
-            const timer = setTimeout(() => finish("finished"), 400);
+            const timer = setTimeout(() => finish("finished"), 700);
             await promise;
             clearTimeout(timer);
             return { completed: true, firstAudioMs: 0, seconds: 0.4 };
@@ -586,8 +617,10 @@ const shownOutcomes = await page.evaluate(
       const stopStart = speech.onDictatedReplyStart(() => log.push("waiting"));
       const send = (event: ShownEvent) =>
         speech.readDictatedReplies({ agentId, threadId, ...event }, serverId, () => true);
-      const queue = (status: QueueDelivery["status"], turnId: string | null) =>
-        send({ type: "queue-changed", snapshot: { agentId, deliveries: [{ id, status, turnId }] } });
+      const queue = (status: QueueDelivery["status"], turnId: string | null) => {
+        hostRows = [{ id, status, turnId }];
+        send({ type: "queue-changed", snapshot: { agentId, deliveries: hostRows } });
+      };
       const ended = (turnId: string, how: "continues" | "unmarked" | "answers") => {
         log.push(`turn ended ${turnId}`);
         const marks = { continues: how === "continues", answersUser: how === "answers" };
@@ -610,6 +643,9 @@ const shownOutcomes = await page.evaluate(
         else if (step.do === "row") queue("completed", step.turn);
         else if (step.do === "run") queue("running", step.turn);
         else if (step.do === "requeue") queue("queued", null);
+        else if (step.do === "host") hostRows = [{ id, status: "running", turnId: step.turn }];
+        else if (step.do === "card") speech.noteLateCardAnswer(agent, step.turn);
+        else if (step.do === "mark") log.push("turn started");
         else if (step.do === "note") {
           const createdAt = new Date().toISOString();
           const note = { id: "note", turnId: step.turn, author: "assistant", status: "completed" } as const;
@@ -639,7 +675,7 @@ const shownOutcomes = await page.evaluate(
           ended(step.turn, step.joined ? "unmarked" : "continues");
         } else if (step.do === "end") ended(step.turn, "answers");
         else if (step.do === "interrupt") speech.dropDictatedReply(agent);
-        else await pause(1_000);
+        else await pause(1_500);
       }
       stopEnd();
       stopStart();

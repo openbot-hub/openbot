@@ -70,6 +70,7 @@ const STOPPED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["ca
 const ENDED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["completed", ...STOPPED_DELIVERY_STATUSES]);
 
 const NEXT_RUN_WAIT_MS = 5_000;
+const QUEUE_ROW_WAIT_MS = 300;
 
 export type DictatedReplyEnd = "finished" | "failed";
 
@@ -601,23 +602,34 @@ function stopForUserTurn(agent: SpeechAgent, turnId: string, followsMessage: boo
   const key = agentKey(agent);
   unknownTurns.delete(key);
   const message = voiceTurns.get(key)?.message;
-  if (!message?.shownTurnId || (dictated.get(key) ?? message) !== message) {
+  const answersLateCard = followed.get(key)?.turnId === turnId;
+  if (!message?.shownTurnId || answersLateCard || (dictated.get(key) ?? message) !== message) {
     stopRepliesOf(agent);
     return;
   }
-  unknownTurns.set(key, { turnId, message, followed: followsMessage });
-  const { deliveries } = message;
-  const rowsMayBeOld = agent.serverId !== LOCAL_SERVER_ID && !deliveries.some((row) => row.turnId === turnId);
-  if (!rowsMayBeOld) settleUnknownTurn(agent, deliveries);
+  const unknown = { turnId, message, followed: followsMessage };
+  unknownTurns.set(key, unknown);
+  settleUnknownTurn(agent, message.deliveries, agent.serverId === LOCAL_SERVER_ID);
+  if (unknownTurns.get(key) === unknown) setTimeout(() => void readQueueOfTurn(agent, unknown), QUEUE_ROW_WAIT_MS);
 }
 
-function settleUnknownTurn(agent: SpeechAgent, deliveries: readonly QueueDelivery[]): void {
+async function readQueueOfTurn(agent: SpeechAgent, unknown: UnknownTurn): Promise<void> {
+  const isOpen = () => unknownTurns.get(agentKey(agent)) === unknown;
+  if (!isOpen()) return;
+  const queue = await speechPort()
+    .agent.listQueue(agent.agentId, agent.serverId)
+    .catch(() => undefined);
+  if (isOpen()) settleUnknownTurn(agent, queue?.deliveries ?? [], true);
+}
+
+function settleUnknownTurn(agent: SpeechAgent, deliveries: readonly QueueDelivery[], isCurrent = false): void {
   const key = agentKey(agent);
   const unknown = unknownTurns.get(key);
   if (!unknown) return;
   const { turnId, message, followed: followsMessage } = unknown;
   const row = deliveries.find(({ id }) => id === message.messageId);
   if (row?.status === "queued" || row?.status === "starting") return;
+  if (!isCurrent && !deliveries.some((delivery) => delivery.turnId === turnId)) return;
   unknownTurns.delete(key);
   if (row?.turnId !== turnId) stopRepliesOf(agent);
   else if (followsMessage && !dictated.has(key)) followContinuedTurn(agent, message, turnId);

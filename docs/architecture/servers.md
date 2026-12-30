@@ -812,8 +812,10 @@ turn ends. When the check sends the agent back to work, the first reply plays to
 after it. The voice plays on in a new turn only when the queue row of the spoken message has that turn. Each other
 turn stops it, also a turn that the queue does not show, such as a late answer to a browser card. The turn events
 are not sufficient: a joined client gets `turn-completed` with no `continues`, and `turn-started` can come before
-the row, so there the next queue update decides (`settleUnknownTurn`). A side thread keeps its request open until
-the check ends, so the voice waits there. A dictated message outside a voice conversation also waits.
+the row. A turn that the queue does not show sends no queue update to a joined client. So there the voice waits
+0.3 seconds for the row, then reads the queue of the host and decides (`settleUnknownTurn`). A late card answer
+stops the voice at once. A side thread keeps its request open until the check ends, so the voice waits there. A
+dictated message outside a voice conversation also waits.
 
 ### Spoken replies
 
