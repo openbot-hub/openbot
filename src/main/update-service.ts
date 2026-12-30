@@ -432,7 +432,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         const early = this.#earlyAccess && percentage !== null && percentage > 0;
         const within = early || (percentage !== 0 && (await stagedRollout(info)));
         this.#offer = { version: info.version, releasedAt: releaseTime(info.releaseDate), inRollout: within };
-        if (percentage !== 0 && info.version === this.#requestedVersion) return true;
+        const skipsStage = info.version === this.#requestedVersion || Boolean(this.#options.notInstalledUpdate);
+        if (percentage !== 0 && skipsStage) return true;
         if (!within && percentage !== null && percentage > 0) this.#rolloutMiss = info.version;
         return within;
       };
