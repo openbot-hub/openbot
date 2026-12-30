@@ -116,6 +116,7 @@ export function startTestMailboxSync(services: Services) {
       queueHold: () => null,
       channelRequests: () => [],
       threadRequestsChanged: () => {},
+      agentExists: () => true,
     },
   });
   const stop = async () => {

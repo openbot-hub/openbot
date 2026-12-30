@@ -144,7 +144,7 @@ import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
-import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
+import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 import { usageReadingMarker } from "./UsageReadingChatCard";
 
@@ -185,13 +185,6 @@ function routineMarkerAvailable(
 }
 
 const REPLY_KINDS: ReadonlySet<MessageKind> = new Set(["text", "question"]);
-
-function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const value of left) if (!right.has(value)) return false;
-  return true;
-}
 
 function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
   if (left === right) return true;
@@ -433,13 +426,13 @@ export function ConversationTimeline() {
   };
   const branchPoints = createMemo(
     () => (channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId)),
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const branchAction = (message: AgentMessage) => {
     if (channel || !props.threads?.onBranch || !branchPoints().has(message.id)) return;
     return () => void branchThread(null, message.id);
   };
-  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()), { equals: sameSet });
+  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()), { equals: sameIds });
   const spokenReplyIds = createMemo(
     () => {
       const ids = new Set<string>();
@@ -455,7 +448,7 @@ export function ConversationTimeline() {
       if (reply) ids.add(reply);
       return ids;
     },
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const voicePlayer = (message: AgentMessage | undefined) => {
     if (!message) return;
@@ -614,8 +607,8 @@ export function ConversationTimeline() {
       chatColor: member?.chatColor,
     };
   };
-  const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameSet });
-  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameSet });
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameIds });
+  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameIds });
   const shownTeammateAnswer = (message: AgentMessage | undefined) => {
     if (!message) return undefined;
     return loadedMessageIds().has(message.id)
@@ -763,7 +756,7 @@ export function ConversationTimeline() {
   };
   const continuedAnswerIds = createMemo(
     () => new Set(channel ? [] : (props.threads?.tasks ?? []).flatMap((task) => task.continuedAnswerId ?? [])),
-    { equals: sameSet },
+    { equals: sameIds },
   );
   const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
   const openRoutineThread = (routineId: string) => {

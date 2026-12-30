@@ -104,11 +104,8 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 </Show>
                 <Show when={props.onPickSkill}>
                   <DropdownMenu.Item
-                    onPointerDown={(event) => {
-                      if (event.button === 0) skillPickerChosen = true;
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") skillPickerChosen = true;
+                    onSelect={() => {
+                      skillPickerChosen = true;
                     }}
                   >
                     <Puzzle aria-hidden="true" />

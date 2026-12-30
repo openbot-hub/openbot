@@ -1,8 +1,10 @@
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import {
   type AgentSummary,
   type AgentTaskOutcome,
   agentProviderDescriptor,
   type ConversationMessage,
+  type ConversationSnapshot,
   isAgentAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -741,6 +743,14 @@ export class BootRecovery {
               text: sourceText("status.agent.providerExitContinues"),
             }
           : null;
+        if (this.#conversation.isTaskThread(threadId))
+          changedMessages.push(
+            ...this.#settledMessages(
+              agent.id,
+              threadId,
+              deliveryIds.filter((id) => !requeued.has(id)),
+            ),
+          );
         if (continuationLine) changedMessages.push(continuationLine);
         const restartLine =
           !continuation && terminal === "interrupted" && !stoppedByProviderExit
@@ -794,6 +804,7 @@ export class BootRecovery {
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
         if (stoppedLine) snapshot.messages.push(stoppedLine);
+        sortConversationMessages(snapshot.messages);
         snapshot.activeTurnId = activeTurnId;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);
@@ -816,6 +827,13 @@ export class BootRecovery {
     this.#unclosedChats.set(delivery.id, { delivery, lane, threadId: target?.threadId ?? null, close });
     yield* this.#closeChat(delivery.id);
   });
+
+  #settledMessages(agentId: string, threadId: string, deliveryIds: readonly string[]): ConversationMessage[] {
+    const messages = this.#store.database.readConversationMessages(agentId, threadId, deliveryIds);
+    const snapshot: ConversationSnapshot = { agentId, threadId, activeTurnId: null, revision: 0, messages };
+    for (const id of deliveryIds) this.#mailboxSync.syncDeliveryMessage(snapshot, id);
+    return snapshot.messages;
+  }
 
   #persistRecoveredTurn(input: {
     agentId: string;
@@ -1232,6 +1250,7 @@ export class BootRecovery {
       noUpdateCallTextEndsRun: (deliveryId) => this.#hooks.noUpdateCallTextEndsRun(deliveryId),
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
+      routineThread: this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {
         const run = carriesResult(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);

@@ -199,7 +199,7 @@ class AudioContextStub {
   createBufferSource = () => Object.assign(new AudioNodeStub(), { start: () => undefined, stop: () => undefined });
   close = async () => undefined;
 }
-const track = { enabled: true, stop: () => undefined };
+const track = { enabled: true, stop: () => undefined, addEventListener(): void {} };
 Object.defineProperty(globalThis, "navigator", {
   value: {
     mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }) },

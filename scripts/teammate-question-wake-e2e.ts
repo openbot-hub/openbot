@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type ConversationMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import { readJsonLines } from "./complete-lines";
@@ -828,6 +828,44 @@ try {
         own.length === 0,
         own.map((message) => message.text).join(" | "),
       );
+    }),
+
+    scenario("deleted teammate", async (check) => {
+      const [lead, worker, other] = [await create("Lead17"), await create("Worker17"), await create("Other17")];
+      plan["gone-lead"] = ask(worker.id, "gone-work");
+      plan["gone-work"] = { tool: "start_task", args: { title: "Paint", brief: "Paint. STEP:gone-task" } };
+      plan["gone-task"] = ask(other.id, "gone-other");
+      plan["gone-other"] = { hold: true, text: "Done." };
+      savePlan();
+      const requestStatus = (messages: readonly ConversationMessage[]) =>
+        messages
+          .flatMap((message) => (message.exchange?.direction === "outgoing" ? message.exchange.deliveries : []))
+          .find((delivery) => delivery.recipientAgentId === worker.id)?.status;
+      const savedStatus = async () =>
+        requestStatus((await runCauseEffect(agents.readConversationPageFor(lead.id, PERSON.id))).messages);
+      const live: (string | undefined)[] = [];
+      agents.on("event", (event) => {
+        if (event.type === "conversation" && event.snapshot.agentId === lead.id)
+          live.push(requestStatus(event.snapshot.messages));
+      });
+      await send(lead.id, "STEP:gone-lead");
+      await waitFor("the other agent's turn", () => stepInput("gone-other"));
+      for (const agent of [worker, lead]) await idle(agent.id);
+      await waitFor("the thread to wait", async () => (await savedStatus()) === "running");
+      check("A request that a thread holds is open", (await savedStatus()) === "running");
+      await waitFor("the thread turn to end", () =>
+        runCauseEffect(agents.ensureAgentDeletable(worker.id)).then(
+          () => true,
+          () => false,
+        ),
+      );
+      live.length = 0;
+      await runCauseEffect(agents.deleteAgent(worker.id));
+      check("The open chat of the asking agent changes at the delete", live.at(-1) === "cancelled", live.join());
+      const after = await savedStatus();
+      check("The request to a deleted agent ends", after === "cancelled", after);
+      release("gone-other");
+      await idle(other.id);
     }),
 
     scenario("side thread", async (check) => {

@@ -144,7 +144,10 @@ There is no configuration for a developer or for a packaged build:
   listener of this computer has another port, a sign-in in its own browser opens no page and says
   what to do. NoCFO (#44566) is in the same list: its firewall answers 403 to a registration, a
   sign-in page and a token request that name a loopback address, and its registration refuses
-  `openbot://`. A saved sign-in app cannot use a loopback address there either.
+  `openbot://`. A saved sign-in app cannot use a loopback address there either. Found (#44959) is in
+  the list because its registration answers 400 `invalid_client_metadata` to each return address that
+  is not `https`. The client document does not replace that answer, because OpenBot sends it only
+  after a 401 or a 403.
 - The Octoparse sign-in page says that the sign-in finished, but it loads a loopback return in a
   hidden frame, which Chrome and Edge block (#19918). `localhost` gets the same frame. So the servers
   in `HIDDEN_FRAME_RETURN_MCP_SERVERS`, matched by resource and issuer, get the deep link after the

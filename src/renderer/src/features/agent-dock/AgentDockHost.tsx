@@ -201,6 +201,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     clearRecentReply,
     presentPromptResolution,
     sendMessage,
+    watchConversation,
   } = useConversation();
   const { workingTurns, agentStates, agentMoods } = createAgentActivity();
   const agentTasks = useAgentTasks();
@@ -430,6 +431,10 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   const openAgentId = createMemo(() => {
     const seat = openSeat();
     return seat?.kind === "agent" ? seat.id : null;
+  });
+  createEffect(openAgentId, (agentId) => {
+    if (!agentId) return;
+    return watchConversation(agentId);
   });
   const streamHeld = createTurnStreamHold(() => {
     const agentId = openAgentId();

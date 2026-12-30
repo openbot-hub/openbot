@@ -111,7 +111,7 @@ interface FakeTurn {
   background?: string;
   subagent?: string;
   later?: string;
-  wakes?: string[];
+  wakes?: (string | string[])[];
   commands?: string[];
   folder?: string;
   searches?: string[];
@@ -265,7 +265,7 @@ const wakeAfterJob = (turn, index) => {
   if (index === script.wakes.length - 1) write({ method: "openbot/background-work", params: { threadId, running: false } });
   const turnId = "turn-" + process.pid + "-" + (++turns);
   write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [turn.turnId] } });
-  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.wakes[index], phase: "final_answer" } } });
+  [script.wakes[index]].flat().forEach((text, part) => write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId + (part ? "-" + part : ""), text, phase: "final_answer" } } }));
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
   wakeAfterJob(turn, index + 1);
 };
@@ -2634,59 +2634,95 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
+  for (const [placeholder, name] of [
+    ["No response requested.", ""],
+    ["[[no-update]]", "Marker"],
+  ] as const)
+    await check(
+      `a teammate whose wake answers only "${placeholder}" still ends the wait for its later result`,
+      async () => {
+        const lead = await createAgent(`Waiter${name}`);
+        const worker = await createAgent(`Builder${name}`);
+        const release = join(root, `placeholder-builder-background${name}`);
+        const mark = loggedTurns().length;
+        const early = "Three builds run in the background.";
+        const partial = "The second build passed.";
+        const asked = await send(
+          lead.id,
+          `Ask for the build. ${plan({
+            steps: [],
+            answer: "I asked Builder.",
+            calls: [
+              messageTo(
+                worker.id,
+                plan({
+                  steps: [],
+                  answer: early,
+                  background: release,
+                  wakes: [placeholder, partial, placeholder],
+                }),
+              ),
+            ],
+          })}`,
+        );
+        assert.equal(await settled(asked), "completed");
+        const idle = () => queuesEnded(lead.id, worker.id);
+        const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Ask for the build."))?.threadId;
+        const leadTurns = (part: string) =>
+          turnsSince(mark).filter(
+            (turn) => turn.threadId === leadThread && turn.text.includes(part) && !turn.text.includes("<<PLAN"),
+          );
+        await waitFor("the lead's turn on the early answer", () => leadTurns(early).length === 1 && idle());
+        const nothingAdded = "the teammate added nothing to its earlier answer";
+        const wakeLead = async (index: number, part: string, count: number) => {
+          await writeFile(`${release}-${index}`, "");
+          await waitFor(`the lead's turn after wake ${index}`, () => leadTurns(part).length === count && idle());
+          return leadTurns(part).at(-1)?.text ?? "";
+        };
+        await writeFile(`${release}-0`, "");
+        await wakeLead(1, partial, 1);
+        assert.equal(leadTurns(nothingAdded).length, 0, "A wake with nothing new does not wake the lead.");
+        const afterLast = await wakeLead(2, nothingAdded, 1);
+        assert.ok(!afterLast.includes("still runs") && afterLast.includes("ask the teammate for the result"));
+        for (const { id } of [lead, worker])
+          assert.ok(
+            chatMessages(id).every((message) => !message.text.includes(placeholder) || message.text.includes("<<PLAN")),
+            "No chat shows the placeholder.",
+          );
+        return { turns: turnsSince(mark).length };
+      },
+    );
+
   await check(
-    "a teammate whose wake answers only the placeholder still ends the wait for its later result",
+    "a teammate that answers a request with only the marker sends a note, not the marker (#45267)",
     async () => {
-      const placeholder = "No response requested.";
-      const lead = await createAgent("Waiter");
-      const worker = await createAgent("Builder");
-      const release = join(root, "placeholder-builder-background");
-      const mark = loggedTurns().length;
-      const early = "Three builds run in the background.";
-      const partial = "The second build passed.";
+      const lead = await createAgent("Markerlead");
+      const worker = await createAgent("Markerworker");
+      const release = join(root, "marker-worker-background");
+      const work = messageTo(
+        worker.id,
+        plan({
+          steps: [],
+          answer: "[[no-update]]",
+          commands: ["ls"],
+          background: release,
+          wakes: [["The build passed.", "[[no-update]]"]],
+        }),
+      );
       const asked = await send(
         lead.id,
-        `Ask for the build. ${plan({
-          steps: [],
-          answer: "I asked Builder.",
-          calls: [
-            messageTo(
-              worker.id,
-              plan({
-                steps: [],
-                answer: early,
-                background: release,
-                wakes: [placeholder, partial, placeholder],
-              }),
-            ),
-          ],
-        })}`,
+        `Ask for the check. ${plan({ steps: [], answer: "I asked the worker.", calls: [work] })}`,
       );
       assert.equal(await settled(asked), "completed");
-      const idle = () => queuesEnded(lead.id, worker.id);
-      const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Ask for the build."))?.threadId;
-      const leadTurns = (part: string) =>
-        turnsSince(mark).filter(
-          (turn) => turn.threadId === leadThread && turn.text.includes(part) && !turn.text.includes("<<PLAN"),
-        );
-      await waitFor("the lead's turn on the early answer", () => leadTurns(early).length === 1 && idle());
-      const nothingAdded = "the teammate added nothing to its earlier answer";
-      const wakeLead = async (index: number, part: string, count: number) => {
-        await writeFile(`${release}-${index}`, "");
-        await waitFor(`the lead's turn after wake ${index}`, () => leadTurns(part).length === count && idle());
-        return leadTurns(part).at(-1)?.text ?? "";
-      };
+      const received = () =>
+        chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
+      await waitFor("the note", () => received().length === 1 && queuesEnded(lead.id, worker.id));
+      assert.ok(received()[0]?.text.includes("ended with no written result"), received()[0]?.text);
       await writeFile(`${release}-0`, "");
-      await wakeLead(1, partial, 1);
-      assert.equal(leadTurns(nothingAdded).length, 0, "A wake with nothing new does not wake the lead.");
-      const afterLast = await wakeLead(2, nothingAdded, 1);
-      assert.ok(!afterLast.includes("still runs") && afterLast.includes("ask the teammate for the result"));
-      for (const { id } of [lead, worker])
-        assert.ok(
-          chatMessages(id).every((message) => !message.text.includes(placeholder) || message.text.includes("<<PLAN")),
-          "No chat shows the placeholder.",
-        );
-      return { turns: turnsSince(mark).length };
+      await waitFor("the later result", () => received().length === 2 && queuesEnded(lead.id, worker.id));
+      assert.equal(received()[1]?.text, "The build passed.", "A marker after a report does not hide the report.");
+      for (const { id } of [lead, worker]) assert.ok(chatMessages(id).every(({ text }) => text !== "[[no-update]]"));
+      return { note: received()[0]?.text.split("\n")[0] };
     },
   );
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { getArray, getString } from "../src/backend/protocol";
+import { observedQuery } from "./claude-agent-harness";
 import { answerMcp, mcpServerConfig, rpcRequest, signedInMcpOAuth } from "./mcp-e2e-support";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { idleAgentBrowser, listenLocally, runTurn, startThread } from "./provider-fakes/host";
@@ -20,6 +21,7 @@ const OUTAGE_MS = 8_000;
 const FULL_WAIT_MS = 30_000;
 const NO_WAIT_MS = 5_000;
 const STOP_AFTER_MS = 3_000;
+const QUICK_REOPENS = 5;
 const ONE_TRY_MS = 10_000;
 const SLOW_START_MS = 7_000;
 
@@ -103,6 +105,7 @@ async function openApp(name: string, first: AppState) {
   let state = first;
   let asksForSignIn = false;
   let appRequests = 0;
+  const configFiles: string[] = [];
   const app = await listenLocally(
     createServer(async (request, response) => {
       const chunks: Buffer[] = [];
@@ -146,7 +149,13 @@ async function openApp(name: string, first: AppState) {
   const newClient = () =>
     new ClaudeAgentClient(
       cli,
-      undefined,
+      observedQuery(
+        () => undefined,
+        (options) => {
+          configFiles.push(options.extraArgs?.["mcp-config"] ?? "none");
+          return options;
+        },
+      ),
       60_000,
       () => servers.list(),
       undefined,
@@ -165,6 +174,7 @@ async function openApp(name: string, first: AppState) {
       asksForSignIn = true;
     },
     requests: () => appRequests,
+    configFiles,
     recoverAfter: (ms: number) => void setTimeout(() => (state = "ready"), ms),
     close: app.close,
   };
@@ -316,6 +326,20 @@ const cases: Record<string, () => Promise<unknown>> = {
       const waitMs = await connectMs(thread);
       assert.equal(await turnHasTool(thread), true, "the run in the reopened session has the app");
       return { waitMs };
+    }),
+  "a session that reopens at once": () =>
+    withClient("reopened", "ready", async ({ app, client, open, turnHasTool }) => {
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      for (let reopen = 1; reopen <= QUICK_REOPENS; reopen += 1) {
+        await runCauseEffect(client.releaseIdleThreads());
+        assert.equal(await turnHasTool(thread), true, `turn ${reopen} after a reopen has the app`);
+      }
+      assert.equal(app.configFiles.length, QUICK_REOPENS + 1, "each reopen starts Claude again");
+      assert.deepEqual([...new Set(app.configFiles)], [join(app.directory, "state", "claude-mcp", `${thread}.json`)]);
+      await runCauseEffect(client.stop());
+      assert.deepEqual(await readdir(join(app.directory, "state", "claude-mcp")), [], "no file with the apps stays");
+      return { starts: app.configFiles.length };
     }),
   "a one-run session": () =>
     withClient("one-run", "down", async ({ open, connectMs }) => {
