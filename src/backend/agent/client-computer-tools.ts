@@ -38,6 +38,7 @@ export class ClientComputerFailed extends Schema.TaggedError<ClientComputerFaile
 }) {}
 
 export interface LostClientComputer {
+  id: string;
   name: string;
   lostAt: number;
 }
@@ -64,7 +65,7 @@ const NOT_REACHABLE_NOW = "This server cannot reach a computer of the person who
 
 const CHECK_SHARING = `Sharing can be off for this server, or the computer can be offline or have OpenBot closed. Tell the person: ${SHARING_STEPS} If it is already on, they can try again in a minute.`;
 
-const WAIT_FIRST = `The computer can come back by itself. Tell the person only this: keep OpenBot open on that computer and try again in about a minute. Do not tell them to change a setting now. When a later message from them still gives no computer, tell them: ${SHARING_STEPS}`;
+const WAIT_FIRST = `The computer can come back by itself. Tell the person only this: keep OpenBot open on that computer and try again in about a minute. Do not tell them to change a setting now. When a later message from them still does not reach that computer, tell them: ${SHARING_STEPS}`;
 
 const SAME_COMPUTER =
   "That section does not show for a server that runs on the same computer, because its agents already run there: when the person means the computer that runs you, use your own shell, files and browser for it, with no sharing. When you do not know which computer they mean, ask. Do not try another way to reach another computer.";
@@ -105,24 +106,47 @@ function lostAgo(lostAt: number, now: number): string {
   return hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} days ago`;
 }
 
-function notReachable(computer: ClientComputer | null, memberId: string | undefined): string {
-  if (!computer || memberId === undefined || computer.computers(memberId).length > 0)
-    return `${NOT_REACHABLE_NOW} ${CHECK_SHARING} ${SAME_COMPUTER}`;
+function lostNames(lost: readonly LostClientComputer[], now: number): string {
+  return lost.map(({ name, lostAt }) => `"${name}" ${lostAgo(lostAt, now)}`).join(", ");
+}
+
+function oneLost(lost: LostClientComputer, shared: readonly ClientComputerInfo[]): string {
+  const now = Date.now();
+  return `The person shared "${lost.name}" before, and the server lost it ${lostAgo(lost.lostAt, now)}. ${now - lost.lostAt < RECENT_LOSS_MS ? WAIT_FIRST : CHECK_SHARING} Do not use another computer in its place unless the person asks for that. The shared computers now are ${computerNames(shared)}.`;
+}
+
+function notReachable(computer: ClientComputer | null, memberId: string | undefined, targetId?: string): string {
+  if (!computer || memberId === undefined) return `${NOT_REACHABLE_NOW} ${CHECK_SHARING} ${SAME_COMPUTER}`;
+  const shared = computer.computers(memberId);
+  if (shared.length > 0) {
+    const target = computer.lostComputers(memberId).find(({ id }) => id === targetId);
+    return target ? oneLost(target, shared) : `${NOT_REACHABLE_NOW} ${CHECK_SHARING} ${SAME_COMPUTER}`;
+  }
   const lost = computer.lostComputers(memberId).slice(0, SHOWN_LOST_COMPUTERS);
   if (lost.length === 0) return `${NOT_REACHABLE_NOW} ${NOT_SEEN} ${CHECK_SHARING} ${SAME_COMPUTER}`;
   const now = Date.now();
-  const names = lost.map(({ name, lostAt }) => `"${name}" ${lostAgo(lostAt, now)}`).join(", ");
+  const names = lostNames(lost, now);
   const recent = lost.some(({ lostAt }) => now - lostAt < RECENT_LOSS_MS);
   return `${NOT_REACHABLE_NOW} This person shared a computer before, and the server lost it: ${names}. ${recent ? WAIT_FIRST : CHECK_SHARING} ${SAME_COMPUTER}`;
 }
 
-function failureReason(code: ClientComputerFailureCode, computer: ClientComputer, memberId: string, name: string) {
-  if (code === "not-shared") return notReachable(computer, memberId);
-  return code === "timeout" ? noAnswer(name) : FAILURES[code];
+function failureReason(
+  code: ClientComputerFailureCode,
+  computer: ClientComputer,
+  memberId: string,
+  target: ClientComputerInfo,
+) {
+  if (code === "not-shared") return notReachable(computer, memberId, target.id);
+  return code === "timeout" ? noAnswer(target.name) : FAILURES[code];
 }
 
-function failureText(error: ClientComputerFailed, computer: ClientComputer, memberId: string, name: string): string {
-  const reason = failureReason(error.code, computer, memberId, name);
+function failureText(
+  error: ClientComputerFailed,
+  computer: ClientComputer,
+  memberId: string,
+  target: ClientComputerInfo,
+): string {
+  const reason = failureReason(error.code, computer, memberId, target);
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
@@ -237,7 +261,11 @@ function computerNames(computers: readonly ClientComputerInfo[]): string {
   return computers.map((computer) => `"${computer.name}"`).join(", ");
 }
 
-function chosenComputer(computers: readonly ClientComputerInfo[], machine: unknown): ClientComputerInfo | string {
+function chosenComputer(
+  computers: readonly ClientComputerInfo[],
+  lostComputers: readonly LostClientComputer[],
+  machine: unknown,
+): ClientComputerInfo | string {
   const wanted = optionalText(machine)?.trim();
   if (!wanted) {
     const [only] = computers;
@@ -250,11 +278,20 @@ function chosenComputer(computers: readonly ClientComputerInfo[], machine: unkno
   if (match && named.length === 1) return match;
   if (named.length > 1)
     return `More than one shared computer has the name "${wanted}". Give machine as one of these ids: ${named.map((computer) => computer.id).join(", ")}.`;
+  const lost =
+    lostComputers.find((computer) => computer.id === wanted) ??
+    lostComputers.find((computer) => sameName(computer.name, wanted));
+  if (lost) return oneLost(lost, computers);
   return `No shared computer has the name "${wanted}". The shared computers are ${computerNames(computers)}.`;
 }
 
-function machinesText(computers: readonly ClientComputerInfo[]): string {
-  return computers.map((computer) => `${describedComputer(computer)}, id ${computer.id}`).join("\n");
+function machinesText(computers: readonly ClientComputerInfo[], lostComputers: readonly LostClientComputer[]): string {
+  const shared = computers.map((computer) => `${describedComputer(computer)}, id ${computer.id}`).join("\n");
+  const lost = lostComputers
+    .filter(({ name }) => !computers.some((computer) => sameName(computer.name, name)))
+    .slice(0, SHOWN_LOST_COMPUTERS);
+  if (lost.length === 0) return shared;
+  return `${shared}\nNot available now, because the server lost them: ${lostNames(lost, Date.now())}. When the person means one of these, give its name as machine in the next call: the answer says what to do.`;
 }
 
 function userComputerCommand(args: unknown): ClientComputerCommand | string {
@@ -359,7 +396,7 @@ const lostComputerUse = Effect.fn("lostComputerUse")(function* (
   if (!computer.hadComputerUse(memberId, target.id)) return computerUseMissing(target);
   yield* computer.waitForComputerUse(memberId, target.id, longestWaitMs);
   const current = computer.computers(memberId).find((shared) => shared.id === target.id);
-  if (!current) return notReachable(computer, memberId);
+  if (!current) return notReachable(computer, memberId, target.id);
   return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
 });
 
@@ -436,10 +473,11 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
   if (sentHere && computers.length === 0 && !namesComputer) return failure(SENT_HERE);
   if (memberId === undefined || computers.length === 0) return failure(notReachable(computer, memberId));
+  const lostComputers = computer.lostComputers(memberId);
   if (isRecord(args) && args.action === "list_machines")
-    return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers) }] };
+    return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers, lostComputers) }] };
   const command = userComputerCommand(args);
-  const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
+  const target = chosenComputer(computers, lostComputers, isRecord(args) ? args.machine : undefined);
   if (losesPath(args, target)) return failure(LOST_PATH);
   if (isString(command)) return failure(command);
   if (isString(target)) return failure(target);
@@ -459,7 +497,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
     Effect.catchTag("ClientComputerFailed", (error) => {
-      const text = failureText(error, computer, memberId, target.name);
+      const text = failureText(error, computer, memberId, target);
       return Effect.succeed(failure(refusedHiddenCharacter(error, command) ? `${HIDDEN_CHARACTER} ${text}` : text));
     }),
   );

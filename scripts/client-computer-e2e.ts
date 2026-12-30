@@ -613,8 +613,39 @@ async function main() {
       { hidden, restored, machine },
     );
 
+    const interrupted = tool({ action: "run", command: "sleep 30", machine: "Build box" });
+    await new Promise((wake) => setTimeout(wake, 300));
     second.dispose();
     await until(() => hub.computers(MEMBER_ID).length === 1);
+    const duringCommand = await interrupted;
+    const lostByName = await tool({ action: "run", command: "pwd", machine: "build BOX" });
+    const lostId = hub.lostComputers(MEMBER_ID).find(({ name }) => name === "Build box")?.id;
+    const lostById = await tool({ action: "run", command: "pwd", machine: lostId });
+    const listWithLost = await tool({ action: "list_machines" });
+    const neverShared = await tool({ action: "screenshot", machine: "Laptop" });
+    const clock = Date.now;
+    Date.now = () => clock() + 12 * 60_000;
+    const lostLater = await tool({ action: "run", command: "pwd", machine: "Build box" });
+    Date.now = clock;
+    check(
+      "when one of two computers is lost, its name, its id and a command that was running say that the server lost it and what to do, list_machines names it, and an unknown name still fails",
+      [duringCommand, lostByName, lostById].every(
+        (result) =>
+          !result.success &&
+          text(result).includes('"Build box" before, and the server lost it less than a minute ago') &&
+          text(result).includes("try again in about a minute") &&
+          text(result).includes('The shared computers now are "Work Mac"'),
+      ) &&
+        listWithLost.success &&
+        text(listWithLost).startsWith('"Work Mac" (') &&
+        text(listWithLost).includes('the server lost them: "Build box" less than a minute ago') &&
+        !lostLater.success &&
+        text(lostLater).includes("the server lost it 12 min ago. Sharing can be off for this server") &&
+        !text(lostLater).includes("try again in about a minute") &&
+        text(neverShared).startsWith('No shared computer has the name "Laptop"') &&
+        !text(neverShared).includes("Build box"),
+      { duringCommand, lostByName, lostId, lostById, listWithLost, neverShared, lostLater },
+    );
 
     settings.access = "full";
     client.reconcile();
