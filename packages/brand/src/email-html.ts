@@ -70,7 +70,7 @@ function remoteSource(value: string): string {
 }
 
 function firstPictureAddress(element: Element | null | undefined): string {
-  return /^[\s,]*(\S+)/u.exec(element?.getAttribute("srcset") ?? "")?.[1]?.replace(/,+$/u, "") ?? "";
+  return /^[\s,]*([^\s,](?:\S*[^\s,])?)/u.exec(element?.getAttribute("srcset") ?? "")?.[1] ?? "";
 }
 
 function keepPictureAddress(picture: Element): void {
