@@ -411,7 +411,7 @@ export type TeamApiDashboardPages = Pick<
   DashboardPagesService,
   "list" | "read" | "change" | "removeAgent" | "canPublish"
 >;
-export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "snapshot" | "find" | "apply" | "readPicture">;
+export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "phoneSnapshot" | "find" | "apply" | "readPicture">;
 export type TeamApiWorkflowFolders = Pick<WorkflowFoldersService, "read" | "change">;
 export type TeamApiMachine = Pick<
   MachineAlertMonitor,

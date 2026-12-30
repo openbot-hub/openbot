@@ -32808,9 +32808,10 @@ try {
       args: Parameters<typeof runCustomWidgetTool>[1],
       ownerIds: readonly string[],
       routineTurn = false,
+      widgetStore = customWidgetStore,
     ) => {
       const response = await Effect.runPromise(
-        runCustomWidgetTool(customWidgetStore, args, {
+        runCustomWidgetTool(widgetStore, args, {
           agentId: "agent-ada",
           threadId: "thread-ada",
           ownerIds,
@@ -33483,9 +33484,11 @@ try {
       [bobId],
     );
     check(
-      "a widget counts the pictures that it keeps, refuses a third in preview and update, and still takes a replaced or swapped picture",
+      "a widget counts the pictures that it keeps, reports a third in preview, refuses it in update, and still takes a replaced or swapped picture",
       addMoon.success &&
-        !previewThird.success &&
+        previewThird.success &&
+        previewThird.images === 2 &&
+        JSON.stringify(field(previewThird.result, "problems")).includes("sky, moon, sun") &&
         !addThird.success &&
         JSON.stringify(addThird.result).includes("sky, moon, sun") &&
         isDeepStrictEqual(afterThird, twoPictures) &&
@@ -33523,8 +33526,16 @@ try {
       return loaded;
     };
     const crowded = await loadCrowded();
-    const sentCrowded = decodeCustomWidgetSnapshot(JSON.parse(JSON.stringify(crowded.snapshot(() => true))));
+    const sentCrowded = decodeCustomWidgetSnapshot(JSON.parse(JSON.stringify(crowded.phoneSnapshot(() => true))));
     const sentDesign = sentCrowded.widgets.find((widget) => widget.id === designId)?.body;
+    const crowdedList = await tool({ action: "list" }, [bobId], false, crowded);
+    const crowdedPreview = await tool({ action: "preview", widgetId: designId }, [bobId], false, crowded);
+    const crowdedValues = await tool(
+      { action: "values", widgetId: designId, values: { temp: "20°" } },
+      [bobId],
+      false,
+      crowded,
+    );
     await Effect.runPromiseExit(crowded.update(designId, { name: "Crowded" }));
     const reloaded = await loadCrowded();
     const keptCrowded = reloaded.find(designId);
@@ -33544,6 +33555,22 @@ try {
         crowdedKeys.every((key) => existsSync(join(crowdedFolder, `${key}.png`))) &&
         readdirSync(crowdedRoot).every((name) => !name.includes(".corrupt-")),
       [sentCrowded.widgets.length, crowdedStored.length, sentDesign, keptCrowded, readdirSync(crowdedRoot)],
+    );
+
+    const listedCrowded = list(field(crowdedList.result, "widgets")).find(
+      (widget) => field(widget, "widgetId") === designId,
+    );
+    check(
+      "the agent of a widget with more than two pictures lists them all, sees it with the problem in preview, and still changes its values",
+      isDeepStrictEqual(
+        list(field(listedCrowded, "design", "pictures")).map((picture) => field(picture, "key")),
+        crowdedKeys,
+      ) &&
+        crowdedPreview.success &&
+        crowdedPreview.images === 2 &&
+        JSON.stringify(field(crowdedPreview.result, "problems")).includes("at most 2 pictures") &&
+        crowdedValues.success,
+      [crowdedList, crowdedPreview, crowdedValues],
     );
 
     const plainDesign = {

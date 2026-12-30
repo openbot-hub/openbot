@@ -409,13 +409,6 @@ function designInput(
       (picture) => used.has(picture.key) && !given.has(picture.key),
     );
     const pictures = [...kept, ...files.map(pictureInfo)];
-    if (pictures.length > WIDGET_DESIGN_LIMITS.pictures)
-      return designFailure(`A widget can have at most ${WIDGET_DESIGN_LIMITS.pictures} pictures in all its sizes.`, [
-        {
-          path: "pictures",
-          message: `the design uses ${pictures.map((picture) => picture.key).join(", ")}, with the pictures that the widget has already. Use at most ${WIDGET_DESIGN_LIMITS.pictures} picture keys in the design. To change a picture, give the new file with its old key.`,
-        },
-      ]);
     const pictureUrls = new Map<string, string>();
     for (const file of files) pictureUrls.set(file.key, dataUrl(file.type, file.bytes));
     if (current)
@@ -428,8 +421,21 @@ function designInput(
   });
 }
 
+function savedDesignProblems(design: CustomWidgetDesign): WidgetDesignProblem[] {
+  const problems = checkCustomWidgetDesign(design);
+  const pictures = design.pictures ?? [];
+  if (pictures.length <= WIDGET_DESIGN_LIMITS.pictures) return problems;
+  return [
+    {
+      path: "pictures",
+      message: `the design uses ${pictures.map((picture) => picture.key).join(", ")}, with the pictures that the widget has already. All sizes together can use at most ${WIDGET_DESIGN_LIMITS.pictures} pictures. To change a picture, give the new file with its old key.`,
+    },
+    ...problems,
+  ];
+}
+
 function checkedDesign(input: DesignInput): DesignInput | OpenBotToolResponse {
-  const problems = checkCustomWidgetDesign(input.design);
+  const problems = savedDesignProblems(input.design);
   if (problems.length === 0) return input;
   return designFailure(
     "OpenBot refused the design because it breaks the widget guidelines. Fix every problem, call preview, then try again.",
@@ -457,7 +463,7 @@ function previewWidget(
       return openBotToolFailure("preview needs design, or the widgetId of a widget with a design.");
     const input = yield* designInput(widgets, raw, current, args, context);
     if (!isDesignInput(input)) return input;
-    const problems = checkCustomWidgetDesign(input.design);
+    const problems = savedDesignProblems(input.design);
     const now = new Date();
     const images = yield* Effect.result(
       Effect.forEach(WIDGET_APPEARANCES, (appearance) =>

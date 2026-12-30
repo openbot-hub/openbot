@@ -233,8 +233,7 @@ function publicCustomWidget({
   return structuredClone(widget);
 }
 
-function widgetForPhone(stored: StoredCustomWidget): CustomWidget {
-  const widget = publicCustomWidget(stored);
+function widgetForPhone(widget: CustomWidget): CustomWidget {
   if (widget.body.layout !== "design") return widget;
   const { design } = widget.body;
   const pictures = design.pictures ?? [];
@@ -299,7 +298,12 @@ export class CustomWidgetStore {
   }
 
   snapshot(shown: (widget: StoredCustomWidget) => boolean): CustomWidgetSnapshot {
-    return { revision: this.#state.revision, widgets: this.#state.widgets.filter(shown).map(widgetForPhone) };
+    return { revision: this.#state.revision, widgets: this.#state.widgets.filter(shown).map(publicCustomWidget) };
+  }
+
+  phoneSnapshot(shown: (widget: StoredCustomWidget) => boolean): CustomWidgetSnapshot {
+    const { revision, widgets } = this.snapshot(shown);
+    return { revision, widgets: widgets.map(widgetForPhone) };
   }
 
   create(input: CustomWidgetCreate): Effect.Effect<CustomWidget, StoredStateFailure> {
