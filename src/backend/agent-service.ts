@@ -3738,6 +3738,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 deliveryIds.includes(wait.requestMessageId) ||
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
+        openedWait: (agentId, deliveryIds) => {
+          const { waits } = this.#waits.list(agentId);
+          return (
+            waits.some((wait) => deliveryIds.includes(wait.requestMessageId)) &&
+            !waits.some((wait) => wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId))
+          );
+        },
         continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
         runsInWaitThread: (deliveryId) => this.#routines.runsInWaitThread(deliveryId),
         continuesClosedWait: (deliveryId) =>

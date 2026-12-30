@@ -655,6 +655,7 @@ export class PlanContinuation {
     nextStep: boolean;
     checkFirst: boolean;
     checkPlan: boolean;
+    ownWait: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence: readonly (string | null)[];
@@ -732,7 +733,8 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= CONTINUATION_LIMIT) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
+    if (count >= CONTINUATION_LIMIT)
+      return chained && open.length > 0 && !input.ownWait ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =
