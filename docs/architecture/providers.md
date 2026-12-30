@@ -1307,7 +1307,12 @@ damage that keeps the fingerprint, or that occurs after the start, passes it. Wh
 fails `--version` or the initialize step (not a timeout), `noteManagedStartFailure` records it, and the next
 `repairDamagedCopies` compares the files with their hashes, one time for each failure. When they
 differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
-This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
+A chat that has its own process (Gemini) can crash while the main connection works. `DrainScheduler` then calls
+`noteChatStartCrash` at the first crash, which records the failure and sends a status event, so the repair can
+end before the message starts again. A longer download lets that message fail, and the next one works. A stop at
+low memory and a Windows file block are not recorded.
+
+The repair also applies while an older installed CLI runs in its place. It does not apply when the user chose the
 installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
 downloaded. The pinned Codex has no hash for each file, so a failed `--version` shows its damage. When no
 release that can replace the copy is known, OpenBot looks for one first and keeps the repair attempt for

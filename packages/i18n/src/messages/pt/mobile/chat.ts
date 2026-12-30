@@ -19,6 +19,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Outro app está usando o reconhecimento de fala. Tente de novo.",
   "mobile.chat.dictation.failed": "O reconhecimento de fala falhou. Tente de novo.",
   "mobile.chat.dictation.noWords": "Nenhuma palavra foi reconhecida. Tente de novo.",
+  "mobile.chat.dictation.cancel": "Cancelar ditado",
+  "mobile.chat.dictation.phase.sending": "Enviando",
+  "mobile.chat.dictation.phase.waiting": "Aguardando envio",
+  "mobile.chat.dictation.phase.failed": "Não enviada",
+  "mobile.chat.dictation.phase.kept": "Mantida como rascunho",
+  "mobile.chat.dictation.phase.empty": "Nenhuma palavra reconhecida",
   "mobile.chat.dictation.modelLoadFailed":
     "Não foi possível carregar o modelo de fala. Remova-o e baixe de novo em Configurações > Voz.",
   "mobile.chat.dictation.elevenLabsPermission":

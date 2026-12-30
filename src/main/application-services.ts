@@ -389,9 +389,8 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailArrivalDelivery, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
-import type { EmailArrival } from "./email/email-watcher";
 import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
@@ -4386,38 +4385,26 @@ export async function createApplicationServices({
     agentIds: () => service.listAgents().map((agent) => agent.id),
     microsoft: { fetch: sessionFetch },
   });
-  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
-    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
-    const mail = yield* email.readArrival(arrival).pipe(
-      Effect.tap((found) =>
-        found
-          ? Effect.void
-          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
-          return null;
-        }),
-      ),
-    );
-    if (!mail || !workflowsOpen) return;
-    yield* workflowRuntime
-      .receiveEmail(arrival, mail)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
-          ),
-        ),
-      );
-  });
+  const emailArrivalDelivery: EmailArrivalDelivery = {
+    wanted: (arrival) => workflowsOpen && workflowRuntime.matchesEmail(arrival),
+    deliver: (arrival, mail) =>
+      workflowsOpen
+        ? workflowRuntime.receiveEmail(arrival, mail).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+              ),
+            ),
+            Effect.asVoid,
+          )
+        : Effect.void,
+  };
   email.setArrivalListener({
     wants: (accountId) =>
       (workflowsOpen && workflowRuntime.wantsEmail(accountId)) || service.followUps.wantsMail(accountId),
     arrived: (arrivals) => {
       service.followUps.arrived(arrivals);
-      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+      Effect.runFork(email.receiveArrivals(arrivals, emailArrivalDelivery));
     },
   });
   emailHandle = email;

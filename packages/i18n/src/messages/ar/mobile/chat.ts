@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "يستخدم تطبيق آخر التعرّف على الكلام. حاول مرة أخرى.",
   "mobile.chat.dictation.failed": "فشل التعرّف على الكلام. حاول مرة أخرى.",
   "mobile.chat.dictation.noWords": "لم يتم التعرّف على أي كلمات. حاول مرة أخرى.",
+  "mobile.chat.dictation.cancel": "إلغاء الإملاء",
+  "mobile.chat.dictation.phase.sending": "جارٍ الإرسال",
+  "mobile.chat.dictation.phase.waiting": "بانتظار الإرسال",
+  "mobile.chat.dictation.phase.failed": "لم تُرسل",
+  "mobile.chat.dictation.phase.kept": "حُفظت كمسودة",
+  "mobile.chat.dictation.phase.empty": "لم يُتعرَّف على كلمات",
   "mobile.chat.dictation.modelLoadFailed": "تعذّر تحميل نموذج الكلام. أزله ونزّله مرة أخرى في الإعدادات > الصوت.",
   "mobile.chat.dictation.elevenLabsPermission":
     "لا يملك المفتاح إذن Speech to Text: Access. فعّله لهذا المفتاح في ElevenLabs.",

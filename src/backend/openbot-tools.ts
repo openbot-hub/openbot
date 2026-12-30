@@ -411,7 +411,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "replace_site",
-    description: "Replace an owned static site on explicit request (keeps URL, resets 30-day expiry).",
+    description: "Replace an owned static site on explicit request (keeps URL).",
     shape: {
       siteId: z.string().min(1).max(INPUT_LIMITS.identifier),
       sourcePath: z.string().min(1).max(INPUT_LIMITS.path),

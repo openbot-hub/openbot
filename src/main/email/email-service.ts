@@ -94,6 +94,7 @@ import {
   setRule,
   updateTag,
 } from "./email-apply";
+import { receiveArrivals } from "./email-arrivals";
 import { downloadAttachment } from "./email-attachment";
 import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache";
 import { detectEmailSettings } from "./email-detect";
@@ -108,6 +109,7 @@ import {
 } from "./email-drafts";
 import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
+import { gmailConversationRefs } from "./email-gmail";
 import {
   closeImap,
   connectImap,
@@ -141,6 +143,7 @@ import {
 } from "./email-microsoft";
 import type {
   EmailArrivalListener,
+  EmailConversationRefs,
   EmailError,
   EmailFiledSendResult,
   EmailService,
@@ -2083,6 +2086,23 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return { thread: null } satisfies EmailLocateResult;
   });
 
+  const conversationRefs = Effect.fn("EmailService.conversationRefs")(function* (
+    input: Pick<EmailThreadInput, "accountId" | "refs">,
+  ) {
+    yield* load;
+    return yield* withSession(input.accountId, (session, access) =>
+      Effect.gen(function* () {
+        if (!isGmail(session.client)) return { joined: [], unlisted: [], separate: [] } satisfies EmailConversationRefs;
+        const folders = yield* knownFolders(
+          session,
+          input.accountId,
+          input.refs.map((ref) => ref.folderPath),
+        );
+        return yield* gmailConversationRefs(session, folders, input.refs, access.account);
+      }),
+    );
+  });
+
   const attachment = Effect.fn("EmailService.attachment")(function* (input: EmailAttachmentInput) {
     yield* load;
     return yield* withSession(input.accountId, (session) => downloadAttachment(session, input));
@@ -2175,9 +2195,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     } as const;
   });
 
-  const readArrival = Effect.fn("EmailService.readArrival")(function* (arrival: EmailArrival) {
+  const readArrival = Effect.fn("EmailService.readArrival")(function* (arrival: EmailArrival, again: boolean) {
     const access = yield* requireAccess(arrival.accountId);
-    return yield* withSession(arrival.accountId, (session) => readArrivalMessage(session, arrival, access.account));
+    return yield* withSession(arrival.accountId, (session) =>
+      readArrivalMessage(session, arrival, access.account, again),
+    );
   });
 
   const sendFromWorkflow = Effect.fn("EmailService.sendFromWorkflow")(function* (input: EmailWorkflowSend) {
@@ -2259,7 +2281,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
               .flatMap((entry) => (canSignIn(entry) ? [{ id: entry.account.id, address: entry.account.address }] : []))
           : [],
     checkFollowUp: gated(checkFollowUp),
-    readArrival: gated(readArrival),
+    receiveArrivals: (arrivals, delivery) =>
+      receiveArrivals(arrivals, { ...delivery, read: gated(readArrival), background }),
     sendFromWorkflow: gated(sendFromWorkflow),
     sendAndFile: gated(sendAndFile),
     sendsWithoutAsking: gated(sendsWithoutAsking),
@@ -2276,6 +2299,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     list: gated(list),
     thread: gated(thread),
     apply: gated(apply),
+    conversationRefs: gated(conversationRefs),
     send: gated(send),
     saveDraft: gated(saveDraft),
     deleteDraft: gated(deleteDraft),

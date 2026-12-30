@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { EXTERNAL_EVENT_START } from "../src/backend/webhook-trigger";
@@ -20,6 +20,8 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowEmailFailure, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { receiveArrivals } from "../src/main/email/email-arrivals";
+import { emailError } from "../src/main/email/email-errors";
 import { makeCheck } from "./e2e-report";
 import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
@@ -368,6 +370,77 @@ try {
     "a run with an unreadable graph does not change the list of runs",
     JSON.stringify(listedWithUnreadable) === JSON.stringify(listed),
   );
+
+  const late = await workflowWith(
+    workflows,
+    "Late",
+    graphOf({ ...emailTrigger, fields: { ...emailTrigger.fields, connectionId: OTHER_MAILBOX } }),
+  );
+  const lateItems = async () =>
+    (await runCauseEffect(workflows.runs({ workflowId: late, limit: 10 }))).runs.map(({ run }) => run.item).reverse();
+  const lateRun = (item: string) => newestRun(workflows, late, (detail) => detail.run.item === item && ended(detail));
+  const background = Scope.makeUnsafe();
+  const tries: { subject: string; again: boolean }[] = [];
+  const failing = new Map<string, (() => Effect.Effect<null, ReturnType<typeof emailError>>)[]>();
+  const receiveLate = (...emails: ReturnType<typeof arrivalOf>[]) => {
+    const mails = new Map(emails.map(([arrival, mail]) => [arrival.subject, mail]));
+    return Effect.runPromise(
+      receiveArrivals(
+        emails.map(([arrival]) => ({ ...arrival, automatic: arrival.automatic ?? null })),
+        {
+          read: (arrival, again) =>
+            Effect.suspend(() => {
+              tries.push({ subject: arrival.subject, again });
+              return failing.get(arrival.subject)?.shift()?.() ?? Effect.succeed(mails.get(arrival.subject) ?? null);
+            }),
+          wanted: (arrival) => workflows.matchesEmail(arrival),
+          deliver: (arrival, mail) => Effect.asVoid(Effect.orDie(workflows.receiveEmail(arrival, mail))),
+          background,
+          retryDelaysMs: [20, 40],
+        },
+      ),
+    );
+  };
+  const triesOf = (subject: string) => tries.filter((entry) => entry.subject === subject).map((entry) => entry.again);
+  const lateEmail = (subject: string) => arrivalOf(subject, { accountId: OTHER_MAILBOX });
+  const notFound = () => Effect.succeed(null);
+
+  failing.set("order late", [notFound, notFound]);
+  await receiveLate(lateEmail("order late"), lateEmail("order ready"));
+  await lateRun("order ready");
+  await lateRun("order late");
+  check(
+    "an email that the mail server does not show yet is read again and starts one run, and the next email does not wait",
+    (await lateItems()).join() === "order ready,order late" &&
+      triesOf("order late").join() === "false,true,true" &&
+      triesOf("order ready").join() === "false",
+    { items: await lateItems(), tries },
+  );
+
+  failing.set("order offline", [() => Effect.fail(emailError("network"))]);
+  await receiveLate(lateEmail("order offline"));
+  await lateRun("order offline");
+  check("an email whose read had a network error is read again", triesOf("order offline").join() === "false,true");
+
+  failing.set("order gone", [notFound, notFound, notFound]);
+  failing.set("order refused", [() => Effect.fail(emailError("auth"))]);
+  await receiveLate(lateEmail("order gone"), lateEmail("order refused"));
+  failing.set("order last", [notFound, notFound]);
+  await receiveLate(lateEmail("order last"));
+  await lateRun("order last");
+  check(
+    "the tries stop after the last delay, and at once for a refused sign-in",
+    triesOf("order gone").length === 3 &&
+      triesOf("order refused").length === 1 &&
+      (await lateItems()).join() === "order ready,order late,order offline,order last",
+    { items: await lateItems(), tries },
+  );
+
+  failing.set("order closed", [notFound]);
+  await receiveLate(lateEmail("order closed"));
+  await Effect.runPromise(Scope.close(background, Exit.void));
+  await Effect.runPromise(Effect.sleep(80));
+  check("no try is left after the email service closes", triesOf("order closed").join() === "false");
 
   const hook = await workflowWith(workflows, "Hook", graphOf(webhookTrigger));
   const now = new Date().toISOString();

@@ -45,6 +45,12 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.dictation.busy": "Another app is using speech recognition. Try again.",
   "mobile.chat.dictation.failed": "Speech recognition failed. Try again.",
   "mobile.chat.dictation.noWords": "No words were recognized. Try again.",
+  "mobile.chat.dictation.cancel": "Cancel dictation",
+  "mobile.chat.dictation.phase.sending": "Sending",
+  "mobile.chat.dictation.phase.waiting": "Waiting to send",
+  "mobile.chat.dictation.phase.failed": "Not sent",
+  "mobile.chat.dictation.phase.kept": "Kept as a draft",
+  "mobile.chat.dictation.phase.empty": "No words recognized",
   "mobile.chat.dictation.modelLoadFailed":
     "The speech model could not load. Remove it and download it again in Settings > Voice.",
   "mobile.chat.dictation.elevenLabsPermission":

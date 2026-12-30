@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "別のアプリが音声認識を使用しています。もう一度お試しください。",
   "mobile.chat.dictation.failed": "音声認識に失敗しました。もう一度お試しください。",
   "mobile.chat.dictation.noWords": "言葉を認識できませんでした。もう一度お試しください。",
+  "mobile.chat.dictation.cancel": "音声入力をキャンセル",
+  "mobile.chat.dictation.phase.sending": "送信中",
+  "mobile.chat.dictation.phase.waiting": "送信待ち",
+  "mobile.chat.dictation.phase.failed": "未送信",
+  "mobile.chat.dictation.phase.kept": "下書きに保存しました",
+  "mobile.chat.dictation.phase.empty": "言葉を認識できませんでした",
   "mobile.chat.dictation.modelLoadFailed":
     "音声モデルを読み込めませんでした。設定 > 音声 でモデルを削除し、もう一度ダウンロードしてください。",
   "mobile.chat.dictation.elevenLabsPermission":
