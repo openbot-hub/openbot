@@ -10099,8 +10099,9 @@ function replayedText(updates: readonly SessionUpdate[], messageId: string): str
 }
 
 function startsBackgroundJob(rawOutput: unknown): boolean {
-  const jobId = getRecord(rawOutput, "metadata")?.jobID;
-  return isString(jobId) && jobId.length > 0;
+  const metadata = getRecord(rawOutput, "metadata");
+  const nested = getArray(metadata, "toolCalls").map((call) => getRecord(call, "metadata"));
+  return [metadata, ...nested].some((started) => Boolean(getString(started, "jobID")));
 }
 
 function startsBackgroundTask(rawOutput: unknown, jobsWakeSession: boolean): boolean {
