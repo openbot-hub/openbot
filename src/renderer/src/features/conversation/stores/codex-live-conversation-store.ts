@@ -18,6 +18,7 @@ import {
   type LiveStep,
   loudness,
   quietLevels,
+  restartLiveCall,
 } from "./live-voice-levels";
 
 const EVENTS_CHANNEL = "oai-events";
@@ -53,7 +54,7 @@ export function createCodexLiveConversation(
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
-    muted: false,
+    muted: deps.startMuted === true,
     error: null,
     levels: quietLevels(),
   });
@@ -75,7 +76,7 @@ export function createCodexLiveConversation(
   const reply = new Audio();
   reply.autoplay = true;
   let step: LiveStep = "starting";
-  let muted = false;
+  let muted = deps.startMuted === true;
   let currentReply: unknown = null;
   let silencedTurn: unknown = null;
   let silenceNextReply = false;
@@ -417,7 +418,7 @@ export function createCodexLiveConversation(
         draft.error = null;
       });
       setStep("starting");
-      void start();
+      void restartLiveCall(deps, { disposed: () => disposed, muted: () => muted, start });
     }
   }
 

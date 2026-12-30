@@ -177,6 +177,35 @@ threads of that agent.
 - The + of all threads opens the agent search sheet (`new-task`); an agent opens its draft thread, the
   same page as "New thread" in the agent chat. The + of one agent opens that draft thread directly.
 
+### Schedule
+
+The Schedule page (`features/servers/screens/server-routines-screen.tsx`) has the month on top and the runs
+of the selected day below it. The title is the shown month.
+
+- One header button opens the filter sheet (`schedule-filter`). It holds all options: the view (Month or
+  Week), the status, the agents and the frequent routines. Each option is one row that shows its value: a
+  menu, a page or a switch. Do not list the choices in the sheet. Do not add a second filter or view button. The
+  button shows the number of filters, and each filter is a token below the title. A tap on a token removes it.
+  The Today button shows only when the user is on a different day or page.
+- A day shows up to three dots in the colors of the agents. Daily, weekday and frequent routines share one
+  gray dot, so the other routines stand out. A red cross marks a failure.
+- A drag or tap on the handle below the month changes between the month and one week (`ScheduleFold`). One
+  shared value follows the finger and ends with `PANEL_SPRING`. The selected week stays in place, and the
+  list slides over the other weeks. Both pagers stay mounted. Animate only `transform` and `opacity` here:
+  an animated height would lay out the day list on each frame.
+- The list below shows what matters first: "Needs attention" (failures, on the soft danger color), then
+  "Up next" with one large card for the next run of today, then the other planned runs, then "Completed"
+  (newest first) and "Frequent". Each section has the same heading. Only a failure and the next run have a
+  card. All other runs are plain rows with the agent face, the name and the time, with no box and no
+  dividers. A section with more runs ends with a row that loads them. Only a failure has a color.
+- A routine with more than three runs on a day is one row with a count.
+- The list scrolls below the handle, and the edge blur of the drawer (`DrawerEdgeBlur` with `solid`) fades it into
+  the page before it reaches the calendar. There is no hard cut. The first line of the list starts below the fade.
+- Servers can have hundreds of routines with thousands of runs a day. The host counts and sorts them: do
+  not load or expand the runs of a month or a day on the phone. The first reply of a day has at most
+  35 runs, and each section loads 80 more on request (`model/schedule-day-items.ts`). The cells and
+  rows are memoized. A swipe does not draw the day list again.
+
 ### Marketplace search
 
 The Marketplace page (drawer → Marketplace) has the same bottom field as home, for the same reason:

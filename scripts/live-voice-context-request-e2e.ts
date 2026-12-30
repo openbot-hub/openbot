@@ -81,6 +81,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "codex";
   running = false;
   readonly spoken: string[] = [];
+  readonly updates: string[] = [];
   readonly answers: string[] = [];
   readonly notes: string[] = [];
   readonly interrupted: string[] = [];
@@ -136,8 +137,9 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           if ((yield* Deferred.await(gate)) === "refuse")
             return yield* new ProviderClientOperationError({ cause: new Error(SPEECH_REFUSED) });
         }
-        const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
+        const label = ["Update", "Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
         const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
+        if (label === "Update") this.updates.push(text);
         if (label === "Final answer") this.answers.push(text);
         if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
@@ -554,6 +556,7 @@ try {
     }),
   );
   assert.equal(progress, "Checking redacted.");
+  assert.deepEqual(server.updates, ["Checking redacted."]);
   assert.ok(!server.answers.includes(progress));
   const cardQuestion = (id: string, question: string, labels: string[] = []): AgentPromptQuestion => ({
     id,
@@ -1224,6 +1227,17 @@ try {
     journey,
     "Summary with redacted.",
   ]);
+
+  const labeledOver = `${"The train waits for ten minutes near the river. ".repeat(83)}It stops.`;
+  assert.equal(Buffer.byteLength(labeledOver), 3_993);
+  from = server.spoken.length;
+  await request("labeled-over", "Describe the journey again.");
+  await server.speechAfter(() => update("labeled-over", labeledOver));
+  assert.deepEqual(
+    await spokenAfter("text over the speech limit with its label", from, () => finish("labeled-over", labeledOver)),
+    [labeledOver, "Summary with redacted."],
+    "An update that its label puts over the limit does not count as the answer.",
+  );
 
   from = server.spoken.length;
   await request("checked", "Fix the door.");

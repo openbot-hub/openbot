@@ -1203,11 +1203,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Выберите языки, на которых вы говорите. TinyASR устанавливает английский и небольшой пакет для каждого выбранного языка и определяет их автоматически.",
   "settings.voice.languages.description":
-    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос GPT тоже ожидает услышать эти языки.",
-  "settings.voice.languages.liveDescription": "Живой голос GPT ожидает услышать эти языки.",
+    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос GPT и Gemini тоже ожидает услышать эти языки.",
+  "settings.voice.languages.liveDescription": "Живой голос GPT и Gemini ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
-    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос GPT тоже ожидает услышать эти языки.",
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос GPT и Gemini тоже ожидает услышать эти языки.",
   "settings.voice.languages.search": "Поиск языков",
   "settings.voice.languages.chosen": "Ваши языки",
   "settings.voice.languages.all": "Все языки",

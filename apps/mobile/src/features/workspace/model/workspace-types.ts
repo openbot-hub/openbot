@@ -292,8 +292,13 @@ import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-app
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
-import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
+import type {
+  RoutineCalendarAgentCount,
+  RoutineCalendarDay,
+  RoutineCalendarDayPart,
+  RoutineCalendarFilter,
+  RoutineCalendarMonth,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import type { RoutineCheckScriptEntry } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import type { RoutineEndTimeEntry } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import type { RoutineFailureHoldEntry } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
@@ -852,11 +857,15 @@ export interface MobileWorkspaceContextValue {
     upcomingRunLimit?: number,
     preview?: "drawer" | "widget",
   ) => Promise<RoutineCalendar>;
-  loadCompactRoutineCalendar: (
-    input: RoutineCalendarInput,
+  loadRoutineMonth: (
+    input: RoutineCalendarInput & RoutineCalendarFilter & { timeZone: string },
     serverId: string,
-    day?: { cursor: string | null },
-  ) => Promise<CompactRoutineCalendar & Partial<Pick<RoutineCalendarPage, "days" | "total" | "next">>>;
+  ) => Promise<RoutineCalendarMonth>;
+  loadRoutineDay: (
+    input: RoutineCalendarInput & RoutineCalendarFilter & { part?: RoutineCalendarDayPart; cursor?: string },
+    serverId: string,
+  ) => Promise<RoutineCalendarDay & { partial?: true }>;
+  loadRoutineAgentCounts: (serverId: string) => Promise<RoutineCalendarAgentCount[] | null>;
   loadAgentAnalytics: (input: AgentAnalyticsInput, serverId: string) => Promise<AgentAnalytics | null>;
   loadHostAnalytics: (input: HostAnalyticsInput, serverId: string) => Promise<HostAnalytics | null>;
   loadAgentSkills: (agentId: string, serverId: string, manage?: boolean) => Promise<InstalledSkill[] | null>;

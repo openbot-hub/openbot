@@ -1103,11 +1103,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "사용하는 언어를 선택하세요. TinyASR은 영어와 여기에 추가한 각 언어의 작은 팩을 설치하고 자동으로 감지합니다.",
   "settings.voice.languages.description":
-    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. GPT 라이브 음성도 이 언어를 예상하고 듣습니다.",
-  "settings.voice.languages.liveDescription": "GPT 라이브 음성은 이 언어를 예상하고 듣습니다.",
+    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
+  "settings.voice.languages.liveDescription": "GPT 및 Gemini 라이브 음성은 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
   "settings.voice.languages.dialogDescription":
-    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT 라이브 음성도 이 언어를 예상하고 듣습니다.",
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.search": "언어 검색",
   "settings.voice.languages.chosen": "내 언어",
   "settings.voice.languages.all": "모든 언어",

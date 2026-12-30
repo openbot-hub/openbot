@@ -17,6 +17,7 @@ import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
+import { geminiLiveLanguages, savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import { createLiveMicrophone } from "./live-microphone";
@@ -28,6 +29,7 @@ import {
   type LiveStep,
   loudness,
   quietLevels,
+  restartLiveCall,
 } from "./live-voice-levels";
 
 const GEMINI_LIVE_URL =
@@ -53,6 +55,7 @@ const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
 const CONTINUE_REFUSAL = /\bwill_?continue\b/i;
+const LANGUAGE_CODES_FIELD = '"languageCodes"';
 
 export type GeminiLivePort = Pick<
   OpenBotDesktopApi["voice"],
@@ -60,7 +63,17 @@ export type GeminiLivePort = Pick<
 >;
 
 function geminiLivePort(): GeminiLivePort {
-  return window.openbot.voice;
+  const { voice } = window.openbot;
+  return {
+    startGeminiLive: async (input, serverId) =>
+      voice.startGeminiLive(
+        { ...input, languages: input.languages ?? geminiLiveLanguages(await savedVoiceLanguages(voice)) },
+        serverId,
+      ),
+    askGeminiLive: (input) => voice.askGeminiLive(input),
+    stopGeminiLive: (input) => voice.stopGeminiLive(input),
+    onGeminiLiveEvent: (listener) => voice.onGeminiLiveEvent(listener),
+  };
 }
 
 interface SettlingAsk {
@@ -253,7 +266,7 @@ export function createGeminiLiveConversation(
   const port = deps.port ?? geminiLivePort();
   const [state, setState] = createStore<LiveState & { ended: boolean }>({
     step: "starting",
-    muted: false,
+    muted: deps.startMuted === true,
     error: null,
     levels: quietLevels(),
     ended: false,
@@ -267,6 +280,8 @@ export function createGeminiLiveConversation(
   let resumeHandle: string | null = null;
   let reconnects = 0;
   let recovering = false;
+  let languageChoice: { languages?: string[] } = {};
+  let setUp = false;
   let socket: WebSocket | null = null;
   let ready = false;
   const endedEarly = new Map<string, string | null>();
@@ -330,7 +345,7 @@ export function createGeminiLiveConversation(
   let keptWords = false;
   let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
-  let muted = false;
+  let muted = deps.startMuted === true;
   let interruptedTurn = false;
   let ending: GoodbyeWait | null = null;
 
@@ -882,6 +897,7 @@ export function createGeminiLiveConversation(
     if (!message) return;
     if (message.setupComplete !== undefined) {
       ready = true;
+      setUp = true;
       reconnects = 0;
       recovering = false;
       startCapture();
@@ -920,6 +936,10 @@ export function createGeminiLiveConversation(
       if (disposed || failed) return;
       endDoubtful();
       answeredRequests.clear();
+      if (!setUp && REFUSED_CLOSE_CODES.has(event.code) && setup.includes(LANGUAGE_CODES_FIELD)) {
+        void startWithoutLanguages();
+        return;
+      }
       const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterRefusal(event);
       if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
@@ -937,6 +957,12 @@ export function createGeminiLiveConversation(
           : t("error.voice.geminiLive.connectionLost"),
       );
     });
+  }
+
+  async function startWithoutLanguages(): Promise<void> {
+    languageChoice = { languages: [] };
+    sessionId = null;
+    await reopenSession();
   }
 
   async function startFreshSession(): Promise<void> {
@@ -967,6 +993,10 @@ export function createGeminiLiveConversation(
     await Promise.all([lastAsk, ...endedDoubts.splice(0)]);
     if (previous) void port.stopGeminiLive({ sessionId: previous }).catch(() => undefined);
     if (disposed) return;
+    await reopenSession();
+  }
+
+  async function reopenSession(): Promise<void> {
     try {
       await openSession();
     } catch (error) {
@@ -980,9 +1010,11 @@ export function createGeminiLiveConversation(
     starting = true;
     endedEarly.clear();
     const thread = deps.taskId === null ? {} : { taskId: deps.taskId };
-    const session = await port.startGeminiLive({ agentId: deps.agentId, ...thread }, deps.serverId).finally(() => {
-      starting = false;
-    });
+    const session = await port
+      .startGeminiLive({ agentId: deps.agentId, ...thread, ...languageChoice }, deps.serverId)
+      .finally(() => {
+        starting = false;
+      });
     if (disposed) {
       void port.stopGeminiLive({ sessionId: session.sessionId }).catch(() => undefined);
       return false;
@@ -1049,6 +1081,8 @@ export function createGeminiLiveConversation(
     resumeHandle = null;
     reconnects = 0;
     recovering = false;
+    languageChoice = {};
+    setUp = false;
     heard = [];
     userLine = "";
     assistantLine = "";
@@ -1189,7 +1223,7 @@ export function createGeminiLiveConversation(
         draft.ended = false;
       });
       setStep("starting");
-      void start();
+      void restartLiveCall(deps, { disposed: () => disposed, muted: () => muted, start });
     }
   }
 

@@ -174,6 +174,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const textStyle = useTextStyle();
   const webLiveVoice = useWebLiveVoice();
   const webGeminiLive = useWebGeminiLive();
+  const spokenLanguages = () => webLiveLanguages() ?? [];
   const [editsLanguages, setEditsLanguages] = createSignal(false);
   const talkKey = useVoiceTalkKey();
   const [soundChoice, setSoundChoice] = createSignal(readActionSoundChoice());
@@ -471,38 +472,38 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 selectMount={modalElement}
                 onChange={setWebLiveModel}
               />
-              <Show when={webLiveLanguages()}>
-                {(languages) => (
-                  <Item class="settings-modal-row">
-                    <ItemContent>
-                      <ItemTitle>{t("settings.voice.languages.title")}</ItemTitle>
-                      <ItemDescription>{t("settings.voice.languages.liveDescription")}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <span class="voice-languages-value">
-                        {format.list(languages().map((language) => t(LANGUAGE_NAMES[language])))}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        aria-label={t("settings.voice.languages.edit")}
-                        disabled={!webLiveVoice()}
-                        onClick={() => setEditsLanguages(true)}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Show when={editsLanguages()}>
-                        <VoiceLanguagesDialog
-                          chosen={languages()}
-                          canBeAutomatic={false}
-                          onChange={setWebLiveLanguages}
-                          onClose={() => setEditsLanguages(false)}
-                        />
-                      </Show>
-                    </ItemActions>
-                  </Item>
-                )}
+              <Show when={webGeminiLive() || spokenLanguages().length > 0}>
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{t("settings.voice.languages.title")}</ItemTitle>
+                    <ItemDescription>{t("settings.voice.languages.liveDescription")}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <span class="voice-languages-value">
+                      {spokenLanguages().length > 0
+                        ? format.list(spokenLanguages().map((language) => t(LANGUAGE_NAMES[language])))
+                        : t("settings.voice.language.automatic")}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      aria-label={t("settings.voice.languages.edit")}
+                      disabled={!webLiveVoice() && !webGeminiLive()}
+                      onClick={() => setEditsLanguages(true)}
+                    >
+                      {t("common.edit")}
+                    </Button>
+                    <Show when={editsLanguages()}>
+                      <VoiceLanguagesDialog
+                        chosen={spokenLanguages()}
+                        canBeAutomatic={webGeminiLive()}
+                        onChange={setWebLiveLanguages}
+                        onClose={() => setEditsLanguages(false)}
+                      />
+                    </Show>
+                  </ItemActions>
+                </Item>
               </Show>
               <Show when={props.liveVoiceAccount}>
                 {(choice) => (

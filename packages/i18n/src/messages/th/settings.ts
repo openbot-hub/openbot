@@ -1113,11 +1113,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "เลือกภาษาที่คุณพูด TinyASR จะติดตั้งภาษาอังกฤษและแพ็กขนาดเล็กสำหรับแต่ละภาษาที่เลือกที่นี่ และตรวจจับโดยอัตโนมัติ",
   "settings.voice.languages.description":
-    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
-  "settings.voice.languages.liveDescription": "เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้",
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+  "settings.voice.languages.liveDescription": "เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
   "settings.voice.languages.dialogDescription":
-    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.search": "ค้นหาภาษา",
   "settings.voice.languages.chosen": "ภาษาของคุณ",
   "settings.voice.languages.all": "ทุกภาษา",

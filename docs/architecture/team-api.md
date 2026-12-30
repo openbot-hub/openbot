@@ -882,13 +882,13 @@ The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 The host excludes the end and checks agent and channel access on each request. The reply contains
 `routines`, `runs`, `days`, `total`, `asOf` and `next`. The last page has `next: null`.
 The cursor keeps the same reference time for scheduled runs. Edits and access changes can change
-the result between requests. The phone refreshes the week on a change. It keeps the pages of an
-open day while the user scrolls. It reads them again when the user reopens the day. A change to
+the result between requests. The phone refreshes the month on a change, at most one time in two
+seconds after the first refresh. It keeps the pages of an open day while the user scrolls. It reads them again when the user reopens the day. A change to
 access clears the pages immediately.
 
 - `week` returns the count, the first four runs and up to six upcoming active runs for each local
-  day. The phone requests the seven days it displays. It uses local midnight at both ends, including
-  across a clock change. A paused schedule contributes at most one future run per day.
+  day. Released phones request the seven days they display. They use local midnight at both ends,
+  including across a clock change. A paused schedule contributes at most one future run per day.
 - `day` returns up to 80 runs in time order. The routine ID and recorded run ID break ties.
 - `drawer` returns up to 12 upcoming runs of active agent routines. `widget` returns up to 64
   upcoming runs and the most recent failure that is still the latest result of its routine.
@@ -898,6 +898,31 @@ access clears the pages immediately.
   even if that routine is no longer visible. The desktop and web clients calculate upcoming runs
   from these schedules. Phone search uses the schedules alone. For this request `total` is the number of
   routines on the page. For the other requests it is the number of visible scheduled routines.
+
+- A request with the optional `overview` field returns one summary in place of the page. The field has a
+  `kind`, its own `from` and `to`, and the filters `agentIds`, `statuses` (`active`, `completed`,
+  `failed`, `paused`) and `frequent`. A channel routine matches when one of its agents matches. The reply
+  has `overview`, and its `routines` and `runs` are empty. The overview has no capability of its own,
+  because the capability lists of protocol 10 are at their limit of 256 names. An older host ignores the
+  field and answers the page request around it. So the phone puts the overview in a small request that
+  helps with an older host: the first `week` of a month, or the `day`.
+  - `month` gives each local day its run count, its failed count, `usual` (a daily, weekday or frequent
+    routine runs) and up to three owners of the other routines. The host counts the runs and does not
+    list them, so the size of the reply does not depend on the number of runs.
+  - `day` sorts the runs into four parts: `failed`, `planned` (active, then paused), `completed` and
+    `frequent`. A routine with more than three runs on that day is one item with `count`, `failed` and
+    `remaining`. It is in `failed` when one of its runs failed. Without `part`, the reply has the size of
+    each part, the first 5 failures, the first 20 planned runs, the newest 5 completed runs and the first
+    5 frequent routines. So the first reply stays small on a day with thousands of runs. With `part`,
+    the reply has up to 80 items of that part, and the `cursor` of the overview starts its next page.
+  - `agents` gives the number of scheduled routines of each agent, with those of its channels.
+- With an older host, the phone makes the same summaries from `week` and `day` pages
+  (`packages/team-client/src/routine-calendar-older-host.ts`). The day counts are exact. The marks of a
+  month day come from its first runs. The phone reads `records` only for a filter, or for a day with more
+  than 80 runs, and only when the counts show at most 4,000 recorded runs. It does not read more: a
+  `records` page can have more than the 10,000 list entries that a WebRTC frame accepts, and the phone
+  reads again on each change. Above that limit, a day shows its first runs and its next runs with a note,
+  and a filter asks the user to update OpenBot on the host.
 
 The range limit is 44 days for records, 48 hours for day and 240 hours for the other requests.
 The host uses the same history limit as the released calendar. It selects the latest 100 runs of
