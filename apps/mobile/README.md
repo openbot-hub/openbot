@@ -84,7 +84,13 @@ a typed letter, which stopped a Japanese conversion on keyboards that do not mar
 converted ([react/react-native#58807](https://github.com/react/react-native/issues/58807)). The merged
 [#59718](https://github.com/react/react-native/pull/59718) covers a different emitter, but not a typed
 letter with no emitter inside other text. This part also needs React Native built from source. Remove
-it when a release covers both cases. Remove the setting when both parts are gone.
+it when a release covers both cases.
+
+It also gives a letter typed at the edge of a colored part, such as an @ mention, the normal color of
+the field. React Native copies the color of the letter before the cursor, or of the first letter when
+the cursor is at the start. The new letter then had the color of the mention, so the field wrote its
+text again to correct it, and the Japanese conversion stopped. Remove this part when React Native no
+longer copies the color there. Remove the setting when all parts are gone.
 
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
