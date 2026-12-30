@@ -36,6 +36,7 @@ export type SettingsTab =
   | "read-aloud"
   | "computer-use"
   | "glide"
+  | "wisper"
   | "profile"
   | "billing"
   | "referral"
@@ -380,6 +381,33 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     ],
   },
   {
+    value: "wisper",
+    titleKey: "settings.tab.wisper.title",
+    descriptionKey: "settings.tab.wisper.description",
+    icon: Mic,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.wisper.enable.description" },
+      { titleKey: "settings.wisper.talkKey.title", descriptionKey: "settings.wisper.talkKey.description" },
+      { titleKey: "settings.wisper.mode.title", descriptionKey: "settings.wisper.mode.description" },
+      { titleKey: "settings.wisper.keepMicWarm.title", descriptionKey: "settings.wisper.keepMicWarm.description" },
+      {
+        titleKey: "settings.wisper.permissions.title",
+        descriptionKey: "settings.wisper.permissions.description",
+        macOS: true,
+      },
+      { titleKey: "settings.wisper.model.title", descriptionKey: "settings.wisper.model.description" },
+      { titleKey: "settings.wisper.overlayStyle.title", descriptionKey: "settings.wisper.overlayStyle.description" },
+      { titleKey: "settings.wisper.idleBehavior.title", descriptionKey: "settings.wisper.idleBehavior.description" },
+      { titleKey: "settings.wisper.doneHold.title", descriptionKey: "settings.wisper.doneHold.description" },
+      { titleKey: "settings.wisper.pressEnter.title", descriptionKey: "settings.wisper.pressEnter.description" },
+      {
+        titleKey: "settings.wisper.keepInClipboard.title",
+        descriptionKey: "settings.wisper.keepInClipboard.description",
+      },
+    ],
+  },
+  {
     value: "updates",
     titleKey: "settings.tab.updates.title",
     descriptionKey: "settings.tab.updates.description",
@@ -418,6 +446,7 @@ export function settingsTabShown(
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   if (tab === "glide") return !window.chatWindow && modeShortcut.available();
+  if (tab === "wisper") return window.platform !== undefined && !window.chatWindow;
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
 }

@@ -866,6 +866,7 @@ import type {
   VoiceTranscriptionInput,
   VoiceTranscriptionResult,
 } from "./ipc-voice";
+import type { WisperConfiguration, WisperPasteInput, WisperPasteResult, WisperStateEvent } from "./ipc-wisper";
 import type {
   OpenWorkflowBuilderInput,
   SendWorkflowBuilderInput,
@@ -1246,6 +1247,15 @@ export const IPC_ENDPOINTS = {
     speak: request<SelectionSpeechPart, SpeechAudio | null>()("selection-speech:speak"),
     reading: event<SelectionSpeechRequest | null>()("selection-speech:reading"),
     finish: request<SelectionSpeechResult, void>()("selection-speech:finish"),
+  },
+  wisper: {
+    configure: request<WisperConfiguration | null, boolean>()("wisper:configure"),
+    overlayReady: request<undefined, void>()("wisper:overlay-ready"),
+    state: event<WisperStateEvent>()("wisper:state"),
+    paste: request<WisperPasteInput, WisperPasteResult>()("wisper:paste"),
+    dismissed: request<number, void>()("wisper:dismissed"),
+    openSettings: request<undefined, void>()("wisper:open-settings"),
+    openSettingsEvent: event<undefined>()("wisper:open-settings-event"),
   },
   screenAsk: {
     configure: request<ScreenAskConfiguration | null, ScreenShortcutStatuses>()("screen-ask:configure"),
@@ -2756,6 +2766,7 @@ export const IPC_GROUP_PATHS = {
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
   selectionSpeech: "selectionSpeech",
+  wisper: "wisper",
   screenAsk: "screenAsk",
   agentDock: "agentDock",
   computerUse: "computerUse",

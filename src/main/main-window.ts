@@ -1073,6 +1073,18 @@ export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTra
   return window;
 }
 
+export function createWisperWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "speech", translate("settings.tab.wisper.title"));
+  window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  keepPanelStationary(window);
+  showPanelWithoutAnimation(window);
+  window.setMovable(false);
+  window.setIgnoreMouseEvents(true);
+  window.webContents.setZoomFactor(1);
+  return window;
+}
+
 export function createScreenAskWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const window = createAgentPanel(bounds, "screen", translate("agent.screenAsk.title"));
   window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
@@ -1485,6 +1497,11 @@ export async function bringBackMainWindow(window: BrowserWindow): Promise<void> 
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl("selection-speech");
+  return window.loadURL(url.toString());
+}
+
+export function loadWisperRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("wisper");
   return window.loadURL(url.toString());
 }
 

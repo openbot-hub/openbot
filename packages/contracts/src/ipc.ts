@@ -133,6 +133,7 @@ export * from "./ipc-thread-models";
 export * from "./ipc-turn-retry";
 export * from "./ipc-vault";
 export * from "./ipc-voice";
+export * from "./ipc-wisper";
 export * from "./ipc-workflow-answer-paths";
 export * from "./ipc-workflow-answers";
 export * from "./ipc-workflow-builder";

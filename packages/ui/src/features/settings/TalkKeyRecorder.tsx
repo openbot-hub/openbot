@@ -18,7 +18,9 @@ import {
 
 export interface TalkKeyRecorderProps {
   binding: TalkKeyBinding;
+  defaultKey?: TalkKey | undefined;
   onChange: (key: TalkKey | null) => void;
+  onRecordingChange?: ((recording: boolean) => void) | undefined;
 }
 
 function keyCount(key: TalkKey): number {
@@ -38,7 +40,7 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
   let root!: HTMLDivElement;
   const noteId = `talk-key-recorder-note-${createUniqueId()}`;
   const note = () => typingKeyNote(recording() ? held() : props.binding.key);
-  const isDefault = () => sameTalkKey(props.binding.key, defaultTalkKey(props.binding.platform));
+  const isDefault = () => sameTalkKey(props.binding.key, props.defaultKey ?? defaultTalkKey(props.binding.platform));
 
   const swallow = (event: KeyboardEvent) => {
     event.preventDefault();
@@ -77,6 +79,7 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
     setHeld(null);
     setRefused(false);
     setRecording(true);
+    props.onRecordingChange?.(true);
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up, true);
     window.addEventListener("blur", stop);
@@ -87,6 +90,7 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
     if (!recording()) return;
     setRecording(false);
     setHeld(null);
+    props.onRecordingChange?.(false);
     window.removeEventListener("keydown", down, true);
     window.removeEventListener("keyup", up, true);
     window.removeEventListener("blur", stop);

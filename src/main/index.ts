@@ -1027,6 +1027,7 @@ async function registerIpcHandlers(
     agentDock,
     screenAsk,
     selectionSpeech,
+    wisper,
     agentTerminals,
     cuaDriver,
     computerUsePermissionHelp,
@@ -1061,6 +1062,7 @@ async function registerIpcHandlers(
     !agentDock ||
     !screenAsk ||
     !selectionSpeech ||
+    !wisper ||
     !computerUsePermissionHelp
   )
     return;
@@ -1126,6 +1128,7 @@ async function registerIpcHandlers(
     routineResultIpcHandlers,
     screenAskIpcHandlers,
     selectionSpeechIpcHandlers,
+    wisperIpcHandlers,
     sharedTableIpcHandlers,
     skillIpcHandlers,
     storageIpcHandlers,
@@ -1207,6 +1210,10 @@ async function registerIpcHandlers(
     }),
     ...selectionSpeechIpcHandlers({
       selectionSpeech,
+      mainRendererIds: () => agentDock.mainRendererIds,
+    }),
+    ...wisperIpcHandlers({
+      wisper,
       mainRendererIds: () => agentDock.mainRendererIds,
     }),
     ...screenAskIpcHandlers({
@@ -2609,10 +2616,22 @@ if (!hasSingleInstanceLock) {
       screen.on("display-metrics-changed", (_event, display, changed) =>
         built.screenAsk?.displayChanged(display.id, changed),
       );
-      powerMonitor.on("lock-screen", () => built.selectionSpeech?.suspend("lock"));
-      powerMonitor.on("suspend", () => built.selectionSpeech?.suspend("sleep"));
-      powerMonitor.on("unlock-screen", () => built.selectionSpeech?.resume("lock"));
-      powerMonitor.on("resume", () => built.selectionSpeech?.resume("sleep"));
+      powerMonitor.on("lock-screen", () => {
+        built.selectionSpeech?.suspend("lock");
+        built.wisper?.suspend("lock");
+      });
+      powerMonitor.on("suspend", () => {
+        built.selectionSpeech?.suspend("sleep");
+        built.wisper?.suspend("sleep");
+      });
+      powerMonitor.on("unlock-screen", () => {
+        built.selectionSpeech?.resume("lock");
+        built.wisper?.resume("lock");
+      });
+      powerMonitor.on("resume", () => {
+        built.selectionSpeech?.resume("sleep");
+        built.wisper?.resume("sleep");
+      });
       powerMonitor.on("lock-screen", interruptSelection);
       powerMonitor.on("suspend", interruptSelection);
       screen.on("display-added", reconcileAgentDock);
@@ -2937,6 +2956,7 @@ function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<void> {
       services?.agentDock?.destroy();
       services?.screenAsk?.destroy();
       services?.selectionSpeech?.destroy();
+      services?.wisper?.destroy();
       macHapticFeedback.destroy();
       await teardown.runAll();
       if (serverSafeMode) await Effect.runPromise(serverSafeMode.stop);
