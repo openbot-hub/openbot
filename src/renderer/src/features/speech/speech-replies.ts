@@ -97,7 +97,7 @@ interface DictatedMessage {
 
 interface DictatedSend {
   message: DictatedMessage;
-  turnId: string | undefined;
+  endedTurnIds: Set<string>;
 }
 
 interface AnswerFollow {
@@ -291,17 +291,15 @@ async function warmSpeech(always: boolean): Promise<void> {
 }
 
 export function claimDictatedSend(agent: SpeechAgent): ((messageId: string) => void) | undefined {
-  const message = dictated.get(agentKey(agent));
+  const key = agentKey(agent);
+  const message = dictated.get(key);
   if (!message || message.sending) return undefined;
   message.sending = true;
   if (message.channel) endChannelReplyAfterLifetime(agent, message);
+  else dictatedSends.set(key, [...(dictatedSends.get(key) ?? []), { message, endedTurnIds: new Set() }]);
   return (messageId) => {
     message.messageId = messageId;
-    if (!message.channel) {
-      const key = agentKey(agent);
-      dictatedSends.set(key, [...(dictatedSends.get(key) ?? []), { message, turnId: undefined }]);
-    }
-    if (dictated.get(agentKey(agent)) === message) followDelivery(agent, message);
+    if (dictated.get(key) === message) followDelivery(agent, message);
   };
 }
 
@@ -364,7 +362,7 @@ export function followDictatedThreadReply(thread: SpeechAgent, view: ThreadReply
   const status = sent.delivery?.status;
   if (!status || !ENDED_DELIVERY_STATUSES.has(status) || (turnId && view.activeTurnId === turnId)) return;
   dictated.delete(key);
-  if (turnId) forgetSendsOf(key, turnId);
+  if (turnId) noteSendTurnEnd(key, turnId);
   if (status !== "completed" || !turnId) {
     endAfterReadings(thread, turnReplyEnd(status));
     return;
@@ -548,7 +546,7 @@ export function readDictatedReplies(
     return;
   }
   noteVoiceTurnEnd(key, event.turnId);
-  forgetSendsOf(key, event.turnId);
+  noteSendTurnEnd(key, event.turnId);
   if (readFollowedTurn(agent, event)) return;
   const message = dictated.get(key);
   if (message?.turnId === event.turnId) {
@@ -561,10 +559,8 @@ export function readDictatedReplies(
   if (message && !message.turnId) message.endedTurns.set(event.turnId, read ? { ...event, quiet: true } : event);
 }
 
-function forgetSendsOf(key: string, turnId: string): void {
-  const left = dictatedSends.get(key)?.filter((send) => send.turnId !== turnId);
-  if (left?.length) dictatedSends.set(key, left);
-  else dictatedSends.delete(key);
+function noteSendTurnEnd(key: string, turnId: string): void {
+  for (const { endedTurnIds } of dictatedSends.get(key) ?? []) endedTurnIds.add(turnId);
 }
 
 function endDictatedTurn(agent: SpeechAgent, message: DictatedMessage, event: AgentTurnCompletedEvent): void {
@@ -750,13 +746,11 @@ function readSteerAnswers(messages: readonly ConversationMessage[], agent: Speec
   const key = agentKey(agent);
   const sends = dictatedSends.get(key);
   if (!sends) return;
-  const left = sends.filter((send) => {
-    const { message } = send;
+  const left = sends.filter(({ message, endedTurnIds }) => {
     if (!message.always && Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) return false;
     const sent = messages.find((entry) => entry.id === message.messageId);
     if (!sent?.turnId) return true;
-    if (!joinedRunningTurn(messages, sent)) return false;
-    send.turnId = sent.turnId;
+    if (endedTurnIds.has(sent.turnId) || !joinedRunningTurn(messages, sent)) return false;
     const answer = steerAnswer(messages, sent, sent.turnId);
     if (!answer) return true;
     const read = readUpdatesOf(key, sent.turnId);
