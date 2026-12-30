@@ -1488,7 +1488,7 @@ export class BrowserHost {
           member.openedByPerson ||
           member.kept ||
           member.engine.dialog ||
-          member.engine.hasUploadDocuments() ||
+          this.#holdsUpload(member) ||
           this.#teachRecordings.has(member.id) ||
           this.#takeoverSignInTabIds.has(member.id) ||
           this.#tabInUse(member),
@@ -1774,7 +1774,14 @@ export class BrowserHost {
       !tab.contents.isDestroyed() &&
       !tab.openerTabId &&
       ![...this.#tabs.values()].some((child) => child.openerTabId === tab.id) &&
-      !tab.engine.hasUploadDocuments()
+      !this.#holdsUpload(tab)
+    );
+  }
+
+  #holdsUpload(tab: BrowserHostTab): boolean {
+    return (
+      tab.engine.hasUploadDocuments() ||
+      this.#pageRequests.sendsFile(tab.contents.id, Date.now() - this.#idleTabFreezeMs)
     );
   }
 

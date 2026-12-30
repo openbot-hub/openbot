@@ -239,6 +239,29 @@ async function main(): Promise<void> {
     recordCases("shown-window-thaws-shown-tab");
     await runCauseEffect(host.setVisible({ visible: false }));
 
+    phase("upload-keeps-hidden-tab-awake");
+    const sentBefore = uploads.length;
+    const send = async (body: string) => {
+      const sent = uploads.length;
+      await contents.executeJavaScript(
+        `void fetch("/upload", { method: "POST", body: ${body} }).catch(() => undefined)`,
+      );
+      await waitForTicks(contents, () => uploads.length > sent, "The fixture did not get the request.");
+    };
+    await send('new Blob(["part"])');
+    lowMemory = true;
+    await send("JSON.stringify({ beat: 1 })");
+    await expectAwake(contents, "The hidden tab was frozen or unloaded while its page sent a file.");
+    recordCases("upload-keeps-hidden-tab-awake", "low-memory-keeps-uploading-tab-loaded");
+    lowMemory = false;
+    uploads[sentBefore]?.end();
+    measurements.uploadEndFreezeObservedMs = await waitForStill(
+      contents,
+      "The hidden tab was not frozen after its upload, while a small message was open.",
+    );
+    recordCases("hidden-tab-freezes-after-upload", "small-message-does-not-keep-hidden-tab-awake");
+    uploads.at(-1)?.end();
+
     phase("restore-unwatched");
     await runCauseEffect(host.destroy());
     browser = undefined;
