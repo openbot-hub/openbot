@@ -6,7 +6,8 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const LETTER = /\p{L}/u;
 const WORD_GAP = /[\s、，。！？\p{Ps}\p{Pe}]/u;
 const COMBINING_MARK = /\p{M}/u;
-const OPENING_MARKS = /(?:[\p{Ps}\p{Pi}¡¿]|(?<=^|\s)["'])*$/u;
+const OPENING_MARKS = /(?:(?<=^|\s)[^\s\p{L}\p{N}]+|[\p{Ps}\p{Pi}¡¿]+)$/u;
+const CLOSING_MARKS = /^[^\s\p{Ps}\p{Pi}¡¿]*/u;
 const DANGLING_END = /[\s\p{Pd}]+$/u;
 const SENTENCE_GAP = /[.!?…。！？]/u;
 
@@ -32,27 +33,32 @@ export function withoutRepeatLoop(text: string): string {
 }
 
 function withoutExtraCopies(text: string): string {
-  const letters = lettersOf(text);
+  const { letters, textEnd } = lettersOf(text);
   const run = longestRun(letters);
   if (!run) return text;
   const { first, after, period } = run;
   if (first === 0 && after === letters.length) return "";
   const from = first === 0 ? 0 : endOfFirstCopy(letters, first + period, period);
-  const beforeCut = text.slice(0, copyStart(letters[from]));
-  if (after === letters.length) return beforeCut.replace(DANGLING_END, "");
+  if (after === letters.length) return endingWithFirstCopy(text, letters[from], textEnd);
   const extraCopies = Math.floor((after - from) / period) - 1;
   const next = letters[from + extraCopies * period];
   const cutsInsideWord = from > 0 && !WORD_GAP.test(letters[from]?.gap ?? "") && WORD_GAP.test(next?.gap ?? "");
-  const afterCut = text.slice(cutsInsideWord && next ? next.start - next.gap.length : copyStart(next));
-  return beforeCut + afterCut;
+  const afterCut = text.slice(cutsInsideWord && next ? next.start - next.gap.length : copyStart(text, next));
+  return text.slice(0, copyStart(text, letters[from])) + afterCut;
 }
 
-function copyStart(letter: Letter | undefined): number {
+function endingWithFirstCopy(text: string, next: Letter | undefined, textEnd: string): string {
+  if (!next) return text;
+  const closingMarks = textEnd.replace(DANGLING_END, "") || (CLOSING_MARKS.exec(next.gap)?.[0] ?? "");
+  return (text.slice(0, next.start - next.gap.length) + closingMarks).replace(DANGLING_END, "");
+}
+
+function copyStart(text: string, letter: Letter | undefined): number {
   if (!letter) return 0;
-  return letter.start - (OPENING_MARKS.exec(letter.gap)?.[0].length ?? 0);
+  return letter.start - (OPENING_MARKS.exec(text.slice(0, letter.start))?.[0].length ?? 0);
 }
 
-function lettersOf(text: string): Letter[] {
+function lettersOf(text: string): { letters: Letter[]; textEnd: string } {
   const letters: Letter[] = [];
   let start = 0;
   let gap = "";
@@ -65,7 +71,7 @@ function lettersOf(text: string): Letter[] {
     } else gap += character;
     start += character.length;
   }
-  return letters;
+  return { letters, textEnd: gap };
 }
 
 function longestRun(letters: readonly Letter[]): Run | null {
