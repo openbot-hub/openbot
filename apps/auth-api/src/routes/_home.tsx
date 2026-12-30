@@ -2,7 +2,7 @@ import { createFileRoute, Outlet, useLocation, useMatch } from "@tanstack/solid-
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { LandingPage } from "../components/landing/LandingPage";
 import { ReferralPage } from "../components/landing/ReferralPage";
-import { clearHistoryReferralCode, readHistoryReferralCode } from "../lib/marketing-tags";
+import { clearHistoryReferralCode, readHistoryReferralCode, referralCodeFromHistoryState } from "../lib/marketing-tags";
 import {
   loadReferralLanding,
   type ReferralLanding,
@@ -33,7 +33,8 @@ const PAGE_ROUTES = [
 export const Route = createFileRoute("/_home")({
   validateSearch: referralSearch,
   loaderDeps: ({ search }) => ({ ref: search.ref ?? readHistoryReferralCode() }),
-  loader: ({ deps }) => loadReferralLanding(deps.ref),
+  loader: ({ location }) =>
+    loadReferralLanding(referralSearch(location.search).ref ?? referralCodeFromHistoryState(location.state)),
   component: HomeLayout,
 });
 
@@ -53,9 +54,14 @@ function HomeLayout() {
     },
   );
 
+  const currentReferralCode = () => {
+    const current = location();
+    return referralSearch(current.search).ref ?? referralCodeFromHistoryState(current.state);
+  };
+
   onSettled(() => {
     if (referral()) return;
-    const code = readHistoryReferralCode();
+    const code = currentReferralCode();
     if (!code) return;
     void loadReferralLanding(code).then(
       (loaded) => {
@@ -66,16 +72,13 @@ function HomeLayout() {
     );
   });
 
-  const historyReferralCode = () => {
-    location();
-    return readHistoryReferralCode();
-  };
-
   const activeReferral = () => {
+    const code = currentReferralCode();
+    if (!code) return null;
     const loaded = referral();
-    if (loaded) return loaded;
+    if (loaded?.invite.code === code) return loaded;
     const restored = reloaded();
-    return restored && restored.invite.code === historyReferralCode() ? restored : null;
+    return restored?.invite.code === code ? restored : null;
   };
 
   return (

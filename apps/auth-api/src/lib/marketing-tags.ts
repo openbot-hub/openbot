@@ -99,13 +99,16 @@ export function hasSensitiveQueryParam(search: string): boolean {
   return SENSITIVE_QUERY_PARAMS.some((name) => params.has(name));
 }
 
+export function referralCodeFromHistoryState(state: object | null | undefined): string | undefined {
+  if (!isDynamicRecord(state)) return undefined;
+  const code = state[HISTORY_REFERRAL_CODE_KEY];
+  return isReferralCode(code) ? code : undefined;
+}
+
 export function readHistoryReferralCode(): string | undefined {
   if (typeof window === "undefined") return undefined;
   try {
-    const state = window.history.state;
-    if (!isDynamicRecord(state)) return undefined;
-    const code = state[HISTORY_REFERRAL_CODE_KEY];
-    return isReferralCode(code) ? code : undefined;
+    return referralCodeFromHistoryState(window.history.state);
   } catch {
     return undefined;
   }

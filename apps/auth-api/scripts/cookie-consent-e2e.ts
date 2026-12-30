@@ -314,6 +314,13 @@ try {
   assert.match(referralText, new RegExp(REFERRAL_INVITER_NAME, "u"), "Referral inviter disappeared after strip.");
   assert.match(referralText, new RegExp(REFERRAL_CODE, "iu"), "Referral code disappeared after strip.");
 
+  await page.locator("header .landing-brand").first().click();
+  await page.locator(".landing-hero").waitFor({ state: "visible" });
+  assert.equal(await referralPage.count(), 0, "Immediate logo click on stripped referral page stayed on referral.");
+  await page.goBack({ waitUntil: "networkidle" });
+  await referralPage.waitFor({ state: "visible" });
+  assert.match(await referralPage.innerText(), new RegExp(REFERRAL_INVITER_NAME, "u"), "Back from logo lost referral.");
+
   await page.reload({ waitUntil: "networkidle" });
   await referralPage.waitFor({ state: "visible" });
   const reloadedReferralText = await referralPage.innerText();
