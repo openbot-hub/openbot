@@ -13,6 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
+import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -51,6 +52,7 @@ import {
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
+  usesTinyAsrBeforeWhisper,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -75,6 +77,7 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { isStudioExploreApp, type StudioExploreApp } from "@openbot/contracts/studio-explore";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
@@ -439,7 +442,7 @@ import {
 } from "./hosted-server-bootstrap";
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
-import { HostedSiteDesktopService } from "./hosted-site-service";
+import { HOSTED_SITE_ACTIVATE_TIMEOUT_MS, HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
@@ -502,6 +505,7 @@ import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
+import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
@@ -860,6 +864,7 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  macWindowRepair: 8.4,
   mainStallStack: 8.5,
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -2363,7 +2368,8 @@ export async function createApplicationServices({
         return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
-      if (isWhisperTurboDownloaded()) return { ...defaults, modelId: "whisper-turbo" };
+      if (!usesTinyAsrBeforeWhisper(localeLanguage) && isWhisperTurboDownloaded())
+        return { ...defaults, modelId: "whisper-turbo" };
     }
     return defaults;
   });
@@ -2621,18 +2627,60 @@ export async function createApplicationServices({
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
   });
+  const exploreAuth = localServerChild ? localServerMarketplace : centralAuth;
+  const exploreServerHeaders = (): Record<string, string> => {
+    if (localServerChild) return {};
+    const hostId = teamStore.getIdentity()?.serverId;
+    const credential = hostId ? centralAuth.hostSiteCredential(hostId) : null;
+    return credential
+      ? { [HOSTED_SITE_HOST_ID_HEADER]: credential.hostId, [HOSTED_SITE_HOST_TOKEN_HEADER]: credential.machineToken }
+      : {};
+  };
+  const decodeExploreApp = (value: unknown): StudioExploreApp => {
+    if (isStudioExploreApp(value)) return value;
+    throw new Error("The App Studio explore response is invalid.");
+  };
   const gameSharing = new StudioGameSharing({
     store: sharedGames,
     agent: (agentId) => store.get(agentId),
     sites: hostedSites,
     folder: join(workspaceData, SHARED_GAME_FOLDER),
     localSites: !app.isPackaged,
-    signedIn: () => centralAuth.hasSession(),
+    signedIn: () => (localServerChild ? localServerMarketplace.signedIn() : centralAuth.hasSession()),
     saveAnswers: (agentId, answers) => store.studioAppData.addAnswers(agentId, answers),
+    exploreApi: {
+      publish: (input) =>
+        exploreAuth.requestAuthorized(
+          "/v1/studio/explore/apps",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...exploreServerHeaders() },
+            body: JSON.stringify(input),
+          },
+          decodeExploreApp,
+          HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
+        ),
+      find: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          { method: "GET", headers: exploreServerHeaders() },
+          decodeExploreApp,
+        ),
+      unpublish: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          {
+            method: "DELETE",
+            headers: exploreServerHeaders(),
+          },
+          () => undefined,
+        ),
+    },
   });
-  centralAuth.on("changed", gameSharing.resumeDeletes);
+  centralAuth.on("changed", gameSharing.signInChanged);
+  localServerMarketplace.onSignedIn(gameSharing.signInChanged);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
-    centralAuth.off("changed", gameSharing.resumeDeletes);
+    centralAuth.off("changed", gameSharing.signInChanged);
     return Effect.runPromise(gameSharing.stop());
   });
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
@@ -2711,6 +2759,9 @@ export async function createApplicationServices({
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
   const activeMemory = hostMemory ?? computerMemory;
+  const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
+  macWindowRepair.start();
+  teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2737,6 +2788,7 @@ export async function createApplicationServices({
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
+    appStoppedDrawing: macWindowRepair.stoppedDrawing,
     pagePreload: join(__dirname, "../preload/browserPage.cjs"),
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
@@ -3566,10 +3618,10 @@ export async function createApplicationServices({
       server: Boolean(hostedServer || serverModeEnvironment || localServerChild),
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
-        return voice.getModelStatus().pipe(
+        return voice.getRecordingModelStatus().pipe(
           Effect.flatMap((status) =>
             status.phase === "ready"
-              ? voice.transcribe(audio)
+              ? voice.transcribe(audio, undefined, undefined, status.modelId)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
@@ -3701,6 +3753,7 @@ export async function createApplicationServices({
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
+      mcpForwarder: () => providerRuntimes.mcpForwarder(join(agentRuntimeDirectory, "mcp-http-forwarder.mjs")),
       mcpOAuth,
       mcpOAuthProxySettings,
       appVersion: app.getVersion(),
@@ -6057,6 +6110,8 @@ export async function createApplicationServices({
           defaultServerDeleted,
           getLocalHostId: () => teamStore.getIdentity()?.serverId ?? null,
           removedLocalHostId: defaultServer?.removedHostId ?? null,
+          leftHost: (accountId) => teamStore.leftHost(accountId) ?? defaultServer?.leftHost(accountId) ?? null,
+          localServerShared: () => teamStore.sharedWithAnotherAccount,
           isOwnerSignedOutHere: (serverId) => teamStore.isInactiveHost(serverId),
           hostedServers: {
             unavailable: (serverId, wake) => hostedServers.unavailableHost(serverId, wake),
@@ -6475,6 +6530,11 @@ export async function createApplicationServices({
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
     defaultLanguages: () => [voiceLocale()],
+    autoInstall: {
+      enabled: () => !runsAsServer && voiceServerPreferences.get().server?.routes.dictation !== true,
+      suppressedPath: join(userDataPath, "tinyasr-auto-install-disabled"),
+      beforeStart: () => language.whenSettled(),
+    },
     modelFetch: voiceModelFetch,
   });
   voiceReady.resolve(voice);
@@ -6488,7 +6548,7 @@ export async function createApplicationServices({
     logger.warn("Could not remove the old voice model files.", toLogValue(error)),
   );
   const stopVoiceLanguage = language.subscribe(() => {
-    void Effect.runPromise(voice.refreshDefaultModelStatus());
+    void Effect.runPromise(voice.refreshDefaultModelStatus({ autoInstall: true }));
   });
   teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => {
     stopVoiceLanguage();
@@ -6902,6 +6962,19 @@ export async function createApplicationServices({
     launchPublishRetry.start();
     teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the launch publish retry", () =>
       Effect.runPromise(launchPublishRetry.stop()),
+    );
+  } else if (localServerChild) {
+    const localPublishRetry = new HostedServerStartRetry({
+      hostPhase: () => (localKeys.published && !host.localServerPublished() ? "error" : host.phase()),
+      startHost: () =>
+        localKeys.published
+          ? host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)))
+          : Effect.void,
+      onError: (message, error) => logger.warn(message, toLogValue(error)),
+    });
+    localPublishRetry.start();
+    teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the publish retry of a server on this computer", () =>
+      Effect.runPromise(localPublishRetry.stop()),
     );
   }
   const serverMode = serverModeEnvironment

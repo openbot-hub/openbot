@@ -27,6 +27,7 @@ import {
   type WorkflowNodeKind,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { STUDIO_EXPLORE_CATEGORIES, type StudioExploreCategory } from "@openbot/contracts/studio-explore";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
 import {
@@ -153,6 +154,10 @@ const LICENSE_ACTIONS = [
   "checkout_opened",
   "users_change_requested",
   "plan_change_requested",
+  "seat_assigned",
+  "seat_removed",
+  "seat_role_changed",
+  "organization_renamed",
   "cancel_requested",
   "cancel_kept",
   "renewal_resumed",
@@ -192,6 +197,11 @@ const GAME_STUDIO_ACTIONS = [
   "stop_share",
   "save_app",
   "delete",
+  "explore_open",
+  "explore_play",
+  "explore_remix",
+  "explore_publish",
+  "explore_unpublish",
 ] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
@@ -199,6 +209,9 @@ const GAME_STUDIO_PROBLEMS = [
   "changed",
   "closed",
   "copied",
+  "cover",
+  "credits",
+  "description",
   "empty",
   "engine",
   "failed",
@@ -307,6 +320,7 @@ interface DesktopAnalyticsEvents {
     server_kind: ServerKind;
     result: AnalyticsResult;
     problem?: (typeof GAME_STUDIO_PROBLEMS)[number] | undefined;
+    category?: StudioExploreCategory;
     duration_ms?: number;
   };
   first_morning_action: {
@@ -449,7 +463,7 @@ interface DesktopAnalyticsEvents {
   };
   limit_reached: {
     kind: "servers" | "members" | "license_users";
-    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked" | "link_only";
+    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked";
     role?: "admin" | "member";
   };
   license_action: {
@@ -581,7 +595,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   credits_card_action: ["card", "action", "server_kind", "media_kind", "still_short", "result", "failure_code"],
   routine_action: ["action", "trigger_type", "duration_ms", "result", "failure_code"],
   workflow_action: ["action", "node_kind", "duration_ms", "result", "failure_code"],
-  game_studio_action: ["action", "server_kind", "result", "problem", "duration_ms"],
+  game_studio_action: ["action", "server_kind", "result", "problem", "category", "duration_ms"],
   first_morning_action: ["action", "group", "server_kind", "result"],
   team_action: ["action", "result", "server_kind", "role", "email_bound", "entry_point", "failure_code"],
   server_opened: ["server_kind", "connection_state", "result", "duration_ms", "saved_ms"],
@@ -739,7 +753,9 @@ const SAFE_FAILURE_CODES = new Set<string>([
   "mcp_server_remove_failed",
   "mcp_server_toggle_failed",
   "member_limit_reached",
-  "license_users_full",
+  "organization_members_only",
+  "organization_license_needed",
+  "organization_licenses_full",
   "payment_open_failed",
   "checkout_failed",
   "export_failed",
@@ -795,7 +811,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   hosted_server_upsell: ["shown", "see_plans", "dismissed"],
   payment_due_banner: ["shown", "opened"],
   hosted_server_plans_action: HOSTED_SERVER_PLANS_ACTIONS,
-  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked", "link_only"],
+  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked"],
   license_action: LICENSE_ACTIONS,
   onboarding_step: ["viewed", "next", "back", "skipped"],
   usage_limit_action: ["shown", "model_switched", "waited"],
@@ -828,7 +844,7 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   rail_page_opened: { page: PAGE_RAIL_PINNABLE_PAGES, source: PAGE_RAIL_OPEN_SOURCES },
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
-  game_studio_action: { problem: GAME_STUDIO_PROBLEMS },
+  game_studio_action: { problem: GAME_STUDIO_PROBLEMS, category: STUDIO_EXPLORE_CATEGORIES },
   first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
   glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS },

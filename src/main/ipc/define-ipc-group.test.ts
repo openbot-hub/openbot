@@ -77,6 +77,7 @@ function registerVoice(
     getModelStatus: handler(() => READY),
     getModelStatuses: handler(() => [READY]),
     prepareModel: handler(() => READY),
+    ensureDefaultModel: handler(() => undefined),
     downloadModel: payloadHandler(parseVoiceModelRequest, () => READY),
     cancelModelDownload: payloadHandler(parseVoiceModelRequest, () => READY),
     removeModel: payloadHandler(parseVoiceModelRequest, () => READY),

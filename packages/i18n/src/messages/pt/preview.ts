@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Pré-visualização indisponível",
   "preview.unsupported.description": "Este tipo de arquivo pode ser aberto no aplicativo padrão dele.",
   "preview.unsupported.openExternally": "Abrir em outro app",
+  "preview.blankPage.description":
+    "Esta página precisa de arquivos ou recursos do navegador que a pré-visualização não tem. Peça ao agente uma versão que funcione aqui.",
   "preview.tooLarge.title": "Arquivo grande demais para a prévia",
   "preview.tooLarge.description": "A prévia vai até 100 MB. Você pode abrir este arquivo no aplicativo padrão.",
   "preview.tooLarge.pageDescription":

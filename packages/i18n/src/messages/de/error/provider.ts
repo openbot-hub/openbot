@@ -368,6 +368,8 @@ export const messages = {
     "Dieses Modell kann eine Datei oder ein Bild in diesem Chat nicht lesen. OpenBot hat eine neue OpenCode-Sitzung mit dem Chatverlauf gestartet. Sende deine Nachricht ohne die Datei erneut oder wähle ein Modell, das Dateien lesen kann. Wenn du dieses Modell zu einem eigenen Anbieter hinzugefügt hast, entferne in seinen Einstellungen bei „Akzeptiert“ die Auswahl „Bilder“.",
   "error.provider.opencodeOutOfMemory":
     "Dem Modellserver ist für diesen Chat der Speicher ausgegangen. Starte einen neuen Chat, oder lade das Modell mit einer kleineren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein.",
+  "error.provider.modelServerContextFull":
+    "Dem Modellserver ist der Kontext ausgegangen, wahrscheinlich weil andere Chats ihn gleichzeitig genutzt haben. Warte, bis sie fertig sind, und versuche es dann erneut. Wenn das wieder passiert und du das Modell selbst betreibst, lade es mit größerer Kontextlänge.",
   "error.provider.opencodeContextTooSmall":
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Lade das Modell in Ollama oder LM Studio mit einer größeren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein. Oder wähle ein größeres Modell.",
   "error.provider.customEndpointContextTooSmall":
@@ -482,6 +484,8 @@ export const messages = {
     "{provider} hat einige Schritte ausgeführt, aber nicht geantwortet. Frag den Agenten, was er getan hat, bevor du es noch einmal versuchst.",
   "error.provider.routineNoReport":
     "{provider} hat einige Schritte ausgeführt, aber keinen Bericht gesendet. Öffne den Lauf, um zu sehen, was der Agent getan hat, bevor du die Routine noch einmal startest.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} hat etwas getan, aber keine Antwort für diesen Schritt geschrieben. Öffne den Chat des Agenten, um zu sehen, was er getan hat, bevor du den Schritt erneut ausführst.",
   "error.provider.acpRefusedNoReason": "{provider} hat ohne Antwort aufgehört. Sende die Nachricht erneut.",
   "error.provider.channelNoAnswer":
     "{provider} hat den Durchlauf ohne Antwort beendet. Klicke im Kanal auf „Weiter“, um die Aufgabe erneut auszuführen, oder auf „Neu zuweisen“, um sie einem anderen Mitglied zu geben.",

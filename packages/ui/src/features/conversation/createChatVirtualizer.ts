@@ -19,6 +19,7 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   keptIndexes?: () => readonly number[];
   stickToLatest?: () => boolean;
   followLatest?: (element: TScrollElement) => void;
+  followsAtOnce?: () => boolean;
   onChange?: (virtualizer: Virtualizer<TScrollElement, TItemElement>) => void;
   drawLatestFirst?: () => boolean;
   onRowsDrawn?: (element: TScrollElement) => void;
@@ -43,6 +44,8 @@ const STATIC_CHAT_RETURN = 6;
 const LATEST_ROWS_FIRST = 10;
 const EARLIER_ROWS_PER_FRAME = 5;
 const SCROLL_END_THRESHOLD = 80;
+const SMOOTH_JUMP_SETTLE_FRAMES = 4;
+const NEXT_JUMP_START_MS = 150;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
   options: ChatVirtualizerOptions<TScrollElement, TItemElement>,
@@ -72,6 +75,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let itemKey = options.getItemKey;
   let reportScrollOffset: ((offset: number, isScrolling: boolean) => void) | undefined;
   let virtualizerWriteUnread = false;
+  let measuresAddedRows = false;
   const writeScroll = (
     offset: number,
     scroll: Parameters<typeof elementScroll>[1],
@@ -113,6 +117,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         writeScroll(offset, scroll, instance);
         return;
       }
+      if (measuresAddedRows) return;
       options.followLatest?.(element);
     },
     overscan: 5,
@@ -126,6 +131,44 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
+  let smoothJumpPending = false;
+  let wasScrolling = false;
+  let settleFrame: number | undefined;
+  let settleNotBefore = 0;
+  const measureRenderedRows = (): void => {
+    syncScrollEndThreshold(virtualizer);
+    const sizes = [...virtualizer.elementsCache.values()]
+      .filter((element) => element.isConnected)
+      .map((element) => [virtualizer.indexFromElement(element), element.getBoundingClientRect().height] as const);
+    for (const [index, size] of sizes) virtualizer.resizeItem(index, Math.round(size));
+  };
+  const settleSmoothJump = (frames: number): void => {
+    settleFrame = requestAnimationFrame(() => {
+      settleFrame = undefined;
+      if (virtualizer.isScrolling) return;
+      if (frames > 1 || performance.now() < settleNotBefore) {
+        settleSmoothJump(frames - 1);
+        return;
+      }
+      smoothJumpPending = false;
+      virtualizer.cancelScroll();
+      if (untrack(virtualized)) measureRenderedRows();
+    });
+  };
+  const restartPendingSettle = (): void => {
+    if (settleFrame === undefined) return;
+    cancelAnimationFrame(settleFrame);
+    settleNotBefore = performance.now() + NEXT_JUMP_START_MS;
+    settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
+  const measureRowsAfterSmoothJump = (): void => {
+    const ended = wasScrolling && !virtualizer.isScrolling;
+    wasScrolling = virtualizer.isScrolling;
+    if (smoothJumpPending && ended && settleFrame === undefined) settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
+  onCleanup(() => {
+    if (settleFrame !== undefined) cancelAnimationFrame(settleFrame);
+  });
 
   const stopDrawingEarlierRows = (): void => {
     if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
@@ -167,18 +210,30 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
+  const arrivedRowHeights = (): (readonly [index: number, height: number])[] => {
+    const follows = untrack(() => options.followsAtOnce?.() === true && options.stickToLatest?.() === true);
+    if (!follows || virtualizer.itemSizeCache.size === 0) return [];
+    return [...unmeasuredRows].flatMap((row) => {
+      const index = row.isConnected ? virtualizer.indexFromElement(row) : -1;
+      if (index < 0 || virtualizer.itemSizeCache.has(options.getItemKey(index))) return [];
+      return [[index, Math.round(row.getBoundingClientRect().height)] as const];
+    });
+  };
+
   const measureNewRows = (): void => {
     measureQueued = false;
     pruneDisconnectedElements();
+    const arrived = arrivedRowHeights();
     for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
     unmeasuredRows.clear();
+    for (const [index, height] of arrived) virtualizer.resizeItem(index, height);
   };
 
   const drawRowsFrom = (index: number): void => {
     const element = options.getScrollElement();
     const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
     drawFrom = index;
-    flush(refresh);
+    flush(() => refresh());
     if (untrack(virtualized)) {
       const drawnHeights = [...unmeasuredRows]
         .filter((row) => row.isConnected)
@@ -249,7 +304,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
-  const refresh = (): void => {
+  const refresh = (updateTotalSize = true): void => {
     const isVirtualized = untrack(virtualized);
     const count = options.count();
     if (isVirtualized) {
@@ -289,7 +344,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         ? current
         : nextItems,
     );
-    setTotalSize((isVirtualized ? virtualizer.getTotalSize() : 0) || count * options.estimateSize(0));
+    if (updateTotalSize)
+      setTotalSize((isVirtualized ? virtualizer.getTotalSize() : 0) || count * options.estimateSize(0));
     if (isVirtualized && virtualizer.elementsCache.size > nextItems.length) schedulePrune();
     if (isVirtualized && measureEnteredRows) {
       measureEnteredRows = false;
@@ -329,11 +385,32 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     }
   };
 
+  const measureAddedRows = (): void => {
+    if (!untrack(virtualized) || virtualizer.itemSizeCache.size === 0 || !untrack(() => options.stickToLatest?.()))
+      return;
+    const readFrom = virtualizer.scrollOffset ?? 0;
+    const added = virtualizer
+      .getVirtualItems()
+      .filter((item) => item.start >= readFrom && !virtualizer.itemSizeCache.has(item.key));
+    if (added.length === 0) return;
+    flush(() => refresh(false));
+    const scrollElement = options.getScrollElement();
+    const heights = added.flatMap(({ index }) => {
+      const row = scrollElement?.querySelector(`.virtual-chat-row[data-index="${index}"]`);
+      const height = row ? Math.round(row.getBoundingClientRect().height) : 0;
+      return height > 0 ? [{ index, height }] : [];
+    });
+    measuresAddedRows = true;
+    for (const { index, height } of heights) virtualizer.resizeItem(index, height);
+    measuresAddedRows = false;
+  };
+
   const scheduleRefresh = (): void => {
     if (refreshQueued) return;
     refreshQueued = true;
     queueMicrotask(() => {
       refreshQueued = false;
+      measureAddedRows();
       refresh();
     });
   };
@@ -575,6 +652,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           scrollMargin,
           rangeExtractor: (range) => drawnIndexes(range),
           onChange: (instance) => {
+            measureRowsAfterSmoothJump();
             scheduleRefresh();
             untrack(() => options.onChange?.(instance));
           },
@@ -653,7 +731,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
             return;
           }
         }
+        if (scroll?.smooth) smoothJumpPending = true;
         virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" });
+        restartPendingSettle();
       }),
     scrollToOffset: (offset) => {
       if (!untrack(virtualized)) {
@@ -664,6 +744,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         }
       }
       virtualizer.scrollToOffset(offset, { align: "start", behavior: "auto" });
+      restartPendingSettle();
     },
     firstDrawnIndex: () => drawFrom,
     drawAllRows: () => drawAllRows(),

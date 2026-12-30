@@ -6,6 +6,14 @@ export const messages = {
   "status.agent.followUpsFailedReason": "فشل فحص في GitHub على آخر عملية إيداع.",
   "status.agent.followUpsMeetingReason": "مع {people}",
   "status.agent.mcpToolApproval": "استخدام تطبيق {app}: {tool}",
+  "status.agent.choiceLimit": {
+    zero: "لا تختر أي خيار.",
+    one: "اختر خيارًا واحدًا فقط.",
+    two: "اختر خيارين كحد أقصى.",
+    few: "اختر حتى {count} خيارات.",
+    many: "اختر حتى {count} خيارًا.",
+    other: "اختر حتى {count} خيار.",
+  },
   "status.agent.mcpConsentAllowOnce": "السماح مرة واحدة",
   "status.agent.mcpConsentAllowOnceDetail": "السماح بهذا الطلب من {name}.",
   "status.agent.mcpConsentAllowAlways": "السماح دائمًا",
@@ -101,6 +109,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "تظهر النتيجة في القناة {channel}، ويمكن لكل عضو في هذا الخادم يقرأ القناة رؤيتها.",
   "status.agent.creditsHoldBalance": "يستهلك ذلك {credits} من الأرصدة، والرصيد الحالي {balance} من الأرصدة.",
+  "status.agent.creditsHoldPaidOnly":
+    "يستهلك ذلك {credits} من الأرصدة، والرصيد الحالي {balance} من الأرصدة. الأرصدة المجانية ({free}) لا تغطي تكلفة {model}.",
   "status.agent.creditsHoldAgentsOff": "لا يمكن للوكلاء على هذا الخادم استخدام الأرصدة.",
   "status.agent.screenCapturePermissionNext": "قد يطلب منك macOS بعد ذلك السماح لـ OpenBot بـ «تسجيل الشاشة».",
   "status.agent.screenCaptureDisplay": "التقاط الشاشة {name} وإرسال الصورة إلى نموذج الوكيل.",
@@ -190,6 +200,7 @@ export const messages = {
   "status.agent.meetNotStarted": "لم تبدأ مكالمة Google Meet. حاول مرة أخرى بعد بضع دقائق.",
   "status.agent.meetStoppedAt": "توقف Google Meet عند هذه الخطوة: {detail}",
   "status.agent.meetStoppedWaiting": "توقف Google Meet أثناء انتظار {guest} للانضمام.",
+  "status.agent.meetRefused": "رفض Google Meet الضيف ولم يذكر السبب. اختر “Reconnect” للمحاولة مرة أخرى.",
   "status.agent.browserOpening": "جارٍ فتح صفحة ويب…",
   "status.agent.browserReading": "جارٍ قراءة صفحة الويب…",
   "status.agent.browserClicking": "جارٍ النقر على صفحة الويب…",

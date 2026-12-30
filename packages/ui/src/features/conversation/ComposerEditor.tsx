@@ -33,6 +33,7 @@ import type {
   ComposerThreadMessageMatch,
 } from "../../data";
 import { useText } from "../../text";
+import { liveTextParts } from "../../voice-segments";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { PluginIcon } from "../marketplace/PluginIcon";
 import { AnchoredTooltip } from "./AnchoredTooltip";
@@ -74,6 +75,7 @@ import {
   pickerOptionText,
   referenceMatches,
   skillMatchRank,
+  skillNameMatchRank,
 } from "./composer-picker";
 import {
   type AttachmentTokenActions,
@@ -168,6 +170,7 @@ const THREAD_SEARCH_MIN_QUERY = 3;
 const THREAD_SEARCH_DELAY_MS = 150;
 const THREAD_SEARCH_ROWS = 5;
 const APP_ROWS = 3;
+const MENTIONED_SKILL_ROWS = 3;
 const SKILL_ROW_STEP = 200;
 const PASTED_TEXT_FILE_NAME = "pasted-text.txt";
 const OFFICE_CLIPBOARD_HTML_MARKER = "urn:schemas-microsoft-com:office";
@@ -286,12 +289,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
         : [],
     );
   });
-  const matchingSkills = createMemo(() => {
-    const context = mention();
-    if (context?.trigger !== "$") return [];
-    const query = context.query.trim().toLocaleLowerCase();
+  function rankedSkills(query: string, matchRank: typeof skillMatchRank) {
     const ranked = usableSkills().flatMap((skill) => {
-      const rank = skillMatchRank(skill, query);
+      const rank = matchRank(skill, query);
       return rank === null ? [] : [{ skill, rank }];
     });
     ranked.sort((left, right) => left.rank - right.rank);
@@ -304,6 +304,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
       skill,
       showSlug: (nameCounts.get(skill.name.toLocaleLowerCase()) ?? 0) > 1,
     }));
+  }
+  const matchingSkills = createMemo(() => {
+    const context = mention();
+    if (context?.trigger !== "$") return [];
+    return rankedSkills(context.query.trim().toLocaleLowerCase(), skillMatchRank);
+  });
+  const mentionedSkills = createMemo(() => {
+    const context = mention();
+    const query = context?.trigger === "@" ? context.query.trim().toLocaleLowerCase() : "";
+    return query ? rankedSkills(query, skillNameMatchRank).slice(0, MENTIONED_SKILL_ROWS) : [];
   });
   const matchingMcpServers = createMemo(() => {
     const context = mention();
@@ -431,6 +441,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
         id: "threads",
         title: "composer.picker.section.threads",
         options: matchingThreads().map((thread) => ({ type: "thread" as const, thread })),
+      },
+      {
+        id: "skills",
+        title: "marketplace.tab.skills",
+        options: mentionedSkills().map((match) => ({ type: "skill" as const, ...match })),
       },
       {
         id: "messages",
@@ -700,8 +715,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
 
-  const dictationWords = createMemo(() => props.dictation?.text.trim().split(/\s+/u).filter(Boolean) ?? []);
-  const dictating = () => dictationWords().length > 0;
+  const dictationWords = createMemo(() => liveTextParts(props.dictation?.text ?? ""));
+  const dictating = createMemo(() => dictationWords().length > 0);
   let dictationView: HTMLDivElement | undefined;
   let dictationDraft: HTMLDivElement | undefined;
   createEffect(
@@ -1397,7 +1412,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       : undefined
                   }
                 >
-                  {index() === 0 ? word : ` ${word}`}
+                  {word}
                 </span>
               )}
             </For>

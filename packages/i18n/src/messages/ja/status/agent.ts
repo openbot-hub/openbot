@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.choiceLimit": { other: "{count} 個まで選択できます。" },
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
@@ -109,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "結果はチャンネル {channel} に表示され、このサーバーでチャンネルを読むすべてのメンバーが見られます。",
   "status.agent.creditsHoldBalance": "{credits} クレジットを使い、残高は {balance} クレジットです。",
+  "status.agent.creditsHoldPaidOnly":
+    "{credits} クレジットを使い、残高は {balance} クレジットです。無料クレジット（{free}）は {model} には使えません。",
   "status.agent.creditsHoldAgentsOff": "このサーバーのエージェントはクレジットを使えません。",
   "status.agent.screenCapturePermissionNext": "その後、macOS が OpenBot に画面収録を許可するよう求めることがあります。",
   "status.agent.screenCaptureDisplay":
@@ -203,6 +206,8 @@ export const messages = {
   "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
   "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",
+  "status.agent.meetRefused":
+    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",

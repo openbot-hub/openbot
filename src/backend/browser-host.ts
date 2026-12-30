@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
-import { join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -537,6 +537,8 @@ function newDocumentWaitMs(error: BrowserOperationError, sinceTypedMs: number): 
   return Math.min(NEW_DOCUMENT_WAIT_MS, Math.max(0, SUBMIT_BUTTON_WAIT_MS - sinceTypedMs));
 }
 
+const SCREENSHOT_TIMED_OUT = "Browser screenshot timed out.";
+const APP_DRAWING_CHECK_AFTER_MS = 5_000;
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -559,6 +561,12 @@ function alertTextWithoutSecrets(
   const scrub = new CardValueScrub();
   for (const value of secrets) scrub.addDocumentSecret(value, false, anyCase);
   return alerts.map((text) => scrub.text(text)).join("\n");
+}
+
+function neutralDownloadName(suggested: string, holdsSecret: (name: string) => boolean): string {
+  const extension = extname(suggested);
+  const kept = holdsSecret(basename(suggested, extension)) && !holdsSecret(extension) ? extension : "";
+  return downloadFileName(`download-${Date.now()}${kept}`);
 }
 
 export function createBackgroundWindow(): BaseWindow {
@@ -874,6 +882,7 @@ export class BrowserHost {
     { document: number; clears: number; errorsSinceNote: number }
   >();
   readonly #quitShortcut: (input: Input) => boolean;
+  readonly #appStoppedDrawing: Effect.Effect<boolean>;
   readonly #siteMemories: (agentId: string, hostname: string) => BrowserSiteMemory[];
   readonly #userBrowsing: BrowserUserBrowsing | null;
   readonly #hideFromWindowSwitchers: (window: BaseWindow) => void;
@@ -1007,6 +1016,7 @@ export class BrowserHost {
       computerOnline?: (memberId: string) => boolean;
       computerName?: (memberId: string) => string | null;
       quitShortcut?: (input: Input) => boolean;
+      appStoppedDrawing?: Effect.Effect<boolean>;
       pagePreload?: string;
       serviceWorkerPreload?: string;
       tabSleep?: {
@@ -1067,6 +1077,7 @@ export class BrowserHost {
     this.#computerOnline = options.computerOnline ?? (() => true);
     this.#computerName = options.computerName ?? (() => null);
     this.#quitShortcut = options.quitShortcut ?? (() => false);
+    this.#appStoppedDrawing = options.appStoppedDrawing ?? Effect.succeed(false);
     this.#siteMemories = options.siteMemories ?? (() => []);
     this.#userBrowsing = options.userBrowsing ?? null;
     this.#hideFromWindowSwitchers = options.hideFromWindowSwitchers ?? (() => {});
@@ -1781,7 +1792,11 @@ export class BrowserHost {
   }
 
   #tabInUse(tab: BrowserHostTab): boolean {
-    return (this.#activeTabId === tab.id && this.#viewShown(tab.view)) || this.#tabBusy(tab);
+    return (
+      (this.#activeTabId === tab.id && this.#viewShown(tab.view)) ||
+      this.#tabBusy(tab) ||
+      this.#pageRequests.sendsFile(tab.contents.id, Date.now() - this.#idleTabFreezeMs)
+    );
   }
 
   #tabBusy(tab: BrowserHostTab): boolean {
@@ -3048,7 +3063,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab?.pageStopped || tab.secret || tab.filledCard || tab.pendingRestore || tab.contents.isDestroyed()) return;
     if (this.#takeoverTabIds.has(tabId) || this.#userControlTabIds.has(tabId) || !tab.contents.isCrashed()) return;
-    tab.pendingRestore = () => reloadCrashedPage(tab);
+    tab.pendingRestore = reloadCrashedPage;
     tab.diagnostics.add({
       kind: "load",
       level: "error",
@@ -4059,6 +4074,27 @@ export class BrowserHost {
     );
   }).bind(this);
 
+  readonly #boundScreenshot = Effect.fn("BrowserHost.boundScreenshot")(function* <A>(
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    capture: Effect.Effect<A, BrowserOperationError>,
+    keepQueueBlocked: KeepQueueBlocked,
+  ): Effect.fn.Return<A, BrowserOperationError> {
+    const appStopped = yield* Effect.forkChild(
+      Effect.sleep(APP_DRAWING_CHECK_AFTER_MS).pipe(Effect.andThen(this.#appStoppedDrawing)),
+    );
+    return yield* boundEngineOperation(tab, capture, 10_000, SCREENSHOT_TIMED_OUT, keepQueueBlocked).pipe(
+      Effect.catch((failure) =>
+        Effect.gen(function* () {
+          const timedOut = failure.cause instanceof Error && failure.cause.message.startsWith(SCREENSHOT_TIMED_OUT);
+          if (!timedOut || !(yield* Fiber.join(appStopped))) return yield* failure;
+          return yield* browserFailure(new Error(sourceText("error.backend.browserAppNotDrawing")));
+        }),
+      ),
+      Effect.ensuring(Fiber.interrupt(appStopped)),
+    );
+  });
+
   readonly screenshot = Effect.fn("BrowserHost.screenshot")(function* (
     this: BrowserHost,
     tabId: string,
@@ -4071,11 +4107,9 @@ export class BrowserHost {
         yield* browserSync(() =>
           this.#requireNoKeptPassword(tab, "Browser screenshot", target ? CAPTCHA_SCREENSHOT_HINT : ""),
         );
-        const image = yield* boundEngineOperation(
+        const image = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(target, Date.now() + 10_000, true)),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image, format));
@@ -4092,11 +4126,9 @@ export class BrowserHost {
     return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
-        const captured = yield* boundEngineOperation(
+        const captured = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         if (!captured) {
@@ -4545,11 +4577,9 @@ export class BrowserHost {
                     }
                     return;
                   }
-                  const image = yield* boundEngineOperation(
+                  const image = yield* this.#boundScreenshot(
                     tab,
                     this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(undefined, undefined, true)),
-                    10_000,
-                    "Browser screenshot timed out.",
                     keepQueueBlocked,
                   );
                   imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image, "compact"));
@@ -6031,13 +6061,14 @@ export class BrowserHost {
     );
     target.on("will-download", (event, item, contents) => {
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents === contents);
-      if (tab?.secret) {
-        event.preventDefault();
-        return;
-      }
+      const startedProtected = Boolean(tab?.secret || tab?.keptSecrets);
+      const diagnose = (kind: "load" | "network", level: "error" | "info", message: string) => {
+        if (!tab || startedProtected || tab.secret || tab.keptSecrets) return;
+        tab.diagnostics.add({ kind, level, message, ...diagnosticUrlField(item.getURL()) });
+      };
       let note: BrowserDownloadNote | undefined;
       const noteDownload = (text: string) => {
-        if (!tab || tab.secret || tab.keptSecrets) return;
+        if (!tab) return;
         const scrubbed = redactText(tab.engine.scrubText(`Browser download in tab ${tab.id}: ${text}`));
         if (note && this.#downloadNotes.includes(note)) {
           note.text = scrubbed;
@@ -6053,8 +6084,8 @@ export class BrowserHost {
         this.#downloadNotes = [...this.#downloadNotes, added].slice(-MAX_DOWNLOAD_NOTES);
       };
       const stopped = (message: string) => {
-        if (!tab || tab.secret || tab.keptSecrets) return;
-        tab.diagnostics.add({ kind: "network", level: "error", message, ...diagnosticUrlField(item.getURL()) });
+        if (!tab) return;
+        diagnose("network", "error", message);
         noteDownload(message);
         this.#emitChanged();
       };
@@ -6070,7 +6101,10 @@ export class BrowserHost {
         stopped(DOWNLOAD_TOO_LARGE);
         return;
       }
-      const safeName = downloadFileName(item.getFilename());
+      const suggestedName = item.getFilename();
+      const safeName = tab?.engine.fileNameHoldsSecret(suggestedName)
+        ? neutralDownloadName(suggestedName, (name) => tab.engine.fileNameHoldsSecret(name))
+        : downloadFileName(suggestedName);
       const downloadPath = uniqueDownloadPath(
         this.#downloadsRoot,
         safeName || `download-${Date.now()}`,
@@ -6127,9 +6161,8 @@ export class BrowserHost {
         this.#reservedDownloadPaths.delete(downloadPath);
         if (state === "interrupted") stopped("Download failed before the file was complete. Try again.");
         if (state !== "completed") return;
-        if (!tab || tab.secret || tab.keptSecrets) return;
         const message = `Download complete: saved at ${downloadPath} (${item.getReceivedBytes()} bytes)`;
-        tab.diagnostics.add({ kind: "load", level: "info", message, ...diagnosticUrlField(item.getURL()) });
+        diagnose("load", "info", message);
         noteDownload(`${message}.`);
       });
     });
@@ -6485,7 +6518,7 @@ export class BrowserHost {
         level: "error",
         message: this.#crashText(tab, reload ? BROWSER_PAGE_CRASH_RELOADED : BROWSER_PAGE_CRASH_KEPT),
       });
-      if (reload) tab.pendingRestore = () => reloadCrashedPage(tab);
+      if (reload) tab.pendingRestore = reloadCrashedPage;
       this.#emitChanged();
     });
     let focusedBeforeCommit: WebContents | null = null;
@@ -7836,6 +7869,8 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
 const POPUP_ENVIRONMENT_TIMEOUT_MS = 10_000;
 
 const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
@@ -7851,13 +7886,22 @@ const STOPPED_PAGE_ERROR =
 
 const VIEW_START_CHECK_MS = 3_000;
 
-const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (tab: BrowserHostTab) {
+const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (
+  tab: BrowserHostTab,
+  keepQueueBlocked: KeepQueueBlocked,
+) {
   const url = currentTabUrl(tab);
   yield* browserCall(() => tab.contents.loadURL(url && url !== "about:blank" ? url : tab.requestedUrl)).pipe(
     Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS),
     Effect.ignore,
   );
-  yield* tab.engine.setEnvironment(tab.environment);
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.setEnvironment(tab.environment),
+    CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS,
+    "Browser environment change timed out.",
+    keepQueueBlocked,
+  );
 });
 
 const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (

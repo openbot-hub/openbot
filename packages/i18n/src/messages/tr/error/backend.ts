@@ -127,6 +127,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Kanalda onaylanmamış bir atama başlangıcı var. Silmeden önce sonucunu kontrol edin.",
   "error.backend.channelNotFound": "Böyle bir kanal yok.",
+  "error.backend.channelIdNear":
+    "{id} kimliğine sahip bir kanal yok. {name} kanalının kimliği {nearId} ve neredeyse aynı. Bu kanalı kastediyorsanız onun kimliğiyle tekrar deneyin.",
   "error.backend.channelMemberUnavailable": "Bir kanal üyesine ulaşılamıyor.",
   "error.backend.channelInstructionsTooLong": "Talimatları 2.000 karaktere kısaltın. Daha uzun talimatlar kaydedilmez.",
   "error.backend.channelWaitBeforeNewConversation":
@@ -517,7 +519,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot bu MCP sunucusundaki oturumu şu anda yenileyemedi. Oturum korunuyor ve sonraki istek yeniden deneyecek. Bu hata sürerse kullanıcı OpenBot'ta sunucudan çıkış yapıp yeniden giriş yapabilir.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "MCP sunucusu bu istek için OpenBot Google oturum açmasının verebileceğinden daha fazla erişime ihtiyaç duyuyor. Oturum diğer araçlar için korunur ve yeni bir oturum açma bu erişimi veremez. Kullanıcı bu işlemi uygulamanın kendisinde, örneğin web sayfasında yapabilir veya OpenBot'ta bu sunucu için kendi oturum açma uygulamasını kaydedebilir.",
+    "MCP sunucusu bu istek için OpenBot oturum açmasının verebileceğinden daha fazla erişime ihtiyaç duyuyor. Oturum diğer araçlar için korunur ve yeni bir oturum açma bu erişimi veremez. Kullanıcı bu işlemi uygulamanın kendisinde, örneğin web sayfasında yapabilir veya OpenBot'ta bu sunucu için kendi oturum açma uygulamasını kaydedebilir.",
   "error.backend.mcpServerUnreachable": "OpenBot sunucuya ulaşamadı. URL'yi ve ağınızı kontrol edin.",
   "error.backend.mcpServerUnreachableAt":
     "OpenBot'u çalıştıran bilgisayar {host} adresine bağlanamadı. O bilgisayardaki bir güvenlik duvarının, VPN'in, proxy'nin veya DNS filtresinin bu adresi engellemediğinden emin olun.",
@@ -612,6 +614,10 @@ export const messages = {
   "error.backend.promptInactive": "Bu istem artık geçerli değil.",
   "error.backend.promptAnswerMismatch": "İstem yanıtlarından biri etkin hiçbir soruyla örtüşmüyor.",
   "error.backend.promptChoiceOnly": "Bu soru yalnızca listelenen seçenekleri kabul eder. Bunlardan biriyle yanıt ver.",
+  "error.backend.promptTooManyChoices": {
+    one: "Bu soru yalnızca {count} seçenek kabul eder. Diğerlerini kaldırıp yanıtını yeniden gönder.",
+    other: "Bu soru en fazla {count} seçenek kabul eder. Bazılarını kaldırıp yanıtını yeniden gönder.",
+  },
   "error.backend.approvalInactive": "Bu onay artık geçerli değil.",
   "error.backend.feedbackNeedsPhone":
     "Bu raporu yalnızca OpenBot telefon uygulaması gönderebilir, çünkü telefonun sürümünü ve destek günlüğünü ekler. Bu sohbeti telefonda açın. Bu mesajı orada görürseniz telefon uygulamasını güncelleyin.",
@@ -695,6 +701,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",
   "error.backend.browserScreenshotViewportCut":
     "Yakalama sırasında tarayıcı görünümünün boyutu değiştiği için ekran görüntüsü öykünülen görünüm alanının tamamını gösteremedi. Ekran görüntüsünü yeniden al.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot pencerelerini çizmeyi durdurdu, bu yüzden tarayıcı ekran görüntüsü alamıyor. OpenBot, bilgisayarın kilidi açıkken ve bilgisayar kullanılırken bunu düzeltmeye çalışır. Bir dakika sonra tekrar deneyin. OpenBot penceresi hâlâ donuksa OpenBot'tan çıkıp yeniden açın.",
   "error.backend.browserTypingValueRefused": "Alan metni kabul etmedi ve değerini korudu. {format} biçimini kullanın.",
   "error.backend.browserTypingReadOnly": "Alan salt okunur ve değerini korudu.",
   "error.backend.browserTypingValueChanged":

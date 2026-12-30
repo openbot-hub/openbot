@@ -100,6 +100,7 @@ interface ChatVisualProps {
   seed?: ChatVisualSeed | undefined;
   onSave?: ((patch: StudioAppPatch) => void) | undefined;
   onPageError?: ((text: string) => void) | undefined;
+  onBlank?: ((blank: boolean) => void) | undefined;
   live?: ChatVisualLive | undefined;
   picking?: boolean | undefined;
   onPick?: ((pick: ChatVisualPick) => void) | undefined;
@@ -197,6 +198,7 @@ function VisualFrame(props: ChatVisualProps) {
       srcdoc={pageDocument()}
       style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
       onLoad={() => {
+        props.onBlank?.(false);
         if (frame && untrack(theme)) {
           sendTheme();
           if (props.focusOnLoad?.()) frame.focus({ preventScroll: true });
@@ -253,6 +255,9 @@ function VisualFrame(props: ChatVisualProps) {
         return;
       case "focused":
         if (document.activeElement === frame) props.onUse?.();
+        return;
+      case "blank":
+        if (!staticPage()) props.onBlank?.(message.blank);
         return;
       case "save":
         if (props.standalone) props.onSave?.(message.patch);

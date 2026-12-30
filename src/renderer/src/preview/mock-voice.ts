@@ -163,6 +163,9 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     getModelStatus: async () => status(settings.modelId),
     getModelStatuses: async () => VOICE_MODEL_IDS.map(status),
     prepareModel: () => download(settings.modelId),
+    ensureDefaultModel: async () => {
+      if (settings.modelId === "tinyasr") void download("tinyasr");
+    },
     downloadModel: ({ modelId }) => download(modelId),
     cancelModelDownload: async ({ modelId }) => {
       const transfer = transfers.get(modelId);

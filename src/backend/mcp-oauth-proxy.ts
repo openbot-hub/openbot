@@ -13,6 +13,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
+import { Agent } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
@@ -74,6 +75,7 @@ const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
 const CALL_IDLE_MS = 5 * 60_000;
+const withoutTimeLimits = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
@@ -136,13 +138,12 @@ export interface McpOAuthProxyOptions {
 export interface McpApprovalPrompt {
   origin: McpCallOrigin;
   serverName: string;
-  serverUrl: string;
   tool: string;
   message: string;
   requestedSchema: DynamicRecord;
 }
 
-type McpApprovalHandler = (
+export type McpApprovalHandler = (
   agentKey: string,
   prompt: McpApprovalPrompt,
   signal: AbortSignal,
@@ -822,7 +823,6 @@ export class McpOAuthProxy {
           {
             origin: approval.origin,
             serverName: target.name?.trim() || new URL(target.url).hostname,
-            serverUrl: target.url,
             tool: call.name,
             message: form.message,
             requestedSchema: form.requestedSchema,
@@ -1085,6 +1085,7 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
         headers: currentHeaders,
         ...(body ? { body } : {}),
         ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: withoutHeaderLimit } : {}),
+        ...(idleMs > CALL_IDLE_MS ? { dispatcher: withoutTimeLimits } : {}),
         redirect: "manual",
       },
       controller,

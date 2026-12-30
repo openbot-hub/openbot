@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Tüm bakiyeleri göster",
   "mobile.settings.credits.onServers": { one: "{amount} sunucuda kredi var", other: "{amount} sunucuda kredi var" },
   "mobile.settings.credits.yours": "Kişisel hesap",
+  "mobile.settings.credits.activity.license": "Lisans kredileri",
+  "mobile.settings.credits.activity.licenseExpired": "Lisans kredileri sona erdi",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} sunucusunda {amount} kredi var",
     other: "{name} sunucusunda {amount} kredi var",
@@ -509,6 +511,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Buradaki hiçbir model tüm dillerinizi iyi bilmiyor.",
   "mobile.settings.voice.models.gradeHelp":
     "Notlar, bir modelin dillerinizin her birini ne kadar iyi bildiğine dair OpenBot tahminidir; A (en iyi) ile C arasındadır. 3 veya daha fazla dilde satır en düşük notu gösterir. Tire, modelin o dili desteklemediği anlamına gelir.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice açık. Sunucu desteklediğinde, bir ajanla yapılan sesli konuşmalar bu yanıt sesini değil GPT Live Voice'u kullanır. Orada yanıt sesini kullanmak için Ayarlar > Ses bölümünden GPT Live Voice'u kapatın.",
   "mobile.settings.voice.models.gradeUnknown": "sunucuya bağlı",
   "mobile.settings.voice.models.notSupported": "desteklenmiyor",
   "mobile.settings.voice.models.allLanguages": "Tümü",
@@ -551,10 +555,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "Aynı 25 Avrupa dilinde Parakeet v3'ten daha az hata.",
   "mobile.settings.voice.models.description.zipformerThai": "Yalnızca Tayca. Küçük ve hızlı.",
   "mobile.settings.voice.models.description.lomasubOpen": "Yalnızca Tayca. Zipformer Thai'den daha az hata.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 dil, dil başına küçük indirme. Konuşulan dili bulur veya bir dil seçebilirsiniz.",
   "mobile.settings.voice.models.description.senseVoice": "Çince, Kantonca, Japonca, Korece ve İngilizce. Hızlı.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90'dan fazla dil. Konuşmanızı ElevenLabs'e gönderir.",
   "mobile.settings.voice.models.description.serverListen": "Kendi ses sunucunuzda çalışır, örneğin Whisper.",
@@ -802,7 +809,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Sesini araba mikrofonuyla kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır. Araba mikrofonu sesini telefondan farklı duyar, bu yüzden OpenBot araba için ayrı bir kayıt tutar.",
   "mobile.settings.voice.carPlay.connect":
-    "Araba mikrofonuyla kaydetmek için bu telefonu {car} ile bağla. Bunu araba park hâlindeyken yap.",
+    "Bu telefonu {car} ile bağla ve araba ekranında OpenBot'u aç. Ardından araba park hâlindeyken burada araba mikrofonuyla kaydet.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Sesini arabada yeniden kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır.",
 } as const satisfies PartialTranslation<typeof source>;

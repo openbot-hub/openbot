@@ -215,6 +215,7 @@ import {
   agentFileInputs,
   agentHandoffText,
   agentStepText,
+  approvedInputNote,
   blankTextMeansSilence,
   conditionAnswer,
   conditionPrompt,
@@ -252,7 +253,7 @@ const SUBSCRIPTION_MEDIA_AT_ONCE = 2;
 const paysWithCredits = (provider: WorkflowMediaProvider) =>
   provider === "sunra" || provider === "higgsfield" || provider === "openbot";
 
-class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
+export class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
   cause: Schema.Defect(),
 }) {}
 
@@ -1690,6 +1691,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               ? `${task.trim() || "Do this step of the workflow with the input below."}\n\n${agentAnswerAsk(fields)}`
               : task,
             text,
+            approvedInputNote(graph, node.id, latest),
           );
         };
 
@@ -2984,6 +2986,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),
+                    ...(node.kind === "condition" ? { sources: failed.sources } : {}),
                   },
                   now(),
                 ),

@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Podgląd niedostępny",
   "preview.unsupported.description": "Ten typ pliku można otworzyć w domyślnej aplikacji.",
   "preview.unsupported.openExternally": "Otwórz zewnętrznie",
+  "preview.blankPage.description":
+    "Ta strona potrzebuje plików lub funkcji przeglądarki, których nie ma w podglądzie. Poproś agenta o wersję, która działa tutaj.",
   "preview.tooLarge.title": "Plik jest za duży na podgląd",
   "preview.tooLarge.description": "Podgląd działa do 100 MB. Możesz otworzyć ten plik w domyślnej aplikacji.",
   "preview.tooLarge.pageDescription":

@@ -391,8 +391,10 @@ export function ChatView({
     "accent-foreground",
   ]);
   const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
-  const [selection, setSelection] = useState<{ message: ChatBubbleMessage; selected: string } | null>(null);
-  const selectionQuote = selection ? selection.selected.trim() || markdownPlainText(selection.message.body) : "";
+  const [selection, setSelection] = useState<{ message: ChatBubbleMessage; shown: string; selected: string } | null>(
+    null,
+  );
+  const selectionQuote = selection ? selection.selected.trim() || markdownPlainText(selection.shown) : "";
   const [replyFocusVersion, setReplyFocusVersion] = useState(0);
   const draftChat = useMemo(
     () => ({ kind: target.kind, serverId: target.serverId, id: target.id }),
@@ -1061,7 +1063,7 @@ export function ChatView({
     };
   }, [stopTurn, activeTurnId, target.id, errorMessage, t, failureContext, stillShown]);
 
-  function sendMessage(value: string): boolean | Promise<boolean> {
+  function sendMessage(value: string, keepFocus: boolean): boolean | Promise<boolean> {
     if (!canSend) return false;
     const body = value.trim();
     const files = attachments.items;
@@ -1098,9 +1100,10 @@ export function ChatView({
         hostMessageId(selection.message.id),
         files,
         replaces,
+        keepFocus,
       );
     } else {
-      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces);
+      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces, keepFocus);
     }
     attachments.clear();
     return true;
@@ -1121,11 +1124,15 @@ export function ChatView({
     replyToMessageId: string | null,
     files: typeof attachments.items,
     replaces: readonly string[] = [],
+    keepFocus = false,
   ): OutboxMessage {
     setSelection(null);
     if (detached) showLatest(false);
-    if (!sendsToQueue && ready) motion.beginSendClosingKeyboard();
-    Keyboard.dismiss();
+    if (!sendsToQueue && ready) {
+      if (keepFocus) motion.beginSend();
+      else motion.beginSendClosingKeyboard();
+    }
+    if (!keepFocus) Keyboard.dismiss();
     void haptics.impact();
     setShowStarter(false);
     return outbox.add(
@@ -1237,7 +1244,7 @@ export function ChatView({
   }, []);
   const latestSend = useRef(sendMessage);
   latestSend.current = sendMessage;
-  const send = useCallback((value: string) => latestSend.current(value), []);
+  const send = useCallback((value: string, keepFocus: boolean) => latestSend.current(value, keepFocus), []);
   const latestKeepWorking = useRef(() => {});
   latestKeepWorking.current = () => {
     if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
@@ -1304,9 +1311,9 @@ export function ChatView({
         : undefined,
     [stillWorkingMessageIds, messageAliases],
   );
-  const selectText = useCallback((message: ChatBubbleMessage) => {
+  const selectText = useCallback((message: ChatBubbleMessage, shown: string) => {
     Keyboard.dismiss();
-    setSelection((current) => (current?.message.id === message.id ? null : { message, selected: "" }));
+    setSelection((current) => (current?.message.id === message.id ? null : { message, shown, selected: "" }));
   }, []);
   const changeSelection = useCallback(
     (selected: string) =>
@@ -1681,6 +1688,7 @@ export function ChatView({
                     raised={raised}
                     onChangeDraft={setDraft}
                     onSend={send}
+                    closesAfterSend={answersQuestion}
                     onStop={stopWork ? stopWork.stop : requestStop}
                     keyboardProgress={motion.keyboardProgress}
                     menuOpen={attachments.menuOpen}

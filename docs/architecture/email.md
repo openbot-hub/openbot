@@ -235,7 +235,9 @@ adapter: Graph only sends, and only when SMTP is off.
   until it is removed or corrected. The send and draft contracts do not change: they still get a
   list of addresses.
 - A watcher keeps one more connection in IDLE on the inbox (NOOP every 2 minutes when the server has
-  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. New mail applies
+  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. After 2 minutes
+  with no event it searches for new mail itself, because a server can miss an event or show a new
+  email in a search only some seconds after the event. New mail applies
   the rules: a sender rule for the exact address wins; else the domain rule with the longest domain
   that is the sender's domain or a parent of it (`@example.com` also matches `@mail.example.com`). The first pass of a connection without rules takes the newest UID from the
   `SELECT` and does not search; after that, new mail searches only the UIDs after the last seen UID. New mail, an expunge and
@@ -412,6 +414,8 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
   headers of the old one when `replyTo` is `null` or the original message is gone. It returns the new
   ref. When the old draft is gone, or its delete fails, the save still succeeds. A `replaces` ref
   outside the Drafts folder returns `missing`.
+- `composeMessage` writes CRLF line ends in the full message (MailComposer `newline`). Cyrus servers, such
+  as Fastmail, refuse an APPEND with a bare LF (`Message contains bare newlines`).
 - OpenBot saves drafts as text only. So a draft with formatting cannot be changed in OpenBot: the
   Drafts place shows it with a note, and the reply box of its thread starts empty. Gmail adds an HTML
   part to each draft, so `isFormattedEmailHtml` (`packages/contracts`) looks for tags and attributes
@@ -602,14 +606,21 @@ their client sees.
   `EMAIL_LIMITS.html` characters, with comments, scripts and the title removed (`mailHtml`). The
   optional `EmailMessage.inline` lists the inline picture parts (`Content-ID`, part, size) that the
   HTML uses as `cid:` URLs, at most `EMAIL_LIMITS.inlinePictures`. It lists only the types in
-  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`) up to
-  `EMAIL_LIMITS.inlinePictureBytes`, so a client never downloads a part that it refuses. An older
-  peer ignores both fields.
+  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`, and `application/octet-stream`, which
+  some mail programs give a picture) up to `EMAIL_LIMITS.inlinePictureBytes`. The client checks the
+  bytes. A picture part of another type, such as SVG, or a larger one is in `attachments`, so the user
+  can save it. It does not count as a file in the message list or for a workflow. An older peer ignores
+  both fields.
+  When the HTML is longer than `EMAIL_LIMITS.html`, the message has no `html` and `truncated` is true,
+  so the reader shows "This message is too long to show in full". Workflows and follow-ups use
+  `isTextTruncated`, which stays false when the text is complete.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
-  each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
+  each link that is not `http`, `https` or `mailto`. The text and pictures in a form stay. An `img` with
+  no `src` gets the first `srcset` address of the `img` or its `picture`, so that "Show pictures"
+  applies to it. Each client shows the HTML in an `iframe` with
   `sandbox="allow-same-origin"` (no scripts), `srcdoc`, no referrer and its own Content Security
   Policy: `default-src 'none'`, `img-src data:`, inline styles only, no forms and no base URL. The
   parent frame policy also applies.
@@ -1031,7 +1042,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
   formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
-  also checks which drafts the desktop and the phone let the user change. It writes
+  also checks which drafts the desktop and the phone let the user change, a received email with HTML
+  that is too large, and which embedded pictures are shown or listed as files. It writes
   `.openbot-build/email-draft-formatting-e2e/report.json`.
 - `scripts/workflow-email-secrets-e2e.ts` runs real workflows with the real Vault and mail service against
   local IMAP and SMTP servers: a held reply and its draft, ordinary text that equals a password, a value

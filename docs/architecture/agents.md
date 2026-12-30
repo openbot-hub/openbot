@@ -195,9 +195,14 @@ an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such
 email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
 Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
 outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
-the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+the arguments of a tool call. A result
 that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
 with no text and no signal; the run prompt tells the agent this.
+
+An agent step of a workflow gets the same failure (`workflowStepOwesAnswer`, #45889): the step shows as
+failed with Retry, and the steps after it do not run. Without it, the step and the email after it showed as
+done, and no email was sent. A step with answer fields does not get it, because the workflow asks the agent
+to correct its answer. Steps of a routine handoff do not get it.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -1342,8 +1347,8 @@ Codex refuses a session that another Codex program has open. A run of the routin
 session, and later runs use that session (#37465). The new session does not get what somebody added
 to the old session in the other program. `CodexArchiveRetries` archives the old session after the
 other program closed it, and keeps it when the last turn is not from a routine run or a message in
-OpenBot. That includes a session that ended with a compaction, because the database has no row for a
-compaction turn. A message that a person types, in a routine thread or in another chat, does not
+OpenBot. A compaction turn does not count, because the database has no row for it and it has no message
+(`CodexAppServerClient.newestTurn`). A message that a person types, in a routine thread or in another chat, does not
 replace the session: it fails with the reason, so the chat does not split from the one in the other
 program.
 
@@ -1613,6 +1618,9 @@ a paused workflow.
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
   approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
+  An approval passes its input on unchanged, so the prompt of an agent step says when a person approved that input
+  (`approvedInputNote`), directly or through conditions that read only approved text. The note stands before the input block, names the approved inputs when
+  only some of them are, and covers only that text: no attached file and no other value that the task holds. The agent step after that one gets no note, because the person did not see the answer that it reads.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with
@@ -1806,7 +1814,9 @@ the ⌘1-9 order. It stays in the mention picker, and its unread replies count f
 hidden agent that waits for the user (a question, an approval or a browser
 handoff) shows in "Needs you". When the server level is "all" and the user set no level for the
 agent, a hidden agent notifies at "needs-me" (`agentNotificationLevel`), on the desktop, the web
-client and the host's push to a phone. A failed turn does not notify at that level.
+client and the host's push to a phone. A failed turn does not notify at that level. The Dynamic Island
+and the phone's Live Activity, from the phone and from the host, leave out the unread replies of a
+hidden agent, but still show its work, failed turns and requests.
 
 Up to version 0.68.0 a hide stopped the agent: the host refused its messages with
 `error.backend.recipientHidden`, held its queue and did not run its routines. The first start of a
@@ -2191,7 +2201,8 @@ number added the thread messages, so a routine that runs often raised a number t
 did not clear (#5973). A closed folder counts only the agents' chats. The Dynamic Island keeps the
 chat-only count: it shows and opens a message of the agent's chat, and a side thread's messages are
 not in it. "Mark all read" reads the agent's chat and each open side thread with unread agent
-messages, such as a routine's thread (`agentUnreadReplies` in `conversation-context.tsx`). The desktop
+messages, such as a routine's thread (`agentUnreadReplies` in `conversation-context.tsx`). **Mark read** in
+the menu of an agent does the same on the phone (`useMarkAgentThreadsRead`). The desktop
 reads the marks of an agent only after it reads that agent's thread list, so after a start an agent
 that is not open shows no thread badge until a thread event arrives or the person opens it. The host sends no event when
 a mark moves; a client reads the marks again when `agent-tasks-changed` arrives with a thread whose state, outcome or
@@ -2396,6 +2407,18 @@ database, so it has a state of its own: as "paused", the check rejected the answ
 that the agent saw more than the summary shows. The names stay exactly as saved, so the redaction that runs next
 finds each saved secret. The list summary does not start with "active routine:", because that text tells the check
 that the later work is done (#42952).
+In code mode, Codex sends no item for the output of a script (`exec`), so the steps do not show what the script
+printed. The check then asked again for values that the agent had (#45582). For a Codex turn, OpenBot reads these
+outputs from the Codex session file (`codex-script-outputs.ts`), for all turns of the request. It uses the path, size
+and time limits of the wait reader. The check gets at most 3 outputs of 600 characters. OpenBot masks the
+full output before its own cut, and drops the text after a cut that Codex made, because the start of a secret can be in
+the part that is gone. Of such an output it shows only the start, never the 8,192 characters before the cut, which can
+hold the first half of a secret. A script that only runs commands or patches, with no calculation, comes last, because its steps
+already show their results. When an output is missing, older than the part of the file that OpenBot reads, or fully masked, the check gets the rule that the agent saw it, and must accept values from it. That rule does
+not cover a changed file, a sent message or a passed test. After an earlier check, a second rule stands directly below
+the earlier notes: at the end of the prompt, `gpt-6-luna` did not follow it. A native web search shows its query and
+the titles and addresses that it found. `scripts/finish-check-bench.ts` has these cases, and
+`scripts/codex-code-mode-mcp-e2e.ts` checks the outputs of a new and a resumed chat with the installed CLI.
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
@@ -2432,6 +2455,15 @@ with `show_message` is a progress message with no step, so the check gets it as 
 that the user already read it. Without it, the check told the agent to explain again after a card that the user had
 answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
 got the full text.
+The text of a card or a question is a `<shown-message>` too (`shownCardText`), because the tool step gives only its
+result. Without it, the check asked again for a draft that the user had read on an approval card (#45249). The check
+gets the card as the user left it, so a draft that the user edited has the edited text, but no other typed answer. The
+first line names the card, its buttons and how it ended: without it, a request that asked for a draft only on a card
+still got a "continue", because the draft looked like chat text. A card
+counts only when the user answered it, skipped it or closed it with a new message, and when the request is from the
+user. Cards for keys, Vault, location, health data and secret fields are left out. A card or a question that the user
+skipped is also in `<skipped-forms>`, as a skipped form: without it, a request to wait for the answer on the card got a
+"continue", and the agent opened the same card again.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
@@ -2465,6 +2497,11 @@ as an open plan step, with the same line and count (#23634). Only this check als
 `waitsForUser`: did the agent stop before an open step because the user must approve, answer or do something?
 When the request itself says to stop there and ask, "done" is a correct verdict, so the verdict alone does not
 show the wait. The answer never stops a plan against a "continue" verdict.
+When this check is off, fails, or gives no "continue" verdict and no wait, a question directly above the list that closes
+the answer counts as a wait (`asksAboveClosingList`, #45134). The wait is saved, so the later steps go on after the
+user's answer. A question that only asks to go on ("Shall I continue?") does not count, and neither does a "?" in
+code or a web address, or a question that the reply answers with yes or no. `waitsForUser` does not include this case:
+that path skips the plan check and saves no wait.
 While a teammate, a thread, a subagent, a channel or a workflow run still works on an earlier request of the chat, this
 check also asks what the plan step that would continue needs, and who gives it (`stepNeedsFrom`). An answered status
 question is "done", so the verdict alone does not show that the step waits. "running" or "user" (some models call a
@@ -2498,6 +2535,14 @@ run opened counts for the main chat and for the thread of the routine, because t
 the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
+The request that opened the wait gets the finish check too, also in its later turns (`openedWait`, #45914). Before, an
+open wait stopped each continuation of that request, so an agent that opened a wait for a fallback run stopped with
+other work open. Only a "continue" verdict goes on here: with no verdict, or with no finish check, the request stays
+stopped with no stop line, also with an open plan step. A routine run, a turn that a wait woke, a teammate's reply, the
+second turn after an acknowledgement and the recovery after a failure still stop on an open wait. The result of
+`await_event` tells the agent to finish the other work first, and that this request needs no second wait but a later
+request needs its own. A routine run can close a wait in its own thread, and the chat is not told. With the text "the
+wait stays open", the agent opened no wait for the next request.
 The finish check does not know the active routines of the agent. Before, the agent said that a routine does the rest
 later, the check continued it again and again, and the chat showed the stop line while the routine did the work
 (#40479). So when the check wants to continue a request from a person, or an open plan step, and the agent has active
@@ -2636,9 +2681,17 @@ notifications that `TurnLifecycle` sees; they are in memory only, so after a res
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
 refuses the caller itself, a channel turn, and a turn that any delivery other than the caller's
 started, so an agent cannot stop work from the user, a routine, or another agent. It cancels the
-caller's queued requests to the target, in its main chat and in its threads
+caller's queued requests to the target, in its main chat, and in its threads when the calling chat asked for them
 (`MailboxStore.queuedRequestIdsFrom`), before it sends `turn/interrupt`, because the interrupted
-turn drains the queue as it completes. It does not stop a thread that starts or runs.
+turn drains the queue as it completes. It also stops each running thread that the caller started in the target,
+with its commands, when all deliveries of the running turn come from the chat that calls (#45214). The chat is the
+thread that gets the answer: the main chat, a side thread or a linked chat. A channel cannot start such a thread. A
+wait or a routine that runs in the main chat counts as the main chat. Work of another chat goes on, because that chat
+waits for the result. The tool checks this again just before the stop, and it does this also when it refuses to stop
+the main chat or a channel turn. It waits for a thread that still starts. `stoppedThreads` gives the title and the
+redacted last answer of each thread that ended, because an agent stop sends no result and no note to the caller. A
+thread that the user, a routine or another agent started, or whose running turn also has a message from them, goes on
+and stays in `runningTasks`.
 When the target is still starting a turn, it cancels them before it waits for the start, and again
 after the wait, because a start that fails puts its request back in the queue. It keeps the caller's
 answers, because the target can hold them (see below). The stop sends no message and starts no turn, so the target is idle after it, unless
@@ -2680,7 +2733,9 @@ action OpenBot does itself (an email or an archive) closes when a new card shows
 cannot run after a corrected one, and it does not leave its turn while the action runs. An app form
 (an MCP elicitation) closes after the same 10 minutes, also in a routine thread: OpenBot answers the app with
 `cancel`, the card shows that it expired, and it takes no late answer, because the app no longer waits for
-one. Two cards use the same path but come from Codex, which keeps waiting (`codexAsksItself`), so they have no
+one. The Gemini CLI answers each app form with `cancel` itself (`cancelsMcpForms`), so for a local (stdio) server
+OpenBot shows the form and answers the server (`mcp-stdio-forms.ts`). That card closes 165 seconds after the
+start of the tool call, before the 3-minute limit of the CLI. Two cards use the same path but come from Codex, which keeps waiting (`codexAsksItself`), so they have no
 limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. These hold
 their turn until the answer: permission approvals, secret questions, app forms with a secret field, location
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
@@ -2789,8 +2844,15 @@ in its session too, from any sender, also a person: the channel keeps the task's
 so a routine set to skip at a limit keeps its run. Only a turn of one request runs again this way.
 When a backup model would take the turn in the agent's own chat, the run again is on that backup.
 Before, the task stopped until the person clicked Continue (#11425). The turn did no step, so it
-repeats nothing. A second empty run, or an empty turn from the person outside a channel, shows the
-error. A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
+repeats nothing. A second empty run shows the error.
+A person's message in an agent chat also runs once more after an empty turn, on the same model and
+before a backup model, because an empty turn can be an intentional silence (#17446). A note asks the
+agent to answer, or to answer only `[[no-update]]` when the message needs no reply. The marker stays
+out of the chat, also while it streams and when OpenBot reads the provider history at a start, and the
+turn ends quietly. A second empty run shows the error or moves to the backup model. This does not apply
+to external chats, slash commands, a message that continues earlier work, a message that already ran
+again in a new session, or a turn that the provider failed with no reason (#30743).
+A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
 on its card.
 A channel turn that did steps and then ends with no answer does not run again, because its steps can
 repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it
@@ -3051,7 +3113,21 @@ puts those deliveries back in the queue with `restoreUnsteered`, so they run in 
 the sender gets no "blocked" note (#15062). A channel steer sends a channel message id, not a
 delivery id, so this does not cover it. OpenCode can still give its kept copy to a later prompt, as
 it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
-of the race and that a read steer does not run again. When OpenBot runs a turn again by itself (a refused
+of the race and that a read steer does not run again. When a person stops the turn, Codex, Claude and the ACP agents
+with a steer request list the accepted steers that the turn did not read in `stoppedSteers`. Nothing runs them. The turn
+end saves the text and file paths of each message from a person with `restoreHandoff`, and the next message of the same
+chat or thread carries them once, also after a restart (#45712). A message that the agent runs as a typed command, such
+as `/compact`, goes without the note, and the message after it carries the note (`handoffOnlyHasStoppedSteers`). The note is not saved when the note of removed pictures
+has the text already. Antigravity, Devin and Pi do not report `stoppedSteers`.
+`scripts/claude-stop-queued-steer-e2e.ts` and `scripts/codex-lost-steer-e2e.ts` check this.
+When the provider process ends during a turn, the accepted steers that have no answer yet go back to the queue and run
+in a turn of their own. For Codex, this is also a steer that the model took (`#unansweredSteers`), until the agent writes
+text or starts a step: reasoning and a compaction do not count. Codex and the ACP clients report them with
+`openbot/unread-steers` before `exit`, and an ACP session process reports them in `unreadSteers` of its failed turn.
+Antigravity and Devin steer with a second prompt. For them, `unansweredPromptSteers` holds a message until the earlier
+prompt ended and then text or a tool call came, or until its own prompt ended. OpenBot uses it only when the process ends.
+`scripts/codex-lost-steer-e2e.ts` and `scripts/antigravity-steer-e2e.ts` check this.
+When OpenBot runs a turn again by itself (a refused
 session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
 (`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered
 message does not wait behind the work that it corrects (#38377). A message that only waited keeps the usual start
@@ -3082,6 +3158,14 @@ When a person sends a message, OpenBot tells Gemini how many commands still run.
 Gemini can answer before the commands end. If a command still runs, a `usage_update` can end
 the reply to that message. Other progress notes stay in the work steps. This shows a short reply
 as a separate message without exposing partial text.
+That short reply can be only a preamble (#44186). So the client also remembers the last text after the message,
+and `#keepReplyDuringCommands` keeps it in the chat when a command that ran at that time ends, also when a step
+follows the text. When more of these commands still run, the text is kept only if the agent already waits. A
+text that only announces the next step does not replace an earlier one. The notes between stay in the steps.
+The text is kept one time for each message: a note about the first command does not show when a second command
+still runs. When the user sends one more message while the agent waits, the text is kept before that message.
+The rule needs a message that joined the running turn, and `#showsTextBeforeWake` leaves out teammates,
+routines and channels.
 The turn stays open for the remaining results. A daemon does not keep the turn open.
 
 A command end or a timer can also wake Antigravity while its prompt is still open (#11498). The CLI
@@ -3395,7 +3479,8 @@ commands. Claude Code answers its own commands, such as `/help`, without the mod
 A command that it marks as `builtin`, except `/compact`, thus stays in one text with the notes, and so
 does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
 shown thread reports, the closed questions and the turn context blocks thus wait for the next
-message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
+message, as does a handoff that has only the messages of a stopped turn. A pending history handoff keeps `/compact` as
+plain text. Other providers get one
 joined text. In the main chat of a Gemini agent, OpenBot compacts by itself for `/compact`
 ([providers](providers.md)). `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
 a local fake API.
@@ -3419,7 +3504,8 @@ visible reply, the client holds the steer (`heldSteers`), so the reply is not cu
 with `priority: "now"` when Claude starts a thinking block or a tool call after the text, and with no
 priority when the step ends. A reply that continues after the output limit stays protected until its
 text continues or it starts a tool call. When the person stops the turn, the client drops a held steer,
-as it does with an unread steer, so Claude does not start a new turn after the stop. While a question, an elicitation, a write approval, or a browser
+as it does with an unread steer, so Claude does not start a new turn after the stop. The next message carries its text
+(`stoppedSteers`). While a question, an elicitation, a write approval, or a browser
 sign-in or secret card (`request_takeover`, `submit_secret`) waits for the person (`personRequests`),
 the client moves nothing: the open card stays the one that Claude waits for, and the steer arrives
 after the answer (#15776). A message from another agent or a routine that the busy-message mode steers
@@ -3540,7 +3626,8 @@ read-only `openbot.list_models` returns the models of each provider that the mod
 their reasoning efforts and the default model for a request that names only a provider. With no
 `query`, a provider lists its default model, the models that local agents use as their model or as a
 backup model, then its first catalog models up to 8 models in total; `omittedModels` counts the
-others. A `query` searches all models by the words of their id or name and returns 20 at
+others. A listed model that an admin turned off, but that an agent uses, is also in `turnedOffInUse`
+with the setting that turns it on. A `query` searches all models by the words of their id or name and returns 20 at
 most. `create_agent` and `update_profile` still accept each catalog model, and an unknown model
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
@@ -3811,7 +3898,9 @@ response for HTML attachments. A local HTML preview can load supported assets fr
 the page goes to another HTML file in its folder or below it, that file shows in the same tab with the
 same sandbox, frame script and remote content setting as the opened page. Only the app window can
 frame it (`frame-ancestors`): inside another page, the frame script would give its text to that page.
-A clicked link still opens a new tab. Downloaded bytes have no local asset folder, so a page of a
+A clicked link still opens a new tab. Script files next to the page, cookies and IndexedDB stay
+blocked. When one of them stops the page and it stays empty, the frame script sends `CHAT_VISUAL_BLANK`
+and the file panel shows a message until the page draws something. Downloaded bytes have no local asset folder, so a page of a
 joined server has no such files.
 If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
 does not change the MIME type of an imported attachment.

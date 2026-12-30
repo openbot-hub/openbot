@@ -156,9 +156,12 @@ export const messages = {
     "Achte auf das Geschenksymbol. Deine Willkommenscredits müssen für die gesamte Anfrage reichen. Du kannst sie weder mit gekauften Credits kombinieren noch auf einen Server übertragen.",
   "sitePage.credits.license": "Pakete und Lizenzen",
   "sitePage.credits.licenseBody":
-    "Öffne in der App „Credits“, um ein Paket für dich oder einen Server zu kaufen. Starter enthält monatlich {starter} Credits. Team enthält {team} für {people} Personen und {extra} pro weiterer Person. Ungenutzte Lizenzcredits verfallen jeden Monat.",
+    "Öffne in der App „Credits“, um ein Paket für dich oder einen Server zu kaufen. Jede Person mit einer Lizenz erhält jeden Monat {amount} Credits. Ungenutzte Lizenz-Credits verfallen jeden Monat.",
   "sitePage.credits.googleAppsBody":
     "Bei der Google-Anmeldung über OpenBot teilen sich Gmail, Google Kalender und Google Drive pro Server monatlich {free} kostenlose Aufrufe. Danach erhältst du für 1 Credit {perCredit} Aufrufe. In Gmail zählen die Suche nach Unterhaltungen und das Abrufen der Entwurfsliste jeweils als {search} Aufrufe.",
+  "sitePage.credits.hosting": "App-Hosting und Live-Daten",
+  "sitePage.credits.hostingBody":
+    "Veröffentlichte Websites und Apps bleiben ohne Ablauf online und verbrauchen keine Credits für statische Seiten. Live-Funktionen (Multiplayer, Umfragen, Ranglisten und geteilter Status) enthalten ein kleines monatliches Startkontingent pro Konto. Danach aktivierst du Credits pro App mit Monatslimit: 1 Credit deckt etwa 50 Minuten Multiplayer oder 2.000 Antworten und Speicherungen. Zusätzliche Website-Plätze kosten je {slotCredits} Credits.",
   "sitePage.credits.unavailable": "Die Modellpreise sind vorübergehend nicht verfügbar.",
   "sitePage.credits.search": "Modelle oder Anbieter suchen",
   "sitePage.credits.categories": "Modelltypen",

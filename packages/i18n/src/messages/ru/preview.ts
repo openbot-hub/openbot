@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Предпросмотр недоступен",
   "preview.unsupported.description": "Файл этого типа можно открыть в приложении по умолчанию.",
   "preview.unsupported.openExternally": "Открыть в программе",
+  "preview.blankPage.description":
+    "Этой странице нужны файлы или функции браузера, которых нет в предпросмотре. Попросите агента сделать версию, которая работает здесь.",
   "preview.tooLarge.title": "Файл слишком большой для просмотра",
   "preview.tooLarge.description": "Просмотр работает до 100 МБ. Этот файл можно открыть в программе по умолчанию.",
   "preview.tooLarge.pageDescription":

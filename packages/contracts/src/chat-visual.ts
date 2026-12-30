@@ -27,6 +27,7 @@ export const CHAT_VISUAL_OPEN_IMAGE = "openbot/notifications/open-image";
 export const CHAT_VISUAL_KEY_DOWN = "openbot/notifications/keydown";
 export const CHAT_VISUAL_SELECTION_CHANGED = "openbot/notifications/selection-changed";
 export const CHAT_VISUAL_FOCUSED = "openbot/notifications/focused";
+export const CHAT_VISUAL_BLANK = "openbot/notifications/blank";
 export const CHAT_VISUAL_SAVE_DATA = "openbot/notifications/save-data";
 export const CHAT_VISUAL_PAGE_ERROR = "openbot/notifications/page-error";
 export const CHAT_VISUAL_PICK = "openbot/pick";
@@ -251,6 +252,7 @@ export type ChatVisualMessage =
   | { type: "key"; key: ChatVisualKey }
   | { type: "selection"; text: string; rect: ChatVisualRect }
   | { type: "focused" }
+  | { type: "blank"; blank: boolean }
   | { type: "save"; patch: StudioAppPatch }
   | { type: "page-error"; text: string }
   | { type: "picked"; text: string }
@@ -380,6 +382,8 @@ export function parseChatVisualMessage(data: unknown): ChatVisualMessage | null 
     }
     case CHAT_VISUAL_FOCUSED:
       return { type: "focused" };
+    case CHAT_VISUAL_BLANK:
+      return isBoolean(params.blank) ? { type: "blank", blank: params.blank } : null;
     case CHAT_VISUAL_SAVE_DATA: {
       const patch = studioAppPatch(params);
       return patch && { type: "save", patch };
@@ -588,6 +592,65 @@ if(/\\bopenbot\\b/.test(code)&&/\\b(?:joinRoom|shared)\\b/.test(code))tell();
 }
 `;
 const OPENED_BY_USER_MS = 1_000;
+const BLANK_WAIT_MS = 1_000;
+const BLANK_RECHECK_MS = 500;
+const DRAWN_ELEMENTS =
+  "details,img,video,audio,iframe,embed,object,input,textarea,select,button,progress,meter,path,rect,circle,ellipse,line,polyline,polygon,image,use";
+const BLANK_PAGE = `
+let blocked=false,blank=false,blankTimer=0;
+const shadows=new WeakMap(),usedCanvases=new WeakSet(),attachShadow=Element.prototype.attachShadow,canvas=HTMLCanvasElement.prototype;
+Element.prototype.attachShadow=function(init){const shadow=attachShadow.call(this,init);shadows.set(this,shadow);return shadow;};
+for(const name of ["getContext","transferControlToOffscreen"]){
+const native=canvas[name];
+canvas[name]=function(...values){usedCanvases.add(this);return native.apply(this,values);};
+}
+const isColor=(color)=>color!=="none"&&!/^rgba\\([^)]*, 0\\)|\\/ 0\\)/.test(color);
+const isPainted=(style,image,color)=>style.borderImageSource!=="none"||image&&style.backgroundImage!=="none"||color&&isColor(style.backgroundColor)||style.boxShadow.split(/, (?=[a-z])/).some(isColor)||style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0||["Top","Right","Bottom","Left"].some((side)=>parseFloat(style["border"+side+"Width"])>0&&isColor(style["border"+side+"Color"]));
+const fillsPage=(width,height)=>width>=innerWidth&&height>=innerHeight;
+const hasText=(node)=>[...node.childNodes].some((child)=>child.nodeType===Node.TEXT_NODE&&child.data.trim());
+const pseudoDrawn=(element,name)=>{
+const style=getComputedStyle(element,name);
+if(["none","normal"].includes(style.content)||style.display==="none"||style.visibility!=="visible")return false;
+if(!/^"\\s*"$/.test(style.content))return true;
+const length=(...names)=>names.reduce((sum,key)=>sum+(parseFloat(style[key])||0),0),width=length("width","paddingLeft","paddingRight","borderLeftWidth","borderRightWidth"),height=length("height","paddingTop","paddingBottom","borderTopWidth","borderBottomWidth"),sized=width>0&&height>0;
+return isPainted(style,sized,sized&&!fillsPage(width,height));
+};
+const isDrawn=(element,cut)=>{
+const style=getComputedStyle(element),loose=style.display==="contents";
+const box=element.getBoundingClientRect(),sized=box.width>0&&box.height>0,page=document.documentElement,isPage=element===page||element===document.body;
+if(isPage&&element.checkVisibility()&&page.checkVisibility({opacityProperty:true})&&style.backgroundImage!=="none"&&(style.backgroundImage.includes("url(")||page.getBoundingClientRect().height>0))return true;
+if(!loose&&(!element.checkVisibility()||style.opacity==="0"))return false;
+const tiny=!isPage&&box.width<2&&box.height<2,moved=["absolute","fixed"].includes(style.position);
+if(!loose&&(moved&&style.clip==="rect(0px, 0px, 0px, 0px)"||style.clipPath==="inset(50%)"||tiny&&(style.clip!=="auto"||style.clipPath!=="none")))return false;
+const hidden=cut&&!moved,clipped=!isPage&&!loose&&(style.overflowX!=="visible"&&box.width<2||style.overflowY!=="visible"&&box.height<2);
+if(!hidden&&style.visibility==="visible"&&(isPage||!sized||box.right+scrollX>0&&box.bottom+scrollY>0)){
+if(!clipped&&hasText(element)||pseudoDrawn(element,"::before")||pseudoDrawn(element,"::after"))return true;
+if(style.display==="list-item"&&(style.listStyleType!=="none"||style.listStyleImage!=="none"))return true;
+if(box.width+box.height>0&&!(tiny&&clipped)&&(element.matches("${DRAWN_ELEMENTS}")||usedCanvases.has(element)||style.content!=="normal"))return true;
+if(isPainted(style,sized&&!isPage,sized&&!isPage&&!(box.left<=0&&box.top<=0&&fillsPage(box.right,box.bottom))))return true;
+}
+const shadow=shadows.get(element)||element.shadowRoot,cutInside=hidden||clipped;
+return !!shadow&&(!cutInside&&hasText(shadow)||[...shadow.children].some((child)=>isDrawn(child,cutInside)))||[...element.children].some((child)=>isDrawn(child,cutInside));
+};
+const checkBlank=()=>{
+blankTimer=0;
+const page=document.documentElement,now=!page||!isDrawn(page,false);
+if(now!==blank){blank=now;send({method:"${CHAT_VISUAL_BLANK}",params:{blank}});}
+if(blank)scheduleBlank();
+};
+const scheduleBlank=()=>{if(!blankTimer)blankTimer=setTimeout(checkBlank,blank?${BLANK_RECHECK_MS}:${BLANK_WAIT_MS});};
+const watchBlank=()=>{
+scheduleBlank();
+new MutationObserver(scheduleBlank).observe(document,{childList:true,subtree:true,attributes:true,characterData:true});
+};
+const pageBlocked=()=>{
+if(blocked)return;
+blocked=true;
+if(document.readyState==="complete")watchBlank();else addEventListener("load",watchBlank,{once:true});
+};
+addEventListener("error",(event)=>{if(event.target instanceof HTMLScriptElement||event.error&&event.error.name==="SecurityError")pageBlocked();},true);
+addEventListener("unhandledrejection",(event)=>{if(event.reason&&event.reason.name==="SecurityError")pageBlocked();});
+`;
 const bootstrap = (standalone: boolean) => `(()=>{
 const parentWindow=window.parent,root=document.documentElement;
 const send=(message)=>parentWindow.postMessage(Object.assign({jsonrpc:"2.0"},message),"*");
@@ -601,6 +664,7 @@ window.name=marker;
 ${STANDALONE_PAGE}
 }else{
 ${CHAT_VISUAL_STORAGE_STAND_IN}
+${BLANK_PAGE}
 }
 ${standalone ? STANDALONE_LIVE : ""}
 const marker="#${CHAT_VISUAL_THEME_FRAGMENT}";

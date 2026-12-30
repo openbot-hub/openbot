@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.followUpsMeetingReason": "Com {people}",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Escolha apenas {count}.",
+    many: "Escolha até {count}.",
+    other: "Escolha até {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
   "status.agent.mcpConsentAllowAlways": "Sempre permitir",
@@ -110,6 +115,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "O resultado aparece no canal {channel}, e cada membro deste servidor que lê o canal pode vê-lo.",
   "status.agent.creditsHoldBalance": "Isso usa {credits} créditos, e o saldo é de {balance} créditos.",
+  "status.agent.creditsHoldPaidOnly":
+    "Isso usa {credits} créditos, e o saldo é de {balance} créditos. Os créditos grátis ({free}) não valem para {model}.",
   "status.agent.creditsHoldAgentsOff": "Os agentes deste servidor não podem usar créditos.",
   "status.agent.screenCapturePermissionNext":
     "Depois, o macOS pode pedir que você permita a Gravação de Tela para o OpenBot.",
@@ -203,6 +210,8 @@ export const messages = {
   "status.agent.meetNotStarted": "A chamada do Google Meet não começou. Tente novamente em alguns minutos.",
   "status.agent.meetStoppedAt": "O Google Meet parou nesta etapa: {detail}",
   "status.agent.meetStoppedWaiting": "O Google Meet parou enquanto {guest} aguardava para participar.",
+  "status.agent.meetRefused":
+    "O Google Meet recusou o convidado sem informar o motivo. Selecione “Reconnect” para tentar novamente.",
   "status.agent.browserOpening": "Abrindo uma página da web…",
   "status.agent.browserReading": "Lendo a página da web…",
   "status.agent.browserClicking": "Clicando na página da web…",

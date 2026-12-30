@@ -14,6 +14,8 @@ server {
   ssl_certificate_key /var/lib/docker/volumes/openbot-remote_acme-data/_data/certificates/${SIGNAL_DOMAIN}.key;
   ssl_protocols TLSv1.2 TLSv1.3;
   ssl_prefer_server_ciphers off;
+  gzip off;
+  reset_timedout_connection on;
   ssl_session_cache shared:SSL:50m;
   ssl_session_timeout 1d;
   ssl_buffer_size 4k;

@@ -356,6 +356,7 @@ import {
 } from "@/features/workspace/model/agent-pins";
 import { AgentRecordStore } from "@/features/workspace/model/agent-records";
 import { chatsToWarmUp, type WarmUpAgent } from "@/features/workspace/model/chat-warm-up";
+import { OwnsConnectionsContext, useConnectionOwner } from "@/features/workspace/model/connection-owner";
 import {
   ConnectionUnavailableError,
   ConnectionWaits,
@@ -399,6 +400,7 @@ import {
 import {
   applyServerRecovery,
   hostWithHidden,
+  organizationExcludesGuests,
   sameServerRecovery,
   serverFromHost,
   serverKind,
@@ -410,6 +412,7 @@ import { forgetSignalHomes, retainSignalHomes } from "@/features/workspace/model
 import { publishSpokenReply } from "@/features/workspace/model/spoken-reply-events";
 import {
   expireThreadUnread,
+  refreshAfterConnection,
   taskThreadCheck,
   taskThreadMessages,
   taskTurnThread,
@@ -664,6 +667,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
+  const organizationMemberCountSignatures = useRef(new Map<string, string>());
+  const memberCountRequests = useRef(new Map<string, number>());
   const [memberCountByServer, setMemberCountByServer] = useState<Readonly<Record<string, number>>>({});
   if (!session) throw new Error("MobileWorkspaceProvider requires a signed-in mobile session.");
   const queryScope = useMemo<QueryScope>(
@@ -690,6 +695,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadGeneration = useRef(0);
   const directoryGeneration = useRef(0);
   const foreground = useAppForeground();
+  const { ownsConnections, claimConnections } = useConnectionOwner();
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
   const voiceCallServerId = useVoiceCall((state) =>
@@ -723,13 +729,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       return allSettled(cacheWrites.current);
     },
   });
-  const live = foreground || backgroundRefreshing || watchAwake || carPlayConnected || voiceCallServerId !== null;
+  const live =
+    backgroundRefreshing ||
+    (ownsConnections && (foreground || watchAwake || carPlayConnected || voiceCallServerId !== null));
   const usedOutsideApp = (serverId: string) =>
     backgroundRefreshing ||
-    watchAwake ||
-    carPlayConnected ||
-    serverId === voiceCallServerId ||
-    serverId === shortcutVoiceServerId;
+    (ownsConnections &&
+      (watchAwake || carPlayConnected || serverId === voiceCallServerId || serverId === shortcutVoiceServerId));
   const firstConnectionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [sidebarByServer, setSidebarByServer] = useState<
     Record<string, { layout: SidebarLayoutSnapshot | null; error: string | null; stale?: boolean }>
@@ -980,6 +986,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         restoredPageKeys.current.delete(serverId);
         persistedInputs.current.delete(serverId);
         presenceSignatures.current.delete(serverId);
+        organizationMemberCountSignatures.current.delete(serverId);
+        memberCountRequests.current.delete(serverId);
         for (const queryKey of [
           queryKeys.chatQueue(serverId),
           queryKeys.agentUsageLimits(queryScope, serverId),
@@ -1002,6 +1010,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
+      setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
       updateAgents((current) => current.filter((agent) => !serverIds.has(agent.serverId)));
@@ -1042,6 +1051,30 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     ],
   );
 
+  const refreshOrganizationMemberCount = useCallback(
+    (serverId: string) => {
+      const request = (memberCountRequests.current.get(serverId) ?? 0) + 1;
+      memberCountRequests.current.set(serverId, request);
+      void runTeamEffect(directory.listMembers(serverId))
+        .then((members) => {
+          if (memberCountRequests.current.get(serverId) !== request || removedServers.current.has(serverId)) return;
+          const server = serversRef.current.find((item) => item.id === serverId);
+          if (!organizationExcludesGuests(server)) return;
+          const count = members.filter((member) => member.status === "active" && !member.guest).length;
+          setMemberCountByServer((current) =>
+            current[serverId] === count ? current : { ...current, [serverId]: count },
+          );
+          rememberDrawerValues(serverId, { memberCount: count });
+        })
+        .catch(() => {
+          if (memberCountRequests.current.get(serverId) !== request) return;
+          organizationMemberCountSignatures.current.delete(serverId);
+          presenceSignatures.current.delete(serverId);
+        });
+    },
+    [directory],
+  );
+
   const installHosts = useCallback(
     (listed: readonly RemoteTeamHost[], confirmed = true) => {
       const hosts = listed.map((host) => {
@@ -1068,6 +1101,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const host of hosts) removedServers.current.delete(host.hostId);
         keepHosts(listed);
       }
+      const previousById = new Map(serversRef.current.map((server) => [server.id, server]));
+      for (const host of hosts) {
+        const previous = previousById.get(host.hostId);
+        const orgChanged = previous && (previous.organization !== host.organization || previous.hosted !== host.hosted);
+        if (orgChanged) {
+          presenceSignatures.current.delete(host.hostId);
+          organizationMemberCountSignatures.current.delete(host.hostId);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, host.hostId) });
+        }
+        if (organizationExcludesGuests(host) && (confirmed || orgChanged)) {
+          refreshOrganizationMemberCount(host.hostId);
+        }
+      }
       setServers((current) => {
         const previousServers = new Map(current.map((server) => [server.id, server]));
         const next = hosts.map((host) => {
@@ -1088,7 +1134,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           : (sortByPreference(shown.map((host) => ({ id: host.hostId })))[0]?.id ?? null),
       );
     },
-    [dropServerState, session.host?.hostId, sortByPreference, workspaceCache, keepHosts],
+    [
+      dropServerState,
+      session.host?.hostId,
+      sortByPreference,
+      workspaceCache,
+      keepHosts,
+      queryClient,
+      queryScope,
+      refreshOrganizationMemberCount,
+    ],
   );
 
   const directoryRefresh = useMemo(
@@ -1240,6 +1295,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     serversReady: serverDirectoryState === "ready",
     activeServerId,
     agents: directoryAgents,
+    preferences: visiblePreferences,
     liveState,
     foreground,
     post: postLiveActivityAction,
@@ -1999,7 +2055,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     readSynced: readSyncedConversationReads,
   });
 
-  const canLoad = foreground || voiceCallServerId !== null;
+  const canLoad = ownsConnections && (foreground || voiceCallServerId !== null);
   const foregroundRef = useRef(canLoad);
   foregroundRef.current = canLoad;
 
@@ -2121,15 +2177,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const { support } = await compatibilityRead;
         if (!context.isCurrent()) return;
         serverSync.configure(serverId, support.capabilities, (message) => client.sendSync(message));
-        void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
-        void queryClient.invalidateQueries({
-          queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"],
-          refetchType: "none",
-        });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.agentThreadUnread(queryScope, serverId),
-          exact: true,
-        });
+        refreshAfterConnection(queryClient, queryScope, serverId);
         loadOpenChats(
           serverId,
           agentsRef.current.filter((agent) => agent.serverId === serverId && conversationStore.missedLatest(agent.id)),
@@ -2213,12 +2261,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       );
       channelStore.configure(serverId, compatibility.capabilities);
       serverSync.configure(serverId, compatibility.capabilities, (message) => client.sendSync(message));
-      void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
-      void queryClient.invalidateQueries({
-        queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"],
-        refetchType: "none",
-      });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadUnread(queryScope, serverId), exact: true });
+      refreshAfterConnection(queryClient, queryScope, serverId);
       if (compatibility.capabilities.includes(SIDEBAR_PINS_CAPABILITY))
         trackUntilSettled(
           serverLoads.current,
@@ -2676,17 +2719,39 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         event.type === "channel-routines-changed"
       )
         return;
+      if (event.type === "member-licensed-changed") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, serverId) });
+        const server = serversRef.current.find((item) => item.id === serverId);
+        if (organizationExcludesGuests(server)) refreshOrganizationMemberCount(serverId);
+        return;
+      }
       if (event.type === "team-presence") {
-        const signature = JSON.stringify(
+        const server = serversRef.current.find((item) => item.id === serverId);
+        const excludesGuests = organizationExcludesGuests(server);
+        const signature = JSON.stringify([
+          server?.organization ?? null,
+          excludesGuests,
           event.snapshot.members.map((member) => [member.id, member.role, member.disabled, member.online]),
-        );
+        ]);
         if (presenceSignatures.current.get(serverId) !== signature) {
           presenceSignatures.current.set(serverId, signature);
-          const members = event.snapshot.members.filter((member) => !member.disabled).length;
-          setMemberCountByServer((current) =>
-            current[serverId] === members ? current : { ...current, [serverId]: members },
-          );
-          rememberDrawerValues(serverId, { memberCount: members });
+          if (excludesGuests) {
+            const countSignature = JSON.stringify([
+              server?.organization ?? null,
+              event.snapshot.members.map((member) => [member.id, member.role, member.disabled]),
+            ]);
+            if (organizationMemberCountSignatures.current.get(serverId) !== countSignature) {
+              organizationMemberCountSignatures.current.set(serverId, countSignature);
+              refreshOrganizationMemberCount(serverId);
+            }
+          } else {
+            organizationMemberCountSignatures.current.delete(serverId);
+            const members = event.snapshot.members.filter((member) => !member.disabled).length;
+            setMemberCountByServer((current) =>
+              current[serverId] === members ? current : { ...current, [serverId]: members },
+            );
+            rememberDrawerValues(serverId, { memberCount: members });
+          }
           void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, serverId) });
           void queryClient.invalidateQueries({ queryKey: queryKeys.serverInvites(queryScope, serverId) });
         }
@@ -2825,6 +2890,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       applyLiveActivityEvent,
       channelStore,
       applySidebarLayout,
+      refreshOrganizationMemberCount,
       applyHostHidden,
       applyHostColors,
       loadConversation,
@@ -4135,8 +4201,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   return (
     <WorkspaceContexts value={value} actions={actions}>
       <RecoveryCountdownContext.Provider value={recoveryCountdowns}>
-        <View className="flex-1">
-          {children}
+        <View className="flex-1" onTouchStartCapture={claimConnections}>
+          <OwnsConnectionsContext value={ownsConnections}>{children}</OwnsConnectionsContext>
           <QuickActionsSync
             apiUrl={session.apiUrl}
             userId={session.user.id}
@@ -4206,7 +4272,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               key={server.id}
               hostId={server.id}
               publicKey={server.publicKey}
-              active={(foreground && (!othersHeld || server.id === activeServerId)) || usedOutsideApp(server.id)}
+              active={
+                (foreground && ownsConnections && (!othersHeld || server.id === activeServerId)) ||
+                usedOutsideApp(server.id)
+              }
               usedOutsideApp={usedOutsideApp(server.id)}
               handover={!foreground && nativeTeamTransportAvailable && server.id === voiceCallHandoverServerId}
               background={!foreground}

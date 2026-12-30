@@ -335,7 +335,8 @@ const disabledChromiumFeatures = [
   "WebRtcAllowInputVolumeAdjustment",
   "WebRtcSuspendInhibition",
   ...(process.platform === "darwin" ? ["RWHVMacHasFocusReturnsFalseForNonKeyWindow"] : []),
-];
+  app.commandLine.getSwitchValue("disable-features"),
+].filter(Boolean);
 app.commandLine.appendSwitch("disable-features", disabledChromiumFeatures.join(","));
 if (developmentRemoteDebuggingPort) {
   app.commandLine.appendSwitch("remote-debugging-port", developmentRemoteDebuggingPort);
@@ -1140,7 +1141,7 @@ async function registerIpcHandlers(
   const getDialogParent = () =>
     windows.getSecondaryWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
-  setLocalServerAvailable(() => !localServers?.defaultServerDeleted);
+  setLocalServerAvailable(() => !remoteServers?.localServerGone);
   registerIpcGroups({
     ...appIpcHandlers({
       service,
@@ -1185,6 +1186,7 @@ async function registerIpcHandlers(
     }),
     ...gameStudioIpcHandlers({
       service,
+      centralAuth,
       engineStatus: gameStudio.engineStatus,
       saveApp: gameStudio.saveApp,
       exportWeb: gameStudio.exportWeb,
@@ -1263,8 +1265,7 @@ async function registerIpcHandlers(
       savedAccounts,
       humanCheck,
       host,
-      selectedMobileHost: () =>
-        remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
+      selectedMobileHost: () => remoteServers.mobileConnectHost() ?? (remoteServers.localServerGone ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
     ...skillIpcHandlers({ skills, pluginCatalog }),

@@ -27,6 +27,7 @@ import {
   isGithubSkillId,
   isOtherGithubCommit,
   isSkillEnabled,
+  isWorkflowBuilderAgentId,
   marketplaceQueryParams,
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -854,7 +855,7 @@ export class SkillMarketplaceService {
           id: skill.id,
           name: skill.name,
           description: skill.description,
-          agentIds: holders.get(skill.id) ?? [],
+          agentIds: (holders.get(skill.id) ?? []).filter((agentId) => !isWorkflowBuilderAgentId(agentId)),
           ...(iconUrl ? { iconUrl } : {}),
         };
       });

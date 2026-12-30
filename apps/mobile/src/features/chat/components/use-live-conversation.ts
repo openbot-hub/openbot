@@ -472,7 +472,7 @@ function createController({
     stopWatching();
     cancelAnimation(speechLevel);
     speechLevel.set(0);
-    speechNative?.pausePlayback();
+    reading.pause();
     setHeld(true);
   }
 
@@ -935,7 +935,16 @@ function createController({
     }
     if (!conversation) return;
     current.messageId = outboxMessage?.messageId ?? current.messageId;
-    current.turnId ??= current.messageId ? liveReplyTurn(conversation.messages, deliveries, current.messageId) : null;
+    const latestTurnId = current.messageId ? liveReplyTurn(conversation.messages, deliveries, current.messageId) : null;
+    const hasAnswer =
+      readIds.length > 0 ||
+      (current.turnId !== null && latestTurnAnswer(conversation.messages, current.turnId) !== undefined);
+    if (latestTurnId && latestTurnId !== current.turnId && !hasAnswer) {
+      current.turnId = latestTurnId;
+      current.endedAt = null;
+      if (graceTimer) clearTimeout(graceTimer);
+      graceTimer = null;
+    }
     const turnId = current.turnId;
     const active = turnId !== null && conversation.activeTurnId === turnId;
     if (turnId && spokenTurn?.turnId === turnId && readIds.length === 0) {
@@ -976,6 +985,7 @@ function createController({
     if (turnId && readUpdates) readNewestUpdate(conversation.messages, turnId, readUpdates.ids, spokenAnswer, active);
     if (spokenAnswer) {
       forgetGrace(current);
+      if (provider === "grok" && spokenAnswer.status === "streaming") return;
       if (active && !readTexts.has(spokenAnswer.id) && voiceIsBehind()) return;
       const completed = spokenAnswer.status === "completed";
       readAnswer(spokenAnswer, completed && !active, completed);
@@ -1134,7 +1144,7 @@ function createController({
       if (phase === "sending" || (!changed && !settled)) return;
       const now = performance.now();
       if (changed) heardChangedAt = now;
-      if (text.trim()) heardAt ??= now;
+      heardAt = text.trim() ? (heardAt ?? now) : null;
       if (changed) waitForPause(text);
       checkTurnEnd(now);
     },

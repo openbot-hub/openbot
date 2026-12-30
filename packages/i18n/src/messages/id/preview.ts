@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Pratinjau tidak tersedia",
   "preview.unsupported.description": "Jenis file ini dapat dibuka di aplikasi bawaannya.",
   "preview.unsupported.openExternally": "Buka di aplikasi lain",
+  "preview.blankPage.description":
+    "Halaman ini memerlukan file atau fitur browser yang tidak ada di pratinjau. Minta agen membuat versi yang berfungsi di sini.",
   "preview.tooLarge.title": "File terlalu besar untuk ditampilkan dalam pratinjau",
   "preview.tooLarge.description":
     "Ukuran maksimum untuk pratinjau adalah 100 MB. Anda dapat membuka file ini di aplikasi bawaannya.",

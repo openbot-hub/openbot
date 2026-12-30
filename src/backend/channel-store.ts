@@ -17,7 +17,6 @@ import {
   type ChannelTask,
   type ChannelThread,
   CONTEXT_RESET_ITEM_TYPE,
-  channelPageTasks,
   decodeChannel,
   isChannelFolderPaths,
   isChannelMessage,
@@ -95,6 +94,24 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 
 const ACTIVE_TASK_STATES_SQL =
   "json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running', 'paused', 'failed')";
+
+const ACTIVE_TASKS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks INDEXED BY channel_tasks_state
+  WHERE ${ACTIVE_TASK_STATES_SQL} AND channel_id = ?
+  ORDER BY rowid`;
+
+const TASKS_BY_ID_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
+  WHERE task_id IN (SELECT value FROM json_each(?)) AND channel_id = ?
+  ORDER BY rowid`;
+
+const SEEN_DEPENDENCY_ASSIGNMENTS_SQL = `SELECT task_id, json_extract(assignment_json, '$.awaitedTaskIds') AS awaited_task_ids
+  FROM projection_channel_assignments
+  WHERE channel_id = ? AND task_id IN (SELECT value FROM json_each(?))
+  ORDER BY rowid`;
+
+const OLDER_EXTENT_FROM_START_SQL = `SELECT COUNT(*) AS older_count,
+    (SELECT json_extract(message_json, '$.message.createdAt') FROM projection_channel_messages
+     WHERE channel_id = ? AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence LIMIT 1) AS oldest_at
+  FROM projection_channel_messages WHERE channel_id = ? AND sequence < ? AND ${SHOWN_MESSAGE_SQL}`;
 
 const TASK_COUNTS_COLUMNS_SQL = `COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
     COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
@@ -435,6 +452,84 @@ interface ShownExtent {
 }
 
 const SHOWN_EXTENT_CACHE_LIMIT = 256;
+const TASK_INDEX_CACHE_LIMIT = 256;
+
+interface ChannelTaskMeta {
+  requestMessageId: string;
+  rootTaskId: string;
+  retryOrError: boolean;
+}
+
+interface ChannelTaskIndex {
+  byTaskId: Map<string, ChannelTaskMeta>;
+  byRequestMessageId: Map<string, Set<string>>;
+  byRootTaskId: Map<string, Set<string>>;
+  retryOrErrorIds: Set<string>;
+}
+
+function addToIndexSet(map: Map<string, Set<string>>, key: string, taskId: string): void {
+  let set = map.get(key);
+  if (!set) {
+    set = new Set();
+    map.set(key, set);
+  }
+  set.add(taskId);
+}
+
+function removeFromIndexSet(map: Map<string, Set<string>>, key: string, taskId: string): void {
+  const set = map.get(key);
+  if (!set) return;
+  set.delete(taskId);
+  if (set.size === 0) map.delete(key);
+}
+
+function upsertTaskIndexEntry(
+  index: ChannelTaskIndex,
+  id: string,
+  requestMessageId: string,
+  rootTaskId: string,
+  retryOrError: boolean,
+): void {
+  const previous = index.byTaskId.get(id);
+  if (previous) {
+    if (previous.requestMessageId !== requestMessageId) {
+      removeFromIndexSet(index.byRequestMessageId, previous.requestMessageId, id);
+      addToIndexSet(index.byRequestMessageId, requestMessageId, id);
+    }
+    if (previous.rootTaskId !== rootTaskId) {
+      removeFromIndexSet(index.byRootTaskId, previous.rootTaskId, id);
+      addToIndexSet(index.byRootTaskId, rootTaskId, id);
+    }
+    if (previous.retryOrError !== retryOrError) {
+      if (retryOrError) index.retryOrErrorIds.add(id);
+      else index.retryOrErrorIds.delete(id);
+    }
+    previous.requestMessageId = requestMessageId;
+    previous.rootTaskId = rootTaskId;
+    previous.retryOrError = retryOrError;
+    return;
+  }
+  index.byTaskId.set(id, { requestMessageId, rootTaskId, retryOrError });
+  addToIndexSet(index.byRequestMessageId, requestMessageId, id);
+  addToIndexSet(index.byRootTaskId, rootTaskId, id);
+  if (retryOrError) index.retryOrErrorIds.add(id);
+}
+
+function upsertTaskIndex(
+  index: ChannelTaskIndex,
+  task: Pick<ChannelTask, "id" | "requestMessageId" | "rootTaskId" | "retry" | "error">,
+): void {
+  upsertTaskIndexEntry(index, task.id, task.requestMessageId, task.rootTaskId, Boolean(task.retry || task.error));
+}
+
+function createEmptyTaskIndex(): ChannelTaskIndex {
+  return {
+    byTaskId: new Map(),
+    byRequestMessageId: new Map(),
+    byRootTaskId: new Map(),
+    retryOrErrorIds: new Set(),
+  };
+}
 const SEQUENCE_RANGE_SQL = `SELECT
   (SELECT MIN(sequence) FROM projection_channel_messages WHERE channel_id = ?) AS first_sequence,
   (SELECT MAX(sequence) FROM projection_channel_messages WHERE channel_id = ?) AS last_sequence`;
@@ -457,10 +552,10 @@ function nextWorkRevision() {
   return lastWorkRevision;
 }
 
-function shownTasks(tasks: readonly ChannelTask[], messages: readonly ChannelMessage[]): ChannelTask[] {
-  const shown = new Set(channelPageTasks(tasks, messages).map((task) => task.id));
-  for (const task of tasks) if (task.retry || task.error) shown.add(task.id).add(task.rootTaskId);
-  return tasks.filter((task) => shown.has(task.id));
+function decodeChannelTask(raw: string): ChannelTask {
+  const value = JSON.parse(raw);
+  if (!isChannelTask(value)) throw new Error("Invalid stored channel task.");
+  return value;
 }
 
 export class ChannelStore {
@@ -471,6 +566,7 @@ export class ChannelStore {
   readonly #workRevisions = new Map<string, number>();
   readonly #turnAssignments = new Map<string, Map<string, ChannelAssignment | null>>();
   readonly #newestTasks = new Map<string, { messages: string; tasks: readonly ChannelTask[] }>();
+  readonly #taskIndex = new Map<string, ChannelTaskIndex>();
   readonly #reportedUnreadable = new Set<string>();
   readonly #unreadableChannels = new Set<string>();
   readonly #validatedMessages = new Map<string, Map<string, number>>();
@@ -544,6 +640,7 @@ export class ChannelStore {
   #invalidateChannelCaches(channelId: string): void {
     this.#forgetCounts(channelId);
     this.#forgetWork(channelId);
+    this.#taskIndex.delete(channelId);
     this.#unreadableChannels.delete(channelId);
     this.#validatedMessages.delete(channelId);
   }
@@ -554,6 +651,7 @@ export class ChannelStore {
     for (const id of this.#taskCounts.keys()) ids.add(id);
     for (const id of this.#turnAssignments.keys()) ids.add(id);
     for (const id of this.#newestTasks.keys()) ids.add(id);
+    for (const id of this.#taskIndex.keys()) ids.add(id);
     for (const id of this.#validatedMessages.keys()) ids.add(id);
     for (const id of this.#unreadableChannels) ids.add(id);
     for (const id of this.#workRevisions.keys()) ids.add(id);
@@ -587,6 +685,7 @@ export class ChannelStore {
       this.#workRevisions.clear();
       this.#turnAssignments.clear();
       this.#newestTasks.clear();
+      this.#taskIndex.clear();
       this.#unreadableChannels.clear();
       this.#validatedMessages.clear();
       this.#workEpoch = nextWorkRevision();
@@ -607,6 +706,7 @@ export class ChannelStore {
       this.#workRevisions.clear();
       this.#turnAssignments.clear();
       this.#newestTasks.clear();
+      this.#taskIndex.clear();
       this.#workEpoch = nextWorkRevision();
       this.#channelVersions = nextVersions;
       this.#countsDataVersion = dataVersion;
@@ -1227,11 +1327,14 @@ export class ChannelStore {
         this.database.connection,
         "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
       ).all(channelId),
-    ).map((row) => {
-      const value = JSON.parse(requiredStringColumn(row, "task_json"));
-      if (!isChannelTask(value)) throw new Error("Invalid stored channel task.");
-      return value;
-    });
+    ).map((row) => decodeChannelTask(requiredStringColumn(row, "task_json")));
+  }
+
+  tasksById(channelId: string, taskIds: readonly string[]): ChannelTask[] {
+    if (!taskIds.length) return [];
+    return databaseRows(
+      cachedStatement(this.database.connection, TASKS_BY_ID_SQL).all(JSON.stringify(taskIds), channelId),
+    ).map((row) => decodeChannelTask(requiredStringColumn(row, "task_json")));
   }
 
   tasksInStates(channelId: string, states: readonly ChannelTask["state"][]): ChannelTask[] {
@@ -1421,7 +1524,7 @@ export class ChannelStore {
     const tasks =
       before === undefined
         ? this.#newestPageTasks(channelId, page.messages)
-        : shownTasks(this.tasks(channelId), page.messages);
+        : this.#shownTasks(channelId, page.messages);
     const extent = page.olderCursor === null ? {} : this.olderExtent(channelId, page.olderCursor);
     return { ...page, tasks, ...extent };
   }
@@ -1431,9 +1534,121 @@ export class ChannelStore {
     const key = JSON.stringify(messages.map((message) => [message.id, message.taskId]));
     const known = keeps ? this.#newestTasks.get(channelId) : undefined;
     if (known?.messages === key) return [...known.tasks];
-    const tasks = this.withSeenDependencies(channelId, shownTasks(this.tasks(channelId), messages));
+    const tasks = this.withSeenDependencies(channelId, this.#shownTasks(channelId, messages));
     if (keeps) this.#newestTasks.set(channelId, { messages: key, tasks });
     return [...tasks];
+  }
+
+  #shownTasks(channelId: string, messages: readonly ChannelMessage[]): ChannelTask[] {
+    const keeps = this.#keepsCounts();
+    if (!keeps) return this.#buildTaskIndexAndShownTasks(channelId, messages, false);
+    const cachedIndex = this.#taskIndex.get(channelId);
+    if (cachedIndex) return this.#shownTasksFromIndex(channelId, messages, cachedIndex);
+    return this.#buildTaskIndexAndShownTasks(channelId, messages, true);
+  }
+
+  #shownTasksFromIndex(channelId: string, messages: readonly ChannelMessage[], index: ChannelTaskIndex): ChannelTask[] {
+    const connection = this.database.connection;
+    const byRowid = new Map<number, ChannelTask>();
+    const byId = new Map<string, ChannelTask>();
+    const openRootIds = new Set<string>();
+    const addRows = (rows: readonly DynamicRecord[]): void => {
+      for (const row of rows) {
+        const rowid = requiredNumberColumn(row, "rowid");
+        if (byRowid.has(rowid)) continue;
+        const task = decodeChannelTask(requiredStringColumn(row, "task_json"));
+        byRowid.set(rowid, task);
+        byId.set(task.id, task);
+      }
+    };
+    addRows(databaseRows(cachedStatement(connection, ACTIVE_TASKS_SQL).all(channelId)));
+    for (const task of byId.values()) openRootIds.add(task.rootTaskId);
+    const wantedIds = new Set<string>();
+    for (const message of messages) {
+      if (message.taskId && !byId.has(message.taskId)) wantedIds.add(message.taskId);
+      const linked = index.byRequestMessageId.get(message.id);
+      if (linked) for (const id of linked) if (!byId.has(id)) wantedIds.add(id);
+    }
+    for (const rootId of openRootIds) {
+      const members = index.byRootTaskId.get(rootId);
+      if (members) for (const id of members) if (!byId.has(id)) wantedIds.add(id);
+    }
+    for (const id of index.retryOrErrorIds) {
+      if (!byId.has(id)) wantedIds.add(id);
+      const rootId = index.byTaskId.get(id)?.rootTaskId;
+      if (rootId && !byId.has(rootId)) wantedIds.add(rootId);
+    }
+    if (wantedIds.size > 0) {
+      addRows(
+        databaseRows(cachedStatement(connection, TASKS_BY_ID_SQL).all(JSON.stringify([...wantedIds]), channelId)),
+      );
+    }
+    return [...byRowid.entries()].sort(([left], [right]) => left - right).map(([, task]) => task);
+  }
+
+  #buildTaskIndexAndShownTasks(
+    channelId: string,
+    messages: readonly ChannelMessage[],
+    storeIndex: boolean,
+  ): ChannelTask[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
+      ).all(channelId),
+    );
+    const index = storeIndex ? createEmptyTaskIndex() : null;
+    const parsed: Array<{
+      value: DynamicRecord;
+      id: string;
+      requestMessageId: string;
+      rootTaskId: string;
+      retryOrError: boolean;
+    }> = [];
+    const openRootIds = new Set<string>();
+    const retryOrErrorRoots = new Set<string>();
+    for (const row of rows) {
+      const value = JSON.parse(requiredStringColumn(row, "task_json"));
+      if (
+        !isDynamicRecord(value) ||
+        !isString(value.id) ||
+        !isString(value.requestMessageId) ||
+        !isString(value.rootTaskId) ||
+        !isString(value.state)
+      )
+        throw new Error("Invalid stored channel task.");
+      const retryOrError = Boolean(value.retry || value.error);
+      parsed.push({
+        value,
+        id: value.id,
+        requestMessageId: value.requestMessageId,
+        rootTaskId: value.rootTaskId,
+        retryOrError,
+      });
+      if (index) upsertTaskIndexEntry(index, value.id, value.requestMessageId, value.rootTaskId, retryOrError);
+      if (value.state !== "completed" && value.state !== "cancelled") openRootIds.add(value.rootTaskId);
+      if (retryOrError) retryOrErrorRoots.add(value.rootTaskId);
+    }
+    if (index) {
+      if (this.#taskIndex.size >= TASK_INDEX_CACHE_LIMIT) this.#taskIndex.clear();
+      this.#taskIndex.set(channelId, index);
+    }
+    const messageTaskIds = new Set(messages.flatMap((message) => (message.taskId ? [message.taskId] : [])));
+    const messageIds = new Set(messages.map((message) => message.id));
+    const shown: ChannelTask[] = [];
+    for (const entry of parsed) {
+      if (
+        openRootIds.has(entry.rootTaskId) ||
+        messageTaskIds.has(entry.id) ||
+        messageIds.has(entry.requestMessageId) ||
+        entry.retryOrError ||
+        retryOrErrorRoots.has(entry.id)
+      ) {
+        if (!isChannelTask(entry.value)) throw new Error("Invalid stored channel task.");
+        shown.push(entry.value);
+      }
+    }
+    return shown;
   }
 
   pageWithoutExtent(channelId: string, before?: number, limit = 100): ChannelPage {
@@ -1567,17 +1782,39 @@ export class ChannelStore {
   }
 
   withSeenDependencies(channelId: string, tasks: ChannelTask[]): ChannelTask[] {
-    if (!tasks.some((task) => task.state === "waiting")) return tasks;
+    const waitingTasks = tasks.filter((task) => task.state === "waiting" && task.dependencies.length > 0);
+    if (waitingTasks.length === 0) return tasks;
+    const waitingIds = new Set<string>();
+    const relevantIds = new Set<string>();
+    for (const task of waitingTasks) {
+      waitingIds.add(task.id);
+      relevantIds.add(task.id);
+      for (const id of task.dependencies) relevantIds.add(id);
+    }
+    const rows = databaseRows(
+      cachedStatement(this.database.connection, SEEN_DEPENDENCY_ASSIGNMENTS_SQL).all(
+        channelId,
+        JSON.stringify([...relevantIds]),
+      ),
+    );
     const started = new Map<string, number>();
     const readAt = new Map<string, Map<string, number>>();
-    this.assignments(channelId).forEach((assignment, order) => {
-      started.set(assignment.taskId, order);
-      const read = readAt.get(assignment.taskId) ?? new Map<string, number>();
-      for (const id of assignment.awaitedTaskIds) read.set(id, order);
-      readAt.set(assignment.taskId, read);
+    rows.forEach((row, order) => {
+      const taskId = requiredStringColumn(row, "task_id");
+      started.set(taskId, order);
+      if (!waitingIds.has(taskId)) return;
+      const awaited = parsedJsonColumn(
+        row.awaited_task_ids,
+        (decoded) => (Array.isArray(decoded) && decoded.every(isString) ? decoded : []),
+        [],
+      );
+      if (awaited.length === 0) return;
+      const read = readAt.get(taskId) ?? new Map<string, number>();
+      for (const id of awaited) read.set(id, order);
+      readAt.set(taskId, read);
     });
     return tasks.map((task) => {
-      if (task.state !== "waiting") return task;
+      if (task.state !== "waiting" || task.dependencies.length === 0) return task;
       const seenDependencies = task.dependencies.filter((id) => {
         const at = readAt.get(task.id)?.get(id);
         return at !== undefined && (started.get(id) ?? -1) < at;
@@ -1616,14 +1853,7 @@ export class ChannelStore {
 
   #olderExtentFromStart(channelId: string, before: number): { olderCount: number; oldestAt?: string } {
     const row = databaseRow(
-      this.database.connection
-        .prepare(
-          `SELECT COUNT(*) AS older_count,
-             (SELECT json_extract(message_json, '$.message.createdAt') FROM projection_channel_messages
-              WHERE channel_id = ? AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence LIMIT 1) AS oldest_at
-           FROM projection_channel_messages WHERE channel_id = ? AND sequence < ? AND ${SHOWN_MESSAGE_SQL}`,
-        )
-        .get(channelId, channelId, before),
+      cachedStatement(this.database.connection, OLDER_EXTENT_FROM_START_SQL).get(channelId, channelId, before),
     );
     const oldestAt = row ? optionalStringColumn(row, "oldest_at") : null;
     return { olderCount: row ? requiredNumberColumn(row, "older_count") : 0, ...(oldestAt ? { oldestAt } : {}) };
@@ -1650,7 +1880,7 @@ export class ChannelStore {
       (message) => isDeletedChannelMessage(message) || deleted.get(channel.id, message.id) === undefined,
     );
     const payload = { ...change, channel: this.#ownSettings(channel), messages };
-    return this.database.dispatch(
+    const committed = this.database.dispatch(
       commandId,
       [{ aggregateType: "channel", aggregateId: channel.id, eventType: "channel.changed", payload }],
       (db, sequences) => {
@@ -1684,6 +1914,15 @@ export class ChannelStore {
         return channel;
       },
     );
+    if (payload.tasks.length > 0) {
+      if (this.database.connection.isTransaction) {
+        this.#taskIndex.delete(channel.id);
+      } else {
+        const index = this.#taskIndex.get(channel.id);
+        if (index) for (const task of payload.tasks) upsertTaskIndex(index, task);
+      }
+    }
+    return committed;
   }
 
   captureMessage(channel: Channel, message: ChannelMessage): Channel {
@@ -2170,6 +2409,7 @@ export class ChannelStore {
       (db) => {
         this.#forgetCounts(channelId);
         this.#forgetWork(channelId);
+        this.#taskIndex.delete(channelId);
         this.#completedMessageChanges.delete(channelId);
         this.#unreadableChannels.delete(channelId);
         this.#validatedMessages.delete(channelId);
@@ -2359,6 +2599,7 @@ export class ChannelStore {
     const db = this.database.connection;
     this.#forgetCounts(channelId);
     this.#forgetWork(channelId);
+    this.#taskIndex.delete(channelId);
     this.#unreadableChannels.delete(channelId);
     this.#validatedMessages.delete(channelId);
     withTransaction(db, () => {

@@ -171,12 +171,36 @@ const PHASE_LABELS: Record<VoicePhase, AppTextKey> = {
 const PILL_LEVELS = 12;
 const FRAME_GAP = 2;
 
+export interface VoiceErrorLink {
+  text: string;
+  onOpen: (trigger: HTMLElement) => void;
+}
+
+interface VoiceErrorLinkPart extends VoiceErrorLink {
+  punctuation: string;
+}
+
+function errorParts(error: string, links: readonly VoiceErrorLink[]): readonly (string | VoiceErrorLinkPart)[] {
+  return links.reduce<readonly (string | VoiceErrorLinkPart)[]>(
+    (parts, link) =>
+      parts.flatMap((part) => {
+        const start = typeof part === "string" ? part.indexOf(link.text) : -1;
+        if (typeof part !== "string" || start < 0) return [part];
+        const rest = part.slice(start + link.text.length);
+        const punctuation = /^\p{P}*/u.exec(rest)?.[0] ?? "";
+        return [part.slice(0, start), { ...link, punctuation }, rest.slice(punctuation.length)];
+      }),
+    [error],
+  );
+}
+
 export interface VoicePillProps extends TalkModeControl, TalkInput {
   agent: AgentProfile;
   phase: VoicePhase;
   muted: boolean;
   levels: readonly number[];
   error: string | null;
+  errorLinks?: readonly VoiceErrorLink[] | undefined;
   onOpenVoiceSettings?: (() => void) | undefined;
   downloadProgress?: number | null | undefined;
   onToggleMute: () => void;
@@ -440,13 +464,31 @@ export function VoicePill(props: VoicePillProps) {
       <Show when={props.error}>
         {(error) => (
           <p class="voice-pill-error" role="alert">
-            {error()}
+            <For each={errorParts(error(), props.errorLinks ?? [])}>
+              {(part) =>
+                typeof part === "string" ? (
+                  part
+                ) : (
+                  <span class="voice-pill-error-link">
+                    <Button
+                      type="button"
+                      variant="link"
+                      class="voice-pill-error-button"
+                      onClick={(event) => part.onOpen(event.currentTarget)}
+                    >
+                      {part.text}
+                    </Button>
+                    {part.punctuation}
+                  </span>
+                )
+              }
+            </For>
             <Show when={props.onOpenVoiceSettings}>
               {(openVoiceSettings) => (
                 <Button
                   type="button"
                   variant="link"
-                  class="voice-pill-error-action"
+                  class="voice-pill-error-button voice-pill-error-action"
                   onClick={() => openVoiceSettings()()}
                 >
                   {t("conversation.voice.openSettings")}

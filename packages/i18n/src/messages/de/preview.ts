@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Vorschau nicht verfügbar",
   "preview.unsupported.description": "Dieser Dateityp kann in seiner Standardanwendung geöffnet werden.",
   "preview.unsupported.openExternally": "Extern öffnen",
+  "preview.blankPage.description":
+    "Diese Seite braucht Dateien oder Browserfunktionen, die es in der Vorschau nicht gibt. Bitte den Agent, eine Version zu erstellen, die hier funktioniert.",
   "preview.tooLarge.title": "Datei zu groß für die Vorschau",
   "preview.tooLarge.description":
     "Die Vorschau endet bei 100 MB. Du kannst diese Datei in ihrer Standardanwendung öffnen.",

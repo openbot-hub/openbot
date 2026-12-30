@@ -76,7 +76,13 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
   const context = parseVoiceTranscriptionContext(input.context);
-  return context ? { audio, context } : { audio };
+  if (input.clearSpeechOnly !== undefined && typeof input.clearSpeechOnly !== "boolean")
+    throw new Error("The clear speech option must be true or false.");
+  return {
+    audio,
+    ...(context ? { context } : {}),
+    ...(input.clearSpeechOnly ? { clearSpeechOnly: true } : {}),
+  };
 }
 
 const CONTEXT_TITLE_LIMIT = 256;

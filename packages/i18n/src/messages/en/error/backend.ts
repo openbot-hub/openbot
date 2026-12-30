@@ -121,6 +121,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelUnconfirmedStart":
     "The channel has an unconfirmed assignment start. Check its outcome before deleting it.",
   "error.backend.channelNotFound": "Channel not found.",
+  "error.backend.channelIdNear":
+    "No channel has the ID {id}. The channel {name} has the ID {nearId}, which is almost the same. If you mean that channel, try again with its ID.",
   "error.backend.channelMemberUnavailable": "A channel member is unavailable.",
   "error.backend.channelInstructionsTooLong":
     "Shorten the instructions to 2,000 characters. Longer instructions are not saved.",
@@ -541,7 +543,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleItemsWithheld":
     "Google withheld one or more items from this result because of a data protection rule, and no approval released them. This does not mean that nothing matched. Tell the user that items are missing. Do not try again unless the user asks. In an OpenBot chat, Google can ask the user for approval, but it can still withhold items because of a rule of their organization. The user can open the items in the Google app.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
+    "The MCP server needs more access for this request than the OpenBot sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpCallNoAnswer":
     "The server did not answer in {seconds} seconds. The action may already have run. Check the result before you call the tool again.",
   "error.backend.mcpApprovalUnavailable":
@@ -639,6 +641,10 @@ export const messages = defineMessages("error.backend", {
   "error.backend.promptInactive": "This prompt is no longer active.",
   "error.backend.promptAnswerMismatch": "A prompt answer does not match an active question.",
   "error.backend.promptChoiceOnly": "This question accepts only its listed choices. Answer with one of them.",
+  "error.backend.promptTooManyChoices": {
+    one: "This question accepts only {count} choice. Remove the others, then send your answer again.",
+    other: "This question accepts up to {count} choices. Remove some, then send your answer again.",
+  },
   "error.backend.uiBlockAnswerInvalid": "This answer does not fit the agent's block.",
   "error.backend.uiBlockActionNotAllowed": "Only the server owner or an admin can choose this action.",
   "error.backend.approvalInactive": "This approval is no longer active.",
@@ -731,6 +737,8 @@ export const messages = defineMessages("error.backend", {
     "The page moved focus away before all the text was typed. Only the first part of the text is in the field. Take a fresh snapshot and check the field before you type again.",
   "error.backend.browserScreenshotViewportCut":
     "The screenshot could not show the whole emulated viewport, because the browser view changed size during the capture. Take the screenshot again.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot stopped drawing its windows, so the browser cannot take a screenshot. OpenBot tries to repair this when the computer is unlocked and in use. Try again in a minute. If the OpenBot window is still frozen then, quit OpenBot and open it again.",
   "error.backend.browserTypingSubmitSkipped":
     "The text is in the field, but the page moved focus away, so Enter was not sent. Do not type the text again. Take a fresh snapshot.",
   "error.backend.browserTypingTargetHidden":

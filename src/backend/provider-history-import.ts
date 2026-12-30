@@ -28,6 +28,9 @@ import {
   withdrawsFailureReport,
 } from "./agent/routine-quiet-runs";
 import {
+  CLAUDE_IMPORTED_NOTE_SUFFIX,
+  CLAUDE_REASONING_SUFFIX,
+  isClaudeImportedNote,
   isClaudeReasoning,
   mergeProviderHistoryMessages,
   messagesFromThreadItems,
@@ -391,9 +394,15 @@ function importCompletedTurn(
         input.findDelivery,
         input.findMessageDelivery,
       );
-      const pageMessages = (keep === null ? messages : messages.flatMap(keep)).map((message) =>
-        maskedReply(toLiveTurn(message), input.redactModelText),
-      );
+      const silentRun =
+        routine === "none" &&
+        completed &&
+        afterIndex < 0 &&
+        complete &&
+        page.every(({ item }) => item.type === "userMessage" || isThinkingOnly(item));
+      const pageMessages = (keep === null ? messages : messages.flatMap(keep))
+        .filter((message) => !silentRun || message.author !== "assistant")
+        .map((message) => maskedReply(toLiveTurn(message), input.redactModelText));
       const first = page[0];
       const prompt = pageMessages[0];
       if (
@@ -609,6 +618,12 @@ function routineTurnAnswers(
   });
 }
 
+function isThinkingOnly(item: ThreadItem): boolean {
+  if (item.type === "reasoning") return true;
+  if (item.type !== "agentMessage") return false;
+  return !item.text || (typeof item.id === "string" && item.id.endsWith(CLAUDE_REASONING_SUFFIX));
+}
+
 function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: ProviderHistoryFragment): boolean {
   if (input.provider !== "claude" || fragment.liveTurnId === undefined) return false;
   const row = input.database.connection
@@ -735,7 +750,8 @@ function readStoredTurnMessages(
   turnId: string,
   imported: readonly ConversationMessage[],
 ): ConversationMessage[] {
-  const narrationLimit = imported.some(isClaudeReasoning) ? -1 : 1;
+  const importedNotes = imported.filter(isClaudeImportedNote);
+  const narrationLimit = importedNotes.length > 0 || imported.some(isClaudeReasoning) ? -1 : 1;
   const identityRows = database.connection
     .prepare(
       `SELECT message_id FROM projection_thread_messages
@@ -755,6 +771,7 @@ function readStoredTurnMessages(
       `${turnId}:reasoning`,
       ...identityIds,
       ...imported.flatMap((message) => (message.id ? [message.id] : [])),
+      ...importedNotes.map(({ id }) => `${id.slice(0, -CLAUDE_IMPORTED_NOTE_SUFFIX.length)}${CLAUDE_REASONING_SUFFIX}`),
     ]),
   ];
   const placeholders = ids.map(() => "?").join(", ");

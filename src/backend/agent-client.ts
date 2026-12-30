@@ -91,6 +91,14 @@ export interface UnfinishedBackgroundWork {
   readonly note: string;
 }
 
+export interface ScriptOutput {
+  readonly turnId: string;
+  readonly runsOnlyCommands: boolean;
+  text: string | null;
+  state: "completed" | "failed" | "running";
+  picture: boolean;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -100,6 +108,7 @@ export interface AgentClient {
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
+  audioTrimLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
   modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
@@ -110,6 +119,8 @@ export interface AgentClient {
   readonly userInputNote?: boolean;
   accountPlan?(): string | null;
   pictureToolNeedsPaidPlan?(): boolean;
+  lateModelsWaitMs?(): number;
+  scriptOutputs?(externalThreadId: string, turnIds: ReadonlySet<string>): Effect.Effect<readonly ScriptOutput[]>;
   readonly modelAddressVariable?: string;
   commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;
   readonly running: boolean;
@@ -131,6 +142,7 @@ export interface AgentClient {
   readonly structuredOutput?: boolean;
   readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
+  readonly outgrewProcess?: () => boolean;
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
@@ -165,6 +177,7 @@ export interface AgentClient {
     config: McpServerConfig,
     tool: string,
     args: McpToolArguments,
+    startedAt?: number,
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;

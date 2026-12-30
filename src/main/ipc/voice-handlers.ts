@@ -187,6 +187,7 @@ export function voiceIpcHandlers({
             ? Promise.resolve({ modelId: voice.getSettings().modelId, phase: "ready", progress: 100, message: null })
             : runCauseEffect(voice.prepareModel()),
       ),
+      ensureDefaultModel: handler((): Promise<void> => runCauseEffect(voice.ensureDefaultModel())),
       downloadModel: payloadHandler(
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.downloadModel(modelId)),
@@ -208,12 +209,14 @@ export function voiceIpcHandlers({
       detectSpeech: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.detectSpeech(pcm))),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        ({ audio, context }): Promise<VoiceTranscriptionResult> =>
-          runCauseEffect(
+        async ({ audio, context, clearSpeechOnly }): Promise<VoiceTranscriptionResult> => {
+          if (clearSpeechOnly && !(await runCauseEffect(voice.hasClearSpeech(audio)))) return { text: "" };
+          return runCauseEffect(
             server.dictates()
               ? server.transcribe(audio, voice.getSettings().language)
               : voice.transcribe(audio, undefined, context),
-          ),
+          );
+        },
       ),
       hasSpeech: payloadHandler(
         parseVoiceSpeechCheck,

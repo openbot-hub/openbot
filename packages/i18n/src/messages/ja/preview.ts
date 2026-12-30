@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "プレビューを表示できません",
   "preview.unsupported.description": "この種類のファイルは既定のアプリで開けます。",
   "preview.unsupported.openExternally": "外部アプリで開く",
+  "preview.blankPage.description":
+    "このページには、プレビューにないファイルまたはブラウザーの機能が必要です。ここで動作する版を作るようエージェントに頼んでください。",
   "preview.tooLarge.title": "ファイルが大きすぎてプレビューできません",
   "preview.tooLarge.description": "プレビューは 100 MB までです。このファイルは既定のアプリで開けます。",
   "preview.tooLarge.pageDescription":

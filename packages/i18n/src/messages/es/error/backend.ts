@@ -130,6 +130,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "El canal tiene un inicio de tarea sin confirmar. Comprueba el resultado antes de eliminarlo.",
   "error.backend.channelNotFound": "No se encontró el canal.",
+  "error.backend.channelIdNear":
+    "Ningún canal tiene el ID {id}. El canal {name} tiene el ID {nearId}, casi igual. Si te refieres a ese canal, vuelve a intentarlo con su ID.",
   "error.backend.channelMemberUnavailable": "Un miembro del canal no está disponible.",
   "error.backend.channelInstructionsTooLong":
     "Acorta las instrucciones a 2000 caracteres. Las instrucciones más largas no se guardan.",
@@ -541,7 +543,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot no pudo renovar ahora el inicio de sesión en este servidor MCP. El inicio de sesión se conserva y la próxima solicitud lo intentará de nuevo. Si el error continúa, el usuario puede cerrar sesión en el servidor en OpenBot e iniciarla de nuevo.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "El servidor MCP necesita más acceso para esta solicitud del que puede dar el inicio de sesión de Google de OpenBot. El inicio de sesión se mantiene para las otras herramientas, y un nuevo inicio de sesión no puede dar este acceso. El usuario puede hacer esta acción en la propia app, por ejemplo en su página web, o guardar su propia app de inicio de sesión para este servidor en OpenBot.",
+    "El servidor MCP necesita más acceso para esta solicitud del que puede dar el inicio de sesión de OpenBot. El inicio de sesión se mantiene para las otras herramientas, y un nuevo inicio de sesión no puede dar este acceso. El usuario puede hacer esta acción en la propia app, por ejemplo en su página web, o guardar su propia app de inicio de sesión para este servidor en OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot no pudo conectar con el servidor. Revisa la URL y tu red.",
   "error.backend.mcpServerUnreachableAt":
     "El equipo que ejecuta OpenBot no pudo conectar con {host}. Comprueba que un cortafuegos, una VPN, un proxy o un filtro DNS de ese equipo no bloquee esta dirección.",
@@ -638,6 +640,11 @@ export const messages = {
   "error.backend.promptInactive": "Esta pregunta ya no está activa.",
   "error.backend.promptAnswerMismatch": "Una respuesta no coincide con ninguna pregunta activa.",
   "error.backend.promptChoiceOnly": "Esta pregunta solo acepta las opciones de la lista. Responde con una de ellas.",
+  "error.backend.promptTooManyChoices": {
+    one: "Esta pregunta solo acepta {count} opción. Quita las demás y vuelve a enviar tu respuesta.",
+    many: "Esta pregunta acepta hasta {count} opciones. Quita algunas y vuelve a enviar tu respuesta.",
+    other: "Esta pregunta acepta hasta {count} opciones. Quita algunas y vuelve a enviar tu respuesta.",
+  },
   "error.backend.approvalInactive": "Esta aprobación ya no está activa.",
   "error.backend.feedbackNeedsPhone":
     "Solo la app de OpenBot del teléfono puede enviar este informe, porque añade la versión y el registro de soporte del teléfono. Abre este chat en el teléfono. Si ves este mensaje allí, actualiza la app del teléfono.",
@@ -725,6 +732,8 @@ export const messages = {
   "error.backend.browserInputProtected": "La entrada del navegador está protegida durante la autenticación.",
   "error.backend.browserScreenshotViewportCut":
     "La captura de pantalla no pudo mostrar toda la ventana gráfica emulada, porque la vista del navegador cambió de tamaño durante la captura. Vuelve a hacer la captura de pantalla.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot dejó de dibujar sus ventanas, así que el navegador no puede hacer una captura de pantalla. OpenBot intenta repararlo cuando el ordenador está desbloqueado y en uso. Inténtalo de nuevo en un minuto. Si la ventana de OpenBot sigue congelada, sal de OpenBot y vuelve a abrirlo.",
   "error.backend.browserTypingValueRefused":
     "El campo no aceptó el texto y conservó su valor. Usa el formato {format}.",
   "error.backend.browserTypingReadOnly": "El campo es de solo lectura y conservó su valor.",

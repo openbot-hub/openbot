@@ -1106,7 +1106,8 @@ export class ChannelService {
         const text = committed?.text ?? command.text;
         const open = allTasks.filter((candidate) => !terminal(candidate));
         const eligible = this.eligibleMembers(current).filter((agentId) => !unusableBy(actor, agentId));
-        const recipients = this.#recipients(eligible, text, command.recipientAgentId);
+        const named = this.#recipients(eligible, text, command.recipientAgentId);
+        const recipients = named.length ? named : answerAuthor(referenced).filter((id) => eligible.includes(id));
         const addressed = (agentId: string) =>
           recipients.length
             ? recipients.every((recipient) => recipient === agentId)
@@ -2562,8 +2563,17 @@ export class ChannelService {
   page(channelId: string, before?: number): ChannelPage {
     const page = this.store.shownPage(channelId, before);
     if (before !== undefined) return page;
-    const waits = this.taskWaits(channelId, page.tasks);
-    const startingTaskIds = this.startingTaskIds(channelId, page.tasks);
+    if (!page.tasks.some((task) => task.state === "running" || task.state === "queued")) {
+      if (this.hooks.queueHold) this.#heldStartTasks.delete(channelId);
+      return page;
+    }
+    const activeAssignments = this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES);
+    const startingAssignments = activeAssignments.filter((assignment) => assignment.state === "starting");
+    const byId = new Map(page.tasks.map((task) => [task.id, task]));
+    let heldStarts: Map<string, ChannelTaskWait> | undefined;
+    const readHeldStarts = () => (heldStarts ??= this.#heldStarts(channelId, startingAssignments, byId));
+    const waits = this.#taskWaits(channelId, page.tasks, activeAssignments, page.channel, byId, readHeldStarts);
+    const startingTaskIds = this.#startingTaskIds(page.tasks, startingAssignments, readHeldStarts);
     return {
       ...page,
       ...(waits.length ? { waits } : {}),
@@ -2572,13 +2582,28 @@ export class ChannelService {
   }
 
   startingTaskIds(channelId: string, tasks: readonly ChannelTask[]): string[] {
-    const starting = new Set(
-      this.store.assignmentsInStates(channelId, ["starting"]).map((assignment) => assignment.taskId),
+    if (!tasks.some((task) => task.state === "queued")) {
+      if (this.hooks.queueHold) this.#heldStartTasks.delete(channelId);
+      return [];
+    }
+    const startingAssignments = this.store.assignmentsInStates(channelId, ["starting"]);
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    return this.#startingTaskIds(tasks, startingAssignments, () =>
+      this.#heldStarts(channelId, startingAssignments, byId),
     );
+  }
+
+  #startingTaskIds(
+    tasks: readonly ChannelTask[],
+    startingAssignments: readonly ChannelAssignment[],
+    readHeldStarts: () => Map<string, ChannelTaskWait>,
+  ): string[] {
+    const held = readHeldStarts();
+    if (startingAssignments.length === 0) return [];
+    const starting = new Set(startingAssignments.map((assignment) => assignment.taskId));
     const stoppedRoots = new Set(
       tasks.filter((task) => STOPPED_TASK_STATES.includes(task.state)).map((task) => task.id),
     );
-    const held = this.#heldStarts(channelId, tasks);
     return tasks.flatMap((task) =>
       task.state === "queued" &&
       task.ownerAgentId &&
@@ -2591,14 +2616,17 @@ export class ChannelService {
     );
   }
 
-  #heldStarts(channelId: string, tasks: readonly ChannelTask[]): Map<string, ChannelTaskWait> {
+  #heldStarts(
+    channelId: string,
+    startingAssignments: readonly ChannelAssignment[],
+    byId: ReadonlyMap<string, ChannelTask>,
+  ): Map<string, ChannelTaskWait> {
     const held = new Map<string, ChannelTaskWait>();
     const queueHold = this.hooks.queueHold;
     if (!queueHold) return held;
-    const byId = new Map(tasks.map((task) => [task.id, task]));
     const now = Date.now();
     let nextNotice: number | null = null;
-    for (const assignment of this.store.assignmentsInStates(channelId, ["starting"])) {
+    for (const assignment of startingAssignments) {
       const task = byId.get(assignment.taskId);
       const { agentId, deliveryId } = assignment;
       if (task?.state !== "queued" || task.ownerAgentId !== agentId || !deliveryId) continue;
@@ -2706,63 +2734,111 @@ export class ChannelService {
   }
 
   taskWaits(channelId: string, tasks: readonly ChannelTask[]): ChannelTaskWait[] {
+    if (!tasks.some((task) => task.state === "running" || task.state === "queued")) return [];
     const assignments = this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES);
-    let active: ChannelAssignment[] | undefined;
-    const parallelLimit = channelParallelLimit(this.store.get(channelId));
+    const startingAssignments = assignments.filter((assignment) => assignment.state === "starting");
     const byId = new Map(tasks.map((task) => [task.id, task]));
-    let stored: Map<string, ChannelTask> | undefined;
     let heldStarts: Map<string, ChannelTaskWait> | undefined;
+    return this.#taskWaits(channelId, tasks, assignments, this.store.get(channelId), byId, () => {
+      heldStarts ??= this.#heldStarts(channelId, startingAssignments, byId);
+      return heldStarts;
+    });
+  }
+
+  #taskWaits(
+    channelId: string,
+    tasks: readonly ChannelTask[],
+    assignments: readonly ChannelAssignment[],
+    channel: Channel,
+    byId: ReadonlyMap<string, ChannelTask>,
+    readHeldStarts: () => Map<string, ChannelTaskWait>,
+  ): ChannelTaskWait[] {
+    let active: ChannelAssignment[] | undefined;
+    const parallelLimit = channelParallelLimit(channel);
+    const assignmentTaskIds = new Set<string>();
+    const assignmentAgentIds = new Set<string>();
+    const runningTurnByTaskAgent = new Map<string, string | null>();
+    for (const assignment of assignments) {
+      assignmentTaskIds.add(assignment.taskId);
+      assignmentAgentIds.add(assignment.agentId);
+      const key = `${assignment.taskId}\0${assignment.agentId}`;
+      if (!runningTurnByTaskAgent.has(key)) runningTurnByTaskAgent.set(key, assignment.turnId);
+    }
+    let stored: Map<string, ChannelTask> | undefined;
     const dependencySettled = (id: string): boolean => {
       let dependency = byId.get(id);
       if (!dependency) {
-        stored ??= new Map(this.store.tasks(channelId).map((task) => [task.id, task]));
+        if (!stored) {
+          const missingIds = new Set<string>();
+          for (const task of tasks) {
+            if (task.state !== "queued") continue;
+            for (const depId of task.dependencies) if (!byId.has(depId)) missingIds.add(depId);
+          }
+          stored = new Map(this.store.tasksById(channelId, [...missingIds]).map((task) => [task.id, task]));
+        }
         dependency = stored.get(id);
       }
       return Boolean(dependency && settled(dependency));
     };
+    const elsewhereBusyByAgent = new Map<string, { channelId: string; channelName: string } | null>();
+    const elsewhereBusy = (agentId: string): { channelId: string; channelName: string } | null => {
+      const cached = elsewhereBusyByAgent.get(agentId);
+      if (cached !== undefined) return cached;
+      const elsewhere = this.store
+        .agentWork(agentId, ACTIVE_ASSIGNMENT_STATES)
+        .filter((item) => item.channel.id !== channelId);
+      const busyIn = elsewhere[0];
+      const result =
+        busyIn && new Set(elsewhere.map((item) => item.channel.id)).size >= this.#channelTurnLimit(agentId)
+          ? {
+              channelId: this.store.parentId(busyIn.channel.id),
+              channelName: this.store.channelName(busyIn.channel.id),
+            }
+          : null;
+      elsewhereBusyByAgent.set(agentId, result);
+      return result;
+    };
+    let workingAgentIds: string[] | undefined;
     return tasks.flatMap((task): ChannelTaskWait[] => {
       const agentId = task.ownerAgentId;
       if (task.state === "running" && agentId) {
-        const turnId = assignments.find((item) => item.taskId === task.id && item.agentId === agentId)?.turnId;
+        const turnId = runningTurnByTaskAgent.get(`${task.id}\0${agentId}`);
         const service = turnId ? this.hooks.silentService?.(turnId) : null;
         return service ? [{ taskId: task.id, agentId, reason: "service-silent", service }] : [];
       }
       if (task.state !== "queued" || !agentId || this.hooks.usageLimited?.(agentId)) return [];
       const root = byId.get(task.rootTaskId);
       if (stopped(root)) return [];
-      if (assignments.some((assignment) => assignment.taskId === task.id)) {
-        heldStarts ??= this.#heldStarts(channelId, tasks);
-        const held = heldStarts.get(task.id);
+      if (assignmentTaskIds.has(task.id)) {
+        const held = readHeldStarts().get(task.id);
         return held ? [held] : [];
       }
       if (task.dependencies.some((id) => !dependencySettled(id))) return [];
-      if (assignments.some((assignment) => assignment.agentId === agentId)) {
-        const here = this.store.get(channelId);
-        return [{ taskId: task.id, agentId, reason: "agent-busy", channelId: here.id, channelName: here.name }];
+      if (assignmentAgentIds.has(agentId)) {
+        return [{ taskId: task.id, agentId, reason: "agent-busy", channelId: channel.id, channelName: channel.name }];
       }
-      const elsewhere = this.store
-        .agentWork(agentId, ACTIVE_ASSIGNMENT_STATES)
-        .filter((item) => item.channel.id !== channelId);
-      const busyIn = elsewhere[0];
-      if (busyIn && new Set(elsewhere.map((item) => item.channel.id)).size >= this.#channelTurnLimit(agentId))
+      const busyElsewhere = elsewhereBusy(agentId);
+      if (busyElsewhere)
         return [
           {
             taskId: task.id,
             agentId,
             reason: "agent-busy",
-            channelId: this.store.parentId(busyIn.channel.id),
-            channelName: this.store.channelName(busyIn.channel.id),
+            channelId: busyElsewhere.channelId,
+            channelName: busyElsewhere.channelName,
           },
         ];
-      if (assignments.length >= parallelLimit)
+      if (assignments.length >= parallelLimit) {
+        workingAgentIds ??= [...new Set(assignments.map((assignment) => assignment.agentId))];
         return [
           {
             taskId: task.id,
             agentId,
             reason: "channel-full",
-            workingAgentIds: [...new Set(assignments.map((assignment) => assignment.agentId))],
+            workingAgentIds: [...workingAgentIds],
           },
         ];
+      }
       if (this.hooks.busy(agentId, channelId)) return [{ taskId: task.id, agentId, reason: "agent-working" }];
       if (!task.resources.some(reserves)) return [];
       active ??= this.store.allAssignmentsInStates(ACTIVE_ASSIGNMENT_STATES);
@@ -5703,6 +5779,12 @@ function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
 function mayStopWorkOf(actor: ChannelActor, channel: Channel, agentId: string): boolean {
   if (actor.unusableAgentIds === undefined) return true;
   return !unusableBy(actor, agentId) && channel.members.some((member) => member.agentId === agentId);
+}
+
+function answerAuthor(quoted: ChannelMessage | null | undefined): string[] {
+  return quoted?.taskId && quoted.author.kind === "agent" && quoted.message.author === "assistant"
+    ? [quoted.author.id]
+    : [];
 }
 
 function workForRecipient(

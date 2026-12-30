@@ -323,6 +323,18 @@ function upcomingOccurrenceTimes(
   }
 }
 
+export function calendarRunHistory(runs: readonly RoutineCalendarRun[]): Map<string, CalendarRow["history"]> {
+  const history = new Map<string, CalendarRow["history"]>();
+  for (const run of runs) {
+    if (run.status === "scheduled") continue;
+    const kept = { id: run.id, status: run.status, scheduledFor: run.at };
+    const known = history.get(run.routineId);
+    if (known) known.push(kept);
+    else history.set(run.routineId, [kept]);
+  }
+  return history;
+}
+
 export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function* <E>(
   input: RoutineCalendarInput,
   load: (cursor?: string) => Effect.Effect<RoutineCalendarPage, E>,
@@ -334,13 +346,7 @@ export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function
   const expand = calendarExpansion(range, new Date(page.asOf));
   let lastYield = Date.now();
   for (;;) {
-    const history = new Map<string, CalendarRow["history"]>();
-    for (const run of page.runs) {
-      if (run.status === "scheduled") continue;
-      const runs = history.get(run.routineId) ?? [];
-      runs.push({ id: run.id, status: run.status, scheduledFor: run.at });
-      history.set(run.routineId, runs);
-    }
+    const history = calendarRunHistory(page.runs);
     for (const routine of page.routines) {
       if (seen.has(routine.id)) throw new Error("Duplicate routine in calendar page.");
       seen.add(routine.id);

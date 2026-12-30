@@ -116,6 +116,8 @@ export const messages = {
     other: "Bu {count} videonun maliyeti {cost}. Bakiyeniz {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Bu görsellerin ve videoların maliyeti {cost}. Bakiyeniz {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Ücretsiz krediler ({free}) {model} için geçerli değil.",
+  "prompt.creditsHold.freeNotForModels": "Ücretsiz krediler ({free}) bu modeller için geçerli değil.",
   "prompt.creditsHold.agentsOffAdmin": "Bu sunucudaki ajanlar kredi kullanamaz. Devam etmek için bunu açın.",
   "prompt.creditsHold.agentsOffMember":
     "Bu sunucudaki ajanlar kredi kullanamaz. Sunucunun bir sahibinden veya yöneticisinden bunu açmasını isteyin.",
