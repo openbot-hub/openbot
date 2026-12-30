@@ -2396,6 +2396,17 @@ database, so it has a state of its own: as "paused", the check rejected the answ
 that the agent saw more than the summary shows. The names stay exactly as saved, so the redaction that runs next
 finds each saved secret. The list summary does not start with "active routine:", because that text tells the check
 that the later work is done (#42952).
+In code mode, Codex sends no item for the output of a script (`exec`), so the steps do not show what the script
+printed. The check then asked again for values that the agent had (#45582). For a Codex turn, OpenBot reads these
+outputs from the Codex session file (`codex-script-outputs.ts`), for all turns of the request. It uses the path, size
+and time limits of the wait reader. The check gets at most 3 outputs of 600 characters. OpenBot masks the
+full output before its own cut, and drops the text after a cut that Codex made, because the start of a secret can be in
+the part that is gone. A script that only runs commands or patches, with no calculation, comes last, because its steps
+already show their results. When an output is missing, older than the part of the file that OpenBot reads, or fully masked, the check gets the rule that the agent saw it, and must accept values from it. That rule does
+not cover a changed file, a sent message or a passed test. After an earlier check, a second rule stands directly below
+the earlier notes: at the end of the prompt, `gpt-6-luna` did not follow it. A native web search shows its query and
+the titles and addresses that it found. `scripts/finish-check-bench.ts` has these cases, and
+`scripts/codex-code-mode-mcp-e2e.ts` checks the outputs of a new and a resumed chat with the installed CLI.
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can

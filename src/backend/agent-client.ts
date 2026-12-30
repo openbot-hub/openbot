@@ -91,6 +91,14 @@ export interface UnfinishedBackgroundWork {
   readonly note: string;
 }
 
+export interface ScriptOutput {
+  readonly turnId: string;
+  readonly runsOnlyCommands: boolean;
+  text: string | null;
+  state: "completed" | "failed" | "running";
+  picture: boolean;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -112,6 +120,7 @@ export interface AgentClient {
   accountPlan?(): string | null;
   pictureToolNeedsPaidPlan?(): boolean;
   lateModelsWaitMs?(): number;
+  scriptOutputs?(externalThreadId: string, turnIds: ReadonlySet<string>): Effect.Effect<readonly ScriptOutput[]>;
   readonly modelAddressVariable?: string;
   commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;
   readonly running: boolean;

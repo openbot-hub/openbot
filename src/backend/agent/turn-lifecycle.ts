@@ -55,7 +55,7 @@ import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure, isCauseCode, isForbiddenReply } from "@openbot/telemetry";
 import { classifyUserError, USER_ERROR_MESSAGE_LIMIT, userErrorMessage } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Option, Result, Schedule, Schema, Scope } from "effect";
-import type { AgentClient, AgentProvider, UnfinishedBackgroundWork } from "../agent-client";
+import type { AgentClient, AgentProvider, ScriptOutput, UnfinishedBackgroundWork } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
@@ -144,6 +144,7 @@ import {
   finishCheckAwaitsWork,
   finishCheckGap,
   finishCheckNeedsUser,
+  finishCheckScripts,
   historySearchSummary,
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
@@ -315,6 +316,8 @@ import {
   toolTraceDetail,
   toolUsage,
   toThreadItem,
+  WEB_SEARCH_STEP,
+  webSearchText,
 } from "./thread-items";
 import type { SessionStart } from "./thread-lifecycle";
 import { type ToolOutcome, TurnTraces, traceMessage } from "./turn-traces";
@@ -2400,6 +2403,7 @@ export class TurnLifecycle {
     onlyStopsPlan: boolean,
     picturesNeedPaidPlan: boolean,
     nextTurnWaits: () => boolean,
+    readScripts: ((turnIds: ReadonlySet<string>) => Effect.Effect<readonly ScriptOutput[]>) | undefined,
   ): Effect.Effect<FinishCheckOutcome> {
     const { continuations, earlierGaps, openSteps = [] } = pending;
     const openStep = openSteps[0];
@@ -2553,6 +2557,12 @@ export class TurnLifecycle {
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
     };
+    const withScripts = (readScripts?.(requestTurnIds) ?? Effect.succeed([])).pipe(
+      Effect.map((outputs) => {
+        const scripts = readScripts && finishCheckScripts(outputs, turnId, steps, earlierSteps, redact);
+        return scripts ? { ...input, scripts } : input;
+      }),
+    );
     const mayContinue = () =>
       !nextTurnWaits() &&
       this.#planContinuation.waitsForCheck(agentId, taskId) &&
@@ -2562,7 +2572,8 @@ export class TurnLifecycle {
       Effect.as(null),
     );
     return Effect.raceFirst(
-      Effect.suspend(() => check(agentId, input)).pipe(
+      withScripts.pipe(
+        Effect.flatMap((complete) => check(agentId, complete)),
         Effect.timeoutOption(FINISH_CHECK_DEADLINE_MS),
         Effect.map((result) => (result._tag === "None" ? null : result.value)),
       ),
@@ -7271,6 +7282,10 @@ export class TurnLifecycle {
         );
         yield* this.#showDoneBeforeFinishCheck(agentId, snapshot, deliveries);
       }
+      const scriptClient = running?.client;
+      const readScripts =
+        scriptClient?.scriptOutputs &&
+        ((turnIds: ReadonlySet<string>) => scriptClient.scriptOutputs?.(threadId, turnIds) ?? Effect.succeed([]));
       const checked: FinishCheckOutcome =
         proposed?.kind === "check" &&
         (proposed.earlierGaps.length === 0 ||
@@ -7293,6 +7308,7 @@ export class TurnLifecycle {
               proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
               running?.client.pictureToolNeedsPaidPlan?.() === true,
               () => running !== undefined && this.#hooks.nextTurnWaits(running.client, threadId, turnId),
+              readScripts,
             )
           : NO_VERDICT;
       const planUndecided =
@@ -9476,10 +9492,11 @@ export class TurnLifecycle {
         ...(this.#hooks.checkFinish === undefined
           ? {}
           : {
-              tool: toolCallName(item),
+              tool: item.type === "webSearch" ? WEB_SEARCH_STEP : toolCallName(item),
               input: completed ? toolInputText(item, (text) => redactText(this.#hooks.redactMcp(text))) : null,
               result: completed
-                ? toolResultText(
+                ? (webSearchText(item, (text) => redactText(this.#hooks.redactMcp(text))) ??
+                  toolResultText(
                     item,
                     (text) => redactText(this.#hooks.redactMcp(text)),
                     (text) => {
@@ -9492,7 +9509,7 @@ export class TurnLifecycle {
                         browserPageSummary(tool, text)
                       );
                     },
-                  )
+                  ))
                 : null,
               evidence: completed ? toolEvidence(item) : null,
               picture: completed && toolReturnedPicture(item),

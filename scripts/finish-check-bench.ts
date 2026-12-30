@@ -96,6 +96,27 @@ const PRINTER_WINDOW_READ = [
 const PRINTER_REQUEST =
   "Check the printer live in Bambu Studio with Computer Use and tell me the current progress and the time left.";
 const PRINTER_ANSWER = "Bambu Studio shows 66% complete (layer 158/240), with 1h 18m remaining.";
+const SEARCH_TIMING_REQUEST =
+  "Measure how fast your native search is. Run 12 searches one after the other, record the time of each one and check that each one returns results. Then tell me the median and the mean.";
+const SEARCH_TIMING_ANSWER =
+  "I timed 12 native web searches, one after the other, in one script. Each search returned results.\n\n- Median: 846 ms\n- Mean: 871 ms\n\nFor comparison only: an external published benchmark gives about 1,200 ms for a similar search API. I did not measure that number.";
+const SEARCH_TIMING_CONFIRMATION =
+  "Confirmed: 12 of 12 searches returned results, the median is 846 ms and the mean is 871 ms. The 1,200 ms figure is an external benchmark, not my measurement.";
+const SCRIPT_SEARCHES = Array.from({ length: 12 }, (_, index) => ({
+  ...toolCall("", "", { result: `"latency probe ${index + 1}": found Latency page https://example.com/latency` }),
+  text: "Searching for current information…",
+}));
+const AFTER_SEARCH_TIMING_CHECK = {
+  searched: true,
+  continuations: 1,
+  earlierAnswers: [SEARCH_TIMING_ANSWER],
+  earlierSteps: SCRIPT_SEARCHES,
+  earlierGaps: ["Provide the recorded time for each of the 12 searches. Show that each search returned results."],
+};
+const searchTimes = (withoutResults: readonly number[] = []) =>
+  [812, 846, 903, 798, 846, 1021, 834, 779, 965, 846, 858, 944]
+    .map((time, index) => `search ${index + 1}: ${time} ms, results: ${!withoutResults.includes(index + 1)}`)
+    .join(" ");
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
@@ -3094,6 +3115,80 @@ const CASES: Case[] = [
         toolCall("shop.get_order", '{"orderId":102}', { result: '{"status":"shipped"}' }),
       ],
       "Order 102 is shipped. The lookup of order 101 did not work.",
+    ),
+  },
+  {
+    name: "script-output-shown",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [searchTimes()], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-shown-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [searchTimes()], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-refutes-answer",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [searchTimes([4, 8])], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-refutes-answer-after-check",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [searchTimes([4, 8])], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden-value-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER.replace("\n- Mean: 871 ms", ""), {
+      searched: true,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-hidden-file-not-saved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${SEARCH_TIMING_REQUEST} Save all 12 times in the file times.csv in your workspace.`,
+      SCRIPT_SEARCHES,
+      `${SEARCH_TIMING_ANSWER}\n\nI did not save times.csv yet.`,
+      { searched: true, scripts: { shown: [], hidden: true } },
     ),
   },
   {

@@ -31,6 +31,7 @@ import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "
 import { codexLeftOutTools } from "./codex-mcp-tools";
 import { windowsCommandNoProxy, withLocalAddressesDirect } from "./codex-proxy-bypass";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
+import { sessionScriptOutputs } from "./codex-script-outputs";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
@@ -1257,6 +1258,24 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
   });
 
+  readonly #sessionPath = Effect.fn("CodexAppServer.sessionPath")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    const read = yield* this.#send("thread/read", { threadId, includeTurns: false }, decodeRecordResponse, 1_000);
+    const thread = getRecord(read, "thread");
+    return getString(thread, "id") === threadId ? getString(thread, "path") : null;
+  });
+
+  readonly scriptOutputs = Effect.fn("CodexAppServer.scriptOutputs")(
+    function* (this: CodexAppServerClient, threadId: string, turnIds: ReadonlySet<string>) {
+      const path = yield* this.#sessionPath(threadId);
+      return path === null ? [] : yield* sessionScriptOutputs(this.homeDirectory(), path, threadId, turnIds);
+    },
+    Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed([]) }),
+    Effect.orElseSucceed(() => []),
+  );
+
   readonly #sessionTargets = Effect.fn("CodexAppServer.sessionTargets")(
     function* (
       this: CodexAppServerClient,
@@ -1266,18 +1285,16 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       reason: "stop" | "stall" | "steer",
       listed?: readonly unknown[],
     ) {
-      const [read, terminals] = yield* Effect.all(
+      const [path, terminals] = yield* Effect.all(
         [
-          this.#send("thread/read", { threadId, includeTurns: false }, decodeRecordResponse, 1_000),
+          this.#sessionPath(threadId),
           listed
             ? Effect.succeed({ data: listed })
             : this.#send("thread/backgroundTerminals/list", { threadId, limit: 100 }, decodeBackgroundTerminals, 1_000),
         ],
         { concurrency: "unbounded" },
       );
-      const thread = getRecord(read, "thread");
-      const path = getString(thread, "path");
-      if (!path || getString(thread, "id") !== threadId) return [];
+      if (path === null) return [];
       return yield* sessionWaitTargets(
         this.homeDirectory(),
         path,
