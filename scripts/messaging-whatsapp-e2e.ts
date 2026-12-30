@@ -3894,7 +3894,14 @@ async function run() {
             ?.text ?? "";
         assert.ok(prompt.includes("Every message of this group reaches you"), "The prompt does not say why it came.");
         assert.ok(prompt.includes("NO_REPLY"), "The prompt does not let the agent stay quiet.");
-        assert.ok(prompt.includes("(test, are you there?) is a request"), "A test message gets no answer (#46167).");
+        assert.ok(
+          prompt.includes("a message that only tests the group (test, testing) or asks if the bot works is a request"),
+          "A test message gets no answer (#46167).",
+        );
+        assert.ok(
+          prompt.includes("or a message that speaks to another person by name, whatever it asks) answer only NO_REPLY"),
+          "A message to another person can get an answer (#46167).",
+        );
         const groupPlace = async () => {
           const listed = await runCauseEffect(
             agents.messaging.outboundTool(
