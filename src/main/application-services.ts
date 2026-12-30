@@ -51,6 +51,7 @@ import {
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
+  usesTinyAsrBeforeWhisper,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -2363,7 +2364,8 @@ export async function createApplicationServices({
         return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
-      if (isWhisperTurboDownloaded()) return { ...defaults, modelId: "whisper-turbo" };
+      if (!usesTinyAsrBeforeWhisper(localeLanguage) && isWhisperTurboDownloaded())
+        return { ...defaults, modelId: "whisper-turbo" };
     }
     return defaults;
   });

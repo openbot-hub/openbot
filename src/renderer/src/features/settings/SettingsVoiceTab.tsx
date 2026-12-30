@@ -264,6 +264,8 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const parakeetHearsEnglish = () => !serverDictates() && settings()?.modelId === "parakeet-unified-en-0.6b";
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));
+  const thaiModelSize = () =>
+    format.fileSize(tinyAsrBytesForLanguages([...tinyAsrLanguages(), "th"], { explicitLanguage: "th" }));
   const modelLanguages = createMemo(() => (serverDictates() ? undefined : activeModel()?.languages));
   const shownLanguage = (): VoiceLanguage | null => {
     const saved = settings();
@@ -273,12 +275,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     if (parakeetFindsLanguage())
       return t("settings.voice.language.parakeetChoose", {
         englishSize: modelSize("parakeet-unified-en-0.6b"),
+        thaiSize: thaiModelSize(),
         chineseSize: modelSize("qwen3-asr-0.6b"),
         size: modelSize("whisper-turbo"),
       });
     if (parakeetHearsEnglish())
       return t("settings.voice.language.parakeetEnglish", {
         automaticSize: modelSize("parakeet-tdt-0.6b-v3"),
+        thaiSize: thaiModelSize(),
         chineseSize: modelSize("qwen3-asr-0.6b"),
         size: modelSize("whisper-turbo"),
       });
