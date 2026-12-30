@@ -1719,11 +1719,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       clock.commands.messageAccepted();
       if (steer.input) this.#scheduleCommandWake(clock);
     }
-    if (steer.turnEnd !== "unread") return;
-    this.emit("notification", {
-      method: "openbot/unread-steers",
-      params: { threadId: steer.threadId, turnId: steer.turnId, unreadSteers: [steer.deliveryId] },
-    });
+    if (steer.turnEnd === "running") return;
+    const params = { threadId: steer.threadId, turnId: steer.turnId };
+    this.emit(
+      "notification",
+      steer.turnEnd === "stopped"
+        ? { method: "openbot/stopped-steers", params: { ...params, stoppedSteers: [steer.deliveryId] } }
+        : { method: "openbot/unread-steers", params: { ...params, unreadSteers: [steer.deliveryId] } },
+    );
   }
 
   #scheduleCommandWake(clock: TurnClock): void {
@@ -1941,9 +1944,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#hostNotes.delete(turnKey);
     const stopped = this.#interruptedTurns.has(turnKey);
     for (const steer of steers) steer.turnEnd = stopped ? "stopped" : "unread";
-    const unreadSteers = stopped ? [] : steers.filter((steer) => steer.accepted).map((steer) => steer.deliveryId);
-    if (unreadSteers.length === 0 || !isRecord(params) || !isRecord(params.turn)) return params;
-    return { ...params, turn: { ...params.turn, unreadSteers } };
+    const unread = steers.filter((steer) => steer.accepted).map((steer) => steer.deliveryId);
+    if (unread.length === 0 || !isRecord(params) || !isRecord(params.turn)) return params;
+    return { ...params, turn: { ...params.turn, [stopped ? "stoppedSteers" : "unreadSteers"]: unread } };
   }
 
   notify(method: string, params: unknown = {}): void {

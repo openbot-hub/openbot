@@ -597,6 +597,7 @@ interface ActiveTurn {
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
   messageIds: Set<string>;
   untakenSteerIds: Set<string>;
+  stoppedSteers: string[];
   hostToolCalls: Set<AbortController>;
   promptStarted: boolean;
   lastActivityAt: number;
@@ -2037,8 +2038,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#requeueUnreadSteers(runtime, turn?.stopRequested === true);
   });
 
-  #unreadSteersOf(runtime: ThreadRuntime, turn: ActiveTurn, processEnds: boolean): { unreadSteers?: string[] } {
-    if (!processEnds || turn.stopRequested) return {};
+  #keepStoppedSteers(runtime: ThreadRuntime, turn: ActiveTurn): void {
+    for (const { deliveryId } of runtime.unreadSteers.values()) turn.stoppedSteers.push(deliveryId);
+    runtime.unreadSteers.clear();
+  }
+
+  #unreadSteersOf(
+    runtime: ThreadRuntime,
+    turn: ActiveTurn,
+    processEnds: boolean,
+  ): { unreadSteers?: string[]; stoppedSteers?: string[] } {
+    if (turn.stopRequested) {
+      if (processEnds) this.#keepStoppedSteers(runtime, turn);
+      return turn.stoppedSteers.length > 0 ? { stoppedSteers: turn.stoppedSteers } : {};
+    }
+    if (!processEnds) return {};
     const unreadSteers: string[] = [];
     for (const [messageId, steer] of runtime.unreadSteers)
       if (steer.turnId === turn.id) {
@@ -4587,6 +4601,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       prompt: null,
       messageIds: new Set<string>(),
       untakenSteerIds: new Set<string>(),
+      stoppedSteers: [],
       hostToolCalls: new Set<AbortController>(),
       promptStarted: false,
       lastActivityAt: Date.now(),
@@ -5513,8 +5528,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#askForAnswer(runtime, turn)
     )
       return;
-    if (turn?.stopRequested || (!turn?.unprompted && takenMessageIds(message).length === 0))
-      runtime.unreadSteers.clear();
+    if (turn?.stopRequested) this.#keepStoppedSteers(runtime, turn);
+    else if (!turn?.unprompted && takenMessageIds(message).length === 0) runtime.unreadSteers.clear();
     if (turn) {
       for (const [toolCallId, { name }] of turn.toolCalls) {
         this.#emitToolCall(runtime, toolCallId, name, true);

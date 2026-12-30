@@ -953,8 +953,26 @@ export class ThreadLifecycle {
     sent: string | undefined,
     note: string | null,
   ) {
+    yield* this.#saveHandoffNote(threadId, note, () => sent);
+  }).bind(this);
+
+  readonly addHandoffNote = Effect.fn("ThreadLifecycle.addHandoffNote")(function* (
+    this: ThreadLifecycle,
+    threadId: string,
+    note: string,
+  ) {
+    yield* this.#saveHandoffNote(threadId, note, (pending) => pending);
+  }).bind(this);
+
+  readonly #saveHandoffNote = Effect.fn("ThreadLifecycle.saveHandoffNote")(function* (
+    this: ThreadLifecycle,
+    threadId: string,
+    note: string | null,
+    historyFrom: (pending: string | undefined) => string | undefined,
+  ) {
     const restore = Effect.gen({ self: this }, function* () {
-      const handoff = restoredHandoff(sent, this.#pendingHandoffs.get(threadId), note);
+      const pending = this.#pendingHandoffs.get(threadId);
+      const handoff = restoredHandoff(historyFrom(pending), pending, note);
       if (handoff === undefined) return;
       this.#pendingHandoffs.set(threadId, handoff);
       yield* threadIo(() =>
@@ -963,7 +981,7 @@ export class ThreadLifecycle {
       yield* threadIo(() => writeFile(this.handoffPath(threadId), handoff, { mode: 0o600 }));
     });
     yield* this.#handoffWrites.withPermit(restore);
-  }).bind(this);
+  });
 
   failedTurnImages(agentId: string, providerThreadId: string): string[] {
     const images = this.#failedTurnImages.get(this.#conversation.publicThreadId(agentId, providerThreadId)) ?? [];

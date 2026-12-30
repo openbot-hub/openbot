@@ -708,6 +708,14 @@ export function unansweredPicturesNote(stoppedByUser: boolean, messages: readonl
   ].join("\n");
 }
 
+export function stoppedSteersNote(messages: readonly string[]): string {
+  return [
+    "OpenBot note, not a message from the user. The user sent the text below during a recent turn of yours and then stopped that turn, probably before you read it. The user still sees the text in the chat.",
+    `The text, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start work only because of this note: answer the new message, which has priority. When the new message continues the stopped work or refers to this text, follow this text too.",
+  ].join("\n");
+}
+
 export function stoppedMediaNote(credits: number | null, missing?: { userTold: boolean }): string {
   return [
     OPENBOT_STOP_START,

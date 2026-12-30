@@ -8948,8 +8948,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       });
     }
     const unreadSteers = turn.stopped ? [] : [...turn.unreadSteers.keys()];
+    const stoppedSteers = turn.stopped
+      ? [...turn.unreadSteers].flatMap(([messageId, accepted]) => (accepted ? [messageId] : []))
+      : [];
     const completedTurnFields = {
       ...(unreadSteers.length > 0 ? { unreadSteers } : {}),
+      ...(stoppedSteers.length > 0 ? { stoppedSteers } : {}),
       ...(turn.refusedTool ? { refusedTool: true } : {}),
       ...(turn.quietStop ? { quietStop: true } : {}),
       ...(turn.nothingToCompact && !turn.contextCompacted ? { nothingToCompact: true } : {}),
