@@ -321,6 +321,8 @@ export const messages = {
     "La zone n’est pas entièrement dans un seul écran. Utilisez des points du bureau situés dans les limites d’un écran renvoyées par list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot n’a pas l’autorisation « Enregistrement de l’écran ». Demandez à l’utilisateur d’ouvrir Réglages Système > Confidentialité et sécurité > Enregistrement de l’écran et de l’audio du système, d’activer OpenBot, puis de quitter et de rouvrir OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "Dans Réglages Système, autorisez OpenBot à enregistrer l’écran. Quittez OpenBot, puis rouvrez-le.",
   "error.agent.screenCaptureListPermission":
     "OpenBot n’a pas encore l’autorisation « Enregistrement de l’écran » et ne peut donc pas lister les fenêtres. Pour capturer un écran, appelez capture_screen avec target screen. L’utilisateur approuve d’abord la capture, puis macOS peut lui demander l’autorisation.",
   "error.agent.screenCaptureEmptyWindows":
@@ -338,4 +340,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "L’agent travaille à nouveau. Le message n’a pas été renvoyé.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
+  "error.agent.subagentTimedOut": "Le sous-agent a expiré.",
+  "error.agent.subagentStartFailed": "Impossible de démarrer le fil du sous-agent.",
+  "error.agent.subagentDisconnected": "Le fournisseur du sous-agent s’est déconnecté.",
+  "error.agent.subagentFailed": "Le sous-agent a échoué.",
 } as const satisfies PartialTranslation<typeof source>;

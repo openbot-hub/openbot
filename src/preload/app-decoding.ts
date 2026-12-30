@@ -15,7 +15,11 @@ import {
   parseHostedServerSummary,
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
@@ -814,6 +818,16 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
+}
+
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
   const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
@@ -839,6 +853,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
   };
 }
@@ -986,6 +1001,11 @@ export function decodeFileWindowsWork(value: unknown): boolean {
 }
 
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
+export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(
+  parseHostedSiteSlotPurchaseResult,
+  "hosted site slot purchase response",
+);
 export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
 export const decodeGitHubConnectorRepositories = parsedDecoder(
   parseGitHubConnectorRepositories,

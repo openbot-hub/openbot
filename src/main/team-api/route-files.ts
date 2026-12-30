@@ -1,6 +1,6 @@
 import type { Stats } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
@@ -21,6 +21,12 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
 import { HttpError } from "./http-error";
+import {
+  isValidLocalFileHandoffRequest,
+  LOCAL_FILE_HANDOFF_ID_HEADER,
+  LOCAL_FILE_HANDOFF_MIN_BYTES,
+  registerLocalFileHandoff,
+} from "./local-file-handoff";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { pathIdentifier, readBinary, readJson, stringField } from "./request-helpers";
 import { rethrowWorkspacePathError } from "./route-workspace-directory";
@@ -91,6 +97,9 @@ export async function routeFiles(
           "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(attachment.path))}`,
         }),
         range,
+        null,
+        request,
+        range === null ? attachment.sha256 : undefined,
       );
     }
   }
@@ -111,12 +120,20 @@ export async function routeFiles(
         : attachmentPreviews.file(attachmentId, source),
     );
     if (!preview) throw new HttpError(415, "The attachment has no preview.");
-    return sendFile(response, preview.path, null, (size) => ({
-      "Content-Type": preview.mimeType,
-      "Content-Length": String(size),
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(preview.path))}`,
-      "X-Content-Type-Options": "nosniff",
-    }));
+    return sendFile(
+      response,
+      preview.path,
+      null,
+      (size) => ({
+        "Content-Type": preview.mimeType,
+        "Content-Length": String(size),
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(preview.path))}`,
+        "X-Content-Type-Options": "nosniff",
+      }),
+      null,
+      null,
+      request,
+    );
   }
   if (method === "POST" && url.pathname === FILE_INFO_ROUTE) {
     const file = hostFileFromBody(await readJson(request));
@@ -216,10 +233,13 @@ export async function sendFile(
   headers: (size: number) => OutgoingHttpHeaders,
   range: { start: number; length: number } | null = null,
   version: string | null = null,
+  request?: IncomingMessage,
+  knownSha256?: string,
 ): Promise<"handled"> {
   const file = await open(path, "r");
   const start = range?.start ?? 0;
   let size: number;
+  let mtimeMs: number;
   let head: OutgoingHttpHeaders;
   try {
     const metadata = await file.stat();
@@ -228,10 +248,29 @@ export async function sendFile(
     if (version !== null && fileVersion(metadata) !== version)
       throw new HttpError(409, "The file changed after its information was read.");
     size = range ? Math.max(0, Math.min(range.length, metadata.size - start)) : metadata.size;
+    mtimeMs = metadata.mtimeMs;
     head = headers(size);
   } catch (error) {
     await file.close();
     throw error;
+  }
+  if (size >= LOCAL_FILE_HANDOFF_MIN_BYTES && request && isValidLocalFileHandoffRequest(request)) {
+    await file.close();
+    const handoffId = registerLocalFileHandoff({
+      path,
+      start,
+      size,
+      mtimeMs,
+      fullFile: range === null,
+      sha256: range === null ? knownSha256 : undefined,
+    });
+    response.writeHead(200, {
+      ...head,
+      "Content-Length": "0",
+      [LOCAL_FILE_HANDOFF_ID_HEADER]: handoffId,
+    });
+    response.end();
+    return "handled";
   }
   response.writeHead(200, head);
   if (size === 0) {

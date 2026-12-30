@@ -313,6 +313,8 @@ export const messages = defineMessages("error.agent", {
     "The region is not inside one display. Use desktop points inside the bounds of one display from list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot does not have the Screen Recording permission. Ask the user to open System Settings > Privacy & Security > Screen & System Audio Recording, turn on OpenBot, then quit and open OpenBot again.",
+  "error.agent.screenPermissionForUser":
+    "Allow Screen Recording for OpenBot in System Settings. Then quit and reopen OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot does not have the Screen Recording permission yet, so it cannot list the windows. To capture a display, call capture_screen with target screen. The user approves the capture first, and then macOS can ask the user for the permission.",
   "error.agent.screenCaptureEmptyWindows":
@@ -329,4 +331,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.retryWorksAgain": "The agent works again. The message was not sent again.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
+  "error.agent.subagentTimedOut": "Subagent timed out.",
+  "error.agent.subagentStartFailed": "Subagent thread failed to start.",
+  "error.agent.subagentDisconnected": "Subagent provider disconnected.",
+  "error.agent.subagentFailed": "Subagent failed.",
 });

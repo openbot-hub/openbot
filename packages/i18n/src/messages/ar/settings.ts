@@ -514,6 +514,8 @@ export const messages = {
     "اسحب لتغيير حجم الشريط فوق التطبيقات الأخرى. في النافذة الرئيسية، يتبع الشريط حجم الواجهة.",
   "settings.agentDock.autoHide.title": "إخفاء عند عدم الاستخدام",
   "settings.agentDock.autoHide.description": "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره. مع خيار «الشاشة» الحالي، يختفي الشريط عندما تكون نافذة OpenBot في المقدمة، حتى لو كان هذا الخيار متوقفًا.",
   "settings.agentDock.edgeStrip.title": "إظهار شريط رفيع عند الحافة",
   "settings.agentDock.edgeStrip.description":
     "يبقى شريط رفيع حيث يختفي الشريط. قرّب المؤشر منه لإظهار الشريط. تمر موجة ألوان على الشريط عندما يسألك وكيل عن شيء.",
@@ -547,6 +549,46 @@ export const messages = {
   "settings.tab.computerUse.title": "التحكم في الحاسوب",
   "settings.tab.computerUse.description":
     "السماح للوكلاء في OpenBot على هذا الحاسوب برؤية تطبيقاته واستخدامها. يستخدم الوكلاء على خادم آخر حاسوب ذلك الخادم.",
+  "settings.tab.glide.description": "اختر كيف يبدأ Glide ويرد ويخطط على هذا الكمبيوتر.",
+  "settings.glide.permissions.title": "الأذونات",
+  "settings.glide.permissions.description": "يستخدمها Glide لرؤية الشاشة واستخدام التطبيقات وسماعك.",
+  "settings.glide.microphone.title": "الميكروفون",
+  "settings.glide.microphone.description": "يتيح لـ Glide سماع طلباتك المنطوقة.",
+  "settings.glide.start.title": "عند فتح Glide",
+  "settings.glide.talkKey.title": "مفتاح التحدث بالضغط",
+  "settings.glide.talkKey.description":
+    "في وضع الضغط للتحدث، اضغط مطولًا على المفتاح في أي تطبيق بينما Glide مفتوح على Mac وWindows، أو عندما تكون نافذة Glide نشطة على Linux. اتركه لإرسال طلبك.",
+  "settings.glide.start.input.title": "وضع الإدخال",
+  "settings.glide.start.input.description":
+    "يبقى الميكروفون متوقفًا في وضع الكتابة. في وضع الضغط للتحدث على Mac وWindows، اضغط مطولًا على اختصار Glide في أي تطبيق للتحدث.",
+  "settings.glide.start.screen.title": "مشاركة الشاشة",
+  "settings.glide.start.screen.description": "يرى Glide الشاشة ويستخدمها فور فتحه. لا يسأل في كل مرة.",
+  "settings.glide.voice.title": "التعرف على الكلام",
+  "settings.glide.voice.description": "يستخدم Glide نموذج الكلام واللغات من إعدادات الصوت.",
+  "settings.glide.reply.title": "الردود على الشاشة",
+  "settings.glide.replySize.title": "حجم النص",
+  "settings.glide.replySize.description": "يستخدم Glide هذا الحجم عندما لا يختار النموذج حجمًا.",
+  "settings.glide.replySize.small": "صغير",
+  "settings.glide.replySize.medium": "متوسط",
+  "settings.glide.replySize.large": "كبير",
+  "settings.glide.replySize.huge": "كبير جدًا",
+  "settings.glide.replyColor.title": "لون النص",
+  "settings.glide.replyColor.description": "يستخدم Glide هذا اللون عندما لا يختار النموذج لونًا.",
+  "settings.glide.replyColor.automatic": "تلقائي",
+  "settings.glide.replyColor.white": "أبيض",
+  "settings.glide.replyColor.yellow": "أصفر",
+  "settings.glide.replyColor.blue": "أزرق",
+  "settings.glide.replyColor.green": "أخضر",
+  "settings.glide.replyColor.orange": "برتقالي",
+  "settings.glide.replyColor.pink": "وردي",
+  "settings.glide.speakReplies.title": "نطق الردود",
+  "settings.glide.speakReplies.description": "قراءة ردود Glide القصيرة بصوت عالٍ والتوقف فور بدء كلامك.",
+  "settings.glide.choice.title": "إعدادات النموذج",
+  "settings.glide.model.title": "النموذج",
+  "settings.glide.model.description": "يستخدم Glide نموذجًا على الخادم النشط. لا تحتاج إلى وكيل محادثة.",
+  "settings.glide.model.automatic": "تلقائي",
+  "settings.glide.fastMode.title": "الوضع السريع",
+  "settings.glide.fastMode.description": "يرد النموذج أسرع ويستهلك قدرًا أكبر من استخدام خطتك.",
   "settings.tab.profile.title": "الملف الشخصي",
   "settings.tab.profile.description": "إدارة كيفية ظهورك في OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -802,6 +844,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "ملفك الشخصي واسمك وصورتك",
   "settings.profile.deletion.dialog.deletedSessions": "عمليات تسجيل دخولك على جميع أجهزة الحاسوب والهواتف",
   "settings.profile.deletion.dialog.deletedServers": "اتصال خوادمك بـ OpenBot، وعضوياتك، ودعواتك المفتوحة",
+  "settings.profile.deletion.dialog.deletedSites": "مواقعك وتطبيقاتك في «استكشاف»",
   "settings.profile.deletion.dialog.kept": "يُحتفظ به",
   "settings.profile.deletion.dialog.keptLocal":
     "الوكلاء والدردشات والملفات على أجهزة الحاسوب والخوادم الخاصة بك. لم تغادرها أبدًا.",
@@ -875,6 +918,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "يمكن لكل أعضاء الخادم المسجّلين طلب تحديث عندما يكون هذا الحاسوب في وضع الخمول. ويمكن للمالكين والمسؤولين أيضًا فرض إعادة التشغيل.",
   "settings.hostedSites.title": "المواقع المنشورة",
+  "settings.hostedSites.edits": "تعديلات جديدة",
+  "settings.hostedSites.paused": "متوقف مؤقتًا",
+  "settings.hostedSites.manage": "إدارة",
+  "settings.hostedSites.manageLabel": "إدارة {title}",
+  "settings.hostedSites.delete": "حذف الموقع",
   "settings.hostedSites.unavailable": "استضافة المواقع غير متاحة.",
   "settings.hostedSites.usage": {
     zero: "{used} من {count} موقع",
@@ -884,10 +932,9 @@ export const messages = {
     many: "{used} من {count} موقعًا",
     other: "{used} من {count} موقع",
   },
-  "settings.hostedSites.expiryNote": "تنتهي صلاحية المواقع بعد 30 يومًا من نشرها. اطلب من وكيل نشر موقع أو تحديثه.",
   "settings.hostedSites.empty": "لا يحتوي هذا الخادم على موقع مستضاف بعد. اطلب من وكيل نشر موقع.",
-  "settings.hostedSites.expires": "تنتهي الصلاحية في {date}",
-  "settings.hostedSites.expiryUnavailable": "تاريخ انتهاء الصلاحية غير متاح",
+  "settings.hostedSites.limitSaveFailed": "تعذّر حفظ الحد.",
+  "settings.hostedSites.slotBuyFailed": "تعذّرت إضافة مكان لموقع.",
   "settings.hostedSites.blocked": "محظور",
   "settings.hostedSites.unlinked": "غير مرتبط بخادم",
   "settings.hostedSites.openLabel": "فتح {hostname}",
@@ -994,15 +1041,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
   "settings.voice.language.parakeetChoose":
-    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.automatic": "تلقائي",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "يكتشف OpenBot على هذا الكمبيوتر متى تنتهي من الكلام. ويمكنه إرسال كلامك قبل انتهاء فترة التوقف أدناه.",
   "settings.voice.pause.title": "التوقف قبل الإرسال",
   "settings.voice.pause.description":
-    "في المحادثة الصوتية، يرسل OpenBot كلماتك عندما تتوقف عن الكلام لهذه المدة. اختر توقفًا أطول إذا كنت تتكلم ببطء أو تتوقف للتفكير. صوت Codex وGemini المباشر يحدد النهاية بنفسه.",
+    "في المحادثة الصوتية، يرسل OpenBot كلماتك عندما تتوقف عن الكلام لهذه المدة. اختر توقفًا أطول إذا كنت تتكلم ببطء أو تتوقف للتفكير. صوت GPT وGemini المباشر يحدد النهاية بنفسه.",
   "settings.voice.pause.seconds": "{seconds} ث",
   "settings.voice.pause.custom": "مخصّص",
   "settings.voice.pause.range": "أدخل مدة من {min} إلى {max} ثوانٍ.",
@@ -1027,11 +1077,11 @@ export const messages = {
   "settings.voice.speech.model.description": "يقرأ الردود بصوت عالٍ على هذا الحاسوب، في 31 لغة.",
   "settings.voice.speech.readReplies.title": "قراءة الردود بصوت عالٍ",
   "settings.voice.speech.readReplies.description": "عندما تُملي رسالة، يُقرأ الرد بصوت عالٍ. أَمْلِ مرة أخرى لإيقافه.",
-  "settings.voice.speech.codexLive.title": "صوت Codex المباشر",
+  "settings.voice.speech.codexLive.title": "صوت GPT المباشر",
   "settings.voice.speech.codexLive.description":
-    "تستخدم المحادثات الصوتية مع أي وكيل الصوت المباشر من OpenAI بتسجيل دخولك إلى Codex. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+    "تستخدم المحادثات الصوتية مع أي وكيل الصوت المباشر من OpenAI بتسجيل دخولك إلى ChatGPT. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "تستخدم المحادثات الصوتية مع أي وكيل الصوت المباشر من OpenAI بتسجيل دخول الخادم إلى Codex. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+    "تستخدم المحادثات الصوتية مع أي وكيل الصوت المباشر من OpenAI بتسجيل دخول الخادم إلى ChatGPT. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
   "settings.voice.geminiLive.title": "صوت Gemini المباشر",
   "settings.voice.geminiLive.description":
     "تستخدم المحادثات الصوتية مع أي وكيل Gemini 4 Live بمفتاح Gemini API الخاص بك. يُرسَل صوتك وطلباتك وردود الوكيل إلى Google.",
@@ -1173,6 +1223,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "لا يوجد هنا بعد نموذج يعرف هذه اللغات جيدًا: {languages}.",
   "settings.voice.model.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
+  "settings.voice.model.tinyasr.description":
+    "الأسرع. تنزيل صغير لكل لغة، عبر 65 لغة. يكتشف اللغة المنطوقة تلقائيًا، أو يمكنك تحديد لغة.",
   "settings.voice.model.parakeetUltra.description":
     "أخطاء أقل من Parakeet TDT، في اللغات الأوروبية الـ25 نفسها. يتعرّف على اللغة المنطوقة بنفسه.",
   "settings.voice.model.qwen.description":
@@ -1187,11 +1239,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "يتعرّف Lomasub-open على التايلاندية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.languages.title": "اللغات المفضلة",
+  "settings.voice.languages.tinyasrDescription":
+    "اختر اللغات التي تتحدثها. يثبّت TinyASR الإنجليزية وحزمة صغيرة لكل لغة هنا، ويكتشفها تلقائيًا.",
   "settings.voice.languages.description":
-    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
+    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت GPT المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
   "settings.voice.languages.dialogDescription":
-    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع صوت GPT المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.search": "ابحث عن لغات",
   "settings.voice.languages.chosen": "لغاتك",
   "settings.voice.languages.all": "كل اللغات",
@@ -1325,6 +1379,12 @@ export const messages = {
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
   "settings.transfer.copy.notCopiedNoFiles":
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.historyDescription":
+    "الدردشات والسلاسل الجانبية ورسائل القنوات، مع ملفاتها. لا تُنسخ رسائل القنوات من الوكلاء غير المحددين. قد يستغرق النسخ وقتًا أطول.",
   "settings.transfer.copy.submit": {
     zero: "لا وكلاء للنسخ",
     one: "نسخ وكيل واحد",

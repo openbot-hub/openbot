@@ -18,6 +18,7 @@ export type VoiceEngine = "supertonic" | "elevenlabs" | "voice-server";
 
 export type RecognitionEngine =
   | "system"
+  | "tinyasr"
   | "parakeet"
   | "parakeet-unified"
   | "qwen3-asr"
@@ -32,6 +33,7 @@ export type RecognitionEngine =
 
 const RECOGNITION_ENGINES: readonly RecognitionEngine[] = [
   "system",
+  "tinyasr",
   "parakeet",
   "parakeet-unified",
   "qwen3-asr",

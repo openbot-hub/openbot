@@ -46,6 +46,12 @@ private const val INTERIM_FRAMES = 10
 private const val RECOGNITION_PEAK = 0.7f
 private const val MAXIMUM_RECOGNITION_GAIN = 10f
 
+internal interface PhoneRecognizer {
+  var language: String
+  fun decode(samples: FloatArray): String
+  fun release()
+}
+
 /** The speech models of the phone in sherpa-onnx. */
 internal enum class RecognizerModel { PARAKEET, QWEN3_ASR, WHISPER, ZIPFORMER, SENSE_VOICE }
 
@@ -54,10 +60,11 @@ internal enum class RecognizerModel { PARAKEET, QWEN3_ASR, WHISPER, ZIPFORMER, S
  * desktop; Qwen3-ASR 0.6B also hears Chinese mixed with English. Both find the spoken language
  * themselves. Only the recognition executor uses it.
  */
-internal class OfflineSpeechRecognizer(val directory: String, val model: RecognizerModel, threads: Int) {
+internal class OfflineSpeechRecognizer(directory: String, private val model: RecognizerModel, threads: Int) :
+  PhoneRecognizer {
   private val recognizer: OfflineRecognizer
 
-  var language = ""
+  override var language = ""
     set(value) {
       if (field == value) return
       field = value
@@ -141,7 +148,7 @@ internal class OfflineSpeechRecognizer(val directory: String, val model: Recogni
     )
   }
 
-  fun decode(samples: FloatArray): String {
+  override fun decode(samples: FloatArray): String {
     if (samples.isEmpty()) return ""
     val stream = recognizer.createStream()
     if (model == RecognizerModel.WHISPER) stream.setOption("max_tokens_per_second", "15")
@@ -155,7 +162,7 @@ internal class OfflineSpeechRecognizer(val directory: String, val model: Recogni
     }
   }
 
-  fun release() = recognizer.release()
+  override fun release() = recognizer.release()
 }
 
 private class SettledText(val segment: Int, val voiced: Int, val text: String)
@@ -219,7 +226,7 @@ private class LoudnessMeter {
 internal class SpeechCapture(
   private val executor: ExecutorService,
   private val recognition: ExecutorService,
-  private val recognizer: () -> OfflineSpeechRecognizer?,
+  private val recognizer: () -> PhoneRecognizer?,
   private val send: (String, Map<String, Any?>) -> Unit,
   private val interrupt: () -> Unit,
   private val assets: () -> AssetManager?,

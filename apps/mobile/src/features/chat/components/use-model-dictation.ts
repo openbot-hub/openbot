@@ -11,6 +11,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
+import { MicrophoneStartTimeout, withMicrophoneStartLimit } from "@/features/voice/model/microphone-start";
 import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
@@ -34,6 +35,7 @@ import {
   dictationLanguageCode,
   dictationNotice,
   emptyDictationTranscript,
+  microphoneNotStartedNotice,
   microphoneOffNotice,
   microphoneUnavailableNotice,
   noWordsNotice,
@@ -46,6 +48,7 @@ export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server" 
 
 const LOCAL_MODEL_THREADS = 4;
 const STOP_TIMEOUT_MS = {
+  tinyasr: 8_000,
   parakeet: 8_000,
   "parakeet-unified": 8_000,
   "qwen3-asr": 20_000,
@@ -70,6 +73,7 @@ const groqKeyNotice: DictationNotice = {
 
 const SCRIBE_NOTICES: Record<ScribeFailure | ElevenLabsError["code"], DictationNotice> = {
   network: { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.networkNeeded" },
+  timeout: { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.elevenLabsTimeout" },
   "invalid-key": { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.elevenLabsKeyInvalid" },
   "missing-transcription-permission": {
     title: "mobile.chat.dictation.stopped",
@@ -126,7 +130,7 @@ interface CaptureSession {
   cutShort: boolean;
 }
 
-function showVoiceServerNotice(error: VoiceServerError, buttons?: AlertButton[]): void {
+function showSpeechServiceNotice(error: VoiceServerError | GroqError, buttons?: AlertButton[]): void {
   const text = currentText();
   showFailureAlert(
     error,
@@ -138,9 +142,10 @@ function showVoiceServerNotice(error: VoiceServerError, buttons?: AlertButton[])
 }
 
 function showTranscriptionFailure(failure: unknown, buttons?: AlertButton[]): void {
-  if (failure instanceof VoiceServerError) showVoiceServerNotice(failure, buttons);
+  if (failure instanceof VoiceServerError) showSpeechServiceNotice(failure, buttons);
   else if (failure instanceof GroqError && failure.code === "invalid-key")
     showNotice(groqKeyNotice, undefined, buttons);
+  else if (failure instanceof GroqError && failure.code === "refused") showSpeechServiceNotice(failure, buttons);
   else showNotice(dictationFailedNotice, failure, buttons);
 }
 
@@ -524,7 +529,9 @@ export function useModelDictation({
           }
           current.native = true;
           const mode = captureMode(engine);
-          await (locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale));
+          await withMicrophoneStartLimit(
+            locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale),
+          );
           if (!stillCurrent()) return;
           current.listeningAt = performance.now();
           update("listening");
@@ -532,14 +539,16 @@ export function useModelDictation({
           void current.ready.then((failure) => failure && fail(current, modelLoadNotice, failure.error));
         } catch (error) {
           if (session.current !== current) return;
+          if (error instanceof MicrophoneStartTimeout) module.cancelCapture();
           current.native = false;
           current.scribe?.cancel();
           current.ending = "operation_failed";
           settle();
           if (error instanceof ElevenLabsError)
             showNotice(SCRIBE_NOTICES[error.code], { reference: referenceFrom("speech", error.code) });
-          else if (error instanceof VoiceServerError) showVoiceServerNotice(error);
+          else if (error instanceof VoiceServerError) showSpeechServiceNotice(error);
           else if (error instanceof GroqError && error.code === "invalid-key") showNotice(groqKeyNotice);
+          else if (error instanceof MicrophoneStartTimeout) showNotice(microphoneNotStartedNotice, error);
           else if (error instanceof CodedError && error.code === "ERR_CAPTURE_PERMISSION")
             showNotice(microphoneOffNotice);
           else if (engine !== "speech" && error instanceof Error && "code" in error && error.code === "ERR_CAPTURE")

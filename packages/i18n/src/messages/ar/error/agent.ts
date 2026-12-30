@@ -296,6 +296,8 @@ export const messages = {
     "المنطقة ليست داخل شاشة واحدة. استخدم نقاط سطح المكتب داخل حدود شاشة واحدة من list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "لا يملك OpenBot إذن «تسجيل الشاشة». اطلب من المستخدم فتح System Settings > Privacy & Security > Screen & System Audio Recording، وتشغيل OpenBot، ثم إنهاء OpenBot وفتحه مرة أخرى.",
+  "error.agent.screenPermissionForUser":
+    "اسمح لـ OpenBot بتسجيل الشاشة في إعدادات النظام. ثم أغلق OpenBot وافتحه من جديد.",
   "error.agent.screenCaptureListPermission":
     "لا يملك OpenBot إذن «تسجيل الشاشة» بعد، لذا لا يمكنه سرد النوافذ. لالتقاط شاشة، استدعِ capture_screen مع target screen. يوافق المستخدم على الالتقاط أولًا، ثم قد يطلب macOS من المستخدم الإذن.",
   "error.agent.screenCaptureEmptyWindows":
@@ -312,4 +314,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
+  "error.agent.subagentTimedOut": "انتهت مهلة الوكيل الفرعي.",
+  "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
+  "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
+  "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
 } as const satisfies PartialTranslation<typeof source>;

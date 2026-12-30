@@ -9,12 +9,14 @@ import {
   type AgentTemplateDetail,
   decodeLibrarySkills,
   type SkillConversationEvent,
+  WORKFLOW_BUILDER_AGENT_ID,
 } from "@openbot/contracts/ipc";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { zipSync } from "fflate";
 import { runLocalSkillTool } from "../src/backend/agent/skill-tools";
+import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentTemplateService } from "../src/main/agent-template-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
@@ -191,7 +193,7 @@ async function templateScenarios(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         agentLevel: () => "manage",
         sentMessage: () => undefined,
         json,
@@ -376,12 +378,16 @@ async function main(): Promise<void> {
   const repairWorkspace = join(base, "repair");
   const pathsWorkspace = join(base, "paths");
   const readerWorkspace = join(base, "reader");
+  const fullWorkspace = join(base, "full");
+  const raceWorkspace = join(base, "race");
   await mkdir(callerWorkspace);
   await mkdir(otherWorkspace);
   await mkdir(learnerWorkspace);
   await mkdir(repairWorkspace);
   await mkdir(pathsWorkspace);
   await mkdir(readerWorkspace);
+  await mkdir(fullWorkspace);
+  await mkdir(raceWorkspace);
   const agents: AgentSummary[] = [
     agent("caller", callerWorkspace),
     agent("other", otherWorkspace),
@@ -390,15 +396,19 @@ async function main(): Promise<void> {
     agent("paths", pathsWorkspace),
     agent("reader", readerWorkspace),
     { ...agent("claude-reader", readerWorkspace), provider: "claude" },
+    agent("full", fullWorkspace),
+    agent("race", raceWorkspace),
   ];
   const library = new LocalSkillLibrary(join(base, "library"), () => agents);
   const network = () => Effect.die(new Error("A local skill must not use the marketplace."));
-  const serviceFor = (skillLibrary: LocalSkillLibrary) =>
+  const serviceFor = (skillLibrary: LocalSkillLibrary, skillLimit?: () => number) =>
     new SkillMarketplaceService(
       { requestAuthorized: network, downloadAuthorized: network, resolveApiUrl: (value) => value },
       () => agents,
       () => Effect.void,
       skillLibrary,
+      undefined,
+      skillLimit,
     );
   const service = serviceFor(library);
   const tools = localSkillTools(service);
@@ -432,6 +442,21 @@ async function main(): Promise<void> {
     Exit.isFailure(exit) &&
     String(exit.cause).includes("Use a relative skill folder inside the current agent workspace.");
   let skillId = "";
+  const SKILL_LIMIT = 4;
+  const limitedLibrary = new LocalSkillLibrary(join(base, "limited-library"), () => agents);
+  const runLimited = runWith(localSkillTools(serviceFor(limitedLibrary, () => SKILL_LIMIT)));
+  const librarySize = async () => (await Effect.runPromise(limitedLibrary.list())).length;
+  const createNamed = async (agentId: string, workspace: string, name: string, folder = `drafts/${name}`) => {
+    await writeSkill(workspace, folder, namedSkill(name, "Do it."));
+    return runLimited(agentId, "create_skill", { sourcePath: folder });
+  };
+  const lockPath = (workspace: string) => join(workspace, ".openbot/skills-lock.json");
+  const lockSize = async (workspace: string) =>
+    Object.keys(decodeLock(await readFile(lockPath(workspace), "utf8")).skills).length;
+  const refusedAtLimit = (exit: Exit.Exit<unknown, unknown>) =>
+    Exit.isFailure(exit) &&
+    String(exit.cause).includes(`up to ${SKILL_LIMIT} skills`) &&
+    !String(exit.cause).includes("was saved");
 
   async function scenario(name: string, check: () => Promise<void>): Promise<void> {
     try {
@@ -635,6 +660,47 @@ async function main(): Promise<void> {
       const local = await read({ skillId });
       assert.ok(Exit.isSuccess(local) && "archivePath" in local.value);
     });
+
+    await scenario(
+      "a skill id with a wrong or missing character names the near skill and changes nothing",
+      async () => {
+        const last = skillId.slice(-1);
+        const before = await installed(callerWorkspace);
+        const revisions = await Effect.runPromise(library.revisions(skillId));
+        for (const id of [`${skillId.slice(0, -1)}${last === "0" ? "1" : "0"}`, skillId.slice(0, -1)]) {
+          const { name } = await Effect.runPromise(library.get(skillId));
+          const near = sourceText("error.skill.localIdNear", { id, name: JSON.stringify(name), nearId: skillId });
+          const calls: [string, object][] = [
+            ["read_local_skill", {}],
+            ["revise_skill", { expectedRevision: Math.max(...revisions), sourcePath: "drafts/v2" }],
+            ["install_local_skill", { revision: 1 }],
+            ["set_skill_enabled", { enabled: false }],
+            ["uninstall_skill", {}],
+          ];
+          for (const [tool, input] of calls) {
+            const refused = await run("caller", tool, { ...input, skillId: id });
+            assert.ok(Exit.isFailure(refused));
+            const error = Cause.squash(refused.cause);
+            assert.ok(error instanceof ToolOperationFailed && error.cause instanceof Error);
+            assert.equal(error.cause.message, near);
+          }
+        }
+        assert.deepEqual(await installed(callerWorkspace), before);
+        assert.deepEqual(await Effect.runPromise(library.revisions(skillId)), revisions);
+        const latest = Math.max(...revisions);
+        const missing = { revision: String(latest + 1), latest: String(latest) };
+        for (const tool of ["read_local_skill", "install_local_skill"]) {
+          const spaced = await run("caller", tool, { skillId: ` ${skillId}\n`, revision: latest + 1 });
+          assert.ok(Exit.isFailure(spaced));
+          assert.ok(String(spaced.cause).includes(sourceText("error.skill.localRevisionNotFound", missing)));
+        }
+        const unknown = await run("caller", "read_local_skill", {
+          skillId: "local-skill-00000000-0000-4000-8000-000000000099",
+        });
+        assert.ok(Exit.isFailure(unknown));
+        assert.ok(String(unknown.cause).includes(sourceText("error.skill.localNotFound")));
+      },
+    );
 
     await scenario("create quotes an unquoted colon in the frontmatter", async () => {
       const description = "Use when: the user asks for the monthly report";
@@ -1154,6 +1220,90 @@ async function main(): Promise<void> {
       assert.equal(await noticeOf("caller", "revise_skill", revision(2)), undefined);
       assert.equal(await noticeOf("caller", "read_local_skill", { skillId: kitId }), undefined);
       await assert.rejects(readFile(join(installed, "kit-plan/SKILL.md"), "utf8"));
+    });
+
+    await scenario("create at the skill limit saves nothing", async () => {
+      for (let index = 0; index < SKILL_LIMIT; index += 1)
+        assert.ok(Exit.isSuccess(await createNamed("full", fullWorkspace, `limit-skill-${index}`)));
+      assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
+      const before = await librarySize();
+      assert.ok(refusedAtLimit(await createNamed("full", fullWorkspace, "limit-skill-extra")));
+      assert.equal(await librarySize(), before);
+      assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
+    });
+
+    await scenario("create from the agent's own skill folder at the limit still saves it", async () => {
+      const before = await librarySize();
+      const saved = await createNamed("full", fullWorkspace, "own-folder-skill", ".agents/skills/own-folder-skill");
+      assert.ok(Exit.isSuccess(saved));
+      assert.equal(await librarySize(), before + 1);
+      assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
+    });
+
+    await scenario("create from a skill folder with another name at the limit saves nothing", async () => {
+      const before = await librarySize();
+      await writeSkill(fullWorkspace, ".agents/skills/odd-folder", namedSkill("odd-name", "Do it."));
+      assert.ok(refusedAtLimit(await runLimited("full", "create_skill", { sourcePath: ".agents/skills/odd-folder" })));
+      assert.equal(await librarySize(), before);
+      assert.equal(await lockSize(fullWorkspace), SKILL_LIMIT);
+    });
+
+    await scenario("two creates at one free slot install one and save only that one", async () => {
+      for (let index = 1; index < SKILL_LIMIT; index += 1)
+        assert.ok(Exit.isSuccess(await createNamed("race", raceWorkspace, `race-skill-${index}`)));
+      const before = await librarySize();
+      const results = await Promise.all([
+        createNamed("race", raceWorkspace, "race-skill-a"),
+        createNamed("race", raceWorkspace, "race-skill-b"),
+      ]);
+      assert.equal(results.filter(Exit.isSuccess).length, 1);
+      assert.equal(results.filter(refusedAtLimit).length, 1);
+      assert.equal(await librarySize(), before + 1);
+      assert.equal(await lockSize(raceWorkspace), SKILL_LIMIT);
+    });
+
+    await scenario("a damaged skill record counts for the limit before a create saves", async () => {
+      const lock = JSON.parse(await readFile(lockPath(raceWorkspace), "utf8"));
+      const [damagedId] = Object.keys(lock.skills);
+      assert.ok(damagedId);
+      lock.skills[damagedId] = { skillId: damagedId };
+      await writeFile(lockPath(raceWorkspace), JSON.stringify(lock));
+      const before = await librarySize();
+      assert.ok(refusedAtLimit(await createNamed("race", raceWorkspace, "race-skill-damaged")));
+      assert.equal(await librarySize(), before);
+    });
+
+    await scenario("create from the agent's own skill folder saves when the skill record is not readable", async () => {
+      await writeFile(lockPath(raceWorkspace), "not json");
+      const before = await librarySize();
+      assert.ok(Exit.isSuccess(await createNamed("race", raceWorkspace, "own-unread", ".agents/skills/own-unread")));
+      assert.equal(await librarySize(), before + 1);
+    });
+
+    await scenario("the library list leaves out the workflow chat, and a delete removes its copy", async () => {
+      const builderWorkspace = join(base, "builder");
+      await mkdir(builderWorkspace);
+      agents.push(agent(WORKFLOW_BUILDER_AGENT_ID, builderWorkspace));
+      const createForBuilder = async (name: string) => {
+        await writeSkill(builderWorkspace, `drafts/${name}`, namedSkill(name, "Do it."));
+        const created = await run(WORKFLOW_BUILDER_AGENT_ID, "create_skill", { sourcePath: `drafts/${name}` });
+        assert.ok(Exit.isSuccess(created));
+        return report.events.at(-1)?.skillId ?? "";
+      };
+      const onlyId = await createForBuilder("builder-only");
+      const sharedId = await createForBuilder("builder-shared");
+      assert.ok(Exit.isSuccess(await run("other", "install_local_skill", { skillId: sharedId, revision: 1 })));
+      const holders = async () => {
+        const skills = decodeLibrarySkills(await Effect.runPromise(service.listLibrary()));
+        return [onlyId, sharedId].map((id) => skills.find((skill) => skill.id === id)?.agentIds);
+      };
+      assert.deepEqual(await holders(), [[], ["other"]]);
+      assert.equal(await lockSize(builderWorkspace), 2);
+
+      await Effect.runPromise(service.deleteLibrarySkills([onlyId, sharedId]));
+      assert.deepEqual(await holders(), [undefined, undefined]);
+      assert.equal(await lockSize(builderWorkspace), 0);
+      assert.deepEqual(await readdir(join(builderWorkspace, ".agents/skills")), []);
     });
   } finally {
     await rm(base, { recursive: true, force: true });

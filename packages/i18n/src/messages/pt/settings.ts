@@ -495,6 +495,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ocultar quando não estiver em uso",
   "settings.agentDock.autoHide.description":
     "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo. Com a opção atual em “Tela”, o dock fica oculto enquanto a janela do OpenBot está na frente, mesmo com esta opção desativada.",
   "settings.agentDock.edgeStrip.title": "Mostrar uma faixa na borda",
   "settings.agentDock.edgeStrip.description":
     "Uma faixa fina fica onde o dock se esconde. Aproxime o ponteiro para mostrar o dock. Uma onda de cor sobe pela faixa quando um agente pergunta algo.",
@@ -528,6 +530,46 @@ export const messages = {
   "settings.tab.computerUse.title": "Uso do computador",
   "settings.tab.computerUse.description":
     "Permita que os agentes do OpenBot deste computador vejam e usem os apps dele. Agentes de outro servidor usam o computador desse servidor.",
+  "settings.tab.glide.description": "Escolha como o Glide inicia, responde e planeja neste computador.",
+  "settings.glide.permissions.title": "Permissões",
+  "settings.glide.permissions.description": "O Glide as usa para ver a tela, usar os apps e ouvir você.",
+  "settings.glide.microphone.title": "Microfone",
+  "settings.glide.microphone.description": "Permite que o Glide ouça seus pedidos falados.",
+  "settings.glide.start.title": "Quando o Glide abre",
+  "settings.glide.talkKey.title": "Tecla de apertar para falar",
+  "settings.glide.talkKey.description":
+    "No modo pressionar para falar, mantenha a tecla pressionada em qualquer aplicativo enquanto o Glide estiver aberto no Mac e no Windows, ou quando a janela do Glide estiver ativa no Linux. Solte a tecla para enviar a solicitação.",
+  "settings.glide.start.input.title": "Modo de entrada",
+  "settings.glide.start.input.description":
+    "No modo de digitação, o microfone fica desligado. No modo pressionar para falar no Mac e no Windows, mantenha o atalho do Glide pressionado em qualquer app para falar.",
+  "settings.glide.start.screen.title": "Compartilhar a tela",
+  "settings.glide.start.screen.description": "O Glide vê e usa a tela assim que abre. Ele não pergunta toda vez.",
+  "settings.glide.voice.title": "Reconhecimento de voz",
+  "settings.glide.voice.description": "O Glide usa o modelo de voz e os idiomas das configurações de Voz.",
+  "settings.glide.reply.title": "Respostas na tela",
+  "settings.glide.replySize.title": "Tamanho do texto",
+  "settings.glide.replySize.description": "O Glide usa este tamanho quando o modelo não escolhe um.",
+  "settings.glide.replySize.small": "Pequeno",
+  "settings.glide.replySize.medium": "Médio",
+  "settings.glide.replySize.large": "Grande",
+  "settings.glide.replySize.huge": "Muito grande",
+  "settings.glide.replyColor.title": "Cor do texto",
+  "settings.glide.replyColor.description": "O Glide usa esta cor quando o modelo não escolhe uma.",
+  "settings.glide.replyColor.automatic": "Automática",
+  "settings.glide.replyColor.white": "Branco",
+  "settings.glide.replyColor.yellow": "Amarelo",
+  "settings.glide.replyColor.blue": "Azul",
+  "settings.glide.replyColor.green": "Verde",
+  "settings.glide.replyColor.orange": "Laranja",
+  "settings.glide.replyColor.pink": "Rosa",
+  "settings.glide.speakReplies.title": "Falar respostas",
+  "settings.glide.speakReplies.description": "Lê em voz alta respostas curtas do Glide e para assim que você fala.",
+  "settings.glide.choice.title": "Configurações do modelo",
+  "settings.glide.model.title": "Modelo",
+  "settings.glide.model.description": "O Glide usa um modelo no servidor ativo. Você não precisa de um agente de chat.",
+  "settings.glide.model.automatic": "Automática",
+  "settings.glide.fastMode.title": "Modo rápido",
+  "settings.glide.fastMode.description": "O modelo responde antes e usa mais do uso do seu plano.",
   "settings.tab.profile.title": "Perfil",
   "settings.tab.profile.description": "Defina como você aparece no OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -758,6 +800,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Seus acessos em todos os computadores e celulares",
   "settings.profile.deletion.dialog.deletedServers":
     "A conexão dos seus servidores com o OpenBot, suas participações e seus convites pendentes",
+  "settings.profile.deletion.dialog.deletedSites": "Seus sites e seus apps em “Explorar”",
   "settings.profile.deletion.dialog.kept": "Mantido",
   "settings.profile.deletion.dialog.keptLocal":
     "Agentes, chats e arquivos nos seus computadores e servidores. Eles nunca saíram de lá.",
@@ -834,16 +877,19 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Todos os membros do servidor que estiverem conectados podem pedir uma atualização quando este computador estiver ocioso. Donos e admins também podem forçar uma reinicialização.",
   "settings.hostedSites.title": "Sites no ar",
+  "settings.hostedSites.edits": "Novas edições",
+  "settings.hostedSites.paused": "Pausado",
+  "settings.hostedSites.manage": "Gerenciar",
+  "settings.hostedSites.manageLabel": "Gerenciar {title}",
+  "settings.hostedSites.delete": "Excluir site",
   "settings.hostedSites.unavailable": "A hospedagem de sites não está disponível.",
   "settings.hostedSites.usage": {
     one: "{used} de {count} site em uso",
     other: "{used} de {count} sites em uso",
   },
-  "settings.hostedSites.expiryNote":
-    "Os sites expiram 30 dias após a publicação. Peça a um agente que publique ou atualize um site.",
   "settings.hostedSites.empty": "Este servidor ainda não tem um site hospedado. Peça a um agente que publique um.",
-  "settings.hostedSites.expires": "Válido até {date}",
-  "settings.hostedSites.expiryUnavailable": "Expiração indisponível",
+  "settings.hostedSites.limitSaveFailed": "Não foi possível salvar o limite.",
+  "settings.hostedSites.slotBuyFailed": "Não foi possível adicionar uma vaga de site.",
   "settings.hostedSites.blocked": "Bloqueado",
   "settings.hostedSites.unlinked": "Sem vínculo com um servidor",
   "settings.hostedSites.openLabel": "Ir para {hostname}",
@@ -941,15 +987,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "O idioma que você fala. Este modelo conhece só estes idiomas e não detecta o idioma sozinho.",
   "settings.voice.language.parakeetChoose":
-    "O Parakeet detecta sozinho o idioma falado. Se ele escrever no idioma errado, escolha o seu aqui. O inglês usa o Parakeet Unified EN ({englishSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
+    "O Parakeet detecta sozinho o idioma falado. Se ele escrever no idioma errado, escolha o seu aqui. O inglês usa o Parakeet Unified EN ({englishSize}). O tailandês usa o TinyASR ({thaiSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
   "settings.voice.language.englishOnly":
     "O Bark reconhece só inglês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "O Parakeet Unified reconhece só inglês. A opção automática usa o Parakeet TDT ({automaticSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
+    "O Parakeet Unified reconhece só inglês. A opção automática usa o Parakeet TDT ({automaticSize}). O tailandês usa o TinyASR ({thaiSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
   "settings.voice.language.automatic": "Automático",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "O OpenBot detecta neste computador quando você termina de falar. Ele pode enviar suas palavras antes do fim da pausa abaixo.",
   "settings.voice.pause.title": "Pausa antes de enviar",
   "settings.voice.pause.description":
-    "Em uma conversa por voz, o OpenBot envia suas palavras quando você para de falar por esse tempo. Escolha uma pausa maior se você fala devagar ou para para pensar. As vozes ao vivo do Codex e do Gemini encontram o fim sozinhas.",
+    "Em uma conversa por voz, o OpenBot envia suas palavras quando você para de falar por esse tempo. Escolha uma pausa maior se você fala devagar ou para para pensar. As vozes ao vivo do GPT e do Gemini encontram o fim sozinhas.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizada",
   "settings.voice.pause.range": "Insira um valor de {min} a {max} segundos.",
@@ -974,11 +1023,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Ler respostas em voz alta",
   "settings.voice.speech.readReplies.description":
     "Quando você dita uma mensagem, a resposta é lida em voz alta. Dite de novo para parar.",
-  "settings.voice.speech.codexLive.title": "Voz ao vivo do Codex",
+  "settings.voice.speech.codexLive.title": "Voz ao vivo do GPT",
   "settings.voice.speech.codexLive.description":
-    "As conversas por voz com qualquer agente usam a voz ao vivo da OpenAI com a sua sessão do Codex. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
+    "As conversas por voz com qualquer agente usam a voz ao vivo da OpenAI com a sua sessão do ChatGPT. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "As conversas por voz com qualquer agente usam a voz ao vivo da OpenAI com a sessão do Codex do servidor. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
+    "As conversas por voz com qualquer agente usam a voz ao vivo da OpenAI com a sessão do ChatGPT do servidor. A sua voz, os seus pedidos e as respostas do agente vão para a OpenAI.",
   "settings.voice.geminiLive.title": "Voz ao vivo do Gemini",
   "settings.voice.geminiLive.description":
     "As conversas por voz com qualquer agente usam o Gemini 4 Live com a sua chave de API do Gemini. A sua voz, os seus pedidos e as respostas do agente vão para o Google.",
@@ -1097,6 +1146,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Nenhum modelo aqui conhece bem estes idiomas ainda: {languages}.",
   "settings.voice.model.gradeHelp":
     "As notas são a estimativa do OpenBot de quão bem um modelo conhece cada um dos seus idiomas, de A (a melhor) a C. Com 3 ou mais idiomas, a linha mostra a nota mais baixa. Um traço significa que o modelo não suporta o idioma.",
+  "settings.voice.model.tinyasr.description":
+    "Mais rápido. Download pequeno por idioma, em 65 idiomas. Detecta o idioma falado sozinho, ou você pode escolher um.",
   "settings.voice.model.parakeetUltra.description":
     "Menos erros que o Parakeet TDT, nos mesmos 25 idiomas europeus. Detecta sozinho o idioma falado.",
   "settings.voice.model.qwen.description":
@@ -1111,11 +1162,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "O Lomasub-open reconhece só tailandês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
   "settings.voice.languages.title": "Idiomas preferidos",
+  "settings.voice.languages.tinyasrDescription":
+    "Escolha os idiomas que você fala. O TinyASR instala inglês e um pacote pequeno para cada idioma aqui e os detecta automaticamente.",
   "settings.voice.languages.description":
-    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos. A voz ao vivo do Codex também espera ouvir esses idiomas.",
+    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos. A voz ao vivo do GPT também espera ouvir esses idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription":
-    "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas. A voz ao vivo do Codex também espera ouvir esses idiomas.",
+    "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas. A voz ao vivo do GPT também espera ouvir esses idiomas.",
   "settings.voice.languages.search": "Pesquisar idiomas",
   "settings.voice.languages.chosen": "Seus idiomas",
   "settings.voice.languages.all": "Todos os idiomas",
@@ -1231,6 +1284,12 @@ export const messages = {
     "Os canais deles, os fluxos de rotinas, os fluxos de trabalho e a pasta Shared também são copiados. Chaves de API, logins, conectores e o histórico de chats não são copiados. Configure-os de novo no outro servidor.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Os canais deles, os fluxos de rotinas e os fluxos de trabalho também são copiados. Chaves de API, logins, conectores e o histórico de chats não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Os canais deles, os fluxos de rotinas, os fluxos de trabalho e a pasta Shared também são copiados. Chaves de API, logins e conectores não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Os canais deles, os fluxos de rotinas e os fluxos de trabalho também são copiados. Chaves de API, logins e conectores não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.historyDescription":
+    "Os chats, as threads laterais e as mensagens dos canais, com seus arquivos. As mensagens de canais de agentes não selecionados não são copiadas. A cópia pode demorar mais.",
   "settings.transfer.copy.submit": { one: "Copiar {count} agente", other: "Copiar {count} agentes" },
   "settings.transfer.copy.duplicatesTitle": "Copiar agentes duplicados?",
   "settings.transfer.copy.duplicatesDescription":

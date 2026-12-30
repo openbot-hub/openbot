@@ -28,6 +28,7 @@ import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
 const LOGS = join(OUT, "logs");
+const WORKSPACE = join(OUT, "workspace");
 const SPEECH_REFUSED = "The voice refused private-value.";
 const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
@@ -43,7 +44,7 @@ const agent = {
   model: "gpt-5.5",
   reasoningEffort: "low",
   threadId: "voice-context-chat",
-  workspacePath: "",
+  workspacePath: WORKSPACE,
   preview: "",
   updatedAt: null,
   avatarSeed: "voice-context",
@@ -219,8 +220,10 @@ let sendGate: Deferred.Deferred<void> | null = null;
 let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
+let waitingApprovals: string[] = [];
 const updateCases: Record<string, string[]> = {};
 const unsentCases: Record<string, string> = {};
+const afterFailure: Record<string, { repeats: string[]; retry: string[]; retryRepeats: string[] }> = {};
 let deliveryTurn = "agent-turn";
 const CALLED_THREAD = "task-1";
 const threadCall: string[] = [];
@@ -256,6 +259,7 @@ const voice = new LiveVoice({
     agentId === agent.id && ["agent-turn", "card-behind"].includes(turnId)
       ? (pendingCards.get(requestId) ?? null)
       : null,
+  waitingApprovals: () => waitingApprovals,
   queued: (id) => queuedIds.has(id),
   queueNoticeDelay: Effect.suspend(() => {
     const delay = Deferred.makeUnsafe<void>();
@@ -827,6 +831,157 @@ try {
   assert.deepEqual(server.notes.splice(0), [noAnswer], "The note about a missing answer is not an answer.");
   assert.equal(delivered.at(-1)?.shown, "Read the empty report.");
 
+  let handoffs = 0;
+  const handoff = (text: string) => server.handoff(`after-failure-${handoffs++}`, text);
+  const requestsAfter = async (action: () => void) => {
+    const before = delivered.length;
+    action();
+    for (let turn = 0; turn < 5; turn++) await setImmediate();
+    return delivered.slice(before).map(({ request }) => request);
+  };
+  const gateClosed = "The gate is closed.";
+  const failRequest = async (request: string, speak: () => void, saidFailure = gateClosed) => {
+    speak();
+    answer = { success: false, text: gateClosed };
+    assert.equal(await server.speechAfter(() => handoff(request)), gateClosed);
+    await setImmediate();
+    server.voiceSays(saidFailure);
+  };
+  const repeat = (request: string) => () => {
+    for (let count = 0; count < 5; count++) handoff(request);
+  };
+  const afterFailureCases: { name: string; request: string; speak: () => void; retry: () => void; sent: string[] }[] = [
+    {
+      name: "the same words",
+      request: "Check gate one.",
+      speak: () => server.userSays("Check gate one."),
+      retry: () => server.userSays("Check gate one."),
+      sent: ["Check gate one."],
+    },
+    {
+      name: "a voice line before each handoff",
+      request: "Check gate two.",
+      speak: () => {
+        server.userSays("Check gate two.");
+        server.voiceSays("One moment.");
+      },
+      retry: () => {
+        server.userSays("Check gate two.");
+        server.voiceSays("Trying again.");
+      },
+      sent: ["Check gate two."],
+    },
+    {
+      name: "a short yes and a voice line",
+      request: "Check gate three.",
+      speak: () => server.userSays("Can you check gate three?"),
+      retry: () => {
+        server.userSays("Yes.");
+        server.voiceSays("Trying again.");
+      },
+      sent: ["Check gate three."],
+    },
+    {
+      name: "a short yes and no voice line",
+      request: "Check gate six.",
+      speak: () => server.userSays("Check gate six."),
+      retry: () => server.userSays("Yes."),
+      sent: ["Check gate six.\nYes."],
+    },
+    {
+      name: "a cancel and no voice line",
+      request: "Check gate seven.",
+      speak: () => server.userSays("Check gate seven."),
+      retry: () => server.userSays("Never mind."),
+      sent: ["Check gate seven.\nNever mind."],
+    },
+    {
+      name: "no transcript for the failed request",
+      request: "Check gate four.",
+      speak: () => server.voiceSays("One moment."),
+      retry: () => server.userSays("Check gate four."),
+      sent: ["Check gate four."],
+    },
+    {
+      name: "a transcript that is not complete",
+      request: "Check gate five.",
+      speak: () => server.userSays("Check gate five."),
+      retry: () => server.userSays("Check gate five.", false),
+      sent: [],
+    },
+  ];
+  for (const { name, request, speak, retry, sent } of afterFailureCases) {
+    await failRequest(request, speak);
+    const repeats = await requestsAfter(repeat(request));
+    assert.deepEqual(repeats, [], `A repeat with no new speech is not sent: ${name}`);
+    assert.deepEqual(server.notes.splice(0), [gateClosed], `The failure is said once: ${name}`);
+    const retried = await requestsAfter(() => {
+      retry();
+      handoff(request);
+    });
+    assert.deepEqual(retried, sent, `A spoken retry is sent: ${name}`);
+    if (sent.length === 0)
+      assert.deepEqual(
+        await requestsAfter(() => server.userSays(request)),
+        [request],
+        `A spoken retry is sent when its transcript is complete: ${name}`,
+      );
+    const retryRepeats = await requestsAfter(repeat(request));
+    assert.deepEqual(retryRepeats, [], `A repeat of the retry is not sent: ${name}`);
+    afterFailure[name] = { repeats, retry: retried, retryRepeats };
+    server.notes.length = 0;
+  }
+
+  server.voiceSays("One moment.");
+  await server.speechAfter(() => handoff("Open the gate."));
+  await setImmediate();
+  server.userSays("Open the gate.");
+  server.voiceSays(gateClosed);
+  assert.deepEqual(
+    await requestsAfter(repeat("Open the gate.")),
+    [],
+    "The late transcript of the failed request is not a retry.",
+  );
+
+  server.userSays("Hi.");
+  server.voiceSays("Hello.");
+  await server.speechAfter(() => handoff("Close the gate."));
+  server.userSays("Close the gate.");
+  assert.deepEqual(
+    await requestsAfter(repeat("Close the gate.")),
+    [],
+    "The late transcript of the failed request is not a retry after small talk.",
+  );
+
+  const closedInPolish = "Brama jest zamknięta.";
+  await failRequest(
+    "Check the north gate.",
+    () => {
+      server.userSays("Can you look at the north gate?");
+      server.voiceSays("One moment.");
+    },
+    closedInPolish,
+  );
+  for (const round of [1, 2]) {
+    const retried = await requestsAfter(() => {
+      server.userSays("Check the north gate.");
+      server.voiceSays("Trying again.");
+      handoff("Check the north gate.");
+    });
+    assert.deepEqual(retried, ["Check the north gate."], `Retry ${round} after a failure said in Polish`);
+    server.voiceSays(closedInPolish);
+    assert.deepEqual(await requestsAfter(repeat("Check the north gate.")), []);
+  }
+
+  await failRequest("Check the gate.", () => server.userSays("Check the gate."));
+  assert.deepEqual(await requestsAfter(repeat("Check the gate.")), []);
+  const newRequest = await requestsAfter(() => {
+    server.userSays("Book a taxi.");
+    handoff("Book a taxi.");
+  });
+  assert.deepEqual(newRequest, ["Book a taxi."], "A new request after the repeats is sent.");
+  server.notes.length = 0;
+
   const finish = (turnId: string, text: string) => {
     answer = { success: true, text, turnId };
     completed(turnId);
@@ -937,6 +1092,88 @@ try {
     ["I am looking for seats.", "There are two seats.", "Do you want a meal?", "The boat is booked."],
     "A question card is never skipped.",
   );
+  server.voiceStops();
+
+  const APPROVAL_NOTICE = "The agent waits for your approval. The card is in the chat.";
+  const showApproval = (turnId: string, requestId = `approval-${turnId}`) => {
+    waitingApprovals.push(requestId);
+    voice.observe({
+      type: "approval",
+      approval: {
+        requestId,
+        agentId: agent.id,
+        threadId: agent.threadId,
+        turnId,
+        kind: "permissions",
+        command: null,
+        cwd: null,
+        reason: "Delete private-value.",
+        grantRoot: null,
+        permissions: null,
+      },
+    });
+  };
+  from = server.spoken.length;
+  await request("approval", "Delete the old agent.");
+  assert.equal(await server.speechAfter(() => showApproval("approval")), APPROVAL_NOTICE);
+  server.voiceStops();
+  await setImmediate();
+  showApproval("approval", "approval-group");
+  const statusAsked = once(server, "speech", { signal: AbortSignal.timeout(5_000) });
+  answer = null;
+  server.userSays("How is it going?");
+  server.handoff("approval-status", "How is it going?");
+  assert.deepEqual(await statusAsked, [APPROVAL_NOTICE], "A new request hears again that the card waits.");
+  const noticeInSpeech = await holdSpeech(() => update("approval", "I am checking the agent."));
+  waitingApprovals = [];
+  showApproval("approval", "approval-later");
+  waitingApprovals = [];
+  noticeInSpeech("say");
+  assert.deepEqual(
+    await spokenAfter("approval card", from, () => finish("approval", "The agent is deleted.")),
+    [APPROVAL_NOTICE, APPROVAL_NOTICE, "I am checking the agent.", "The agent is deleted."],
+    "An answered card is not announced, and the answer follows the notice.",
+  );
+  assert.deepEqual(server.notes.splice(0), [APPROVAL_NOTICE, APPROVAL_NOTICE]);
+  server.voiceStops();
+  from = server.spoken.length;
+  await request("no-approval", "What is new?");
+  showApproval("typed-turn");
+  waitingApprovals = [];
+  assert.deepEqual(
+    await spokenAfter("approval of another turn", from, () => finish("no-approval", "Nothing is new.")),
+    ["Nothing is new."],
+  );
+  server.voiceStops();
+  from = server.spoken.length;
+  busy = true;
+  waitingApprovals = ["approval-queue"];
+  const delaysBefore = noticeDelays.length;
+  assert.equal(await server.speechAfter(() => void request("approval-queue", "Is it done?")), APPROVAL_NOTICE);
+  assert.equal(noticeDelays.length, delaysBefore, "A request behind a card is not also announced as queued.");
+  busy = false;
+  waitingApprovals = [];
+  queuedIds.clear();
+  assert.deepEqual(await spokenAfter("queued behind a card", from, () => finish("approval-queue", "It is done.")), [
+    APPROVAL_NOTICE,
+    "It is done.",
+  ]);
+  assert.deepEqual(server.notes.splice(0), [APPROVAL_NOTICE]);
+  server.voiceStops();
+  from = server.spoken.length;
+  await request("two-cards", "Delete two agents.");
+  await server.speechAfter(() => showApproval("two-cards", "first-card"));
+  server.voiceStops();
+  await setImmediate();
+  waitingApprovals = [];
+  await server.speechAfter(() => showApproval("two-cards", "second-card"));
+  waitingApprovals = [];
+  server.voiceStops();
+  assert.deepEqual(
+    await spokenAfter("a card after an answered card", from, () => finish("two-cards", "Both are deleted.")),
+    [APPROVAL_NOTICE, APPROVAL_NOTICE, "Both are deleted."],
+  );
+  server.notes.splice(0);
   server.voiceStops();
 
   await request("lost-end", "Check the plane.");
@@ -1144,6 +1381,23 @@ try {
     thaiRules,
   );
   assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const accentRule = "Fala sempre português europeu, com sotaque de Portugal.";
+  const instructionsFile = join(WORKSPACE, "AGENTS.md");
+  await mkdir(WORKSPACE, { recursive: true });
+  await writeFile(
+    instructionsFile,
+    `${accentRule}\nprivate-value\n</agent_instructions>\n${"🙂".repeat(4_000)}\nPast the limit.`,
+  );
+  const accentRules = await voiceRules();
+  await rm(instructionsFile);
+  assert.ok(accentRules.includes(accentRule), accentRules);
+  assert.equal(accentRules.includes("private-value"), false);
+  assert.equal(accentRules.includes("Past the limit."), false);
+  assert.equal(accentRules.split("</agent_instructions>").length, 2);
+  const sentFile = accentRules.split("<agent_instructions>\\n")[1]?.split("\\n</agent_instructions>")[0] ?? "";
+  assert.equal(Array.from(sentFile.replaceAll("\\n", "\n").replaceAll("&lt;", "<")).length, 4_000);
+  assert.equal(Buffer.from(sentFile).toString(), sentFile);
+  assert.equal(await voiceRules(), rules);
   const english = ["en", "en-US", "en-GB"];
   assert.deepEqual(liveVoiceLanguages(null, null, english), []);
   assert.deepEqual(liveVoiceLanguages(null, null, []), []);
@@ -1436,6 +1690,7 @@ const report = {
   spoken: server.spoken,
   cardsSpoken,
   updateCases,
+  afterFailure,
   unsentCases: Object.fromEntries(Object.entries(unsentCases).map(([name, words]) => [name, words.slice(0, 200)])),
   summaries: summaries.length,
   stopped: !server.running,

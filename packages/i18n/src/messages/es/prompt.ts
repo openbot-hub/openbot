@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Rechazar",
   "prompt.approval.cut":
     "Esta tarjeta muestra solo el inicio de la solicitud, así que solo permite rechazarla. Si Permitir no aparece pronto, actualiza OpenBot en el servidor.",
+  "prompt.approval.loadingWhole": "Cargando la solicitud completa…",
+  "prompt.approval.wholeFailed":
+    "OpenBot no pudo cargar la solicitud completa. Puede que sea demasiado larga para mostrarla. Inténtalo de nuevo, o recházala y pide al agente una solicitud más corta.",
+  "prompt.approval.wholeInChat":
+    "Esta tarjeta muestra solo el principio de la solicitud, así que solo puedes rechazarla. Abre el chat del agente para cargar la solicitud completa.",
   "prompt.approval.skill.replaceTitle": "¿Reemplazar la habilidad {skill} por la v{version}?",
   "prompt.approval.skill.removeTitle": "¿Eliminar la habilidad {skill}?",
   "prompt.approval.skill.editsLost": "Perderás tus cambios en {files}.",
@@ -60,6 +65,8 @@ export const messages = {
     "Abre la página para completar el inicio de sesión, la verificación o el consentimiento. Después, permite que {name} continúe.",
   "prompt.browser.openPage": "Abrir {title}",
   "prompt.browser.openFailed": "No se pudo abrir la página en la ventana principal. Inténtalo de nuevo.",
+  "prompt.browser.inTask.title": "«{task}» te necesita en el navegador",
+  "prompt.browser.inTask.open": "Abrir tarea",
   "prompt.browser.done": "He terminado",
   "prompt.browser.pageFallback": "Página del navegador",
   "prompt.browser.hostFallback": "el navegador",
@@ -109,6 +116,8 @@ export const messages = {
     other: "Estos {count} vídeos cuestan {cost}. Tienes {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Estas imágenes y vídeos cuestan {cost}. Tienes {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Los créditos gratis ({free}) no sirven para {model}.",
+  "prompt.creditsHold.freeNotForModels": "Los créditos gratis ({free}) no sirven para estos modelos.",
   "prompt.creditsHold.agentsOffAdmin": "Los agentes de este servidor no pueden usar créditos. Actívalo para continuar.",
   "prompt.creditsHold.agentsOffMember":
     "Los agentes de este servidor no pueden usar créditos. Pide a un propietario o administrador del servidor que lo active.",

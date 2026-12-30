@@ -30,6 +30,7 @@ export interface LiveWorkspaceState {
   unreadAgentIds: string[];
   unreadCounts: Record<string, number>;
   firstUnreadMessageIds: Record<string, string | null>;
+  lastReadMessageIds: Record<string, string | null | undefined>;
   browserRequests: Record<string, BrowserTakeoverRequest[]>;
   browserTabs: Record<string, MobileBrowserTabs>;
   browserPermissions: Record<string, readonly BrowserPermissionRequestState[]>;
@@ -157,6 +158,7 @@ export class LiveWorkspaceStore {
     unreadAgentIds: [],
     unreadCounts: {},
     firstUnreadMessageIds: {},
+    lastReadMessageIds: {},
     browserRequests: {},
     browserTabs: {},
     browserPermissions: {},

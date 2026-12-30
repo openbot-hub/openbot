@@ -27,6 +27,11 @@ export interface BrowserHostElementNotes {
   generation: number;
 }
 
+export interface ScriptedCache {
+  state: "dirty" | "clearing" | "cleared";
+  deletedWorkers: readonly string[];
+}
+
 export interface BrowserPreviewPage {
   url: string;
   document: number;
@@ -48,6 +53,10 @@ export interface BrowserHostTab {
   chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
+  scriptedCacheOrigins?: Set<string>;
+  networkReloadRequested?: boolean;
+  networkReload?: boolean;
+  workersDeletedFor?: string;
   privateSession?: Session;
   tabSession?: BrowserTabSession;
   popup: boolean;
@@ -121,6 +130,8 @@ export interface BrowserHostTab {
   insecureHttpSignIn?: true | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;
+  httpSignInQuietOrigin?: string | undefined;
+  httpSignInAnswered?: { requests: Set<number>; done: Deferred.Deferred<void> } | undefined;
   elementNotes?: BrowserHostElementNotes | undefined;
 }
 
@@ -131,6 +142,24 @@ interface BrowserHttpSignInRealm {
 
 interface BrowserHttpSignInPrompt extends BrowserHttpSignInRealm {
   refused: boolean;
+  held?: BrowserHeldSignIn;
+}
+
+interface BrowserHeldSignIn {
+  requests: Set<number>;
+  answers: ((username?: string, password?: string) => void)[];
+  deadline: NodeJS.Timeout;
+}
+
+export function settleHeldSignIn(tab: BrowserHostTab, answer: { username: string; password: string } | null): void {
+  const held = tab.httpSignIn?.held;
+  if (!held) return;
+  clearTimeout(held.deadline);
+  delete tab.httpSignIn;
+  for (const settle of held.answers) {
+    if (answer) settle(answer.username, answer.password);
+    else settle();
+  }
 }
 
 export type KeepQueueBlocked = (work: Effect.Effect<unknown, BrowserOperationError>) => void;

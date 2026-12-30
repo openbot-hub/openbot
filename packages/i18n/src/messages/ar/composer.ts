@@ -80,9 +80,12 @@ export const messages = {
   "composer.voice.starting": "جارٍ بدء التسجيل الصوتي",
   "composer.voice.requesting": "جارٍ طلب الوصول إلى الميكروفون",
   "composer.voice.transcribing": "جارٍ تحويل الطلب الصوتي إلى نص",
+  "composer.voice.transcribingPlaceholder": "جارٍ تحويل التسجيل إلى نص…",
+  "composer.voice.textAfterStop": "يظهر النص هنا عند إيقاف التسجيل.",
   "composer.voice.start": "إنشاء طلب بالصوت",
   "composer.voice.blocked": "الوصول إلى الميكروفون محظور. اسمح لـ OpenBot باستخدام الميكروفون في إعدادات النظام.",
-  "composer.voice.noMicrophone": "لا يتوفر ميكروفون.",
+  "composer.voice.noMicrophone":
+    "لم يعثر OpenBot على ميكروفون. وصّل ميكروفونًا واختره في إعدادات الصوت. إذا كان يعمل في تطبيقات أخرى، فاسمح لـ OpenBot في برنامج الحماية لديك، ثم حاول مرة أخرى.",
   "composer.voice.startFailed": "تعذّر على OpenBot بدء التسجيل الصوتي.",
   "composer.voice.microphoneUnavailable":
     "تعذّر على OpenBot فتح الميكروفون. أغلق التطبيقات الأخرى التي تستخدمه، وتأكد من أنه متصل ومسموح به في إعدادات النظام، ثم حاول مرة أخرى.",
@@ -129,8 +132,14 @@ export const messages = {
   "composer.voice.stopped.microphone": "توقف الميكروفون.",
   "composer.voice.stopped.left": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها.",
   "composer.voice.languageNotice":
-    "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، اختر لغتك. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size})، ويظهر النص عندما تتوقف.",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.gptLiveNotice":
+    "تستخدم هذه المحادثة الصوتية صوت هذا الحاسوب. يمكن لصوت GPT المباشر التحدث معك في الوقت الفعلي بتسجيل دخولك إلى ChatGPT. يُرسَل حينها صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "صوت GPT المباشر متوقف. يتحدث معك في الوقت الفعلي بتسجيل دخول الخادم إلى ChatGPT. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",
+  "composer.voice.gptLiveNotice.action": "استخدام صوت GPT المباشر",
+  "composer.voice.gptLiveNotice.saved": "صوت GPT المباشر مُشغَّل. يبدأ في محادثتك الصوتية التالية.",
   "composer.send.saveQueued": "حفظ الرسالة في قائمة الانتظار",
   "composer.send.voice": "إرسال رسالة صوتية",
   "composer.send.message": "إرسال الرسالة",
@@ -163,7 +172,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
   "composer.voice.otherLanguageOffer":
-    "يعرف الإملاء الصوتي 25 لغة أوروبية مثل الإنجليزية. إذا تحدثت بلغة أخرى، فاخترها. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size}).",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",

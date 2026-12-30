@@ -206,10 +206,10 @@ export function useMcpSignInRelay(serverId: string) {
     });
   }
 
-  async function signIn(config: McpServerConfig, followUp = false): Promise<void> {
+  async function signIn(target: McpServerConfig | { email: string }, followUp = false): Promise<void> {
     setError(null);
     const relay = mcpSignInRelay(serverId);
-    const flowId = await relay.start(config);
+    const flowId = "email" in target ? await relay.startEmail(target.email) : await relay.start(target);
     activeFlow.current = flowId;
     returnPending.current = false;
     completing.current = null;

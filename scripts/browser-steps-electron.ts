@@ -21,6 +21,7 @@ import {
   toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -52,13 +53,30 @@ const scriptSchema = z.object({
     .optional(),
 });
 
+const signInForm = Promise.withResolvers<void>();
+let requestedStalledPage = false;
 let answeredOnce = false;
 let consentTrapHit = false;
 let flakySaveAttempts = 0;
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/start-sign-in") {
+    response.writeHead(302, { Location: "/slow-sign-in" }).end();
+    return;
+  }
+  if (url.pathname === "/slow-sign-in") {
+    response.write("<!doctype html><title>Sign in</title><body>");
+    void signInForm.promise.then(() => {
+      response.end('<input aria-label="Email"><a href="/never-commit">Continue</a>');
+    });
+    return;
+  }
+  if (url.pathname === "/never-commit") {
+    requestedStalledPage = true;
+    return;
+  }
+  if (url.pathname === "/stalled-image") return;
   if (url.pathname === "/answers-once") {
     if (answeredOnce) return;
     answeredOnce = true;
@@ -577,7 +595,8 @@ async function main(): Promise<void> {
     const pageSchema = z.object({
       tabId: z.string(),
       url: z.string(),
-      elements: z.array(z.object({ name: z.string() })),
+      revision: z.number(),
+      elements: z.array(z.object({ ref: z.string(), name: z.string() })),
       diagnostics: z.array(z.object({ message: z.string() })).optional(),
       challenge: z.object({ vendor: z.string(), status: z.string(), waitedMs: z.number() }).optional(),
     });
@@ -601,6 +620,33 @@ async function main(): Promise<void> {
     assert(stuckAgain.ms < 1_500, `A page that keeps its skeleton waited again: ${stuckAgain.ms} ms.`);
     measurements.stuckSkeletonSecondSnapshotMs = stuckAgain.ms;
     recordCases("snapshot-waits-once-per-document");
+
+    phase("frame-document-replaced");
+    for (const control of ["link", "form"]) {
+      const framed = await open(`/framed-${control}`);
+      const { page } = await readPage("snapshot", { tabId: framed.tab.id, image: "never", full: true });
+      const ref = page.elements.find((element) => element.name === "Next")?.ref;
+      assert(ref, `The snapshot has no ref for the ${control} in the frame.`);
+      let crashed = false;
+      framed.contents.once("render-process-gone", () => {
+        crashed = true;
+      });
+      while (framed.contents.debugger.isAttached()) await new Promise<void>((resolve) => setImmediate(resolve));
+      const pressed = await call("click", {
+        tabId: framed.tab.id,
+        target: { kind: "ref", ref, revision: page.revision },
+        snapshot: true,
+      });
+      assert.equal(crashed, false, `A ${control} in a frame crashed the page: ${toolText(pressed)}`);
+      assert.equal(pressed.success, true, toolText(pressed));
+      const opened = await call("wait_for", { tabId: framed.tab.id, text: "Frame done" });
+      assert.equal(opened.success, true, toolText(opened));
+      const after = await readPage("snapshot", { tabId: framed.tab.id, image: "never", full: true });
+      assert.equal(crashed, false, `A ${control} in a frame crashed the page after the click.`);
+      assert(names(after.page).includes("Parent"), "The parent page is gone.");
+      await close(framed.tab.id);
+      recordCases(`frame-${control}-keeps-the-page`);
+    }
 
     phase("challenge");
     const interstitial = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/challenge` });
@@ -1015,6 +1061,24 @@ async function main(): Promise<void> {
     recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
 
+    phase("page-crash-after-reload");
+    const crashingAgain = await open("/form");
+    const firstCrash = new Promise<void>((resolve) =>
+      crashingAgain.contents.once("render-process-gone", () => resolve()),
+    );
+    crashingAgain.contents.forcefullyCrashRenderer();
+    await firstCrash;
+    crashingAgain.contents.once("did-finish-load", () => crashingAgain.contents.forcefullyCrashRenderer());
+    const crashedAgain = await call("snapshot", { tabId: crashingAgain.tab.id, image: "never" });
+    assert.equal(crashedAgain.success, false, "A snapshot of a page that crashed again did not fail.");
+    const afterCrashesStarted = Date.now();
+    const afterCrashes = await readPage("navigate", { tabId: crashingAgain.tab.id, url: `${origin}/form` });
+    measurements.navigateAfterSecondCrashMs = Date.now() - afterCrashesStarted;
+    assert(names(afterCrashes.page).includes("Search"), "The tab did not load a page after its second crash.");
+    assert(measurements.navigateAfterSecondCrashMs < 60_000, "The crash reload kept the tab blocked.");
+    recordCases("second-crash-frees-tab");
+    await close(crashingAgain.tab.id);
+
     phase("close-crashed-tab");
     const closingTab = await open("/answers-once");
     const closingPageGone = new Promise<void>((resolve) =>
@@ -1052,6 +1116,43 @@ async function main(): Promise<void> {
     assert(names(afterBusy.page).includes("Search"), "The tab did not load a page after the stopped page.");
     recordCases("navigation-timeout-stops-busy-page", "tab-loads-after-busy-page-stops");
     await close(busy.tab.id);
+
+    phase("slow-click-redirect");
+    const signIn = await open("/sign-in");
+    await runCauseEffect(host.activate(signIn.tab.id));
+    await waitForPresentedFrame(signIn.contents);
+    const signInClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Sign in" },
+      timeoutMs: 1_000,
+    });
+    assert.equal(signInClick.success, true, toolText(signInClick));
+    const status = z
+      .object({ url: z.string(), loading: z.boolean() })
+      .parse(parseBrowserToolText(toolText(signInClick)));
+    assert.equal(status.url, `${origin}/slow-sign-in`);
+    assert.equal(status.loading, true, "The click stopped the sign-in page before its form arrived.");
+    const partialForm = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert.equal(z.object({ loading: z.boolean() }).parse(partialForm.raw).loading, true);
+    signInForm.resolve();
+    const formArrived = await call("wait_for", { tabId: signIn.tab.id, text: "Continue", timeoutMs: 10_000 });
+    assert.equal(formArrived.success, true, toolText(formArrived));
+    const signInPage = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert(names(signInPage.page).includes("Email"), "The sign-in field did not appear after the redirect.");
+    recordCases("click-keeps-committed-redirect-loading", "sign-in-form-arrives-without-reload");
+    await waitForPresentedFrame(signIn.contents);
+    const stalledClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Continue" },
+      snapshot: true,
+      timeoutMs: 1_000,
+    });
+    assert(requestedStalledPage, "The click did not request the stalled page.");
+    if (!stalledClick.success) assert.match(toolText(stalledClick), /timed out after its input reached the page/);
+    assert.equal(signIn.contents.getURL(), status.url);
+    assert.equal(signIn.contents.isLoading(), false, "The click left an uncommitted navigation running.");
+    recordCases("click-stops-uncommitted-page");
+    await close(signIn.tab.id);
 
     phase("slow-committed-page");
     const slow = await open("/form");
@@ -1406,6 +1507,33 @@ async function main(): Promise<void> {
     await unloaded(draft.contents);
     recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
 
+    const pasted = await openSleepTab("/pasted-draft");
+    const typedLines = await runCauseEffect(
+      sleepy.handleDynamicTool(
+        params("type", {
+          tabId: pasted.tab.id,
+          target: { kind: "css", selector: "#draft" },
+          text: "Hello Sam,\nthis is my draft.",
+        }),
+      ),
+    );
+    assert.equal(typedLines.success, true, toolText(typedLines));
+    assert.equal(
+      await pasted.contents.executeJavaScript("inputEvents"),
+      0,
+      "The editor sent an input event, so this case does not test a paste that the editor applies.",
+    );
+    const afterPaste: Electron.WebContents[] = [];
+    for (const index of [1, 2, 3, 4, 5]) afterPaste.push((await openSleepTab(`/form?pasted=${index}`)).contents);
+    const [firstAfterPaste] = afterPaste;
+    assert(firstAfterPaste, "Missing the tab after the pasted draft.");
+    await unloaded(firstAfterPaste);
+    assert(!pasted.contents.isDestroyed(), "A tab with unsent text that its editor pasted slept.");
+    recordCases("tab-with-text-pasted-by-its-editor-stays-loaded");
+    await pasted.contents.executeJavaScript("document.querySelector('#draft').replaceChildren()");
+    await unloaded(pasted.contents);
+    recordCases("tab-sleeps-after-its-pasted-text-is-cleared");
+
     await writeFixtureReport(
       reportPath,
       passedReport({
@@ -1424,6 +1552,11 @@ async function main(): Promise<void> {
 }
 
 const PAGES: Record<string, string> = {
+  "/framed-link": `<!doctype html><meta charset="utf-8"><title>Framed link</title><button type="button">Parent</button><iframe src="/frame-link"></iframe>`,
+  "/framed-form": `<!doctype html><meta charset="utf-8"><title>Framed form</title><button type="button">Parent</button><iframe src="/frame-form"></iframe>`,
+  "/frame-link": `<!doctype html><meta charset="utf-8"><title>Frame</title><a href="/frame-done">Next</a>`,
+  "/frame-form": `<!doctype html><meta charset="utf-8"><title>Frame</title><form action="/frame-done"><button>Next</button></form>`,
+  "/frame-done": `<!doctype html><meta charset="utf-8"><title>Done</title><p>Frame done</p>`,
   "/jump-menu": `<!doctype html><meta charset="utf-8"><title>Jump menu</title>
     <select id="jump" aria-label="Jump" onchange="location.assign('/jump-target?to=' + this.value)">
       <option value="">Pick</option><option value="ca">Canada</option><option value="cl">Chile</option><option value="de">Germany</option>
@@ -1432,6 +1565,21 @@ const PAGES: Record<string, string> = {
   "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
     <form role="search"><input id="query" aria-label="Search"></form>
     <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
+  "/pasted-draft": `<!doctype html><meta charset="utf-8"><title>Pasted draft</title>
+    <div id="draft" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div>
+    <script>
+      let inputEvents = 0;
+      addEventListener("input", () => { inputEvents += 1; }, true);
+      const draft = document.querySelector("#draft");
+      draft.addEventListener("paste", (event) => {
+        event.preventDefault();
+        draft.replaceChildren(...event.clipboardData.getData("text/plain").split("\\n").map((line) => {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = line;
+          return paragraph;
+        }));
+      });
+    </script>`,
   "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
   "/postback": `<!doctype html><meta charset="utf-8"><title>Postback</title>
     <form action="/postback"><label>Country <select id="country" name="country" onchange="setTimeout(() => this.form.submit(), 0)">
@@ -1454,6 +1602,7 @@ const PAGES: Record<string, string> = {
     <main>Starting</main><script defer src="/late-rows.js"></script>`,
   "/pending-script": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <main>New message</main><script defer src="/stalled-image"></script>`,
+  "/sign-in": `<!doctype html><a href="/start-sign-in">Sign in</a>`,
   "/slow-console": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <header>Console header</header><main id="list">Loading instances</main>
     <img src="/stalled-image" alt="">

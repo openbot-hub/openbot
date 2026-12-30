@@ -321,6 +321,8 @@ export const messages = {
     "L'area non è dentro un solo schermo. Usa punti del desktop entro i limiti di uno schermo indicato da list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot non ha il permesso Registrazione schermo. Chiedi all'utente di aprire Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio di sistema, attivare OpenBot, poi uscire e riaprire OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "In Impostazioni di Sistema, consenti a OpenBot di registrare lo schermo. Poi esci da OpenBot e riaprilo.",
   "error.agent.screenCaptureListPermission":
     "OpenBot non ha ancora il permesso Registrazione schermo, quindi non può elencare le finestre. Per catturare uno schermo, chiama capture_screen con target screen. L'utente approva prima la cattura, poi macOS può chiedergli il permesso.",
   "error.agent.screenCaptureEmptyWindows":
@@ -338,4 +340,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "L’agente ha ripreso a lavorare. Il messaggio non è stato inviato di nuovo.",
   "error.agent.retryModelUnavailable": "Questo modello ora non è disponibile per questo agente.",
   "error.agent.memorySourceAccount": "Prima accedi all'app di memoria per questo agente.",
+  "error.agent.subagentTimedOut": "Il subagente è andato in timeout.",
+  "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
+  "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
+  "error.agent.subagentFailed": "Il subagente non è riuscito.",
 } as const satisfies PartialTranslation<typeof source>;

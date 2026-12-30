@@ -127,7 +127,14 @@ import { createWebAttachmentMedia, type WebAttachmentMedia } from "./web-attachm
 import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
 import { webBrowserProfileCalls } from "./web-browser-profiles";
 import { webDictationPort } from "./web-dictation";
-import { useWebGeminiLive, useWebLiveVoice, webGeminiLivePort, webLiveModel, webLiveVoicePort } from "./web-live-voice";
+import {
+  setWebLiveVoice,
+  useWebGeminiLive,
+  useWebLiveVoice,
+  webGeminiLivePort,
+  webLiveModel,
+  webLiveVoicePort,
+} from "./web-live-voice";
 import { webMemorySourceApi } from "./web-memory-source";
 import { openWebMessageLink, webMessageLinks } from "./web-message-link-relay";
 import { webNearWalletApi } from "./web-near-wallet";
@@ -139,6 +146,7 @@ import {
   readWebSpreadsheetPreviewCell,
   renderWebSpreadsheetViewport,
 } from "./web-spreadsheet-preview";
+import { webTinyAsrSupported } from "./web-tinyasr";
 import { webVaultCalls } from "./web-vault";
 
 type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
@@ -423,12 +431,22 @@ export function createWebConversationRuntime(
   const unavailable = async (): Promise<never> => {
     throw new Error(currentText().t("webClient.error.desktopOnly"));
   };
-  const hostDictation = () =>
-    adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? webDictationPort(adminRequest) : undefined;
+  let cachedDictation: ReturnType<typeof webDictationPort> | undefined;
+  const dictationPort = () => {
+    const canUseHost = Boolean(adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY));
+    const canUseLocal = webTinyAsrSupported();
+    if (!canUseHost && !canUseLocal) return undefined;
+    cachedDictation ??= webDictationPort(() =>
+      adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? adminRequest() : undefined,
+    );
+    return cachedDictation;
+  };
   const emit = (event: AttachmentImportEvent) => {
     for (const listener of listeners) listener(event);
   };
   onCleanup(() => {
+    cachedDictation?.dispose();
+    cachedDictation = undefined;
     void cancelImportFiles();
     attachmentMedia.dispose();
   });
@@ -598,14 +616,14 @@ export function createWebConversationRuntime(
       setVisible: async () => {},
     },
     voice: {
-      getSettings: () => hostDictation()?.getSettings() ?? unavailable(),
+      getSettings: () => dictationPort()?.getSettings() ?? unavailable(),
       setSettings: unavailable,
-      getServer: async () => (await hostDictation()?.getServer()) ?? null,
-      onModelStatus: () => () => {},
+      getServer: async () => (await dictationPort()?.getServer()) ?? null,
+      onModelStatus: (listener) => dictationPort()?.onModelStatus(listener) ?? (() => {}),
       getModelStatus: unavailable,
-      prepareModel: () => hostDictation()?.prepareModel() ?? unavailable(),
+      prepareModel: () => dictationPort()?.prepareModel() ?? unavailable(),
       downloadModel: unavailable,
-      transcribe: (input) => hostDictation()?.transcribe(input) ?? unavailable(),
+      transcribe: (input) => dictationPort()?.transcribe(input) ?? unavailable(),
       startStream: unavailable,
       appendStream: unavailable,
       finishStream: unavailable,
@@ -614,7 +632,7 @@ export function createWebConversationRuntime(
     },
     openUrl: openWebLink,
     get dictation() {
-      return hostDictation() !== undefined;
+      return dictationPort() !== undefined;
     },
     get liveVoice() {
       if (!adminRequest || !hasCapability(LIVE_VOICE_CAPABILITY) || !webLiveVoice()) return undefined;
@@ -628,6 +646,11 @@ export function createWebConversationRuntime(
         () => (hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null),
         () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY),
       );
+    },
+    get enableLiveVoice() {
+      if (!adminRequest || !hasCapability(LIVE_VOICE_CAPABILITY)) return undefined;
+      const geminiChosen = webGeminiLive() && hasCapability(GEMINI_LIVE_VOICE_CAPABILITY);
+      return webLiveVoice() || geminiChosen ? undefined : () => setWebLiveVoice(true);
     },
     get geminiLive() {
       if (!adminRequest || !hasCapability(GEMINI_LIVE_VOICE_CAPABILITY) || !webGeminiLive()) return undefined;

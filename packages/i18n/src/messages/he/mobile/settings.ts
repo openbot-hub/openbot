@@ -47,6 +47,8 @@ export const messages = {
     other: "יש קרדיטים ב־{amount} שרתים",
   },
   "mobile.settings.credits.yours": "חשבון אישי",
+  "mobile.settings.credits.activity.license": "קרדיטים של הרישיון",
+  "mobile.settings.credits.activity.licenseExpired": "הקרדיטים של הרישיון הסתיימו",
   "mobile.settings.credits.move.serverHas": {
     one: "בשרת {name} יש קרדיט אחד",
     two: "בשרת {name} יש שני קרדיטים",
@@ -501,6 +503,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "אין כאן מודל שמכיר היטב את כל השפות שלך.",
   "mobile.settings.voice.models.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice פועל. כשהשרת תומך בו, שיחות קוליות עם סוכן משתמשות ב-GPT Live Voice ולא בקול התשובה הזה. כדי להשתמש שם בקול התשובה, יש לכבות את GPT Live Voice בהגדרות > קול.",
   "mobile.settings.voice.models.gradeUnknown": "תלוי בשרת",
   "mobile.settings.voice.models.notSupported": "לא נתמכת",
   "mobile.settings.voice.models.allLanguages": "הכול",
@@ -542,10 +546,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "פחות שגיאות מ-Parakeet v3, באותן 25 שפות אירופיות.",
   "mobile.settings.voice.models.description.zipformerThai": "תאית בלבד. קטן ומהיר.",
   "mobile.settings.voice.models.description.lomasubOpen": "תאית בלבד. פחות שגיאות מ-Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 שפות עם הורדה קטנה לכל שפה. מזהה את השפה המדוברת, או שאפשר לבחור שפה.",
   "mobile.settings.voice.models.description.senseVoice": "סינית, קנטונזית, יפנית, קוריאנית ואנגלית. מהיר.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "יותר מ-90 שפות. שולח את הדיבור שלך ל-ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "פועל בשרת הקול שלך, למשל Whisper.",
@@ -785,6 +792,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "שיחות קוליות ב-{car} כבויות עד שמקליטים את הקול שלך במיקרופון הרכב. מיקרופון הרכב שומע את הקול שלך אחרת מהטלפון, ולכן OpenBot שומר הקלטה נפרדת לרכב.",
   "mobile.settings.voice.carPlay.connect":
-    "יש לחבר את הטלפון הזה ל-{car} כדי להקליט במיקרופון הרכב. מומלץ לעשות זאת כשהרכב חונה.",
+    "יש לחבר את הטלפון הזה ל-{car} ולפתוח את OpenBot במסך הרכב. אחר כך יש להקליט כאן במיקרופון הרכב כשהרכב חונה.",
   "mobile.settings.voice.carPlay.deleteBody": "שיחות קוליות ב-{car} כבויות עד שמקליטים את הקול שלך ברכב שוב.",
 } as const satisfies PartialTranslation<typeof source>;

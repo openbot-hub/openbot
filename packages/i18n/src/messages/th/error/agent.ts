@@ -278,6 +278,7 @@ export const messages = {
     "พื้นที่ไม่ได้อยู่ภายในจอแสดงผลเดียว ใช้จุดบนเดสก์ท็อปภายในขอบเขตของจอแสดงผลเดียวจาก list_capture_sources",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot ไม่มีสิทธิ์บันทึกหน้าจอ ขอให้ผู้ใช้เปิด System Settings > Privacy & Security > Screen & System Audio Recording แล้วเปิด OpenBot จากนั้นออกและเปิด OpenBot อีกครั้ง",
+  "error.agent.screenPermissionForUser": "อนุญาตให้ OpenBot บันทึกหน้าจอในการตั้งค่าระบบ จากนั้นปิด OpenBot แล้วเปิดใหม่",
   "error.agent.screenCaptureListPermission":
     "OpenBot ยังไม่มีสิทธิ์บันทึกหน้าจอ จึงแสดงรายการหน้าต่างไม่ได้ หากต้องการจับภาพจอแสดงผล ให้เรียก capture_screen ด้วย target screen ผู้ใช้จะอนุมัติการจับภาพก่อน แล้ว macOS อาจขอสิทธิ์จากผู้ใช้",
   "error.agent.screenCaptureEmptyWindows":
@@ -293,4 +294,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "เอเจนต์กลับมาทำงานแล้ว ไม่ได้ส่งข้อความซ้ำ",
   "error.agent.retryModelUnavailable": "โมเดลนี้ใช้กับเอเจนต์นี้ไม่ได้ในตอนนี้",
   "error.agent.memorySourceAccount": "ลงชื่อเข้าใช้แอปความจำสำหรับเอเจนต์นี้ก่อน",
+  "error.agent.subagentTimedOut": "เอเจนต์ย่อยหมดเวลาแล้ว",
+  "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
+  "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
+  "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
 } as const satisfies PartialTranslation<typeof source>;

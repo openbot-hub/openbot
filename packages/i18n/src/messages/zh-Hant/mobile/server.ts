@@ -4,6 +4,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
+  "mobile.server.incomingMcp.action.apps": "使用代理已連線的應用",
+  "mobile.server.incomingMcp.short.apps": "應用",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",
   "mobile.server.remoteDesktop.unlockPrompt": "解鎖以控制電腦",
@@ -355,6 +357,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "撤銷",
   "mobile.server.threads.reopen": "恢復",
   "mobile.server.threads.queued": "在此討論串中等待的訊息",
+  "mobile.server.threads.queuedCount": { other: "{count} 條訊息等待中" },
   "mobile.server.threads.failedTitle": "討論串失敗",
   "mobile.server.threads.failedBody": "供應商沒有給出原因，發一條訊息可以重試。",
   "mobile.server.threads.messagePlaceholder": "給討論串發訊息",
@@ -445,6 +448,14 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} / {limit} 位成員",
   },
+  "mobile.server.members.licensed": "OpenBot 許可證",
+  "mobile.server.organization.access": "此伺服器屬於 {name}。只有擁有許可證的人可以加入。",
+  "mobile.server.organization.emailHint":
+    "只有該組織的所有者或管理者可以邀請沒有許可證的人。對方會獲得一份空閒許可證。",
+  "mobile.server.organization.linkHint": "只有已擁有許可證的人可以透過連結加入。要給某人許可證，請透過郵件邀請。",
+  "mobile.server.organization.guest": "訪客",
+  "mobile.server.organization.noLicense": "無許可證",
+  "mobile.server.members.licensedCredits": { other: "每月 {amount} 點數" },
   "mobile.server.members.loadFailedTitle": "無法載入成員",
   "mobile.server.members.empty": "暫無成員。",
   "mobile.server.members.loading": "成員載入中…",
@@ -637,7 +648,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "無法儲存討論串數限制，請重試。",
   "mobile.server.settings.turnLimitsUnsupported": "請更新該伺服器上的 OpenBot，才能在此更改其討論串數限制。",
   "mobile.server.settings.agentTaskLimit": "每個助手的並行討論串數",
-  "mobile.server.settings.agentTaskLimitDescription": "沒有自身限制的每個助手可以同時執行的討論串數。",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "沒有自身限制的每個助手可以同時執行的討論串數。大於 8 時，助手還可以自行啟動更多討論串。",
   "mobile.server.settings.agentTaskLimitDefault": "預設（{count}）",
   "mobile.server.settings.agentLimit": "此伺服器上的助手",
   "mobile.server.settings.agentLimitDescription": {
@@ -788,6 +800,8 @@ export const messages = {
   "mobile.server.browserProxies.change": "更改代理",
   "mobile.server.browserProxies.choiceHint": "「自動」使用執行伺服器的電腦的代理設定。更改會關閉該設定檔開啟的分頁。",
   "mobile.server.browserProxies.shareHint": "要使用你的電腦，請在 OpenBot 桌面應用中共享它。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} 上的 OpenBot 無法讀取保險庫檔案。請在 {host} 上解鎖系統金鑰環，然後退出 OpenBot 並重新開啟。只有在這樣做無效時才在那裡重置保險庫。",
   "mobile.server.vault.importFailedTitle": "無法匯入密碼",
   "mobile.server.vault.payWithoutAsking": "無需詢問即付款",
   "mobile.server.vault.cardLimitPayment": "單筆付款限額（美元）",
@@ -1675,7 +1689,7 @@ export const messages = {
   "mobile.server.sites.usage": {
     other: "已用 {used} / {count} 個站點",
   },
-  "mobile.server.sites.expiryNote": "站點在發布 30 天后到期。請讓助手發布或更新站點。",
+  "mobile.server.sites.expiryNote": "站點會一直線上，直到你將其刪除。請讓助手發布或更新站點。",
   "mobile.server.sites.empty": "此伺服器還沒有託管站點。請讓助手發布一個。",
   "mobile.server.sites.loading": "網站載入中…",
   "mobile.server.sites.loadFailed": "託管網站載入失敗。",

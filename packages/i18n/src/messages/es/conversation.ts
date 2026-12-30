@@ -183,9 +183,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Pulsa y habla",
   "conversation.voice.holdToTalk": "Pulsa y mantén para hablar",
   "conversation.voice.downloading": "Preparando {progress}%",
-  "conversation.voice.liveCodexMissing.title": "La voz en directo de Codex no puede iniciarse",
+  "conversation.voice.liveCodexMissing.title": "La voz en directo de GPT no puede iniciarse",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT no está descargado en el ordenador que ejecuta este agente. Esta conversación usa la voz de OpenBot.",
+  "conversation.voice.geminiFallback.title": "Esta conversación usa la voz de OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Este servidor no admite la voz en directo de Gemini en los hilos. Actualiza OpenBot en el equipo que lo ejecuta.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot no pudo comprobar si este agente puede usar la voz en directo de Gemini. Inténtalo de nuevo más tarde.",
   "conversation.voice.spaceKey": "Espacio",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

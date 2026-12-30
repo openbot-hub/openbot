@@ -7,7 +7,7 @@ import {
   creditStopPrice,
   creditStops,
 } from "@openbot/contracts/credits";
-import { LICENSE_MONTHLY_CREDITS } from "@openbot/contracts/license";
+import { LICENSE_SEAT_MONTHLY_CREDITS } from "@openbot/contracts/license";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   ArrowRight,
@@ -195,7 +195,7 @@ function SceneGet() {
         </span>
         <span class="credits-explainer-gift">
           <BriefcaseBusiness />
-          {t("billing.credits.explainer.license", { amount: credits(LICENSE_MONTHLY_CREDITS.starter.base) })}
+          {t("billing.credits.explainer.license", { amount: credits(LICENSE_SEAT_MONTHLY_CREDITS) })}
         </span>
         <span class="credits-explainer-gift">
           <CalendarClock />

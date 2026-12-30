@@ -55,6 +55,7 @@ import {
 import type { SyncCollection } from "@openbot/team-client/sync-client";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
+import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
 import { saveChannelImage, savedChannelImage } from "../../workspace/model/agent-avatar-cache";
 import { type ChannelLogs, createChannelLogs } from "../../workspace/sync/message-logs";
 import type { MobileServerSync, SyncBinding } from "../../workspace/sync/server-sync";
@@ -166,6 +167,7 @@ export class MobileChannelStore {
     private request: ChannelRequest,
     private onList?: (serverId: string, channels: ChannelSummary[]) => void,
     private sync?: MobileServerSync,
+    private onObserve?: (serverId: string, channelId: string) => void,
   ) {
     this.logs = sync ? createChannelLogs(sync, (serverId, channelId) => this.changed(serverId, channelId)) : null;
   }
@@ -346,6 +348,7 @@ export class MobileChannelStore {
     entry.observed.set(channelId, (entry.observed.get(channelId) ?? 0) + 1);
     if (entry.observed.get(channelId) === 1) {
       entry.prefetched.delete(channelId);
+      if (!entry.state.pages.has(channelId)) this.onObserve?.(serverId, channelId);
       if (this.logs && !entry.logReleases.has(channelId))
         entry.logReleases.set(channelId, this.logs.retain(serverId, channelId));
       void this.refresh(serverId);
@@ -636,7 +639,10 @@ export class MobileChannelStore {
         answers: input.answers,
       },
       serverId,
-    );
+    ).catch((error: unknown) => {
+      if (error instanceof InactiveRequestError) void this.readPage(serverId, channelId);
+      throw error;
+    });
     const current = entry.state.pages.get(channelId);
     if (entry.valid && current && message && prompt) {
       entry.writes++;

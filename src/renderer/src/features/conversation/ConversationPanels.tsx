@@ -83,7 +83,7 @@ import {
   serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
-import { codexLiveAccess } from "../speech/codex-live-access";
+import { type CodexLiveAccess, codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { openedAttachmentUrl } from "./attachment-preview";
@@ -94,8 +94,15 @@ import { htmlAttachmentPageUrl, htmlFilePageHtml } from "./chat-visual-url";
 import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
+import { claimGptLiveVoiceNotice } from "./gpt-live-voice-notice";
 import { agentSkillsMode } from "./installed-skills-source";
-import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
+import {
+  codexKnownMissing,
+  forgetGeminiFallback,
+  type GeminiFallback,
+  noticeGeminiFallback,
+  rememberCodexMissing,
+} from "./live-voice-fallback";
 import { ownChatColor } from "./own-chat-color";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
@@ -153,17 +160,29 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const ports: LivePorts = untrack(() => ({ codex: props.runtime?.liveVoice, gemini: props.runtime?.geminiLive }));
   const server = untrack(() => props.server);
   const serverId = server?.id ?? LOCAL_SERVER_ID;
-  const codexReady = untrack(
-    () =>
-      codexLiveAccess(props.agentStatus.providers) !== "signIn" &&
-      !codexKnownMissing(serverId, props.agentStatus.providers),
+  const codexAccess = untrack(() =>
+    codexKnownMissing(serverId, props.agentStatus.providers) ? "signIn" : codexLiveAccess(props.agentStatus.providers),
   );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
   const usesOwnVoice = createMemo<boolean>((was) => was === true || controller.voiceSessions.ownVoice(chat));
   const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
-    void chooseVoiceKind(server, chat, codexReady, ports).then(setKind, () =>
-      setKind(ports.codex ? "codex-live" : "transcribed"),
+    void chooseVoiceKind(server, chat, codexAccess, ports).then(
+      (choice) => {
+        setKind(choice.kind);
+        if (!choice.offerGptLive) controller.setGptLiveVoiceOffer(null);
+        else if (chat.taskId === null && claimGptLiveVoiceNotice())
+          controller.setGptLiveVoiceOffer({
+            agentId: chat.agentId,
+            serverId,
+            startsCall: false,
+            serverSignIn: server?.kind === "remote",
+          });
+        if (!choice.geminiFallback) forgetGeminiFallback(serverId);
+        else if (choice.kind === "transcribed" && controller.voiceSessions.active(chat))
+          noticeGeminiFallback(serverId, choice.geminiFallback);
+      },
+      () => setKind(ports.codex ? "codex-live" : "transcribed"),
     );
   return (
     <Show when={shownKind()} keyed>
@@ -177,25 +196,50 @@ interface LivePorts {
   gemini?: GeminiLivePort | undefined;
 }
 
+interface VoiceChoice {
+  kind: VoiceConversationKind;
+  offerGptLive: boolean;
+  geminiFallback: GeminiFallback | null;
+}
+
 async function chooseVoiceKind(
   server: ServerSummary | undefined,
   chat: VoiceChat,
-  codexReady: boolean,
+  codexAccess: CodexLiveAccess | undefined,
   ports: LivePorts,
-): Promise<VoiceConversationKind> {
-  const serverId = server?.id ?? LOCAL_SERVER_ID;
-  if (ports.gemini) return "gemini-live";
-  if (ports.codex) return "codex-live";
-  const remote = server?.kind === "remote";
-  if (remote && chat.taskId !== null && !serverSupportsCapability(server, "live-voice-threads-v1"))
-    return "transcribed";
-  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexReady;
-  const gemini = !remote || serverSupportsCapability(server, "gemini-live-voice-v1");
-  if (!codex && !gemini) return "transcribed";
+): Promise<VoiceChoice> {
+  if (ports.gemini) return { kind: "gemini-live", offerGptLive: false, geminiFallback: null };
+  if (ports.codex) return { kind: "codex-live", offerGptLive: false, geminiFallback: null };
   const settings = await speechPort().voice.getSpeechSettings();
-  if (gemini && settings.geminiLive && (await speechPort().voice.getGeminiLiveStatus(serverId)).available)
-    return "gemini-live";
-  return codex && settings.codexLive ? "codex-live" : "transcribed";
+  const geminiFallback = settings.geminiLive ? await findGeminiFallback(server, chat) : null;
+  if (settings.geminiLive && !geminiFallback) return { kind: "gemini-live", offerGptLive: false, geminiFallback: null };
+  const codex =
+    codexAccess !== "signIn" &&
+    (server?.kind !== "remote" ||
+      (serverSupportsCapability(server, "live-voice-v1") && liveVoiceSupportsChat(server, chat)));
+  if (codex && settings.codexLive) return { kind: "codex-live", offerGptLive: false, geminiFallback };
+  return {
+    kind: "transcribed",
+    offerGptLive: codex && codexAccess === "ready" && !settings.geminiLive,
+    geminiFallback,
+  };
+}
+
+function liveVoiceSupportsChat(server: ServerSummary, chat: VoiceChat): boolean {
+  return chat.taskId === null || serverSupportsCapability(server, "live-voice-threads-v1");
+}
+
+async function findGeminiFallback(server: ServerSummary | undefined, chat: VoiceChat): Promise<GeminiFallback | null> {
+  const remote = server?.kind === "remote";
+  if (remote && !serverSupportsCapability(server, "gemini-live-voice-v1")) return "serverOutdated";
+  if (remote && !liveVoiceSupportsChat(server, chat)) return "threadsUnsupported";
+  try {
+    const { available } = await speechPort().voice.getGeminiLiveStatus(server?.id ?? LOCAL_SERVER_ID);
+    if (available) return null;
+    return remote ? "serverKey" : "localKey";
+  } catch {
+    return "unchecked";
+  }
 }
 
 interface VoicePillPresence {
@@ -244,7 +288,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
-  const talkLost = transcribed ? conversation.stopTalking : undefined;
+  const talkLost = "interruptTalking" in conversation ? conversation.interruptTalking : undefined;
   const openVoiceSettings = () =>
     "settingsHelp" in conversation && conversation.settingsHelp()
       ? props.appSettingOpener?.("voice.dictation")

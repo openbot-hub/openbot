@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
+  "mobile.server.incomingMcp.action.apps": "שימוש באפליקציות המחוברות של הסוכנים",
+  "mobile.server.incomingMcp.short.apps": "אפליקציות",
   "mobile.server.drawer.local": "מקומי",
   "mobile.server.remoteDesktop.title": "שליטה במחשב",
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",
@@ -379,6 +381,11 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
+  "mobile.server.threads.queuedCount": {
+    one: "הודעה אחת ממתינה",
+    two: "שתי הודעות ממתינות",
+    other: "{count} הודעות ממתינות",
+  },
   "mobile.server.threads.failedTitle": "השרשור נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",
   "mobile.server.threads.messagePlaceholder": "הודעה לשרשור",
@@ -477,6 +484,19 @@ export const messages = {
     one: "{count} מתוך {limit} חברים",
     two: "{count} מתוך {limit} חברים",
     other: "{count} מתוך {limit} חברים",
+  },
+  "mobile.server.members.licensed": "רישיון OpenBot",
+  "mobile.server.organization.access": "השרת הזה שייך ל־{name}. רק אנשים עם רישיון יכולים להצטרף.",
+  "mobile.server.organization.emailHint":
+    "רק הבעלים או מנהל של הארגון יכול להזמין אדם ללא רישיון. הוא מקבל רישיון פנוי.",
+  "mobile.server.organization.linkHint":
+    "רק אנשים שכבר יש להם רישיון יכולים להצטרף באמצעות קישור. כדי לתת לאדם רישיון, יש להזמין אותו באימייל.",
+  "mobile.server.organization.guest": "אורח",
+  "mobile.server.organization.noLicense": "ללא רישיון",
+  "mobile.server.members.licensedCredits": {
+    one: "קרדיט אחד בחודש",
+    two: "{amount} קרדיטים בחודש",
+    other: "{amount} קרדיטים בחודש",
   },
   "mobile.server.members.loadFailedTitle": "לא ניתן לטעון את החברים",
   "mobile.server.members.empty": "אין חברים.",
@@ -676,7 +696,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "לא ניתן לשמור את מגבלת השרשורים. אפשר לנסות שוב.",
   "mobile.server.settings.turnLimitsUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לשנות כאן את מגבלת השרשורים שלו.",
   "mobile.server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "mobile.server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "mobile.server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "mobile.server.settings.agentLimit": "סוכנים בשרת הזה",
   "mobile.server.settings.agentLimitDescription": {
@@ -853,7 +874,8 @@ export const messages = {
   "mobile.server.vault.loading": "טוען את הכספת…",
   "mobile.server.vault.loadFailed": "לא ניתן לקרוא את הכספת של השרת הזה.",
   "mobile.server.vault.statusUnavailable": "ל-{host} אין אחסון לסודות, ולכן הכספת שלו לא יכולה לשמור פריטים.",
-  "mobile.server.vault.statusUnreadable": "קובץ הכספת ב-{host} אינו קריא. יש לאפס את הכספת ב-OpenBot ב-{host}.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot ב-{host} אינו יכול לקרוא את קובץ הכספת. ב-{host}, יש לבטל את הנעילה של מחזיק המפתחות של המערכת, ואז לצאת מ-OpenBot ולפתוח אותו שוב. יש לאפס שם את הכספת רק אם זה לא עוזר.",
   "mobile.server.vault.description":
     "סוכנים ב-{host} משתמשים בפריטים האלה כדי להתחבר, לשלם ולמלא טפסים. סיסמאות, מספרי כרטיס וקודי אבטחה נשארים ב-{host}. הטלפון הזה לא יכול להציג אותם.",
   "mobile.server.vault.logins": "התחברויות",
@@ -2110,7 +2132,7 @@ export const messages = {
     two: "{used} מתוך שני אתרים",
     other: "{used} מתוך {count} אתרים",
   },
-  "mobile.server.sites.expiryNote": "תוקף האתרים פג 30 יום אחרי הפרסום. יש לבקש מסוכן לפרסם או לעדכן אתר.",
+  "mobile.server.sites.expiryNote": "האתרים נשארים באוויר עד שמוחקים אותם. יש לבקש מסוכן לפרסם או לעדכן אתר.",
   "mobile.server.sites.empty": "עדיין אין לשרת הזה אתר מארח. יש לבקש מסוכן לפרסם אתר.",
   "mobile.server.sites.loading": "טוען אתרים…",
   "mobile.server.sites.loadFailed": "לא ניתן לטעון את האתרים המארחים.",

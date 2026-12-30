@@ -44,6 +44,10 @@ export const messages = {
   "error.skill.recordDamaged":
     "Het installatierecord van deze vaardigheid is beschadigd. Herstel de vaardigheid of verwijder deze.",
   "error.skill.installPathSymlink": "Installatiepaden van vaardigheden kunnen geen symbolische links bevatten.",
+  "error.skill.installPathLinked":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat {path} in de map van de agent een koppeling is. Als je de koppeling niet nodig hebt, vervang je die door een kopie van de bestanden waarnaar die verwijst. Probeer het daarna opnieuw.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat de map van de agent een koppeling is die geen map opent. Herstel de map waarnaar die verwijst en probeer het daarna opnieuw.",
   "error.skill.duplicateSlug": "Twee vaardigheden heten “{slug}”. Geef er een een andere naam voordat je publiceert.",
   "error.skill.publishNeedsRepair": "{name} heeft lokale wijzigingen of moet worden hersteld voordat je publiceert.",
   "error.skill.publishUntracked":
@@ -62,6 +66,8 @@ export const messages = {
   "error.skill.localNoRevisions": "De lokale vaardigheid heeft geen gepubliceerde revisies.",
   "error.skill.localNotFound":
     "Deze lokale vaardigheid bestaat niet. Controleer de ID in de lijst met lokale vaardigheden.",
+  "error.skill.localIdNear":
+    "Geen lokale vaardigheid heeft de ID {id}. De vaardigheid {name} heeft de ID {nearId}, die bijna gelijk is. Bedoel je die vaardigheid, probeer het dan opnieuw met die ID.",
   "error.skill.localRevisionNotFound":
     "Deze lokale vaardigheid heeft geen revisie {revision}. De nieuwste revisie is {latest}.",
   "error.skill.localRevisionDamaged":

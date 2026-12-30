@@ -304,6 +304,8 @@ export const messages = {
     "Obszar nie mieści się w jednym wyświetlaczu. Użyj punktów pulpitu w granicach jednego wyświetlacza z list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot nie ma uprawnienia do nagrywania ekranu. Poproś użytkownika, aby otworzył Ustawienia systemowe > Prywatność i ochrona > Nagrywanie ekranu i dźwięku systemowego, włączył OpenBot, a potem zamknął i ponownie otworzył OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "W ustawieniach systemowych zezwól aplikacji OpenBot na nagrywanie ekranu. Następnie zamknij OpenBot i otwórz go ponownie.",
   "error.agent.screenCaptureListPermission":
     "OpenBot nie ma jeszcze uprawnienia do nagrywania ekranu, więc nie może wyświetlić listy okien. Aby przechwycić ekran, wywołaj capture_screen z target screen. Użytkownik najpierw zatwierdza przechwycenie, a potem macOS może poprosić go o uprawnienie.",
   "error.agent.screenCaptureEmptyWindows":
@@ -321,4 +323,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Agent znowu pracuje. Wiadomość nie została wysłana ponownie.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
+  "error.agent.subagentTimedOut": "Przekroczono limit czasu subagenta.",
+  "error.agent.subagentStartFailed": "Nie udało się uruchomić wątku subagenta.",
+  "error.agent.subagentDisconnected": "Dostawca subagenta rozłączył się.",
+  "error.agent.subagentFailed": "Subagent zakończył się błędem.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -20,6 +20,7 @@ import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-ap
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
+import type { ExternalChatEntry } from "../agent/history-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
@@ -389,6 +390,14 @@ export function stoppedConnectionText(platform: MessagingPlatform, reason: Messa
     return `This Telegram group became a supergroup and got a new id, so this link does not run. The bot is still in the group. Tell the user to link the group again in ${apps} > Link a chat.`;
   return `This Telegram chat link does not run: the bot was removed from the chat, or the group became a supergroup and got a new id. Tell the user to check that the bot is in the chat, then link the chat again in ${apps} > Link a chat.`;
 }
+const SLACK_DIRECT_UNREADABLE =
+  "messaging_history cannot read this Slack direct message from here. Tell the user that the chat exists and that you can answer about it only in that Slack chat.";
+const SLACK_GROUP_DIRECT_TITLE = "#mpdm-";
+
+function isSlackDirectMessage(link: MessagingLink): boolean {
+  return link.isDirect || link.title.startsWith(SLACK_GROUP_DIRECT_TITLE);
+}
+
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
@@ -569,6 +578,30 @@ export class MessagingThreads {
     }
     return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
   });
+
+  externalChatPlatforms(agentId: string): string[] {
+    return [...new Set(this.store.linkedPlatforms(agentId).map((platform) => PLATFORM_NAMES[platform]))];
+  }
+
+  externalChats(agentId: string): ExternalChatEntry[] {
+    const connections = new Map(this.store.connections().map((record) => [record.connectionId, record]));
+    return this.store.newestLinkOfEachPlace(agentId).flatMap((link) => {
+      const record = connections.get(link.connectionId);
+      if (!record) return [];
+      const reason = this.#outbound?.stopped(record.connectionId);
+      return [
+        {
+          platform: PLATFORM_NAMES[record.platform],
+          name: link.title,
+          connection: link.connectionId,
+          place: link.platformChannelId,
+          lastActivityAt: link.updatedAt,
+          ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
+          ...(record.platform === "slack" && isSlackDirectMessage(link) ? { unreadable: SLACK_DIRECT_UNREADABLE } : {}),
+        },
+      ];
+    });
+  }
 
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,

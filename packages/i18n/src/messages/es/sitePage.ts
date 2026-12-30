@@ -153,9 +153,12 @@ export const messages = {
     "Busca el icono del regalo. Los créditos de bienvenida deben cubrir el coste total de la solicitud. No puedes combinarlos con créditos comprados ni transferirlos a un servidor.",
   "sitePage.credits.license": "Paquetes y licencias",
   "sitePage.credits.licenseBody":
-    "Abre Créditos en la aplicación para comprar un paquete para ti o para un servidor. Cada mes, Starter incluye {starter} créditos. Team incluye {team} para {people} personas y {extra} por cada persona adicional. Los créditos de licencia sin usar caducan cada mes.",
+    "Abre Créditos en la aplicación para comprar un paquete para ti o para un servidor. Cada mes, cada persona con licencia recibe {amount} créditos. Los créditos de licencia sin usar caducan cada mes.",
   "sitePage.credits.googleAppsBody":
     "Si inicias sesión en Google a través de OpenBot, Gmail, Google Calendar y Google Drive comparten {free} llamadas gratuitas por servidor al mes. Después, 1 crédito cubre {perCredit} llamadas. En Gmail, cada búsqueda de conversaciones o solicitud de la lista de borradores cuenta como {search} llamadas.",
+  "sitePage.credits.hosting": "Alojamiento de apps y datos en vivo",
+  "sitePage.credits.hostingBody":
+    "Los sitios web y apps publicados permanecen en línea sin caducidad y no consumen créditos por páginas estáticas. Las funciones en vivo (multijugador, encuestas, clasificaciones y estado compartido) incluyen una pequeña cuota mensual inicial por cuenta. Después, activa créditos por app con un límite mensual: 1 crédito cubre unos 50 minutos de multijugador o 2,000 respuestas y guardados. Cada espacio adicional cuesta {slotCredits} créditos.",
   "sitePage.credits.unavailable": "Los precios de los modelos no están disponibles temporalmente.",
   "sitePage.credits.search": "Buscar modelos o proveedores",
   "sitePage.credits.categories": "Tipos de modelo",
