@@ -59,7 +59,7 @@ export type UpdateAdapter = {
   on(event: "update-not-available", listener: (info: UpdateInfo) => void): unknown;
   on(event: "download-progress", listener: (progress: ProgressInfo) => void): unknown;
   on(event: "update-downloaded", listener: (info: DownloadedUpdateInfo) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "error", listener: (error: Error, message?: string) => void): unknown;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
   temporarySpaceBlocker?: () => Effect.Effect<UpdateWaitingForSpace["cause"] | undefined>;
   isUserWithinRollout?: (info: UpdateInfo) => boolean | Promise<boolean>;
@@ -300,6 +300,8 @@ const DEFAULT_PHASE_TIMEOUTS: Record<UpdateBusyPhase, number> = {
 
 const DOWNLOAD_FINISH_TIMEOUT_MS = 300_000;
 
+const CHECK_ERROR_PREFIX = "Cannot check for updates";
+
 export function supportsInstalledUpdates(
   platform: NodeJS.Platform,
   environment: NodeJS.ProcessEnv = process.env,
@@ -447,8 +449,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       this.#keepDownloadedFile(info.downloadedFile);
       this.#markReady(info.version);
     });
-    this.#updater.on("error", (error: Error) => {
-      if (this.#operation === "install" && this.#installHandedOver && this.#isInstallLive()) {
+    this.#updater.on("error", (error: Error, message?: string) => {
+      if (
+        this.#operation === "install" &&
+        this.#installHandedOver &&
+        this.#isInstallLive() &&
+        !message?.startsWith(CHECK_ERROR_PREFIX)
+      ) {
         this.#installGeneration += 1;
         this.#activeInstall = null;
         this.#installerRefused = true;
@@ -1054,8 +1061,6 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
             );
           }
           yield* updateIO(() => this.#options.beforeInstall({ staged: this.#options.stageInstall !== undefined }));
-          if (this.#installGeneration !== generation) return;
-          if (this.#checkRequest) yield* Deferred.await(this.#checkRequest).pipe(Effect.catch(() => Effect.void));
           if (this.#installGeneration !== generation) return;
           this.#installHandedOver = true;
           yield* updateSync(() => this.#updater.quitAndInstall(silent, true)).pipe(
