@@ -55,6 +55,7 @@ import type { SavedApiKey } from "../agent-api-keys";
 import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
 import type { BrowserUserControlWait } from "../browser-tool-actions";
 import type { BrowserToolArguments } from "../browser-tools";
+import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
@@ -861,6 +862,14 @@ const API_KEY_WAITING_NOTE =
 
 const API_KEY_SKIPPED_NOTE =
   'The user closed the form, so nothing was saved or changed. Tell the user once, in one sentence, what still needs the key, and continue the work that does not need it. Do not call request_api_key for this key again in this turn. In later turns, call it only after the user says that they want to give the key. A message such as "continue" does not say that: do the work that does not need the key, and tell the user that you can show the form again when they want to give the key.';
+
+export function apiKeyAlreadySavedResult(saved: SavedApiKey): DynamicToolResult {
+  return openBotToolResult({
+    status: "already_saved",
+    ...saved,
+    next: `${saved.name} is saved already, so no form opened and nothing changed. Use its path. ${MISSING_KEY_FOLDER_RULE} Call again with replace: true only if the user wants to change the key or who can use it, or the service refused the key.`,
+  });
+}
 
 export function apiKeyWaitingResult(blockId: string): DynamicToolResult {
   const value = { status: "waiting", blockId, next: API_KEY_WAITING_NOTE };

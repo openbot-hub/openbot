@@ -258,7 +258,9 @@ password. In a channel task, `save_api_key` saves only a value that the request 
 as a whole token of 8 or more characters, when this computer's user wrote that request
 (`ChannelService.localRequestHolds`, #6369), and only under a name that the agent has no key for
 yet: the agent also reads the lead's and the other members' words there. Otherwise, it tells the
-agent to call `request_api_key`, whose form works in a channel and can replace a key. They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
+agent to call `request_api_key`, whose form works in a channel. For a key that the agent has
+already, the form opens only with `replace: true`; without it, the answer is `already_saved` with the path
+and `MISSING_KEY_FOLDER_RULE`, because the same path stays out of reach after a second save (#45938). They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
 the calling agent's own key with that name, because the agent's own key wins in `list_api_keys`.
 Another agent's own key with that name stays and still wins for that agent. The value is in the provider's
 transcript because the agent sent it; OpenBot keeps no tool arguments in its trace. An agent cannot
