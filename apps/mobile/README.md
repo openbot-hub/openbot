@@ -79,10 +79,24 @@ stopped until the user closed it
 ([react/react-native#59613](https://github.com/react/react-native/issues/59613)). The prebuilt React
 Native ignores the patch, so `ios.buildReactNativeFromSource` of `expo-build-properties` in `app.json`
 builds React Native and the precompiled Expo modules from source, and an iOS build takes longer. The
-log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove the patch and the
-setting when React Native has a release with
+log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove this part when
+React Native has a release with
 [#60891](https://github.com/react/react-native/pull/60891) or
 [#59614](https://github.com/react/react-native/pull/59614).
+
+The same patch makes the iOS text field ignore the internal `EventEmitter` attribute when it compares
+its text with the text from JavaScript. Without this, the field could write the same text again after
+a typed letter, which stopped a Japanese conversion on keyboards that do not mark the text as being
+converted ([react/react-native#58807](https://github.com/react/react-native/issues/58807)). The merged
+[#59718](https://github.com/react/react-native/pull/59718) covers a different emitter, but not a typed
+letter with no emitter inside other text. This part also needs React Native built from source. Remove
+it when a release covers both cases.
+
+It also gives a letter typed at the edge of a colored part, such as an @ mention, the normal color of
+the field. React Native copies the color of the letter before the cursor, or of the first letter when
+the cursor is at the start. The new letter then had the color of the mention, so the field wrote its
+text again to correct it, and the Japanese conversion stopped. Remove this part when React Native no
+longer copies the color there. Remove the setting when all parts are gone.
 
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
@@ -198,7 +212,13 @@ off. You can remove the directory at any time.
 - `xcode/`: the Xcode compilation cache of `bun mobile:ios` (Swift, Objective-C and C++). Prefix
   mapping replaces the checkout path and its real path with `/^openbot` in the cache keys, in the
   debug info and in `__FILE__`. Only the `xcodebuild` build command (with `-destination`) gets these
-  settings. Xcode removes old entries above 20 GB.
+  settings. Xcode removes old entries above 4% of the disk, with a minimum of 5 GB and a maximum of
+  20 GB.
+
+A simulator build on Apple silicon makes only `arm64` code, also in the Release configuration. Xcode
+makes `arm64` and `x86_64` by default there, which doubles the time and the disk space.
+`bun run dev:mobile` builds first and starts the dev stack after the build, so the two do not use the
+memory at the same time.
 
 The local launcher enables RocketSim Connect in the local native project. The config plugin
 loads it before React Native starts, only in Debug builds on the iOS Simulator.
@@ -610,7 +630,8 @@ conversation settings and GPT live voice.
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
 - Whisper large-v3 turbo uses the files of the desktop (`WHISPER_TURBO_MODEL_FILES` in
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
-  Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
+  Each decode allows 15 tokens per second, as on the desktop. Noise can still make it repeat one phrase, so
+  the app removes the extra copies (`repeat-loop.ts`), also for Lomasub-open, Groq and the voice server.
   It needs 6 GB of memory or more.
 - Whisper large-v3 turbo, Qwen3-ASR and TinyASR use the Dictation language (`recognition-language.ts`,
   `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,

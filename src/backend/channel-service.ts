@@ -1106,7 +1106,8 @@ export class ChannelService {
         const text = committed?.text ?? command.text;
         const open = allTasks.filter((candidate) => !terminal(candidate));
         const eligible = this.eligibleMembers(current).filter((agentId) => !unusableBy(actor, agentId));
-        const recipients = this.#recipients(eligible, text, command.recipientAgentId);
+        const named = this.#recipients(eligible, text, command.recipientAgentId);
+        const recipients = named.length ? named : answerAuthor(referenced).filter((id) => eligible.includes(id));
         const addressed = (agentId: string) =>
           recipients.length
             ? recipients.every((recipient) => recipient === agentId)
@@ -5778,6 +5779,12 @@ function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
 function mayStopWorkOf(actor: ChannelActor, channel: Channel, agentId: string): boolean {
   if (actor.unusableAgentIds === undefined) return true;
   return !unusableBy(actor, agentId) && channel.members.some((member) => member.agentId === agentId);
+}
+
+function answerAuthor(quoted: ChannelMessage | null | undefined): string[] {
+  return quoted?.taskId && quoted.author.kind === "agent" && quoted.message.author === "assistant"
+    ? [quoted.author.id]
+    : [];
 }
 
 function workForRecipient(

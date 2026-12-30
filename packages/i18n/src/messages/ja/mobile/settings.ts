@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "すべての残高を表示",
   "mobile.settings.credits.onServers": { other: "{amount}台のサーバーにクレジットがあります" },
   "mobile.settings.credits.yours": "個人アカウント",
+  "mobile.settings.credits.activity.license": "ライセンスのクレジット",
+  "mobile.settings.credits.activity.licenseExpired": "ライセンスのクレジット終了",
   "mobile.settings.credits.move.serverHas": { other: "{name} に{amount}クレジットあります" },
   "mobile.settings.credits.move.from": "移動元",
   "mobile.settings.credits.move.to": "移動先",
@@ -506,6 +508,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
   "mobile.settings.voice.models.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice がオンです。サーバーが対応している場合、エージェントとの音声会話ではこの返信の声ではなく GPT Live Voice を使います。返信の声を使うには、設定 > 音声 で GPT Live Voice をオフにしてください。",
   "mobile.settings.voice.models.gradeUnknown": "サーバーによる",
   "mobile.settings.voice.models.notSupported": "非対応",
   "mobile.settings.voice.models.allLanguages": "すべて",

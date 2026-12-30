@@ -1032,6 +1032,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+The reload then sets the page environment with a limit of 10 seconds. A page that crashes again or does not
+answer gives no reply to that CDP command, and without the limit the tab queue stayed blocked.
 A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
 refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
@@ -1368,6 +1370,14 @@ is shorter. If the check times out, the user can take over. During a login looku
 asks the agent to wait for the result. The agent can request takeover again for a step that
 needs a person.
 A browser HTTP sign-in prompt and a `sign-in-blocked` request go directly to the user.
+
+A message from the user that joins the turn releases the agent while a takeover or secret card waits
+(`releaseTakeoversForUserMessage`). A message that stays in the queue does not, until the user steers it. A message that
+comes before the card shows releases the agent when it shows, so a refusal still reaches the agent. The call returns `waiting` with a note to answer the message first, so the agent
+reads the message at once. The card stays open, also after later messages (`keptAfterMessage`), and its result arrives as the
+user's next message. Only the user, a Stop of that turn or the one-hour limit closes it. A routine run, a channel and a
+connected chat app keep the wait, because they cannot take a late answer from the user's message.
+`scripts/browser-takeover-deadline-e2e.ts` checks this.
 
 `openbot_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
 secret-request metadata. The attention registry creates a fresh request ID and owns the pending

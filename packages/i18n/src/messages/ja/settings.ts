@@ -511,6 +511,8 @@ export const messages = {
     "文字入力モードではマイクはオフのままです。Mac と Windows のプッシュトゥトークでは、どのアプリでも Glide のショートカットを押したまま話せます。",
   "settings.glide.start.screen.title": "画面を共有する",
   "settings.glide.start.screen.description": "Glide は開いてすぐに画面を表示して操作します。毎回は確認しません。",
+  "settings.glide.voice.title": "音声認識",
+  "settings.glide.voice.description": "Glide は音声設定の音声モデルと言語を使用します。",
   "settings.glide.reply.title": "画面上の返答",
   "settings.glide.replySize.title": "文字サイズ",
   "settings.glide.replySize.description": "モデルがサイズを選ばないときに使います。",
@@ -804,6 +806,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "プロフィール、名前、写真",
   "settings.profile.deletion.dialog.deletedSessions": "すべてのコンピューターとスマートフォンでのサインイン",
   "settings.profile.deletion.dialog.deletedServers": "サーバーと OpenBot の接続、メンバーシップ、未承認の招待",
+  "settings.profile.deletion.dialog.deletedSites": "ウェブサイトと「見つける」のアプリ",
   "settings.profile.deletion.dialog.kept": "残るもの",
   "settings.profile.deletion.dialog.keptLocal":
     "コンピューターとサーバー上のエージェント、チャット、ファイル。これらが外部に出たことはありません。",
@@ -882,13 +885,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "サインインしているすべてのサーバーメンバーは、このコンピューターがアイドル状態のときにアップデートを要求できます。オーナーと管理者は再起動を強制することもできます。",
   "settings.hostedSites.title": "公開済みのサイト",
+  "settings.hostedSites.edits": "新しい変更",
+  "settings.hostedSites.paused": "一時停止中",
+  "settings.hostedSites.manage": "管理",
+  "settings.hostedSites.manageLabel": "{title} を管理",
+  "settings.hostedSites.delete": "サイトを削除",
   "settings.hostedSites.unavailable": "サイトのホスティングは利用できません。",
   "settings.hostedSites.usage": { other: "{used} / {count} サイト" },
-  "settings.hostedSites.expiryNote":
-    "サイトは公開から 30 日後に期限切れになります。サイトの公開や更新はエージェントに依頼してください。",
   "settings.hostedSites.empty": "このサーバーには公開サイトがまだありません。エージェントに公開を依頼してください。",
-  "settings.hostedSites.expires": "有効期限 {date}",
-  "settings.hostedSites.expiryUnavailable": "有効期限は不明です",
+  "settings.hostedSites.limitSaveFailed": "上限を保存できませんでした。",
+  "settings.hostedSites.slotBuyFailed": "サイト枠を追加できませんでした。",
   "settings.hostedSites.blocked": "ブロック済み",
   "settings.hostedSites.unlinked": "サーバーに未リンク",
   "settings.hostedSites.openLabel": "{hostname} を開く",
@@ -994,7 +1000,7 @@ export const messages = {
     "このコンピューターで話し終わりを検出します。下の待ち時間が過ぎる前に発言を送信できます。",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":
-    "音声会話では、この長さだけ話さないと OpenBot が言葉を送信します。ゆっくり話す場合や考えるために止まる場合は、長めの間を選んでください。Codex と Gemini のライブ音声は終わりを自分で判断します。",
+    "音声会話では、この長さだけ話さないと OpenBot が言葉を送信します。ゆっくり話す場合や考えるために止まる場合は、長めの間を選んでください。GPT と Gemini のライブ音声は終わりを自分で判断します。",
   "settings.voice.pause.seconds": "{seconds} 秒",
   "settings.voice.pause.custom": "カスタム",
   "settings.voice.pause.range": "{min}～{max} 秒の値を入力してください。",
@@ -1019,11 +1025,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "返信を読み上げる",
   "settings.voice.speech.readReplies.description":
     "メッセージを音声入力すると、返信が読み上げられます。止めるには、もう一度音声入力してください。",
-  "settings.voice.speech.codexLive.title": "Codex ライブ音声",
+  "settings.voice.speech.codexLive.title": "GPT ライブ音声",
   "settings.voice.speech.codexLive.description":
-    "どのエージェントとの音声会話も、Codex のサインインで OpenAI のライブ音声を使います。音声、依頼、エージェントの返信は OpenAI に送られます。",
+    "どのエージェントとの音声会話も、ChatGPT のサインインで OpenAI のライブ音声を使います。音声、依頼、エージェントの返信は OpenAI に送られます。",
   "settings.voice.speech.codexLive.serverDescription":
-    "どのエージェントとの音声会話も、サーバーの Codex のサインインで OpenAI のライブ音声を使います。音声、依頼、エージェントの返信は OpenAI に送られます。",
+    "どのエージェントとの音声会話も、サーバーの ChatGPT のサインインで OpenAI のライブ音声を使います。音声、依頼、エージェントの返信は OpenAI に送られます。",
   "settings.voice.geminiLive.title": "Gemini ライブ音声",
   "settings.voice.geminiLive.description":
     "どのエージェントとの音声会話も、Gemini API キーで Gemini 4 Live を使います。音声、依頼、エージェントの返信は Google に送られます。",
@@ -1161,10 +1167,12 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "話す言語を選択してください。TinyASRは英語とここで選んだ各言語の軽量パックをインストールし、自動で判別します。",
   "settings.voice.languages.description":
-    "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
+    "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。GPT と Gemini のライブ音声も、これらの言語で話されるものとして聞き取ります。",
+  "settings.voice.languages.liveDescription":
+    "GPT と Gemini のライブ音声は、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
   "settings.voice.languages.dialogDescription":
-    "OpenBot は、これらの言語に最も強い音声モデルを提案します。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。GPT と Gemini のライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.search": "言語を検索",
   "settings.voice.languages.chosen": "あなたの言語",
   "settings.voice.languages.all": "すべての言語",

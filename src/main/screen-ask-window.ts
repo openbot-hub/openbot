@@ -1420,6 +1420,14 @@ export class ScreenAskWindowController {
     this.#options.presentMainWindow(main);
   }
 
+  openVoiceSettings(): void {
+    const main = this.#options.getMainWindow();
+    if (!main || !sendToRenderer(main, IPC_ENDPOINTS.screenAsk.focusVoiceSettings)) {
+      throw new Error(sourceText("error.backend.windowTemporarilyUnavailable"));
+    }
+    this.#options.presentMainWindow(main);
+  }
+
   publishReplies(replies: ScreenAskReplies): void {
     const entry = this.#selection;
     const target = entry?.target;

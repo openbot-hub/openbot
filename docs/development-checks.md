@@ -399,6 +399,13 @@ many runs of each kind use the computer. All worktrees of a user share the slots
 | `e2e` | One for each 3 CPU cores | Each `bun scripts/*-e2e.ts`, `*-smoke.ts` and `*-bench.ts` |
 | `build` | One for each 6 CPU cores | `build`, `build-storybook` and the build of `storybook:static` |
 
+One native mobile build runs at a time. `scripts/native-build-slot` holds the lock
+`~/.cache/openbot/native-build.lock` for `bun mobile:ios`, and for `bun mobile:android` with
+`--no-bundler`. A build that waits writes the same message and starts without the slot after 1 hour
+(`OPENBOT_NATIVE_BUILD_WAIT_SECONDS`). A first build in a worktree stops with exit code 75 when less
+than 15 GB of disk space is free (`OPENBOT_NATIVE_BUILD_MIN_FREE_GB`): a full disk also stops swap,
+and then macOS closes processes.
+
 - Each slot is a lock on a SQLite file in `~/.cache/openbot/<kind>-slots`. The operating system releases
   the lock when the process stops, also after a crash.
 - A run that waits writes `[work-slots] Waiting for a free slot` to stderr. After 5 minutes it starts

@@ -18,6 +18,9 @@ if a file conflict prevents recovery. If you start a restore, OpenBot keeps the 
 finish the restore or move them to the Trash. The system controls when
 it empties the Trash.
 
+When another account on this computer also uses that server, the deletion only removes the server from
+your account. The files stay on this computer for the other account.
+
 The optional browser client at `/app` connects to the computer that runs OpenBot. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
 account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;
@@ -45,7 +48,7 @@ engines to exclude it. A visitor's browser can contact other sites to load image
 or scripts that the report uses.
 
 Edits stay private until an owner or admin updates the public copy. Changing or removing a password
-also uploads the current page. A site expires 30 days after its last upload. When a member stops
+also uploads the current page. A site has no end date. When a member stops
 publication or removes the page, the host deletes the site first. If you remove an agent while the
 host is offline, its public sites can stay online. The host keeps their site IDs and tries to
 delete the sites again at startup or sign-in.
@@ -125,7 +128,7 @@ changes: a Checkout starts or expires, a plan starts, changes, is cancelled or e
 succeeds or fails, a payment is refunded or disputed, the Customer Portal opens, or a hosted server is set up, fails to set up, stops
 after no use, starts, becomes ready after a start, changes its machine, stops at the end of its plan, is renewed or is deleted.
 It also sends these events for a license: a Checkout starts, the license starts, its number of
-users goes up or down, its renewal is cancelled or resumed, it ends, or its payment succeeds, fails,
+licenses goes up or down, its renewal is cancelled or resumed, it ends, or its payment succeeds, fails,
 is refunded or is disputed.
 It also sends an event when your OpenBot credits change: a credits Checkout starts, is paid or
 expires, a refund or a lost dispute takes credits back, you move credits to or from a server, you
@@ -140,7 +143,7 @@ too many tries), the limit that stopped it, whether the code is for one account 
 campaign name that OpenBot gave the code. It does not have the prompt, the pictures, the result, the
 job, the credit code, your network address, or the server ID.
 Each event has your account ID and only fixed values: the action, whether it is a server plan or a
-license, the plan, the number of license users, the billing period, the currency, the amount that
+license, the plan, the number of licenses, the billing period, the currency, the amount that
 Stripe reports, the place in the app where the plans were opened, the server size, the start reason,
 how long a start took, and an error code. When you cancel a renewal and choose a reason, the event has that reason and if you
 wrote a comment, but not the text of the comment. It has
@@ -154,7 +157,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a link to OpenBot that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -172,7 +175,7 @@ The service stores payment facts and a delivery ledger in D1 to prevent duplicat
 It does not send server identifiers or Checkout return tokens to OpenPanel. It sends Stripe
 identifiers only in the payment history event: for each payment, failed payment, refund, dispute and
 plan change, and once for each plan and license, this event has your account ID, the Stripe
-subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of license users,
+subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of licenses,
 the billing period, the currency, the amount and its USD amount, the subscription status, the end of
 the paid period, whether the renewal is cancelled, the reason that a payment failed or a plan
 ended, and whether the plan ended before its first payment. It has no email, name, card data or server ID.
@@ -180,7 +183,8 @@ An account deletion clears its profile reference and stops pending account event
 You can delete your account in Settings > Profile when it pays for no plan, license or hosted server
 and owns no server that has other members. The deletion happens 30 days later, and you can cancel it
 until then. Then the account service deletes your name, picture, chat color, sign-ins, server
-memberships and the servers that you own, and replaces your email with a placeholder. It keeps an
+memberships, the servers that you own, your hosted sites with their files, and your apps in Explore, and
+replaces your email with a placeholder. It keeps an
 empty account record with its ID, and your billing records and invoices, because the law requires
 them. It also keeps your OpenBot credit records, so that payments and balances can be checked later.
 If your account got the welcome credits with a Gmail address, it also keeps that address, so that the
@@ -224,7 +228,7 @@ If the selected model fails, OpenBot tries local Parakeet. It does not send audi
 The Meet setting is separate from dictation. OpenBot uses the audio indicators on participant tiles to estimate who spoke.
 The transcript, speaker names and agent replies stay in the agent chat. The usual chat access and history rules apply.
 OpenBot reads names and messages visible in Meet chat. It keeps this chat history in memory during the call.
-Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with `@OpenBot` or `@` and the agent’s name.
+Participants can say “OpenBot” or the agent’s name before a question. They can also start a Meet message with “OpenBot” or the agent’s name, with or without `@`. A greeting can come first.
 While a request is open, OpenBot can use a correction, addition or cancellation from the same display name.
 For 30 seconds after a request or change, this can include speech or chat without the agent’s name.
 OpenBot estimates who spoke. A display name does not prove a participant’s identity.
@@ -435,11 +439,12 @@ and incomplete billing inputs remain marked as unavailable or partial.
 ## Product analytics
 
 The production website records anonymous page views using only fixed paths: `/`, `/join`, the
-download pages, the news and guide indexes, and published articles. It also records download clicks,
+download pages, the news and guide indexes, published articles, and the `openbot.run/for/` pages. It also records download clicks,
 clicks on allowlisted public links, invitation validity, and open-app actions on invitation pages.
 It also records the topic and result of a contact form send, and whether a return from Stripe
 completed or was cancelled, for a plan, a license or the billing portal. The contact form message,
-name and email are not sent to analytics.
+name and email are not sent to analytics. When you ask for a link by email on an `openbot.run/for/`
+page, it records the result, but not the email address or the link.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
 approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
@@ -448,8 +453,9 @@ contact sales, provider usage limit, agent template, phone connection, connector
 permission, Glide session, Glide request, Glide settings, help link, channel, server export and import, Usage view, page rail, and confirmed
 application-version-change actions. Page rail events send only which page you opened,
 such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
-currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
+currency, where the plans were opened, whether the number of licenses went up or down, and that
+a license was given to a person, removed, changed role, or that an organization was renamed; they do
+not send a price, a payment detail, a Stripe ID, an organization name, or the email address of the person. Onboarding events send which of the offered
 tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
 suggested agents you added. They never send the text that you typed, your name, or anything from your
 coding history. The app records when it shows the license
@@ -457,7 +463,9 @@ reminder, how you close it, and whether you open or close the purchase dialog, s
 or contact sales from the reminder. These events contain no message counts, message dates or email
 domains. Connector events name only the connector type,
 such as Slack; channel events send no channel name. Message events can send the kinds of the
-attached files (image, document, spreadsheet, ZIP or other), never their names or types. For each
+attached files (image, document, spreadsheet, ZIP or other), never their names or types. App Studio
+events name the action, such as open, play, remix or publish in Explore, and the category of the app,
+never its name, link or content. For each
 webhook request that reaches the computer, the app records the kind of owner (agent, channel or
 workflow), the request format (OpenBot, Standard Webhooks or URL token), the result, the HTTP status, the body size and the times, at most 60 each minute; it
 never sends the URL, a route or delivery ID, the secret, the URL token, the event type or the body.
@@ -797,8 +805,18 @@ The service stores:
 - billing records when the account starts a paid plan: the Stripe customer ID, and for
   each subscription the Stripe subscription ID, plan, billing period, currency, price, status, period end,
   and whether it ends at the period end. For a license, it keeps the same fields and the number of
-  users in place of the plan. The service also keeps the ID, type and receive time of each
+  licenses in place of the plan. For each license that the buyer or an organization admin assigns to a person,
+  it keeps that email address, the account of the buyer and the time, also when no account uses that
+  address. Existing licenses were assigned automatically to current server members, using their account email.
+  It deletes this record when the buyer or an organization admin removes the person, 28 days after the last license of the
+  buyer ends, or when the account of the buyer or of the person is deleted. The buyer and organization admins see the email address of each license, but not if an account uses it. The person
+  sees the name and email address of the buyer. The service also keeps the ID, type and receive time of each
   Stripe webhook event for 7 days, to ignore a repeated event. These records hold no card data.
+  For a Team license, it also keeps the organization name (deleted when the buyer closes their account)
+  and the role of each assigned license. It keeps the organization membership of each joined server,
+  including whether a member is a guest. Removing a Team license removes the person's membership in
+  the buyer's organization servers, and losing the last external license removes a guest from
+  organization servers.
 - OpenBot credits: for each credit purchase, the Stripe Checkout Session ID, the account, the server
   that gets the credits (when one is selected), the number of credits, the currency, the amount, the
   Stripe payment ID, the status and the times. For each purchase, move, reversal, use, free monthly
@@ -858,7 +876,10 @@ The service stores:
   empty account record.
 - hosted sites: the hostname, title, description, framework, state, owner account ID, lifecycle
   times, and for each deployment the file list, sizes and content types. The published site files
-  are in R2. Anyone can read a published site. Deleting a site removes its files.
+  are in R2. Anyone can read a published site. Deleting a site removes its files. The service also keeps the
+  monthly credit limit of each site, the number of extra site slots of your account, and a credit record
+  for each slot and for the live usage of each site in each month.
+- apps in Explore: see [Apps in Explore](#apps-in-explore).
 - live data of a shared App Studio app: see [Live data of shared apps](#live-data-of-shared-apps).
 - marketplace skills: the owner account ID, name, description, category, review state, version
   records, install counts, and the skill bundle and icon in R2.
@@ -1332,7 +1353,7 @@ the TXT record `_openbot.<domain>` of each domain.
 
 A person who signs in this way gets an OpenBot account for the email address, or the account that
 already has it, and joins the server as a member with no invitation, while the server has a free
-seat. A person whom the owner removed, or who left, stays out.
+place. A person whom the owner removed, or who left, stays out.
 
 The web app at `/app` keeps the state and the verifier of a sign-in in an HttpOnly cookie
 (`__Host-openbot-company`) for 10 minutes. The return removes it.
@@ -1357,17 +1378,21 @@ the account service stores the server ID, owner ID, queue and retry times, attem
 delivery status in D1. It deletes these records when you close your account. License messages go to the
 account address from `no_reply@openbot.run` through the same provider, and a reply goes to
 `licenses@openbot.run`. When a license has its first
-payment, the message contains the license tier, the number of users, the list price when no discount
+payment, the message contains the license tier, the number of licenses, the list price when no discount
 applies, the currency, the billing period, and the date of the next payment. When a renewal payment fails, the message contains
-the license tier, the number of users, the amount due, the currency, the date of the next payment
+the license tier, the number of licenses, the amount due, the currency, the date of the next payment
 try, and the link to the Stripe page of the invoice. When a paid license ends, the message contains
-the license tier, the number of users, and whether it ended after a failed payment.
+the license tier, the number of licenses, and whether it ended after a failed payment.
+When a buyer or an organization admin gives a license to a person, a message goes to the email address
+that they typed. When a buyer or an organization admin removes the license from a person who has an
+OpenBot account, a message goes to that person. Both messages contain the email address of the buyer. To not send them again in the next 7 days,
+the account service stores a hash of the address with the Stripe subscription ID for that time.
 
 When a renewal payment of a server plan fails, a message goes to the account address. It contains the plan
 name, the server name, the storage size when you bought more storage or a custom size, the amount due, the
 currency, the date of the next payment try, and a link to Billing in the web app. While the payment stays
 open, the service sends one reminder after 5 days and a last one after 11 days, for a server plan and for a
-license. A license reminder contains the license tier, the number of users, the amount due, the currency
+license. A license reminder contains the license tier, the number of licenses, the amount due, the currency
 and the date of the next payment try. To send each message one time, the account service stores the Stripe
 subscription ID, the account ID, the Stripe invoice ID, the kind of product, the current reminder, the
 failure, read and next send times, the attempt count and whether the payment is open in D1. It deletes this
@@ -1377,6 +1402,14 @@ When you ask for it on your phone, the service emails the download link of the d
 address. The message contains the setup steps and no other data of yours. The service sends at most 3 of
 these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
 and the number of messages, and deletes them after 7 days.
+
+On a phone, the `openbot.run/for/` pages can email you a link to the same page, so that you can open
+it on your computer. You do not need an account. The account service uses the address that you enter
+only to send this one message, and does not store the address. The message contains the link, with
+the campaign values (`utm_*`) of the page address when it has them, and no other data of yours. The
+limit of 3 messages above, its keyed hash and the 7 days also apply to this message, and both kinds
+count together. To limit requests, the service also keeps a hash of your IP address in its
+rate-limit records.
 
 The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
@@ -1389,8 +1422,8 @@ Service sends it. A new sign-in code goes through the services in the same order
 Each service that sends receives the same recipient address and message content. OpenBot does not
 use the next service after an unconfirmed send, so you do not get the same message twice.
 
-Before it sends a sign-in code or a team invitation, the account service
-checks that the domain of the recipient address can receive mail. For a domain that is not a common
+Before it sends a sign-in code, a team invitation or a link that you asked for on an
+`openbot.run/for/` page, the account service checks that the domain of the recipient address can receive mail. For a domain that is not a common
 mail provider, it asks Cloudflare DNS over HTTPS (`cloudflare-dns.com`) for the MX, A and AAAA
 records of the domain. The query has only the domain, not the address. The service keeps the result
 (the domain and whether it can receive mail) in memory and in the Cloudflare cache of the data center
@@ -1402,8 +1435,8 @@ The SMTP provider (Amazon SES through Amazon SNS, and Resend for messages that i
 sent, when it bounced and when the recipient marked it as spam. The account service keeps the event
 ID, the kind of event and its time for 8 days, to count the bounce and spam rates of the last 24
 hours. When a message bounced for good or was marked as spam, the service keeps a keyed hash (HMAC)
-of the recipient address, the reason and the time. It blocks sign-in codes, invitations and custom
-server notices to that address for 30 days after a bounce and permanently after a spam report. To
+of the recipient address, the reason and the time. It blocks sign-in codes, invitations, links to
+OpenBot that were asked for on a phone, and custom server notices to that address for 30 days after a bounce and permanently after a spam report. To
 limit sign-in codes (10 for each address in each UTC day; 2 a day and 3 in 7 days for an address
 that has no account), it also keeps a keyed hash of the address, the day, the number of codes and
 the number of passed person checks, and deletes them after 7 days. These records do not contain the
@@ -1451,7 +1484,7 @@ account and server IDs that the subscription names, never the card number. When 
 for a new hosted server, the account service sends Stripe your account email and account ID (to
 make the Stripe customer), and the server ID, the plan, the billing period and the currency (to
 open Stripe Checkout, `checkout.stripe.com`). When you buy or change a license, it sends Stripe
-your account ID, the number of users and the currency, and no names or emails of the users. Before the payment page opens, you give
+your account ID, the number of licenses and the currency, and no names or emails of the people who have the licenses. Before the payment page opens, you give
 your billing country and, for a company in the EU, an optional EU VAT ID. The account service saves
 them on your Stripe customer, because they decide the VAT. When the VAT ID is of an EU country other
 than Poland, the account service first sends only that VAT ID to the EU VAT check service (VIES,
@@ -1470,7 +1503,7 @@ Billing is off, and Stripe receives nothing, when the account service has no Str
 When a server plan or a license starts or ends, when you cancel or resume its renewal, and when a
 payment for it succeeds, fails, or goes back (a refund or a dispute), the account service sends one
 message to a private Discord channel of the OpenBot team, through a Discord webhook. The message has
-your account email, the plan or the license tier and its number of users, the billing period, the
+your account email, the plan or the license tier and its number of licenses, the billing period, the
 currency, and the list amount or the amount of the payment. For a custom server, messages about the
 subscription also include the full server ID, location, hardware, and storage. Other purchase
 messages omit the server ID. When you give a reason or a comment for the cancel, in OpenBot or in the Customer Portal, the
@@ -1708,7 +1741,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   see this data in the app. **Erase saved data** removes the saved data, **Delete all** in **Answers** removes the
   answers, and permanent deletion of the project removes both.
 - App Studio keeps a list of the apps that you share by link in `openbot-shared-games-v1.json`
-  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date, a
+  in the OpenBot data folder. It has the project ID, the site ID, the link, a
   hash of the app files, and the choice to let friends copy the app. For an app with live data it
   also has the keys that read and delete that data. It also has the IDs of the projects that are a
   copy of another person's app.
@@ -2273,14 +2306,18 @@ Network traffic can also occur when:
   pins from `cache.agilebits.com`, checks its SHA-256, and keeps it in
   `~/Library/Application Support/OpenBot/provider-state/1password-cli`. The request carries no user
   data;
-- the user dictates or starts a voice conversation for the first time, or presses Download in **Settings →
-  Voice**. OpenBot downloads the speech model that it pins, Parakeet TDT, Parakeet Unified EN,
-  Underdog Bark 3.0 Plus, Whisper turbo, Cohere Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes` in
-  the application data folder. When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot
-  downloads them in the background the next time it recognizes speech, and uses the files that it has
-  until then. The request carries no user data. Dictation audio from these models
-  stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
-  the same folder;
+- the user finishes the onboarding language step (or opens an existing desktop installation with
+  TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
+  or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
+  TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
+  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
+  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
+  app or preferred language packs automatically in the background unless the user cancels or removes
+  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
+  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
+  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Dictation audio from these models stays on the computer, and the chosen model and language are
+  saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
@@ -2331,24 +2368,28 @@ Network traffic can also occur when:
   text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
-- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an
+- the user turns on GPT live voice in **Settings → Voice**, or clicks **Use GPT live voice** in the notice
+  of a voice conversation, and starts a voice conversation with an
   agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the
   session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with OpenAI
   through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex, else the
   default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the spoken
-  reply comes back, until the pane closes. OpenAI gets the voice instructions, the agent's name and the
+  reply comes back, until the pane closes. OpenAI gets the voice instructions, the agent's name, the
+  start of the agent's instruction file (up to 4,000 characters, with secrets masked), so that the voice
+  uses the regional variety, accent and tone that the file asks for, and the
   names of the languages that the user speaks: the dictation language and the preferred languages in
   **Settings → Voice**, or the languages of the app and the system if they are not only English. OpenBot does not send the chat
   history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
-  the chat. For work or questions about the user's chat or files, the voice sends the request to the
-  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  the chat. For work or questions about the user, the agent, or the user's chat or files, the voice sends the
+  request to the agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
   context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
   the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
   handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
   in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
   desktop or phone, or in the web client. The member's device sends a WebRTC offer and the language codes of
-  the member (in the web client, the languages of the app and the browser) to this computer through the Team API,
+  the member (in the web client, the languages that the member chose there, or the languages of the app and the browser)
+  to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
   account of the host owner. The microphone audio and the spoken reply then go directly between the
   member's device and OpenAI, not through this computer. Direct answers stay out of the chat.
@@ -2359,8 +2400,10 @@ Network traffic can also occur when:
 - the user turns on Gemini live voice in **Settings → Voice**, saves a Gemini API key there, and
   starts a voice conversation with an agent on this computer, with any provider. OpenBot sends the key
   to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
-  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, and the tool that
-  passes a request to the agent. The app window then opens a WebSocket to Google with that token: the
+  `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, the tool that
+  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition:
+  the dictation language and the preferred languages in **Settings → Voice**, or the languages of the app
+  and the system if they are not only English. The app window then opens a WebSocket to Google with that token: the
   microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
   until the pane closes. The key itself stays on this computer, encrypted in `gemini-live-key.json` in
   the application data folder; **Remove** deletes it. Each request that the voice gives to the agent
@@ -2370,8 +2413,9 @@ Network traffic can also occur when:
   is kept. Google handles the audio and the text under its own policy and the terms of the user's
   Gemini API key. The setting is saved in `speech-preference.json`. It is off by default;
 - an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
-  that server starts Gemini live voice from the desktop app or the web client. The server gets the
-  token from Google as above, with its own key, and gives only the token to the member's device. The
+  that server starts Gemini live voice from the desktop app or the web client. The member's device sends
+  the language codes of the member (in the web client, the languages that the member chose there, or the languages of the app and the browser) to the
+  server. The server gets the token from Google as above, with its own key, and gives only the token to the member's device. The
   microphone audio and the spoken reply then go directly between the member's device and Google, not
   through the server. Each request goes into the chat as the member's message, and the agent's answer
   goes back to the member's device, which gives it to Google to be spoken. The session stops when the
@@ -2534,14 +2578,14 @@ Network traffic can also occur when:
   folder, the chat and earlier versions are not sent, except when the user turns on **Let friends make
   their own version**: then OpenBot also publishes the source files of the app, and anyone who has the link
   can copy them. OpenBot does not share an app when it finds
-  a known key format or a saved secret in it. The link stops after 30 days, or after one year on a paid
-  plan, or when the user selects
-  **Stop sharing**. A person who opens the app loads it, and for a Godot game also the
+  a known key format or a saved secret in it. The link works until the user selects **Stop sharing**. A person who opens the app loads it, and for a Godot game also the
   engine, from `openbot.site`;
 - a person uses a shared app that has a survey, shared values, a leaderboard or a room to play together.
   Cloudflare gets what the person sends in the app. See [Live data of shared apps](#live-data-of-shared-apps);
 - a user makes their own version of a shared app from its link. OpenBot loads the source files of that app
   from `openbot.site`. The request contains no account or conversation data;
+- a user opens **Explore** in App Studio. OpenBot loads the list of apps and their cover pictures from the account
+  service. When the user puts their own app there, see [Apps in Explore](#apps-in-explore);
 - a user plays a Godot game in the web client. The game page loads the engine from
   `play.openbot.site`. The request does not contain the game or an account;
 - App Studio tests an app. OpenBot runs a separate copy of the app on the
@@ -2573,7 +2617,23 @@ The browser of a visitor keeps a random ID for scores. OpenBot uses a short hash
 to limit how often one visitor can send, and does not store it. To limit the cost, Cloudflare also keeps
 the address of the app and a short hash of the account ID with the cost of the current day and month, and
 deletes these records when a shared app is used in a later month. **Stop sharing** deletes the live
-data. When a link ends, the data is deleted after 7 days.
+data. When an app uses credits, Cloudflare keeps the site ID with the credits of the month, and sends the site ID, the month,
+a request ID and the number of credits to the account service.
+
+## Apps in Explore
+
+Explore is a public list of apps that people made in App Studio. An app is there only when its maker turns it
+on for a shared app. OpenBot then sends the title, the description, the category, the cover picture and
+the choice to let others make their own version to the account service. The service keeps them with the
+owner account ID, the site ID and the times. Anyone can see them, with the name of the maker. The profile picture
+of the maker is not shown.
+
+When a signed-in user makes their own version of an app, the service keeps a random receipt ID, the app ID,
+the account ID of the user and the time, so each version counts one time. The maker sees only the number.
+
+When the maker takes the app out of Explore, the list no longer shows it. **Stop sharing** also removes it from the
+list and deletes its cover picture. When a server gets a new owner, its apps leave the list until the new owner
+adds them again. An account deletion deletes the apps, the cover pictures and the receipts.
 
 ## Webhook routines
 

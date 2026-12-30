@@ -63,7 +63,8 @@ import type {
   RoutineRecordInput,
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
-import { WorkflowRunStore } from "../workflows/workflow-run-store";
+import { answerFields } from "../workflows/workflow-answers";
+import { type StoredWorkflowStep, WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
   type ConversationRuntime,
@@ -538,6 +539,11 @@ export class RoutineScheduler implements RoutineDueSource {
     return step !== undefined && feedsWorkingStep(run.graph, step.nodeId);
   }
 
+  workflowStepOwesAnswer(deliveryId: string): boolean {
+    const step = this.#handoffStep(this.#mailbox.getDelivery(deliveryId)?.delivery);
+    return step !== null && answerFields(step.settings).length === 0;
+  }
+
   workflowStepOfTurn(turnId: string): string | null {
     const current = this.#workflowRuns
       .openSteps()
@@ -551,11 +557,15 @@ export class RoutineScheduler implements RoutineDueSource {
     if (current) return current.id;
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
     if (delivery?.sender.kind === "user") return this.#stepOfAnswer(delivery.id);
+    const step = this.#handoffStep(delivery);
+    return step?.status === "running" ? step.id : null;
+  }
+
+  #handoffStep(delivery: QueueDelivery | undefined): StoredWorkflowStep | null {
     if (delivery?.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;
-    const step = this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
-    return step?.status === "running" ? step.id : null;
+    return this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
   }
 
   workflowStepRuns(stepId: string): boolean {

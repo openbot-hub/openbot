@@ -207,6 +207,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.voice.speech.codexLive.title",
         descriptionKey: "settings.voice.speech.codexLive.description",
+        searchKeys: ["settings.voice.live.signIn"],
       },
       { titleKey: "settings.voice.geminiLive.title", descriptionKey: "settings.voice.geminiLive.description" },
     ],
@@ -374,6 +375,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.glide.start.input.description",
       },
       { titleKey: "settings.glide.start.screen.title", descriptionKey: "settings.glide.start.screen.description" },
+      { titleKey: "settings.glide.voice.title", descriptionKey: "settings.glide.voice.description" },
       { titleKey: "settings.glide.replySize.title", descriptionKey: "settings.glide.replySize.description" },
       { titleKey: "settings.glide.replyColor.title", descriptionKey: "settings.glide.replyColor.description" },
       { titleKey: "settings.glide.model.title", descriptionKey: "settings.glide.model.description" },

@@ -394,9 +394,15 @@ function importCompletedTurn(
         input.findDelivery,
         input.findMessageDelivery,
       );
-      const pageMessages = (keep === null ? messages : messages.flatMap(keep)).map((message) =>
-        maskedReply(toLiveTurn(message), input.redactModelText),
-      );
+      const silentRun =
+        routine === "none" &&
+        completed &&
+        afterIndex < 0 &&
+        complete &&
+        page.every(({ item }) => item.type === "userMessage" || isThinkingOnly(item));
+      const pageMessages = (keep === null ? messages : messages.flatMap(keep))
+        .filter((message) => !silentRun || message.author !== "assistant")
+        .map((message) => maskedReply(toLiveTurn(message), input.redactModelText));
       const first = page[0];
       const prompt = pageMessages[0];
       if (
@@ -610,6 +616,12 @@ function routineTurnAnswers(
       );
     return turnAnswers(signaled && !reported && !filler && !imageGenerated ? "quiet" : "answered");
   });
+}
+
+function isThinkingOnly(item: ThreadItem): boolean {
+  if (item.type === "reasoning") return true;
+  if (item.type !== "agentMessage") return false;
+  return !item.text || (typeof item.id === "string" && item.id.endsWith(CLAUDE_REASONING_SUFFIX));
 }
 
 function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: ProviderHistoryFragment): boolean {

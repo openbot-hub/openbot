@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Alle Guthaben anzeigen",
   "mobile.settings.credits.onServers": { one: "{amount} Server hat Credits", other: "{amount} Server haben Credits" },
   "mobile.settings.credits.yours": "Privates Konto",
+  "mobile.settings.credits.activity.license": "Lizenz-Credits",
+  "mobile.settings.credits.activity.licenseExpired": "Lizenz-Credits abgelaufen",
   "mobile.settings.credits.move.serverHas": { one: "{name} hat {amount} Credit", other: "{name} hat {amount} Credits" },
   "mobile.settings.credits.move.from": "Von",
   "mobile.settings.credits.move.to": "An",
@@ -521,6 +523,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Kein Modell hier kann alle deine Sprachen gut.",
   "mobile.settings.voice.models.gradeHelp":
     "Die Noten sind OpenBots Einschätzung, wie gut ein Modell jede deiner Sprachen kann, von A (am besten) bis C. Bei 3 oder mehr Sprachen zeigt die Zeile die schwächste Note. Ein Strich bedeutet, dass das Modell die Sprache nicht unterstützt.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice ist aktiviert. Wenn ein Server es unterstützt, verwenden Sprachgespräche mit einem Agenten GPT Live Voice und nicht diese Antwortstimme. Um dort die Antwortstimme zu verwenden, schalte GPT Live Voice unter Einstellungen > Stimme aus.",
   "mobile.settings.voice.models.gradeUnknown": "hängt vom Server ab",
   "mobile.settings.voice.models.notSupported": "nicht unterstützt",
   "mobile.settings.voice.models.allLanguages": "Alle",

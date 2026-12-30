@@ -305,6 +305,24 @@ async function run(): Promise<void> {
     answersTo("marker-mention", "What does it mean?", `${marker} means that I have nothing to add.`);
     answersTo("marker-test-run", "Check the build.", marker);
     answersTo("marker-last", "Good night.", "Good night.");
+    const thinkingOnly = "The user needs no reply.";
+    appendFileSync(
+      transcript,
+      `${[
+        transcriptLine({ type: "user", uuid: "silent-user", message: { role: "user", content: "Thank you." } }),
+        transcriptLine({
+          type: "assistant",
+          uuid: "silent-answer",
+          message: {
+            id: "silent",
+            role: "assistant",
+            content: [{ type: "thinking", thinking: thinkingOnly }],
+            stop_reason: "end_turn",
+          },
+        }),
+      ].join("\n")}\n`,
+    );
+    answersTo("after-silent", "Good morning.", "Good morning.");
     for (const label of ["answers that are only the marker", "resume after the marker", "a routine's own thread"]) {
       const routineThread = label === "a routine's own thread";
       if (routineThread) answersTo("marker-test-run-thread", "Check the build.", marker);
@@ -320,6 +338,12 @@ async function run(): Promise<void> {
           ["marker-test-run-answer-0", marker],
         ],
         "only an answer that names the marker and a Test run in the main chat show it (#45267)",
+      );
+      const rows = database.readConversation(agent.id, threadId).messages;
+      assert.ok(rows.some((row) => row.text === "Thank you."));
+      assert.ok(
+        rows.every((row) => row.text !== thinkingOnly),
+        "the import does not add the thinking of a turn with no answer (#17446)",
       );
     }
   } finally {

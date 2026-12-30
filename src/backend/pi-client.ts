@@ -65,6 +65,7 @@ import {
   sameMcpServerConfigList,
   type WatchedMcpEnvironment,
   watchedMcpEnvironment,
+  withJsonForms,
 } from "./mcp-redaction";
 import type { CustomProviderSource } from "./opencode-config";
 import type { ModelServiceTiers } from "./openrouter-service-tiers";
@@ -2562,10 +2563,6 @@ const piInstructionArguments = Effect.fn("PiAgentClient.instructionArguments")(f
   yield* providerCall(() => writeFile(file, content, { mode: 0o600 }));
   return ["--append-system-prompt", file];
 });
-
-function withJsonForms(values: readonly string[]): string[] {
-  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
-}
 
 const MODEL_TEXT_ITEMS = new Set(["agentMessage", "reasoning"]);
 const MODEL_TEXT_DELTAS = new Set(["item/agentMessage/delta", "item/reasoning/summaryTextDelta"]);

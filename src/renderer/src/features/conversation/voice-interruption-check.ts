@@ -19,7 +19,7 @@ export interface InterruptionCheck {
   close: () => void;
 }
 
-function normalizeInto(samples: Float32Array, target: Float32Array): Float32Array {
+export function normalizeInto(samples: Float32Array, target: Float32Array): Float32Array {
   let peak = NORMAL_PEAK / MAXIMUM_GAIN;
   for (let index = 0; index < samples.length; index += 1) {
     const abs = Math.abs(samples[index] ?? 0);

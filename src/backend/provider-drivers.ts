@@ -33,14 +33,14 @@ import {
 } from "./acp-flavor";
 import {
   ANTIGRAVITY_ACP_FLAVOR,
-  antigravitySignInRefusal,
+  antigravitySignInLog,
   GEMINI_DIR_FLAG,
   geminiCodeSignInFailure,
   geminiSavedKeyLimitFailure,
 } from "./acp-flavor-antigravity";
 import { OPENCODE_ACP_FLAVOR } from "./acp-flavor-opencode";
 import { acpSessionSteers, steerAcpSession } from "./acp-session-steering";
-import type { AcpArgv, AcpExtensionMethod } from "./acp-sign-in";
+import type { AcpArgv, AcpExtensionMethod, SignInLogReader } from "./acp-sign-in";
 import {
   CODEX_LOGIN_FILE,
   type CodexApiModel,
@@ -116,6 +116,7 @@ import type { McpApprovalHandler, McpOAuthProxySettingsStore } from "./mcp-oauth
 import type {
   McpDropReporter,
   McpEndpointSource,
+  McpForwarderSource,
   McpReconnectSource,
   McpServerSource,
   McpToolRuntimeSource,
@@ -344,7 +345,7 @@ interface AcpAuthenticateSignIn {
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   readonly folder?: () => string;
-  readonly refusal?: (argv: readonly string[]) => () => Promise<string | null>;
+  readonly signInLog?: SignInLogReader;
 }
 
 type ProviderCodeSignIn =
@@ -501,7 +502,7 @@ const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
   env: ANTIGRAVITY_ENV,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
   folder: () => antigravityProcessFolder(null),
-  refusal: antigravitySignInRefusal,
+  signInLog: antigravitySignInLog,
 };
 
 const ANTIGRAVITY_LINK_ONLY_ENV = { ...ANTIGRAVITY_ENV, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
@@ -624,6 +625,7 @@ export interface ProviderClientContext {
   readonly mcpServers: McpServerSource;
   readonly reportMcpDrops?: McpDropReporter;
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
+  readonly mcpForwarder?: McpForwarderSource;
   readonly mcpEndpoint?: McpEndpointSource;
   readonly mcpReconnect?: McpReconnectSource;
   readonly mcpApproval?: McpApprovalHandler;
@@ -2029,6 +2031,7 @@ function customAgentChild(
           fitImage: context.fitImage,
           reportMcpDrops: context.reportMcpDrops,
           mcpToolRuntimes: context.mcpToolRuntimes,
+          mcpForwarder: context.mcpForwarder,
           mcpEndpoint: context.mcpEndpoint,
         }),
   });

@@ -447,6 +447,8 @@ export const messages = {
     "{provider} ביצע כמה צעדים אבל לא ענה. יש לשאול את הסוכן מה הוא עשה לפני שמנסים שוב.",
   "error.provider.routineNoReport":
     "{provider} ביצע כמה צעדים אבל לא שלח דוח. פתחו את ההרצה כדי לראות מה הסוכן עשה לפני שמריצים שוב את השגרה.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} ביצע חלק מהעבודה אבל לא כתב תשובה לשלב הזה. פתחו את הצ'אט של הסוכן כדי לראות מה הוא עשה לפני שמריצים שוב את השלב.",
   "error.provider.acpRefusedNoReason": "{provider} עצר בלי תשובה. יש לשלוח את ההודעה שוב.",
   "error.provider.channelNoAnswer":
     "{provider} סיים את התור בלי תשובה. בערוץ, יש ללחוץ על המשך כדי להריץ את המשימה שוב, או על הקצאה מחדש כדי לתת אותה לחבר אחר.",

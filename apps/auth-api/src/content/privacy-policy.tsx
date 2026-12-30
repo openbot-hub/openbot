@@ -189,6 +189,12 @@ export function PrivacyPolicy() {
           OpenBot, requesting assistance, reporting a problem, or communicating with us.
         </li>
         <li>
+          <strong>Email address for a requested link</strong> – the email address a visitor enters on our website to
+          receive a link to OpenBot. No account is required. We use the address only to send that message and do not
+          store it. To prevent misuse, we keep a keyed hash of the address for about 7 days, or longer if the message
+          bounces or is reported as spam, and a hash of the IP address, normally for no longer than 24 hours.
+        </li>
+        <li>
           <strong>Marketplace and publicly shared information</strong> – agent templates, descriptions, instructions,
           skills, publication details, profile information, and other content users choose to publish or share through
           supported features.
@@ -539,7 +545,7 @@ export function PrivacyPolicy() {
         <li>
           <strong>Amazon Web Services (Amazon SES and SNS, United States)</strong> – provides transactional email
           delivery and delivery status processing, including authentication codes, team invitations, welcome and
-          licensing notifications, and messages submitted through the contact form.
+          licensing notifications, links requested on our website, and messages submitted through the contact form.
         </li>
         <li>
           <strong>Namecheap Private Email</strong> – provides backup transactional email delivery services.

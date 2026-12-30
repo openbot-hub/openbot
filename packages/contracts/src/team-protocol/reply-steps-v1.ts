@@ -1,6 +1,7 @@
 import {
   type ConversationTraceStep,
   type ConversationTurnTrace,
+  connectedAppOf,
   isConversationTurnTrace,
 } from "../ipc-conversation-trace";
 import { type DynamicRecord, isDynamicRecord, isString } from "../runtime-values";
@@ -47,6 +48,7 @@ function sharedStep(step: ConversationTraceStep): ConversationTraceStep {
     id: step.id,
     kind: step.kind,
     ...(step.text === undefined ? {} : { text: step.text }),
+    ...(step.toolName !== undefined && connectedAppOf(step.toolName) ? { toolName: step.toolName } : {}),
     startedAt: step.startedAt,
     endedAt: step.endedAt,
     ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),

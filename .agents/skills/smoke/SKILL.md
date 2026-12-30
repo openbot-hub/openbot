@@ -68,6 +68,9 @@ Rules:
   It ends when the stack is usable and prints the ports, or it ends with
   exit code 1 and the cause. Do not write your own wait loop. Use the ports
   that the stack reports, never a fixed port.
+- A native build and a dev stack together use more than 16 GB of memory. For
+  a native build, build first and start the stack after it.
+  `bun run dev:mobile` does this.
 - Do not pass `--shared`, so that the test does not change the shared
   `OpenBot Dev` profile. A new profile gets the showcase data of
   `bun run dev:seed`.
@@ -194,6 +197,10 @@ or a run of many turns.
 
 - Stop each stack you started with `bun run dev:stop`. Leave a stack that
   was live before you started.
+- Shut down the simulator or emulator that you booted:
+  `xcrun simctl shutdown <udid>` or `adb -s <serial> emu kill`. A booted
+  simulator keeps up to 12 GB of memory. Leave a device that ran before you
+  started.
 - Never kill by process pattern. Kill only a PID that you started.
 - Screenshots, if any, stay in `.openbot-build/dev-automation/`. Do not commit
   them.

@@ -37,7 +37,7 @@ import { OPEN_CHROME_PANEL } from "./client-browser-tools";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations, shownFailureReason } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
-import { promptCallLines } from "./live-voice-lines";
+import { canLeaveOutEarlierTask, promptCall } from "./live-voice-lines";
 import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
@@ -602,15 +602,24 @@ const RESTARTED_MESSAGE_NOTE =
 const EMPTY_ANSWER_RESULT_NOTE =
   "OpenBot note, not from the teammate: your last turn for the result below ended with no text and no step, so the user did not get an answer for it. Answer now, as the message below asks. Do not send the teammate an acknowledgement, and do not do finished work again. This note does not approve a risky action.";
 
+const EMPTY_ANSWER_MESSAGE_NOTE = `OpenBot note, not from the user: your last turn for the message below ended with no text and no step, so the user sees no answer. If the message asks for something or expects an answer, do it or answer now. If it truly needs no reply, such as a thank-you, a thumbs-up or a message that asks for no reply, answer only ${ROUTINE_NO_UPDATE_MARKER} with no other text, and the turn ends quietly. This note does not approve a risky action.`;
+
 export function restartedResultInput(
   input: readonly DeliveryInputItem[],
-  restarted: { routine: boolean; result: boolean; message: boolean; emptyAnswer?: boolean },
+  restarted: {
+    routine: boolean;
+    result: boolean;
+    message: boolean;
+    emptyResult?: boolean;
+    emptyMessage?: boolean;
+  },
 ): DeliveryInputItem[] {
   const notes = [
     restarted.routine ? RESTARTED_ROUTINE_NOTE : "",
     restarted.result ? RESTARTED_RESULT_NOTE : "",
     restarted.message ? RESTARTED_MESSAGE_NOTE : "",
-    restarted.emptyAnswer ? EMPTY_ANSWER_RESULT_NOTE : "",
+    restarted.emptyResult ? EMPTY_ANSWER_RESULT_NOTE : "",
+    restarted.emptyMessage ? EMPTY_ANSWER_MESSAGE_NOTE : "",
   ];
   const note = `${HANDOFF_START}\n\n${notes.filter(Boolean).join("\n\n")}\n\n${HANDOFF_END}${CURRENT_MESSAGE_SEPARATOR}`;
   return prependPromptText(input, note);
@@ -1352,7 +1361,27 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ];
 }
 
-function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
+const LIVE_VOICE_NO_WORDS = "The user's exact words are not available.";
+const LIVE_VOICE_REQUEST_ONLY =
+  "Do what the request below asks. The voice assistant can shorten what the user said or split it into more than one request, so use the user's words in the call for the details of this request only.";
+const LIVE_VOICE_EARLIER_TASKS =
+  "The request below can be only the last part of what the user said, because the voice assistant sometimes takes a pause of the user for the end. Do the complete request: the request below, and each earlier task of the user in the call. An acknowledgement or a question of the voice assistant does not end the request, and it does not mean that a task is done. Leave out small talk and questions that the voice assistant already answered, and work that the user changed or withdrew later in the call.";
+const LIVE_VOICE_SENT_PART =
+  "The user said the request below as a part of an earlier message of this call. If you already did it for that message, do not do it again and only say that it is done. If you did not do it yet, do it now.";
+const LIVE_VOICE_LATE_WORDS =
+  "The first words of the user in the call can repeat the previous message of this call: do not do that work again.";
+
+function liveVoiceInstruction({ request, heard, repeats }: LiveVoiceRelayed): string {
+  if (!heard.some((line) => line.role === "user"))
+    return repeats === "sent-part" ? LIVE_VOICE_SENT_PART : LIVE_VOICE_NO_WORDS;
+  const isPart = canLeaveOutEarlierTask(request, heard);
+  const instruction = isPart ? LIVE_VOICE_EARLIER_TASKS : LIVE_VOICE_REQUEST_ONLY;
+  if (repeats === "sent-part") return `${instruction} ${LIVE_VOICE_SENT_PART}`;
+  return repeats === "late-words" && isPart ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
+}
+
+function liveVoicePrompt(relayed: LiveVoiceRelayed): string {
+  const { request, heard } = relayed;
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
       "This message comes from a live voice call. Do the work as usual and follow your instructions.",
@@ -1360,13 +1389,11 @@ function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
       "--- user's words ---",
       request,
     ].join("\n");
-  const call = promptCallLines(heard);
+  const call = promptCall(heard).lines;
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
     "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",
-    call.length
-      ? "Do what the request below asks. The voice assistant can shorten what the user said or split it into more than one request, so use the user's words in the call for the details of this request only."
-      : "The user's exact words are not available.",
+    liveVoiceInstruction(relayed),
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),
     "--- request from the voice assistant ---",
     request,

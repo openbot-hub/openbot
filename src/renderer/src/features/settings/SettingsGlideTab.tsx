@@ -11,6 +11,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
+  Button,
   Item,
   ItemActions,
   ItemContent,
@@ -258,6 +259,7 @@ function GlidePermissions(): JSX.Element {
 export function SettingsGlideTab(props: {
   platform: AppInfo["platform"] | undefined;
   selectMount?: HTMLElement | undefined;
+  onOpenVoice: () => void;
 }): JSX.Element {
   const { t } = useText();
   const overrides = useShortcutOverrides();
@@ -337,6 +339,17 @@ export function SettingsGlideTab(props: {
             label={t("settings.glide.start.screen.title")}
             description={t("settings.glide.start.screen.description")}
           />
+          <Item data-settings-row="settings.glide.voice.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("settings.glide.voice.title")}</ItemTitle>
+              <ItemDescription>{t("settings.glide.voice.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenVoice()}>
+                {t("conversation.voice.openSettings")}
+              </Button>
+            </ItemActions>
+          </Item>
         </ItemGroup>
       </SettingsSection>
 

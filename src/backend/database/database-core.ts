@@ -106,7 +106,6 @@ export class DatabaseCore {
           db.exec("PRAGMA busy_timeout = 5000");
           db.exec("PRAGMA synchronous = NORMAL");
           db.exec("PRAGMA cache_size = -65536");
-          db.exec("PRAGMA temp_store = MEMORY");
           db.exec(`PRAGMA wal_autocheckpoint = ${MAIN_THREAD_CHECKPOINT_PAGES}`);
           registerTextFunctions(db);
         });
@@ -124,6 +123,7 @@ export class DatabaseCore {
             inspection,
           });
         });
+        yield* storedSync(() => db.exec("PRAGMA temp_store = MEMORY"));
         if (checkAfterMigration)
           yield* inspection.hasSchema ? this.#assertIntact(db, didReadAhead) : storedSync(() => assertQuickCheck(db));
         yield* storedIO(() => chmod(this.path, 0o600));

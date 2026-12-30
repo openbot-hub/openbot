@@ -44,6 +44,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "voice.turn-pause": { tab: "voice", row: "settings.voice.pause.title" },
   "voice.talk-key": { tab: "voice", row: "settings.voice.talkKey.title" },
   "voice.codex-live": { tab: "voice", row: "settings.voice.speech.codexLive.title" },
+  "voice.gemini-live": { tab: "voice", row: "settings.voice.geminiLive.title" },
   "voice.server": { tab: "voice", row: "settings.voice.server.section" },
   "phones.devices": { tab: "mobile-connect", row: "settings.mobileConnect.phones.title" },
   "app.launch-at-login": { tab: "app-behavior", row: "settings.launchAtLogin.title" },
