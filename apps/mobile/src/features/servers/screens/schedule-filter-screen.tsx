@@ -1,6 +1,7 @@
 import { ROUTINE_CALENDAR_OUTCOMES } from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
+import type { PropsWithChildren } from "react";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { RoutineActiveSwitch } from "@/features/agents/components/routine-active-switch";
@@ -25,6 +26,14 @@ import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronRight } from "@/shared/ui/icons";
 
 const ALL_STATUSES = "all";
+
+function FilterTitle({ children }: PropsWithChildren) {
+  return (
+    <View className="min-h-7 justify-center android:min-h-11">
+      <Typography.Paragraph>{children}</Typography.Paragraph>
+    </View>
+  );
+}
 
 export function ScheduleFilterScreen() {
   const { t } = useText();
@@ -82,7 +91,7 @@ export function ScheduleFilterScreen() {
             />
           }
         >
-          <Typography.Paragraph>{view}</Typography.Paragraph>
+          <FilterTitle>{view}</FilterTitle>
         </SettingsRow>
         <SettingsRow
           trailing={
@@ -105,7 +114,7 @@ export function ScheduleFilterScreen() {
             />
           }
         >
-          <Typography.Paragraph>{statusTitle}</Typography.Paragraph>
+          <FilterTitle>{statusTitle}</FilterTitle>
         </SettingsRow>
         <SettingsRow
           trailing={
@@ -122,7 +131,7 @@ export function ScheduleFilterScreen() {
           }
           onPress={() => router.push({ pathname: "/schedule-filter/agents", params: { serverId } })}
         >
-          <Typography.Paragraph>{t("mobile.server.routines.agent")}</Typography.Paragraph>
+          <FilterTitle>{t("mobile.server.routines.agent")}</FilterTitle>
         </SettingsRow>
         <SettingsRow
           supportingText={t("mobile.server.routines.frequentDetail")}
