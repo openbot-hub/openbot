@@ -2434,8 +2434,9 @@ answered (#20111). An ordinary progress update is not in the check: it is a summ
 got the full text.
 The text of a card or a question is a `<shown-message>` too (`shownCardText`), because the tool step gives only its
 result. Without it, the check asked again for a draft that the user had read on an approval card (#45249). The check
-gets no answers from it, and it counts only when the user answered it or closed it with a new message, and when the
-request is from the user. Cards for keys, Vault, location, health data and secret fields are left out.
+gets the card as the user left it, so a draft that the user edited has the edited text, but no other answer. A card
+counts only when the user answered it, skipped it or closed it with a new message, and when the request is from the
+user. Cards for keys, Vault, location, health data and secret fields are left out.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"

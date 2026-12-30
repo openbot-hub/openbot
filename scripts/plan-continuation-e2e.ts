@@ -9055,6 +9055,12 @@ try {
         { id: "keep", label: "Keep draft" },
       ],
     });
+    const menu: UiBlockSpec = {
+      type: "confirm",
+      title: "Book the delivery?",
+      fields: [{ select: "day", label: "Day", options: ["Monday", "Friday"] }],
+      actions: [{ id: "book", label: "Book" }],
+    };
     const questions = [{ id: "tone", header: "Tone", question: "Which tone fits the note?" }];
     const secretQuestions = [{ id: "pin", header: "PIN", question: "Which private PIN opens it?", isSecret: true }];
     const id = await send(
@@ -9065,6 +9071,7 @@ try {
           { tool: "ask_ui", arguments: { block: confirm("Keep the first reply?", `First draft. ${ROUTINE_TOKEN}`) } },
           { tool: "ask_user", arguments: { questions } },
           { tool: "ask_user", arguments: { questions: secretQuestions } },
+          { tool: "ask_ui", arguments: { block: menu } },
           { tool: "ask_ui", arguments: { block: confirm("Send this reply?", draft) } },
         ],
         takesSteer: true,
@@ -9075,14 +9082,15 @@ try {
     );
     const prompt = () =>
       waitFor("the card", () => current.service.pendingPrompts().find((pending) => pending.agentId === agent.id));
-    const replies: [string, string][] = [
-      ["action", "Keep draft"],
-      ["tone", typed],
-      ["pin", "4711-45249"],
+    const replies: Record<string, string[]>[] = [
+      { action: ["Keep draft"] },
+      { tone: [typed] },
+      { pin: ["4711-45249"] },
+      {},
     ];
-    for (const [field, reply] of replies) {
+    for (const answers of replies) {
       const { requestId } = await prompt();
-      await runCauseEffect(current.service.respondToPrompt({ requestId, answers: { [field]: [reply] } }));
+      await runCauseEffect(current.service.respondToPrompt({ requestId, answers }));
     }
     await prompt();
     const takeover = await send(agent.id, "I will write to them myself.");
@@ -9098,10 +9106,14 @@ try {
     assert.equal(ran.length, 1);
     const text = ran[0]?.text ?? "";
     const shown = [...text.matchAll(/<shown-message>\n([\s\S]*?)\n<\/shown-message>/g)].map((match) => match[1]);
-    assert.equal(shown.length, 3);
+    assert.equal(shown.length, 4);
     assert.match(shown[0] ?? "", /^Keep the first reply\?\n\nFirst draft\./);
     assert.ok(!text.includes(ROUTINE_TOKEN), "The check gets no key from a card.");
-    assert.deepEqual(shown.slice(1), ["Which tone fits the note?", `Send this reply?\n\n${draft}`]);
+    assert.deepEqual(shown.slice(1), [
+      "Which tone fits the note?",
+      "Book the delivery?\n\nDay: Monday, Friday",
+      `Send this reply?\n\n${draft}`,
+    ]);
     const answered = /<completed-forms>[\s\S]*<\/completed-forms>/.exec(text)?.[0] ?? "";
     assert.ok(!shown.join().includes(typed) && !answered.includes(typed), "The check gets no typed answer.");
     await runCauseEffect(current.service.deleteAgent(agent.id));

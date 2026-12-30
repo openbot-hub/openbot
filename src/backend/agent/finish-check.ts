@@ -54,6 +54,7 @@ const FORM_LINES = 10;
 const FORM_CHARACTERS = 800;
 const SHOWN_FILES = 20;
 const SHOWN_MESSAGES = 3;
+const SHOWN_CARDS = 10;
 
 export const FinishCheckResult = Schema.Struct({
   verdict: Schema.Literals(["done", "continue", "user", "blocked", "waiting"]),
@@ -563,13 +564,13 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
   const userSaw =
     resolution?.status === "answered"
       ? resolution.answeredBy === undefined
-      : resolution?.status === "cancelled" && resolution.closedBy === "message";
+      : resolution?.status === "cancelled" && (resolution.closedBy === "message" || !block?.state.outcome);
   if (!prompt || !userSaw || block?.state.autoAnswer?.done) return null;
   if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
   if (prompt.questions.some((question) => question.isSecret)) return null;
   if (block?.spec.type === "confirm") {
     const { title, fields = [], preview } = block.spec;
-    const rows = fields.flatMap((field) => ("value" in field ? [`${field.label}: ${field.value}`] : []));
+    const rows = fields.map((field) => `${field.label}: ${"value" in field ? field.value : field.options.join(", ")}`);
     return [title, rows.join("\n"), preview].filter(Boolean).join("\n\n");
   }
   return prompt.questions
@@ -638,7 +639,7 @@ function shownMessageLines(messages: readonly string[], cards: readonly string[]
   return [
     "",
     `Messages${cards.length > 0 ? " and cards" : ""} that the agent already showed to the user in the chat during this request, before its last answer:`,
-    ...[...messages.slice(-SHOWN_MESSAGES), ...cards.slice(-SHOWN_MESSAGES)].flatMap((text) => [
+    ...[...messages.slice(-SHOWN_MESSAGES), ...cards.slice(-SHOWN_CARDS)].flatMap((text) => [
       "<shown-message>",
       answerPart(tagSafe(text.trim()), ANSWER_CHARACTERS),
       "</shown-message>",
