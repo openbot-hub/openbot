@@ -71,11 +71,14 @@ export async function saveSpokenLanguage(
   await voice.setSettings({ modelId, language, preferredLanguages: withSpokenLanguage(spoken, preferredLanguages) });
   announceVoiceSettings();
   if (!tinyAsrInstalled(settings, before.phase, server?.routes.dictation === true)) return;
+  const { t, errorMessage } = currentText();
+  const downloadFailed = (error: unknown) => toast.error(errorMessage(error, t("settings.voice.downloadFailed")));
   try {
     const status = await voice.getModelStatus();
-    if (status.modelId === "tinyasr" && status.phase === "missing") await voice.downloadModel({ modelId: "tinyasr" });
+    if (status.modelId !== "tinyasr" || status.phase !== "missing") return;
+    const downloaded = await voice.downloadModel({ modelId: "tinyasr" });
+    if (downloaded.phase === "error") downloadFailed(downloaded.message);
   } catch (error) {
-    const { t, errorMessage } = currentText();
-    toast.error(errorMessage(error, t("settings.voice.downloadFailed")));
+    downloadFailed(error);
   }
 }
