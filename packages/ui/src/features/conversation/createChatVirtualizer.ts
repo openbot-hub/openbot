@@ -335,7 +335,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const measureAddedRows = (): void => {
     if (!untrack(virtualized) || virtualizer.itemSizeCache.size === 0 || !untrack(() => options.stickToLatest?.()))
       return;
-    const added = virtualizer.getVirtualItems().filter((item) => !virtualizer.itemSizeCache.has(item.key));
+    const readFrom = virtualizer.scrollOffset ?? 0;
+    const added = virtualizer
+      .getVirtualItems()
+      .filter((item) => item.start >= readFrom && !virtualizer.itemSizeCache.has(item.key));
     if (added.length === 0) return;
     flush(() => refresh(false));
     const scrollElement = options.getScrollElement();

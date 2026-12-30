@@ -1166,10 +1166,14 @@ async function checkRunningSubagents(page: Page, length: number): Promise<void> 
   for (const count of [2, 3, 4]) await show(notesOf(count), 2);
   const samples = await recorded(page);
   const tops = samples.flatMap(({ top }) => (top === null ? [] : [top]));
+  const shownNotes = await page
+    .locator(".virtual-chat-row")
+    .getByText(new RegExp(`^${paragraph} [0-3]$`))
+    .count();
   check(
     `${length} messages: the running subagents card stays in place when the agent writes`,
-    tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 1,
-    { tops: [...new Set(tops)], frames: tops.length },
+    shownNotes === 4 && tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 1,
+    { shownNotes, tops: [...new Set(tops)], frames: tops.length },
   );
   const cardTop = async () => Math.round((await running.boundingBox())?.y ?? 0);
   const noteTop = async () => Math.round((await page.locator(noteAnchor).boundingBox())?.y ?? 0);
