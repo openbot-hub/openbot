@@ -91,7 +91,8 @@ export const messages = {
   "composer.voice.start": "Criar comando por voz",
   "composer.voice.blocked":
     "O acesso ao microfone está bloqueado. Nas configurações do sistema, permita que o OpenBot use o microfone.",
-  "composer.voice.noMicrophone": "Não há nenhum microfone disponível.",
+  "composer.voice.noMicrophone":
+    "O OpenBot não encontrou nenhum microfone. Conecte um e escolha-o nas configurações de som. Se ele funciona em outros apps, permita o OpenBot no seu software de segurança e tente de novo.",
   "composer.voice.startFailed": "O OpenBot não pôde iniciar a gravação de voz.",
   "composer.voice.microphoneUnavailable":
     "O OpenBot não conseguiu abrir o microfone. Feche outros apps que o usam, confira se ele está conectado e permitido nas configurações do sistema e tente de novo.",
@@ -141,6 +142,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "O ditado instala inglês e o idioma escolhido por padrão. Selecione outro idioma para instalar o pacote pequeno ({size}) entre 65 idiomas ou mude para um modelo maior para outros idiomas.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
+  "composer.voice.liveLanguageNotice":
+    "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
   "composer.voice.gptLiveNotice":
     "Esta conversa por voz usa a voz deste computador. A voz ao vivo do GPT pode falar com você em tempo real com a sua sessão do ChatGPT. A sua voz, os seus pedidos e as respostas do agente vão então para a OpenAI.",
   "composer.voice.gptLiveNotice.server":

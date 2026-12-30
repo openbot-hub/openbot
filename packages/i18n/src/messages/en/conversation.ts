@@ -182,6 +182,11 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.liveCodexMissing.title": "GPT live voice cannot start",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is not downloaded on the computer that runs this agent. This conversation uses the OpenBot voice.",
+  "conversation.voice.geminiFallback.title": "This conversation uses the OpenBot voice",
+  "conversation.voice.geminiFallback.threads":
+    "This server does not support Gemini live voice in threads. Update OpenBot on the computer that runs it.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot could not check if this agent can use Gemini live voice. Try again later.",
   "conversation.voice.spaceKey": "Space",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

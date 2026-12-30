@@ -726,6 +726,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "你的個人資料、名稱和頭像",
   "settings.profile.deletion.dialog.deletedSessions": "你在所有電腦和手機上的登入",
   "settings.profile.deletion.dialog.deletedServers": "你的伺服器與 OpenBot 的連線、你的成員身份和你未處理的邀請",
+  "settings.profile.deletion.dialog.deletedSites": "你的網站和你在「探索」中的應用",
   "settings.profile.deletion.dialog.kept": "將保留",
   "settings.profile.deletion.dialog.keptLocal": "你的電腦和伺服器上的助手、對話和檔案。它們從未離開過這些裝置。",
   "settings.profile.deletion.dialog.keptInvoices": "發票，因為法律要求保留。",
@@ -795,14 +796,18 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "這台電腦空閒時，所有已登入的伺服器成員都可以請求更新。所有者和管理員還可以強制重新啟動。",
   "settings.hostedSites.title": "已上線的站點",
+  "settings.hostedSites.edits": "新修改",
+  "settings.hostedSites.paused": "已暫停",
+  "settings.hostedSites.manage": "管理",
+  "settings.hostedSites.manageLabel": "管理 {title}",
+  "settings.hostedSites.delete": "刪除網站",
   "settings.hostedSites.unavailable": "暫不提供站點託管。",
   "settings.hostedSites.usage": {
     other: "已用 {used}/{count} 個站點",
   },
-  "settings.hostedSites.expiryNote": "站點在發布 30 天后到期。請讓助手發布或更新站點。",
   "settings.hostedSites.empty": "此伺服器還沒有託管站點。請讓助手發布一個。",
-  "settings.hostedSites.expires": "{date} 到期",
-  "settings.hostedSites.expiryUnavailable": "到期時間不可用",
+  "settings.hostedSites.limitSaveFailed": "無法儲存上限。",
+  "settings.hostedSites.slotBuyFailed": "無法增加網站名額。",
   "settings.hostedSites.blocked": "已封禁",
   "settings.hostedSites.unlinked": "未關聯到伺服器",
   "settings.hostedSites.openLabel": "訪問 {hostname}",
@@ -1063,6 +1068,7 @@ export const messages = {
     "選擇你使用的語言。TinyASR 會安裝英語以及此處每種語言的小體積語音包，並自動識別。",
   "settings.voice.languages.description":
     "最擅長這些語言的模型會作為推薦，顯示在最前面。GPT 和 Gemini 即時語音也會按這些語言來聽。",
+  "settings.voice.languages.liveDescription": "GPT 和 Gemini 即時語音會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
   "settings.voice.languages.dialogDescription":
     "OpenBot 會推薦最擅長這些語言的語音模型。GPT 和 Gemini 即時語音也會按這些語言來聽。",

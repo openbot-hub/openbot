@@ -503,6 +503,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "אין כאן מודל שמכיר היטב את כל השפות שלך.",
   "mobile.settings.voice.models.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice פועל. כשהשרת תומך בו, שיחות קוליות עם סוכן משתמשות ב-GPT Live Voice ולא בקול התשובה הזה. כדי להשתמש שם בקול התשובה, יש לכבות את GPT Live Voice בהגדרות > קול.",
   "mobile.settings.voice.models.gradeUnknown": "תלוי בשרת",
   "mobile.settings.voice.models.notSupported": "לא נתמכת",
   "mobile.settings.voice.models.allLanguages": "הכול",

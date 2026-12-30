@@ -187,6 +187,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "GPT live spraak kan niet starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is niet gedownload op de computer waarop deze agent draait. Dit gesprek gebruikt de stem van OpenBot.",
+  "conversation.voice.geminiFallback.title": "Dit gesprek gebruikt de stem van OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Deze server ondersteunt geen Gemini live spraak in threads. Werk OpenBot bij op de computer waarop de server draait.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot kon niet controleren of deze agent Gemini live spraak kan gebruiken. Probeer het later opnieuw.",
   "conversation.voice.spaceKey": "Spatiebalk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

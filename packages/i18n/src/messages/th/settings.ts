@@ -722,6 +722,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "การลงชื่อเข้าใช้ของคุณบนคอมพิวเตอร์และโทรศัพท์ทุกเครื่อง",
   "settings.profile.deletion.dialog.deletedServers":
     "การเชื่อมต่อเซิร์ฟเวอร์ของคุณกับ OpenBot การเป็นสมาชิก และคำเชิญที่ยังเปิดอยู่ของคุณ",
+  "settings.profile.deletion.dialog.deletedSites": "เว็บไซต์และแอปของคุณใน “สำรวจ”",
   "settings.profile.deletion.dialog.kept": "เก็บไว้",
   "settings.profile.deletion.dialog.keptLocal":
     "เอเจนต์ แชท และไฟล์บนคอมพิวเตอร์และเซิร์ฟเวอร์ของคุณ ข้อมูลเหล่านี้ไม่เคยออกจากเครื่องเหล่านั้น",
@@ -794,12 +795,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "สมาชิกเซิร์ฟเวอร์ทุกคนที่ลงชื่อเข้าใช้สามารถขออัปเดตได้เมื่อคอมพิวเตอร์นี้ว่าง เจ้าของและผู้ดูแลยังบังคับรีสตาร์ตได้ด้วย",
   "settings.hostedSites.title": "เว็บไซต์ที่เผยแพร่",
+  "settings.hostedSites.edits": "การแก้ไขใหม่",
+  "settings.hostedSites.paused": "หยุดชั่วคราว",
+  "settings.hostedSites.manage": "จัดการ",
+  "settings.hostedSites.manageLabel": "จัดการ {title}",
+  "settings.hostedSites.delete": "ลบเว็บไซต์",
   "settings.hostedSites.unavailable": "ไม่สามารถใช้การโฮสต์เว็บไซต์",
   "settings.hostedSites.usage": { other: "{used} จาก {count} เว็บไซต์" },
-  "settings.hostedSites.expiryNote": "เว็บไซต์จะหมดอายุ 30 วันหลังเผยแพร่ ขอให้เอเจนต์เผยแพร่หรืออัปเดตเว็บไซต์",
   "settings.hostedSites.empty": "เซิร์ฟเวอร์นี้ยังไม่มีเว็บไซต์ที่โฮสต์ ขอให้เอเจนต์เผยแพร่สักเว็บไซต์",
-  "settings.hostedSites.expires": "หมดอายุ {date}",
-  "settings.hostedSites.expiryUnavailable": "ไม่ทราบวันหมดอายุ",
+  "settings.hostedSites.limitSaveFailed": "บันทึกขีดจำกัดไม่ได้",
+  "settings.hostedSites.slotBuyFailed": "เพิ่มช่องเว็บไซต์ไม่ได้",
   "settings.hostedSites.blocked": "ถูกบล็อก",
   "settings.hostedSites.unlinked": "ไม่ได้ลิงก์กับเซิร์ฟเวอร์",
   "settings.hostedSites.openLabel": "เปิด {hostname}",
@@ -1109,6 +1114,7 @@ export const messages = {
     "เลือกภาษาที่คุณพูด TinyASR จะติดตั้งภาษาอังกฤษและแพ็กขนาดเล็กสำหรับแต่ละภาษาที่เลือกที่นี่ และตรวจจับโดยอัตโนมัติ",
   "settings.voice.languages.description":
     "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+  "settings.voice.languages.liveDescription": "เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
   "settings.voice.languages.dialogDescription":
     "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ GPT และ Gemini จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",

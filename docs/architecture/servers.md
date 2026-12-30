@@ -446,7 +446,7 @@ list. The optional `limitReason` tells why that limit can be lower than the buck
 `shared` for a server in the shared pool, `account` when the account cap is full. The desktop uses it
 only for the text of a `site_limit` error; the Team API list does not send it. A server that adopts unlinked sites at registration takes only the free slots of its bucket.
 A downgrade deletes nothing: a server above its limit cannot
-create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
+create a site, but it can replace one, and the extra sites stay online until the user deletes them. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
 revokes the machine token, but the sites keep their `server_id`. So with no token, `HostedSiteDesktopService.list` first reads
 the account's list. Only when a site there has this server's own ID, it registers the host again (`HostService.register`,
 `automatic`: sharing stays off, and a removed server stays removed) and lists in the server scope. When a step fails, it lists the
@@ -741,15 +741,19 @@ most 9 language codes, the most used language first. Without a hint, OpenAI gues
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
 phone send the dictation language, if the user chose one and the speech model uses it, and then the
 preferred languages of Settings → Voice. If the user saved no preferred languages, they send all app
-and system languages. The web client sends the app and browser languages. The host adds one sentence
+and system languages. The web client sends the languages that the user chose in it, or else the app and
+browser languages. The host adds one sentence
 with the language names to the voice instructions (`spoken-languages.ts`), because Codex has no
 language field and OpenAI ends a call that has one. The user can still speak a different language.
 
 A list without the spoken language makes very short speech worse than no list. Thus the client sends
 an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
 the default of most computers and does not show what the user speaks. In that case Preferred languages
-shows Automatic, and the user can choose English there to send it. Gemini live voice uses the same
-list (below).
+shows Automatic, and the user can choose English there to send it. After the first call with an empty
+list in which the user spoke, the client asks once for the spoken language (#41690): a notice above the
+message box, or an alert on the phone. The desktop and the phone save the choice in the preferred
+languages, the web client in the browser. A host without the capability gives no question. Gemini live
+voice uses the same list (below), and does not ask.
 
 `live-voice-threads-v1` (protocol 10) adds an optional `taskId` to `POST /v1/live-voice/start` and
 `POST /v1/gemini-live-voice/start`. The call then belongs to that thread: the host checks that the
@@ -762,7 +766,11 @@ client hides the voice button there.
 
 The normal voice conversation sends each spoken message to the thread like a typed one and follows
 the reply in the messages of the thread (`followDictatedThreadReply` in `speech-replies.ts`),
-because a joined client gets no turn event for a user thread. A call ends when its chat leaves the
+because a joined client gets no turn event for a user thread. In a new thread, which has no ID yet, the
+desktop always uses the normal voice conversation, because a live voice call needs a saved thread. The
+first spoken message starts the thread, as a typed one does, and the call goes on in it. A call with
+no message leaves no thread. The web client has no normal voice conversation, so it shows the voice
+button only after the first message. A call ends when its chat leaves the
 view: a main chat call ends when a thread opens in its place, and a thread call ends when the
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call
@@ -803,8 +811,11 @@ comma or other clause end, or at most 48 characters.
 host by Gemini 4 Live (`gemini-4-live`), with a Gemini API key of the host. An owner or admin saves the
 key in Server Settings → Agent defaults (`/v1/admin/gemini-live-voice/key`); on the host computer it is in
 Settings → Voice. The key is encrypted in `gemini-live-key.json` and never leaves the host.
-`/v1/gemini-live-voice/status` tells each member if the host has a key. When the host has no key, the
-desktop app uses Codex live voice or the normal voice conversation. The web client has no other voice
+`/v1/gemini-live-voice/status` tells each member if the host has a key. When Gemini live voice is on but
+cannot start, the desktop app uses the normal voice conversation and shows a notice with the reason: the host
+has no `gemini-live-voice-v1`, the chat is a thread and the host has no `live-voice-threads-v1`, there is no
+key, or the status check failed. The same reason shows once for each server until it changes, until Gemini
+live voice starts there, or until the app restarts (`live-voice-fallback.ts`). The web client has no other voice
 kind while Gemini live voice is on (its switch turns Codex live voice off), so the voice pill shows
 `error.voice.geminiLive.serverKeyRequired`, which names the next step.
 
@@ -875,6 +886,19 @@ on the `FunctionResponse` itself, so Google starts no speech for it. Google refu
 setup asks for a thinking level above minimal; the client then resumes the session and sends
 that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
 normal result.
+
+Gemini can also repeat a request after its answer, with no new speech. The client then sends no `ask`
+and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
+compares the request with the last speech of the user. After a `voiceActivity` start, the request is
+sent, also when no transcript comes. One sentence can give more than one call, and each of them is
+sent. The client counts the starts, so two sentences close together can send two requests. When the voice
+speaks between them, the first start stays valid if the next one comes less than 10 s later
+(`QUICK_SPEECH_MS`), because Gemini can hand over the first request late. The words of the next speech
+discard it when they show that it was small talk. When this is not clear, the client sends the request,
+so one repeat can pass. When Google sends no `voiceActivity`, only a transcript shows new speech: the
+client keeps the call open and sends it when the words come, or when the connection ends less than 2 s
+later. A request counts as answered from the first part of its answer (`more`), but not from the notice
+of an approval that waits. A request that failed, or that comes on a new connection, is sent again.
 
 When a call ends, the client puts the words that it did not send with an `ask` in the message box of the
 agent, as unsent text after the text that is there (`keepSpokenWords` in `composer-store.ts`). It does this

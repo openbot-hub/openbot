@@ -2,13 +2,18 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   multilingualVoiceModelId,
   type OpenBotDesktopApi,
+  PREFERRED_VOICE_LANGUAGES_LIMIT,
+  type VoiceModelStatus,
   type VoiceSettings,
+  type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { TRADITIONAL_CHINESE } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { LIVE_VOICE_LANGUAGES_LIMIT, liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { localeSubtags, resolveLocale } from "@openbot/i18n/locale";
+import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { shownVoiceLanguage } from "../settings/voice-model-catalog";
+import { announceVoiceSettings } from "../settings/voice-settings-channel";
 
 export const systemLocales = (): string[] => [currentText().format.locale, ...navigator.languages];
 
@@ -51,5 +56,48 @@ export async function savedVoiceLanguages(
     return liveVoiceLanguages(spoken, settings.preferredLanguages, systemLocales());
   } catch {
     return [];
+  }
+}
+
+export function withSpokenLanguage(
+  language: WhisperLanguage,
+  known: readonly WhisperLanguage[] | null,
+): WhisperLanguage[] {
+  return [...new Set<WhisperLanguage>([language, ...(known ?? ["en"])])].slice(0, PREFERRED_VOICE_LANGUAGES_LIMIT);
+}
+
+export function tinyAsrInstalled(
+  settings: VoiceSettings,
+  phase: VoiceModelStatus["phase"] | undefined,
+  serverDictates: boolean,
+): boolean {
+  return settings.modelId === "tinyasr" && !serverDictates && (phase === "ready" || phase === "downloading");
+}
+
+export async function saveSpokenLanguage(
+  voice: Pick<
+    OpenBotDesktopApi["voice"],
+    "getSettings" | "setSettings" | "getServer" | "getModelStatus" | "downloadModel"
+  >,
+  spoken: WhisperLanguage,
+): Promise<void> {
+  const [settings, server, before] = await Promise.all([
+    voice.getSettings(),
+    voice.getServer(),
+    voice.getModelStatus(),
+  ]);
+  const { modelId, language, preferredLanguages } = settings;
+  await voice.setSettings({ modelId, language, preferredLanguages: withSpokenLanguage(spoken, preferredLanguages) });
+  announceVoiceSettings();
+  if (!tinyAsrInstalled(settings, before.phase, server?.routes.dictation === true)) return;
+  const { t, errorMessage } = currentText();
+  const downloadFailed = (error: unknown) => toast.error(errorMessage(error, t("settings.voice.downloadFailed")));
+  try {
+    const status = await voice.getModelStatus();
+    if (status.modelId !== "tinyasr" || status.phase !== "missing") return;
+    const downloaded = await voice.downloadModel({ modelId: "tinyasr" });
+    if (downloaded.phase === "error") downloadFailed(downloaded.message);
+  } catch (error) {
+    downloadFailed(error);
   }
 }

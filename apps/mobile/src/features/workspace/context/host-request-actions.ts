@@ -906,6 +906,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    canGiveLiveVoiceLanguages: (serverId) => has(serverId, LIVE_VOICE_LANGUAGES_CAPABILITY),
     hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
     attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),

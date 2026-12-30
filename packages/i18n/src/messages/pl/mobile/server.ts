@@ -1989,7 +1989,7 @@ export const messages = {
     other: "{used} z {count} witryny",
   },
   "mobile.server.sites.expiryNote":
-    "Witryny wygasają 30 dni po publikacji. Poproś agenta o opublikowanie lub aktualizację witryny.",
+    "Witryny pozostają online, dopóki ich nie usuniesz. Poproś agenta o opublikowanie lub aktualizację witryny.",
   "mobile.server.sites.empty": "Ten serwer nie ma jeszcze hostowanej witryny. Poproś agenta o jej opublikowanie.",
   "mobile.server.sites.loading": "Wczytywanie witryn…",
   "mobile.server.sites.loadFailed": "Nie udało się wczytać hostowanych witryn.",

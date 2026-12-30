@@ -157,6 +157,10 @@ export class RemoteEventRefresh {
       this.rememberChatColors(serverId, received);
       return true;
     }
+    if (received.type === "member-licensed-changed") {
+      this.rememberMemberLicensed(serverId, received.memberIds);
+      return true;
+    }
     if (received.type === "agent-voices-changed") {
       this.rememberAgentVoices(serverId, received);
       return true;

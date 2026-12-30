@@ -183,6 +183,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "GPT 라이브 음성을 시작할 수 없어요",
   "conversation.voice.liveCodexMissing.description":
     "이 에이전트를 실행하는 컴퓨터에 ChatGPT가 다운로드되어 있지 않아요. 이 대화는 OpenBot 음성을 사용해요.",
+  "conversation.voice.geminiFallback.title": "이 대화는 OpenBot 음성을 사용해요",
+  "conversation.voice.geminiFallback.threads":
+    "이 서버는 스레드에서 Gemini 라이브 음성을 지원하지 않아요. 서버를 실행하는 컴퓨터에서 OpenBot을 업데이트해 주세요.",
+  "conversation.voice.geminiFallback.unchecked":
+    "이 에이전트가 Gemini 라이브 음성을 사용할 수 있는지 확인하지 못했어요. 나중에 다시 시도해 주세요.",
   "conversation.voice.spaceKey": "스페이스 바",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

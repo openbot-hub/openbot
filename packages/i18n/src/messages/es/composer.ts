@@ -88,7 +88,8 @@ export const messages = {
   "composer.voice.start": "Crear instrucción con la voz",
   "composer.voice.blocked":
     "El acceso al micrófono está bloqueado. Permite que OpenBot use el micrófono en los ajustes del sistema.",
-  "composer.voice.noMicrophone": "No hay ningún micrófono disponible.",
+  "composer.voice.noMicrophone":
+    "OpenBot no encontró ningún micrófono. Conecta uno y elígelo en los ajustes de sonido. Si funciona en otras apps, permite OpenBot en tu software de seguridad y vuelve a intentarlo.",
   "composer.voice.startFailed": "OpenBot no pudo iniciar la grabación de voz.",
   "composer.voice.microphoneUnavailable":
     "OpenBot no pudo abrir el micrófono. Cierra otras apps que lo usen, comprueba que esté conectado y permitido en los ajustes del sistema, y vuelve a intentarlo.",
@@ -139,6 +140,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "El dictado instala inglés y tu idioma elegido de forma predeterminada. Selecciona otro idioma para instalar su paquete pequeño ({size}) entre 65 idiomas, o cambia a un modelo más grande para otros idiomas.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",
+  "composer.voice.liveLanguageNotice":
+    "Si la voz en directo escribió tus palabras en el idioma equivocado, elige el idioma que hablas. Tu próxima llamada ya lo esperará.",
   "composer.voice.gptLiveNotice":
     "Esta conversación de voz usa la voz de este ordenador. La voz en directo de GPT puede hablar contigo en tiempo real con tu inicio de sesión de ChatGPT. Tu voz, tus peticiones y las respuestas del agente se envían entonces a OpenAI.",
   "composer.voice.gptLiveNotice.server":

@@ -84,7 +84,8 @@ export const messages = {
   "composer.voice.textAfterStop": "يظهر النص هنا عند إيقاف التسجيل.",
   "composer.voice.start": "إنشاء طلب بالصوت",
   "composer.voice.blocked": "الوصول إلى الميكروفون محظور. اسمح لـ OpenBot باستخدام الميكروفون في إعدادات النظام.",
-  "composer.voice.noMicrophone": "لا يتوفر ميكروفون.",
+  "composer.voice.noMicrophone":
+    "لم يعثر OpenBot على ميكروفون. وصّل ميكروفونًا واختره في إعدادات الصوت. إذا كان يعمل في تطبيقات أخرى، فاسمح لـ OpenBot في برنامج الحماية لديك، ثم حاول مرة أخرى.",
   "composer.voice.startFailed": "تعذّر على OpenBot بدء التسجيل الصوتي.",
   "composer.voice.microphoneUnavailable":
     "تعذّر على OpenBot فتح الميكروفون. أغلق التطبيقات الأخرى التي تستخدمه، وتأكد من أنه متصل ومسموح به في إعدادات النظام، ثم حاول مرة أخرى.",
@@ -133,6 +134,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.liveLanguageNotice":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
   "composer.voice.gptLiveNotice":
     "تستخدم هذه المحادثة الصوتية صوت هذا الحاسوب. يمكن لصوت GPT المباشر التحدث معك في الوقت الفعلي بتسجيل دخولك إلى ChatGPT. يُرسَل حينها صوتك وطلباتك وردود الوكيل إلى OpenAI.",
   "composer.voice.gptLiveNotice.server":

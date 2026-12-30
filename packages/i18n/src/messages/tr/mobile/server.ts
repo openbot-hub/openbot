@@ -1807,7 +1807,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} / {limit}", other: "{count} / {limit}" },
   "mobile.server.sites.usage": { one: "{count} siteden {used} tanesi", other: "{count} siteden {used} tanesi" },
   "mobile.server.sites.expiryNote":
-    "Sitelerin süresi yayımlandıktan 30 gün sonra dolar. Bir ajandan bir site yayımlamasını veya güncellemesini isteyin.",
+    "Siteler, siz silene kadar yayında kalır. Bir ajandan bir site yayımlamasını veya güncellemesini isteyin.",
   "mobile.server.sites.empty": "Bu sunucunun henüz barındırılan bir sitesi yok. Bir ajandan yayımlamasını isteyin.",
   "mobile.server.sites.loading": "Siteler yükleniyor…",
   "mobile.server.sites.loadFailed": "Barındırılan siteler yüklenemedi.",

@@ -88,7 +88,8 @@ export const messages = {
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól OpenBot używać mikrofonu w ustawieniach systemowych.",
-  "composer.voice.noMicrophone": "Brak dostępnego mikrofonu.",
+  "composer.voice.noMicrophone":
+    "OpenBot nie znalazł mikrofonu. Podłącz mikrofon i wybierz go w ustawieniach dźwięku. Jeśli działa w innych aplikacjach, zezwól na OpenBot w programie zabezpieczającym, a potem spróbuj ponownie.",
   "composer.voice.startFailed": "OpenBot nie mógł rozpocząć nagrywania głosu.",
   "composer.voice.microphoneUnavailable":
     "OpenBot nie mógł otworzyć mikrofonu. Zamknij inne aplikacje, które go używają, sprawdź, czy jest podłączony i dozwolony w ustawieniach systemowych, a potem spróbuj ponownie.",
@@ -141,6 +142,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.liveLanguageNotice":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
   "composer.voice.gptLiveNotice":
     "Ta rozmowa głosowa używa głosu tego komputera. Głos na żywo GPT może rozmawiać z Tobą w czasie rzeczywistym z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają wtedy do OpenAI.",
   "composer.voice.gptLiveNotice.server":

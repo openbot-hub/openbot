@@ -51,10 +51,10 @@ import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
-  ConversationTarget,
   GptLiveVoiceOffer,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import { createPromptSubmissions } from "./prompt-submissions";
@@ -397,7 +397,7 @@ export function createStableConversationState(
       return () => clearTimeout(timer);
     },
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
   const [gptLiveVoiceOffer, setGptLiveVoiceOffer] = createSignal<GptLiveVoiceOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),

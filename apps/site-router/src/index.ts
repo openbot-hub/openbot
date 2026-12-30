@@ -165,13 +165,19 @@ export const routeRequest = Effect.fn("SiteRouter.routeRequest")(
       }
       if (route.status === "deleted" || route.status === "expired") return errorResponse(request, env, "siteGone");
       if (route.status === "blocked") return errorResponse(request, env, "siteBlocked");
-      if (route.expiresAt === null || route.expiresAt <= now) return errorResponse(request, env, "siteGone");
+      if (route.expiresAt !== null && route.expiresAt <= now) return errorResponse(request, env, "siteGone");
 
       if (live) {
         const file = Object.hasOwn(route.files, LIVE_APP_FILE) ? route.files[LIVE_APP_FILE] : undefined;
         if (!file && routeLookup.stale) continue;
         const config = file ? yield* readLiveConfig(file.key) : null;
-        return yield* storageCall(() => liveResponse(request, env, url, config, route.accountKey));
+        return yield* storageCall(() =>
+          liveResponse(request, env, url, config, {
+            account: route.accountKey,
+            siteId: route.siteId,
+            liveCreditCap: route.liveCreditCap,
+          }),
+        );
       }
 
       const path = requestPath(url.pathname);

@@ -1,4 +1,11 @@
-import { type AgentEvent, type CodexLiveModel, isCodexLiveModel, type TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type CodexLiveModel,
+  isCodexLiveModel,
+  isPreferredVoiceLanguages,
+  type TeamRealtimeEvent,
+  type WhisperLanguage,
+} from "@openbot/contracts/ipc";
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
@@ -15,7 +22,7 @@ import { Effect } from "effect";
 import { createShortcutPreference } from "../../send-shortcut-preference";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
 import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
-import { geminiLiveLanguages, systemLocales } from "../conversation/voice-languages";
+import { geminiLiveLanguages, systemLocales, withSpokenLanguage } from "../conversation/voice-languages";
 
 const isStoredTrue = (stored: string | null) => stored === "true";
 const codexLive = createShortcutPreference<boolean>("openbot:web-live-voice", isStoredTrue, String, import.meta.hot);
@@ -31,6 +38,24 @@ const codexLiveModel = createShortcutPreference<CodexLiveModel | "automatic">(
   String,
   import.meta.hot,
 );
+
+const liveLanguages = createShortcutPreference<string>(
+  "openbot:web-live-voice-languages",
+  (stored) => stored ?? "",
+  String,
+  import.meta.hot,
+);
+
+export function webLiveLanguages(): readonly WhisperLanguage[] | null {
+  const languages = liveLanguages.mode().split(",");
+  return isPreferredVoiceLanguages(languages) ? languages : null;
+}
+
+export function setWebLiveLanguages(languages: readonly WhisperLanguage[]): void {
+  liveLanguages.save(languages.join(","));
+}
+
+const spokenLiveLanguages = () => liveVoiceLanguages(null, webLiveLanguages(), systemLocales());
 
 export function webLiveModel(): CodexLiveModel | null {
   const model = codexLiveModel.mode();
@@ -63,8 +88,6 @@ function startTimedOut(cause: unknown): boolean {
   return cause instanceof Error && cause.message === sourceText("error.voice.live.timedOut");
 }
 
-const webLanguages = () => liveVoiceLanguages(null, null, systemLocales());
-
 export function webLiveVoicePort(
   request: () => TeamApiRequest,
   callRequest: () => () => TeamApiRequest | undefined,
@@ -74,6 +97,8 @@ export function webLiveVoicePort(
 ): CodexLivePort {
   const calls = new Map<string, () => TeamApiRequest | undefined>();
   return {
+    knowsNoLanguage: async () => hostTakesLanguages() && spokenLiveLanguages().length === 0,
+    saveLanguage: async (language) => setWebLiveLanguages(withSpokenLanguage(language, webLiveLanguages())),
     startLive: async (input) => {
       const model = liveModel();
       const serverOfCall = callRequest();
@@ -81,7 +106,7 @@ export function webLiveVoicePort(
         startLiveVoice(request(), {
           ...input,
           ...(model ? { model } : {}),
-          ...(hostTakesLanguages() ? { languages: webLanguages() } : {}),
+          ...(hostTakesLanguages() ? { languages: spokenLiveLanguages() } : {}),
         }).pipe(
           Effect.mapError((error) =>
             startTimedOut(error.cause) ? new Error(currentText().t("webClient.voice.liveTimedOut")) : error.cause,
@@ -115,7 +140,7 @@ export function webGeminiLivePort(
   return {
     startGeminiLive: (input) =>
       runTeamEffect(
-        startGeminiLiveVoice(request(), { languages: geminiLiveLanguages(webLanguages()), ...input }).pipe(
+        startGeminiLiveVoice(request(), { languages: geminiLiveLanguages(spokenLiveLanguages()), ...input }).pipe(
           Effect.mapError((error) => error.cause),
         ),
       ),

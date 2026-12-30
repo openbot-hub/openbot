@@ -453,6 +453,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Geen model hier kent al je talen goed.",
   "mobile.settings.voice.models.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT live voice staat aan. Als een server het ondersteunt, gebruiken spraakgesprekken met een agent GPT live voice en niet deze antwoordstem. Zet GPT live voice uit in Instellingen > Stem om daar de antwoordstem te gebruiken.",
   "mobile.settings.voice.models.gradeUnknown": "hangt af van de server",
   "mobile.settings.voice.models.notSupported": "niet ondersteund",
   "mobile.settings.voice.models.allLanguages": "Alle",

@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Tente de novo.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Não foi possível iniciar o microfone. Uma ligação ou outro app pode estar usando o microfone. Encerre e tente de novo.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "O microfone não iniciou. Feche outros apps que usam o microfone ou alteram o som deste celular e tente de novo. Se não resolver, reinicie o celular.",
   "mobile.chat.dictation.unavailable": "O ditado não está disponível",
   "mobile.chat.dictation.languageUnsupported": "O reconhecimento de fala não oferece suporte ao seu idioma.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -277,8 +279,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "A mensagem não foi enviada. Fale de novo.",
   "mobile.chat.liveVoice.offline": "O servidor não está conectado. A conversa continua quando ele se conectar de novo.",
   "mobile.chat.liveVoice.speakFailed": "Não foi possível ler a resposta em voz alta.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "O alto-falante não iniciou. Feche outros apps que reproduzem ou alteram o som deste celular e tente de novo. Se não resolver, reinicie o celular.",
   "mobile.chat.liveVoice.voiceNotReady": "Escolha uma voz em Ajustes > Voz.",
   "mobile.chat.liveVoice.voiceMissingTitle": "A voz de resposta não está pronta",
+  "mobile.chat.liveVoice.languageTitle": "Idioma errado?",
+  "mobile.chat.liveVoice.languageBody":
+    "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
+  "mobile.chat.liveVoice.languageAction": "Escolher idioma",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Para iniciar uma conversa por voz, baixe o modelo de voz em Ajustes > Voz.",
   "mobile.chat.liveVoice.languageUnsupported": "O Supertonic 3 não lê este idioma. Escolha outra voz em Ajustes > Voz.",
@@ -286,6 +294,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Falta uma permissão na chave da ElevenLabs. Verifique em Ajustes > Voz.",
   "mobile.chat.liveVoice.networkNeeded": "A ElevenLabs precisa de conexão de rede.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "A ElevenLabs não respondeu. Verifique sua conexão e tente de novo.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "O seu servidor de voz não conseguiu ler a resposta. Verifique-o em Definições > Voz.",
   "mobile.chat.liveVoice.gptUnsupported":

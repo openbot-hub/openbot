@@ -408,6 +408,7 @@ try {
           if (kind === "stop") sharedGames.delete(agent.id);
           return sharedGames.has(agent.id) ? SHARED_GAME : { kind: "private" };
         }),
+      explore: () => Effect.succeed({ kind: "unlisted" }),
       removeAgent: (agentId) => Effect.sync(() => void sharedGames.delete(agentId)),
       allowsRemix: () => false,
       allowRemix: () => Effect.void,

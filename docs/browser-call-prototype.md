@@ -104,7 +104,9 @@ OpenBot says that nobody admitted the agent only if Meet still shows the waiting
 If not, it says that Meet did not confirm the request. The host can have admitted the agent in that case.
 Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. Ask the host to stop the transcription or recording, then select **Reconnect**.
 The card shows “Live” when Meet shows a button that only the call has, such as captions. Without that button, the call page must stay without a waiting text for 3 seconds.
-If Meet refuses guest access, ask the host to check the meeting settings before you try again.
+If Meet refuses the guest before the host gets a request, it does not say why. Meet can do this also when the meeting is open.
+Select **Reconnect** to try again. If the host denies the request, ask the host to admit the agent before you try again.
+If the server or computer does not have enough free memory to open the meeting, the card says so. Close a browser tab, or wait for other agents to finish, then try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.
 OpenBot uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
 After you leave a call, use **Reconnect** on its transcript. If the original invitation is unavailable, send the link again.

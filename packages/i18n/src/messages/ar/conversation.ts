@@ -201,6 +201,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "لا يمكن بدء صوت GPT المباشر",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT غير منزَّل على الكمبيوتر الذي يشغّل هذا الوكيل. تستخدم هذه المحادثة صوت OpenBot.",
+  "conversation.voice.geminiFallback.title": "تستخدم هذه المحادثة صوت OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "لا يدعم هذا الخادم صوت Gemini المباشر في السلاسل. حدّث OpenBot على الحاسوب الذي يشغّله.",
+  "conversation.voice.geminiFallback.unchecked":
+    "تعذّر على OpenBot التحقق مما إذا كان بإمكان هذا الوكيل استخدام صوت Gemini المباشر. حاول مرة أخرى لاحقًا.",
   "conversation.voice.spaceKey": "المسافة",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

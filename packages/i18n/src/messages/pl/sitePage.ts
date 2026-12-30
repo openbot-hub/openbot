@@ -152,6 +152,9 @@ export const messages = {
     "Otwórz Kredyty w aplikacji, aby kupić pakiet dla siebie lub serwera. Co miesiąc każda osoba z licencją otrzymuje {amount} kredytów. Niewykorzystane kredyty z licencji wygasają co miesiąc.",
   "sitePage.credits.googleAppsBody":
     "Jeśli logujesz się do Google przez OpenBot, Gmail, Kalendarz Google i Dysk Google mają wspólną pulę {free} bezpłatnych wywołań miesięcznie na serwer. Potem 1 kredyt wystarcza na {perCredit} wywołań. W Gmailu każde wyszukanie wątków lub pobranie listy wersji roboczych liczy się jako {search} wywołań.",
+  "sitePage.credits.hosting": "Hosting aplikacji i dane na żywo",
+  "sitePage.credits.hostingBody":
+    "Opublikowane strony i aplikacje pozostają online bez terminu wygaśnięcia i nie zużywają kredytów za strony statyczne. Funkcje na żywo (multiplayer, ankiety, rankingi i wspólny stan) obejmują niewielki miesięczny pakiet startowy na konto. Po jego przekroczeniu włącz kredyty dla aplikacji z miesięcznym limitem: 1 kredyt wystarcza na około 50 minut rozgrywki wieloosobowej lub 2 000 zapisów i odpowiedzi. Dodatkowe miejsca na strony kosztują po {slotCredits} kredytów.",
   "sitePage.credits.unavailable": "Ceny modeli są tymczasowo niedostępne.",
   "sitePage.credits.search": "Szukaj modeli lub dostawców",
   "sitePage.credits.categories": "Typy modeli",

@@ -184,6 +184,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "A voz ao vivo do GPT não pode começar",
   "conversation.voice.liveCodexMissing.description":
     "O ChatGPT não foi baixado no computador que executa este agente. Esta conversa usa a voz do OpenBot.",
+  "conversation.voice.geminiFallback.title": "Esta conversa usa a voz do OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Este servidor não oferece suporte à voz ao vivo do Gemini em tópicos. Atualize o OpenBot no computador que o executa.",
+  "conversation.voice.geminiFallback.unchecked":
+    "O OpenBot não conseguiu verificar se este agente pode usar a voz ao vivo do Gemini. Tente novamente mais tarde.",
   "conversation.voice.spaceKey": "Espaço",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

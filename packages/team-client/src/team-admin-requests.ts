@@ -8,7 +8,11 @@ import {
   type GoogleAppsLimitUpdate,
   type GoogleAppsUsage,
 } from "@openbot/contracts/google-apps-usage";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountUsage,
   type AddAgentFolderInput,
@@ -50,6 +54,7 @@ import {
   type BrowserProxyList,
   type BrowserProxySummary,
   type BrowsingMemoryPreference,
+  type BuyHostedSiteSlotsInput,
   type CacheExpiryCompactionSetting,
   type CancelMcpSignInInput,
   type ChannelFolderChange,
@@ -184,6 +189,8 @@ import {
   type HostAgentSkillLimit,
   type HostDiscordAccessInput,
   type HostedSiteList,
+  type HostedSiteSlotPurchaseResult,
+  type HostedSiteSummary,
   type HostGitHubConnectorStatus,
   type HostMemoryReview,
   type HostMessagingConnectInput,
@@ -1960,12 +1967,43 @@ function decodeHostedSiteList(value: unknown): HostedSiteList {
   return list;
 }
 
+function decodeHostedSiteSummary(value: unknown): HostedSiteSummary {
+  const site = parseHostedSiteSummary(value);
+  if (!site) throw new Error("The host returned an invalid site summary.");
+  return site;
+}
+
+function decodeHostedSiteSlotPurchaseResult(value: unknown): HostedSiteSlotPurchaseResult {
+  const result = parseHostedSiteSlotPurchaseResult(value);
+  if (!result) throw new Error("The host returned an invalid slot purchase result.");
+  return result;
+}
+
 export function listHostedSites(request: TeamApiRequest): Effect.Effect<HostedSiteList, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOSTED_SITES_ROUTES.list, decodeHostedSiteList, {}));
 }
 
 export function deleteHostedSite(request: TeamApiRequest, siteId: string): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOSTED_SITES_ROUTES.remove, ignoreResponse, { siteId }));
+}
+
+export function setHostedSiteLiveBudget(
+  request: TeamApiRequest,
+  siteId: string,
+  liveCreditCap: number,
+): Effect.Effect<HostedSiteSummary, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", HOSTED_SITES_ROUTES.liveBudget, decodeHostedSiteSummary, { siteId, liveCreditCap }),
+  );
+}
+
+export function buyHostedSiteSlots(
+  request: TeamApiRequest,
+  { slots, requestId }: BuyHostedSiteSlotsInput,
+): Effect.Effect<HostedSiteSlotPurchaseResult, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", HOSTED_SITES_ROUTES.buySlots, decodeHostedSiteSlotPurchaseResult, { slots, requestId }),
+  );
 }
 
 export type ProviderCodeLoginRoutes =

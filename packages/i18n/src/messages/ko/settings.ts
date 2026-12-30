@@ -748,6 +748,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "프로필, 이름, 사진",
   "settings.profile.deletion.dialog.deletedSessions": "모든 컴퓨터와 휴대폰의 로그인",
   "settings.profile.deletion.dialog.deletedServers": "서버와 OpenBot의 연결, 멤버십, 대기 중인 초대",
+  "settings.profile.deletion.dialog.deletedSites": "웹사이트와 ‘탐색’의 앱",
   "settings.profile.deletion.dialog.kept": "유지되는 항목",
   "settings.profile.deletion.dialog.keptLocal":
     "컴퓨터와 서버에 있는 에이전트, 채팅, 파일. 이 데이터는 그곳을 벗어난 적이 없어요.",
@@ -823,13 +824,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "로그인한 모든 서버 멤버가 이 컴퓨터가 유휴 상태일 때 업데이트를 요청할 수 있어요. 소유자와 관리자는 강제로 다시 시작할 수도 있어요.",
   "settings.hostedSites.title": "게시된 사이트",
+  "settings.hostedSites.edits": "새 변경 사항",
+  "settings.hostedSites.paused": "일시 중지됨",
+  "settings.hostedSites.manage": "관리",
+  "settings.hostedSites.manageLabel": "{title} 관리",
+  "settings.hostedSites.delete": "사이트 삭제",
   "settings.hostedSites.unavailable": "사이트 호스팅을 사용할 수 없어요.",
   "settings.hostedSites.usage": { other: "사이트 {count}개 중 {used}개 사용 중" },
-  "settings.hostedSites.expiryNote":
-    "사이트는 게시 후 30일이 지나면 만료돼요. 사이트를 게시하거나 업데이트하려면 에이전트에게 요청해 주세요.",
   "settings.hostedSites.empty": "이 서버에는 아직 호스팅 사이트가 없어요. 에이전트에게 게시를 요청해 보세요.",
-  "settings.hostedSites.expires": "{date}에 만료",
-  "settings.hostedSites.expiryUnavailable": "만료일을 확인할 수 없음",
+  "settings.hostedSites.limitSaveFailed": "한도를 저장할 수 없습니다.",
+  "settings.hostedSites.slotBuyFailed": "사이트 자리를 추가할 수 없습니다.",
   "settings.hostedSites.blocked": "차단됨",
   "settings.hostedSites.unlinked": "서버에 연결되지 않음",
   "settings.hostedSites.openLabel": "{hostname} 열기",
@@ -1100,6 +1104,7 @@ export const messages = {
     "사용하는 언어를 선택하세요. TinyASR은 영어와 여기에 추가한 각 언어의 작은 팩을 설치하고 자동으로 감지합니다.",
   "settings.voice.languages.description":
     "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
+  "settings.voice.languages.liveDescription": "GPT 및 Gemini 라이브 음성은 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
   "settings.voice.languages.dialogDescription":
     "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT 및 Gemini 라이브 음성도 이 언어를 예상하고 듣습니다.",
