@@ -36,7 +36,7 @@ else
 fi'
 
 describe_image='
-content="$(docker image inspect '"$image"' --format "{{json .RootFS.Layers}} {{json .Config}}" | sha256sum | cut -d" " -f1)"
+content="$(docker image inspect '"$image"' --format "{{json .RootFS.Layers}} {{json .Config.Env}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.WorkingDir}} {{json .Config.User}} {{json .Config.Healthcheck}}" | sha256sum | cut -d" " -f1)"
 source_commit="$(docker image inspect '"$image"' --format "{{range .Config.Env}}{{println .}}{{end}}" | sed -n "s/^OPENBOT_SOURCE_COMMIT=//p")"
 printf "%s %s\n" "$content" "$source_commit"'
 

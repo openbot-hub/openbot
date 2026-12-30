@@ -314,14 +314,16 @@ Before you reload Nginx with `proxy_bind`, make sure that Signal accepts a conne
 loopback address: `curl -fsS --interface 127.0.0.2 http://127.0.0.1:8081/health/live` (use the
 Signal port of the machine).
 
-Loopback traffic between the stream router (`:443`), Nginx (`127.0.0.1:8444`), and Signal (`127.0.0.1:8081`) does not need Netfilter connection tracking. After checking that `iptables -t nat -S` has no rule targeting `127.0.0.0/8`, disable `conntrack` on `lo` to reduce kernel CPU in both Nginx and Signal:
+Loopback traffic between the stream router (`:443`), Nginx (`127.0.0.1:8444`), and Signal (`127.0.0.1:8081`), and direct host-IP traffic on public Signal and TURN ports (`443/tcp`, `5349/tcp`, `3478/tcp`, `3478/udp`) do not need Netfilter connection tracking. Install `openbot-notrack.sh` and `openbot-notrack.service` so the rules apply on boot. The script skips `lo` if `iptables -t nat -S` targets `127.0.0.0/8`, scopes public-port rules to the default external interface and host IPv4 so Docker bridge NAT stays untouched, and skips the `INPUT` `UNTRACKED` fast-path if `ufw-user-input` contains any `DROP` or `REJECT` rule:
 
 ```sh
-sudo iptables -t raw -I PREROUTING -i lo -j NOTRACK
-sudo iptables -t raw -I OUTPUT -o lo -j NOTRACK
+sudo install -m 755 remote/nginx/openbot-notrack.sh /usr/local/sbin/
+sudo cp remote/nginx/openbot-notrack.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now openbot-notrack.service
 ```
 
-To roll back, replace `-I` with `-D` in both commands.
+To roll back, disable the unit and delete the matching `NOTRACK` and `UNTRACKED` rules with `iptables -D`.
 
 The configurations in `nginx/signal.openbot.run.conf` and `nginx/hooks.openbot.run.conf` use the certificate
 from the ACME volume. Update `signal.openbot.run.conf` before rendered `signal-worker.conf.template` files so the shared `openbot_health` cache zone is defined before worker servers reference it. `hooks.openbot.run` needs its name in `ACME_EXTRA_DOMAINS` (see
