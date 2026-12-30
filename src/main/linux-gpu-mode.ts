@@ -65,12 +65,11 @@ function activeGpuFailure<T extends GpuFailureRecord>(
   chromiumMajor: string,
   appVersion: string,
   now: number,
-  ttlMs = GPU_FAILURE_TTL_MS,
 ): T | undefined {
   if (!record) return undefined;
   if (record.chromium !== chromiumMajor) return undefined;
   if (record.appVersion !== undefined && appVersion.length > 0 && record.appVersion !== appVersion) return undefined;
-  if (Math.abs(now - record.writtenAt) >= ttlMs) return undefined;
+  if (Math.abs(now - record.writtenAt) >= GPU_FAILURE_TTL_MS) return undefined;
   return record;
 }
 
@@ -110,49 +109,36 @@ function pruneWindow(timestamps: number[], now: number, windowMs: number): void 
   while (timestamps.length > 0 && now - (timestamps[0] ?? now) >= windowMs) timestamps.shift();
 }
 
-export function createGpuFailureTracker(options?: {
-  crashLimit?: number;
-  crashWindowMs?: number;
-  restartLoopLimit?: number;
-  restartLoopWindowMs?: number;
-}) {
-  const crashLimit = options?.crashLimit ?? GPU_CRASH_LIMIT;
-  const crashWindowMs = options?.crashWindowMs ?? GPU_CRASH_WINDOW_MS;
-  const restartLoopLimit = options?.restartLoopLimit ?? GPU_RESTART_LOOP_LIMIT;
-  const restartLoopWindowMs = options?.restartLoopWindowMs ?? GPU_RESTART_LOOP_WINDOW_MS;
+export function createGpuFailureTracker() {
   const crashExits: number[] = [];
   const loopExits: number[] = [];
   let fallbackPersisted = false;
   let failureSeen = false;
 
   return {
-    record(
-      now: number,
-      countsAsCrash = true,
-    ): { action: GpuFailureAction; crashCount: number; loopCount: number; firstPersist: boolean } {
-      pruneWindow(loopExits, now, restartLoopWindowMs);
+    record(now: number, countsAsCrash = true): { action: GpuFailureAction; crashCount: number; firstPersist: boolean } {
+      pruneWindow(loopExits, now, GPU_RESTART_LOOP_WINDOW_MS);
       loopExits.push(now);
       if (countsAsCrash) {
         failureSeen = true;
-        pruneWindow(crashExits, now, crashWindowMs);
+        pruneWindow(crashExits, now, GPU_CRASH_WINDOW_MS);
         crashExits.push(now);
       }
-      if (loopExits.length >= restartLoopLimit) {
+      if (loopExits.length >= GPU_RESTART_LOOP_LIMIT) {
         const firstPersist = countsAsCrash && !fallbackPersisted;
         if (countsAsCrash) fallbackPersisted = true;
-        return { action: "quit-loop", crashCount: crashExits.length, loopCount: loopExits.length, firstPersist };
+        return { action: "quit-loop", crashCount: crashExits.length, firstPersist };
       }
-      if (countsAsCrash && crashExits.length >= crashLimit) {
+      if (countsAsCrash && crashExits.length >= GPU_CRASH_LIMIT) {
         const firstPersist = !fallbackPersisted;
         fallbackPersisted = true;
         return {
           action: "persist-fallback",
           crashCount: crashExits.length,
-          loopCount: loopExits.length,
           firstPersist,
         };
       }
-      return { action: "recover", crashCount: crashExits.length, loopCount: loopExits.length, firstPersist: false };
+      return { action: "recover", crashCount: crashExits.length, firstPersist: false };
     },
     hasFailures(): boolean {
       return failureSeen;
@@ -238,6 +224,7 @@ export function confirmHealthyGpuStart(input: {
   appVersion: string;
   now: number;
   mode: LinuxGpuMode;
+  windowPlatform: GpuFailurePlatform;
   movedForSoftwareRendering: boolean;
   hasFailures: boolean;
   hasPersistedFallback: boolean;
@@ -245,19 +232,21 @@ export function confirmHealthyGpuStart(input: {
   if (!input.mode.hardwareAcceleration) return;
   removeFile(input.startPath);
   if (input.hasPersistedFallback) return;
-  if (input.mode.reason === "wayland-gpu-process-crash") {
-    if (input.movedForSoftwareRendering) {
+  if (!existsSync(input.crashPath)) return;
+  const existing = readGpuFailure(input.crashPath);
+  const active = activeGpuFailure(existing, input.chromiumMajor, input.appVersion, input.now);
+  if (!active) {
+    removeFile(input.crashPath);
+    return;
+  }
+  const crashPlatform = active.platform ?? (input.movedForSoftwareRendering ? "wayland" : "x11");
+  if (crashPlatform !== input.windowPlatform) {
+    if (crashPlatform === "wayland" && input.movedForSoftwareRendering && active.platform === undefined) {
       blameWaylandForOldCrash(input.crashPath, input.chromiumMajor, input.appVersion, input.now);
     }
     return;
   }
-  if (!existsSync(input.crashPath)) return;
   if (!input.hasFailures) {
-    removeFile(input.crashPath);
-    return;
-  }
-  const existing = readGpuFailure(input.crashPath);
-  if (!activeGpuFailure(existing, input.chromiumMajor, input.appVersion, input.now)) {
     removeFile(input.crashPath);
   }
 }
@@ -289,6 +278,7 @@ function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRe
       appVersion,
       now: Date.now(),
       mode,
+      windowPlatform: windowPlatform(),
       movedForSoftwareRendering,
       hasFailures: tracker.hasFailures(),
       hasPersistedFallback: tracker.hasPersistedFallback(),

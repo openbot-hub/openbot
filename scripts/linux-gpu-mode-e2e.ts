@@ -10,6 +10,7 @@ import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 if (!process.versions.electron) {
   const stage = await mkdtemp(join(tmpdir(), "openbot-linux-gpu-mode-bundle-"));
+  let status = 1;
   try {
     const bundle = join(stage, "linux-gpu-mode-e2e.mjs");
     const build = spawnSync(process.execPath, [
@@ -27,10 +28,11 @@ if (!process.versions.electron) {
       stdio: "inherit",
     });
     if (run.error) throw run.error;
-    process.exit(run.status ?? 1);
+    status = run.status ?? 1;
   } finally {
     await rm(stage, { recursive: true, force: true });
   }
+  process.exit(status);
 }
 
 const { app } = await import("electron");
@@ -372,6 +374,7 @@ try {
       appVersion: APP_VERSION,
       now: now + 31_000,
       mode: envOnMode,
+      windowPlatform: "x11",
       movedForSoftwareRendering: false,
       hasFailures: false,
       hasPersistedFallback: false,
@@ -388,6 +391,7 @@ try {
       appVersion: APP_VERSION,
       now: now + 31_000,
       mode: { reason: "default", hardwareAcceleration: true },
+      windowPlatform: "x11",
       movedForSoftwareRendering: false,
       hasFailures: true,
       hasPersistedFallback: true,
@@ -402,6 +406,7 @@ try {
       appVersion: APP_VERSION,
       now: now + 31_000,
       mode: envOnMode,
+      windowPlatform: "x11",
       movedForSoftwareRendering: false,
       hasFailures: true,
       hasPersistedFallback: false,
@@ -415,6 +420,7 @@ try {
       appVersion: NEXT_APP_VERSION,
       now: now + 31_000,
       mode: { reason: "default", hardwareAcceleration: true },
+      windowPlatform: "x11",
       movedForSoftwareRendering: false,
       hasFailures: true,
       hasPersistedFallback: false,
@@ -430,14 +436,61 @@ try {
       appVersion: APP_VERSION,
       now: now + 31_000,
       mode: { reason: "gpu-process-crash", hardwareAcceleration: false },
+      windowPlatform: "x11",
       movedForSoftwareRendering: false,
       hasFailures: false,
       hasPersistedFallback: false,
     });
     assert.equal(existsSync(startPath), true);
     assert.equal(existsSync(crashPath), true);
+
+    writeGpuFailure(crashPath, CHROMIUM, { appVersion: APP_VERSION, platform: "wayland", writtenAt: now });
+    writeGpuFailure(startPath, CHROMIUM, { appVersion: APP_VERSION, writtenAt: now + 1_000, retried: true });
+    confirmHealthyGpuStart({
+      startPath,
+      crashPath,
+      chromiumMajor: CHROMIUM,
+      appVersion: APP_VERSION,
+      now: now + 31_000,
+      mode: { reason: "unfinished-start-retry", hardwareAcceleration: true },
+      windowPlatform: "x11",
+      movedForSoftwareRendering: true,
+      hasFailures: false,
+      hasPersistedFallback: false,
+    });
+    assert.equal(existsSync(startPath), false);
+    assert.equal(existsSync(crashPath), true);
+
+    writeGpuFailure(startPath, CHROMIUM, { appVersion: APP_VERSION, writtenAt: now + 2_000 });
+    confirmHealthyGpuStart({
+      startPath,
+      crashPath,
+      chromiumMajor: CHROMIUM,
+      appVersion: APP_VERSION,
+      now: now + 32_000,
+      mode: envOnMode,
+      windowPlatform: "x11",
+      movedForSoftwareRendering: false,
+      hasFailures: false,
+      hasPersistedFallback: false,
+    });
+    assert.equal(existsSync(crashPath), true);
+
+    confirmHealthyGpuStart({
+      startPath,
+      crashPath,
+      chromiumMajor: CHROMIUM,
+      appVersion: APP_VERSION,
+      now: now + 33_000,
+      mode: envOnMode,
+      windowPlatform: "wayland",
+      movedForSoftwareRendering: false,
+      hasFailures: false,
+      hasPersistedFallback: false,
+    });
+    assert.equal(existsSync(crashPath), false);
     checks.push(
-      "confirmed healthy GPU start clears gpu-crash.json while guarding software mode and newly persisted failures",
+      "confirmed healthy GPU start clears gpu-crash.json only on the failed platform while guarding software mode and retries",
     );
   }
 
@@ -490,6 +543,7 @@ try {
       appVersion: APP_VERSION,
       now: Date.now(),
       mode: legacyWaylandRescue,
+      windowPlatform: "x11",
       movedForSoftwareRendering: true,
       hasFailures: false,
       hasPersistedFallback: false,
