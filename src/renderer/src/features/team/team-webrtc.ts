@@ -34,6 +34,10 @@ import {
   tallyIceCandidates,
 } from "@openbot/team-client/ice-diagnostics";
 import {
+  createPathWatch,
+  PATH_WATCH_INTERVAL_MS,
+  type PathReading,
+  type PathWatch,
   REMOTE_REQUEST_MAX_WAIT_MILLISECONDS,
   TRANSPORT_PROGRESS_MIN_BYTES,
 } from "@openbot/team-client/remote-path-watch";
@@ -160,6 +164,7 @@ interface PeerState {
   iceRestarting: boolean;
   iceRestarts: number;
   restartIceOnReady: boolean;
+  pathWatchTimer: number | null;
   pathLost: boolean;
   signalChain: Promise<void>;
   unconfirmedSessions: Map<string, number>;
@@ -220,6 +225,7 @@ const CHANNEL_DRAIN_CHECK_MS = 1_000;
 const queuedBytes = new WeakMap<RTCDataChannel, number>();
 const lastOrderedSend = new WeakMap<RTCDataChannel, Promise<void>>();
 const maximumIceRestarts = 10;
+const RESTARTS_KEPT_FOR_RECOVERY = 3;
 let mainPort: MessagePort;
 
 const receiveMainPort = (event: MessageEvent): void => {
@@ -463,6 +469,7 @@ function newPeerState(
     iceRestarting: false,
     iceRestarts: 0,
     restartIceOnReady: false,
+    pathWatchTimer: null,
     pathLost: false,
     signalChain: Promise.resolve(),
     unconfirmedSessions: new Map(),
@@ -654,6 +661,8 @@ function discardPeerConnection(state: PeerState): void {
   egress?.close();
   if (egress && !state.closed) post({ type: "egress-closed", peerId: state.id });
   const connection = state.peerConnection;
+  if (state.pathWatchTimer !== null) clearTimeout(state.pathWatchTimer);
+  state.pathWatchTimer = null;
   state.preparedOffer = false;
   state.peerConnection = null;
   state.channels = {};
@@ -1374,6 +1383,7 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
       sdpMLineIndex: event.candidate.sdpMLineIndex,
     });
   };
+  const pathWatch = createPathWatch();
   const candidateErrors = new Set<string>();
   connection.onicecandidateerror = (event) => {
     if (state.peerConnection !== connection) return;
@@ -1412,6 +1422,7 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
       connectedPeers.add(connection);
       clearPathRecovery(state);
       void reportSelectedPath(state, connection).catch(() => undefined);
+      if (state.role === "client" && state.pathWatchTimer === null) watchPath(state, connection, pathWatch);
       if (state.signalHost && state.pathLost) {
         state.pathLost = false;
         post({ type: "peer-path-restored", peerId: state.id });
@@ -1688,6 +1699,35 @@ async function retryPendingIceRestart(state: PeerState): Promise<void> {
   }
 }
 
+function watchPath(state: PeerState, connection: RTCPeerConnection, watch: PathWatch): void {
+  state.pathWatchTimer = window.setTimeout(async () => {
+    const reading = connection.connectionState === "connected" ? await readPath(connection).catch(() => null) : null;
+    if (state.closed || state.peerConnection !== connection) return;
+    const now = Date.now();
+    const step = watch.observe(reading, now);
+    if (step.routeChanged) void reportSelectedPath(state, connection).catch(() => undefined);
+    if (step.upgradeDue && canLeaveRelay(state)) {
+      watch.upgradeStarted(now);
+      state.iceRestartPending = true;
+      void retryPendingIceRestart(state);
+    }
+    watchPath(state, connection, watch);
+  }, PATH_WATCH_INTERVAL_MS);
+}
+
+function canLeaveRelay(state: PeerState): boolean {
+  return (
+    state.iceTransportPolicy !== "relay" &&
+    state.transport === "rtc" &&
+    state.rtcSignIn === null &&
+    state.connectionId !== null &&
+    state.socket?.readyState === WebSocket.OPEN &&
+    !state.iceRestartPending &&
+    !state.iceRestarting &&
+    state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY
+  );
+}
+
 function restartsIce(connection: RTCPeerConnection, offer: string): boolean {
   const current = connection.remoteDescription?.sdp;
   return current !== undefined && iceUfrag(current) !== iceUfrag(offer);
@@ -1825,6 +1865,21 @@ async function readLink(state: PeerState): Promise<{ pairId: string; received: n
   return pair && state.peerConnection === connection && Number.isFinite(received)
     ? { pairId: String(pair.id), received }
     : null;
+}
+
+async function readPath(connection: RTCPeerConnection): Promise<PathReading | null> {
+  const stats = await connection.getStats();
+  const pair = selectedCandidatePair(stats);
+  if (!pair) return null;
+  const local = stats.get(pair.localCandidateId);
+  const remote = stats.get(pair.remoteCandidateId);
+  const bytesReceived = Number(pair.bytesReceived) || 0;
+  return {
+    pairId: String(pair.id),
+    received: bytesReceived + (Number(pair.responsesReceived) || 0),
+    bytesReceived,
+    relayed: local?.candidateType === "relay" || remote?.candidateType === "relay",
+  };
 }
 
 function selectedCandidatePair(stats: RTCStatsReport) {
