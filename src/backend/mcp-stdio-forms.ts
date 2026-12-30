@@ -17,7 +17,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit } from "effect";
 import type { McpFormAnswer } from "./mcp-approval-relay";
 
-export interface McpServerForm {
+interface McpServerForm {
   tool: string;
   message: string;
   requestedSchema: DynamicRecord;
