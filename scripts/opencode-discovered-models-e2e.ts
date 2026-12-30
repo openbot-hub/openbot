@@ -75,10 +75,13 @@ const writeConfig = (path: string) =>
     providers: { [PROVIDER]: provider(path, "openrouter"), "chat-key": provider(CHAT_KEY_ADDRESS, "litellm") },
   });
 
-async function inNewProcess<T>(use: (client: AgentClient) => Promise<T>): Promise<T> {
+async function inNewProcess<T>(
+  use: (client: AgentClient) => Promise<T>,
+  createClient = () => harness.createClient(),
+): Promise<T> {
   await promisify(execFile)(harness.cli.executable, ["service", "stop"], { env: process.env }).catch(() => undefined);
   listReads = 0;
-  const client = harness.createClient();
+  const client = createClient();
   client.start();
   try {
     await startThread(client, { cwd: harness.workspace });
@@ -114,6 +117,12 @@ try {
   assert.ok(!saved.includes(KEY), "The saved list must not have the key.");
 
   listFails = true;
+  const withoutTools = await inNewProcess(turn, () => harness.createProfileClient());
+  assert.deepEqual(
+    withoutTools,
+    { reply: "Answered.", error: null },
+    "A turn without tools, such as channel routing, must keep the model when its list does not load.",
+  );
   const failed = await inNewProcess(async (client) => {
     assert.ok(await listsModel(client), "The model must stay in the list when its list does not load.");
     const answer = await turn(client);
@@ -140,7 +149,9 @@ try {
   await writeConfig(NEW_ADDRESS);
   const moved = await inNewProcess(listsModel);
   assert.equal(moved, false, "A new address must not get the models of the old one.");
-  process.stdout.write(`passed: ${JSON.stringify({ version: harness.cli.version, listed, failed, moved })}\n`);
+  process.stdout.write(
+    `passed: ${JSON.stringify({ version: harness.cli.version, listed, withoutTools, failed, moved })}\n`,
+  );
 } finally {
   await harness.stop();
   endpoint.closeAllConnections();

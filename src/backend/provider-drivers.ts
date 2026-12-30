@@ -1404,6 +1404,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
             goKey: savedGoKeyPlugin(cli, context),
             thinkingLimit: thinkingLimitPlugin(cli, context),
+            discoveredModels: discoveredModelsPlugin(cli, context, {
+              ...process.env,
+              ...context.agentEnvironment?.(),
+              ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
+            }),
           }),
           ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
         }),

@@ -2139,6 +2139,9 @@ does not apply. The message failed, and the second refusal moved the agent to an
   asks for the plain `/models` list, as OpenCode does, before it takes the key as refused. It does not ask
   for a provider that sends the token of an OpenCode identity, because only OpenCode has that token.
 
+The client for turns without tools (`createProfileClient`) loads the plugin too. Channel routing starts a new
+process for each message, so it met the late list each time, while the lead answered in direct chat (#45763).
+
 The first start of a new provider has no saved list and works as before. When OpenCode keeps this list
 between processes, the plugin can go. `scripts/opencode-discovered-models-e2e.ts` covers it with a real
 OpenCode (checked with 2.6.7 and 2.7.0).
