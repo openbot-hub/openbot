@@ -26,8 +26,8 @@ import {
   insertAtSelection,
 } from "@openbot/ui/features/conversation/ComposerEditor";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
-import { KIND_LABEL } from "@openbot/ui/features/workflows/WorkflowAddMenu";
 import { customStepName } from "@openbot/ui/features/workflows/workflow-board";
+import { KIND_LABEL } from "@openbot/ui/features/workflows/workflow-kinds";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";

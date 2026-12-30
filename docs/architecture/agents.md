@@ -1713,9 +1713,18 @@ a paused workflow.
   agent's own chat or in a side thread that the person opened or branched
   (`AgentTasks.isPersonThread`: origin `user`, no routine, no messaging link or channel). A routine or
   workflow run, an external chat, a thread that the agent started or an agent message gets a tool
-  failure: a run can carry text from outside, such as a webhook body, and a run can send messages and
-  post to outside services. Reads stay open. No tool waits for a run, so the guidance tells the agent
+  failure for `delete_workflow` and `run_workflow`: a run can carry text from outside, such as a webhook
+  body, and a run can send messages and post to outside services. Reads stay open. No tool waits for a run, so the guidance tells the agent
   to read the run once and report what still runs.
+- In such a turn, `edit_workflow` shows an approval card (`WorkflowEditApproval`, `ownerOnly`, also for
+  an agent with Full access). An external chat, a channel and a turn that serves one still get a tool failure.
+  The host checks the edit first, then lists each change from the two graphs (`workflow-change-list.ts`),
+  not from the text of the agent. Secrets in the list are masked. The card names an agent, a channel, a
+  connection and a mailbox; a messaging place stays an ID. After Approve, the host saves the graph that the
+  card listed, one time. When the revision or the title changed after the card opened, it saves nothing and
+  the agent makes a new proposal. An approval does not run the workflow and does not cover a later edit.
+  The list goes in `command` and the title in `reason` of the usual approval, so the Team API has no new
+  field: `workflowChangeApproval` (`packages/team-client`) reads it, and an older client shows it as text.
 - A team member's message on a server can use all workflow tools with the rights that the member has
   on Workflows (`workflow-access.ts`, the same rules as `workflows-v1`): a change or a delete needs the
   manage level for each step agent, before and after the change, a run needs the chat level, and only
@@ -1726,7 +1735,7 @@ a paused workflow.
 - `delete_workflow` also waits for the person's approval card (`awaitToolApproval` with `alwaysAsk`),
   also for an agent with Full access: a delete loses the runs and versions. A decline is a tool
   failure that tells the agent not to try again. The guidance tells the agent not to ask in chat
-  first, so the person answers once. `scripts/agent-workflow-gate-e2e.ts` checks both rules.
+  first, so the person answers once. `scripts/agent-workflow-gate-e2e.ts` checks these rules.
 
 ## CRM
 

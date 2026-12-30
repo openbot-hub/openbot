@@ -3,8 +3,10 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
-import { AGENT_PROVIDERS, type AgentAccessLevel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentAccessLevel, type AgentApproval } from "@openbot/contracts/ipc";
+import { workflowChangeApproval } from "@openbot/team-client/workflow-change-approval";
 import { Effect } from "effect";
 import { z } from "zod";
 import { creditWorkflowModel, creditWorkflowModelId } from "../src/backend/workflows/credit-media";
@@ -113,6 +115,7 @@ interface WorkflowToolArgs {
         fields: { target: "email"; mode: "send" | "draft"; action: "send"; to: string; title: string };
       }
     | { op: "update"; node: string; fields: { schedule: { kind: string } } | { prompt: string } }
+    | { op: "remove"; node: string }
   )[];
   fromNodeId?: string;
 }
@@ -168,7 +171,7 @@ const PAID_MODEL: CreditMediaModel = {
   promptRequired: true,
   prices: [{ resolution: null, unit: "item", credits: 1.5, silentCredits: null }],
 };
-const approvals: { requestId: string | number; reason: string | null }[] = [];
+const approvals: AgentApproval[] = [];
 const openAgents = () => {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -194,8 +197,7 @@ const openAgents = () => {
   });
 
   agents.on("event", (event) => {
-    if (event.type === "approval")
-      approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
+    if (event.type === "approval") approvals.push(event.approval);
   });
   return { database, agents };
 };
@@ -297,6 +299,22 @@ async function callFromRoutine(name: string, agentId: string, tool: string, args
   return result;
 }
 
+async function proposedFromRoutine(
+  name: string,
+  agentId: string,
+  args: WorkflowToolArgs,
+  answer: (approval: AgentApproval) => Promise<void>,
+) {
+  const before = approvals.length;
+  const result = callFromRoutine(name, agentId, "edit_workflow", args);
+  const approval = await waitFor(`${name} card`, () => approvals[before]);
+  await answer(approval);
+  return { ...(await result), approval, card: workflowChangeApproval(approval) };
+}
+
+const answerCard = (decision: "accept" | "decline") => (approval: AgentApproval) =>
+  runCauseEffect(agents.respondToApproval({ requestId: approval.requestId, decision }));
+
 function threadsIdle(agentId: string) {
   return waitFor("the side thread turns to end", () =>
     agents.listTasks(agentId).tasks.every((task) => task.state !== "running" && task.state !== "queued"),
@@ -362,7 +380,6 @@ try {
   const listed = await callFromRoutine("list from a routine run", agent.id, "list_workflows", {});
   pass("A routine run can list workflows", listed.success && listed.text.includes("Gate check"), listed.text);
   for (const [tool, args] of [
-    ["edit_workflow", { workflowId, title: "Changed by a run" }],
     ["run_workflow", { workflowId }],
     ["delete_workflow", { workflowId }],
   ] as const) {
@@ -509,6 +526,7 @@ try {
   await threadsIdle(agent.id);
   const agentThread = agents.listTasks(agent.id).tasks.find((task) => task.origin === "agent");
   assert.ok(started.success && agentThread, started.text);
+  pass("No refused call showed an approval card", approvals.length === 0, JSON.stringify(approvals));
   const beforeAgentThread = toolLogs().length;
   await runCauseEffect(
     agents.sendMessage(
@@ -516,19 +534,139 @@ try {
       PERSON,
     ),
   );
+  await answerCard("decline")(await waitFor("the card in the agent's thread", () => approvals[0]));
   const inAgentThread = await logged("edit in the agent's thread", beforeAgentThread);
   await threadsIdle(agent.id);
   pass(
-    "A person's message in a thread that the agent started cannot use edit_workflow",
+    "An edit in a thread that the agent started waits for a card, and a decline saves nothing",
     !inAgentThread.success &&
-      inAgentThread.text.includes(REFUSAL) &&
+      inAgentThread.text.includes("did not approve") &&
+      approvals.length === 1 &&
       JSON.stringify(await stored(workflowId)) === JSON.stringify(renamed),
     inAgentThread.text,
   );
 
   const run = await callFromChat("run from the person", agent.id, "run_workflow", { workflowId });
   pass("A person's message can run a workflow", run.success && run.text.includes("runId"), run.text);
-  pass("No refused call showed an approval card", approvals.length === 0, JSON.stringify(approvals));
+
+  const SAVED_KEY = `sk-proj-${"a1B2c3D4".repeat(6)}`;
+  const planned = await callFromChat("create the workflow to propose for", agent.id, "edit_workflow", {
+    title: "Proposal check",
+    ops: [
+      { op: "add", ref: "first", kind: "llm", fields: { prompt: "Check\nthe case." } },
+      { op: "add", ref: "second", kind: "llm", fields: { prompt: "Write the note." } },
+    ],
+  });
+  const plannedIds = z
+    .object({ workflowId: z.string(), ids: z.object({ first: z.string(), second: z.string() }) })
+    .parse(JSON.parse(planned.text));
+  const proposal: WorkflowToolArgs = {
+    workflowId: plannedIds.workflowId,
+    title: "Proposal checked",
+    ops: [
+      { op: "update", node: plannedIds.ids.first, fields: { prompt: `Check\n+ all cases with ${SAVED_KEY}` } },
+      { op: "remove", node: plannedIds.ids.second },
+      { op: "add", ref: "third", kind: "agent", fields: { agentId: agent.id } },
+    ],
+  };
+  const plannedGraph = async () =>
+    JSON.stringify((await Effect.runPromise((workflows ?? assert.fail()).get(plannedIds.workflowId))).graph);
+  const plannedBefore = JSON.stringify([await stored(plannedIds.workflowId), await plannedGraph()]);
+  const refusedCard = await proposedFromRoutine(
+    "declined edit of a routine run",
+    agent.id,
+    proposal,
+    async (approval) => {
+      await assert.rejects(
+        runCauseEffect(
+          agents.respondToApproval(
+            { requestId: approval.requestId, decision: "accept" },
+            { owner: false, person: { id: MEMBER.id, canAdminister: false } },
+          ),
+        ),
+      );
+      await answerCard("decline")(approval);
+    },
+  );
+  pass(
+    "An edit of a routine run shows a card with the exact changes and no secret, also when the agent approves by itself",
+    refusedCard.card?.title === "Proposal check" &&
+      isDeepStrictEqual(
+        refusedCard.card.changes.map(({ change, subject, name }) => [change, subject, name]),
+        [
+          ["Removed", "llm", ""],
+          ["Changed", "title", ""],
+          ["Changed", "llm", ""],
+          ["Added", "agent", "Builder"],
+        ],
+      ) &&
+      refusedCard.card.changes[2]?.fields[0]?.before === "Check\nthe case." &&
+      refusedCard.card.changes[2].fields[0].after?.startsWith("Check\n+ all cases with ") === true &&
+      !JSON.stringify(refusedCard.approval).includes(SAVED_KEY),
+    JSON.stringify(refusedCard.approval),
+  );
+  pass(
+    "A member cannot approve the card, and a declined card saves nothing",
+    !refusedCard.success &&
+      refusedCard.text.includes("did not approve") &&
+      JSON.stringify([await stored(plannedIds.workflowId), await plannedGraph()]) === plannedBefore,
+    refusedCard.text,
+  );
+  const outdated = await proposedFromRoutine("edit that waited too long", agent.id, proposal, async (approval) => {
+    await Effect.runPromise(
+      (workflows ?? assert.fail()).rename({ workflowId: plannedIds.workflowId, title: "Renamed by the person" }),
+    );
+    await answerCard("accept")(approval);
+  });
+  pass(
+    "An approved card saves nothing when the workflow changed after the card opened",
+    !outdated.success &&
+      outdated.text.includes("changed while the card waited") &&
+      (await stored(plannedIds.workflowId))?.title === "Renamed by the person" &&
+      !(await plannedGraph()).includes("all cases"),
+    outdated.text,
+  );
+  const approved = await proposedFromRoutine("approved edit", agent.id, proposal, answerCard("accept"));
+  const approvedGraph = await plannedGraph();
+  pass(
+    "One approval saves the listed changes",
+    approved.success &&
+      (await stored(plannedIds.workflowId))?.title === "Proposal checked" &&
+      approvedGraph.includes(SAVED_KEY) &&
+      !approvedGraph.includes("Write the note.") &&
+      approvedGraph.includes('"kind":"agent"'),
+    approved.text,
+  );
+  const cardsBeforeNext = approvals.length;
+  const next = await proposedFromRoutine(
+    "edit after the approval",
+    agent.id,
+    { workflowId: plannedIds.workflowId, title: "Changed again" },
+    answerCard("decline"),
+  );
+  pass(
+    "An approval does not cover the next edit",
+    !next.success && approvals.length === cardsBeforeNext + 1,
+    next.text,
+  );
+  const listedBefore = (await Effect.runPromise(workflows.list())).length;
+  const newFlow: WorkflowToolArgs = {
+    title: "Made by a routine",
+    ops: [{ op: "add", ref: "start", kind: "trigger", fields: { trigger: "manual" } }],
+  };
+  const notMade = await proposedFromRoutine("declined create", agent.id, newFlow, answerCard("decline"));
+  const listedAfterDecline = (await Effect.runPromise(workflows.list())).length;
+  const made = await proposedFromRoutine("approved create", agent.id, newFlow, answerCard("accept"));
+  pass(
+    "A new workflow of a routine run is made only after an approval",
+    notMade.card?.creates === true &&
+      !notMade.success &&
+      listedAfterDecline === listedBefore &&
+      made.success &&
+      (await Effect.runPromise(workflows.list())).length === listedBefore + 1,
+    made.text,
+  );
+  approvals.length = 0;
   const declined = await deleteWithAnswer("delete declined", agent.id, workflowId, "decline");
   pass(
     "A delete waits for the person's approval, also with Full access, and a decline keeps the workflow",

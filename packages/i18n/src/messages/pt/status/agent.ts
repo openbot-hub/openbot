@@ -166,6 +166,8 @@ export const messages = {
   "status.agent.addFolders": "Permitir que {agent} altere arquivos em {folders}.",
   "status.agent.newAgentFolders": "Criar o agente {agent} e permitir que ele altere arquivos em {folders}.",
   "status.agent.feedbackSending": "Enviando seu feedback para a equipe do OpenBot…",
+  "status.agent.workflowCreate": "Criar o fluxo de trabalho {title} com as etapas listadas.",
+  "status.agent.workflowChange": "Alterar o fluxo de trabalho {title} conforme listado.",
   "status.agent.workflowDelete":
     "Excluir o fluxo de trabalho {title} com suas execuções e versões. Suas etapas abertas param.",
   "status.agent.deleteAgents": "Excluir {agents} com seus chats e arquivos. Não é possível desfazer.",

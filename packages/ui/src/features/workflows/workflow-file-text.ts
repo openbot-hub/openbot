@@ -5,7 +5,7 @@ import {
   type WorkflowNode,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { KIND_LABEL } from "./WorkflowAddMenu";
+import { KIND_LABEL } from "./workflow-kinds";
 
 const LISTED_FIELDS = 6;
 

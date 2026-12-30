@@ -157,6 +157,8 @@ export const messages = {
   "status.agent.addFolders": "السماح لـ {agent} بتغيير الملفات في {folders}.",
   "status.agent.newAgentFolders": "إنشاء الوكيل {agent} والسماح له بتغيير الملفات في {folders}.",
   "status.agent.feedbackSending": "جارٍ إرسال ملاحظاتك إلى فريق OpenBot…",
+  "status.agent.workflowCreate": "إنشاء سير العمل {title} بالخطوات المدرجة.",
+  "status.agent.workflowChange": "تغيير سير العمل {title} كما هو مدرج.",
   "status.agent.workflowDelete": "احذف سير العمل {title} مع عمليات تشغيله وإصداراته. تتوقف خطواته المفتوحة.",
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
   "status.agent.deleteAgentsWithProviderHistory":

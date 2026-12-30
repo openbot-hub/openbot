@@ -210,6 +210,8 @@ export const messages = {
     "{agent} agentini yaratish va unga {folders} ichidagi fayllarni oʻzgartirishga ruxsat berish.",
   "status.agent.feedbackPreparing": "Fikr-mulohazangiz tayyorlanmoqda…",
   "status.agent.feedbackSending": "Fikr-mulohazangiz OpenBot jamoasiga yuborilmoqda…",
+  "status.agent.workflowCreate": "{title} ish jarayonini koʻrsatilgan bosqichlar bilan yaratish.",
+  "status.agent.workflowChange": "{title} ish jarayonini roʻyxatdagidek oʻzgartirish.",
   "status.agent.workflowDelete":
     "{title} ish jarayonini barcha ishga tushirishlari va versiyalari bilan oʻchirish. Ochiq bosqichlari toʻxtaydi.",
   "status.agent.deleteAgents":

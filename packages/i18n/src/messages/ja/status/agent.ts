@@ -161,6 +161,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} が {folders} 内のファイルを変更できるようにします。",
   "status.agent.newAgentFolders": "エージェント {agent} を作成し、{folders} 内のファイルを変更できるようにします。",
   "status.agent.feedbackSending": "フィードバックを OpenBot チームに送信しています…",
+  "status.agent.workflowCreate": "ワークフロー {title} を一覧のステップで作成します。",
+  "status.agent.workflowChange": "ワークフロー {title} を一覧のとおりに変更します。",
   "status.agent.workflowDelete":
     "ワークフロー {title} を実行履歴とバージョンごと削除します。実行中のステップは停止します。",
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",

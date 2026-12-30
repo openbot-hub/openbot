@@ -172,6 +172,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} darf Dateien in {folders} ändern.",
   "status.agent.newAgentFolders": "Den Agenten {agent} erstellen und ihn Dateien in {folders} ändern lassen.",
   "status.agent.feedbackSending": "Dein Feedback wird an das OpenBot-Team gesendet…",
+  "status.agent.workflowCreate": "Den Workflow {title} mit den aufgeführten Schritten erstellen.",
+  "status.agent.workflowChange": "Den Workflow {title} wie aufgeführt ändern.",
   "status.agent.workflowDelete":
     "Den Workflow {title} mit seinen Ausführungen und Versionen löschen. Seine offenen Schritte werden beendet.",
   "status.agent.deleteAgents": "{agents} mit ihren Chats und Dateien löschen. Das lässt sich nicht rückgängig machen.",
