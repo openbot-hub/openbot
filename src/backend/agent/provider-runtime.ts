@@ -96,6 +96,7 @@ import {
   devinMcpServerName,
   grokMcpServerName,
   type McpServerDrop,
+  type McpSessionChat,
   providerMcpServerName,
 } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
@@ -669,6 +670,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
+  readonly #unboundComputerUseFailures = new Map<string, AgentProvider>();
+  readonly #reportComputerUseFailure: ((provider: AgentProvider, chat: McpSessionChat | null) => void) | undefined;
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
   readonly #poolInUse = new Map<AgentProvider, string | null>();
   readonly #resetCredits = new WeakMap<AgentClient, number | null>();
@@ -791,6 +794,7 @@ export class ProviderRuntime implements ProviderPort {
     recordCodexMcpStart?: (config: McpServerConfig) => void;
     reportRefusedMcpToolList?: (server: string, text: string) => void;
     mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
+    reportComputerUseFailure?: (provider: AgentProvider, chat: McpSessionChat | null) => void;
     accounts?: ProviderAccountStore;
     idleRelease?: ProviderIdleRelease;
   }) {
@@ -800,6 +804,13 @@ export class ProviderRuntime implements ProviderPort {
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
     this.#conversation = options.conversation;
+    this.#reportComputerUseFailure = options.reportComputerUseFailure;
+    this.#conversation.onThreadBound((threadId) => {
+      const provider = this.#unboundComputerUseFailures.get(threadId);
+      if (!provider) return;
+      this.#unboundComputerUseFailures.delete(threadId);
+      this.#reportComputerUseFailure?.(provider, this.#boundChat(threadId));
+    });
     this.#hooks = options.hooks;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -6794,7 +6805,22 @@ export class ProviderRuntime implements ProviderPort {
     });
     if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && (client.provider === "codex" || key === config.name))
       this.#reportGitHubToolsFailure(client.provider);
-    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) this.#reportComputerUseFailure(client.provider);
+    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) {
+      const chat = getRecord(params, "chat");
+      const agentId = getString(chat, "agentId");
+      const chatThreadId = getString(chat, "threadId");
+      if (threadId && !this.#conversation.agentForThread(threadId)) {
+        this.#unboundComputerUseFailures.set(threadId, client.provider);
+        const [oldest] = this.#unboundComputerUseFailures.keys();
+        if (oldest !== undefined && this.#unboundComputerUseFailures.size > REPORTED_MCP_FAILURES_LIMIT)
+          this.#unboundComputerUseFailures.delete(oldest);
+      } else {
+        this.#reportComputerUseFailure?.(
+          client.provider,
+          agentId && chatThreadId ? { agentId, threadId: chatThreadId } : this.#boundChat(threadId),
+        );
+      }
+    }
     if (!config || !server) return;
     this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexMcpFailureKind(message) : undefined);
     const signIn =
@@ -7540,14 +7566,11 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  #reportComputerUseFailure(provider: AgentProvider): void {
-    const key = [provider, COMPUTER_USE_MCP_SERVER_ID].join("\u0000");
-    if (this.#reportedMcpFailures.has(key)) return;
-    this.#reportedMcpFailures.add(key);
-    this.#emitError(
-      `${provider}_computer_use_not_started`,
-      sourceText("error.backend.computerUseNotStarted", { provider: agentProviderName(provider) }),
-    );
+  #boundChat(externalThreadId: string | null | undefined): McpSessionChat | null {
+    const agentId = externalThreadId ? this.#conversation.agentForThread(externalThreadId) : undefined;
+    return externalThreadId && agentId && this.#conversation.isChatSession(externalThreadId)
+      ? { agentId, threadId: this.#conversation.publicThreadId(agentId, externalThreadId) }
+      : null;
   }
 
   #recordProviderError(provider: AgentProvider, error: unknown): void {

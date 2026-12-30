@@ -184,6 +184,7 @@ import {
   type AcpStdioRelay,
   acpMcpServerName,
   acpMcpServers,
+  chatThreadParam,
   computerUseParam,
   forwardedMcpServer,
   MCP_RECONNECT_HEADER,
@@ -193,9 +194,11 @@ import {
   type McpForwarderSource,
   type McpReconnectSource,
   type McpServerSource,
+  type McpSessionChat,
   type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  mcpSessionChat,
   type ResolvedMcpServer,
   relaysAcpStdioServer,
   type SessionMcpScope,
@@ -861,6 +864,7 @@ interface AcpThread {
   withoutMcpServers: boolean;
   withoutPeerMcpServers: boolean;
   agentId: string | null;
+  chatThreadId: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
   restore: AcpSessionRestore;
@@ -900,6 +904,7 @@ type ReleasedAcpThread = Pick<
   | "withoutMcpServers"
   | "withoutPeerMcpServers"
   | "agentId"
+  | "chatThreadId"
   | "instructionsSent"
   | "contextUsed"
   | "promptsSinceInstructions"
@@ -1294,6 +1299,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       withoutMcpServers,
       withoutPeerMcpServers,
       agentId,
+      chatThreadId,
       instructionsSent,
       contextUsed,
       promptsSinceInstructions,
@@ -1308,6 +1314,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       withoutMcpServers,
       withoutPeerMcpServers,
       agentId,
+      chatThreadId,
       instructionsSent,
       contextUsed,
       promptsSinceInstructions,
@@ -1327,6 +1334,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           withoutMcpServers: released.withoutMcpServers,
           withoutPeerMcpServers: released.withoutPeerMcpServers,
           openbotAgentId: released.agentId ?? undefined,
+          openbotThreadId: released.chatThreadId ?? undefined,
         },
         true,
       ),
@@ -3064,6 +3072,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         withoutMcpServers: thread.withoutMcpServers,
         withoutPeerMcpServers: thread.withoutPeerMcpServers,
         openbotAgentId: thread.agentId ?? undefined,
+        openbotThreadId: thread.chatThreadId ?? undefined,
         model: thread.currentModelId,
       },
       true,
@@ -3323,6 +3332,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     } else if (held && !recovering) {
       held.developerInstructions = getString(params, "developerInstructions") ?? held.developerInstructions;
       held.agentId ??= mcpAgentParam(params);
+      held.chatThreadId ??= chatThreadParam(params);
       yield* this.#configuration.applyConfig(
         held,
         this.#requestedModel(params),
@@ -3430,6 +3440,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (held.openPrompts > 0) return yield* providerFailure(new ProviderSessionBusyError(this.#label));
     held.developerInstructions = getString(params, "developerInstructions") ?? held.developerInstructions;
     held.agentId ??= mcpAgentParam(params);
+    held.chatThreadId ??= chatThreadParam(params);
     yield* this.#configuration.applyConfig(
       held,
       this.#requestedModel(params),
@@ -3598,8 +3609,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             if (stdioRelay === "all" || stdioRelay === "non-computer-use" || stdioRelay === "working-directory") {
               const relayed = providerResult(
                 yield* Effect.result(
-                  this.#relayStdioMcpServers(given, cwd, stdioRelay, (name) =>
-                    this.#mcpForms(name, agentId, () => threadRef),
+                  this.#relayStdioMcpServers(
+                    given,
+                    cwd,
+                    stdioRelay,
+                    (name) => this.#mcpForms(name, agentId, () => threadRef),
+                    mcpSessionChat(mcpScope),
                   ),
                 ),
               );
@@ -3738,6 +3753,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 sourceText("error.backend.mcpServerFailedToStart", {
                   reason: shownFailureDetail(redactMcpValues(this.#redact(refusalReason(cause)), secrets)),
                 }),
+                mcpSessionChat(mcpScope),
               );
               sentAt = Date.now();
               opened = yield* Effect.result(openSession(mcpServers));
@@ -4181,6 +4197,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     cwd: string,
     stdioRelay: AcpStdioRelay,
     formsOf?: (serverName: string) => StdioMcpForms | undefined,
+    chat: McpSessionChat | null = null,
   ) {
     const used: UsedRelay<StdioMcpRelay>[] = [];
     const release = ({ key, entry, generation }: UsedRelay<StdioMcpRelay>) =>
@@ -4240,6 +4257,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   cwd,
                   server.name,
                   sourceText("error.backend.mcpServerStartAbandoned", { provider: this.#label }),
+                  chat,
                 ),
             };
             const kept =
@@ -6562,7 +6580,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!failed) return false;
     const { server, detail, started } = failed;
     thread.leftOutMcpServers.set(server, turn.id);
-    this.#reportFailedMcpServer(thread.cwd, server.name, detail);
+    this.#reportFailedMcpServer(thread.cwd, server.name, detail, mcpSessionChat(thread));
     const stale = thread.transport;
     if (started && stale) {
       const transport = yield* this.#startSessionProcess(thread.cwd, () => thread);
@@ -6622,7 +6640,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const kind = mcpProviderFailureKind(reason);
     if (kind === "failed") {
-      this.#reportFailedMcpServer(thread.cwd, name, sourceText("error.backend.mcpServerFailedToStart", { reason }));
+      this.#reportFailedMcpServer(
+        thread.cwd,
+        name,
+        sourceText("error.backend.mcpServerFailedToStart", { reason }),
+        mcpSessionChat(thread),
+      );
       return;
     }
     const saved = this.#savedMcpServerName(thread.cwd, name);
@@ -6650,10 +6673,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return refused ? given.find((entry) => entry.name === refused) : undefined;
   }
 
-  #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
-    this.options.reportMcpDrops?.(this.provider, [
-      { name: this.#savedMcpServerName(cwd, name), reason: "failed_to_start", detail },
-    ]);
+  #reportFailedMcpServer(cwd: string, name: string, detail: string, chat: McpSessionChat | null): void {
+    this.options.reportMcpDrops?.(
+      this.provider,
+      [{ name: this.#savedMcpServerName(cwd, name), reason: "failed_to_start", detail }],
+      chat,
+    );
   }
 
   #savedMcpServerName(cwd: string, name: string): string {

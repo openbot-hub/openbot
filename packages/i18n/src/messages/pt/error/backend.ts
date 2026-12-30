@@ -532,6 +532,10 @@ export const messages = {
     "{provider} não conseguiu obter as ferramentas do GitHub, porque o GitHub não respondeu. Abra o GitHub na Loja, Apps, e conecte-o de novo se ele pedir. Depois inicie um novo chat para tentar de novo.",
   "error.backend.computerUseNotStarted":
     "{provider} não conseguiu iniciar o uso do computador, então os agentes não podem usar outros apps agora. Inicie um novo chat para tentar de novo. Se falhar de novo, reinicie o OpenBot e verifique a configuração em Configurações, Uso do computador.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "O uso do computador não iniciou para {agent} no chat principal, então este agente não pode usar outros apps ali. Inicie um novo chat com ele para tentar de novo. Se falhar de novo, reinicie o OpenBot e verifique Configurações, Uso do computador.",
+  "error.backend.computerUseNotStartedInThread":
+    "O uso do computador não iniciou para {agent} em “{thread}”, então este agente não pode usar outros apps ali. Inicie um novo chat ou thread para tentar de novo. Se falhar de novo, reinicie o OpenBot e verifique Configurações, Uso do computador.",
   "error.backend.mcpAppReconnect":
     "{name} no ChatGPT pede que você entre de novo. Reconecte {name} no ChatGPT e peça de novo ao agente.",
   "error.backend.mcpAppAutoReview":

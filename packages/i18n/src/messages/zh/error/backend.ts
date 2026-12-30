@@ -451,6 +451,10 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.computerUseNotStarted":
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
+  "error.backend.computerUseNotStartedInMainChat":
+    "{agent} 在主聊天中未能启动 Computer Use，所以该智能体无法在那里使用其他应用。请与该智能体开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并检查 设置、Computer Use。",
+  "error.backend.computerUseNotStartedInThread":
+    "{agent} 在“{thread}”中未能启动 Computer Use，所以该智能体无法在那里使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并检查 设置、Computer Use。",
   "error.backend.codexAutoReviewRequired":
     "你所在组织的 Codex 策略要求自动审核。该助手的操作由 Codex 批准或拒绝，因此 OpenBot 不会事先询问你。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",

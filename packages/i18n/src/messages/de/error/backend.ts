@@ -554,6 +554,10 @@ export const messages = {
     "{provider} konnte die GitHub-Tools nicht laden, weil GitHub nicht geantwortet hat. Öffne GitHub unter Marketplace, Apps und verbinde es erneut, wenn du dazu aufgefordert wirst. Starte dann einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.computerUseNotStarted":
     "{provider} konnte die PC-Steuerung nicht starten, deshalb können Agenten gerade keine anderen Apps verwenden. Starte einen neuen Chat, um es erneut zu versuchen. Wenn es wieder fehlschlägt, starte OpenBot neu und prüfe die Einrichtung unter Einstellungen, PC-Steuerung.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Die PC-Steuerung ist für {agent} im Hauptchat nicht gestartet. Der Agent kann dort keine anderen Apps verwenden. Starte einen neuen Chat mit ihm, um es erneut zu versuchen. Klappt es wieder nicht, starte OpenBot neu und prüfe Einstellungen, PC-Steuerung.",
+  "error.backend.computerUseNotStartedInThread":
+    "Die PC-Steuerung ist für {agent} in „{thread}“ nicht gestartet. Der Agent kann dort keine anderen Apps verwenden. Starte einen neuen Chat oder Thread. Klappt es wieder nicht, starte OpenBot neu und prüfe Einstellungen, PC-Steuerung.",
   "error.backend.codexAutoReviewRequired":
     "Die Codex-Richtlinie deiner Organisation verlangt eine automatische Prüfung. Codex genehmigt die Aktionen dieses Agenten oder lehnt sie ab, deshalb fragt OpenBot dich nicht vorher.",
   "error.backend.mcpOAuthProxyUnavailable":

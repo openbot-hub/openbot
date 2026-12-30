@@ -1440,6 +1440,7 @@ export class ThreadLifecycle {
   #routineParams(agentId: string, params: DynamicRecord): DynamicRecord {
     return {
       ...waitingForMcpStartup(params),
+      openbotThreadId: undefined,
       ...(this.#hooks.shortRoutineCache(agentId) ? { shortPromptCache: true } : {}),
     };
   }
@@ -1567,7 +1568,7 @@ export class ThreadLifecycle {
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client, mcpTask),
-      ...this.#mcpAgentParam(agent, client),
+      ...this.#mcpAgentParam(agent, client, publicThreadId),
       ...this.#withoutMcpServersParam(client, mcpTask, mcpTaskApps),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
@@ -2192,8 +2193,12 @@ export class ThreadLifecycle {
     return client.provider === "codex" || (!mcpTask && agentComputerUseEnabled(agent)) ? {} : { computerUse: false };
   }
 
-  #mcpAgentParam(agent: AgentSummary, client: AgentClient): { openbotAgentId?: string } {
-    return client.provider === "codex" ? {} : { openbotAgentId: agent.id };
+  #mcpAgentParam(
+    agent: AgentSummary,
+    client: AgentClient,
+    publicThreadId: string,
+  ): { openbotAgentId?: string; openbotThreadId?: string } {
+    return client.provider === "codex" ? {} : { openbotAgentId: agent.id, openbotThreadId: publicThreadId };
   }
 
   #withoutMcpServersParam(
@@ -2569,7 +2574,7 @@ export class ThreadLifecycle {
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client, mcpTask),
-      ...this.#mcpAgentParam(agent, client),
+      ...this.#mcpAgentParam(agent, client, publicThreadId),
       ...this.#withoutMcpServersParam(client, mcpTask, mcpTaskApps),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),

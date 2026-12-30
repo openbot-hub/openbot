@@ -510,6 +510,10 @@ export const messages = {
     "{provider}, GitHub yanıt vermediği için GitHub araçlarını alamadı. Pazaryeri, Uygulamalar bölümünde GitHub öğesini açın ve isterse yeniden bağlayın. Ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.computerUseNotStarted":
     "{provider}, Bilgisayar Kullanımı'nı başlatamadı, bu yüzden ajanlar şu anda başka uygulamaları kullanamıyor. Yeniden denemek için yeni bir sohbet başlatın. Yine başarısız olursa OpenBot'u yeniden başlatın ve Ayarlar, Bilgisayar Kullanımı bölümünde kurulumu kontrol edin.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Bilgisayar Kullanımı, ana sohbette {agent} için başlamadı. Bu ajan orada başka uygulamaları kullanamıyor. Yeniden denemek için bu ajanla yeni bir sohbet başlatın. Yine başarısız olursa OpenBot'u yeniden başlatın ve Ayarlar, Bilgisayar Kullanımı bölümünü kontrol edin.",
+  "error.backend.computerUseNotStartedInThread":
+    "Bilgisayar Kullanımı, “{thread}” içinde {agent} için başlamadı. Bu ajan orada başka uygulamaları kullanamıyor. Yeni bir sohbet veya konu başlatın. Yine başarısız olursa OpenBot'u yeniden başlatın ve Ayarlar, Bilgisayar Kullanımı bölümünü kontrol edin.",
   "error.backend.codexAutoReviewRequired":
     "Kuruluşunun Codex ilkesi otomatik incelemeyi zorunlu kılıyor. Bu ajanın işlemlerini Codex onaylar veya reddeder, bu yüzden OpenBot önce sana sormaz.",
   "error.backend.mcpOAuthProxyUnavailable":
