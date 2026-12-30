@@ -294,6 +294,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetSwitching": "Switching to {target}…",
   "status.agent.meetUpdating": "I’ll use your correction…",
   "status.agent.meetCancelled": "I’ve cancelled that request.",
+  "status.agent.meetMentionNeeded":
+    "I answered several messages in a row. For another answer, start your message with @{name}.",
   "status.agent.meetReviewing": "Reading the meeting notes…",
   "status.agent.meetThinking": "I’m working on your question…",
   "status.agent.meetSending": "Sending the reply to Meet…",
