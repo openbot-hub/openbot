@@ -65,7 +65,7 @@ export function ScheduleMonthScreen() {
   }
 
   return (
-    <SettingsContent>
+    <SettingsContent scrollEnabled={!isAndroid}>
       <SheetCloseAction onPress={() => router.dismiss()} />
       {isAndroid ? (
         <AndroidHeaderButton

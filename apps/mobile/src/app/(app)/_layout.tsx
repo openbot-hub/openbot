@@ -601,7 +601,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-settings" options={formSheet([0.85])} />
         <Stack.Screen name="server-routines/index" options={largeTitlePage} />
         <Stack.Screen name="schedule-filter" options={formSheet([0.85])} />
-        <Stack.Screen name="schedule-month" options={formSheet([0.45])} />
+        <Stack.Screen name="schedule-month" options={formSheet([isAndroid ? 0.5 : 0.45])} />
         <Stack.Screen name="server-routines/agent-routine" options={routinePage} />
         <Stack.Screen name="server-routines/channel-routine" options={routinePage} />
         <Stack.Screen name="server-tasks" options={largeTitlePage} />

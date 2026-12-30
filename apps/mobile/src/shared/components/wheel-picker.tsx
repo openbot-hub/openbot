@@ -100,7 +100,6 @@ export function WheelPicker({ label, value, options, onChange }: WheelPickerProp
       />
       <Animated.ScrollView
         ref={list}
-        nestedScrollEnabled
         contentOffset={{ x: 0, y: start }}
         contentContainerStyle={{ paddingVertical: ROWS_BESIDE * ROW_HEIGHT }}
         snapToInterval={ROW_HEIGHT}

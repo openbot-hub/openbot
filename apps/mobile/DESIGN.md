@@ -183,7 +183,8 @@ The Schedule page (`features/servers/screens/server-routines-screen.tsx`) has th
 of the selected day below it. The title is the shown month.
 
 - The title and its switch icon are one button. It opens the `schedule-month` sheet with one wheel for the
-  month and one for the year (`WheelPicker`: the native wheel on iOS, a snapping list on Android). The calendar
+  month and one for the year (`WheelPicker`: the native wheel on iOS, a snapping list on Android). The Android
+  sheet does not scroll its content, or a drag on a wheel moves the sheet. The calendar
   behind the sheet follows the wheels at once. Today, at the top right, shows only when the wheels are on a
   different month, and it goes back to the current day.
 - The title moves with the finger (`ScheduleTitle`). Each pager writes its scroll position to a shared value on
