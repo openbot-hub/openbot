@@ -621,6 +621,15 @@ async function main(): Promise<void> {
       );
     }
     recordCases("late-field-value-covered");
+    await covered.contents.executeJavaScript(
+      `(async () => {
+        const root = document.documentElement;
+        root.remove();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        document.append(root);
+      })()`,
+    );
+    await nextFrame(covered.view, covered.contents);
     const beforeQueued = covered.view.frames.length;
     await covered.contents.executeJavaScript(
       `(async () => {
@@ -647,7 +656,7 @@ async function main(): Promise<void> {
         "The view shows a value that the page set in a frame callback.",
       );
     }
-    recordCases("frame-callback-value-covered");
+    recordCases("frame-callback-value-covered", "cover-continues-without-root");
 
     await covered.contents.executeJavaScript(`document.getElementById('bank').src = '${BANK}/check'`);
     await loaded(covered.contents, 2);

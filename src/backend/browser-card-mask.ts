@@ -87,9 +87,9 @@ const CARD_MASK = `
     };
     const afterFrameCallbacks = new ResizeObserver(checkFields);
     const checkBeforePaint = () => {
-      afterFrameCallbacks.disconnect();
-      afterFrameCallbacks.observe(document.documentElement);
       requestAnimationFrame(checkBeforePaint);
+      afterFrameCallbacks.disconnect();
+      if (document.documentElement) afterFrameCallbacks.observe(document.documentElement);
     };
     const holdsSelection = () => {
       for (const field of fields) if (field.isConnected && field.getRootNode().activeElement === field) return true;
