@@ -473,6 +473,8 @@ export const messages = {
     "サーバーは終了コード {code} で、応答する前に停止し、エラーテキストを出力しませんでした。OpenBot はターミナルより少ない環境変数でサーバーを起動し、ターミナルのフォルダーでは起動しません。API キーなどの変数が必要な場合は、「引き継ぐ環境変数」にその名前を追加してください。サーバーは OpenBot を実行しているコンピューターから値を受け取ります。フォルダーのファイルを読む場合は、「作業ディレクトリ」をそのフォルダーに設定してください。その場合、このサーバーを使えるのは Claude と Codex のエージェントだけです。",
   "error.backend.mcpServerDownloadFailed":
     "ダウンロードに失敗したため、サーバーが起動しませんでした。インターネット接続を確認してから、もう一度お試しください。",
+  "error.backend.mcpServerDownloadUnfinished":
+    "ダウンロードが {seconds} 秒以内に終わらなかったため、サーバーが起動しませんでした。キーはまだ確認されていません。もう一度お試しください。ダウンロード済みの部分は保持されます。",
   "error.backend.mcpServerCaFileUnusable":
     "証明書ファイル {path} が見つからないか無効なため、サーバーが起動しませんでした。OpenBot を実行しているコンピューターのホームフォルダーにある .npmrc または .bunfig.toml ファイルの cafile 行を修正するか削除してから、もう一度お試しください。",
   "error.backend.mcpServerFailedToStart": "サーバーが起動しませんでした: {reason}",

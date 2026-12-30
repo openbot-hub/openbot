@@ -388,6 +388,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "服务器以退出代码 {code} 在响应之前就停止了，并且没有输出错误文本。OpenBot 启动它时使用的环境变量比终端少，也不在终端所在的文件夹中启动。如果它需要某个变量（例如 API 密钥），请在“环境变量传递”中添加该变量名：服务器会从运行 OpenBot 的电脑获取其值。如果它从某个文件夹读取文件，请将“工作文件夹”设为该文件夹：这样只有 Claude 和 Codex 智能体能使用此服务器。",
   "error.backend.mcpServerDownloadFailed": "服务器没有启动，因为下载失败。请检查网络连接，然后重试。",
+  "error.backend.mcpServerDownloadUnfinished":
+    "服务器没有启动，因为下载没有在 {seconds} 秒内完成。尚未检查任何密钥。请重试：已下载的部分会保留。",
   "error.backend.mcpServerCaFileUnusable":
     "服务器没有启动，因为证书文件 {path} 不存在或无效。请在运行 OpenBot 的电脑的主文件夹中，修改或删除 .npmrc 或 .bunfig.toml 文件里的 cafile 行，然后重试。",
   "error.backend.mcpServerFailedToStart": "服务器没有启动：{reason}",

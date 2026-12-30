@@ -468,6 +468,8 @@ export const messages = {
     "O servidor parou com o código de saída {code} antes de responder e não escreveu nenhum texto de erro. O OpenBot o inicia com menos variáveis de ambiente que um terminal, e não na pasta do terminal. Se ele precisar de uma variável, como uma chave de API, adicione o nome dela em Variáveis de ambiente repassadas: o servidor então recebe o valor do computador que executa o OpenBot. Se ele ler arquivos de uma pasta, defina Pasta de trabalho para essa pasta: então só os agentes Claude e Codex recebem este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "O servidor não iniciou, porque o download falhou. Verifique a conexão com a internet e tente novamente.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "O servidor não iniciou, porque o download não terminou em {seconds} segundos. Nenhuma chave foi verificada ainda. Tente novamente: as partes já baixadas são mantidas.",
   "error.backend.mcpServerCaFileUnusable":
     "O servidor não iniciou, porque o arquivo de certificado {path} não existe ou não é válido. Corrija ou remova a linha cafile do arquivo .npmrc ou .bunfig.toml na pasta pessoal do computador que executa o OpenBot e tente novamente.",
   "error.backend.mcpServerFailedToStart": "O servidor não iniciou: {reason}",

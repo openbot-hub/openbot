@@ -456,6 +456,8 @@ export const messages = {
     "Serwer zatrzymał się z kodem wyjścia {code} przed odpowiedzią i nie napisał żadnego tekstu błędu. OpenBot uruchamia go z mniejszą liczbą zmiennych środowiskowych niż terminal i nie w folderze terminala. Jeśli potrzebuje zmiennej, na przykład klucza API, dodaj jej nazwę w sekcji Przekazywanie zmiennych środowiskowych: serwer dostanie wtedy wartość z komputera, na którym działa OpenBot. Jeśli czyta pliki z folderu, ustaw Katalog roboczy na ten folder: wtedy ten serwer dostaną tylko agenci Claude i Codex.",
   "error.backend.mcpServerDownloadFailed":
     "Serwer się nie uruchomił, bo jego pobieranie się nie powiodło. Sprawdź połączenie z internetem, a potem spróbuj ponownie.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Serwer się nie uruchomił, bo jego pobieranie nie skończyło się w ciągu {seconds} s. Żaden klucz nie został jeszcze sprawdzony. Spróbuj ponownie: pobrane już części zostają zachowane.",
   "error.backend.mcpServerCaFileUnusable":
     "Serwer się nie uruchomił, bo brakuje pliku certyfikatu {path} lub jest on nieprawidłowy. Popraw lub usuń wiersz cafile w pliku .npmrc lub .bunfig.toml w folderze domowym komputera, na którym działa OpenBot, a potem spróbuj ponownie.",
   "error.backend.mcpServerFailedToStart": "Serwer się nie uruchomił: {reason}",

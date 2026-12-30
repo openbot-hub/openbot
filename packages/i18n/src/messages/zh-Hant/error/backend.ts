@@ -391,6 +391,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "伺服器以退出程式碼 {code} 在響應之前就停止了，並且沒有輸出錯誤文字。OpenBot 啟動它時使用的環境變數比終端少，也不在終端所在的資料夾中啟動。如果它需要某個變數（例如 API 金鑰），請在「環境變數傳遞」中新增該變數名：伺服器會從執行 OpenBot 的電腦取得其值。如果它從某個資料夾讀取檔案，請將「工作資料夾」設為該資料夾：這樣只有 Claude 和 Codex 智慧體能使用此伺服器。",
   "error.backend.mcpServerDownloadFailed": "伺服器沒有啟動，因為下載失敗。請檢查網路連線，然後重試。",
+  "error.backend.mcpServerDownloadUnfinished":
+    "伺服器沒有啟動，因為下載沒有在 {seconds} 秒內完成。尚未檢查任何金鑰。請重試：已下載的部分會保留。",
   "error.backend.mcpServerCaFileUnusable":
     "伺服器沒有啟動，因為證書檔案 {path} 不存在或無效。請在執行 OpenBot 的電腦的主資料夾中，修改或刪除 .npmrc 或 .bunfig.toml 檔案裡的 cafile 行，然後重試。",
   "error.backend.mcpServerFailedToStart": "伺服器沒有啟動：{reason}",

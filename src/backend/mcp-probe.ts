@@ -1553,6 +1553,8 @@ function describeMcpError(error: unknown, config: McpServerConfig, host = mcpSer
 }
 
 function describeMcpErrorText(error: unknown, config: McpServerConfig, host: string | null): string {
+  if (error instanceof McpTimeout && error.output && isPackageDownloadUnfinished(error.output.output))
+    return sourceText("error.backend.mcpServerDownloadUnfinished", { seconds: Math.round(error.timeoutMs / 1000) });
   if (error instanceof McpTimeout && error.output)
     return sourceText("error.backend.mcpServerNoAnswerWithOutput", {
       seconds: Math.round(error.timeoutMs / 1000),
@@ -1606,11 +1608,17 @@ function mcpRemoteBridgeUrl(config: McpServerConfig): string | null {
 
 const UNUSABLE_CA_FILE = /(?:could not (?:find|load)(?: the)?|invalid) CA file:? '([^'\n]{1,300})'/u;
 const BUN_DOWNLOAD_FAILURE = /error: \w+ downloading (?:package manifest|tarball) /u;
+const BUN_DOWNLOAD_START = /^Resolving dependencies$/mu;
+const BUN_DOWNLOAD_END = /^Resolved, downloaded and extracted /mu;
 const NPM_DOWNLOAD_FAILURE =
   /npm (?:ERR!|error) (?:code|errno) (?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b/u;
 
 function isPackageDownloadFailure(output: string): boolean {
   return BUN_DOWNLOAD_FAILURE.test(output) || NPM_DOWNLOAD_FAILURE.test(output);
+}
+
+function isPackageDownloadUnfinished(output: string): boolean {
+  return BUN_DOWNLOAD_START.test(output) && !BUN_DOWNLOAD_END.test(output);
 }
 
 function isConnectionClosed(error: unknown): boolean {
