@@ -642,9 +642,11 @@ sign-in, `openai_base_url` keeps the gateway, because the key can belong to it. 
 The host starts a temporary voice thread with Codex-managed handoffs. OpenBot supplies the voice
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice
-must ask the agent for tasks, chat history, files, tools, private or current information, and any
-request that names the agent as the one to answer. The host gives the agent recent lines from the
-call as context. It masks secrets in the request and the context before it sends them to the agent.
+must ask the agent for tasks, chat history, files, tools, private or current information, questions
+about the user or about the agent itself (its model, memory, instructions, team or tools), and any
+request that names the agent as the one to answer. It must not say that it has no memory (#32490).
+The host gives the agent recent lines from the call as context. It masks secrets in the request and
+the context before it sends them to the agent.
 Only the new request appears as the member's message.
 
 The host sends each new `handoff_request` directly to the selected agent through the usual chat
@@ -678,8 +680,10 @@ while an announced card still waits gets no notice of its own. Just before it sp
 the host checks that the card still waits. The voice does not read the text of the card, and it does not
 say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
 
-The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
-answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
+The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read updates
+and short answers exactly, and to keep each name, number, unit and currency code as written: the
+model can otherwise change, for example, an amount in USDT into dollars (#32752). For longer answers
+the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
 keeps the end of the answer in the input to the summary. The full answer stays in the chat. The
 host removes secrets before it requests a summary and before it sends text for speech. If the

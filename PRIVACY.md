@@ -2371,8 +2371,8 @@ Network traffic can also occur when:
   names of the languages that the user speaks: the dictation language and the preferred languages in
   **Settings → Voice**, or the languages of the app and the system if they are not only English. OpenBot does not send the chat
   history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
-  the chat. For work or questions about the user's chat or files, the voice sends the request to the
-  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  the chat. For work or questions about the user, the agent, or the user's chat or files, the voice sends the
+  request to the agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
   context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
   the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
   handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
