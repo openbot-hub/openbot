@@ -1534,6 +1534,7 @@ images, recordings and evaluation, and the tab preview, stay refused until a mai
   repeats the full number or the security code, before the page paints them.
 - The live view pauses during the fill and when a card frame loads a new document. It starts again when each
   card frame has the mask. If the mask cannot start, the view stays refused, and a new view tries again.
+  The view also stays refused when the card is in a sandboxed frame with no origin of its own.
 - A covered value cannot be copied, cut or dragged, and the view does not send it to the viewer's clipboard.
 - The mask cannot see a number that the page draws on a canvas, in a picture or in a closed shadow root.
 

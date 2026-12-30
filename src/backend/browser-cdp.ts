@@ -1483,7 +1483,6 @@ export class BrowserCdpEngine {
       backendNodeId: number;
       sessionId?: string | undefined;
       contextId: number;
-      description: BrowserCardFieldDescription;
     }>,
     card: VaultCardSecret,
   ) {
@@ -1491,16 +1490,16 @@ export class BrowserCdpEngine {
     if (number.length < MIN_MASKED_CARD_DIGITS) return false;
     const previous = this.#cardMask;
     this.#cardMask = undefined;
-    const hidden = yield* Effect.forEach(fields, (entry) =>
+    const frameOrigins = yield* Effect.forEach(fields, (entry) =>
       this.#callOnNode(send, entry.backendNodeId, HIDE_CARD_FIELD_FUNCTION, [], entry.sessionId, entry.contextId),
-    ).pipe(
-      Effect.as(true),
-      Effect.catch(() => Effect.succeed(false)),
-    );
-    if (!hidden) return false;
-    const secretFields = fields.filter(({ field }) => field === "number" || field === "securityCode");
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (!frameOrigins) return false;
+    const secretOrigins = frameOrigins
+      .filter((_, index) => fields[index]?.field === "number" || fields[index]?.field === "securityCode")
+      .filter(isString);
+    if (secretOrigins.length === 0 || secretOrigins.includes("null")) return false;
     this.#cardMask = {
-      origins: new Set([...(previous?.origins ?? []), ...secretFields.map(({ description }) => description.origin)]),
+      origins: new Set([...(previous?.origins ?? []), ...secretOrigins]),
       cards: [
         ...(previous?.cards ?? []).filter((entry) => entry.number !== number),
         { number, securityCode: card.securityCode },

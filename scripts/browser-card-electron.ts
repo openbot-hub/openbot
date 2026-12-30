@@ -127,7 +127,7 @@ function watchedCheckout(): string {
   <input id="code-dots" value="000" style="${box(50, 400)};${dots}">
   <select id="month" aria-label="Expiry month" style="${box(90)}"><option></option>${Array.from({ length: 12 }, (_, index) => `<option>${String(index + 1).padStart(2, "0")}</option>`).join("")}</select>
   <select id="month-dots" style="${box(90, 400)};${dots}"><option>00</option></select>
-  <p id="echo" style="${box(130)}"></p><p id="echo-dots" style="${box(130, 400)};${dots}">${digits}</p>
+  <p id="echo" style="${box(130)}"></p><p id="echo-dots" style="${box(130, 400)};${dots}">0000 0000 0000 0000</p>
   <p id="split" style="${box(170)}"></p><p id="split-dots" style="${box(170, 400)};${dots}">${[...digits].map((digit) => `<span>${digit}</span>`).join("")}</p>
   <svg style="${box(210)}" width="300" height="30"><text id="drawn" x="0" y="20"></text></svg>
   <svg style="${box(210, 400)}" width="300" height="30"><text id="drawn-dots" x="0" y="20" style="${dots}">${digits}</text></svg>
@@ -138,7 +138,7 @@ function watchedCheckout(): string {
   <script>
     const number = document.getElementById('number');
     number.addEventListener('input', () => {
-      document.getElementById('echo').textContent = number.value;
+      document.getElementById('echo').textContent = number.value.replace(/(....)(?=.)/g, '$1 ');
       document.getElementById('drawn').textContent = number.value;
       document.getElementById('copy').value = number.value;
       document.getElementById('split').replaceChildren(...[...number.value].map((digit) => Object.assign(document.createElement('span'), { textContent: digit })));
@@ -198,6 +198,12 @@ async function main(): Promise<void> {
       if (url.pathname === "/watched-frame")
         return page(
           `<body style="margin:0"><iframe title="Card frame" src="${PAYMENTS}/watched" style="border:0;width:800px;height:560px"></iframe>`,
+        );
+      if (url.pathname === "/same-origin")
+        return page('<iframe title="Card frame" src="/checkout" width="600" height="400"></iframe>');
+      if (url.pathname === "/opaque")
+        return page(
+          `<iframe title="Card frame" sandbox="allow-scripts allow-forms" src="${PAYMENTS}/fields" width="500" height="300"></iframe>`,
         );
       if (url.pathname === "/get") return page(checkoutForm("selects", "get"));
       if (url.pathname === "/next") return page("<h1>Order placed</h1>");
@@ -591,6 +597,27 @@ async function main(): Promise<void> {
     );
     recordCases("card-field-not-copied", "other-text-copied");
 
+    await covered.contents.executeJavaScript(
+      "document.getElementById('open').value = ''; document.activeElement?.blur()",
+    );
+    await nextFrame(covered.view, covered.contents);
+    const beforeLate = covered.view.frames.length;
+    await covered.contents.executeJavaScript(
+      `new Promise((resolve) => setTimeout(() => { document.getElementById('open').value = '${CARD.number}'; resolve(true); }, 300))`,
+    );
+    const lateValue = await nextFrame(covered.view, covered.contents);
+    const [lateBox, lateDots] = [covered.layout.open, covered.layout["number-dots"]];
+    assert(lateBox && lateDots, "The late field has no box.");
+    assert(inkedRows(lateValue.shown, lateBox) > 0, "The late value has no dots.");
+    for (const { image } of covered.view.frames.slice(beforeLate)) {
+      const shown = picture(image);
+      assert(
+        inkedRows(shown, lateBox) <= inkedRows(shown, lateDots) + DOT_HEIGHT_SLACK,
+        "The view shows a value that the page set later.",
+      );
+    }
+    recordCases("late-field-value-covered");
+
     await covered.contents.executeJavaScript(`document.getElementById('bank').src = '${BANK}/check'`);
     await loaded(covered.contents, 2);
     const bankFrame = () => covered.contents.mainFrame.framesInSubtree.find((frame) => frame.url.startsWith(BANK));
@@ -681,6 +708,38 @@ async function main(): Promise<void> {
     recordCases("card-frame-covered", "card-frame-covered-after-reload");
     await coveredFrame.view.stop();
     await runCauseEffect(host.close(coveredFrame.tabId));
+
+    const fillIn = async (path: string) => {
+      const tab = await open(`${SHOP}${path}`, 2);
+      const current = await snapshot(tab.tabId);
+      const fill = await call("fill_card", {
+        tabId: tab.tabId,
+        cardId: CARD_ID,
+        targets: { number: ref(current, "Card number"), securityCode: ref(current, "Security code") },
+      });
+      assert(fill.success, `The fill of ${path} failed: ${redactText(text(fill))}`);
+      return tab;
+    };
+    const nested = await fillIn("/same-origin");
+    const copied: Array<string | null> = [];
+    for (const end of [16, 12]) {
+      await nested.contents.executeJavaScript(
+        `(() => { const frame = document.querySelector('iframe'); frame.focus(); const field = frame.contentDocument.getElementById('number'); field.focus(); field.setSelectionRange(0, ${end}); })()`,
+      );
+      copied.push(await runCauseEffect(host.copyViewSelection(nested.tabId, 1_000)));
+    }
+    assert.deepEqual(copied, ["", ""], "A card field in a frame of the same site was copied.");
+    recordCases("same-origin-frame-not-copied");
+    await runCauseEffect(host.close(nested.tabId));
+
+    const opaque = await fillIn("/opaque");
+    const opaqueView = await runCauseEffect(host.startView(opaque.tabId, () => {})).then(
+      () => "shown",
+      (error: unknown) => String(error),
+    );
+    assert(opaqueView.includes("filled card"), "A card frame with no origin did not keep the view refused.");
+    recordCases("opaque-card-frame-stays-refused");
+    await runCauseEffect(host.close(opaque.tabId));
 
     phase("card-limit");
     limitCents = 3_890;

@@ -9,7 +9,6 @@ const CARD_MASK = `
     const echoes = new Set();
     const cards = [];
     const roots = new Set();
-    let checkQueued = false;
     const enforce = (element) => {
       const { style } = element;
       if (style.getPropertyValue(HIDDEN) !== "disc" || style.getPropertyPriority(HIDDEN) !== "important")
@@ -87,17 +86,9 @@ const CARD_MASK = `
       pages.observe(root, { subtree: true, childList: true, characterData: true });
     };
     const checkBeforePaint = () => {
-      if (cards.length === 0) return;
       checkFields();
-      if (checkQueued) return;
-      checkQueued = true;
-      requestAnimationFrame(() => {
-        checkQueued = false;
-        checkFields();
-      });
+      requestAnimationFrame(checkBeforePaint);
     };
-    for (const type of ["input", "change", "keydown", "click", "focusin", "focusout", "message"])
-      addEventListener(type, checkBeforePaint, true);
     const holdsSelection = () => {
       for (const field of fields) if (field.isConnected && field.getRootNode().activeElement === field) return true;
       const selection = getSelection();
@@ -113,6 +104,7 @@ const CARD_MASK = `
       hideField: (field) => hide(field, fields),
       watchCard: (number, code) => {
         const separated = [...number].join("[\\\\s.\\\\-]*");
+        if (cards.length === 0) requestAnimationFrame(checkBeforePaint);
         if (!cards.some((card) => card.number.source === separated && card.code === code))
           cards.push({
             number: new RegExp(separated),
@@ -130,7 +122,7 @@ const CARD_MASK = `
 
 export const HIDE_CARD_FIELD_FUNCTION = `function() {${CARD_MASK}
   mask.hideField(this);
-  return true;
+  return self.origin;
 }`;
 
 export const WATCH_CARD_FUNCTION = `function(cards) {${CARD_MASK}
@@ -138,9 +130,9 @@ export const WATCH_CARD_FUNCTION = `function(cards) {${CARD_MASK}
   return self.origin;
 }`;
 
-export const CARD_MASK_HOLDS_SELECTION = `globalThis[${MASK_KEY}]?.holdsSelection() === true`;
+export const CARD_MASK_HOLDS_SELECTION = `doc.defaultView?.[${MASK_KEY}]?.holdsSelection() === true`;
 
-export interface MaskedCard {
+interface MaskedCard {
   number: string;
   securityCode: string;
 }

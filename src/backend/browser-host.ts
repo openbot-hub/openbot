@@ -4520,7 +4520,8 @@ export class BrowserHost {
     const tab = yield* this.#requireTab(tabId);
     if (tab.secret?.submitted)
       return yield* browserFailure(new Error(sourceText("error.backend.browserInputProtected")));
-    return yield* tab.engine.viewportSelectionText(max);
+    const text = yield* tab.engine.viewportSelectionText(max);
+    return tab.filledCard && text !== null && tab.engine.scrubText(text) !== text ? "" : text;
   }).bind(this);
 
   readonly #toolHandlers: BrowserToolHandlers = {
