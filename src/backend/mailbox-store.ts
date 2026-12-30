@@ -533,6 +533,8 @@ export const MAILBOX_CONVERSATION_MESSAGE_LIMIT = 100;
 
 export const QUEUE_EDIT_HOLD_MS = 10 * 60_000;
 
+export const MAIN_CHAT = "main";
+
 const CHANNEL_LANE_PREFIX = "\u0001channel:";
 
 export function channelLane(channelId: string): string {
@@ -874,6 +876,25 @@ export class MailboxStore {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery ? this.#messageById(delivery.messageId) : undefined;
     return message?.messaging ? structuredClone(message.messaging) : null;
+  }
+
+  chatOfTurn(agentId: string, turnId: string): string | null {
+    for (const delivery of this.#deliveriesOfTurn(agentId, turnId)) {
+      const message = this.#messageById(delivery.messageId);
+      if (message?.channelId) return `channel:${message.channelId}`;
+      if (message?.messaging) return `link:${message.messaging.linkId}`;
+      if (message?.sender.kind === "routine") return `routine:${message.sender.routineId}`;
+    }
+    return null;
+  }
+
+  askingChat(messageId: string): string {
+    const request = this.#messageById(messageId);
+    if (request?.senderTaskId) return `task:${request.senderTaskId}`;
+    if (request?.messagingReturn) return `link:${request.messagingReturn.linkId}`;
+    const turnId = this.#sourceTurnIds().get(messageId);
+    const chat = request?.sender.kind === "agent" && turnId ? this.chatOfTurn(request.sender.agentId, turnId) : null;
+    return chat ?? MAIN_CHAT;
   }
 
   answersOnlyPerson(deliveryId: string, personId: string): boolean {

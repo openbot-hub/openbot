@@ -5,7 +5,7 @@ import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import type { DeliveryContext, MailboxStore } from "../mailbox-store";
+import { type DeliveryContext, MAIN_CHAT, type MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { AgentStop } from "./developer-instructions";
@@ -96,13 +96,14 @@ export class AgentInterruptTool {
       messageId: deliveries[0]?.delivery.messageId ?? null,
       reason: reason ?? null,
     });
+    const chat = this.#chatOf(callerAgentId, params);
     let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
-    if (this.#startingThreadsOf(agentId, callerAgentId).length > 0) {
-      yield* this.#awaitStartingThreads(agentId, callerAgentId);
+    if (this.#startingThreadsOf(agentId, callerAgentId, chat).length > 0) {
+      yield* this.#awaitStartingThreads(agentId, callerAgentId, chat);
       cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     }
-    const stoppedThreads = yield* this.#stopThreadsOf(agentId, callerAgentId, stopFor);
-    const threadStarting = this.#startingThreadsOf(agentId, callerAgentId).length > 0;
+    const stoppedThreads = yield* this.#stopThreadsOf(agentId, callerAgentId, chat, stopFor);
+    const threadStarting = this.#startingThreadsOf(agentId, callerAgentId, chat).length > 0;
     const threads = {
       ...(stoppedThreads.length > 0 ? { stoppedThreads } : {}),
       ...(threadStarting ? { starting: true } : {}),
@@ -177,7 +178,7 @@ export class AgentInterruptTool {
         cancelledMessages,
         ...threads,
         runningTasks,
-        note: "This agent still runs tasks. This tool stops only threads that you started, while they work only on your messages. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
+        note: "This agent still runs tasks. This tool stops only threads that this chat started, while they work only on messages of this chat. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
       });
     }
 
@@ -192,9 +193,26 @@ export class AgentInterruptTool {
     return openBotToolResult({ interruptedTurnId: stop.success ? turnId : null, cancelledMessages, ...threads });
   }, Effect.uninterruptible);
 
-  #startingThreadsOf(agentId: string, callerAgentId: string): string[] {
+  #chatOf(callerAgentId: string, { threadId, turnId }: DynamicToolCallParams): string {
+    const publicThreadId = this.#conversation.publicThreadId(callerAgentId, threadId);
+    const taskId = this.#hooks.threadRecord(publicThreadId)?.taskId;
+    if (taskId) return `task:${taskId}`;
+    const chat = this.#mailbox.chatOfTurn(callerAgentId, turnId);
+    if (chat) return chat;
+    return this.#conversation.isExecutionThread(publicThreadId) ? `thread:${publicThreadId}` : MAIN_CHAT;
+  }
+
+  #askedBy(deliveries: readonly DeliveryContext[], callerAgentId: string, chat: string): boolean {
+    return (
+      ownedBy(deliveries, callerAgentId) &&
+      deliveries.every(({ delivery }) => this.#mailbox.askingChat(delivery.messageId) === chat)
+    );
+  }
+
+  #startingThreadsOf(agentId: string, callerAgentId: string, chat: string): string[] {
     const taskIds = this.#mailbox
       .startingDeliveriesForAgent(agentId)
+      .filter((context) => this.#askedBy([context], callerAgentId, chat))
       .map(({ delivery }) => this.#mailbox.taskIdForDelivery(delivery.id));
     return [...new Set(taskIds)].filter(
       (taskId): taskId is string => taskId !== null && this.#mailbox.teammateStarter(agentId, taskId) === callerAgentId,
@@ -205,8 +223,9 @@ export class AgentInterruptTool {
     this: AgentInterruptTool,
     agentId: string,
     callerAgentId: string,
+    chat: string,
   ) {
-    const starts = this.#startingThreadsOf(agentId, callerAgentId).flatMap((taskId) => {
+    const starts = this.#startingThreadsOf(agentId, callerAgentId, chat).flatMap((taskId) => {
       const start = this.#drain.laneTaskFor(agentId, taskId);
       return start ? [Effect.ignore(start)] : [];
     });
@@ -219,6 +238,7 @@ export class AgentInterruptTool {
     this: AgentInterruptTool,
     agentId: string,
     callerAgentId: string,
+    chat: string,
     stopFor: (deliveries: readonly DeliveryContext[]) => AgentStop,
   ) {
     const stopped = yield* Effect.forEach(
@@ -229,8 +249,8 @@ export class AgentInterruptTool {
           if (threadId === null || !turnId || !thread) return [];
           if (this.#mailbox.teammateStarter(agentId, thread.taskId) !== callerAgentId) return [];
           const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-          if (!ownedBy(deliveries, callerAgentId)) return [];
-          const mayStop = () => ownedBy(this.#mailbox.findDeliveriesByTurn(agentId, turnId), callerAgentId);
+          if (!this.#askedBy(deliveries, callerAgentId, chat)) return [];
+          const mayStop = () => this.#askedBy(this.#mailbox.findDeliveriesByTurn(agentId, turnId), callerAgentId, chat);
           const ended = yield* this.#hooks
             .stopThread(agentId, threadId, turnId, mayStop, stopFor(deliveries))
             .pipe(Effect.orElseSucceed(() => false));
