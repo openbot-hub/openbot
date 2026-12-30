@@ -4372,6 +4372,7 @@ assert.ok(geminiApiAddress && typeof geminiApiAddress !== "string", "The fake Ge
 let geminiKey: string | null = null;
 let geminiStopped: (() => void) | null = null;
 let geminiSendGate: Promise<void> | null = null;
+let geminiSendRefused = false;
 let geminiSendsStarted = 0;
 const geminiSends: {
   agentId: string;
@@ -4402,6 +4403,11 @@ const geminiVoice = new GeminiLiveVoice({
       geminiSendsStarted += 1;
     }).pipe(
       Effect.andThen(Effect.promise(() => geminiSendGate ?? Promise.resolve())),
+      Effect.andThen(
+        Effect.suspend(() =>
+          geminiSendRefused ? Effect.fail({ cause: new Error(sourceText("error.team.requestFailed")) }) : Effect.void,
+        ),
+      ),
       Effect.andThen(
         Effect.sync(() => {
           geminiSends.push({ agentId, relayed, senderId: sender?.id ?? null, privileged, taskId });
@@ -27023,6 +27029,57 @@ try {
         geminiSends.slice(splitBefore),
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: unheardSessionId } });
+
+      const earlyPeer = { ...v10, capabilities: [...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY] };
+      const earlyStart = await call("POST", route.start, { token: bobToken, ...earlyPeer, json: start });
+      const earlySessionId = String(field(earlyStart.body, "sessionId"));
+      const askEarly = (callId: string, request: string, spoken: readonly string[] = []) =>
+        call("POST", route.ask, {
+          token: bobToken,
+          ...earlyPeer,
+          json: {
+            sessionId: earlySessionId,
+            callId,
+            request,
+            heard: spoken.map((text) => ({ role: "user", text })),
+          },
+        });
+      const earlyTexts = () =>
+        bobSocket.events.flatMap((event) =>
+          event.kind === "answer" && event.sessionId === earlySessionId ? [[event.callId, event.text]] : [],
+        );
+      const earlyBefore = geminiSends.length;
+      await askEarly("early-1", "Book a seat", ["Book a seat."]);
+      const earlyDelivery = `gemini-delivery-${geminiSends.length}`;
+      geminiInFinishCheck.add(earlyDelivery);
+      geminiReplies.set(earlyDelivery, { success: true, text: "Which seat do you want?" });
+      geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+      await bobSocket.until(() => earlyTexts().length >= 1);
+      await askEarly("early-2", "Take the window seat");
+      await bobSocket.until(() => earlyTexts().length >= 2);
+      check(
+        "Gemini live voice does not send a made-up answer while the host still checks the turn (#39769)",
+        geminiSends.length === earlyBefore + 1 &&
+          isDeepStrictEqual(earlyTexts(), [
+            ["early-1", "Which seat do you want?"],
+            ["early-2", "I did not hear that from you. Please say it again."],
+          ]),
+        [earlyTexts(), geminiSends.slice(earlyBefore)],
+      );
+      await askEarly("early-3", "Take the aisle seat", ["Take the aisle seat."]);
+      geminiSendRefused = true;
+      const refusedAsk = await askEarly("early-4", "Print the plan");
+      geminiSendRefused = false;
+      await askEarly("early-5", "Open the shop", ["Print the plan.", "Open the shop."]);
+      check(
+        "words of a Gemini live voice request that did not reach the agent are not marked as sent (#36862)",
+        refusedAsk.status === 409 &&
+          geminiSends.length === earlyBefore + 3 &&
+          geminiSends.at(-1)?.relayed.repeats === null,
+        [summary(refusedAsk), geminiSends.slice(earlyBefore)],
+      );
+      geminiInFinishCheck.delete(earlyDelivery);
+      await call("POST", route.stop, { token: bobToken, ...earlyPeer, json: { sessionId: earlySessionId } });
     }
     {
       const raceStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });

@@ -282,6 +282,7 @@ export class GeminiLiveVoice {
       return;
     }
     const repeats = this.#repeats(session, request, said);
+    const { wordsAreLate } = session;
     if (said) {
       session.spoken = `${repeats === "sent-part" ? session.spoken : ""} ${said} ${request}`;
       session.saidUnheard = false;
@@ -299,6 +300,7 @@ export class GeminiLiveVoice {
       )
       .pipe(Effect.result);
     if (Result.isFailure(sent)) {
+      session.wordsAreLate = wordsAreLate;
       const cause = sent.failure.cause;
       const text = cause instanceof Error ? cause.message : String(cause);
       if (this.#asks.delete(pending)) this.#answer(session, pending.callId, { success: false, text });
@@ -390,7 +392,7 @@ export class GeminiLiveVoice {
   }
 
   #hasOpenAsk(session: GeminiSession): boolean {
-    return [...this.#asks].some((ask) => ask.session === session);
+    return [...this.#asks].some((ask) => ask.session === session && ask.said.size === 0);
   }
 
   #isUnheard(session: GeminiSession, request: string): boolean {
