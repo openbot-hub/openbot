@@ -418,6 +418,7 @@ import {
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
   agentTakeoverTabIds,
+  createMissingThreadListLoading,
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
@@ -3623,6 +3624,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     waits: threadWaits,
   });
   createNewestThreadLoading({ tasks: () => agentThreads()?.tasks, agents: () => workspace.state.agents });
+  createMissingThreadListLoading({
+    tasks: () => agentThreads()?.tasks,
+    agentIds: () => {
+      const { agentIds, workingAgentIds } = sidebarActivity();
+      return agentIds.filter((agentId) => workingAgentIds.has(agentId));
+    },
+  });
   const shownTeammateThreads = createMemo(() => {
     const tasks = agentThreads()?.tasks;
     const tabs = agentThreads()?.tabs;
