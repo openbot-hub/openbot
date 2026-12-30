@@ -34,9 +34,11 @@ type Values = ReadonlyMap<string, WorkflowFieldValue | RoutineSchedule>;
 const isEmpty = (value: unknown) => value === undefined || value === null || value === "";
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
+const runsOnSchedule = (node: WorkflowNode) => node.kind === "trigger" && node.fields.trigger === "schedule";
+
 function valuesOf(node: WorkflowNode): Values {
   const values = new Map<string, WorkflowFieldValue | RoutineSchedule>();
-  if (node.schedule) values.set("schedule", node.schedule);
+  if (node.schedule && runsOnSchedule(node)) values.set("schedule", node.schedule);
   const main = MAIN_FIELD[node.kind];
   const names = Object.keys(node.fields).sort((left, right) => Number(right === main) - Number(left === main));
   for (const name of names) {
@@ -80,7 +82,7 @@ export function workflowChangeList(
   const removed = [...old.values()]
     .filter((node) => !next.has(node.id))
     .map((node): WorkflowChange => {
-      const main = node.kind === "trigger" && node.schedule ? "schedule" : (MAIN_FIELD[node.kind] ?? "trigger");
+      const main = runsOnSchedule(node) ? "schedule" : (MAIN_FIELD[node.kind] ?? "trigger");
       const value = valuesOf(node).get(main);
       return {
         change: "Removed",

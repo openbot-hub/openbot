@@ -114,7 +114,11 @@ interface WorkflowToolArgs {
         from: string;
         fields: { target: "email"; mode: "send" | "draft"; action: "send"; to: string; title: string };
       }
-    | { op: "update"; node: string; fields: { schedule: { kind: string } } | { prompt: string } }
+    | {
+        op: "update";
+        node: string;
+        fields: { schedule: { kind: string } } | { prompt: string } | { trigger: "schedule" };
+      }
     | { op: "remove"; node: string }
   )[];
   fromNodeId?: string;
@@ -636,6 +640,73 @@ try {
       !approvedGraph.includes("Write the note.") &&
       approvedGraph.includes('"kind":"agent"'),
     approved.text,
+  );
+  const hooked = await Effect.runPromise(
+    workflows.create({
+      title: "Webhook check",
+      graph: {
+        nodes: [
+          {
+            kind: "trigger",
+            id: "hook",
+            at: { x: 0, y: 0 },
+            fields: { trigger: "webhook" },
+            schedule: { kind: "daily", time: "09:00" },
+          },
+          {
+            kind: "trigger",
+            id: "timer",
+            at: { x: 0, y: 400 },
+            fields: { trigger: "webhook", timezone: "UTC" },
+            schedule: { kind: "daily", time: "06:15" },
+          },
+        ],
+        edges: [],
+        strokes: [],
+      },
+    }),
+  );
+  const readForEdit = await callFromRoutine("read before a proposal", agent.id, "read_workflow", {
+    workflowId: hooked.summary.id,
+  });
+  const readByPerson = await callFromChat("read by the person", agent.id, "read_workflow", {
+    workflowId: hooked.summary.id,
+  });
+  pass(
+    "A read tells the agent about the card only in a turn that needs it",
+    readForEdit.text.includes("Approve button") &&
+      readByPerson.success &&
+      !readByPerson.text.includes("Approve button"),
+    readForEdit.text,
+  );
+  const triggers = await proposedFromRoutine(
+    "trigger change",
+    agent.id,
+    {
+      workflowId: hooked.summary.id,
+      ops: [
+        { op: "remove", node: "hook" },
+        { op: "update", node: "timer", fields: { trigger: "schedule" } },
+      ],
+    },
+    answerCard("decline"),
+  );
+  pass(
+    "The card names a removed webhook, and shows a saved schedule only when it starts to run",
+    isDeepStrictEqual(
+      triggers.card?.changes.map(({ change, fields }) => ({ change, fields })),
+      [
+        { change: "Removed", fields: [{ name: "trigger", before: "webhook" }] },
+        {
+          change: "Changed",
+          fields: [
+            { name: "schedule", after: JSON.stringify({ kind: "daily", time: "06:15" }) },
+            { name: "trigger", before: "webhook", after: "schedule" },
+          ],
+        },
+      ],
+    ),
+    JSON.stringify(triggers.card),
   );
   const cardsBeforeNext = approvals.length;
   const next = await proposedFromRoutine(

@@ -4134,8 +4134,8 @@ export class OpenBotToolRouter {
         "The user stopped this work, so this turn cannot change, delete or run a workflow. Do not retry in this turn: ask the user to send a new message when they want to continue.",
       );
     const asksForEdit =
-      params.tool === "edit_workflow" &&
-      !workflowRequest &&
+      (params.tool === "edit_workflow" || params.tool === "read_workflow") &&
+      (workflowRequest ?? this.#workflowRequest(senderAgentId, params.turnId, executionThreadId)) === null &&
       this.#canProposeWorkflowEdit(senderAgentId, params.turnId, executionThreadId);
     if (WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) && !workflowRequest && !asksForEdit)
       return openBotToolFailure(

@@ -346,6 +346,7 @@ function boundedReadWorkflowPayload(
     title: string;
     revision: number;
     paused?: true;
+    editing?: string;
     triggers: readonly { nodeId: string; type: string; nextDueAt?: string; webhookUrl?: string }[];
   },
   graph: ReturnType<typeof compactGraph>,
@@ -1117,7 +1118,7 @@ function compactRun(detail: WorkflowRunDetail, stepNodes: StepNodes, saved: Save
   };
 }
 
-export interface WorkflowEditProposal {
+interface WorkflowEditProposal {
   title: string;
   creates: boolean;
   changes: string;
@@ -1132,6 +1133,9 @@ export interface WorkflowEditApproval {
 const EDIT_DECLINED = "The user did not approve these changes, so nothing was saved. Do not try again unless they ask.";
 const EDIT_OUTDATED =
   "The workflow changed while the card waited for an answer, so nothing was saved. Read the workflow and call edit_workflow again with the changes that still fit: OpenBot shows a new card.";
+const EDIT_WITHOUT_CHANGE = "This edit changes nothing in the workflow, so nothing was saved.";
+const EDIT_NEEDS_CARD =
+  "In this turn, edit_workflow shows the owner a card with the exact changes and an Approve button. First write your full report as a chat message, because the card waits below it. Then call edit_workflow once with all changes. Do not ask for approval in chat or with ask_ui.";
 const EDIT_TOO_LARGE =
   "These changes are too long for one approval card, so nothing was saved. Make them in smaller edit_workflow calls.";
 
@@ -1273,7 +1277,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       idName(kind, id) ??
       (kind === "connection" ? mailboxes?.find((mailbox) => mailbox.accountId === id)?.address : undefined);
     const changes = workflowChangeList(before, after, named);
-    if (before && changes.length === 0) return false;
+    if (before && changes.length === 0) return yield* toolStep(() => refuse(EDIT_WITHOUT_CHANGE));
     const text = workflowChangesText(changes);
     if (text.length > INPUT_LIMITS.messageText) return yield* toolStep(() => refuse(EDIT_TOO_LARGE));
     const approved = yield* ask({
@@ -1282,8 +1286,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       changes: text,
       revision: before?.revision ?? null,
     });
-    if (!approved) return yield* toolStep(() => refuse(EDIT_DECLINED));
-    return true;
+    if (!approved) yield* toolStep(() => refuse(EDIT_DECLINED));
   });
 
   const saveApproved = Effect.fn("WorkflowTools.saveApproved")(function* (
@@ -1294,12 +1297,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     const detail = yield* usable(workflowId, "manage");
     const planned = input.ops.length > 0 || input.tidy ? yield* plan(detail.graph, input.ops, input.tidy) : null;
     const before = { title: detail.summary.title, graph: detail.graph, revision: detail.revision };
-    const asked = yield* askForEdit(card, before, {
+    yield* askForEdit(card, before, {
       title: input.title ?? before.title,
       graph: planned?.graph ?? before.graph,
       arranges: input.tidy || input.ops.some(({ op }) => op === "move"),
     });
-    if (!asked) return null;
     const latest = yield* usable(workflowId, "manage");
     if (latest.revision !== before.revision || latest.summary.title !== before.title)
       return yield* toolStep(() => refuse(EDIT_OUTDATED));
@@ -1374,6 +1376,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
             title: redactSecretsKeepingUnscanned(detail.summary.title),
             revision: detail.revision,
             ...(detail.summary.paused ? { paused: true as const } : {}),
+            ...(approval ? { editing: EDIT_NEEDS_CARD } : {}),
             triggers: detail.triggers.map((trigger) => ({
               nodeId: trigger.nodeId,
               type: trigger.type,

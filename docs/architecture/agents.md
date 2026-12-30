@@ -1720,7 +1720,8 @@ a paused workflow.
   an agent with Full access). An external chat, a channel and a turn that serves one still get a tool failure.
   The host checks the edit first, then lists each change from the two graphs (`workflow-change-list.ts`),
   not from the text of the agent. Secrets in the list are masked. The card names an agent, a channel, a
-  connection and a mailbox; a messaging place stays an ID. After Approve, the host saves the graph that the
+  connection and a mailbox; a messaging place stays an ID. A schedule is in the list only while the trigger runs on
+  it. In such a turn, `read_workflow` tells the agent (`editing`) to write its report before the card. After Approve, the host saves the graph that the
   card listed, one time. When the revision or the title changed after the card opened, it saves nothing and
   the agent makes a new proposal. An approval does not run the workflow and does not cover a later edit.
   The list goes in `command` and the title in `reason` of the usual approval, so the Team API has no new
