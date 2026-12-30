@@ -539,6 +539,7 @@ export function WisperSurface() {
         setClosingId(undefined);
         setShown(true);
         pillHandle?.setActive(true);
+        if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
         return;
       }
       setClosingId(id || 1);
@@ -607,6 +608,7 @@ export function WisperSurface() {
         if (currentId !== event.id || finishedId === event.id) return;
         if (!started) {
           finishedId = event.id;
+          mic.cancelRecording(captureId, keepMicWarm && !suspended);
           glideSync.set(false);
           showBriefError(event.id, t("settings.wisper.error.microphone"));
           return;
@@ -614,6 +616,7 @@ export function WisperSurface() {
       } catch (cause) {
         if (currentId !== event.id || finishedId === event.id) return;
         finishedId = event.id;
+        mic.cancelRecording(captureId, keepMicWarm && !suspended);
         glideSync.set(false);
         const denied =
           cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "SecurityError");
@@ -745,6 +748,7 @@ export function WisperSurface() {
       setPhase("idle");
       setShown(true);
       pillHandle?.setActive(true);
+      if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
       return;
     }
     pillHandle?.setActive(false);
