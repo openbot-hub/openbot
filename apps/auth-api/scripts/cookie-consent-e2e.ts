@@ -281,7 +281,13 @@ try {
   await privacyDialog.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window["ga-disable-G-61VG1C233D"]), true);
 
-  for (const excludedPath of ["/app-preview", "/join", "/human-check"]) {
+  for (const excludedPath of [
+    "/app-preview",
+    "/join",
+    "/human-check",
+    "/report-site",
+    `/agents/${crypto.randomUUID()}`,
+  ]) {
     await context.addCookies([
       {
         name: "openbot_consent",
