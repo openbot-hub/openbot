@@ -1807,7 +1807,15 @@ try {
         ...stepTimes,
         durationMs: 1_200,
       };
-      const replySteps = { ...stepTimes, modelRequests: 3, steps: [shownStep] };
+      const appStep = {
+        id: "issue",
+        kind: "tool" as const,
+        toolName: "github.create_issue",
+        ...stepTimes,
+        failed: true as const,
+        error: "Not signed in",
+      };
+      const replySteps = { ...stepTimes, modelRequests: 3, steps: [shownStep, appStep] };
       const requests = {
         health: {
           action: "read",
@@ -1849,7 +1857,11 @@ try {
       messages.push({
         id: "card-admin",
         turnId: "turn-card",
-        trace: { ...replySteps, costUsd: 0.4242, steps: [{ ...shownStep, command: "cat private.txt" }] },
+        trace: {
+          ...replySteps,
+          costUsd: 0.4242,
+          steps: [{ ...shownStep, toolName: "Bash", command: "cat private.txt" }, appStep],
+        },
         author: "assistant",
         source: "assistant",
         text: "Approve?",

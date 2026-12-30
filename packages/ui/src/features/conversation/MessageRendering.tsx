@@ -94,7 +94,6 @@ const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const STREAMED_LINE_END_CHARACTERS = 2_000;
 const IMAGE_SCAN_CHARACTERS = 100_000;
 const MESSAGE_STATE_SET_LIMIT = 500;
-const FAILED_MARK_MIN_STEPS = 10;
 const expandedLongMessages = new Set<string>();
 const streamedMessages = new Set<string>();
 
@@ -1327,11 +1326,20 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
 }
 
 export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined }) {
-  const { t } = useText();
-  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
-  const label = () => t("chat.steps.failed", { count: failed() });
+  const { t, format } = useText();
+  const failedApps = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failedApps : []);
+  const label = () =>
+    t("chat.steps.appsFailed", {
+      names: format.list(
+        failedApps().map((app) =>
+          app === "codex_apps"
+            ? t("chat.steps.chatGptApp")
+            : app.replace(/^(?:openbot_|claude_ai_)/u, "").replaceAll("_", " "),
+        ),
+      ),
+    });
   return (
-    <Show when={failed() >= FAILED_MARK_MIN_STEPS}>
+    <Show when={failedApps().length > 0}>
       <LabelTooltip content={label()}>
         <LabelTooltipTrigger
           as={Button}
