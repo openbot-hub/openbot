@@ -188,6 +188,7 @@ import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
 import { isReplyInProgress, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
 import { readsAsMarkdown, shownMessageText } from "../model/shown-message-text";
 import { uploadProgressAt } from "../model/upload-progress";
+import { ChatActivityLine } from "./chat-activity-line";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
 import { useBackdropReplyFill, useChatBackdropBase } from "./chat-backdrop-layer";
@@ -1080,8 +1081,31 @@ const MessageRow = memo(function MessageRow({
   } = attachmentGroups(files, message.kind === "message" && message.visual !== undefined);
   const fileUpload = (attachment: AttachmentSummary) =>
     upload ? uploadProgressAt(files.indexOf(attachment), upload.completed, upload.current) : undefined;
+  const showFullColor = tone?.muted;
+  const footer = useMemo(() => {
+    if (!cut || selecting || message.kind !== "message") return undefined;
+    const label = t("mobile.chat.message.showFull");
+    return (
+      <View className="-ml-1 pt-2">
+        <ChatActivityLine
+          icon={null}
+          label={label}
+          accessibilityLabel={label}
+          color={showFullColor}
+          onPress={() =>
+            openFullMessage(message, t("mobile.chat.message.text"), shared.remoteContent, {
+              author: message.author,
+              serverId,
+              fileActions,
+            })
+          }
+        />
+      </View>
+    );
+  }, [cut, selecting, message, t, showFullColor, shared.remoteContent, serverId, fileActions]);
   const markdownProps = {
     agents,
+    footer,
     body: fileBody,
     finished: finishedBody,
     selectable: message.kind === "message" && message.author === "user" && !bubble,
@@ -1372,22 +1396,6 @@ const MessageRow = memo(function MessageRow({
               </View>,
             )
           )
-        ) : null}
-        {cut && !selecting ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={message.author === "user" ? "self-end" : "self-start"}
-            onPress={() =>
-              openFullMessage(message, t("mobile.chat.message.text"), shared.remoteContent, {
-                author: message.author,
-                serverId,
-                fileActions,
-              })
-            }
-          >
-            <Button.Label>{t("mobile.chat.message.showFull")}</Button.Label>
-          </Button>
         ) : null}
       </Animated.View>
     );

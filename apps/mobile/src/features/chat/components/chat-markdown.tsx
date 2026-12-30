@@ -1861,6 +1861,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   pageIds,
   renderPage,
   tableFrame,
+  footer,
   chartWidth,
   align = "start",
   literalWordStars = false,
@@ -1877,6 +1878,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   pageIds?: ReadonlySet<string>;
   renderPage?: (messageId: string) => ReactNode;
   tableFrame?: (card: ReactNode) => ReactNode;
+  footer?: ReactNode;
   chartWidth?: number;
   align?: "start" | "end";
   literalWordStars?: boolean;
@@ -2006,9 +2008,12 @@ export const ChatMarkdown = memo(function ChatMarkdown({
     return (
       <StreamRevealProvider>
         <MarkdownBlocks tokens={visibleTokens} presentation={presentation} />
+        {footer}
       </StreamRevealProvider>
     );
   }
+  const lastText = groups.at(-1);
+  const footerInText = lastText && !lastText.table && lastText.page === undefined;
   return (
     <StreamRevealProvider>
       {groups.map((group) =>
@@ -2039,9 +2044,16 @@ export const ChatMarkdown = memo(function ChatMarkdown({
             </View>
           )
         ) : (
-          renderText(<MarkdownBlocks tokens={group.tokens} presentation={presentation} />, `text-${group.offset}`)
+          renderText(
+            <>
+              <MarkdownBlocks tokens={group.tokens} presentation={presentation} />
+              {group === lastText ? footer : null}
+            </>,
+            `text-${group.offset}`,
+          )
         ),
       )}
+      {footer && !footerInText ? renderText(footer, "footer") : null}
     </StreamRevealProvider>
   );
 });
