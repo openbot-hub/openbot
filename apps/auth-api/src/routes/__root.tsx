@@ -7,6 +7,7 @@ import { rememberPromotionCode } from "@openbot/contracts/promotion-code";
 import { rememberReferralCode } from "@openbot/contracts/referral";
 import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
 import "../styles.css";
+import { CookieConsent } from "../components/landing/CookieConsent";
 import { NotFoundPage } from "../components/landing/NotFoundPage";
 import { PageError } from "../components/landing/PageError";
 import { SiteTextProvider, useRouteSiteChrome } from "../components/landing/SiteText";
@@ -44,7 +45,12 @@ function RootComponent() {
   onSettled(() => installPointerFocusGuard());
   onSettled(() => rememberPromotionCode(() => window.localStorage, window.location.href, Date.now()));
   onSettled(() => rememberReferralCode(() => window.localStorage, window.location.href, Date.now()));
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <CookieConsent />
+    </>
+  );
 }
 
 function RootError(props: ErrorComponentProps) {

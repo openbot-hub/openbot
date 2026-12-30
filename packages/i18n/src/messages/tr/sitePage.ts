@@ -579,4 +579,27 @@ export const messages = {
   "sitePage.site.footer.available": "macOS, Windows, Linux, iOS ve Android için mevcut",
   "sitePage.site.footer.made": "Polonya'da {love} yapıldı",
   "sitePage.site.footer.love": "sevgiyle",
+  "sitePage.site.footer.cookies": "Çerez ayarları",
+  "sitePage.site.cookies.region": "Çerez izni",
+  "sitePage.site.cookies.title": "OpenBot çerezleri",
+  "sitePage.site.cookies.description":
+    "Bu siteyi çalıştırmak için gerekli çerezleri kullanıyoruz. İzninizle ziyaretleri, reklamları ve masaüstü indirmelerini ölçmek için Google ve Meta çerezlerini de kullanıyoruz.",
+  "sitePage.site.cookies.privacyPolicy": "Gizlilik politikası",
+  "sitePage.site.cookies.customize": "Çerez ayarları",
+  "sitePage.site.cookies.decline": "Reddet",
+  "sitePage.site.cookies.acceptAll": "Tümünü kabul et",
+  "sitePage.site.cookies.dialogTitle": "Çerez ayarları",
+  "sitePage.site.cookies.dialogDescription":
+    "OpenBot'un openbot.run üzerinde hangi isteğe bağlı çerezleri kullanabileceğini seçin. Seçiminizi istediğiniz zaman değiştirebilir veya geri çekebilirsiniz.",
+  "sitePage.site.cookies.close": "Çerez ayarlarını kapat",
+  "sitePage.site.cookies.necessaryTitle": "Gerekli",
+  "sitePage.site.cookies.necessaryDescription": "Oturum açma bilgilerini, dil tercihinizi ve çerez kararınızı korur.",
+  "sitePage.site.cookies.alwaysOn": "Her zaman açık",
+  "sitePage.site.cookies.analyticsTitle": "Analitik (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Site ziyaretlerini ve performansı ölçmek için Google Tag yükler.",
+  "sitePage.site.cookies.marketingTitle": "Pazarlama (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "Reklamları ve masaüstü uygulama indirmelerini ölçmek için Meta Pixel yükler.",
+  "sitePage.site.cookies.declineAll": "Tümünü reddet",
+  "sitePage.site.cookies.save": "Tercihleri kaydet",
 } as const satisfies PartialTranslation<typeof source>;

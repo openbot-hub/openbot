@@ -581,4 +581,27 @@ export const messages = {
   "sitePage.site.footer.available": "Доступно для macOS, Windows, Linux, iOS и Android",
   "sitePage.site.footer.made": "Сделано с {love} в Польше",
   "sitePage.site.footer.love": "любовью",
+  "sitePage.site.footer.cookies": "Настройки cookies",
+  "sitePage.site.cookies.region": "Согласие на cookies",
+  "sitePage.site.cookies.title": "Cookies в OpenBot",
+  "sitePage.site.cookies.description":
+    "Мы используем необходимые cookies для работы сайта. С вашего согласия мы также используем cookies Google и Meta для анализа посещений, рекламы и загрузок на компьютер.",
+  "sitePage.site.cookies.privacyPolicy": "Политика конфиденциальности",
+  "sitePage.site.cookies.customize": "Настройки cookies",
+  "sitePage.site.cookies.decline": "Отклонить",
+  "sitePage.site.cookies.acceptAll": "Принять все",
+  "sitePage.site.cookies.dialogTitle": "Настройки cookies",
+  "sitePage.site.cookies.dialogDescription":
+    "Выберите, какие необязательные cookies OpenBot может использовать на openbot.run. Вы можете изменить или отозвать выбор в любое время.",
+  "sitePage.site.cookies.close": "Закрыть настройки cookies",
+  "sitePage.site.cookies.necessaryTitle": "Необходимые",
+  "sitePage.site.cookies.necessaryDescription": "Сохраняют сессии входа, выбранный язык и решение по cookies.",
+  "sitePage.site.cookies.alwaysOn": "Всегда включены",
+  "sitePage.site.cookies.analyticsTitle": "Аналитика (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Загружает Google Tag для анализа посещений и работы сайта.",
+  "sitePage.site.cookies.marketingTitle": "Маркетинг (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "Загружает Meta Pixel для оценки рекламы и загрузок приложения на компьютер.",
+  "sitePage.site.cookies.declineAll": "Отклонить все",
+  "sitePage.site.cookies.save": "Сохранить выбор",
 } as const satisfies PartialTranslation<typeof source>;

@@ -577,4 +577,27 @@ export const messages = {
   "sitePage.site.footer.available": "Disponibile per macOS, Windows, Linux, iOS e Android",
   "sitePage.site.footer.made": "Fatto con {love} in Polonia",
   "sitePage.site.footer.love": "amore",
+  "sitePage.site.footer.cookies": "Impostazioni cookie",
+  "sitePage.site.cookies.region": "Consenso ai cookie",
+  "sitePage.site.cookies.title": "Cookie su OpenBot",
+  "sitePage.site.cookies.description":
+    "Usiamo cookie necessari per far funzionare il sito. Con il tuo consenso usiamo anche cookie di Google e Meta per misurare visite, annunci e download desktop.",
+  "sitePage.site.cookies.privacyPolicy": "Informativa sulla privacy",
+  "sitePage.site.cookies.customize": "Impostazioni cookie",
+  "sitePage.site.cookies.decline": "Rifiuta",
+  "sitePage.site.cookies.acceptAll": "Accetta tutto",
+  "sitePage.site.cookies.dialogTitle": "Impostazioni cookie",
+  "sitePage.site.cookies.dialogDescription":
+    "Scegli quali cookie facoltativi OpenBot può usare su openbot.run. Puoi cambiare o revocare la tua scelta in qualsiasi momento.",
+  "sitePage.site.cookies.close": "Chiudi impostazioni cookie",
+  "sitePage.site.cookies.necessaryTitle": "Necessari",
+  "sitePage.site.cookies.necessaryDescription":
+    "Mantengono le sessioni di accesso, la tua lingua e la tua scelta sui cookie.",
+  "sitePage.site.cookies.alwaysOn": "Sempre attivi",
+  "sitePage.site.cookies.analyticsTitle": "Analisi (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Carica Google Tag per misurare visite e prestazioni del sito.",
+  "sitePage.site.cookies.marketingTitle": "Marketing (Meta)",
+  "sitePage.site.cookies.marketingDescription": "Carica Meta Pixel per misurare annunci e download desktop.",
+  "sitePage.site.cookies.declineAll": "Rifiuta tutto",
+  "sitePage.site.cookies.save": "Salva preferenze",
 } as const satisfies PartialTranslation<typeof source>;
