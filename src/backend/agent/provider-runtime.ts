@@ -67,6 +67,7 @@ import {
 } from "./../agent-client";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
+import { CLAUDE_MODELS_LISTED } from "./../claude-client";
 import {
   type AgentCliInfo,
   type BundledProviderExecutables,
@@ -6648,7 +6649,8 @@ export class ProviderRuntime implements ProviderPort {
       if (notification.method === "error") {
         this.#reportTurnSignedOut(client, notification.params);
       }
-      if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
+      if (notification.method === CUSTOM_AGENT_MODELS_LISTED || notification.method === CLAUDE_MODELS_LISTED)
+        this.#relistLateModels(client);
     });
     client.once("exit", (error) => this.#handleExit(client, error));
   }

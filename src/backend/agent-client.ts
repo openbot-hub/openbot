@@ -110,6 +110,7 @@ export interface AgentClient {
   readonly userInputNote?: boolean;
   accountPlan?(): string | null;
   pictureToolNeedsPaidPlan?(): boolean;
+  lateModelsWaitMs?(): number;
   readonly modelAddressVariable?: string;
   commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;
   readonly running: boolean;

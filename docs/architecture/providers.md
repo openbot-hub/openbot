@@ -137,6 +137,11 @@ says "Claude Pro" on Anthropic's own API and the list has no Opus model, `claude
 `FALLBACK_MODELS` whose Sonnet version is in the list. It adds nothing for another plan, an API key, another API
 address or a user's `availableModels` setting. A refusal of such a model is an ordinary turn error.
 
+With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` on, the CLI answers from its saved gateway list and asks the gateway
+in the background. `claude-client.ts` gives the first list at once and keeps that CLI open for the CLI's own limit (3
+seconds, or `CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS`). Then it reads the list again with `reinitialize()` and
+sends `openbot/claudeModels/listed` when the list changed (#45637).
+
 Some Claude models write a longer progress update as a `thinking` block directly before the tool call that it
 introduces ([progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates)).
 `claude-client.ts` holds the text of a `thinking` block until the next block starts. Before a tool call, the text

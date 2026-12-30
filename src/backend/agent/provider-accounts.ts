@@ -1485,7 +1485,7 @@ export class ProviderAccounts {
           yield* this.#storeModels(account, models);
         }),
       ({ client }, exit) =>
-        Exit.isSuccess(exit) && relistsAfterStart(provider)
+        Exit.isSuccess(exit) && (relistsAfterStart(provider) || client.lateModelsWaitMs?.())
           ? this.#recheckModelsThenStop(account, client)
           : this.#host.stopClient(client),
     );
@@ -1508,7 +1508,7 @@ export class ProviderAccounts {
       const recheck = Effect.sync(() => {
         ownsClient = true;
       }).pipe(
-        Effect.andThen(Effect.sleep(PARTIAL_LIST_RECHECK_MS)),
+        Effect.andThen(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS)),
         Effect.andThen(this.#host.readModels(client)),
         Effect.flatMap((models) => this.#storeModels(account, models)),
         Effect.ensuring(
