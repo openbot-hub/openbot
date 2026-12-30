@@ -1,15 +1,18 @@
+import { PROMOTION_CODE_PARAM } from "@openbot/contracts/promotion-code";
+import { REFERRAL_CODE_PARAM } from "@openbot/contracts/referral";
 import type { CookieConsentChoice } from "./cookie-consent";
 import { OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_DOWNLOAD_LINKS } from "./landing-links";
 import { isMobileDevice } from "./mobile-apps";
 
 const GOOGLE_TAG_ID = "G-61VG1C233D";
-export const GOOGLE_TAG_SRC = `https://www.googletagmanager.com/gtm.js?id=${GOOGLE_TAG_ID}`;
+export const GOOGLE_TAG_SRC = `https://www.googletagmanager.com/gtag/js?id=${GOOGLE_TAG_ID}`;
 export const META_PIXEL_ID = "4638944886379248";
 export const META_PIXEL_SRC = "https://connect.facebook.net/en_US/fbevents.js";
 
 type DesktopDownloadOs = "mac" | "windows" | "linux";
 
 type FbqCommand =
+  | ["set", "autoConfig", boolean, string]
   | ["init", string]
   | ["track", "PageView"]
   | ["trackCustom", "DownloadDesktop", { os: DesktopDownloadOs }]
@@ -20,6 +23,7 @@ interface FbqFunction {
   callMethod?: (...args: FbqCommand) => void;
   queue: FbqCommand[];
   push?: FbqFunction;
+  disablePushState?: boolean;
   loaded: boolean;
   version: string;
 }
@@ -33,7 +37,7 @@ interface GtagConsentParameters {
   ad_personalization: GtagConsentValue;
 }
 
-type GtagCommand = ["js", Date] | ["consent", "default" | "update", GtagConsentParameters];
+type GtagCommand = ["js", Date] | ["config", string] | ["consent", "default" | "update", GtagConsentParameters];
 
 type GtagFunction = (...args: GtagCommand) => void;
 
@@ -77,6 +81,7 @@ const DESKTOP_DOWNLOAD_OS_BY_HREF = new Map<string, DesktopDownloadOs>([
 
 const ANALYTICS_COOKIE_NAMES = ["_ga", "_ga_61VG1C233D"] as const;
 const MARKETING_COOKIE_NAMES = ["_fbp", "_fbc"] as const;
+const SENSITIVE_QUERY_PARAMS = [REFERRAL_CODE_PARAM, PROMOTION_CODE_PARAM] as const;
 
 export function isPublicMarketingPath(pathname: string): boolean {
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
@@ -84,6 +89,12 @@ export function isPublicMarketingPath(pathname: string): boolean {
     if (normalized === prefix || normalized.startsWith(`${prefix}/`)) return false;
   }
   return true;
+}
+
+export function hasSensitiveQueryParam(search: string): boolean {
+  if (!search) return false;
+  const params = new URLSearchParams(search);
+  return SENSITIVE_QUERY_PARAMS.some((name) => params.has(name));
 }
 
 function isMarketingTagsHost(hostname: string, isProd = import.meta.env.PROD): boolean {
@@ -150,6 +161,7 @@ function ensureFbq(win: Window, doc: Document): FbqFunction {
     },
     {
       queue,
+      disablePushState: true,
       loaded: true,
       version: "2.0",
     },
@@ -229,6 +241,7 @@ class MarketingTagController {
     if (!this.#googleLoaded) {
       gtag("consent", "default", consentParams);
       gtag("js", new Date());
+      gtag("config", GOOGLE_TAG_ID);
       appendExternalScript(doc, GOOGLE_TAG_SRC);
       this.#googleLoaded = true;
       return;
@@ -252,6 +265,7 @@ class MarketingTagController {
     }
     const fbq = ensureFbq(win, doc);
     if (!this.#metaInitialized) {
+      fbq("set", "autoConfig", false, META_PIXEL_ID);
       fbq("init", META_PIXEL_ID);
       fbq("track", "PageView");
       this.#metaInitialized = true;

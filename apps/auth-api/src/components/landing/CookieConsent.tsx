@@ -12,7 +12,7 @@ import {
   openCookiePreferences,
   saveCookiePreferences,
 } from "../../lib/cookie-consent";
-import { isPublicMarketingPath, marketingTags } from "../../lib/marketing-tags";
+import { hasSensitiveQueryParam, isPublicMarketingPath, marketingTags } from "../../lib/marketing-tags";
 import { PRIVACY_POLICY_ROUTE } from "../../lib/privacy-policy";
 import { useSiteChrome } from "./SiteText";
 import "./CookieConsent.css";
@@ -20,29 +20,29 @@ import "./CookieConsent.css";
 export function CookieConsent() {
   const location = useLocation();
   const isPublicPage = () => isPublicMarketingPath(location().pathname);
+  const isTrackingPage = () => isPublicPage() && !hasSensitiveQueryParam(location().searchStr ?? "");
   const pageKey = () => `${location().pathname}${location().searchStr ?? ""}`;
 
   onSettled(() => {
-    const initial = hydrateCookieConsent(document);
-    if (isPublicPage()) marketingTags.sync(window, document, initial, pageKey());
-    return marketingTags.attachDownloadListener(window, document, isPublicPage);
+    hydrateCookieConsent(document);
+    return marketingTags.attachDownloadListener(window, document, isTrackingPage);
   });
 
   createEffect(
     () => ({
       ready: consentReady(),
       consent: consentState(),
-      publicPage: isPublicPage(),
+      trackingPage: isTrackingPage(),
       currentKey: pageKey(),
     }),
-    ({ ready, consent, publicPage, currentKey }) => {
-      if (!ready || !publicPage) return;
+    ({ ready, consent, trackingPage, currentKey }) => {
+      if (!ready || !trackingPage) return;
       marketingTags.sync(window, document, consent, currentKey);
     },
   );
 
   const showBanner = () => consentReady() && isPublicPage() && !consentState().decided && !cookiePreferencesOpen();
-  const showDialog = () => isPublicPage() && cookiePreferencesOpen();
+  const showDialog = () => cookiePreferencesOpen();
 
   return (
     <>
@@ -102,16 +102,6 @@ function CookiePreferencesDialog() {
   const [analytics, setAnalytics] = createSignal(consentState().analytics);
   const [marketing, setMarketing] = createSignal(consentState().marketing);
   let dialog: HTMLDialogElement | undefined;
-
-  createEffect(
-    () => cookiePreferencesOpen(),
-    (open) => {
-      if (!open) return;
-      const current = consentState();
-      setAnalytics(current.analytics);
-      setMarketing(current.marketing);
-    },
-  );
 
   const openDialog = (element: HTMLDialogElement) => {
     dialog = element;

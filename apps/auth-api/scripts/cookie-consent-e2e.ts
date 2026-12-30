@@ -8,7 +8,7 @@ import { GOOGLE_TAG_SRC, META_PIXEL_ID, META_PIXEL_SRC } from "../src/lib/market
 
 declare global {
   interface Window {
-    __capturedFbq?: (string | { os: string })[][];
+    __capturedFbq?: (string | boolean | { os: string })[][];
     __capturedGtm?: { isArguments: boolean; values: string[] }[];
   }
 }
@@ -102,7 +102,7 @@ async function installRoutes(context: BrowserContext, localUrl: URL, captured: C
   });
 }
 
-async function readCapturedFbq(page: Page): Promise<readonly (readonly (string | { os: string })[])[]> {
+async function readCapturedFbq(page: Page): Promise<readonly (readonly (string | boolean | { os: string })[])[]> {
   return page.evaluate(() => (window.__capturedFbq ? [...window.__capturedFbq] : []));
 }
 
@@ -176,15 +176,19 @@ try {
   assert.deepEqual(captured.googleRequests, [GOOGLE_TAG_SRC]);
   assert.deepEqual(captured.metaRequests, [META_PIXEL_SRC]);
   const gtmCalls = await readCapturedGtm(page);
-  assert.equal(gtmCalls.length, 2);
+  assert.equal(gtmCalls.length, 3);
   assert.equal(gtmCalls[0]?.isArguments, true);
   assert.equal(gtmCalls[0]?.values[0], "consent");
   assert.equal(gtmCalls[0]?.values[1], "default");
   assert.equal(gtmCalls[1]?.isArguments, true);
   assert.deepEqual(gtmCalls[1]?.values, ["js", "Date"]);
+  assert.equal(gtmCalls[2]?.isArguments, true);
+  assert.deepEqual(gtmCalls[2]?.values, ["config", "G-61VG1C233D"]);
 
+  assert.equal(await page.evaluate(() => window.fbq?.disablePushState), true);
   const initialFbq = await readCapturedFbq(page);
   assert.deepEqual(initialFbq, [
+    ["set", "autoConfig", false, META_PIXEL_ID],
     ["init", META_PIXEL_ID],
     ["track", "PageView"],
   ]);
@@ -196,6 +200,7 @@ try {
 
   const afterAgencyDownload = await readCapturedFbq(page);
   assert.deepEqual(afterAgencyDownload, [
+    ["set", "autoConfig", false, META_PIXEL_ID],
     ["init", META_PIXEL_ID],
     ["track", "PageView"],
     ["trackCustom", "DownloadDesktop", { os: "mac" }],
@@ -203,7 +208,7 @@ try {
 
   await page.locator(".landing-footer-cta").click();
   await page.waitForURL(`${PREVIEW_ORIGIN}/download`);
-  await page.waitForFunction(() => (window.__capturedFbq?.length ?? 0) >= 4);
+  await page.waitForFunction(() => (window.__capturedFbq?.length ?? 0) >= 5);
 
   await page.locator('a[href="/download/macos/latest?arch=x64"]').first().click();
   await page.locator('a[href="/download/windows/latest"]').first().click();
@@ -212,6 +217,7 @@ try {
 
   const afterAllDesktopDownloads = await readCapturedFbq(page);
   assert.deepEqual(afterAllDesktopDownloads, [
+    ["set", "autoConfig", false, META_PIXEL_ID],
     ["init", META_PIXEL_ID],
     ["track", "PageView"],
     ["trackCustom", "DownloadDesktop", { os: "mac" }],
@@ -224,6 +230,9 @@ try {
 
   await page.goto(`${PREVIEW_ORIGIN}/privacy-policy`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Array.isArray(window.__capturedFbq));
+  await page.waitForFunction(() => Array.isArray(window.__capturedGtm));
+  const reloadGtmCalls = await readCapturedGtm(page);
+  assert.equal(reloadGtmCalls.length, 3, "Expected no duplicate Google consent update on initial load.");
   await page.getByRole("button", { name: "Manage cookie settings" }).click();
   const privacyDialog = page.getByRole("dialog", { name: "Cookie settings" });
   await privacyDialog.waitFor({ state: "visible" });
@@ -240,7 +249,7 @@ try {
   await privacyDialog.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window["ga-disable-G-61VG1C233D"]), true);
 
-  for (const excludedPath of ["/app-preview", "/join", "/human-check"]) {
+  for (const excludedPath of ["/app-preview", "/join", "/human-check", "/?ref=abcdefgh", "/?promo=TEST20"]) {
     await context.addCookies([
       {
         name: "openbot_consent",
@@ -254,6 +263,16 @@ try {
     assert.equal(await page.getByRole("complementary", { name: "Cookie consent" }).count(), 0, excludedPath);
     assert.equal(captured.googleRequests.length, beforeG, `Google loaded on ${excludedPath}`);
     assert.equal(captured.metaRequests.length, beforeM, `Meta loaded on ${excludedPath}`);
+  }
+
+  await page.goto(`${PREVIEW_ORIGIN}/join`, { waitUntil: "networkidle" });
+  const joinFooterButton = page.getByRole("button", { name: "Cookie settings", exact: true });
+  if ((await joinFooterButton.count()) > 0) {
+    await joinFooterButton.click();
+    const joinDialog = page.getByRole("dialog", { name: "Cookie settings" });
+    await joinDialog.waitFor({ state: "visible" });
+    await joinDialog.getByRole("button", { name: "Close cookie settings" }).click();
+    await joinDialog.waitFor({ state: "hidden" });
   }
   assert.deepEqual(pageErrors, []);
   await context.close();
@@ -273,6 +292,7 @@ try {
   await mobilePage.locator('a[href="/download/macos/latest"]').first().click();
   const mobileFbq = await readCapturedFbq(mobilePage);
   assert.deepEqual(mobileFbq, [
+    ["set", "autoConfig", false, META_PIXEL_ID],
     ["init", META_PIXEL_ID],
     ["track", "PageView"],
   ]);
