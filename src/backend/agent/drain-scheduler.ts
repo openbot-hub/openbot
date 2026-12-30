@@ -1565,7 +1565,7 @@ export class DrainScheduler {
     let startSaved = false;
     let providerStartFailed = false;
     let keepsStartRetry = false;
-    let startClient: Pick<AgentClient, "running" | "failedStartWasUnsent"> | null = null;
+    let startClient: Pick<AgentClient, "provider" | "running" | "failedStartWasUnsent"> | null = null;
     let requestedThreadId: string | null = null;
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
@@ -2372,6 +2372,8 @@ export class DrainScheduler {
             });
             return;
           }
+          if (startClient && error instanceof ProviderExitedBeforeStartError)
+            this.#providers.noteChatStartCrash(startClient.provider, error.exitError);
           const recipient = ownRun ?? this.#store.get(delivery.recipientAgentId);
           const signInUnreachable = error instanceof ProviderSignInUnreachableError;
           const leavesMoveUp = !ownRun && this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);

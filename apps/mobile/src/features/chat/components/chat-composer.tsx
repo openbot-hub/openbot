@@ -40,6 +40,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
+import type { ComposerSendAnswer } from "@/features/voice/model/dictation";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { useStateLayer } from "@/shared/components/states/state-layer-store";
@@ -807,6 +808,17 @@ export const ChatComposer = memo(function ChatComposer({
     }
   }
 
+  const sendDictation = useRef<() => ComposerSendAnswer>(() => "absent");
+  useEffect(() => {
+    sendDictation.current = () => {
+      if (disabled || busy || inFlight.current || !dictation?.busy) return "blocked";
+      requestSend();
+      return "sending";
+    };
+  });
+  const registerSend = dictation?.registerSend;
+  useEffect(() => registerSend?.(() => sendDictation.current()), [registerSend]);
+
   function submitKey(text: string): void {
     if (control.mode === "send" && controlReady && !voiceOpen) requestSend(text, !closesAfterSend);
   }
@@ -1122,7 +1134,6 @@ export const ChatComposer = memo(function ChatComposer({
                   >
                     <TextInput
                       ref={inputRef}
-                      nativeID="chat-composer-input"
                       accessibilityLabel={fieldLabel ?? t("mobile.chat.composer.messageAgent", { name: agentName })}
                       accessibilityHint={
                         shownSuggestion

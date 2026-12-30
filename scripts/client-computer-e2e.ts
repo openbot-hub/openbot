@@ -69,6 +69,85 @@ async function until(ready: () => boolean | Promise<boolean>, ms = 5_000): Promi
   return ready();
 }
 
+async function checkWindowsPaths(): Promise<void> {
+  const hub = new ClientComputerHub({ presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 15_000 });
+  const asked: ClientComputerApprovalRequest["command"][] = [];
+  const windows = new ClientComputerClient(
+    {
+      computerId: () => "machine-bob-windows",
+      computerName: () => "Office PC",
+      renameComputer: () => Effect.void,
+      sharedServerIds: () => [SERVER_ID],
+      computerUseHost: () => false,
+      access: () => "ask",
+      serverName: () => "Team VPS",
+      post: (_serverId, route, body) =>
+        Effect.sync(() => {
+          const wire = JSON.parse(JSON.stringify(body));
+          if (route === CLIENT_COMPUTER_ROUTES.presence)
+            hub.setPresence(MEMBER_ID, SESSION_ID, decodeClientComputerPresence(wire));
+          else hub.resolve(MEMBER_ID, SESSION_ID, decodeClientComputerAnswer(wire));
+        }),
+    },
+    {
+      approve: async (request) => {
+        asked.push(request.command);
+        return "deny";
+      },
+      screenshot: () => Effect.succeed({ base64: PIXEL, width: 1, height: 1 }),
+      imageFile: async () => null,
+      open: async () => undefined,
+    },
+    { platform: "win32", home: "C:\\Users\\bob", shell: undefined, environment: {} },
+  );
+  hub.subscribe((_memberId, _sessionId, event) => {
+    windows.receive(SERVER_ID, event);
+    return true;
+  });
+  const tool = (args: unknown) => Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args));
+  try {
+    windows.reconcile();
+    await until(() => hub.computers(MEMBER_ID).length === 1);
+    const note = userComputerTurnNote(hub.computers(MEMBER_ID));
+    const damaged = [
+      { action: "list_directory", path: "C:\base" },
+      { action: "list_directory", path: "C:UsersbobDocs" },
+      { action: "read_file", path: "Documents\report.txt" },
+      { action: "write_file", path: "C:\files", text: "x" },
+      { action: "run", command: "dir", cwd: "C:\temp" },
+      { action: "open", target: "C:Usersboba.pdf" },
+    ];
+    const lost = await Promise.all(damaged.map(tool));
+    const hidden = await tool({ action: "run", command: "dir C:\base" });
+    const askedForDamaged = asked.length;
+    const correct = [
+      { action: "list_directory", path: "C:/base" },
+      { action: "list_directory", path: "C:\\base" },
+      { action: "list_directory", path: "D:" },
+      { action: "read_file", path: "~/notes.txt" },
+      { action: "run", command: "dir C:/base", cwd: "C:/Users/bob" },
+      { action: "open", target: "C:/Users/bob/a.pdf" },
+      { action: "open", target: "https://example.com/a" },
+      { action: "open", target: "mailto:bob@example.com" },
+    ];
+    const sent = await Promise.all(correct.map(tool));
+    check(
+      "a Windows path that lost its backslashes opens no question and gets that reason; a correct path opens the question; the note shows the home folder with forward slashes",
+      lost.every((result) => !result.success && text(result).includes("lost its backslashes")) &&
+        text(hidden).startsWith("The command or text holds an invisible control character") &&
+        askedForDamaged === 0 &&
+        sent.every((result) => text(result).startsWith("The person denied this action")) &&
+        asked.length === correct.length &&
+        note.includes("home C:/Users/bob") &&
+        note.includes("use forward slashes"),
+      { lost, hidden, sent, asked, note },
+    );
+  } finally {
+    windows.dispose();
+    hub.dispose();
+  }
+}
+
 async function main() {
   const home = await mkdtemp(join(tmpdir(), "openbot-client-computer-"));
   const settings: { sharing: boolean; access: ClientComputerAccess } = { sharing: true, access: "ask" };
@@ -476,6 +555,14 @@ async function main() {
     const onSecond = await tool({ action: "run", command: "pwd", machine: "build BOX" });
     const onFirst = await tool({ action: "list_directory", path: "~", machine: "machine-bob-mac" });
     const unknown = await tool({ action: "screenshot", machine: "Laptop" });
+    const folderWrite = await tool({ action: "write_file", path: "~", text: "\u001b[1mbold", machine: "Build box" });
+    check(
+      "with full access, a written text with a control character that fails for another reason gets only that reason",
+      !folderWrite.success &&
+        text(folderWrite).includes("is a folder") &&
+        !text(folderWrite).includes("control character"),
+      { folderWrite },
+    );
     const note = userComputerTurnNote(hub.computers(MEMBER_ID));
     check(
       "with two computers the agent lists them, must name one, reaches each by name or id, and an unknown name fails",
@@ -710,6 +797,8 @@ async function main() {
     await rm(home, { recursive: true, force: true });
     await rm(secondHome, { recursive: true, force: true });
   }
+
+  await checkWindowsPaths();
 
   await mkdir(OUT, { recursive: true });
   const passed = checks.every((entry) => entry.passed);

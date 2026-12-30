@@ -13,6 +13,7 @@ import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { capHeadTailText } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
+import { LOST_BACKSLASHES_REASON, lostBackslashes } from "./lost-backslashes";
 
 export const USER_COMPUTER_TOOL = "user_computer";
 
@@ -125,6 +126,32 @@ function failureText(error: ClientComputerFailed, computer: ClientComputer, memb
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
+const LOST_PATH = `Nothing was done on the person's computer: ${LOST_BACKSLASHES_REASON}, and call the tool again.`;
+
+const HIDDEN_CHARACTER =
+  "The command or text holds an invisible control character. Usually a script string changed a single backslash: write a path with forward slashes, such as C:/Users/…, and write each other backslash twice. Then call the tool again.";
+
+function pathArgument(args: DynamicRecord): string | null {
+  if (args.action === "run") return optionalText(args.cwd);
+  if (args.action === "read_file" || args.action === "write_file" || args.action === "list_directory")
+    return optionalText(args.path);
+  if (args.action !== "open") return null;
+  const target = optionalText(args.target);
+  return target === null || /^(?:https?|mailto):/iu.test(target) ? null : target;
+}
+
+function losesPath(args: unknown, target: ClientComputerInfo | string): boolean {
+  if (!isRecord(args) || isString(target) || target.platform !== "win32") return false;
+  const path = pathArgument(args);
+  return path !== null && lostBackslashes(path);
+}
+
+function refusedHiddenCharacter(error: ClientComputerFailed, command: ClientComputerCommand): boolean {
+  if (!error.message.includes("no invisible control or format characters")) return false;
+  const text = command.kind === "run" ? command.command : command.kind === "write_file" ? command.text : "";
+  return /[^\P{Cc}\t\n\r]/u.test(text);
+}
+
 function failure(text: string): DynamicToolResult {
   return { success: false, contentItems: [{ type: "inputText", text }] };
 }
@@ -190,11 +217,15 @@ const VISIBLE_TEXT = "Text must not hold NUL or invisible format characters, suc
 
 const PLATFORM_NAMES = { darwin: "macOS", win32: "Windows", linux: "Linux" } as const;
 
+function shownHome(computer: ClientComputerInfo): string {
+  return computer.platform === "win32" ? computer.home.replaceAll("\\", "/") : computer.home;
+}
+
 function describedComputer(computer: ClientComputerInfo): string {
   const access =
     computer.access === "full" ? "full access" : "asks the person before each action unless they always allowed you";
   const computerUse = computer.computerUse ? ", Computer Use" : "";
-  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access}${computerUse})`;
+  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${shownHome(computer)}, shell ${computer.shell}, ${access}${computerUse})`;
 }
 
 function sameName(left: string, right: string): boolean {
@@ -299,6 +330,8 @@ export const WINDOWS_WEB_PAGE_WINDOW_RULE =
 
 const WINDOWS_COMPUTER_USE_TURN_NOTE = `Win: blank Chromium capture -> bring_to_front, retry twice; foreground run_steps <=5, delay_ms <=100, else bring_to_front. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`;
 
+const WINDOWS_PATHS_NOTE = "Windows paths: use forward slashes (C:/Users/…); script strings lose single backslashes.";
+
 const MACOS_COMPUTER_USE_TURN_NOTE =
   "Mac: ax_window_unresolved/window_never_read -> get_window_state(include_accessibility_tree:false, include_screenshot:true).";
 
@@ -333,7 +366,7 @@ const lostComputerUse = Effect.fn("lostComputerUse")(function* (
 function compactComputerSummary(computer: ClientComputerInfo): string {
   const access = computer.access === "full" ? "full" : "ask";
   const computerUse = computer.computerUse ? ", Computer Use" : "";
-  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, id ${computer.id}, home ${computer.home}, ${computer.shell}, ${access}${computerUse})`;
+  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, id ${computer.id}, home ${shownHome(computer)}, ${computer.shell}, ${access}${computerUse})`;
 }
 
 export const SHARED_COMPUTERS_CLEARED_NOTE =
@@ -365,6 +398,7 @@ export function userComputerTurnNote(
   const body = [
     shared,
     `Call openbot.tool_call "openbot.${USER_COMPUTER_TOOL}" (run, read_file, write_file, list_directory, open, screenshot, list_machines, rename_machine) for their machine; your shell/files/browser are on the server. Denied is final.`,
+    ...(computers.some((computer) => computer.platform === "win32") ? [WINDOWS_PATHS_NOTE] : []),
     ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "win32")
       ? [WINDOWS_COMPUTER_USE_TURN_NOTE]
@@ -405,8 +439,9 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isRecord(args) && args.action === "list_machines")
     return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers) }] };
   const command = userComputerCommand(args);
-  if (isString(command)) return failure(command);
   const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
+  if (losesPath(args, target)) return failure(LOST_PATH);
+  if (isString(command)) return failure(command);
   if (isString(target)) return failure(target);
   if (clientComputerNeedsComputerUse(command) && !target.computerUse)
     return failure(yield* lostComputerUse(computer, memberId, target, longestWaitMs));
@@ -423,8 +458,9 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
       const items = resultItems(withProfileAccessStep(target, command, result));
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
-    Effect.catchTag("ClientComputerFailed", (error) =>
-      Effect.succeed(failure(failureText(error, computer, memberId, target.name))),
-    ),
+    Effect.catchTag("ClientComputerFailed", (error) => {
+      const text = failureText(error, computer, memberId, target.name);
+      return Effect.succeed(failure(refusedHiddenCharacter(error, command) ? `${HIDDEN_CHARACTER} ${text}` : text));
+    }),
   );
 });

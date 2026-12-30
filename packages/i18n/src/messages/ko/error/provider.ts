@@ -554,6 +554,8 @@ export const messages = {
     "Cursor가 로그인 정보로 서버에 연결하지 못했어요. 인터넷 연결을 확인한 다음 Cursor에 다시 로그인하세요.",
   "error.provider.copilotAccountRefused":
     "GitHub에서 이 계정의 Copilot CLI 사용을 허용하지 않아요. 다시 로그인해도 해결되지 않아요. GitHub 조직 관리자에게 Copilot CLI 정책을 켜 달라고 요청하거나 Copilot 플랜을 확인하세요.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor가 이 명령의 결과를 보내지 않았습니다. 명령이 실행되지 않았을 수 있습니다.",
   "error.provider.cursorNoModels":
     "Cursor가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Cursor에 다시 로그인하세요. 이 메시지가 계속 표시되면 Cursor 요금제에 모델이 포함되어 있는지 확인하세요.",
   "error.provider.geminiNoModels":

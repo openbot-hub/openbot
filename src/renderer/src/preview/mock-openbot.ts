@@ -71,6 +71,7 @@ import {
   agentAutoApprovalEnabled,
   agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentDefaultChoiceValues,
@@ -84,6 +85,7 @@ import {
   agentNewChatAllowed,
   agentQuickAcknowledgementEnabled,
   agentTaskLimit,
+  automationLevelFields,
   type BackgroundCompactionSetting,
   type BackgroundProcess,
   type BrowserProfileSummary,
@@ -156,6 +158,7 @@ import {
   decodeContextCompactionSizeUpdate,
   decodeMachineAlertSettings,
   decodeRetentionPolicy,
+  defaultAgentAutomationLevel,
   defaultProviderModel,
   type ExternalLinkBrowsers,
   type ExternalLinkPreference,
@@ -191,6 +194,7 @@ import {
   type OpenBotDesktopApi,
   openRequestId,
   openRequestTimes,
+  ownAgentAutomationLevel,
   type PinnedMessage,
   type PinnedMessagesSnapshot,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -3049,6 +3053,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return {
           computerUse: agentComputerUseEnabled(agent),
           allowAutomation: agentAutomationAllowed(agent, agentDefaults),
+          automationLevel: agentAutomationLevel(agent, agentDefaults),
           busyMessageMode: agent.busyMessageMode ?? null,
           defaultBusyMessageMode: busyMessageMode.mode,
         };
@@ -3268,11 +3273,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return api.agent.getAgentBrowserProfile(agentId);
       },
       getAgentDefaultsOverview: async () => ({
-        defaults: clone(agentDefaults),
+        defaults: clone({
+          ...agentDefaults,
+          ...automationLevelFields(defaultAgentAutomationLevel(agentDefaults)),
+        }),
         busyMessageMode: busyMessageMode.mode,
         agents: agents.map((agent) => ({
           agentId: agent.id,
           allowAutomation: agent.allowAutomation ?? null,
+          automationLevel: ownAgentAutomationLevel(agent) ?? null,
           allowNewChat: agent.allowNewChat ?? null,
           quickAcknowledgement: agent.quickAcknowledgement ?? null,
           busyMessageMode: agent.busyMessageMode ?? null,
@@ -3280,7 +3289,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       }),
       updateAgentDefaultsOverview: async ({ busyMessageMode: mode, ...changes }, serverId) => {
         if (mode) busyMessageMode = { mode };
-        agentDefaults = { ...agentDefaults, ...changes };
+        const normalizedChanges =
+          changes.automationLevel !== undefined
+            ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+            : changes.allowAutomation !== undefined
+              ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+              : changes;
+        agentDefaults = { ...agentDefaults, ...normalizedChanges };
         emitAgentEvent({ type: "agents-changed", agents });
         return api.agent.getAgentDefaultsOverview(serverId);
       },
@@ -3599,6 +3614,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           backupModels,
           leaveUsageLimit: _leaveUsageLimit,
           allowAutomation,
+          automationLevel,
           allowNewChat,
           quickAcknowledgement,
           chatColor,
@@ -3617,6 +3633,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           const flag = flags[key];
           if (flag === null) delete updated[key];
           else if (flag !== undefined) updated[key] = flag;
+        }
+        if (automationLevel === null) {
+          delete updated.allowAutomation;
+          delete updated.automationLevel;
+        } else if (automationLevel !== undefined) {
+          Object.assign(updated, automationLevelFields(automationLevel));
+        } else if (allowAutomation === null) {
+          delete updated.automationLevel;
+        } else if (allowAutomation !== undefined) {
+          updated.automationLevel = allowAutomation ? "full" : "off";
         }
         if (backupModels === null) delete updated.backupModels;
         else if (backupModels) updated.backupModels = backupModels;

@@ -61,6 +61,16 @@ All notable changes to OpenBot will be documented here. The project follows
 - **If you already share an app with rooms, a shared list, a leaderboard or a survey, open its share window in App Studio
   and check the usage size.** It starts on **Free**, and these parts pause when the free amount of the month is used.
 - Add a site slot for 5 credits when all your sites are in use.
+- The website has five new pages that show what OpenBot does for agencies, small businesses, solo founders, AI
+  consultants, and people who already pay for Claude or ChatGPT. Each page has a demo that you can use, and after you
+  select Download it shows the next steps.
+- On a phone, these pages send you a link by email, so that you can open OpenBot on your computer.
+- Public pages of `openbot.run` show a cookie consent banner and a Cookie settings dialog in the footer and privacy
+  policy so visitors can accept, decline, or change optional analytics (Google Tag) and marketing (Meta Pixel) cookies
+  at any time.
+- After marketing consent, desktop app download clicks on computers record the `DownloadDesktop` Meta Pixel event with
+  the selected operating system (`mac`, `windows`, or `linux`).
+- Added Wisper under **Settings > Wisper** (off by default) for system-wide voice dictation into any app on this computer. Hold or toggle the global talk key to speak with your chosen speech model and paste the transcript at the cursor without leaving the active app.
 
 ### Changed
 
@@ -836,6 +846,136 @@ All notable changes to OpenBot will be documented here. The project follows
 - When Gemini live voice is on but cannot start, the desktop app now says why it uses the OpenBot voice. Before, it
   changed to the OpenBot voice, and could download a local voice model, with no message. The notice names the next
   step: update OpenBot on the server, add a Gemini API key, or try again later.
+- In a Gemini live voice call, a request that the agent already answered is not sent again when you did
+  not speak. Before, the same request could come into the chat several times, and the agent started
+  again each time. When you say the same words again, the agent gets them.
+- When you approve an Approval step of a workflow, the next agent now knows that you approved it. Before, the agent could stop because it found no approval, although you had clicked Approve.
+- Classic response style with Gemini: when you send a message while the agent is still writing its previous step, the chat now shows the agent's reply under your message. Before, it could show the text of the previous step, and the reply stayed in the closed steps. When the previous step was the finished answer to your first request, that answer also stays in the chat, in both response styles. On a joined server, update the server too.
+- Grok replies now appear as Grok writes them. Previously, the chat waited for the full reply. Text before a tool runs moves to Steps. **If you use a joined server, update the server too.**
+- After your first GPT live voice call, OpenBot now asks once if you speak another language, when it knows only
+  English from your app and computer. Your choice is saved in **Preferred languages**, and your next call expects that
+  language. Before, a short or unclear sentence in Polish could show in Russian, and the setting that prevents it was
+  hard to find. In the web client, you can change the choice in Preferences, under Live voice. A server must be on 0.96.2 or
+  later.
+- Start a voice conversation in a new, empty thread of the desktop app. Before, the voice button showed
+  only after the first message. The first call in a new thread uses the normal voice conversation, also
+  when GPT or Gemini live voice is on. Later calls in the thread use the live voice.
+- When an agent waits for you at a browser sign-in or password card, it now reads a message that you send into
+  its work. Before, it read the message only after you finished or closed the card. The card stays open, and the agent gets
+  the result when you finish. A message that waits in the queue still waits, until you select **Steer**.
+- When Codex or Gemini stops unexpectedly before the agent answers a message that you sent during its work, OpenBot now
+  sends the message again. Before, the message failed. On a joined server, the server must also be on the new version.
+- When an agent asks if it can send an email, the text of the email is no longer cut off at the left edge.
+- The demo on the website no longer moves the page back to itself while you scroll.
+- When an agent sends a file to another agent or to a channel, OpenBot now looks for the file in the agent's workspace and
+  then in Shared, as it does when the agent reads a file. Before, a short path such as `reports/may.pdf` could fail, or
+  OpenBot could send a different file with the same path from the folder where the app runs. On a joined server, the
+  server must also be on the new version.
+- When a server or computer did not have enough free memory to join a Google Meet call, the call card said only that the
+  call did not start. It now says that memory is low and what to do. If you use a joined server, update the server too.
+- When Google Meet refused an agent, the call card told you to ask the host to allow guests, also when the
+  meeting was open. The card now says that Google Meet refused the guest and did not say why, and you can
+  select **Reconnect** to try again. If you use a joined server, update the server too.
+- Hear the reply to a question that you ask in a live voice call while the agent works on an earlier
+  task. Before, Gemini live voice read only the answer to the earlier task, and GPT live voice could
+  skip a reply that came before the last answer. On a joined server, the server must also be on the
+  new version.
+- In a Google Meet call, the agent now answers a typed chat message that starts with “OpenBot” or the
+  agent's name, such as “OpenBot, what did we decide?”. Before, it ignored the message unless it
+  started with `@`. After 5 such messages in a row from one person, the agent asks for `@`, so that
+  two agents do not answer each other without end. On a joined server, the server must also be on the
+  new version.
+- In a Google Meet call, the agent now answers after the Portuguese greeting “Ei”, such as “Ei, Luna,
+  tudo bem?”.
+- In a Google Meet call, the agent now answers in Thai, Chinese and Japanese when the next word
+  follows its name with no space, such as “小明帮我总结” or “ลูนาสรุปประชุมให้หน่อย”.
+- When you ask an agent where **Gemini live voice** is, it now finds the switch in Settings > Voice and shows a card that
+  opens it. For a joined server, it also finds the Gemini API key in Server settings > Agent defaults.
+- Agents now find **Check in on its own** and show a card that opens the switch in the agent's settings. They also find
+  **Send voice as audio** and tell you where it is in Server settings > Providers.
+- When an agent looks for a setting, short words such as "on", "in" and "the" no longer bring unrelated settings into the
+  results.
+- An agent now explains why it cannot use a saved API key when its commands run in a container or on another computer,
+  as a custom Hermes agent can do. It says that the key is saved and what you can change. Before, it could ask you to
+  enter the same key again, which did not help.
+- The form for an API key does not open again for a key that you saved already. To change a saved key, tell the agent
+  that you want to change it.
+- In a voice conversation with "Open microphone", one loud sound, such as a cough or a loud word, no longer
+  hides your normal speech for up to about 40 seconds.
+- In a voice conversation with "Open microphone", the words that you start to say over the end of a spoken
+  reply now reach the agent. Before, the app deleted them when the reply stopped.
+- With "Read replies aloud" on, and in a voice conversation, the app now reads the answer to a message that you say while the agent works. Before, the answer came only as text, and a voice conversation stayed on "Thinking" with the microphone off.
+- In a voice conversation, the app now reads the agent's answer after another agent reports back, for as long as the conversation is open. Before, you had to ask again to hear it. On a joined server, the server must have version 0.83.0 or later.
+- When the microphone does not start in 10 seconds, dictation now stops and tells you what to do. Before,
+  the circle in the microphone button could turn for minutes with no message, and you could not use
+  voice in other chats or send a message in that time. The time in which your computer asks for microphone
+  access does not count.
+- GPT live voice now sends questions about you, the agent or your earlier work to the agent, so you hear the agent's
+  real answer. Before, the voice sometimes answered these questions itself and said that it knew only the current call.
+  Small talk and simple general questions still get a fast direct answer. On a joined server, the server must also be
+  on the new version.
+- GPT live voice now reads the agent's progress updates word for word and keeps each unit and currency code as written.
+  Before, it could say an amount in USDT as dollars and cents. On a joined server, the server must also be on the new
+  version.
+- Gemini live voice now gets the languages that you speak, as GPT live voice does. Before, Google guessed the language, and Russian speech could show in the chat as English words with no meaning. OpenBot uses the dictation language and the preferred languages in Settings > Voice, or the languages of the app and the system. If the app and the system have only English, add your language to "Preferred languages". In the web app, that row is now in Preferences when Gemini live voice is on. On a computer set to Traditional Chinese, it asks for Traditional Chinese, and also for Cantonese in Hong Kong and Macao. On a joined server, the server must also be on the new version.
+- Continue a voice conversation in the same voice bar after a GPT or Gemini live voice call fails and you turn that
+  live voice off in Settings → Voice. When you unmute, OpenBot now uses the voice that is selected in Settings. Before,
+  it tried the same live voice again and showed "Codex live voice is off" until you ended the voice conversation.
+- In a long chat, a jump with the scroll rail while the agent works no longer leaves a message drawn on top of the next messages. Before, a reply that appeared or grew during the jump kept a wrong height until it left the screen.
+- **What are credits?** now says that credits pay for the pictures and videos that agents make. Before, it also named
+  voices, which credits cannot make. Agents now also know this when you ask them about credits. On a joined server,
+  the server must also be on the new version for the answers of its agents.
+- A new Gemini account now stays in the list when Google accepts the sign-in but Gemini then gets no answer from Google.
+  OpenBot connects it at a later check, for example after a restart. Before, OpenBot waited 5 minutes, showed "Sign-in
+  timed out" and removed the account. On a joined server, the server must also be on the new version.
+- An agent with Computer Use on opens websites in the OpenBot browser again. Before, since version 0.97.0, it often
+  looked for a browser window on the desktop first and could report that no browser was available, although a browser
+  tab was open. On a joined server, the server must also be on the new version.
+- When OpenAI cannot start GPT live voice, the message now says that the ChatGPT account can be the cause, and that you
+  can turn off live voice in Settings to talk by voice. In the web client, it tells you to use a different ChatGPT account
+  on the server. Before, it said only "Try again later", which did not help when the error stayed.
+- When GPT live voice cannot start or stops, and OpenBot must hide the reason because it can hold a secret, the message
+  no longer shows "[redacted-unscanned]". On a joined server, the server must also be on the new version.
+- Agents test with sample data and ask before they make their own test calls with your API keys. They
+  also tell you what they did not test on the real service. Before, an agent could spend your paid AI
+  credit on its tests without asking. This is an instruction to the agent, not a spending limit. On a
+  joined server, the server must also be on the new version.
+- In a voice conversation with Open microphone, typing, clicks or other noise no longer keeps OpenBot on "Listening" after
+  you stop speaking. Before, your message could wait for up to two minutes, until the room was quiet. A person or a song
+  near you can still keep it listening.
+- In a voice conversation with Open microphone, a cough, a sneeze or a hum becomes a message that you did not say, such as
+  "Evet" or "Thank you", less often. OpenBot now sends a recording only when it has clear speech. OpenBot can miss a very
+  short answer in a loud room: then say it again.
+- In a live voice call, the agent no longer gets a request that you did not say. Before, the voice could make up an
+  answer to the agent's question, and it appeared in the chat as your message. Now the voice asks you to say it again.
+- In a live voice call, your agent now does the complete request when you pause and the voice says something in between.
+  Before, the agent could do only the last part. Your message in the chat can still show only the last part. For a joined
+  server, update OpenBot on the server to get both fixes.
+- An agent that waits for an event, such as the end of a long job or a scheduled fallback run, now does the rest of
+  your request first. Before, it stopped as soon as it opened the wait, also when it could do other work, and stayed
+  idle until the event came or you sent a message. When all the open work needs the event, the agent still waits. On a
+  joined server, the server must also be on the new version.
+- In Server settings > Storage, "Automatic cleanup" now shows "Changes not saved" until you confirm it with "Start cleanup", and your changes stay when you go to a different section and come back. Before, it said that cleanup runs daily when it was still off, and the changes were lost without a message.
+- When an agent has nothing to say to your message, such as "thanks" or 👍, the chat no longer shows "ended the turn with no answer" and does not move to a backup model. OpenBot asks the agent once more: it answers, or the turn ends quietly. The error still shows when the agent gives no answer again. This also applies in voice conversations and in the phone app. On a joined server, the server must also be on the new version.
+- In a voice conversation, OpenBot also reads the answer aloud when the agent answers only at the second try, or after a move to a backup model. Before, the answer showed only in the chat.
+- When OpenAI refuses a ChatGPT account for GPT live voice and the server has another account, the
+  message now tells you to choose another account or to sign in to this account again. Before, it
+  spoke only of the plan, also when the sign-in was the problem. On desktop and in the web client, both
+  are links to the settings. The server must also be on the new version.
+- An email no longer loses pictures with no message. "Show pictures" now also shows for less common types of web
+  pictures and for pictures in a form. Embedded pictures with a general file type show in the text, and those that
+  OpenBot cannot show, such as SVG, are in the list of files.
+- When the formatting of an email is too long, the message now says that it is not shown in full. Before, you saw only
+  plain text and could not tell that something was missing.
+- When a scheduled run of an OpenCode agent starts work in the background, its final report now also comes to the main
+  chat. Before, the chat showed only the first message, such as "The scan runs in the background", and the report stayed
+  hidden in the thread of the routine.
+- Agents can configure native schedules on servers and external systems (such as `cron`, `systemd`,
+  or Proxmox) when you ask them to. Before, agents could refuse because the scheduling rule did not
+  separate OpenBot agent routines from external system schedules. On a joined server, the server
+  must also be on the new version.
+- When Computer Use does not start, the alert now names the agent and the main chat, side thread or channel where it
+  happened, so you know where to start a new chat. Each affected chat gets its own alert. Before, only the first one did.
 
 ## [0.97.0] - 2026-12-29
 

@@ -1,3 +1,4 @@
+import type { AppLanguage } from "@openbot/contracts/app-language";
 import type {
   MessagingConnection,
   StartWhatsAppLinkInput,
@@ -90,6 +91,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   accounts: WhatsAppAccount[];
   keepsOrchestrator?: boolean | undefined;
   noticeLanguageForAll?: boolean | undefined;
+  noticeLanguageUz?: boolean | undefined;
   busy: boolean;
   models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -364,6 +366,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                                 number={numberName(connection())}
                                 notices={notices()}
                                 languageForAll={props.noticeLanguageForAll}
+                                languageUz={props.noticeLanguageUz}
                                 busy={props.busy}
                                 onChange={(next) => props.onSetFailureNotices(connection().workspaceId, next)}
                               />
@@ -483,15 +486,19 @@ function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
   return agent ? [agent] : [];
 }
 
+const WITHOUT_UZBEK: readonly AppLanguage[] = ["uz"];
+
 function FailureNoticeSettings(props: {
   number: string;
   notices: WhatsAppFailureNotices;
   languageForAll: boolean | undefined;
+  languageUz: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
   const { t } = useText();
   const forNumber = (action: string) => t("connector.whatsapp.rowAction", { action, name: props.number });
+  const excluded = () => (props.languageUz !== true && props.notices.language !== "uz" ? WITHOUT_UZBEK : undefined);
   return (
     <>
       <SwitchField
@@ -520,6 +527,7 @@ function FailureNoticeSettings(props: {
           <LanguageSelect
             label={forNumber(t("connector.whatsapp.failureLanguage"))}
             value={props.notices.language}
+            exclude={excluded()}
             disabled={props.busy}
             onChange={(language) => {
               if (language !== props.notices.language) props.onChange({ language });

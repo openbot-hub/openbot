@@ -5464,6 +5464,15 @@ export class ProviderRuntime implements ProviderPort {
     }
   });
 
+  noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
+    const cli = this.#cli.get(provider);
+    if (cli?.source !== "managed") return;
+    if (exit && KILLED.test(exit.message) && this.#hooks.lowMemoryStopText?.(provider, exit)) return;
+    if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
+    noteManagedStartFailure(cli.executable);
+    this.#setStatus({});
+  }
+
   #startError(provider: AgentProvider, error: unknown): unknown {
     return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
   }

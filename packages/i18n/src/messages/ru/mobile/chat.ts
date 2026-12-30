@@ -18,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Распознавание речи сейчас использует другое приложение. Повторите попытку.",
   "mobile.chat.dictation.failed": "Распознать речь не удалось. Попробуйте ещё раз.",
   "mobile.chat.dictation.noWords": "Слова не распознаны. Попробуйте ещё раз.",
+  "mobile.chat.dictation.cancel": "Отменить диктовку",
+  "mobile.chat.dictation.phase.sending": "Отправка",
+  "mobile.chat.dictation.phase.waiting": "Ожидает отправки",
+  "mobile.chat.dictation.phase.failed": "Не отправлено",
+  "mobile.chat.dictation.phase.kept": "Сохранено в черновике",
+  "mobile.chat.dictation.phase.empty": "Слова не распознаны",
   "mobile.chat.dictation.modelLoadFailed":
     "Не удалось загрузить речевую модель. Удалите её и загрузите снова в Настройки > Голос.",
   "mobile.chat.dictation.elevenLabsPermission":

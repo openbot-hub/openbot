@@ -47,6 +47,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Aplikasi lain menggunakan pengenalan ucapan. Coba lagi.",
   "mobile.chat.dictation.failed": "Pengenalan ucapan gagal. Coba lagi.",
   "mobile.chat.dictation.noWords": "Tidak ada kata yang dikenali. Coba lagi.",
+  "mobile.chat.dictation.cancel": "Batalkan dikte",
+  "mobile.chat.dictation.phase.sending": "Mengirim",
+  "mobile.chat.dictation.phase.waiting": "Menunggu dikirim",
+  "mobile.chat.dictation.phase.failed": "Tidak terkirim",
+  "mobile.chat.dictation.phase.kept": "Disimpan sebagai draf",
+  "mobile.chat.dictation.phase.empty": "Tidak ada kata yang dikenali",
   "mobile.chat.dictation.modelLoadFailed": "Model ucapan gagal dimuat. Hapus dan unduh kembali di Pengaturan > Suara.",
   "mobile.chat.dictation.elevenLabsPermission":
     "Kunci ini tidak memiliki izin Speech to Text: Access. Aktifkan izin tersebut untuk kunci ini di ElevenLabs.",
