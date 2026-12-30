@@ -329,8 +329,10 @@ import { useServerOrder } from "@/features/workspace/context/use-server-order";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
 import {
+  NO_BACKGROUND_WORK,
   NO_CHANNEL_TURNS,
   reduceAgentActivity,
+  reduceBackgroundWork,
   reduceChannelTurns,
   reduceSilentTurns,
   reduceWorkingAgentIds,
@@ -1023,6 +1025,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("workingAgentIdsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("silentTurnsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("channelTurnsByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
@@ -2791,6 +2794,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("channelTurnsByServer", (current) => {
         const previous = current[serverId] ?? NO_CHANNEL_TURNS;
         const next = reduceChannelTurns(previous, event);
+        return next === previous ? current : { ...current, [serverId]: next };
+      });
+      liveState.update("backgroundWorkByServer", (current) => {
+        const previous = current[serverId] ?? NO_BACKGROUND_WORK;
+        const next = reduceBackgroundWork(previous, event);
         return next === previous ? current : { ...current, [serverId]: next };
       });
       liveState.update("contextByServer", (current) => {

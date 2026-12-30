@@ -625,6 +625,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "思考中…",
   "mobile.chat.activity.starting": "正在啟動 {provider}…",
   "mobile.chat.activity.waitingForProvider": "等待 {provider} 中…",
+  "mobile.chat.activity.backgroundWork": "正在等待背景任務…",
   "mobile.chat.providerSilent": {
     other: "{provider} 已有 {count} 分鐘沒有傳送任何更新。",
   },

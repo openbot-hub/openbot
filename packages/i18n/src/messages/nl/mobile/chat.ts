@@ -612,6 +612,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Nadenken…",
   "mobile.chat.activity.starting": "{provider} wordt gestart…",
   "mobile.chat.activity.waitingForProvider": "Wachten op {provider}…",
+  "mobile.chat.activity.backgroundWork": "Wachten op achtergrondwerk…",
   "mobile.chat.providerSilent": {
     one: "{provider} heeft al {count} minuut geen update gestuurd.",
     other: "{provider} heeft al {count} minuten geen update gestuurd.",

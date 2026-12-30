@@ -644,6 +644,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "考え中…",
   "mobile.chat.activity.starting": "{provider} を起動しています…",
   "mobile.chat.activity.waitingForProvider": "{provider} を待っています…",
+  "mobile.chat.activity.backgroundWork": "バックグラウンド作業を待っています…",
   "mobile.chat.providerSilent": {
     other: "{provider} からの更新が {count} 分間ありません。",
   },

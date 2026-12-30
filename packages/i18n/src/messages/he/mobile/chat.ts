@@ -644,6 +644,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "חושב…",
   "mobile.chat.activity.starting": "מפעיל את {provider}…",
   "mobile.chat.activity.waitingForProvider": "ממתין ל-{provider}…",
+  "mobile.chat.activity.backgroundWork": "ממתין לעבודה ברקע…",
   "mobile.chat.providerSilent": {
     one: "{provider} לא שלח עדכון במשך דקה אחת.",
     two: "{provider} לא שלח עדכון במשך שתי דקות.",

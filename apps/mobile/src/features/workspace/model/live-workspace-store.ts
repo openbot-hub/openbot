@@ -6,7 +6,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import type { MobileAppLinks, MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
-import type { MobileAgentActivities } from "./agent-activity";
+import type { MobileAgentActivities, MobileBackgroundWork } from "./agent-activity";
 import type { MobileContextStates } from "./context-states";
 import type { PendingApproval } from "./pending-approvals";
 import type { MobilePromptSuggestions } from "./prompt-suggestions";
@@ -24,6 +24,7 @@ export interface LiveWorkspaceState {
   workingAgentIdsByServer: Record<string, readonly string[]>;
   silentTurnsByServer: Record<string, readonly AgentRuntimeSilentTurn[] | undefined>;
   channelTurnsByServer: Record<string, readonly AgentRuntimeChannelTurn[]>;
+  backgroundWorkByServer: Record<string, MobileBackgroundWork>;
   contextByServer: Record<string, MobileContextStates>;
   threadWaitsByServer: Record<string, readonly MobileThreadWait[]>;
   turnLinesByServer: Record<string, TurnStepLines>;
@@ -152,6 +153,7 @@ export class LiveWorkspaceStore {
     workingAgentIdsByServer: {},
     silentTurnsByServer: {},
     channelTurnsByServer: {},
+    backgroundWorkByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},

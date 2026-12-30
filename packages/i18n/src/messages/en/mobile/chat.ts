@@ -665,6 +665,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.activity.thinking": "Thinking…",
   "mobile.chat.activity.starting": "Starting {provider}…",
   "mobile.chat.activity.waitingForProvider": "Waiting for {provider}…",
+  "mobile.chat.activity.backgroundWork": "Waiting for background work…",
   "mobile.chat.providerSilent": {
     one: "{provider} has sent no update for {count} minute.",
     other: "{provider} has sent no update for {count} minutes.",

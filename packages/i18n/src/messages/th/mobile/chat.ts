@@ -609,6 +609,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "กำลังคิด…",
   "mobile.chat.activity.starting": "กำลังเริ่ม {provider}…",
   "mobile.chat.activity.waitingForProvider": "กำลังรอ {provider}…",
+  "mobile.chat.activity.backgroundWork": "กำลังรองานเบื้องหลัง…",
   "mobile.chat.providerSilent": {
     other: "{provider} ไม่ได้ส่งความคืบหน้ามาเป็นเวลา {count} นาที",
   },

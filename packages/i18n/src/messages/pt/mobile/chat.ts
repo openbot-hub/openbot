@@ -646,6 +646,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Refletindo…",
   "mobile.chat.activity.starting": "Iniciando {provider}…",
   "mobile.chat.activity.waitingForProvider": "Aguardando {provider}…",
+  "mobile.chat.activity.backgroundWork": "Aguardando o trabalho em segundo plano…",
   "mobile.chat.providerSilent": {
     one: "{provider} não envia nada há {count} minuto.",
     other: "{provider} não envia nada há {count} minutos.",

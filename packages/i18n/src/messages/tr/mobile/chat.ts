@@ -643,6 +643,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Düşünüyor",
   "mobile.chat.activity.starting": "{provider} başlatılıyor…",
   "mobile.chat.activity.waitingForProvider": "{provider} bekleniyor…",
+  "mobile.chat.activity.backgroundWork": "Arka plan işi bekleniyor…",
   "mobile.chat.providerSilent": {
     one: "{provider} {count} dakikadır bir şey göndermedi.",
     other: "{provider} {count} dakikadır bir şey göndermedi.",
