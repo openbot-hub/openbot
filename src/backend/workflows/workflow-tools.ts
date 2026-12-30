@@ -1143,7 +1143,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     return yield* toolStep(() =>
       refuse(
         near && others.length === 0
-          ? `No workflow has the id ${workflowId}. Workflow ${JSON.stringify(near.title)} has the id ${near.id}, which is almost the same. If you mean that workflow, try again with its id.`
+          ? `No workflow has the id ${workflowId}. Workflow ${JSON.stringify(redactSecretsKeepingUnscanned(near.title))} has the id ${near.id}, which is almost the same. If you mean that workflow, try again with its id.`
           : `No workflow has the id ${workflowId}. Get the ids from openbot.list_workflows, then try again.`,
       ),
     );

@@ -1366,6 +1366,17 @@ try {
     (await revisionOf()) === beforeNear && deleteAsked.length === askedBeforeNear,
     { beforeNear, asked: deleteAsked.length },
   );
+  const key = `ghp_${"a1B2".repeat(9)}`;
+  const keyed = await call("create-key-title", "edit_workflow", { title: `Deploy ${key}` });
+  const keyedId = z.object({ workflowId: z.string() }).parse(keyed.value).workflowId;
+  const nearKeyed = await call("failure-near-key-title", "read_workflow", { workflowId: keyedId.slice(0, -1) });
+  check(
+    "a near id masks a key in the title of the workflow",
+    refusedWith(nearKeyed, `has the id ${keyedId}, which`) && !refusedWith(nearKeyed, key),
+    nearKeyed.value,
+  );
+  await call("delete-key-title", "delete_workflow", { workflowId: keyedId });
+  deleteAsked.length = askedBeforeNear;
   const unknownId = await call("failure-unknown-id", "edit_workflow", { workflowId: "Poster", title: "Renamed" });
   check(
     "an id that is not near a workflow points to list_workflows",
