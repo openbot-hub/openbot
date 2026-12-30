@@ -1,6 +1,6 @@
 import { cloudSpeechModel, PARAKEET_TDT_LANGUAGES, SPEECH_LANGUAGES, TINYASR_LANGUAGES } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
-import { phoneLanguages } from "@/shared/lib/phone-languages";
+import { phoneLanguageCodes } from "@/shared/lib/phone-languages";
 import type { ModelDownload } from "./model-download";
 import { localModelOf, localRecognitionSupported } from "./recognition-models";
 import { supertonicModel } from "./supertonic-model";
@@ -506,23 +506,15 @@ export function languageScore(model: VoiceModel, languages: readonly string[]): 
   return total * 10 + model.speed;
 }
 
-const NORWEGIAN_ALIASES: readonly string[] = ["nn", "no"];
-
 export const PREFERENCE_LANGUAGES: readonly string[] = [
-  ...new Set([
-    ...WIDE,
-    ...SPEECH_LANGUAGES,
-    ...TINYASR_LANGUAGES.filter((language) => !NORWEGIAN_ALIASES.includes(language)),
-  ]),
+  ...new Set([...WIDE, ...SPEECH_LANGUAGES, ...TINYASR_LANGUAGES.filter((language) => language !== "no")]),
 ];
 
 function phoneDefaultLanguages(): string[] {
-  const codes = phoneLanguages()
-    .map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "")
-    .map((code) => (NORWEGIAN_ALIASES.includes(code) ? "nb" : code))
-    .filter((code) => PREFERENCE_LANGUAGES.includes(code));
-  const unique = [...new Set(codes)].slice(0, 3);
-  return unique.length > 0 ? unique : ["en"];
+  const codes = phoneLanguageCodes()
+    .filter((code) => PREFERENCE_LANGUAGES.includes(code))
+    .slice(0, 3);
+  return codes.length > 0 ? codes : ["en"];
 }
 
 let phoneDefault: string[] | null = null;

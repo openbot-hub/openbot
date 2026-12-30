@@ -32,6 +32,7 @@ const tinyAsrModel = createModelDownload({
   directory: TINYASR_MODEL_DIRECTORY,
   files: tinyAsrFiles,
   unload,
+  isUsable: (isStored) => tinyAsrRecognizerFiles(isStored) !== null,
 });
 
 const parakeetModel = createModelDownload({
@@ -112,7 +113,7 @@ export function localModelOf(engine: LocalRecognition): ModelDownload {
 }
 
 export function useLocalModelReady(engine: LocalRecognition): boolean {
-  return MODELS[engine].useModel((state) => state.phase === "ready");
+  return MODELS[engine].useModel((state) => state.usable);
 }
 
 export function checkRecognitionModels(): void {
@@ -124,16 +125,16 @@ function followTinyAsrLanguages(): void {
   if (phase === "unknown") return;
   tinyAsrModel.check();
   const settings = useVoiceSettings.getState();
-  const loaded = settings.ready && useDictationLanguage.getState().ready;
-  const lostPack = phase === "ready" && tinyAsrModel.useModel.getState().phase === "missing";
-  if (loaded && lostPack && settings.recognition === "tinyasr") void tinyAsrModel.download();
+  if (!settings.ready || !useDictationLanguage.getState().ready || settings.recognition !== "tinyasr") return;
+  const packMissing = tinyAsrModel.useModel.getState().phase === "missing" && tinyAsrModel.storedNames().length > 0;
+  if (packMissing) void tinyAsrModel.download();
 }
 
 useVoiceSettings.subscribe((state, before) => {
-  if (state.preferredLanguages !== before.preferredLanguages) followTinyAsrLanguages();
+  if (state.preferredLanguages !== before.preferredLanguages || state.ready !== before.ready) followTinyAsrLanguages();
 });
 useDictationLanguage.subscribe((state, before) => {
-  if (state.value !== before.value) followTinyAsrLanguages();
+  if (state.value !== before.value || state.ready !== before.ready) followTinyAsrLanguages();
 });
 
 const LOCAL_MODEL_MINIMUM_MEMORY_BYTES = 5 * 1024 ** 3;
@@ -166,7 +167,10 @@ export async function loadLocalRecognizer(engine: LocalRecognition, threads: num
   const directory = localModelOf(engine).uri();
   if (engine === "tinyasr") {
     if (!directory || !speechNative?.loadTinyAsrRecognizer) throw new Error("The model is not downloaded.");
-    const { codes, packs, paragraphs, languageDetector, speechDetector } = tinyAsrRecognizerFiles();
+    const stored = tinyAsrModel.storedNames();
+    const files = tinyAsrRecognizerFiles((name) => stored.includes(name));
+    if (!files) throw new Error("The model is not downloaded.");
+    const { codes, packs, paragraphs, languageDetector, speechDetector } = files;
     await speechNative.loadTinyAsrRecognizer(
       directory,
       codes,

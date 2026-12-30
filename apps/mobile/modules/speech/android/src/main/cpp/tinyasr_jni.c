@@ -155,9 +155,5 @@ JNIEXPORT jstring JNICALL Java_run_openbot_speech_TinyAsrNative_detectLanguage(J
                                     NULL);
   (*env)->ReleaseFloatArrayElements(env, samples, audio, JNI_ABORT);
   (*env)->ReleaseStringUTFChars(env, candidates, codes);
-  if (detected < 0) {
-    throw_state(env, "TinyASR did not check the language.");
-    return NULL;
-  }
   return detected == 0 ? NULL : (*env)->NewStringUTF(env, language);
 }

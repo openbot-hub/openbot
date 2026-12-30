@@ -22,6 +22,7 @@ export interface ModelState {
   phase: ModelPhase;
   progress: number;
   failure: "download" | "verify" | null;
+  usable: boolean;
 }
 
 interface ModelFile extends SpeechModelFile {
@@ -32,10 +33,11 @@ export function createModelDownload(options: {
   directory: string;
   files: readonly ModelFile[] | (() => readonly ModelFile[]);
   unload: () => Promise<void>;
+  isUsable?: (isStored: (name: string) => boolean) => boolean;
 }) {
   const currentFiles = () => (typeof options.files === "function" ? options.files() : options.files);
   const bytesOf = (files: readonly ModelFile[]) => files.reduce((total, file) => total + file.bytes, 0);
-  const useModel = create<ModelState>(() => ({ phase: "unknown", progress: 0, failure: null }));
+  const useModel = create<ModelState>(() => ({ phase: "unknown", progress: 0, failure: null, usable: false }));
   let download: AbortController | null = null;
 
   function modelDirectory(): Directory | null {
@@ -53,6 +55,30 @@ export function createModelDownload(options: {
   }
 
   const isReady = (directory: Directory) => currentFiles().every((item) => isStored(directory, item));
+
+  function storedNames(): string[] {
+    const directory = modelDirectory();
+    if (!directory?.exists) return [];
+    return currentFiles()
+      .filter((item) => isStored(directory, item))
+      .map((item) => item.unpackedName ?? item.name);
+  }
+
+  function isUsable(directory: Directory): boolean {
+    if (!options.isUsable) return isReady(directory);
+    const names = storedNames();
+    return options.isUsable((name) => names.includes(name));
+  }
+
+  function deleteOldFiles(directory: Directory): void {
+    const files = currentFiles();
+    if (!files.some((item) => item.unpackedName)) return;
+    const kept = new Set([
+      ".verified",
+      ...files.flatMap(({ unpackedName }) => [`${unpackedName}`, `${unpackedName}.sha256`]),
+    ]);
+    for (const entry of directory.list()) if (!kept.has(entry.name)) entry.delete();
+  }
 
   async function isVerified(directory: Directory, item: ModelFile): Promise<boolean> {
     if (item.unpackedName) return isStored(directory, item);
@@ -104,6 +130,7 @@ export function createModelDownload(options: {
         return false;
       }
       await store(directory, item, partial);
+      if (options.isUsable) useModel.setState({ usable: isUsable(directory) });
       written[index] = item.bytes;
       showProgress();
     }
@@ -121,12 +148,15 @@ export function createModelDownload(options: {
     useModel,
 
     uri(): string | null {
-      return useModel.getState().phase === "ready" ? (modelDirectory()?.uri ?? null) : null;
+      return useModel.getState().usable ? (modelDirectory()?.uri ?? null) : null;
     },
+
+    storedNames,
 
     check(): void {
       const directory = modelDirectory();
       const ready = directory !== null && isReady(directory);
+      useModel.setState({ usable: directory !== null && isUsable(directory) });
       if (useModel.getState().phase !== "downloading")
         useModel.setState({ phase: ready ? "ready" : "missing", progress: ready ? 1 : 0 });
     },
@@ -147,7 +177,8 @@ export function createModelDownload(options: {
           }
           markerOf(directory).create();
         } while (!isReady(directory));
-        useModel.setState({ phase: "ready", progress: 1 });
+        deleteOldFiles(directory);
+        useModel.setState({ phase: "ready", progress: 1, usable: true });
       } catch {
         useModel.setState(
           controller.signal.aborted ? { phase: "missing", progress: 0 } : { phase: "error", failure: "download" },
@@ -165,7 +196,7 @@ export function createModelDownload(options: {
       await options.unload();
       const directory = modelDirectory();
       if (directory?.exists) directory.delete();
-      useModel.setState({ phase: "missing", progress: 0, failure: null });
+      useModel.setState({ phase: "missing", progress: 0, failure: null, usable: false });
     },
   };
 }
