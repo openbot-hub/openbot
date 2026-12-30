@@ -15,7 +15,7 @@ import type { ChannelService } from "../channel-service";
 import type { DynamicToolCallParams } from "../protocol";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import { openBotToolResult } from "./openbot-tool-result";
-import { profileToolErrorMessage } from "./profile-tools";
+import { AVATAR_HUE_CHOICES, profileToolErrorMessage } from "./profile-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
@@ -45,7 +45,7 @@ const channelFields = {
     hue: z
       .number()
       .int()
-      .refine(isAvatarHue, "Invalid hue.")
+      .refine(isAvatarHue, `Invalid hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
       .describe(`Hue: ${AVATAR_HUES.join("/")}.`),
   }),
   imagePath: z.string().trim().min(1).max(INPUT_LIMITS.path),
