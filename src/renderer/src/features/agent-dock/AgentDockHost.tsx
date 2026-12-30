@@ -71,7 +71,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { createAgentActivity } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
-import { mainThreadWaits, sideThreadToOpen, threadWaitsOf, waitingSideThread } from "../agents/agent-thread-attention";
+import { sideThreadToOpen, threadWaitsOf, waitingSideThread } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import {
@@ -814,12 +814,15 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         return { error: errorMessage(error, t("conversation.threads.error.send")) };
       }
     },
-    mainTabOf(agentId: string): string | undefined {
-      const open = openThread(agentId);
-      if (open && taskWaitsFor(open, threadWaits())) return open.id;
-      const agent = agentList().find((item) => item.id === agentId);
-      if (agent && mainThreadWaits(agent, threadWaits())) return MAIN_THREAD_ID;
-      return sideThreadToOpen(agentTasks, agent, threadWaits(), agentStates()[agentId])?.id;
+    mainTabOf(agentId: string, threadId?: string): string | undefined {
+      if (threadId !== undefined)
+        return agentTasks.snapshot(agentId)?.tasks.find((task) => task.threadId === threadId)?.id ?? MAIN_THREAD_ID;
+      return sideThreadToOpen(
+        agentTasks,
+        agentList().find((agent) => agent.id === agentId),
+        threadWaits(),
+        agentStates()[agentId],
+      )?.id;
     },
     add(seat: AgentDockSeatRef) {
       if (!seated(seat)) saveSeats([...seatRefs(), { kind: seat.kind, id: seat.id }]);
@@ -960,8 +963,8 @@ function WindowAgentDock(props: { serverId: string }) {
           : dock.sendToAgent(seat.id, text, attachmentDraftIds)
       }
       files={dock.files}
-      onOpenInMain={(seat) =>
-        seat.kind === "channel" ? void channels.open(seat.id) : selectAgent(seat.id, dock.mainTabOf(seat.id))
+      onOpenInMain={(seat, threadId) =>
+        seat.kind === "channel" ? void channels.open(seat.id) : selectAgent(seat.id, dock.mainTabOf(seat.id, threadId))
       }
       onAskScreen={ask()}
       onOpenWindow={(agentId) => void appPort().openChatWindow({ serverId: props.serverId, agentId })}
@@ -1145,7 +1148,7 @@ function ScreenAgentDock(props: { serverId: string }) {
           dock.move(action.seat, action.before);
           return;
         case "open-agent":
-          selectAgent(action.agentId, dock.mainTabOf(action.agentId));
+          selectAgent(action.agentId, dock.mainTabOf(action.agentId, action.threadId));
           return;
         case "open-browser-takeover":
           openTakeoverPage(action.agentId, action.tabId);
