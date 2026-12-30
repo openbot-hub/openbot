@@ -533,8 +533,6 @@ export const MAILBOX_CONVERSATION_MESSAGE_LIMIT = 100;
 
 export const QUEUE_EDIT_HOLD_MS = 10 * 60_000;
 
-export const MAIN_CHAT = "main";
-
 const CHANNEL_LANE_PREFIX = "\u0001channel:";
 
 export function channelLane(channelId: string): string {
@@ -878,23 +876,16 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
-  chatOfTurn(agentId: string, turnId: string): string | null {
-    for (const delivery of this.#deliveriesOfTurn(agentId, turnId)) {
-      const message = this.#messageById(delivery.messageId);
-      if (message?.channelId) return `channel:${message.channelId}`;
-      if (message?.messaging) return `link:${message.messaging.linkId}`;
-      if (message?.sender.kind === "routine") return `routine:${message.sender.routineId}`;
-    }
-    return null;
-  }
-
-  askingChat(messageId: string): string {
+  askingContext(messageId: string): { taskId: string | null; linkId: string | null; deliveryIds: string[] } {
     const request = this.#messageById(messageId);
-    if (request?.senderTaskId) return `task:${request.senderTaskId}`;
-    if (request?.messagingReturn) return `link:${request.messagingReturn.linkId}`;
     const turnId = this.#sourceTurnIds().get(messageId);
-    const chat = request?.sender.kind === "agent" && turnId ? this.chatOfTurn(request.sender.agentId, turnId) : null;
-    return chat ?? MAIN_CHAT;
+    const causes =
+      request?.sender.kind === "agent" && turnId ? this.#deliveriesOfTurn(request.sender.agentId, turnId) : [];
+    return {
+      taskId: request?.senderTaskId ?? null,
+      linkId: request?.messagingReturn?.linkId ?? null,
+      deliveryIds: causes.map(({ id }) => id),
+    };
   }
 
   answersOnlyPerson(deliveryId: string, personId: string): boolean {
@@ -1757,7 +1748,7 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
-  queuedRequestIdsFrom(agentId: string, senderAgentId: string, chat: string): string[] {
+  queuedRequestIdsFrom(agentId: string, senderAgentId: string, askedHere: (messageId: string) => boolean): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
       .filter((delivery) => {
@@ -1769,9 +1760,7 @@ export class MailboxStore {
           !message.messaging &&
           !isHiddenTrigger(message) &&
           !waitsForPlanContinuation(delivery) &&
-          (message.taskId
-            ? this.#isThreadRequest(agentId, message) && this.askingChat(message.id) === chat
-            : !isAnswer(message))
+          (message.taskId ? this.#isThreadRequest(agentId, message) && askedHere(message.id) : !isAnswer(message))
         );
       })
       .map((delivery) => delivery.id);

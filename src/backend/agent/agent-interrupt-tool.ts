@@ -5,7 +5,7 @@ import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import { type DeliveryContext, MAIN_CHAT, type MailboxStore } from "../mailbox-store";
+import type { DeliveryContext, MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { AgentStop } from "./developer-instructions";
@@ -17,6 +17,7 @@ import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-ope
 import { unknownAgentMessage } from "./unknown-agent";
 
 const STARTING_TURN_WAIT_MS = 30_000;
+const MAIN_CHAT = "main";
 
 export const interruptAgentToolSchema = z.strictObject({
   agentId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
@@ -39,6 +40,7 @@ export interface AgentInterruptHooks {
     stop: AgentStop,
   ): Effect.Effect<boolean, ToolOperationFailed>;
   threadRecord(threadId: string): { taskId: string; title: string } | null;
+  threadOfDelivery(deliveryId: string): string | null;
   redact(text: string): string;
 }
 
@@ -193,19 +195,31 @@ export class AgentInterruptTool {
     return openBotToolResult({ interruptedTurnId: stop.success ? turnId : null, cancelledMessages, ...threads });
   }, Effect.uninterruptible);
 
-  #chatOf(callerAgentId: string, { threadId, turnId }: DynamicToolCallParams): string {
+  #chatOf(callerAgentId: string, { threadId }: DynamicToolCallParams): string {
     const publicThreadId = this.#conversation.publicThreadId(callerAgentId, threadId);
     const taskId = this.#hooks.threadRecord(publicThreadId)?.taskId;
     if (taskId) return `task:${taskId}`;
-    const chat = this.#mailbox.chatOfTurn(callerAgentId, turnId);
-    if (chat) return chat;
-    return this.#conversation.isExecutionThread(publicThreadId) ? `thread:${publicThreadId}` : MAIN_CHAT;
+    return this.#conversation.isExecutionThread(publicThreadId) ? this.#threadChat(publicThreadId) : MAIN_CHAT;
+  }
+
+  #askingChat(messageId: string): string {
+    const { taskId, linkId, deliveryIds } = this.#mailbox.askingContext(messageId);
+    if (taskId) return `task:${taskId}`;
+    for (const deliveryId of deliveryIds) {
+      const threadId = this.#hooks.threadOfDelivery(deliveryId);
+      if (threadId) return this.#threadChat(threadId);
+    }
+    return linkId && deliveryIds.length === 0 ? `link:${linkId}` : MAIN_CHAT;
+  }
+
+  #threadChat(threadId: string): string {
+    return this.#store.ownsThread(threadId) ? MAIN_CHAT : `thread:${threadId}`;
   }
 
   #askedBy(deliveries: readonly DeliveryContext[], callerAgentId: string, chat: string): boolean {
     return (
       ownedBy(deliveries, callerAgentId) &&
-      deliveries.every(({ delivery }) => this.#mailbox.askingChat(delivery.messageId) === chat)
+      deliveries.every(({ delivery }) => this.#askingChat(delivery.messageId) === chat)
     );
   }
 
@@ -284,7 +298,11 @@ export class AgentInterruptTool {
   }
 
   #cancelQueuedFrom(agentId: string, callerAgentId: string, chat: string): number {
-    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId, chat);
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(
+      agentId,
+      callerAgentId,
+      (messageId) => this.#askingChat(messageId) === chat,
+    );
     try {
       for (const deliveryId of deliveryIds) {
         this.#mailbox.cancelNow(agentId, deliveryId);

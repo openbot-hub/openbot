@@ -4101,6 +4101,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         stopThread: (agentId, threadId, turnId, mayStop, stop) =>
           this.#stopThreadForAgent(agentId, threadId, turnId, mayStop, stop).pipe(toToolOperationFailed),
+        threadOfDelivery: (deliveryId) => this.#deliveryThreadId(deliveryId),
         turnActivity: (agentId, turnId) => ({
           startedAt: turnId ? this.#turn.turnStartedAt(turnId) : null,
           lastEventAt: this.#turn.lastEventAt(agentId),
