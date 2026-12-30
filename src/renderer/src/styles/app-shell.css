@@ -2744,6 +2744,21 @@ textarea {
   overflow-y: auto;
 }
 
+.sidebar-folder-path {
+  display: flex;
+}
+
+.sidebar-folder-path > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.sidebar-folder-path > span:first-child {
+  flex-shrink: 100000;
+}
+
 .composer-mention-avatar > img {
   display: block;
   width: 100%;
