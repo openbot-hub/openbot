@@ -736,7 +736,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     cwd: string,
     relays: AppRelays,
   ) {
-    const folder = resolve(cwd, app.cwd ?? "");
+    const folder = app.cwd || cwd;
     yield* providerCall(() => access(folder));
     const direct = cliSpawnTarget(app.command, app.args);
     const target = yield* providerSync(() => this.#options.confine?.(direct) ?? null);
@@ -840,12 +840,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const appRelays: AppRelays = [];
     const setup = Effect.gen({ self: this }, function* () {
-      const resolved = yield* usableMcpServers(
+      const usable = yield* usableMcpServers(
         sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
       ).pipe(toProviderClientOperationError);
+      const resolved = usable.map((server) =>
+        server.workingDirectory ? { ...server, workingDirectory: resolve(cwd, server.workingDirectory) } : server,
+      );
       for (const secret of mcpSecretValues(resolved.map((server) => server.config))) this.#mcpValues.add(secret);
       const allServerNames = resolved.map((server) => providerMcpServerName(server.config.name));
       const offered = acpMcpServers(
