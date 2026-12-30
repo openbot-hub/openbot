@@ -7155,6 +7155,23 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     await runCauseEffect(browser.close(bottom.tab.id));
   }
 
+  const shellTop = await openTabWithContents(browser, `${origin}/large-chat-page?turns=${TURNS}&shell=1`, {});
+  await waitRendered(shellTop.contents);
+  try {
+    const shellTopSnap = await runCauseEffect(browser.snapshot(shellTop.tab.id));
+    if (!shellTopSnap.text.includes("Message body for turn 1")) {
+      throw new Error("Nested scroll app shell top snapshot missed turn 1 text.");
+    }
+    if (!shellTopSnap.elements.some((element) => element.role === "button" && element.name === "Send")) {
+      throw new Error("Nested scroll app shell top snapshot missed Send button in late composer.");
+    }
+    if (!shellTopSnap.elements.some((element) => element.name === "Late upload")) {
+      throw new Error("Nested scroll app shell top snapshot missed late hidden file input.");
+    }
+  } finally {
+    await runCauseEffect(browser.close(shellTop.tab.id));
+  }
+
   const shell = await openTabWithContents(
     browser,
     `${origin}/large-chat-page?turns=${TURNS}&scroll=bottom&shell=1`,

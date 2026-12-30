@@ -124,8 +124,9 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
     }
     return node;
   };
+  const allHits = viewportPointHits(points);
   const raw = new Set();
-  for (const hit of viewportPointHits(points)) {
+  for (const hit of allHits) {
     if (hit === document.documentElement || hit === document.body || visitedElements.has(hit)) continue;
     const root = climb(hit);
     if (root && root !== document.documentElement && root !== document.body && !visitedElements.has(root)) raw.add(root);
@@ -162,14 +163,17 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
   for (const root of raw) {
     if (siblingSteps >= 80) break;
     addIntersectingSiblings(root, true);
+  }
+  for (const hit of allHits) {
+    if (siblingSteps >= 80) break;
     for (
-      let ancestor = root.parentElement;
-      ancestor && ancestor !== document.documentElement && siblingSteps < 80;
+      let ancestor = hit;
+      ancestor && ancestor !== document.body && ancestor !== document.documentElement && siblingSteps < 80;
       ancestor = ancestor.parentElement
     ) {
       if (checkedAncestors.has(ancestor)) break;
       checkedAncestors.add(ancestor);
-      if (visitedElements.has(ancestor)) addIntersectingSiblings(ancestor, false);
+      if (visitedElements.has(ancestor) || ancestor !== hit) addIntersectingSiblings(ancestor, false);
     }
   }
   const ordered = [...expanded].sort((left, right) => {
