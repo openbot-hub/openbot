@@ -35,7 +35,8 @@ export function requestMessage(body: Buffer | null) {
     const parsed = body && JSON.parse(body.toString("utf8"));
     if (!isDynamicRecord(parsed) || !isString(parsed.method)) return null;
     const id = isString(parsed.id) || isNumber(parsed.id) ? parsed.id : undefined;
-    return { id, method: parsed.method, cursor: isDynamicRecord(parsed.params) ? parsed.params.cursor : undefined };
+    const params: DynamicRecord = isDynamicRecord(parsed.params) ? parsed.params : {};
+    return { id, method: parsed.method, cursor: params.cursor, requestId: params.requestId };
   } catch {
     return null;
   }
@@ -80,6 +81,7 @@ export class RememberedMcpSession {
   readonly #options: RememberedMcpSessionOptions;
   readonly #id = randomBytes(16).toString("hex");
   readonly #answered = new Set<string>();
+  readonly #waiting = new Set<unknown>();
   #state: "new" | "remembered" | "live" | "ended" = "new";
   #known: ReadonlyMap<string, Answer> = new Map();
   #lost: string | null = null;
@@ -94,6 +96,11 @@ export class RememberedMcpSession {
   async connected(): Promise<boolean> {
     await this.#forwarded;
     return this.#lost === null;
+  }
+
+  async #settled() {
+    await this.#forwarded;
+    return this.#state;
   }
 
   close(): void {
@@ -133,7 +140,8 @@ export class RememberedMcpSession {
     } else if (this.#state === "remembered" && request && body) {
       const { id } = request;
       if (id === undefined) {
-        this.#queue(headers, body, request, null);
+        const cancelsWaiting = request.method === "notifications/cancelled" && this.#waiting.delete(request.requestId);
+        if (!cancelsWaiting) this.#queue(headers, body, request, null);
         response.writeHead(202).end();
         return true;
       }
@@ -148,11 +156,15 @@ export class RememberedMcpSession {
       if (request.method === "server/discover")
         return send(response, 200, { id, error: { code: ErrorCode.MethodNotFound, message: "Method not found" } });
     }
-    if (this.#state === "remembered") await this.#forwarded;
-    if (this.#state !== "ended") return false;
-    if (!response.headersSent)
-      return send(response, 404, { id: request?.id ?? null, error: { code: -32001, message: this.#lost } });
-    response.end();
+    if (this.#state === "live") return false;
+    const waiting = request?.id ?? response;
+    this.#waiting.add(waiting);
+    const state = await this.#settled();
+    if (this.#waiting.delete(waiting) && state === "remembered") return false;
+    if (response.headersSent) response.end();
+    else if (state === "ended")
+      send(response, 404, { id: request?.id ?? null, error: { code: -32001, message: this.#lost } });
+    else send(response, 200, { id: request?.id ?? null, error: { code: -32000, message: "The call was cancelled." } });
     return true;
   }
 
