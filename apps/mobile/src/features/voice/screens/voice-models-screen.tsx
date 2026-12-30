@@ -59,7 +59,7 @@ const BADGES = {
 
 type Filter = "all" | "phone" | "cloud";
 
-const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null }));
+const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null, usable: true }));
 
 function useColors() {
   return {
@@ -334,7 +334,7 @@ function ModelDetails({
         ? t("mobile.settings.voice.models.server")
         : t("mobile.settings.voice.models.onPhone");
   const meta = [size, place].filter((part): part is string => part !== null).join(" · ");
-  const removable = model.download !== null && ready;
+  const removable = model.download !== null && state.usable && state.phase !== "downloading";
   const hasSetup = model.setup !== undefined && ready && !unsupported;
   const downloading = state.phase === "downloading";
   const action = unsupported ? null : downloading ? (

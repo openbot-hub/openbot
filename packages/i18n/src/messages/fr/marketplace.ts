@@ -1919,7 +1919,7 @@ export const messages = {
     "À quelles transactions de ce mois-ci manque-t-il un justificatif ou une note ?",
   "marketplace.plugin.metaAds.tagline": "Campagnes publicitaires Facebook et Instagram",
   "marketplace.plugin.metaAds.description":
-    "Si Facebook affiche « App inactive », votre compte ne peut pas se connecter par cette app de connexion. Demandez à l’administrateur de votre serveur si votre organisation dispose d’une app Meta approuvée. Avec l’accès, les agents peuvent lire les résultats des campagnes, des ensembles de publicités et des publicités, et rédiger des modifications de campagnes dans les comptes publicitaires que vous gérez.",
+    "Les agents peuvent lire les résultats des campagnes, des ensembles de publicités et des publicités, et rédiger des modifications de campagnes dans les comptes publicitaires que vous gérez.",
   "marketplace.plugin.metaAds.app":
     "Rapports de campagnes et gestion des campagnes, via le serveur MCP de Meta, avec connexion par navigateur.",
   "marketplace.plugin.metaAds.prompt.performance":

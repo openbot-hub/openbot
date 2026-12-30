@@ -660,7 +660,8 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   screen with chat messages takes its color from `useChatScreenBackground` and draws
   `ChatBackdropLayer`.
 - With a backdrop, Home shows the backdrop behind the big header and the pinned agents, and the
-  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). The backdrop is a
+  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). "Needs you" is
+  the first part of the card, so its text never lies on the backdrop. The backdrop is a
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the
   scroll moves nothing in it. The title, the pinned agents and the card scroll together, with no
   parallax: a layer that moves back by the scroll each frame jumps when React renders during the

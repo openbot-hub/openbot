@@ -1834,7 +1834,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "今月の取引のうち、領収書やメモがないものはどれですか？",
   "marketplace.plugin.metaAds.tagline": "Facebook と Instagram の広告キャンペーン",
   "marketplace.plugin.metaAds.description":
-    "Facebook に「App inactive」と表示される場合、お使いのアカウントはこのサインイン用アプリでは接続できません。組織に承認済みの Meta アプリがあるか、サーバー管理者に確認してください。アクセスできると、エージェントはあなたが管理する広告アカウントで、キャンペーン、広告セット、広告の成果を読み取り、キャンペーンの変更を下書きできます。",
+    "エージェントはあなたが管理する広告アカウントで、キャンペーン、広告セット、広告の成果を読み取り、キャンペーンの変更を下書きできます。",
   "marketplace.plugin.metaAds.app":
     "キャンペーンのレポートとキャンペーンの管理を、ブラウザーでサインインする Meta の MCP サーバーで提供します。",
   "marketplace.plugin.metaAds.prompt.performance":

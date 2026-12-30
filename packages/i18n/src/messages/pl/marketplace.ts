@@ -1826,7 +1826,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Którym transakcjom z tego miesiąca brakuje paragonu lub notatki?",
   "marketplace.plugin.metaAds.tagline": "Kampanie reklamowe na Facebooku i Instagramie",
   "marketplace.plugin.metaAds.description":
-    "Jeśli Facebook pokazuje „App inactive”, Twoje konto nie może się połączyć przez tę aplikację logowania. Zapytaj administratora serwera, czy Twoja organizacja ma zatwierdzoną aplikację Meta. Mając dostęp, agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
+    "Agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
   "marketplace.plugin.metaAds.app":
     "Raporty kampanii i zarządzanie kampaniami przez serwer MCP Meta z logowaniem w przeglądarce.",
   "marketplace.plugin.metaAds.prompt.performance":

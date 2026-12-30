@@ -1293,6 +1293,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     serversReady: serverDirectoryState === "ready",
     activeServerId,
     agents: directoryAgents,
+    preferences: visiblePreferences,
     liveState,
     foreground,
     post: postLiveActivityAction,

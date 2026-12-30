@@ -4526,10 +4526,9 @@ export class TurnLifecycle {
         const turnId = getString(params, "turnId");
         const reported = withShortItemId(getRecord(params, "item"));
         if (!turnId || !reported) return;
-        const item: DynamicRecord =
-          reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
-            ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
-            : reported;
+        const showsText = reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId);
+        if (reported.keptNote === true && !showsText) return;
+        const item: DynamicRecord = showsText ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE } : reported;
         if (notification.method === "item/completed" && source.provider === "codex") {
           this.#noteToolView(source, threadId, turnId, item);
           this.soundFiles.note(agentId, item);
