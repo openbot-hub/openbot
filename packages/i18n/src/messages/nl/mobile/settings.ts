@@ -703,7 +703,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Spraakgesprekken in {car} blijven uit tot je je stem opneemt met de automicrofoon. Die microfoon hoort je stem anders dan de telefoon, dus OpenBot bewaart een aparte opname voor de auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbind deze telefoon met {car} om op te nemen met de automicrofoon. Doe dit als de auto stilstaat.",
+    "Verbind deze telefoon met {car} en open OpenBot op het autoscherm. Neem daarna hier op met de automicrofoon terwijl de auto stilstaat.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Spraakgesprekken in {car} blijven uit tot je je stem opnieuw opneemt in de auto.",
 } as const satisfies PartialTranslation<typeof source>;

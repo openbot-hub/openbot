@@ -69,7 +69,7 @@ interface TestConnectionCase {
   tests: { place: "here" | "host"; error: string | null }[];
   signInError: string | null;
   agentTest: { status: unknown; error: unknown; lastSignInError: unknown; toolCount: unknown; signInCards: number };
-  search: { statuses: unknown[]; signInCards: number };
+  search: { statuses: unknown[] };
   appStatus: unknown;
   pagesOpened: number;
   registrations: number;
@@ -393,13 +393,7 @@ async function runTestConnection(
         toolCount: z.unknown().optional(),
       })
       .parse(JSON.parse(text));
-    const searchCards: string[] = [];
-    const found = await runCauseEffect(
-      searchSignIns(tools, [config], {
-        requestSignIn: (row) => Effect.sync(() => void searchCards.push(row.id)),
-        inAgentTask: false,
-      }),
-    );
+    const found = await runCauseEffect(searchSignIns(tools, [config]));
     const app = await runCauseEffect(
       marketplaceAppStatus(
         tools,
@@ -420,7 +414,7 @@ async function runTestConnection(
         toolCount: agentResult.toolCount,
         signInCards: agentCards.length,
       },
-      search: { statuses: found.map((entry) => entry.status), signInCards: searchCards.length },
+      search: { statuses: found.map((entry) => entry.status) },
       appStatus: z.object({ status: z.unknown() }).parse(JSON.parse(appText)).status,
       pagesOpened: server.pageClientIds.length,
       registrations: server.registrations,
@@ -741,10 +735,10 @@ function checkTestConnection(entry: TestConnectionCase, expected: { here: string
   check(entry, here?.error === expected.here, `Test connection said: ${here?.error}`);
   check(entry, host?.error === expected.host, `Test connection on the host said: ${host?.error}`);
   check(entry, entry.agentTest.status === expected.status, `test_mcp_server said ${entry.agentTest.status}`);
-  check(entry, entry.search.statuses.join() === expected.status, `the tool search said ${entry.search.statuses}`);
+  const searched = expected.status === "needs_sign_in" ? "check_service" : expected.status;
+  check(entry, entry.search.statuses.join() === searched, `the tool search said ${entry.search.statuses}`);
   const cards = expected.status === "needs_sign_in" ? 1 : 0;
   check(entry, entry.agentTest.signInCards === cards, `test_mcp_server posted ${entry.agentTest.signInCards} cards`);
-  check(entry, entry.search.signInCards === cards, `the tool search posted ${entry.search.signInCards} cards`);
   check(entry, entry.pagesOpened === 0, "a test opened a sign-in page");
   check(entry, entry.registrations === 0, `a test registered ${entry.registrations} times`);
 }
@@ -1199,8 +1193,7 @@ async function main(): Promise<void> {
     );
     check(failed, failed.agentTest.toolCount === 1, `test_mcp_server listed ${failed.agentTest.toolCount} tools`);
     check(failed, failed.agentTest.signInCards === 1, `test_mcp_server posted ${failed.agentTest.signInCards} cards`);
-    check(failed, failed.search.statuses.join() === "needs_sign_in", `the tool search said ${failed.search.statuses}`);
-    check(failed, failed.search.signInCards === 1, `the tool search posted ${failed.search.signInCards} cards`);
+    check(failed, failed.search.statuses.join() === "check_service", `the tool search said ${failed.search.statuses}`);
     check(failed, failed.appStatus === "needs_sign_in", `the Marketplace app status said ${failed.appStatus}`);
     report.cases.push(failed);
 

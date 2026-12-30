@@ -1662,6 +1662,14 @@ The session keeps the user's message and the tool results, so the note repeats n
 set the model of a session that OpenCode opened for a subagent: when the agent continues such a
 subagent, the agent gets the error as the subagent's result.
 
+Linux refuses to start a process when one variable has 131,072 bytes or more (`spawn E2BIG`), and many
+models of custom endpoints make `OPENCODE_CONFIG_CONTENT` that large (#43900). Above 120,000 bytes,
+`openCodeConfigEnv` puts the config in `OPENCODE_CONFIG_CONTENT_PART_<n>` variables, and
+`OPENCODE_CONFIG_CONTENT` holds only their `{env:…}` references. OpenCode 1 and 2 insert such a value as raw
+text before they read the JSON, so the config keeps its place in the order. They do not look for references
+in the inserted text, so a reference that the user typed stays in `OPENCODE_CONFIG_CONTENT`. A `{file:…}`
+reference cannot hold the parts: OpenCode escapes the file text as a JSON string.
+
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
 with error 5 while another process of the Store package runs (anomalyco/opencode#64803). When `pwsh` on
@@ -2403,6 +2411,37 @@ folder of the session. OpenBot itself runs in `/` when macOS starts it, and a se
 searched the whole disk (#40499). So `antigravityProcessFolder` starts the process of a chat in the agent's
 folder. The shared process, private prompts, the browser sign-in and the sign-out start in `discoveryFolder`,
 and so does a chat whose folder does not exist.
+
+#### One process for the Gemini chats
+
+On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client share its main process
+(`antigravitySharesProcess`, `sharesSessionProcess`). Each account and each agent with an own process has its own
+client, so they do not share with others. Up to 1.4.4, the CLI kept about 100 MB for each closed chat, so each chat
+had its own process (#3944). With 1.6.5 on Linux, 15 idle chats use about 310 MB in one process and 1,890 MB in 16
+processes. 15 chats that work at the same time use 395 MB and 2,350 MB. A turn then starts about 10 ms later, and the
+answer streams at the same speed. `OPENBOT_GEMINI_SHARED_PROCESS=0` in the Environment section of the Gemini page
+gives each chat its own process again. Windows was not measured and keeps one process for each chat.
+
+- While the CLI connects a chat to its MCP servers, it starts no turn in the other chats, for up to 10 s when a server
+  does not answer. A turn that already runs continues. So a chat shares only when each of its MCP servers connected in
+  less than 1 s before (`#noteMcpStart`). A new or slow server gives the chat its own process.
+- The CLI keeps an MCP server that it started until its process ends. So a chat with a server in the user's
+  `mcp_config.json`, or with a stdio server that OpenBot does not relay (**Workspace only**), has its own process.
+- After a Stop, the next message closes the chat with `session/close` and opens it again in the same process. When the
+  CLI does not close it in 5 s, OpenBot ends the process, because stopped work must not continue.
+- The CLI keeps about 1 MB for each closed chat. After 200 closed chats, `outgrewProcess` lets `ProviderRuntime` stop
+  the process when no Gemini turn runs. The next message starts a new one.
+- A crash of the process ends the turns of all its chats.
+- One log file then has the errors of all chats, with no chat ID. `antigravityLastPromptLog` gives a log only when one
+  chat failed, so a chat never shows the error of another chat. OpenBot reads the last 256 KB, so a longer log counts
+  as a log of more than one chat. It reads only the log of the process that the chat uses now (by PID), because a
+  chat can move from the shared process to its own.
+- When the process cannot refresh the sign-in because of the network, only the new chat fails and Gemini stays signed in.
+  The process then starts again when no turn runs.
+- A resume in the same process without an MCP server removes the server (checked with 1.6.1 and 1.6.5). CLI 1.5.4 and
+  1.5.6 kept it (#7966), but they do not share a process.
+
+`bun run test:antigravity-shared-process` checks this. Add `--agy=<path>` to check a real CLI too, with no sign-in.
 
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs

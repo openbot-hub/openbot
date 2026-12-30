@@ -1399,7 +1399,7 @@ export class ProviderRuntime implements ProviderPort {
       const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
-      if (now - lastUsed < limit) continue;
+      if (now - lastUsed < limit && client.outgrewProcess?.() !== true) continue;
       if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
@@ -1410,7 +1410,10 @@ export class ProviderRuntime implements ProviderPort {
         continue;
       }
       if (this.#confinedBusy(confined)) confined.lastUsed = now;
-      if (now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease))
+      if (
+        now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease) &&
+        (confined.lastUsed === now || confined.client.outgrewProcess?.() !== true)
+      )
         continue;
       logger.info("Stopped an idle Workspace only provider process.", {
         provider: confined.client.provider,

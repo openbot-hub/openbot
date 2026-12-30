@@ -811,7 +811,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Le conversazioni vocali in {car} restano disattivate finché non registri la tua voce con il microfono dell’auto. Quel microfono sente la tua voce in modo diverso dal telefono, quindi OpenBot tiene una registrazione separata per l’auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Collega questo telefono a {car} per registrare con il microfono dell’auto. Fallo con l’auto ferma.",
+    "Collega questo telefono a {car} e apri OpenBot sullo schermo dell’auto. Poi registra qui con il microfono dell’auto, ad auto ferma.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Le conversazioni vocali in {car} restano disattivate finché non registri di nuovo la tua voce in auto.",
 } as const satisfies PartialTranslation<typeof source>;

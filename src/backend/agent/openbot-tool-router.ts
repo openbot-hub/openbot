@@ -1324,7 +1324,7 @@ export class OpenBotToolRouter {
               }
               if (givesBrowserSchemas(result))
                 rememberNewest(this.#browserSchemasGiven, params.threadId, REMEMBERED_THREAD_LIMIT);
-              const signIns = yield* this.#searchSignIns(agentId, params);
+              const signIns = yield* this.#searchSignIns(params);
               if (request.signal?.aborted || !client.running) return;
               const deferredMcp =
                 params.tool === "tool_search" ||
@@ -5088,7 +5088,6 @@ export class OpenBotToolRouter {
 
   readonly #searchSignIns = Effect.fn("OpenBotToolRouter.searchSignIns")(function* (
     this: OpenBotToolRouter,
-    agentId: string,
     params: DynamicToolCallParams,
   ) {
     const servers = this.#mcpServers;
@@ -5101,11 +5100,9 @@ export class OpenBotToolRouter {
       ),
     );
     if (names.size === 0) return [];
-    const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     return yield* searchSignIns(
       servers,
       configs.filter(({ name }) => names.has(name)),
-      this.#mcpSignInRequest(agentId, threadId, params.turnId),
     ).pipe(
       Effect.catch((failure) => {
         logger.warn("A tool search could not test an MCP server.", {

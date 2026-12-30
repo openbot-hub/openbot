@@ -121,6 +121,11 @@ interface AcpTaskTurns {
   readonly toolCallKey: (toolCallId: string) => string;
 }
 
+export interface AcpChatProcess {
+  readonly pid: number | null;
+  readonly shared: boolean;
+}
+
 export interface AcpFlavor {
   mediaTools?: {
     kind(update: {
@@ -245,9 +250,24 @@ export interface AcpFlavor {
     accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
-    refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
-    loggedFailure?(text: string, argv: readonly string[], sessionId: string): string | null;
-    silentFailure?(argv: readonly string[], sessionId: string, since: number): string | null;
+    refusedMcpTools?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string[];
+    loggedFailure?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
+    silentFailure?(
+      argv: readonly string[],
+      sessionId: string,
+      since: number,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
     sessionLost?: RegExp;
   };
   cancelLocallyThenResume?: true;

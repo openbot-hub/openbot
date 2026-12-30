@@ -4189,7 +4189,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (memberComputerOffline())
       return {
         message: t("server.connection.offlineReason"),
-        reference: workspace.state.connectionError?.reference ?? null,
+        reference: "signal/host_unavailable",
       };
     return workspace.state.connectionError ?? null;
   };

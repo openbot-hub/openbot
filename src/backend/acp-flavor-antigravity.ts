@@ -7,6 +7,7 @@ import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
 import {
   ACP_WORK_HOLD_MAX_MS,
+  type AcpChatProcess,
   type AcpFlavor,
   ANTIGRAVITY_GOAL_MARKERS,
   antigravityModelRefused,
@@ -258,6 +259,8 @@ const GEMINI_TERMINATED_ANSWER = /^\s*(?:\u26A0 )?Agent execution terminated due
 const GEMINI_EXECUTOR_ERROR = /\bagent executor error: [^\n]+/u;
 const GEMINI_API_ERROR_MESSAGE = /\bError \d{3}, Message: (.+?), Status: /u;
 const GEMINI_PROMPT_LOG = "Sending user message to conversation ";
+const GEMINI_PROMPT_LOG_SESSION = /\bSending user message to conversation (\S+)/gu;
+const GEMINI_FAILED_ROUTINE = /^[A-Z]\d{4} \S+\s+(\d+) [^\n]*\bagent executor error: /gmu;
 const GEMINI_REFUSED_TOOL =
   /\bbuilding toolbox: tool "(mcp_[^"]+)" advertises an invalid parameter schema\b|\bUnable to submit request because `(mcp_[^`]+)` functionDeclaration\b/gu;
 const GOOGLE_REFUSED_FIELD =
@@ -421,17 +424,29 @@ export function geminiAccountWithoutModels(reason: string | null | undefined): r
   return reason === sourceText("error.provider.geminiNoModels") || geminiRefusedAccount(reason);
 }
 
+function mayServeOtherChats(log: string, sessionId: string): boolean {
+  if (Buffer.byteLength(log) >= GEMINI_LOG_TAIL_BYTES) return true;
+  return Array.from(log.matchAll(GEMINI_PROMPT_LOG_SESSION)).some((match) => match[1] !== sessionId);
+}
+
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
-  since = Date.now() - GEMINI_LOG_RECENT_MS,
+  chatProcess: AcpChatProcess | null,
+  { since = Date.now() - GEMINI_LOG_RECENT_MS, chatFailed = true } = {},
 ): string | null {
   const prompt = `${GEMINI_PROMPT_LOG}${sessionId}`;
-  for (const log of antigravityRecentLogs(argv, since)) {
+  if (chatProcess && chatProcess.pid === null) return null;
+  for (const log of antigravityRecentLogs(argv, since, chatProcess ? `-${chatProcess.pid}.log` : undefined)) {
     const at = log.lastIndexOf(prompt);
     if (at < 0) continue;
-    const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
-    return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
+    if (!chatProcess?.shared || !mayServeOtherChats(log, sessionId)) {
+      const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
+      return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
+    }
+    const later = log.slice(at);
+    const failures = new Set(Array.from(later.matchAll(GEMINI_FAILED_ROUTINE), (match) => match[1]));
+    return chatFailed && failures.size === 1 ? later : null;
   }
   return null;
 }
@@ -440,7 +455,12 @@ function namedRefusedMcpTools(text: string): string[] {
   return Array.from(text.matchAll(GEMINI_REFUSED_TOOL), (match) => match[1] ?? match[2] ?? "");
 }
 
-function antigravityRefusedMcpTools(text: string, argv: readonly string[], sessionId: string): string[] {
+function antigravityRefusedMcpTools(
+  text: string,
+  argv: readonly string[],
+  sessionId: string,
+  chatProcess: AcpChatProcess | null,
+): string[] {
   const answered = namedRefusedMcpTools(text);
   if (answered.length > 0) return answered;
   const home = flagValue(argv, GEMINI_DIR_FLAG);
@@ -449,22 +469,35 @@ function antigravityRefusedMcpTools(text: string, argv: readonly string[], sessi
   const schemas = join(home, appData, "mcp");
   const google = googleRefusedMcpTools(text, schemas);
   if (google.length > 0 || !GEMINI_TERMINATED_ANSWER.test(text)) return google;
-  const log = antigravityLastPromptLog(argv, sessionId);
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess);
   if (log === null) return [];
   const named = namedRefusedMcpTools(log);
   return named.length > 0 ? named : googleRefusedMcpTools(log, schemas);
 }
 
-function antigravityLoggedFailure(text: string, argv: readonly string[], sessionId: string): string | null {
+function antigravityLoggedFailure(
+  text: string,
+  argv: readonly string[],
+  sessionId: string,
+  chatProcess: AcpChatProcess | null,
+): string | null {
   if (!GEMINI_TERMINATED_ANSWER.test(text)) return null;
-  const causes = antigravityLastPromptLog(argv, sessionId)?.match(new RegExp(GEMINI_EXECUTOR_ERROR.source, "gu"));
+  const causes = antigravityLastPromptLog(argv, sessionId, chatProcess)?.match(
+    new RegExp(GEMINI_EXECUTOR_ERROR.source, "gu"),
+  );
   return causes?.at(-1)?.trim() ?? null;
 }
 
 const GEMINI_SILENT_FAILURE = /\bagent executor error: [^\n]+|\bError \d{3}, Message: [^\n]+/gu;
 
-function antigravitySilentFailure(argv: readonly string[], sessionId: string, since: number): string | null {
-  return antigravityLastPromptLog(argv, sessionId, since)?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
+function antigravitySilentFailure(
+  argv: readonly string[],
+  sessionId: string,
+  since: number,
+  chatProcess: AcpChatProcess | null,
+): string | null {
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess, { since, chatFailed: false });
+  return log?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
 }
 
 function antigravityAccountLink(text: string, argv: readonly string[]): string | null {

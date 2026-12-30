@@ -140,6 +140,7 @@ const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
 
 const LOOPBACK_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.canva.com/mcp", issuer: "https://mcp.canva.com" },
+  { resource: "https://app.base44.com/mcp", issuer: "https://app.base44.com" },
   { resource: "https://mcp.swiggy.com/im", issuer: "https://mcp.swiggy.com/auth" },
   { resource: "https://mcp.swiggy.com/food", issuer: "https://mcp.swiggy.com/auth" },
   { resource: "https://mcp.swiggy.com/dineout", issuer: "https://mcp.swiggy.com/auth" },

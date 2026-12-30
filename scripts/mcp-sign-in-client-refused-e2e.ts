@@ -1466,6 +1466,11 @@ async function main(): Promise<void> {
       scopesSupported: ["read"],
     };
     const swiggy = { issuer: "https://mcp.swiggy.com/auth", scopesSupported: ["mcp:tools"] };
+    const base44 = {
+      mcpUrl: "https://app.base44.com/mcp",
+      issuer: "https://app.base44.com",
+      scopesSupported: ["apps:read"],
+    };
     const link = "openbot://mcp-auth";
     const tries = (...addresses: string[]) =>
       addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
@@ -1635,6 +1640,17 @@ async function main(): Promise<void> {
           scope: null,
         });
       }
+    }
+    for (const client of ["web", "app"] as const) {
+      octoparseCases.push({
+        entry: await newRelicCase(`base44-${client}-skips-hosted-return`, {
+          ...base44,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS[client],
+          storedClientRedirects: [MCP_SIGN_IN_RETURN_URLS[client]],
+        }),
+        expected: tries(loopback),
+        scope: null,
+      });
     }
     for (const { entry, expected, scope } of octoparseCases) {
       check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
