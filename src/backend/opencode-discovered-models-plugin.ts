@@ -97,13 +97,21 @@ const writeSaved = (key, models) => {
   }
 };
 
-const requestList = async (address, headers) => {
+const requestNames = async (address, headers, field) => {
   const signal = AbortSignal.timeout(ANSWER_LIMIT_MS);
   const response = await fetch(address, { headers, redirect: "error", signal });
   if (response.status === 401 || response.status === 403) return [];
   const answer = await response.json();
   if (!response.ok || !Array.isArray(answer?.data) || answer.has_more || answer.next_page_token) return null;
-  return answer.data.map((item) => item?.model_name ?? item?.id);
+  return answer.data.flatMap((item) => item?.[field] ?? []);
+};
+
+const requestOffered = async ({ discovery }, address, headers) => {
+  const list = listAddress(discovery, address);
+  if (!list) return null;
+  if (discovery.format !== "litellm") return requestNames(list, headers, "id");
+  const names = await requestNames(list, headers, "model_name");
+  return names?.length === 0 ? requestNames(listAddress({}, address), headers, "id") : names;
 };
 
 export default {
@@ -137,13 +145,13 @@ export default {
       return { key, address, integrationID, connection, apiKey, headers: provider.headers, entry };
     };
     const check = async ({ key, address, connection, apiKey, headers: own, entry }) => {
-      const list = listAddress(entry.discovery, address);
-      if (!list || entry.identity || !checks.has(key)) return;
+      const usesIdentity = entry.identity || JSON.stringify(own ?? {}).includes("{identity:");
+      if (usesIdentity || !checks.has(key)) return;
       const credential = connection && (await context.integration.connection.resolve(connection));
       const secret = (credential?.type === "oauth" ? credential.access : credential?.key) ?? apiKey;
       const headers = new Headers(own ?? {});
       if (secret) headers.set("authorization", "Bearer " + secret);
-      const offered = await requestList(list, headers);
+      const offered = await requestOffered(entry, address, headers);
       if (!offered || !checks.has(key)) return;
       writeSaved(key, readSaved(key).filter((model) => offered.includes(model.id)));
       await context.model.reload();

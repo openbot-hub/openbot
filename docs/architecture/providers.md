@@ -2104,6 +2104,9 @@ does not apply. The message failed, and the second refusal moved the agent to an
   provider, and OpenCode applies its rules after the plugin.
 - When a list is still missing after 30 s, the plugin asks the endpoint itself one time. A refused key
   deletes the saved list, and an answer without a model removes that model. A failed request changes nothing.
+  A LiteLLM key that can only chat gets a refusal for `/v1/model/info`. So for `litellm`, the plugin then
+  asks for the plain `/models` list, as OpenCode does, before it takes the key as refused. It does not ask
+  for a provider that sends the token of an OpenCode identity, because only OpenCode has that token.
 
 The first start of a new provider has no saved list and works as before. When OpenCode keeps this list
 between processes, the plugin can go. `scripts/opencode-discovered-models-e2e.ts` covers it with a real

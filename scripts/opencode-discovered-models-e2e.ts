@@ -20,15 +20,22 @@ const LISTED_MODEL = `${PROVIDER}/${MODEL}`;
 const CONTEXT_WINDOW = 65_432;
 const KEY = "e2e-discovery-key";
 const NEW_ADDRESS = "/moved/v1";
-const WAIT_MS = 30_000;
+const CHAT_KEY_ADDRESS = "/chat-key/v1";
+const CHAT_KEY_MODEL = "chat-key/listed-model";
+const WAIT_MS = 45_000;
 
 let listFails = false;
+let keyRefused = false;
 let listReads = 0;
+let chatKeyReads = 0;
 const endpoint = createServer((request, response) => {
   request.resume();
   if (request.method === "GET") {
-    listReads += 1;
-    response.writeHead(listFails ? 503 : 200, { "content-type": "application/json" });
+    const chatKey = request.url?.startsWith("/chat-key/") === true;
+    if (chatKey) chatKeyReads += 1;
+    else listReads += 1;
+    const refused = chatKey ? request.url !== `${CHAT_KEY_ADDRESS}/models` : keyRefused;
+    response.writeHead(listFails ? 503 : refused ? 403 : 200, { "content-type": "application/json" });
     response.end(JSON.stringify({ data: [{ id: MODEL, context_length: CONTEXT_WINDOW }] }));
     return;
   }
@@ -57,16 +64,15 @@ async function waitUntil(label: string, ready: () => boolean | Promise<boolean>)
 
 const savedFiles = () => readdir(savedFolder).catch(() => []);
 
+const provider = (path: string, format: string) => ({
+  package: "@opencode/ai/providers/openai-compatible",
+  settings: { baseURL: `${origin}${path}`, apiKey: KEY },
+  discovery: { format },
+});
+
 const writeConfig = (path: string) =>
   harness.writeGlobalConfig({
-    providers: {
-      [PROVIDER]: {
-        name: "Acme",
-        package: "@opencode/ai/providers/openai-compatible",
-        settings: { baseURL: `${origin}${path}`, apiKey: KEY },
-        discovery: { format: "openrouter" },
-      },
-    },
+    providers: { [PROVIDER]: provider(path, "openrouter"), "chat-key": provider(CHAT_KEY_ADDRESS, "litellm") },
   });
 
 async function inNewProcess<T>(use: (client: AgentClient) => Promise<T>): Promise<T> {
@@ -83,9 +89,9 @@ async function inNewProcess<T>(use: (client: AgentClient) => Promise<T>): Promis
   }
 }
 
-const listsModel = async (client: AgentClient) => {
+const listsModel = async (client: AgentClient, wanted = LISTED_MODEL) => {
   const answer = await runCauseEffect(client.request("model/list", {}, (value) => value));
-  return getArray(answer, "data").some((model) => getString(model, "model") === LISTED_MODEL);
+  return getArray(answer, "data").some((model) => getString(model, "model") === wanted);
 };
 
 async function turn(client: AgentClient): Promise<{ reply: string; error: string | null }> {
@@ -98,22 +104,39 @@ try {
   await writeConfig("/v1");
   const listed = await inNewProcess(async (client) => {
     await waitUntil("OpenCode lists the model", () => listsModel(client));
-    await waitUntil("the list is saved", async () => (await savedFiles()).length > 0);
+    await waitUntil("the lists are saved", async () => (await savedFiles()).length === 2);
     return turn(client);
   });
   assert.deepEqual(listed, { reply: "Answered.", error: null }, "A model from the list must answer.");
-  const [file = ""] = await savedFiles();
-  const saved = await readFile(join(savedFolder, file), "utf8");
+  const files = await savedFiles();
+  const saved = (await Promise.all(files.map((file) => readFile(join(savedFolder, file), "utf8")))).join("");
   assert.ok(saved.includes(String(CONTEXT_WINDOW)), "The saved list must keep the limits of the model.");
   assert.ok(!saved.includes(KEY), "The saved list must not have the key.");
 
   listFails = true;
   const failed = await inNewProcess(async (client) => {
     assert.ok(await listsModel(client), "The model must stay in the list when its list does not load.");
-    return turn(client);
+    const answer = await turn(client);
+    await waitUntil("OpenCode stops its tries", async () => {
+      const reads = listReads + chatKeyReads;
+      await new Promise((done) => setTimeout(done, 6_000));
+      return reads === listReads + chatKeyReads;
+    });
+    listFails = false;
+    keyRefused = true;
+    listReads = 0;
+    chatKeyReads = 0;
+    await waitUntil("a refused key deletes its list", async () => (await savedFiles()).length < 2);
+    await waitUntil("the other list is checked", () => chatKeyReads > 0);
+    await new Promise((done) => setTimeout(done, 1_000));
+    assert.equal(await listsModel(client), false, "A refused key must not keep the saved models.");
+    assert.ok(await listsModel(client, CHAT_KEY_MODEL), "A key that can only chat must keep its model.");
+    assert.equal((await savedFiles()).length, 1, "A key that can only chat must keep its saved list.");
+    return answer;
   });
   assert.deepEqual(failed, { reply: "Answered.", error: null }, "The model must answer when its list does not load.");
 
+  listFails = true;
   await writeConfig(NEW_ADDRESS);
   const moved = await inNewProcess(listsModel);
   assert.equal(moved, false, "A new address must not get the models of the old one.");
