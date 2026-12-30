@@ -91,7 +91,7 @@ async function simulatorProcesses(udid: string) {
   return launchd ? processes.filter(({ ppid }) => ppid === launchd.pid) : [];
 }
 
-async function stopServices(udid: string, refused: Set<string>): Promise<number> {
+async function stopServices(udid: string, refused: Set<string>) {
   const loaded = new Set(
     (await simctl(["spawn", udid, "launchctl", "list"])).split("\n").map((line) => line.split("\t")[2]),
   );
@@ -112,7 +112,7 @@ async function stopServices(udid: string, refused: Set<string>): Promise<number>
   return stopped;
 }
 
-async function stopWallpapers(udid: string): Promise<number> {
+async function stopWallpapers(udid: string) {
   const wallpapers = (await simulatorProcesses(udid)).filter(({ command }) => WALLPAPER_EXTENSION.test(command));
   let stopped = 0;
   for (const { pid } of wallpapers) {
