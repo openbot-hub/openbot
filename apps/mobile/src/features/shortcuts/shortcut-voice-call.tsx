@@ -5,7 +5,7 @@ import { useVoiceDictationAvailable } from "@/features/chat/components/use-voice
 import { outboxChatKey } from "@/features/chat/model/outbox";
 import { voiceCallActivity } from "@/features/live-activity/voice-call-activity";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { hasWebRtcNativeModule } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useSupertonicModel } from "@/features/voice/model/supertonic-model";
@@ -143,7 +143,7 @@ export function useVoiceChoice(serverId: string) {
   const replyModelKnown = useSupertonicModel((state) => state.phase !== "unknown");
   return {
     ready: settingsReady && replyModelKnown,
-    gptLive: gptLiveChosen && serverLiveVoice && liveVoiceWebRtc !== null && !gptLiveMissing,
+    gptLive: gptLiveChosen && serverLiveVoice && hasWebRtcNativeModule && !gptLiveMissing,
     phoneVoice: Boolean(speechNative) && dictationAvailable,
   };
 }

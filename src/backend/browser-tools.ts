@@ -374,6 +374,17 @@ export const BROWSER_TOOL_DEFINITIONS = [
       expYear: z.number().int().min(2000).max(2099).optional().describe("4 digits."),
       billingContactId: identifier.nullable().optional().describe("Billing contact id or null."),
     },
+    advertisedSchema: z
+      .object({
+        kind: z.enum(["contact", "login", "card"]),
+        id: z.string().optional().describe("Update id; omit to add."),
+        expMonth: z.number().int().optional(),
+        expYear: z.number().int().optional(),
+      })
+      .catchall(z.unknown())
+      .describe(
+        "Fields: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username,password,twoStepKey), card(label,nameOnCard,expMonth,expYear 4-digit,billingContactId|null).",
+      ),
   }),
   browserTool({
     name: "request_vault_item",
@@ -390,6 +401,17 @@ export const BROWSER_TOOL_DEFINITIONS = [
       expMonth: z.number().int().min(1).max(12).optional(),
       expYear: z.number().int().min(2000).max(2099).optional().describe("4 digits."),
     },
+    advertisedSchema: z
+      .object({
+        kind: z.enum(UI_VAULT_REQUEST_KINDS),
+        title: z.string().describe("Purpose in user's language."),
+        expMonth: z.number().int().optional(),
+        expYear: z.number().int().optional(),
+      })
+      .catchall(z.unknown())
+      .describe(
+        "Optional prefills: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username), card(label,nameOnCard,expMonth,expYear 4-digit).",
+      ),
   }),
   browserTool({
     name: "delete_vault_item",
@@ -698,7 +720,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "run_script",
     description:
-      "Run sandboxed JS on one tab (<=200 steps, default 60s; no network/files/require/process) and return final snapshot. Await: navigate(url), click(target, opts?), type(target, text, opts?), press(key, target?), hover(target), scroll(deltaY, target?), selectOption(target, values), fillDate(target, isoDate, format?, opts?), setChecked(target, checked), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn) (page JSON), snapshot(), declareCommits(names, settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({ save, read, wanted, freeText? }), step({ action, ...fields }). Target: CSS, role(role, name?), text(s), or object (.nth(i)). Failed helpers throw; earlier steps stay done. On possibleCommit, read back before retry. log(...); return JSON.",
+      "Run sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot. Await: navigate(url), click(t,opts?), type(t,text,opts?), press(key,t?), hover(t), scroll(dy,t?), selectOption(t,vals), fillDate(t,isoDate,format?,opts?), setChecked(t,bool), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn), snapshot(), declareCommits(names,settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({save,read,wanted,freeText?}), step({action,...fields}). Targets: CSS, role(r,n?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
     shape: {
       tabId,
       script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(
@@ -726,7 +748,7 @@ export const BROWSER_DYNAMIC_TOOLS = [
     type: "namespace" as const,
     name: OPENBOT_BROWSER_NAMESPACE,
     description: "Operate OpenBot's private, persistent native Electron/CDP browser.",
-    tools: BROWSER_TOOL_DEFINITIONS.map((definition) => ({
+    tools: BROWSER_TOOL_DEFINITIONS.filter((definition) => definition.name !== "act").map((definition) => ({
       type: "function" as const,
       name: definition.name,
       description: definition.description,

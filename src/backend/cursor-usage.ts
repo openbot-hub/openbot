@@ -228,6 +228,7 @@ export const checkCursorApiKey = Effect.fn("Cursor.checkApiKey")(function* (key:
 });
 
 const MergedPlan = Schema.Struct({ isMerged: Schema.Literal(true) });
+const decodeMergedPlan = Schema.decodeUnknownOption(MergedPlan);
 
 export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
   const accessToken = yield* readAccessToken();
@@ -241,7 +242,7 @@ export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
     { concurrency: "unbounded" },
   );
   if (usage === null) return NO_USAGE;
-  const merged = Option.isSome(planInfo) && Option.isSome(Schema.decodeUnknownOption(MergedPlan)(planInfo.value));
+  const merged = Option.isSome(planInfo) && Option.isSome(decodeMergedPlan(planInfo.value));
   return cursorRateLimits(usage, merged);
 });
 
@@ -255,10 +256,12 @@ const PlanUsage = Schema.Struct({
   apiPercentUsed: Schema.optional(Schema.Finite),
   totalPercentUsed: Schema.optional(Schema.Finite),
 });
+const decodeCurrentPeriodUsage = Schema.decodeUnknownOption(CurrentPeriodUsage);
+const decodePlanUsage = Schema.decodeUnknownOption(PlanUsage);
 
 function cursorRateLimits(value: unknown, merged: boolean): AccountRateLimitsReadResult {
-  const period = Schema.decodeUnknownOption(CurrentPeriodUsage)(value);
-  const plan = Schema.decodeUnknownOption(PlanUsage)(getRecord(value, "planUsage") ?? {});
+  const period = decodeCurrentPeriodUsage(value);
+  const plan = decodePlanUsage(getRecord(value, "planUsage") ?? {});
   if (Option.isNone(period) || Option.isNone(plan)) return NO_USAGE;
   const { billingCycleStart, billingCycleEnd } = period.value;
   const cycle = {

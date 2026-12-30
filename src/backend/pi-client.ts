@@ -10,6 +10,7 @@ import {
   customProviderOfModel,
   decodedModelId,
   encodedModelId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
@@ -53,6 +54,7 @@ import {
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
+  isCurrentWatchedEnvironment,
   type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
@@ -60,6 +62,9 @@ import {
   modelTextMask,
   redactMcpRecord,
   redactMcpValues,
+  sameMcpServerConfigList,
+  type WatchedMcpEnvironment,
+  watchedMcpEnvironment,
 } from "./mcp-redaction";
 import type { CustomProviderSource } from "./opencode-config";
 import type { ModelServiceTiers } from "./openrouter-service-tiers";
@@ -95,6 +100,7 @@ import {
   type ThreadItem,
 } from "./protocol";
 import {
+  CompactionCancelledError,
   ProviderClientOperationError,
   providerCall,
   providerFailure,
@@ -114,6 +120,8 @@ import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
 const logger = createOpenBotLogger("provider-runtime");
+
+const EMPTY_MCP_SERVERS: readonly McpServerConfig[] = [];
 
 const extensionModels = new Set<string>();
 
@@ -223,6 +231,8 @@ const PI_COPY_COMPACTION_TIMEOUT_MS = 20 * 60_000;
 
 const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
+
+const PI_COMPACTION_CANCELLED = /^\s*compaction cancelled\s*$/iu;
 
 const PI_SUMMARY_NEEDS_TOOLS =
   /\bsummarization failed: 400\b.*(?:\brequires a non-empty \W*tools\b|\bcan only respond with a tool\b)/isu;
@@ -357,6 +367,7 @@ interface PiThread {
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
+  compactedSizeUnread: boolean;
   preparedInstalled: boolean;
   preparing: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
   handoff: Semaphore.Semaphore;
@@ -385,6 +396,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #mcpValues = new Set<string>();
   #keptRedaction: {
     configs: readonly McpServerConfig[];
+    environment: WatchedMcpEnvironment;
     secretsSize: number;
     mcpValuesSize: number;
     secretValues: string[];
@@ -519,6 +531,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     failure: ProviderClientOperationError,
   ) {
     const message = failure.cause instanceof Error ? failure.cause.message : "";
+    if (PI_COMPACTION_CANCELLED.test(message)) return yield* providerFailure(new CompactionCancelledError(message));
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!tooSmall && PI_SUMMARY_NEEDS_TOOLS.test(message)) {
@@ -574,20 +587,24 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const kept = this.#keptRedaction;
     if (
       kept &&
-      kept.configs === configs &&
       kept.secretsSize === this.#secrets.size &&
-      kept.mcpValuesSize === this.#mcpValues.size
+      kept.mcpValuesSize === this.#mcpValues.size &&
+      isCurrentWatchedEnvironment(kept.environment) &&
+      (kept.configs === configs || sameMcpServerConfigList(kept.configs, configs))
     ) {
+      kept.configs = configs;
       return kept;
     }
     const next: {
       configs: readonly McpServerConfig[];
+      environment: WatchedMcpEnvironment;
       secretsSize: number;
       mcpValuesSize: number;
       secretValues: string[];
       modelTextMask: ModelTextMask | null;
     } = {
       configs,
+      environment: watchedMcpEnvironment(configs),
       secretsSize: this.#secrets.size,
       mcpValuesSize: this.#mcpValues.size,
       secretValues: withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
@@ -597,7 +614,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     return next;
   }
 
-  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
+  #secretValues(configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS): string[] {
     return this.#redactionCache(configs).secretValues;
   }
 
@@ -1137,17 +1154,32 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const selection = model ? piModelSelection(this.provider, model) : undefined;
     const modelKey = selection ? `${selection.provider}/${selection.modelId}` : undefined;
     const opened = yield* Effect.gen({ self: this }, function* () {
-      const handoff = claudeMcpServers(
-        yield* usableMcpServers(
-          sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
-          this.options.mcpToolRuntimes?.(),
-          this.options.mcpEndpoint,
-          mcpAgentParam(params),
-        ).pipe(toProviderClientOperationError),
-      );
+      const usable = yield* usableMcpServers(
+        sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
+        this.options.mcpToolRuntimes?.(),
+        this.options.mcpEndpoint,
+        mcpAgentParam(params),
+      ).pipe(toProviderClientOperationError);
+      const handoff = claudeMcpServers(usable);
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-      const relay =
-        this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
+      const boundHttpServers = new Set(
+        usable.flatMap((server) =>
+          server.error === undefined &&
+          server.config.transport === "http" &&
+          !server.proxied &&
+          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? [server.config.name]
+            : [],
+        ),
+      );
+      const relay = this.options.profileGeneration
+        ? undefined
+        : {
+            environment: this.#environment(),
+            cwd,
+            confine: this.options.confine !== undefined,
+            boundHttpServers,
+          };
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const value of extension.secrets) this.#mcpValues.add(value);
       keyExtension = yield* this.#keyExtension();
@@ -1249,6 +1281,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         heldRecords: null,
         compactions: 0,
         compacting: false,
+        compactedSizeUnread: resume,
         preparedInstalled: false,
         preparing: null,
         handoff: Semaphore.makeUnsafe(1),
@@ -1696,6 +1729,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     else this.#cacheTtls.delete(threadId);
   }
 
+  readonly #readCompactedSize = Effect.fn("PiAgentClient.readCompactedSize")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    thread.compactedSizeUnread = false;
+    const stats = yield* thread.rpc
+      .request({ type: "get_session_stats" }, 2_000)
+      .pipe(Effect.orElseSucceed(() => null));
+    const measured = Option.exists(
+      decodePiContextUsage(getRecord(stats, "contextUsage")),
+      (usage) => !exceedsWindow(usage),
+    );
+    if (measured && thread.turn === turn && !turn.finishing) this.#notifyContextUsage(thread, stats);
+    else thread.compactedSizeUnread = true;
+  });
+
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
     const reading = getRecord(stats, "contextUsage");
     const context = decodePiContextUsage(reading);
@@ -1810,6 +1860,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       thread.compacting = true;
     } else if (record.type === "compaction_end") {
       thread.compacting = false;
+      if (isRecord(record.result)) thread.compactedSizeUnread = true;
       if (thread.preparedInstalled) this.#background(this.#clearPreparedCompaction(thread));
     }
     if (thread.heldRecords) {
@@ -1883,6 +1934,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
+      if (toolsWillRun && thread.compactedSizeUnread) this.#background(this.#readCompactedSize(thread, turn));
       turn.cutShort = stop === "length";
       turn.overflowed = false;
       if (turn.writesFileChange && !toolsWillRun)
@@ -2388,7 +2440,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   );
 
   #safeParams(method: string, params: DynamicRecord): LogValue {
-    const configs = this.options.mcpServers?.() ?? [];
+    const configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS;
+    if (
+      MODEL_TEXT_DELTAS.has(method) &&
+      isString(params.delta) &&
+      isString(params.itemId) &&
+      typeof params.summaryIndex === "number" &&
+      Number.isInteger(params.summaryIndex) &&
+      params.summaryIndex > -100 &&
+      params.summaryIndex < 1000 &&
+      Object.keys(params).length === 3
+    ) {
+      return {
+        itemId: params.itemId,
+        delta: this.#modelTextMask(configs).mask(params.delta),
+        summaryIndex: params.summaryIndex,
+      };
+    }
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
     const record = delta === null ? params : (({ delta: _delta, ...rest }) => rest)(params);
     const safe = withOwnIds(redactMcpRecord(record, this.#secretValues(configs)), params);
@@ -2403,7 +2471,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   }
 
   #safeItems(items: ThreadItem[]): ThreadItem[] {
-    const configs = this.options.mcpServers?.() ?? [];
+    const configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS;
     const values = this.#secretValues(configs);
     const mask = this.#modelTextMask(configs);
     return items.flatMap((item) => {

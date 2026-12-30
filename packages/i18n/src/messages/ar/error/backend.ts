@@ -93,6 +93,8 @@ export const messages = {
     'رفض {provider} ضغط هذه الدردشة. لم تتغير الدردشة. تُرسل الرسائل المنتظرة إلى الوكيل الآن. اختر "الضغط الآن" للمحاولة مرة أخرى، أو ابدأ دردشة جديدة.',
   "error.backend.contextCompactionRefusedStopped":
     'رفض {provider} ضغط هذه الدردشة. فشلت عمليتا ضغط متتاليتان لهذه الدردشة، لذا يتوقف OpenBot عن ضغطها تلقائيًا. اختر "الضغط الآن" للمحاولة مرة أخرى، أو ابدأ دردشة جديدة.',
+  "error.backend.contextCompactionCancelled":
+    "ألغت إضافة Pi هذا الضغط، لذا لم تتغير الدردشة. يمكن للإضافة تقليص الدردشة بنفسها. للسماح لـ OpenBot بضغطها، غيّر إعدادات الإضافة أو أوقفها.",
   "error.backend.contextCompactionTimedOut":
     "استغرق ضغط هذه الدردشة وقتًا طويلًا، لذلك أوقفه OpenBot. لم تتغير الدردشة. تُرسل الرسائل المنتظرة إلى الوكيل الآن.",
   "error.backend.providerModelAtCapacity":
@@ -203,6 +205,8 @@ export const messages = {
   "error.backend.routineRunFailedNoReason":
     "توقف التشغيل بسبب خطأ، لكن لم يصل معه أي سبب. افتح التشغيل لترى ما فعله الوكيل.",
   "error.backend.routineRunNotStarted": "تعذّر على OpenBot فتح مجلد الوكيل، لذلك لم يبدأ هذا التشغيل.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "تعذّر على OpenBot فتح مجلد الوكيل، لذلك لم يبدأ هذا التشغيل. عندما يصبح المجلد متاحًا من جديد، افتح الروتين واختر «تشغيل تجريبي».",
   "error.backend.turnNotStarted": "لم يبدأ المزوّد هذا الدور.",
   "error.backend.turnStartUnconfirmed":
     "لم يؤكد {provider} في الوقت المحدد أنه بدأ هذه الرسالة. لا يرسلها OpenBot مرة أخرى، حتى لا يتكرر العمل. ينتظر OpenBot حتى 5 دقائق ليبدأ الوكيل.",
@@ -459,6 +463,12 @@ export const messages = {
     "تعذّر على {provider} الوصول إلى خادم MCP {name}. افتح {name} في المتجر، التطبيقات، وتأكد من أن عنوانه صحيح وأن الخادم يعمل. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.mcpServerNoToolListInProvider":
     "وصل {provider} إلى خادم MCP {name}، لكنه لم يحصل على قائمة أدوات يمكنه استخدامها. تأكد من أن التطبيق الذي يشغّل الخادم مفتوح وجاهز ومحدّث. انتظر دقيقة، ثم أرسل رسالة جديدة.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل إحدى إجابات الخادم. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "في آخر مرة شغّل فيها {provider} خادم MCP {name}، لم يقبل إحدى إجابات الخادم. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل تنسيق الأداة {tool}. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لأن OpenBot لم يجد برنامجه. ابدأ دردشة جديدة للمحاولة مرة أخرى. إذا لم يبدأ بعد ذلك، افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم تحقّق من أمره.",
   "error.backend.mcpServerNameConflictForProvider":

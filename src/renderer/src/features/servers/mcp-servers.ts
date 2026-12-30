@@ -115,7 +115,7 @@ export function isMcpSignInCancelled(sourceText: string): boolean {
 export type McpTestState =
   | { status: "testing" }
   | { status: "signing-in" }
-  | { status: "passed"; toolCount: number }
+  | { status: "passed"; toolCount: number; note?: string }
   | { status: "failed"; error: string; kind: McpFailureKind; address?: string; keyOnly?: true };
 
 export function mcpSignInRecord(states: readonly McpSignInState[]): Record<string, McpSignInState> {
@@ -128,6 +128,10 @@ export function mcpTestMessage(test: McpTestState, t: AppTranslate): string {
   if (test.status === "failed") return test.error;
   if (listsNoTools(test)) return t("mcp.test.noTools");
   return t("mcp.test.connected", { count: test.toolCount });
+}
+
+export function mcpTestNote(test: McpTestState | undefined): string | undefined {
+  return test?.status === "passed" ? test.note : undefined;
 }
 
 export function listsNoTools(test: McpTestState | undefined): boolean {

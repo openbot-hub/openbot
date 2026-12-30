@@ -1071,16 +1071,18 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
   body: Buffer<ArrayBuffer> | null,
   controller: AbortController,
   idleMs = CALL_IDLE_MS,
+  followCrossOriginRedirects = false,
 ): Effect.fn.Return<Response, McpOperationError> {
   const origin = new URL(address).origin;
   let url = new URL(address);
   url.hash = "";
+  let currentHeaders = headers;
   for (let hop = 0; ; hop += 1) {
     const answer = yield* upstreamFetch(
       url,
       {
         method,
-        headers,
+        headers: currentHeaders,
         ...(body ? { body } : {}),
         ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: withoutHeaderLimit } : {}),
         redirect: "manual",
@@ -1091,12 +1093,24 @@ export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function*
     if (answer.status < 300 || answer.status >= 400) return answer;
     yield* discard(answer);
     const location = answer.headers.get("location");
+    const preservesMethod = answer.status === 307 || answer.status === 308;
+    const allowsGetRedirect =
+      followCrossOriginRedirects && method === "GET" && (answer.status === 301 || answer.status === 302);
     const next =
-      location && (answer.status === 307 || answer.status === 308) && URL.canParse(location, url)
-        ? new URL(location, url)
-        : null;
-    if (!next || next.origin !== origin || hop >= MAX_REDIRECTS)
+      location && (preservesMethod || allowsGetRedirect) && URL.canParse(location, url) ? new URL(location, url) : null;
+    const httpProtocol = next !== null && (next.protocol === "http:" || next.protocol === "https:");
+    const downgradesTls = next !== null && url.protocol === "https:" && next.protocol === "http:";
+    const allowedTarget =
+      next !== null && httpProtocol && !downgradesTls && (next.origin === origin || followCrossOriginRedirects);
+    if (!allowedTarget || hop >= MAX_REDIRECTS)
       return yield* new McpOperationError({ cause: new Error("The MCP server redirected to another address.") });
+    if (next.origin !== url.origin) {
+      const stripped = new Headers(currentHeaders);
+      stripped.delete("authorization");
+      stripped.delete("cookie");
+      stripped.delete("proxy-authorization");
+      currentHeaders = stripped;
+    }
     url = next;
   }
 });

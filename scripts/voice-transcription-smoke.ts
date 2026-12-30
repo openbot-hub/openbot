@@ -1,6 +1,5 @@
 import { fork } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
@@ -130,7 +129,7 @@ const SAMPLES: readonly Sample[] = [
 function spawnHost(hostPath: string): VoiceTranscriptionHostProcess {
   const child = fork(hostPath, [], {
     execPath: ELECTRON,
-    execArgv: ["--import", PCM_FROM_JSON],
+    execArgv: ["--import", "tsx", "--import", PCM_FROM_JSON],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     serialization: "json",
     stdio: "inherit",
@@ -157,6 +156,8 @@ function responseFromJson(message: unknown): VoiceTranscriptionResponse {
     if (!failure) throw new Error("The host sent an unknown error.");
     return { id: message.id, error: failure };
   }
+  if ("probability" in message && typeof message.probability === "number")
+    return { id: message.id, probability: message.probability };
   if ("speech" in message && typeof message.speech === "boolean") return { id: message.id, speech: message.speech };
   if (!("text" in message) || typeof message.text !== "string") throw new Error("The host sent no text.");
   return { id: message.id, text: message.text };
@@ -211,13 +212,34 @@ function errorRate(expected: string, actual: string, language: VoiceLanguage): n
   return (previous[hypothesis.length] ?? 0) / reference.length;
 }
 
+async function checkSmartTurn(voice: VoiceTranscriptionService, directory: string) {
+  const spoken = await spokenPcm("Please open the settings and turn on dark mode.", "Samantha", directory);
+  const samples = new Int16Array(spoken.buffer, spoken.byteOffset, spoken.length / 2);
+  const last = samples.findLastIndex((sample) => Math.abs(sample) > 100);
+  if (last < 16_000) throw new Error("The Smart Turn sample is too short.");
+  const predict = (fraction: number) => {
+    const length = Math.floor((last + 1) * fraction) * 2;
+    const pcm = new Uint8Array(length + WAV_BYTES_PER_SECOND * 0.24);
+    pcm.set(spoken.subarray(0, length));
+    return Effect.runPromise(voice.predictTurnEnd(pcm));
+  };
+  const coldStart = await Effect.runPromise(voice.predictTurnEnd(new Uint8Array(WAV_BYTES_PER_SECOND)));
+  const partial = await predict(0.7);
+  const complete = await predict(1);
+  const silence = await Effect.runPromise(voice.predictTurnEnd(new Uint8Array(WAV_BYTES_PER_SECOND * 8)));
+  const ok =
+    partial !== null && partial < 0.7 && complete !== null && complete >= 0.7 && silence !== null && silence < 0.7;
+  return { sample: "smart-turn", coldStart, partial, complete, silence, ok };
+}
+
 async function main(): Promise<void> {
   const requested = process.argv.slice(2);
-  const modelIds = requested.length === 0 ? ["parakeet-unified-en-0.6b"] : requested;
+  const modelIds =
+    requested.length === 0 ? ["parakeet-unified-en-0.6b"] : requested.filter((id) => id !== "--smart-turn");
   const unknown = modelIds.find((modelId) => !isLocalVoiceModelId(modelId));
   if (unknown) throw new Error(`Not a local dictation model: ${unknown}`);
   await mkdir(OUTPUT, { recursive: true });
-  const temporary = await mkdtemp(join(tmpdir(), "openbot-transcription-smoke-"));
+  const temporary = await mkdtemp(join(OUTPUT, "openbot-transcription-smoke-"));
   const hostPath = bundleVoiceTranscriptionHost(temporary);
   const voice = new VoiceTranscriptionService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
@@ -239,6 +261,11 @@ async function main(): Promise<void> {
   const results: unknown[] = [];
   let failed = false;
   try {
+    if (requested.includes("--smart-turn")) {
+      const result = await checkSmartTurn(voice, temporary);
+      results.push(result);
+      failed ||= !result.ok;
+    }
     const audio = new Map<string, Uint8Array>();
     for (const modelId of modelIds.filter(isLocalVoiceModelId)) {
       const samples = samplesFor(modelId);
@@ -302,7 +329,7 @@ async function main(): Promise<void> {
   }
   if (failed)
     throw new Error(
-      "A transcription missed its first word, had too many word errors, had too little audio, or wrote words from a recording with no speech.",
+      "A Smart Turn check failed or a transcription missed its first word, had too many word errors, had too little audio, or wrote words from a recording with no speech.",
     );
 }
 

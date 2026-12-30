@@ -196,6 +196,7 @@ const PROVIDER_FAILURE_WARNING_AT = 3;
 const NOTED_FAILURE_LIMIT = 1_000;
 const FIRST_DUE_RETRY_MS = 2_000;
 const LONGEST_DUE_RETRY_MS = 15 * 60_000;
+const FOLDER_RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000, 18_000, 25_000];
 const ENDED_RUN_ANSWER_CHARACTERS = 4_000;
 const ENDED_RUN_ANSWER_MARKER = "\n[... omitted; find the full answer with openbot.history_search ...]\n";
 const ENDED_RUNS_READ = 20;
@@ -318,6 +319,13 @@ function keepNoted<Value>(notes: Map<string, Value>, key: string, value: Value):
 interface WaitingDispatch {
   run: RoutineRun;
   failureCode: string;
+  at: number;
+}
+
+class AgentFolderRetryError extends Error {
+  constructor(readonly at: number) {
+    super("The agent's folder did not open. OpenBot tries again.");
+  }
 }
 
 interface RefusedRun {
@@ -337,6 +345,7 @@ export interface RoutineSchedulerOptions {
   waits: AgentWaits;
   timezone?: () => string;
   webhookRoutines?: (() => WebhookRoutineWriter) | undefined;
+  folderRetryDelaysMs?: readonly number[] | undefined;
 }
 
 export class RoutineScheduler implements RoutineDueSource {
@@ -355,6 +364,8 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #deliveryTimezones = new Map<string, string>();
   readonly #dispatching = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
+  readonly #folderRetryDelaysMs: readonly number[];
+  readonly #folderRetries = new Map<string, number>();
   readonly #refusedRuns = new Map<string, RefusedRun>();
   readonly #leftoverRunIds = new Set<string>();
   readonly #checkScriptResults = new Map<string, RoutineCheckScriptResult>();
@@ -381,6 +392,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#waits = options.waits;
     this.#timezone = options.timezone ?? localTimezone;
     this.#webhookRoutines = options.webhookRoutines;
+    this.#folderRetryDelaysMs = options.folderRetryDelaysMs ?? FOLDER_RETRY_DELAYS_MS;
   }
 
   noteDeliveryTimezone(deliveryId: string, timezone: string): void {
@@ -929,6 +941,7 @@ export class RoutineScheduler implements RoutineDueSource {
 
   clockMovedBack(now: Date): void {
     this.#dueRetries.clear();
+    for (const waiting of this.#waitingDispatches.values()) waiting.at = now.getTime();
     const changedAgents = new Set(this.#routines.recheckAfterClockMovedBack(now));
     for (const agentId of this.#clearStreaksAhead(now)) changedAgents.add(agentId);
     for (const agentId of changedAgents) this.stateChanged(agentId);
@@ -1276,8 +1289,12 @@ export class RoutineScheduler implements RoutineDueSource {
   #cancelQueuedRunsOfEnded(agentId: string, routineId: string): void {
     const queued = this.#runsNotStarted(agentId, routineId).filter((run) => !this.#dispatching.has(run.id));
     if (!queued.length) return;
-    for (const run of queued) this.#cancelRun(run);
+    for (const run of queued) this.#cancelRun(run, this.#folderFailure(run.id));
     this.#hooks.emitQueue(agentId);
+  }
+
+  #folderFailure(runId: string): string | null {
+    return this.#folderRetries.has(runId) ? sourceText("error.backend.routineRunNotStarted") : null;
   }
 
   #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
@@ -1286,7 +1303,7 @@ export class RoutineScheduler implements RoutineDueSource {
     const deliveryId = this.#deliveryIdOf(run);
     if (deliveryId && this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return null;
     if (deliveryId) this.#cancelRun(run);
-    const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
+    const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", this.#folderFailure(run.id));
     this.#forgetCheckScriptResult(run.id);
     this.stateChanged(run.agentId);
     return cancelled;
@@ -2047,11 +2064,15 @@ export class RoutineScheduler implements RoutineDueSource {
 
   nextDueAt(): string | null {
     const excluded = this.#hooks.excludedAgents();
-    for (const { run } of this.#waitingDispatches.values())
-      if (!excluded.has(run.agentId)) return new Date().toISOString();
+    const retryTimes = [...this.#dueRetries.values()].map((retry) => retry.at);
+    for (const { run, at } of this.#waitingDispatches.values()) {
+      if (excluded.has(run.agentId)) continue;
+      if (at <= Date.now()) return new Date().toISOString();
+      retryTimes.push(at);
+    }
     for (const { run } of this.#refusedRuns.values()) if (!excluded.has(run.agentId)) return new Date().toISOString();
-    if (this.#dueRetries.size === 0) return this.#routines.nextDueAt(excluded);
-    const retryAt = new Date(Math.min(...[...this.#dueRetries.values()].map((retry) => retry.at))).toISOString();
+    if (retryTimes.length === 0) return this.#routines.nextDueAt(excluded);
+    const retryAt = new Date(Math.min(...retryTimes)).toISOString();
     const dueAt = this.#routines.nextDueAt(excluded, [...this.#dueRetries.keys()]);
     return dueAt !== null && dueAt < retryAt ? dueAt : retryAt;
   }
@@ -2079,17 +2100,31 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   #dispatchFailed(run: RoutineRun, failureCode: string, error: unknown): void {
+    if (error instanceof AgentFolderRetryError) {
+      this.#waitingDispatches.set(run.id, { run, failureCode, at: error.at });
+      this.#timer.arm();
+      return;
+    }
     if (!isDatabaseBusy(error)) {
       this.#hooks.emitError(failureCode, error, run.agentId);
       return;
     }
-    this.#waitingDispatches.set(run.id, { run, failureCode });
+    this.#waitingDispatches.set(run.id, { run, failureCode, at: Date.now() });
     const shown = this.#busyPeriods.errorToReport(run.agentId, error);
     if (shown) this.#hooks.emitError(failureCode, shown, run.agentId);
     this.#timer.arm();
   }
 
+  #nextFolderRetry(run: RoutineRun): AgentFolderRetryError | null {
+    const retries = this.#folderRetries.get(run.id) ?? 0;
+    const delay = this.#folderRetryDelaysMs[retries];
+    if (run.kind !== "scheduled" || delay === undefined) return null;
+    this.#folderRetries.set(run.id, retries + 1);
+    return new AgentFolderRetryError(Date.now() + delay);
+  }
+
   #forgetTry(runId: string): void {
+    this.#folderRetries.delete(runId);
     this.#checkScriptResults.delete(runId);
     this.#sentDeliveries.delete(runId);
   }
@@ -2179,8 +2214,9 @@ export class RoutineScheduler implements RoutineDueSource {
     active: () => boolean,
     forkRun?: ForkRoutineRun,
   ) {
-    for (const { run, failureCode } of [...this.#waitingDispatches.values()]) {
+    for (const { run, failureCode, at } of [...this.#waitingDispatches.values()]) {
       if (!active()) return;
+      if (at > Date.now()) continue;
       if (this.#dispatching.has(run.id) || this.#hooks.excludedAgents().has(run.agentId)) continue;
       const current = yield* routineStep(() => this.#routines.run(run.id));
       this.#waitingDispatches.delete(run.id);
@@ -2333,7 +2369,8 @@ export class RoutineScheduler implements RoutineDueSource {
 
   #openRunSkipReason(agentId: string, routineId: string): string | null {
     const active = this.#routines.activeRuns(agentId, routineId);
-    if (active.some((run) => this.#dispatching.has(run.id))) return sourceText("status.agent.routineSkippedRunOpen");
+    if (active.some((run) => this.#dispatching.has(run.id) || this.#folderRetries.has(run.id)))
+      return sourceText("status.agent.routineSkippedRunOpen");
     const liveDeliveries = active.flatMap((run): { deliveryId: string; status: QueueDeliveryStatus }[] => {
       if (!run.deliveryId) return [];
       const status = this.#mailbox.getDelivery(run.deliveryId)?.delivery.status;
@@ -2440,7 +2477,8 @@ export class RoutineScheduler implements RoutineDueSource {
     sideThreadId?: string | null,
     retriesWhenBusy = false,
   ) {
-    const triesAgain = (error: unknown) => retriesWhenBusy && isDatabaseBusy(error);
+    const triesAgain = (error: unknown) =>
+      retriesWhenBusy && (isDatabaseBusy(error) || error instanceof AgentFolderRetryError);
     const record = yield* routineStep(() => this.#routines.getRecord(run.agentId, run.routineId));
     const endedFirst = yield* routineStep(() => this.#cancelRunOfEnded(run));
     if (endedFirst) return endedFirst;
@@ -2488,7 +2526,14 @@ export class RoutineScheduler implements RoutineDueSource {
             agentId: run.agentId,
             error: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
           });
-          return new RoutineOperationFailed({ cause: new Error(sourceText("error.backend.routineRunNotStarted")) });
+          const retry = retriesWhenBusy ? this.#nextFolderRetry(run) : null;
+          if (retry) return new RoutineOperationFailed({ cause: retry });
+          const text = sourceText(
+            run.kind === "scheduled"
+              ? "error.backend.scheduledRunFolderUnavailable"
+              : "error.backend.routineRunNotStarted",
+          );
+          return new RoutineOperationFailed({ cause: new Error(text) });
         }),
       );
       yield* routineStep(validateRecipient);

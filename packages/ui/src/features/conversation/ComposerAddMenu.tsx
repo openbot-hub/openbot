@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CircleDot,
   DropdownMenu,
   LabelTooltip,
@@ -21,6 +22,7 @@ export interface ComposerAddMenuProps {
   onOpenChange?: ((open: boolean) => void) | undefined;
   disabled: boolean;
   onAttach?: (() => void) | undefined;
+  onScreenMode?: (() => void) | undefined;
   onAskScreen?: (() => void) | undefined;
   onPickSkill?: (() => void) | undefined;
   onTeach?: (() => void) | undefined;
@@ -39,7 +41,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
   const { t } = useText();
   const [confirmingNewChat, setConfirmingNewChat] = createSignal(false);
   let skillPickerChosen = false;
-  const hasPromptTools = () => Boolean(props.onAskScreen || props.onPickSkill || props.onTeach);
+  const hasPromptTools = () => Boolean(props.onScreenMode || props.onAskScreen || props.onPickSkill || props.onTeach);
   const hasChatTools = () => Boolean(props.onSideQuestion || props.newChat);
   const hasMenu = () => hasPromptTools() || hasChatTools();
   return (
@@ -81,6 +83,14 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                     <DropdownMenu.Item onSelect={() => attach()()}>
                       <Paperclip aria-hidden="true" />
                       <span>{t("composer.add.files")}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
+                <Show when={props.onScreenMode}>
+                  {(open) => (
+                    <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                      <AudioLines aria-hidden="true" />
+                      <span>{t("agent.screenAsk.live.title")}</span>
                     </DropdownMenu.Item>
                   )}
                 </Show>

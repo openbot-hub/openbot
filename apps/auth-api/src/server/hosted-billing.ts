@@ -27,6 +27,7 @@ import {
 import { parseLicenseTrialEnd } from "./license-service";
 import type { RemoteFailure } from "./remote-control-plane";
 import { serverWalletCache } from "./server-wallet-cache";
+import { SessionCache } from "./session-cache";
 import { sessionTruth } from "./session-truth";
 import type { SmtpFailure } from "./smtp-email-delivery";
 import type { WorkerBindings } from "./types";
@@ -53,10 +54,13 @@ export type HostedBillingBindings = HostedServerBindings &
       | "BILLING_OBJECT_COMPARE_SAMPLE"
       | "TRUTH_COUNTERS"
       | "TRUTH_COUNTER_SINK"
+      | "TRUTH_LOCAL_CACHE"
+      | "TRUTH_LOCAL_CACHE_TTL_S"
       | "SESSION_TRUTH_MODE"
       | "SESSION_TRUTH_SOURCE"
       | "SESSION_TRUTH_COMPARE_SAMPLE"
       | "SESSION_TRUTH_SWEEP_USERS"
+      | "SESSION_FEED_SHARED"
       | "SERVER_WALLET_CACHE"
       | "HOST_DB"
       | "HOST_D1_MODE"
@@ -179,6 +183,7 @@ export function createHostedBilling(
     billing,
     analytics,
     schedule: options.schedule,
+    sessionCache: new SessionCache(bindings.DB, bindings.SESSION_FEED_SHARED),
     sessionTruth: sessionTruth(bindings, options.schedule),
     ...(options.flushSessionRevocations ? { flushSessionRevocations: options.flushSessionRevocations } : {}),
     ...(options.fetch ? { fetch: options.fetch } : {}),

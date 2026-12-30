@@ -69,6 +69,7 @@ import {
   routineThreadTurnToCurrent,
 } from "./routine-thread-turn-v1";
 import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-turn-steps-v1";
+import { type ScreenAssistantPreviewEvent, screenAssistantPreviewEvent } from "./screen-assistant-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -135,6 +136,7 @@ export type OptionalTeamEvent =
   | UserAnswerTurnCompletedEvent
   | (RoutineThreadTurnCompletedEvent & { routineReport?: RoutineReportTarget })
   | RoutineFlowsEvent
+  | ScreenAssistantPreviewEvent
   | UsageCreditsEvent
   | VaultEvent
   | NearWalletEvent
@@ -216,6 +218,8 @@ const OPTIONAL_EVENT_PARSERS: Record<
   "agent-thread-requests-changed": agentThreadRequestsEvent,
   "routine-thread-turn-completed": routineThreadTurnEvent,
   "routine-flows-changed": routineFlowsEvent,
+  "screen-assistant-ink": screenAssistantPreviewEvent,
+  "screen-assistant-reply": screenAssistantPreviewEvent,
   "usage-credits-changed": usageCreditsEvent,
   "vault-changed": vaultEvent,
   "near-wallet-changed": nearWalletEvent,
@@ -310,6 +314,8 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "browser-changed",
   "browser-control-changed",
   "browser-user-control-changed",
+  "screen-assistant-ink",
+  "screen-assistant-reply",
 ]);
 
 export function eventSkipsMessageExtensions(type: string): boolean {

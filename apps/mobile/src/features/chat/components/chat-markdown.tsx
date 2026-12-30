@@ -137,6 +137,7 @@ interface TextPresentation {
   selectable: boolean;
   type: ChatTextType;
   style: TextStyle;
+  paddedStyle: TextStyle;
   codeColor: ColorValue;
   animateTail: boolean;
   streaming: boolean;
@@ -199,7 +200,41 @@ function textSize(presentation: TextPresentation): number {
   return CHAT_TEXT_STYLES[presentation.type].fontSize * presentation.fontScale;
 }
 
-function textContainerStyle(source: string, presentation: TextPresentation): TextStyle {
+function paddedTextStyle(style: TextStyle, mentionOffset: number): TextStyle {
+  return { ...style, paddingBottom: mentionOffset, overflow: "visible" };
+}
+
+function withPresentationStyle(presentation: TextPresentation, style: TextStyle): TextPresentation {
+  return { ...presentation, style, paddedStyle: paddedTextStyle(style, presentation.mentionOffset) };
+}
+
+function tokensNeedPadding(tokens: readonly Token[], agents: readonly MobileAgent[], math: boolean): boolean {
+  for (const token of tokens) {
+    if (
+      token.type === "agentMention" ||
+      token.type === "skillMention" ||
+      token.type === "tabMention" ||
+      token.type === "codespan" ||
+      (math && token.type === "inlineMath")
+    ) {
+      return true;
+    }
+    if (tokenIs(token, "text")) {
+      if (token.tokens) {
+        if (tokensNeedPadding(token.tokens, agents, math)) return true;
+      } else if (agents.length > 0 && token.text.includes("@")) {
+        if (plainMentionParts(decodeHtmlEntities(token.text), agents).some((part) => part.agent)) return true;
+      }
+    } else if (tokenIs(token, "strong") || tokenIs(token, "em") || tokenIs(token, "del")) {
+      if (tokensNeedPadding(token.tokens, agents, math)) return true;
+    } else if (tokenIs(token, "link")) {
+      if (tokensNeedPadding(token.tokens, NO_AGENTS, math)) return true;
+    }
+  }
+  return false;
+}
+
+function sourceNeedsPadding(source: string, presentation: TextPresentation): boolean {
   const hasMention =
     source.includes("@") &&
     (chatTagReferences(source).some(
@@ -209,10 +244,16 @@ function textContainerStyle(source: string, presentation: TextPresentation): Tex
         reference.kind === "mcp" ||
         reference.kind === "tab",
     ) ||
-      plainMentionParts(source, presentation.agents).some((part) => part.agent));
-  return hasMention || source.includes("`") || (presentation.math && chatMathStart(source) !== undefined)
-    ? { ...presentation.style, paddingBottom: presentation.mentionOffset, overflow: "visible" }
-    : presentation.style;
+      (presentation.agents.length > 0 && plainMentionParts(source, presentation.agents).some((part) => part.agent)));
+  return hasMention || source.includes("`") || (presentation.math && chatMathStart(source) !== undefined);
+}
+
+function textContainerStyle(source: string, presentation: TextPresentation, tokens?: readonly Token[]): TextStyle {
+  const padded =
+    tokens !== undefined
+      ? tokensNeedPadding(tokens, presentation.agents, presentation.math)
+      : sourceNeedsPadding(source, presentation);
+  return padded ? presentation.paddedStyle : presentation.style;
 }
 
 function codeChipLineHeight(presentation: TextPresentation): number {
@@ -835,7 +876,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
                 selectable={presentation.selectable}
                 style={[
                   blockTextStyle(presentation.type, presentation),
-                  textContainerStyle(source(run), presentation),
+                  textContainerStyle(source(run), presentation, run),
                   textDirectionStyle(direction, direction),
                   { maxWidth: "100%" },
                 ]}
@@ -981,7 +1022,7 @@ const TableCells = memo(function TableCells({
         selectable={presentation.selectable && !header}
         style={[
           blockTextStyle(presentation.type, cellText),
-          textContainerStyle(item.text, presentation),
+          textContainerStyle(item.text, presentation, item.tokens),
           {
             writingDirection: textDirection(item.text, direction),
             textAlign: cellAlignment(item.align, direction),
@@ -1098,8 +1139,14 @@ function MarkdownTable({
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
   const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
   const cellPresentation = withDirection(presentation, tableDirection);
-  const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
-  const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
+  const header = withPresentationStyle(cellPresentation, {
+    ...cellPresentation.style,
+    color: tone?.muted ?? headerText,
+  });
+  const body = withPresentationStyle(cellPresentation, {
+    ...cellPresentation.style,
+    color: tone?.foreground ?? text,
+  });
   const tableCard = (
     <View
       onLayout={(event) => setFrameWidth(Math.floor(event.nativeEvent.layout.width))}
@@ -1448,7 +1495,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
       textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, presentation),
-        textContainerStyle(token.raw, presentation),
+        textContainerStyle(token.raw, presentation, token.tokens),
         textDirectionStyle(direction, presentation.direction),
       ]}
     >
@@ -1518,7 +1565,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
         dynamicTypeRamp={CHAT_HEADING_RAMP[level]}
         style={[
           blockTextStyle(level, heading),
-          textContainerStyle(token.raw, presentation),
+          textContainerStyle(token.raw, presentation, token.tokens),
           blockDirectionStyle(token.text, presentation),
         ]}
       >
@@ -1837,14 +1884,17 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const chipBackground = tone?.chip ?? withAlpha(textColor, "14");
   const codeColor = tone?.foreground ?? themeForeground;
   const animateTail = (streaming || playing) && !flushed && animationEnabled && textReveal;
-  const presentation = useMemo<TextPresentation>(
-    () => ({
+  const presentation = useMemo<TextPresentation>(() => {
+    const style: TextStyle = fontWeight ? { color: color ?? codeColor, fontWeight } : { color: color ?? codeColor };
+    const mentionOffset = 4 * fontScale;
+    return {
       selectable,
       type: compact ? "body-sm" : "body",
-      style: fontWeight ? { color: color ?? codeColor, fontWeight } : { color: color ?? codeColor },
+      style,
+      paddedStyle: paddedTextStyle(style, mentionOffset),
       codeColor,
       agents,
-      mentionOffset: 4 * fontScale,
+      mentionOffset,
       fontScale,
       t,
       streaming,
@@ -1865,40 +1915,40 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       tallScript: false,
       linkLabel: false,
       codeAsText: false,
-    }),
-    [
-      linkFavicons,
-      remoteContent,
-      selectable,
-      compact,
-      color,
-      fontWeight,
-      codeColor,
-      agents,
-      fontScale,
-      t,
-      streaming,
-      finished,
-      agentReply,
-      animateTail,
-      tone,
-      chipBackground,
-      align,
-      literalWordStars,
-      math,
-    ],
-  );
-  const screenPresentation = useMemo<TextPresentation>(
-    () => ({
+    };
+  }, [
+    linkFavicons,
+    remoteContent,
+    selectable,
+    compact,
+    color,
+    fontWeight,
+    codeColor,
+    agents,
+    fontScale,
+    t,
+    streaming,
+    finished,
+    agentReply,
+    animateTail,
+    tone,
+    chipBackground,
+    align,
+    literalWordStars,
+    math,
+  ]);
+  const screenPresentation = useMemo<TextPresentation>(() => {
+    const style: TextStyle = fontWeight ? { color: themeForeground, fontWeight } : { color: themeForeground };
+    return {
       ...presentation,
-      style: fontWeight ? { color: themeForeground, fontWeight } : { color: themeForeground },
+      style,
+      paddedStyle: paddedTextStyle(style, presentation.mentionOffset),
       codeColor: themeForeground,
       tone: undefined,
       chipBackground: withAlpha(textColor, "14"),
       outside: true,
-    }),
-    [presentation, fontWeight, themeForeground, textColor],
-  );
+    };
+  }, [presentation, fontWeight, themeForeground, textColor]);
   const outsidePresentation = useMemo(
     () => ({ ...presentation, outside: true, tableFrame }),
     [presentation, tableFrame],

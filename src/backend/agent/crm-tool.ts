@@ -116,6 +116,42 @@ const proposeSchema = z.strictObject({
   reason: z.string().trim().min(1).max(CRM_LIMITS.reason),
 });
 
+const advertisedObjectSchema = z.unknown().meta({ type: "object" });
+
+const advertisedChangeSchema = z
+  .object({
+    kind: z.enum([
+      "customer-create",
+      "customer-update",
+      "customer-tags",
+      "plan-create",
+      "plan-update",
+      "plan-end",
+      "payment-create",
+      "payment-update",
+      "payment-paid",
+      "payment-split",
+    ]),
+    customer: advertisedObjectSchema.optional(),
+    patch: advertisedObjectSchema.optional(),
+    tags: z.array(z.string()).optional(),
+    plan: advertisedObjectSchema.optional(),
+    payment: advertisedObjectSchema.optional(),
+    paymentIds: z.array(z.string()).optional(),
+    parts: z.array(z.object({ amount: z.string(), dueOn: z.string() })).optional(),
+  })
+  .catchall(z.unknown());
+
+const advertisedProposeSchema = z.strictObject({
+  changes: z
+    .array(advertisedChangeSchema)
+    .describe(
+      "By kind: customer-create{customer:{name,currency,contactName?,contactEmail?,phone?,billingEmail?,domain?,taxId?,address?,stripeCustomerId?,notes?,status?,ownerAgentId?,method?:stripe|transfer|crypto|paypal|cash,tags?}}, customer-update{customerId,patch}, customer-tags{customerId,tags}, plan-create{plan:{customerId,name,amount,every:month|quarter|year|once,startsOn}}, plan-update{planId,patch}, plan-end{planId,endsOn}, payment-create{payment:{customerId,label,amount,dueOn,method?,paidAt?}}, payment-update{paymentId,patch}, payment-paid{paymentIds,paidAt|null}, payment-split{paymentId,parts:[{amount,dueOn}]}.",
+    ),
+  createMissingLabels: z.boolean().optional(),
+  reason: z.string(),
+});
+
 export const CRM_TOOL_DEFINITIONS = [
   {
     name: "crm_find",
@@ -139,6 +175,7 @@ export const CRM_TOOL_DEFINITIONS = [
     description:
       "Propose CRM changes (all or none): customers, tags, plans, payments. A person approves first; a trusted agent's customer changes apply at once. Rows with a source are read-only.",
     shape: proposeSchema.shape,
+    advertisedSchema: advertisedProposeSchema,
   },
 ] as const;
 

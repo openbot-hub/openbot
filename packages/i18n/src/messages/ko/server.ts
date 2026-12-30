@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "에이전트의 연결된 앱 사용",
+  "server.mcp.appsShort": "앱",
   "server.mcp.place": "앱이 실행되는 위치",
   "server.mcp.placeLocal": "이 서버의 컴퓨터",
   "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",

@@ -28,6 +28,18 @@ const NO_UPDATE_TOOLS = {
   ],
 };
 
+const objectTool = (name: string) => ({
+  type: "function",
+  name,
+  description: name,
+  inputSchema: { type: "object", properties: {}, additionalProperties: true },
+});
+const RESULT_TOOLS = {
+  type: "namespace",
+  name: "openbot",
+  tools: [objectTool("channel_result"), objectTool("tool_call")],
+};
+
 interface LogEntry {
   event: string;
   sessionId?: string;
@@ -125,6 +137,16 @@ async function open(
       client.respond(request.id, {
         success: true,
         contentItems: [{ type: "inputText", text: JSON.stringify({ status: "quiet" }) }],
+      });
+    else if (request.method === "item/tool/call" && JSON.stringify(request.params).includes("channel_result"))
+      client.respond(request.id, {
+        success: true,
+        contentItems: [
+          {
+            type: "inputText",
+            text: JSON.stringify({ accepted: !JSON.stringify(request.params).includes("result-refused") }),
+          },
+        ],
       });
     else client.respondError(request.id, { code: -32601, message: `The test does not answer ${request.method}.` });
   });
@@ -549,6 +571,52 @@ async function quietRunsDuringCommand(text: "quiet" | "quiet-silent"): Promise<S
   return run.seen;
 }
 
+const shownAnswers = (seen: Seen[]) => finalAnswers(seen).filter((text) => text?.trim());
+
+async function resultDuringCommand(text: "result-blank" | "result-silent"): Promise<Seen[]> {
+  const run = await openHeld(text, false, "", text, [RESULT_TOOLS]);
+  await run.turns(1);
+  assert.equal((await run.entries("answered")).length, 0, "A posted result must end the turn while its command runs.");
+  assert.equal((await run.entries("cancel")).length, 0, "The command must run on.");
+  await run.signal("end");
+  await run.turns(2);
+  assert.deepEqual(shownAnswers(run.seen), ["The command finished by itself."]);
+  assert.deepEqual(
+    run.seen.filter((entry) => entry.method === "turn/completed").map((entry) => entry.status),
+    ["completed", "completed"],
+  );
+  assert.equal(await waits(run.client, run.thread), false);
+  return run.seen;
+}
+
+async function resultThatMustWait(): Promise<Seen[]> {
+  const refused = await openHeld("result-refused", false, "", "result-refused", [RESULT_TOOLS]);
+  const steered = await openHeld("result-steered", false, "", "result-silent", [RESULT_TOOLS]);
+  await waitFor(async () => (await steered.entries("result")).length === 1, "the result is posted");
+  await steer(steered, "second");
+  const later = await openHeld("result-later", false, "", "result-silent", [RESULT_TOOLS]);
+  await later.turns(1);
+  assert.equal(completions(refused.seen), 0, "A refused result must keep the turn open.");
+  assert.equal(completions(steered.seen), 0, "A message after the result must keep the turn open.");
+  await Promise.all([refused.signal("end"), steered.signal("end")]);
+  await Promise.all([refused.turns(1), steered.turns(1)]);
+  return [...refused.seen, ...steered.seen];
+}
+
+async function resultAfterEndedPrompt(): Promise<Seen[]> {
+  const { client, log, thread } = await open("result-ended-prompt", {}, [RESULT_TOOLS]);
+  const seen = record(client, thread);
+  await startTurn(client, thread, false, "result-blank");
+  await waitFor(() => completions(seen) === 1, "the turn completes while its command runs");
+  const sessionId = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "result")?.sessionId ?? "";
+  assert.equal((await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "command-finished").length, 0);
+  await waitFor(async () => (await lists(log)) > 0, "the idle channel thread checks the session");
+  await writeFile(join(finishDir, sessionId), "");
+  await waitFor(() => completions(seen) === 2, "the report after the command shows");
+  assert.deepEqual(shownAnswers(seen), ["The command finished."]);
+  return seen;
+}
+
 async function questionAfterQuietTurn(): Promise<Seen[]> {
   const own = await openHeld("quiet-own-chat", true, "", "quiet", [NO_UPDATE_TOOLS]);
   await own.turns(1);
@@ -876,6 +944,10 @@ try {
     quietRun: () => quietRunsDuringCommand("quiet"),
     questionAfterQuietTurn,
     quietRunWithNoText: () => quietRunsDuringCommand("quiet-silent"),
+    resultWithBlankAnswer: () => resultDuringCommand("result-blank"),
+    resultWithNoAnswer: () => resultDuringCommand("result-silent"),
+    resultThatMustWait,
+    resultAfterEndedPrompt,
   };
   const [, ...openPrompt] = await Promise.all([
     Promise.all([serviceCases(), waitsOnlyForWorkAfterPrompt()]),

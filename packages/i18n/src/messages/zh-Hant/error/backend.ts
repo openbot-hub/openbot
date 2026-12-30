@@ -84,6 +84,8 @@ export const messages = {
     "{provider} 拒絕壓縮此對話。對話沒有變化。等待中的訊息現在會發送給智慧體。選擇「馬上壓縮」重試，或開始新對話。",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} 拒絕壓縮此對話。此對話的壓縮連續失敗了兩次，因此 OpenBot 停止自動壓縮它。選擇「馬上壓縮」重試，或開始新對話。",
+  "error.backend.contextCompactionCancelled":
+    "Pi 擴充功能取消了此次壓縮，因此對話沒有變化。該擴充功能可以自行縮小對話。要讓 OpenBot 壓縮它，請更改該擴充功能的設定或將其關閉。",
   "error.backend.contextCompactionTimedOut":
     "壓縮此對話超時，因此 OpenBot 已停止它。對話沒有變化。等待中的訊息現在會發送給智慧體。",
   "error.backend.providerModelAtCapacity":
@@ -184,6 +186,8 @@ export const messages = {
     "「{name}」最近三次定時執行時，向供應商傳送的請求均失敗。在有一次執行成功之前，OpenBot 會降低其執行頻率。請檢查執行歷史記錄和智慧體的模型。",
   "error.backend.routineRunFailedNoReason": "執行因錯誤而停止，但沒有收到原因。開啟這次執行，檢視智慧體做了什麼。",
   "error.backend.routineRunNotStarted": "OpenBot 無法開啟智慧體的資料夾，因此這次執行沒有開始。",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot 無法開啟智慧體的資料夾，因此這次執行沒有開始。資料夾恢復可用後，請開啟例行任務並選擇「試執行」。",
   "error.backend.turnNotStarted": "供應商沒有開始這一輪。",
   "error.backend.turnStartUnconfirmed":
     "{provider} 未及時確認已開始處理這條訊息。為避免重複執行，OpenBot 不會再次傳送。OpenBot 最多等待 5 分鐘讓智慧體開始。",
@@ -424,6 +428,12 @@ export const messages = {
     "{provider} 無法連線到 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name}，確認地址正確並且伺服器正在執行。然後開始新的聊天再試一次。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} 已連線到 MCP 伺服器 {name}，但沒有獲得可用的工具清單。請確認執行該伺服器的應用已開啟、準備就緒並且是最新版本。請等待一分鐘，然後傳送一條新訊息。",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} 無法使用 MCP 伺服器 {name}，因為它不接受該伺服器的某個響應。新建聊天無法解決此問題。使用其他供應商的智慧體或許可以使用它。",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider} 上次啟動 MCP 伺服器 {name} 時，不接受該伺服器的某個響應。使用其他供應商的智慧體或許可以使用它。",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} 無法使用 MCP 伺服器 {name}，因為它不接受工具 {tool} 的格式。新建聊天無法解決此問題。使用其他供應商的智慧體或許可以使用它。",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，因為 OpenBot 找不到它的程式。請開始新的對話後重試。如果仍無法啟動，請在 市場、應用 中開啟 {name}，選擇「編輯」，然後檢查它的命令。",
   "error.backend.mcpServerNameConflictForProvider":

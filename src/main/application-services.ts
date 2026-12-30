@@ -34,7 +34,6 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   decodeChannel,
   defaultVoiceSettings,
-  type EmailErrorCode,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceLanguageInput,
   type HostVoiceModelChange,
@@ -82,6 +81,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { GLIDE_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
@@ -155,7 +155,6 @@ import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider
 import { DiscordConnectFailed, toDiscordConnectFailed } from "../backend/messaging/discord/discord-connect";
 import { discordDriver, downloadDiscordAttachment } from "../backend/messaging/discord/discord-driver";
 import { MessagingOperationFailed, MessagingService } from "../backend/messaging/messaging-service";
-import type { MessagingPostFailure } from "../backend/messaging/messaging-threads";
 import { SavedMessagingFiles } from "../backend/messaging/saved-files";
 import { SlackConnectFailed, toSlackConnectFailed } from "../backend/messaging/slack/slack-connect";
 import { slackDriver } from "../backend/messaging/slack/slack-driver";
@@ -196,7 +195,6 @@ import { WorkflowStore } from "../backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../backend/workflows/workflow-triggers";
 import {
   createWorkflows,
-  type WorkflowEmailResult,
   type WorkflowNotice,
   type WorkflowsHandle,
   workflowNoticeEvent,
@@ -222,6 +220,7 @@ import {
   checkDatabaseIntegrityOffMainThread,
   findDamagedIndexesInHost,
   readDatabaseAheadInHost,
+  recoverDatabaseWalInHost,
   spawnAgentDatabaseHost,
 } from "./agent-database-host-process";
 import {
@@ -264,7 +263,7 @@ import { readAnalyticsPreference, saveAnalyticsDefault } from "./analytics-prefe
 import { providerAuthKind } from "./analytics-provider-auth";
 import { APP_BEHAVIOR_PREFERENCE_FILE, AppBehaviorService } from "./app-behavior-service";
 import { type AppStudioControl, appStudioControl, createAppStudioPreferenceStore } from "./app-studio-preference-store";
-import { AppearanceService } from "./appearance-service";
+import { APPEARANCE_PREFERENCE_FILE, AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
@@ -327,7 +326,7 @@ import { ClientBrowserHub } from "./client-browser-hub";
 import type { ClientComputerClient } from "./client-computer-client";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
-import { RemoteComputerUse } from "./client-computer-use";
+import { RemoteComputerUse, remoteComputerUseId } from "./client-computer-use";
 import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
@@ -386,9 +385,10 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailError, EmailService } from "./email/email-operations";
+import type { EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
 import type { EmailArrival } from "./email/email-watcher";
+import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
   ExternalLinkOpener,
@@ -492,9 +492,9 @@ import { LocalSkillLibrary } from "./local-skill-library";
 import { localSkillTools } from "./local-skill-tools";
 import { createLoginItem } from "./login-item";
 import { LOGO_COLOR_PREFERENCE_FILE, LogoColorService } from "./logo-color-service";
-import { captureMacDisplay } from "./mac-display-capture";
+import { captureMacDisplay, captureMacFrame } from "./mac-display-capture";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
-import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
+import { macHotkeyInUse } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
@@ -509,6 +509,7 @@ import {
   computerUseDesktopPoint,
   computerUseDesktopRect,
   computerUseDisplays,
+  computerUseScreenRect,
   createAgentDockWindow,
   createComputerUseHighlightWindow,
   createComputerUsePermissionHelpWindow,
@@ -522,6 +523,7 @@ import {
   loadComputerUsePermissionHelpRenderer,
   loadDynamicIslandRenderer,
   loadScreenAskRenderer,
+  loadScreenInkRenderer,
   loadSelectionSpeechRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
@@ -530,7 +532,7 @@ import {
   startWindowsShow,
   windowsOpenInBackground,
 } from "./main-window";
-import { managedSkillsAt } from "./managed-skill-service";
+import { managedSkillsAt, startManagedSkillsSync } from "./managed-skill-service";
 import {
   MCP_ACCESS_FILE,
   type McpAccessControl,
@@ -665,6 +667,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
+import { holdShortcut, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -775,7 +778,6 @@ const V2_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "openbot-routine-feed-v1.json";
 const LEGACY_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v1.json";
 const LANGUAGE_PREFERENCE_FILE = "openbot-language-preference-v1.json";
-export const APPEARANCE_PREFERENCE_FILE = "openbot-appearance-preference-v1.json";
 const INTERFACE_SIZE_PREFERENCE_FILE = "openbot-interface-size-preference-v1.json";
 const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
 const PUSH_NOTIFICATION_FILE = "openbot-push-notifications-v1.json";
@@ -933,6 +935,7 @@ const TEARDOWN_ORDER = {
   agentAvatarRenderer: 108.5,
   storageUsage: 109,
   service: 110,
+  managedSkills: 110.1,
   processLauncher: 110.25,
   cuaDriver: 110.5,
   mcpOAuth: 111,
@@ -994,6 +997,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   routineResults: RoutineResultsHandle;
   providerRuntimes: ProviderRuntimeManager;
   closeDatabase: () => void;
+  closeDatabaseCleanly: () => Promise<void>;
   providerCredentials: ProviderCredentialStore;
   messaging: MessagingService;
   teamWebRtcBridge: TeamWebRtcBridge;
@@ -1163,24 +1167,6 @@ class LinkSessionEnded extends Error {
   }
 }
 
-function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
-  switch (code) {
-    case "missing":
-      return "gone";
-    case "auth":
-    case "app-password":
-    case "oauth-only":
-    case "network":
-    case "tls":
-      return "not-running";
-    case "timeout":
-    case "maybe-sent":
-      return "unknown";
-    default:
-      return "refused";
-  }
-}
-
 function workflowFailure(key: "error.workflow.modelFailed" | "error.workflow.mediaFailed") {
   return (failure: { readonly cause: unknown }) => ({
     message: failure.cause instanceof Error ? failure.cause.message : sourceText(key),
@@ -1198,6 +1184,8 @@ interface MessagingServicesContext {
   workspaceData: string;
   teardown: TeardownRegistry;
   secretCipher: SecretStorageCipher;
+  messagingCredentials: MessagingCredentialStore;
+  messagingCredentialsLoad: Promise<Error | null>;
   centralAuth: CentralAuthManager;
   accountSession: Pick<CentralAuthManager, "requestAuthorized">;
   service: AgentService;
@@ -1208,6 +1196,11 @@ interface MessagingServicesContext {
   webhookRoutesMissing: () => void;
   openLink: (url: string) => Promise<void>;
   voiceReady: Promise<VoiceTranscriptionService>;
+}
+
+function startInBackground<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => undefined);
+  return promise;
 }
 
 function voiceModelDirectory(name: string, developmentName = name): string {
@@ -1231,6 +1224,8 @@ async function createMessagingServices({
   workspaceData,
   teardown,
   secretCipher,
+  messagingCredentials,
+  messagingCredentialsLoad,
   centralAuth,
   accountSession,
   service,
@@ -1242,11 +1237,7 @@ async function createMessagingServices({
   openLink,
   voiceReady,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
-  const messagingCredentials = new MessagingCredentialStore(
-    join(workspaceData, MESSAGING_CREDENTIAL_FILE),
-    secretCipher,
-  );
-  const messagingCredentialLoadError = await Effect.runPromise(messagingCredentials.load());
+  const messagingCredentialLoadError = await messagingCredentialsLoad;
   if (messagingCredentialLoadError)
     logger.warn(`OpenBot could not read all of the messaging token file (${messagingCredentialLoadError.name}).`);
   const signalIngress = new SignalIngress({
@@ -1531,6 +1522,18 @@ export async function createApplicationServices({
     ...(defaultServer ? [runCauseEffect(defaultServer.load())] : []),
   ]);
   preStoreLoads.catch(() => undefined);
+  const certificateEnvironmentPromise: Promise<{ SSL_CERT_FILE?: string }> = startInBackground(
+    Effect.runPromise(
+      agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
+            return {};
+          }),
+        ),
+      ),
+    ),
+  );
   const desktop = runsAsServer ? null : await import("./desktop-only-modules");
   teardown.push(
     TEARDOWN_ORDER.providerLog,
@@ -1545,6 +1548,7 @@ export async function createApplicationServices({
   const externalLinks = new ExternalLinkOpener({
     preference: externalLinkPreference,
     platform: process.platform,
+    defaultBrowserName: () => app.getApplicationNameForProtocol("https:"),
     openDefault: (url) => shell.openExternal(url),
     onFallback: (fallback) =>
       sendToRenderer(
@@ -1762,6 +1766,7 @@ export async function createApplicationServices({
     waylandSession: inWaylandSession(),
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
+      liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
       displayImage: (display) => {
         const pixels = captureMacDisplay(display.id);
         return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
@@ -1777,7 +1782,7 @@ export async function createApplicationServices({
   });
   const hasScreenAccess = () =>
     process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("screen") === "granted";
-  const desktopShortcuts = { shortcuts: globalShortcut, heldByAnotherApp: macHotkeyHeldByAnotherApp };
+  const desktopShortcuts = { shortcuts: globalShortcut, shortcutInUse: macHotkeyInUse };
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
@@ -1785,12 +1790,66 @@ export async function createApplicationServices({
         screen,
         ...desktopShortcuts,
         hasScreenAccess,
-        captureDisplay: (displayId) => {
+        holdShortcut,
+        watchTalkKey,
+        assistantSupported: (serverId) =>
+          serverId === LOCAL_SERVER_ID || remoteServers?.supportsCapability(serverId, GLIDE_CAPABILITY) === true,
+        createAssistant: (panel) =>
+          desktop.createScreenAssistant({
+            ...panel,
+            service,
+            remote: remoteServers,
+            driver: remoteComputerUse,
+            windows: () => computerUseReads.listWindows(),
+            toDesktop: computerUseDesktopRect,
+            fromDesktop: computerUseScreenRect,
+            coveringWindows: computerUseCoveringWindowIds,
+            translate: language.translate,
+            createInk: createComputerUseHighlightWindow,
+            loadInk: loadScreenInkRenderer,
+            linkBrowser: () => externalLinks.browserName(),
+            openPage: (url) => externalLinks.open(url),
+          }),
+        captureDisplay: (displayId, live, fullRes) => {
           computerUsePermissionHelp?.closeScreenRecordingHelp();
-          return screenCapturer.captureBitmap(displayId);
+          return screenCapturer.captureBitmap(displayId, live, fullRes);
         },
         getMainWindow: windows.getMainWindow,
         presentMainWindow: showMainWindow,
+        confirmSession: (window, name, server, source) =>
+          Effect.tryPromise(() => {
+            const agent = name ?? language.translate("agent.screenAsk.live.title");
+            const whole = "display" in source;
+            return dialog.showMessageBox(window, {
+              type: "question",
+              message: whole
+                ? language.translate("agent.screenAsk.live.displayConfirm", { agent, server, display: source.display })
+                : language.translate("agent.screenAsk.live.confirm", { agent, server }),
+              detail: whole
+                ? language.translate("agent.screenAsk.live.displayDetail")
+                : language.translate("agent.screenAsk.live.detail", {
+                    width: source.area.width,
+                    height: source.area.height,
+                    x: source.area.x,
+                    y: source.area.y,
+                  }),
+              buttons: [
+                whole
+                  ? language.translate("agent.screenAsk.live.include")
+                  : language.translate("agent.screenAsk.live.start"),
+                language.translate("common.cancel"),
+              ],
+              defaultId: 1,
+              cancelId: 1,
+            });
+          }).pipe(
+            Effect.map(({ response }) => response === 0),
+            Effect.orElseSucceed(() => false),
+          ),
+        stopControl: ({ serverId, agentId }) =>
+          serverId === LOCAL_SERVER_ID
+            ? cuaDriver.stopAgentComputerUse(agentId)
+            : remoteComputerUse.stop(remoteComputerUseId(serverId, agentId)).pipe(Effect.asVoid),
         createWindow: (bounds) => createScreenAskWindow(bounds, language.translate),
         loadWindow: loadScreenAskRenderer,
         showInDock: (target, displayId) => agentDock?.showScreenChat(target, displayId) ?? false,
@@ -1833,7 +1892,9 @@ export async function createApplicationServices({
                 ? "error.agent.screenCaptureDenied"
                 : reason === "monitor"
                   ? "error.agent.screenCaptureMonitorUnknown"
-                  : "error.agent.screenCaptureFailed",
+                  : reason === "window"
+                    ? "error.backend.windowUnavailable"
+                    : "error.agent.screenCaptureFailed",
         ),
         ...(permission && {
           buttons: [t("settings.testNotification.openSettings"), t("common.cancel")],
@@ -1951,21 +2012,30 @@ export async function createApplicationServices({
     : null;
   let databaseWasReadAhead = false;
   const showDatabaseStep = (step: DatabaseStartStep) => databaseStartWindow?.showStep(step) ?? Effect.void;
-  const checkDatabaseAtStart = (databasePath: string) =>
-    showDatabaseStep("checking").pipe(
+  const checkDatabaseAtStart = (databasePath: string, options?: { skipReadAhead?: boolean }) => {
+    const skipReadAhead = Boolean(options?.skipReadAhead || databaseWasReadAhead);
+    return showDatabaseStep("checking").pipe(
       Effect.andThen(
-        checkDatabaseIntegrityOffMainThread(databasePath, (progress) => {
-          if (databaseWasReadAhead) return;
-          if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
-          else Effect.runFork(showDatabaseStep("checking"));
-        }),
+        checkDatabaseIntegrityOffMainThread(
+          databasePath,
+          (progress) => {
+            if (skipReadAhead) return;
+            if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
+            else Effect.runFork(showDatabaseStep("checking"));
+          },
+          { skipReadAhead },
+        ),
       ),
       Effect.ensuring(Effect.sync(() => databaseStartWindow?.close())),
     );
+  };
   const isLargeDatabase = (databasePath: string) =>
     Effect.try(() => statSync(databasePath).size >= LARGE_DATABASE_BYTES).pipe(Effect.orElseSucceed(() => false));
-  const readDatabaseBeforeMigration = (databasePath: string) =>
-    showDatabaseStep("reading").pipe(
+  const readDatabaseBeforeMigration = (databasePath: string, options?: { recoverWal?: boolean }) => {
+    if (options?.recoverWal) {
+      return showDatabaseStep("checking").pipe(Effect.andThen(recoverDatabaseWalInHost(databasePath)));
+    }
+    return showDatabaseStep("reading").pipe(
       Effect.andThen(
         readDatabaseAheadInHost(databasePath, (progress) => {
           databaseWasReadAhead = true;
@@ -1978,6 +2048,7 @@ export async function createApplicationServices({
         ),
       ),
     );
+  };
   const store = new AgentStore(
     workspaceData,
     homedir(),
@@ -2006,24 +2077,415 @@ export async function createApplicationServices({
   await runCauseEffect(store.initialize().pipe(Effect.ensuring(Effect.sync(() => databaseStartWindow?.close()))));
   keptData.start();
   performance.mark("openbot:services.store");
-  const closeDatabase = () => {
+  let closeConversationSearchRef: (() => Promise<void>) | null = null;
+  let databaseClosed = false;
+  const closeDatabaseNow = () => {
+    if (databaseClosed) return;
+    databaseClosed = true;
     store.database.close();
     keptData.stop();
   };
-  teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });
+  const closeDatabase = () => {
+    void closeConversationSearchRef?.();
+    closeDatabaseNow();
+  };
+  const closeDatabaseCleanly = async () => {
+    if (closeConversationSearchRef) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          closeConversationSearchRef().catch(() => undefined),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 2_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    closeDatabaseNow();
+  };
+  teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabaseCleanly, { afterAbandonedSteps: true });
   const managedSkills = managedSkillsAt(
     app.isPackaged
       ? join(process.resourcesPath, "managed-skills")
       : resolve(__dirname, "../../resources/managed-skills"),
   );
   const agentsAtStartup = store.list();
-  await Effect.runPromise(
-    Effect.forEach(managedSkills, (skill) => skill.syncAll(agentsAtStartup), {
-      concurrency: "unbounded",
-      discard: true,
+  const managedSkillsSync = startManagedSkillsSync(managedSkills, agentsAtStartup);
+  teardown.push(TEARDOWN_ORDER.managedSkills, "the managed skills sync", () => managedSkillsSync.stop());
+  performance.mark("openbot:services.skills");
+  const userDataPath = app.getPath("userData");
+  const secretCipher = safeStorageCipher("error.app.secretStorageUnavailable");
+  const providerCredentials = new ProviderCredentialStore(join(userDataPath, PROVIDER_CREDENTIAL_FILE), secretCipher);
+  const mcpOAuthStore = new McpOAuthStore(join(userDataPath, MCP_OAUTH_FILE), secretCipher);
+  const mcpOAuthProxySettings = new McpOAuthProxySettingsFile(join(userDataPath, MCP_OAUTH_PROXY_FILE), secretCipher);
+  let mcpOAuthAuthority: McpOAuth | null = null;
+  let mcpOAuthRedirect: Awaited<ReturnType<typeof startMcpOAuthRedirectServer>> | null = null;
+  const mcpOAuthDeepLink = () =>
+    (process.platform === "linux" || app.isPackaged) && app.isDefaultProtocolClient("openbot")
+      ? MCP_OAUTH_REDIRECT_URL
+      : undefined;
+  const signInRelayClient = new SignInRelayClient({
+    openExternal: openLink,
+    language,
+    deepLinkRedirectUrl: mcpOAuthDeepLink,
+    ownListener: () =>
+      mcpOAuthRedirect
+        ? { port: Number(new URL(mcpOAuthRedirect.redirectUrl).port), paths: MCP_OAUTH_REDIRECT_PATHS }
+        : null,
+  });
+  const mcpOAuthRedirectPromise = startInBackground(
+    startMcpOAuthRedirectServer({
+      language,
+      preferredPort: MCP_OAUTH_REDIRECT_PORT,
+      deliver: (state, code, query) => {
+        const elsewhere = mcpOAuthAuthority?.openedElsewhere(state) ?? false;
+        const exchange = elsewhere ? null : (mcpOAuthAuthority?.grantExchange(state) ?? null);
+        if (!mcpOAuthAuthority?.receiveAuthorizationCode(state, code))
+          return signInRelayClient.deliver(state, query) ? "relayed" : false;
+        if (elsewhere) return true;
+        const current = windows.getMainWindow();
+        if (current && !current.isDestroyed()) showMainWindow(current);
+        return exchange ? Effect.runPromise(exchange) : true;
+      },
+      refuse: (state) => mcpOAuthAuthority?.refuseAuthorization(state) ?? false,
+      relayRefusal: (state, query) => {
+        signInRelayClient.deliver(state, query);
+      },
+    }).catch((error: unknown) => {
+      logger.warn(
+        "OpenBot could not listen for MCP sign-ins on this machine, so the openbot:// link is used instead. Servers that refuse it cannot be signed in to:",
+        toLogValue(error),
+      );
+      return null;
     }),
   );
-  performance.mark("openbot:services.skills");
+  teardown.push(TEARDOWN_ORDER.mcpOAuthRedirect, "the MCP sign-in listener", () =>
+    mcpOAuthRedirectPromise.then((server) => server?.close()),
+  );
+  const githubConnector = new GitHubConnectorService({
+    app: githubAppConfig(),
+    store: new GitHubConnectorStore(join(userDataPath, GITHUB_CONNECTOR_FILE), secretCipher),
+    toolDirectory: join(userDataPath, "provider-state", "github"),
+    apiUrl: centralAuthApiUrl(),
+    openExternal: openLink,
+    fetch: sessionFetch,
+  });
+  const githubConnectorLoad = startInBackground(runCauseEffect(githubConnector.load()));
+  teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>
+    githubConnectorLoad.catch(() => undefined).then(() => runCauseEffect(githubConnector.dispose())),
+  );
+  const linkAccount = new LinkAccountService({
+    store: new LinkAccountStore(join(userDataPath, LINK_ACCOUNT_FILE), secretCipher),
+    openExternal: openLink,
+  });
+  const linkAccountLoad = startInBackground(Effect.runPromise(linkAccount.load()));
+  teardown.push(TEARDOWN_ORDER.linkAccount, "the Link account", () =>
+    linkAccountLoad.catch(() => undefined).then(() => Effect.runPromise(linkAccount.dispose())),
+  );
+  const nearHost: { serverId: () => string | null } = { serverId: () => null };
+  const nearSigningPageOrigin = app.isPackaged
+    ? NEAR_WALLET_SIGNING_ORIGIN
+    : nearPasskeyPageOrigin(centralAuthApiUrl());
+  const nearWallet = new NearWalletService({
+    gateway: createNearIntentsGateway({
+      auth: centralAuth,
+      hostId: () => nearHost.serverId(),
+      serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
+    }),
+    store: new NearWalletStore(join(userDataPath, NEAR_WALLET_FILE), secretCipher),
+    signing: new NearOwnerSigning({
+      pageOrigin: nearSigningPageOrigin,
+      openExternal: openLink,
+      loopback: !app.isPackaged,
+    }),
+  });
+  const nearWalletLoad = startInBackground(Effect.runPromise(nearWallet.load()));
+  teardown.push(TEARDOWN_ORDER.nearWallet, "the NEAR wallet", () =>
+    nearWalletLoad.catch(() => undefined).then(() => Effect.runPromise(nearWallet.dispose())),
+  );
+  const vault = new VaultService({
+    store: new VaultStore(join(userDataPath, VAULT_FILE), secretCipher),
+    canPersist: secretCipher.canPersist,
+  });
+  const onePasswordCliTarget = runtimeTarget(process.platform, process.arch);
+  const restoreOnePasswordFetch = routeOnePasswordFetchThroughSession();
+  const onePasswordConnector = new OnePasswordConnectorService({
+    store: new OnePasswordConnectorStore(join(userDataPath, ONEPASSWORD_CONNECTOR_FILE), secretCipher),
+    hostName: hostname(),
+    appVersion: app.getVersion(),
+    cliInstall: onePasswordCliTarget
+      ? { directory: join(userDataPath, "provider-state", "1password-cli"), target: onePasswordCliTarget }
+      : null,
+    openExternal: openLink,
+  });
+  const onePasswordConnectorLoad = startInBackground(runCauseEffect(onePasswordConnector.load()));
+  teardown.push(TEARDOWN_ORDER.onePasswordConnector, "the 1Password connection", () =>
+    onePasswordConnectorLoad
+      .catch(() => undefined)
+      .then(() => runCauseEffect(onePasswordConnector.dispose()))
+      .finally(restoreOnePasswordFetch),
+  );
+  centralAuth.on("changed", (state) => {
+    if (state.status === "signed_in") void Effect.runPromise(nearWallet.refresh());
+  });
+  const protonPassCliTarget = runtimeTarget(process.platform, process.arch);
+  const passwordManagers = new PasswordManagersService([
+    new ProtonPassDriver({
+      store: new EncryptedRecordStore({
+        path: join(userDataPath, PROTONPASS_CONNECTOR_FILE),
+        cipher: secretCipher,
+        decode: Schema.decodeUnknownSync(protonPassRecordSchema),
+        unreadable: sourceText("error.connector.protonPassFileUnreadable"),
+      }),
+      dataDirectory: join(userDataPath, "provider-state", "protonpass-host"),
+      hostName: hostname(),
+      installCli: protonPassCliTarget
+        ? (signal) =>
+            managedProtonPassCli({
+              directory: join(userDataPath, "provider-state", "protonpass-cli"),
+              target: protonPassCliTarget,
+              signal,
+            })
+        : null,
+    }),
+  ]);
+  const passwordManagersLoad = startInBackground(runCauseEffect(passwordManagers.load()));
+  teardown.push(TEARDOWN_ORDER.passwordManagers, "the password managers", () =>
+    passwordManagersLoad.catch(() => undefined).then(() => runCauseEffect(passwordManagers.dispose())),
+  );
+  const resolveCuaDriverExecutable = () => {
+    const installDirectory = process.env.CUA_DRIVER_RS_INSTALL_DIR ?? process.env.CUA_DRIVER_BIN_DIR;
+    const localAppDataDirectory = process.env.LOCALAPPDATA;
+    return resolveCuaDriver({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      sourceRoot: resolve(__dirname, "../.."),
+      platform: process.platform,
+      architecture: process.arch,
+      homeDirectory: homedir(),
+      pathVariable: process.env.PATH ?? null,
+      overrides: [process.env.OPENBOT_CUA_DRIVER_PATH, process.env.CUA_DRIVER_PATH],
+      ...(installDirectory === undefined ? {} : { installDirectory }),
+      ...(localAppDataDirectory === undefined ? {} : { localAppDataDirectory }),
+      applicationsDirectory: "/Applications",
+    });
+  };
+  const computerUseForegroundInput =
+    process.platform === "linux" &&
+    !cuaDriverDrivesWayland(process.platform) &&
+    !hasSeparateAgentDisplay(process.platform);
+  const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
+  const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
+  const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
+  const needsWaylandLayerShell =
+    agentsShareDisplay &&
+    !drawsComputerUseHighlight &&
+    cuaDriverDrivesWayland(process.platform) &&
+    isSupportedCuaDriverTarget(process.platform, process.arch);
+  const providerTempDirectory = join(userDataPath, "provider-temp");
+  const agentApiKeys = new AgentApiKeys(join(workspaceData, "agent-api-keys"), vault.items);
+  vault.guardPersonChanges((change) => agentApiKeys.guardVaultChange(change));
+  const geminiLiveKeys = new VoiceApiKeyStore({
+    path: join(userDataPath, "gemini-live-key.json"),
+    cipher: secretCipher,
+  });
+  const meetModels = createMeetModels(
+    join(userDataPath, "meet-model.json"),
+    () => voice,
+    () => voiceServer,
+  );
+  const modelReleaseCatalog = new ModelReleaseCatalog();
+  const modelVisibility = new ModelVisibility({
+    path: join(userDataPath, MODEL_VISIBILITY_PREFERENCE_FILE),
+    catalog: modelReleaseCatalog,
+    listModels: () => service.listModels(),
+    listAgents: () => service.listAgents(),
+    customEndpoints: () => customProviders.list(),
+    modelsChanged: () => service.notifyProviderSettingsChanged(),
+    openRouterToolOnlyModels: openRouterToolOnlyModels(),
+  });
+  const stripeCrmKey = new VoiceApiKeyStore({
+    path: join(userDataPath, "crm-stripe-key.json"),
+    cipher: secretCipher,
+  });
+  const pushNotificationStore = new PushNotificationStore(join(userDataPath, PUSH_NOTIFICATION_FILE));
+  const teamStore = new TeamStore(join(workspaceData, TEAM_STORE_FILE), join(workspaceData, LEGACY_TEAM_STORE_FILE));
+  const machineAlertStore = new MachineAlertPreferenceStore(join(userDataPath, MACHINE_ALERTS_PREFERENCE_FILE));
+  const webhookDomain = hostWebhookDomain(join(userDataPath, WEBHOOK_DOMAIN_PREFERENCE_FILE), (url, init) =>
+    electronFetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  );
+  const messagingCredentials = new MessagingCredentialStore(
+    join(workspaceData, MESSAGING_CREDENTIAL_FILE),
+    secretCipher,
+  );
+  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
+  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
+  const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
+  const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
+  let parakeetDownloaded: boolean | null = null;
+  let qwen3Downloaded: boolean | null = null;
+  let whisperTurboDownloaded: boolean | null = null;
+  const isParakeetDownloaded = () => {
+    if (parakeetDownloaded === null) parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
+    return parakeetDownloaded;
+  };
+  const isQwen3Downloaded = () => {
+    if (qwen3Downloaded === null) qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
+    return qwen3Downloaded;
+  };
+  const isWhisperTurboDownloaded = () => {
+    if (whisperTurboDownloaded === null)
+      whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
+    return whisperTurboDownloaded;
+  };
+  const voiceLocale = () => {
+    const chosen = language.preference.language;
+    return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
+  };
+  const voicePreferences = new VoicePreferenceStore(join(userDataPath, "voice-preference.json"), () => {
+    const locale = voiceLocale();
+    const defaults = defaultVoiceSettings(locale);
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+    if (defaults.modelId === "tinyasr") {
+      if (
+        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
+          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage)) &&
+        isParakeetDownloaded()
+      )
+        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
+      if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
+        return { ...defaults, modelId: "qwen3-asr-0.6b" };
+      if (isWhisperTurboDownloaded()) return { ...defaults, modelId: "whisper-turbo" };
+    }
+    return defaults;
+  });
+  const voiceApiKeys = new VoiceApiKeyStore({
+    path: join(userDataPath, "voice-api-key.json"),
+    cipher: secretCipher,
+  });
+  const groqVoiceKeys = new VoiceApiKeyStore({
+    path: join(userDataPath, "groq-api-key.json"),
+    cipher: secretCipher,
+  });
+  const speechPreferences = new SpeechPreferenceStore(join(userDataPath, "speech-preference.json"));
+  const xaiSpeechKeys = new VoiceApiKeyStore({
+    path: join(userDataPath, "xai-api-key.json"),
+    cipher: secretCipher,
+  });
+  const voiceServerPreferences = createVoiceServerPreferenceStore(join(userDataPath, "voice-server.json"));
+  const voiceServerKeys = new VoiceApiKeyStore({
+    path: join(userDataPath, "voice-server-key.json"),
+    cipher: secretCipher,
+  });
+  const currentVersion = app.getVersion();
+  const updateMetadataAvailable = app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"));
+  const packagedLinux = process.platform === "linux" && app.isPackaged;
+  const computerInstallationModePromise = startInBackground(
+    app.isPackaged && process.platform === "linux" ? runCauseEffect(readInstallationMode()) : Promise.resolve(null),
+  );
+  const loadedUpdaterAdapterPromise = startInBackground(
+    computerInstallationModePromise.then((mode) => {
+      const resolvedMode = mode === "self" && !usesHostedRuntimeDirectory(process.env) ? null : mode;
+      const container = packagedLinux && resolvedMode === "container" && existsSync(CONTAINER_UPDATE_TRIGGER);
+      const selfManagedMode = resolvedMode === "self" && serverModeEnvironment !== null;
+      const hasServer = selfManagedMode || process.env.OPENBOT_HOSTED_SERVER === "1";
+      const hosted = container || (packagedLinux && hasServer && existsSync(HOSTED_UPDATE_TRIGGER));
+      const enabled =
+        !localServerChild &&
+        app.isPackaged &&
+        !isNixStoreInstall() &&
+        (hosted || (supportsInstalledUpdates(process.platform) && updateMetadataAvailable)) &&
+        isValidSemver(currentVersion);
+      return enabled && !hosted ? loadElectronUpdater() : null;
+    }),
+  );
+  const conversationSearchPromise = startInBackground(
+    Effect.runPromise(
+      createConversationSearch({
+        database: store.database,
+        workerPath: join(__dirname, "conversation-search-worker.js"),
+      }),
+    ),
+  );
+  let conversationSearchClosePromise: Promise<void> | null = null;
+  const closeConversationSearch = () => {
+    conversationSearchClosePromise ??= conversationSearchPromise
+      .catch(() => null)
+      .then((search) => (search ? Effect.runPromise(search.close()) : undefined));
+    return conversationSearchClosePromise;
+  };
+  closeConversationSearchRef = closeConversationSearch;
+  teardown.push(TEARDOWN_ORDER.conversationSearch, "the conversation search worker", closeConversationSearch);
+  const providerCredentialsLoad = startInBackground(Effect.runPromise(providerCredentials.load()));
+  const mcpOAuthStoreLoad = startInBackground(Effect.runPromise(mcpOAuthStore.load()));
+  const mcpOAuthProxyLoad = startInBackground(Effect.runPromise(mcpOAuthProxySettings.load()));
+  const vaultLoad = startInBackground(Effect.runPromise(vault.load()));
+  const agentApiKeysRegisterLoad = startInBackground(Effect.runPromise(agentApiKeys.registerSaved()));
+  const agentApiKeysSyncVaultLoad = startInBackground(
+    Promise.all([vaultLoad, agentApiKeysRegisterLoad]).then(() =>
+      Effect.runPromise(
+        agentApiKeys
+          .syncVault()
+          .pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("The agent API keys did not sync with the vault.", { error: apiKeyFailureLog(failure) }),
+              ),
+            ),
+          ),
+      ),
+    ),
+  );
+  const cuaDriverDrawsCursorPromise = startInBackground(
+    needsWaylandLayerShell ? Effect.runPromise(waylandLayerShellAvailable(process.env)) : Promise.resolve(false),
+  );
+  const cuaDriverExecutablePromise = startInBackground(Effect.runPromise(resolveCuaDriverExecutable()));
+  const cuaDriverEndpointPromise = startInBackground(
+    runCauseEffect(
+      resolveCuaDriverEndpoint({
+        platform: process.platform,
+        userDataPath,
+        temporaryDirectory: tmpdir(),
+        runtimeDirectory: process.env.XDG_RUNTIME_DIR ?? null,
+      }),
+    ),
+  );
+  const sweepProviderTempPromise = startInBackground(
+    process.platform === "win32" ? Effect.runPromise(sweepProviderTemp(providerTempDirectory)) : Promise.resolve(),
+  );
+  const geminiLiveKeysLoad = startInBackground(runCauseEffect(geminiLiveKeys.load()));
+  const meetModelsLoad = startInBackground(runCauseEffect(meetModels.load()));
+  const modelVisibilityLoad = startInBackground(runCauseEffect(modelVisibility.load()));
+  const stripeCrmKeyLoad = startInBackground(runCauseEffect(stripeCrmKey.load()));
+  const pushNotificationStoreLoad = startInBackground(runCauseEffect(pushNotificationStore.load()));
+  const teamStoreLoad = startInBackground(runCauseEffect(teamStore.initialize()));
+  const machineAlertStoreLoad = startInBackground(runCauseEffect(machineAlertStore.load()));
+  const webhookDomainLoad = startInBackground(runCauseEffect(webhookDomain.load()));
+  const messagingCredentialsLoad = startInBackground(Effect.runPromise(messagingCredentials.load()));
+  const remoteDesktopRuntimePromise = startInBackground(
+    Effect.runPromise(
+      resolveRemoteDesktopRuntime({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        sourceRoot: resolve(__dirname, "../.."),
+        platform: process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux",
+        architecture: process.arch,
+        ...(process.env.OPENBOT_REMOTE_DESKTOP_RUNTIME_PATH === undefined
+          ? {}
+          : { overrideRoot: process.env.OPENBOT_REMOTE_DESKTOP_RUNTIME_PATH }),
+      }),
+    ),
+  );
+  const voicePreferencesLoad = startInBackground(runCauseEffect(voicePreferences.load()));
+  const voiceApiKeysLoad = startInBackground(runCauseEffect(voiceApiKeys.load()));
+  const groqVoiceKeysLoad = startInBackground(runCauseEffect(groqVoiceKeys.load()));
+  const speechPreferencesLoad = startInBackground(runCauseEffect(speechPreferences.load()));
+  const xaiSpeechKeysLoad = startInBackground(runCauseEffect(xaiSpeechKeys.load()));
+  const voiceServerPreferencesLoad = startInBackground(runCauseEffect(voiceServerPreferences.load()));
+  const voiceServerKeysLoad = startInBackground(runCauseEffect(voiceServerKeys.load()));
   const dashboardPages = new DashboardPagesStore(join(workspaceData, DASHBOARD_PAGES_FILE));
   const sharedGames = new SharedGamesStore(join(workspaceData, SHARED_GAMES_FILE));
   const sidebarLayout = new SidebarLayoutStore(join(workspaceData, SIDEBAR_LAYOUT_FILE));
@@ -2038,16 +2500,6 @@ export async function createApplicationServices({
     join(app.getPath("userData"), REMOTE_CHAT_CONTENT_PREFERENCE_FILE),
   );
   const userBrowsing = new UserBrowsingLog(join(app.getPath("userData"), USER_BROWSING_FILE));
-  const certificateEnvironmentPromise: Promise<{ SSL_CERT_FILE?: string }> = Effect.runPromise(
-    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
-          return {};
-        }),
-      ),
-    ),
-  );
   const mailbox = new MailboxStore(workspaceData, store.sharedRoot, store.database);
   const [certificateEnvironment] = await Promise.all([
     certificateEnvironmentPromise,
@@ -2063,6 +2515,29 @@ export async function createApplicationServices({
     runCauseEffect(remoteChatContent.load()),
     Effect.runPromise(userBrowsing.load()),
   ]);
+  const bitwardenCliTarget = runtimeTarget(process.platform, process.arch);
+  const bitwardenDataDirectory = join(userDataPath, "provider-state", "bitwarden-host");
+  const bitwardenConnector = new BitwardenConnectorService({
+    ...(certificateEnvironment.SSL_CERT_FILE ? { systemCertificatesFile: certificateEnvironment.SSL_CERT_FILE } : {}),
+    host: {
+      store: new BitwardenConnectorStore(join(userDataPath, BITWARDEN_CONNECTOR_FILE), secretCipher),
+      dataDirectory: bitwardenDataDirectory,
+      installCli: bitwardenCliTarget
+        ? (signal) =>
+            managedBitwardenCli({
+              directory: join(userDataPath, "provider-state", "bitwarden-cli"),
+              dataDirectory: bitwardenDataDirectory,
+              target: bitwardenCliTarget,
+              signal,
+            })
+        : null,
+    },
+  });
+  const bitwardenConnectorLoad = startInBackground(runCauseEffect(bitwardenConnector.load()));
+  teardown.push(TEARDOWN_ORDER.bitwardenConnector, "the Bitwarden connection", async () => {
+    await bitwardenConnectorLoad.catch(() => undefined);
+    await runCauseEffect(bitwardenConnector.dispose());
+  });
   const hostedSites = new HostedSiteDesktopService(
     localServerChild ? localServerMarketplace : centralAuth,
     () => {
@@ -2592,7 +3067,6 @@ export async function createApplicationServices({
       }),
     ),
   );
-  const secretCipher = safeStorageCipher("error.app.secretStorageUnavailable");
   const customProviders = new CustomProviderStore({
     path: join(app.getPath("userData"), CUSTOM_PROVIDERS_FILE),
     cipher: secretCipher,
@@ -2608,8 +3082,6 @@ export async function createApplicationServices({
     join(app.getPath("userData"), PROVIDER_DETECTION_SETTINGS_FILE),
   );
   const setupStatePromise = runCauseEffect(readSetupState(setupFile));
-  const computerInstallationModePromise =
-    app.isPackaged && process.platform === "linux" ? runCauseEffect(readInstallationMode()) : Promise.resolve(null);
   const [
     setupState,
     palettesWatch,
@@ -2691,7 +3163,13 @@ export async function createApplicationServices({
     knownAgentIds: () => store.list().map((agent) => agent.id),
   });
   performance.mark("openbot:services.preferences");
-  const modelReleaseCatalog = new ModelReleaseCatalog();
+  const analyticsEnabled = (app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null;
+  const analyticsInstallIdFile = join(userDataPath, ANALYTICS_INSTALL_ID_FILE);
+  const readInstallId = () =>
+    analyticsEnabled ? readAnalyticsInstallId(analyticsInstallIdFile, Date.now()) : Effect.succeed(null);
+  const analyticsInstallIdPromise = startInBackground(
+    telemetryPreference.off ? Promise.resolve(null) : Effect.runPromise(readInstallId()),
+  );
   const providerDetection = await Effect.runPromise(
     createProviderDetection({
       settings: providerDetectionSettings,
@@ -2703,20 +3181,11 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.providerDetection, "model server discovery", () =>
     Effect.runPromise(providerDetection.close()),
   );
-  const providerCredentials = new ProviderCredentialStore(
-    join(app.getPath("userData"), PROVIDER_CREDENTIAL_FILE),
-    secretCipher,
-  );
-  const mcpOAuthStore = new McpOAuthStore(join(app.getPath("userData"), MCP_OAUTH_FILE), secretCipher);
-  const mcpOAuthProxySettings = new McpOAuthProxySettingsFile(
-    join(app.getPath("userData"), MCP_OAUTH_PROXY_FILE),
-    secretCipher,
-  );
   performance.mark("openbot:services.provider-detection");
   const [credentialLoadError, mcpOAuthLoadError, mcpOAuthProxyLoadError] = await Promise.all([
-    Effect.runPromise(providerCredentials.load()),
-    Effect.runPromise(mcpOAuthStore.load()),
-    Effect.runPromise(mcpOAuthProxySettings.load()),
+    providerCredentialsLoad,
+    mcpOAuthStoreLoad,
+    mcpOAuthProxyLoad,
   ]);
   if (credentialLoadError) {
     logger.warn(`OpenBot could not read the provider key file (${credentialLoadError.name}). It was left unchanged.`);
@@ -2740,48 +3209,8 @@ export async function createApplicationServices({
       `OpenBot could not read the MCP sign-in proxy file (${mcpOAuthProxyLoadError.name}). A new port is used.`,
     );
   }
-  let mcpOAuthAuthority: McpOAuth | null = null;
-  const mcpOAuthDeepLink = () =>
-    (process.platform === "linux" || app.isPackaged) && app.isDefaultProtocolClient("openbot")
-      ? MCP_OAUTH_REDIRECT_URL
-      : undefined;
-  const signInRelayClient = new SignInRelayClient({
-    openExternal: openLink,
-    language,
-    deepLinkRedirectUrl: mcpOAuthDeepLink,
-    ownListener: () =>
-      mcpOAuthRedirect
-        ? { port: Number(new URL(mcpOAuthRedirect.redirectUrl).port), paths: MCP_OAUTH_REDIRECT_PATHS }
-        : null,
-  });
   performance.mark("openbot:services.mcp-sign-in-file");
-  const mcpOAuthRedirect = await startMcpOAuthRedirectServer({
-    language,
-    preferredPort: MCP_OAUTH_REDIRECT_PORT,
-    deliver: (state, code, query) => {
-      const elsewhere = mcpOAuthAuthority?.openedElsewhere(state) ?? false;
-      const exchange = elsewhere ? null : (mcpOAuthAuthority?.grantExchange(state) ?? null);
-      if (!mcpOAuthAuthority?.receiveAuthorizationCode(state, code))
-        return signInRelayClient.deliver(state, query) ? "relayed" : false;
-      if (elsewhere) return true;
-      const current = windows.getMainWindow();
-      if (current && !current.isDestroyed()) showMainWindow(current);
-      return exchange ? Effect.runPromise(exchange) : true;
-    },
-    refuse: (state) => mcpOAuthAuthority?.refuseAuthorization(state) ?? false,
-    relayRefusal: (state, query) => {
-      signInRelayClient.deliver(state, query);
-    },
-  }).catch((error: unknown) => {
-    logger.warn(
-      "OpenBot could not listen for MCP sign-ins on this machine, so the openbot:// link is used instead. Servers that refuse it cannot be signed in to:",
-      toLogValue(error),
-    );
-    return null;
-  });
-  if (mcpOAuthRedirect) {
-    teardown.push(TEARDOWN_ORDER.mcpOAuthRedirect, "the MCP sign-in listener", () => mcpOAuthRedirect.close());
-  }
+  mcpOAuthRedirect = await mcpOAuthRedirectPromise;
   const mcpGoogleSignIn = googleSignIn(
     googleHost({
       hostId: () => ingressHostId(),
@@ -2806,158 +3235,20 @@ export async function createApplicationServices({
   });
   mcpOAuthAuthority = mcpOAuth;
   teardown.push(TEARDOWN_ORDER.mcpOAuth, "MCP token refresh", () => Effect.runPromise(mcpOAuth.close()));
-  const githubConnector = new GitHubConnectorService({
-    app: githubAppConfig(),
-    store: new GitHubConnectorStore(join(app.getPath("userData"), GITHUB_CONNECTOR_FILE), secretCipher),
-    toolDirectory: join(app.getPath("userData"), "provider-state", "github"),
-    apiUrl: centralAuthApiUrl(),
-    openExternal: openLink,
-    fetch: sessionFetch,
-  });
-  const linkAccount = new LinkAccountService({
-    store: new LinkAccountStore(join(app.getPath("userData"), LINK_ACCOUNT_FILE), secretCipher),
-    openExternal: openLink,
-  });
-  teardown.push(TEARDOWN_ORDER.linkAccount, "the Link account", () => Effect.runPromise(linkAccount.dispose()));
-  const nearHost: { serverId: () => string | null } = { serverId: () => null };
-  const nearSigningPageOrigin = app.isPackaged
-    ? NEAR_WALLET_SIGNING_ORIGIN
-    : nearPasskeyPageOrigin(centralAuthApiUrl());
-  const nearWallet = new NearWalletService({
-    gateway: createNearIntentsGateway({
-      auth: centralAuth,
-      hostId: () => nearHost.serverId(),
-      serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
-    }),
-    store: new NearWalletStore(join(app.getPath("userData"), NEAR_WALLET_FILE), secretCipher),
-    signing: new NearOwnerSigning({
-      pageOrigin: nearSigningPageOrigin,
-      openExternal: openLink,
-      loopback: !app.isPackaged,
-    }),
-  });
-  teardown.push(TEARDOWN_ORDER.nearWallet, "the NEAR wallet", () => Effect.runPromise(nearWallet.dispose()));
-  const bitwardenCliTarget = runtimeTarget(process.platform, process.arch);
-  const bitwardenDataDirectory = join(app.getPath("userData"), "provider-state", "bitwarden-host");
-  const bitwardenConnector = new BitwardenConnectorService({
-    ...(certificateEnvironment.SSL_CERT_FILE ? { systemCertificatesFile: certificateEnvironment.SSL_CERT_FILE } : {}),
-    host: {
-      store: new BitwardenConnectorStore(join(app.getPath("userData"), BITWARDEN_CONNECTOR_FILE), secretCipher),
-      dataDirectory: bitwardenDataDirectory,
-      installCli: bitwardenCliTarget
-        ? (signal) =>
-            managedBitwardenCli({
-              directory: join(app.getPath("userData"), "provider-state", "bitwarden-cli"),
-              dataDirectory: bitwardenDataDirectory,
-              target: bitwardenCliTarget,
-              signal,
-            })
-        : null,
-    },
-  });
-  teardown.push(TEARDOWN_ORDER.bitwardenConnector, "the Bitwarden connection", async () => {
-    await runCauseEffect(bitwardenConnector.dispose());
-  });
-  const vault = new VaultService({
-    store: new VaultStore(join(app.getPath("userData"), VAULT_FILE), secretCipher),
-    canPersist: secretCipher.canPersist,
-  });
-  const onePasswordCliTarget = runtimeTarget(process.platform, process.arch);
-  const restoreOnePasswordFetch = routeOnePasswordFetchThroughSession();
-  const onePasswordConnector = new OnePasswordConnectorService({
-    store: new OnePasswordConnectorStore(join(app.getPath("userData"), ONEPASSWORD_CONNECTOR_FILE), secretCipher),
-    hostName: hostname(),
-    appVersion: app.getVersion(),
-    cliInstall: onePasswordCliTarget
-      ? { directory: join(app.getPath("userData"), "provider-state", "1password-cli"), target: onePasswordCliTarget }
-      : null,
-    openExternal: openLink,
-  });
-  teardown.push(TEARDOWN_ORDER.onePasswordConnector, "the 1Password connection", () =>
-    runCauseEffect(onePasswordConnector.dispose()).finally(restoreOnePasswordFetch),
-  );
-  const githubConnectorLoad = runCauseEffect(githubConnector.load());
-  teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>
-    githubConnectorLoad.catch(() => undefined).then(() => runCauseEffect(githubConnector.dispose())),
-  );
-  centralAuth.on("changed", (state) => {
-    if (state.status === "signed_in") void Effect.runPromise(nearWallet.refresh());
-  });
   await Promise.all([
     githubConnectorLoad,
-    Effect.runPromise(linkAccount.load()),
-    Effect.runPromise(nearWallet.load()),
-    runCauseEffect(bitwardenConnector.load()),
-    Effect.runPromise(vault.load()),
-    runCauseEffect(onePasswordConnector.load()),
+    linkAccountLoad,
+    nearWalletLoad,
+    bitwardenConnectorLoad,
+    vaultLoad,
+    onePasswordConnectorLoad,
   ]);
   performance.mark("openbot:services.connectors");
-  const protonPassCliTarget = runtimeTarget(process.platform, process.arch);
-  const passwordManagers = new PasswordManagersService([
-    new ProtonPassDriver({
-      store: new EncryptedRecordStore({
-        path: join(app.getPath("userData"), PROTONPASS_CONNECTOR_FILE),
-        cipher: secretCipher,
-        decode: Schema.decodeUnknownSync(protonPassRecordSchema),
-        unreadable: sourceText("error.connector.protonPassFileUnreadable"),
-      }),
-      dataDirectory: join(app.getPath("userData"), "provider-state", "protonpass-host"),
-      hostName: hostname(),
-      installCli: protonPassCliTarget
-        ? (signal) =>
-            managedProtonPassCli({
-              directory: join(app.getPath("userData"), "provider-state", "protonpass-cli"),
-              target: protonPassCliTarget,
-              signal,
-            })
-        : null,
-    }),
-  ]);
-  const resolveCuaDriverExecutable = () => {
-    const installDirectory = process.env.CUA_DRIVER_RS_INSTALL_DIR ?? process.env.CUA_DRIVER_BIN_DIR;
-    const localAppDataDirectory = process.env.LOCALAPPDATA;
-    return resolveCuaDriver({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      sourceRoot: resolve(__dirname, "../.."),
-      platform: process.platform,
-      architecture: process.arch,
-      homeDirectory: homedir(),
-      pathVariable: process.env.PATH ?? null,
-      overrides: [process.env.OPENBOT_CUA_DRIVER_PATH, process.env.CUA_DRIVER_PATH],
-      ...(installDirectory === undefined ? {} : { installDirectory }),
-      ...(localAppDataDirectory === undefined ? {} : { localAppDataDirectory }),
-      applicationsDirectory: "/Applications",
-    });
-  };
-  const computerUseForegroundInput =
-    process.platform === "linux" &&
-    !cuaDriverDrivesWayland(process.platform) &&
-    !hasSeparateAgentDisplay(process.platform);
-  const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
-  const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
-  const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
-  const needsWaylandLayerShell =
-    agentsShareDisplay &&
-    !drawsComputerUseHighlight &&
-    cuaDriverDrivesWayland(process.platform) &&
-    isSupportedCuaDriverTarget(process.platform, process.arch);
-  const passwordManagersLoad = runCauseEffect(passwordManagers.load());
-  teardown.push(TEARDOWN_ORDER.passwordManagers, "the password managers", () =>
-    passwordManagersLoad.catch(() => undefined).then(() => runCauseEffect(passwordManagers.dispose())),
-  );
   const [, cuaDriverDrawsCursor, cuaDriverExecutable, cuaDriverEndpoint] = await Promise.all([
     passwordManagersLoad,
-    needsWaylandLayerShell ? Effect.runPromise(waylandLayerShellAvailable(process.env)) : Promise.resolve(false),
-    Effect.runPromise(resolveCuaDriverExecutable()),
-    runCauseEffect(
-      resolveCuaDriverEndpoint({
-        platform: process.platform,
-        userDataPath: app.getPath("userData"),
-        temporaryDirectory: tmpdir(),
-        runtimeDirectory: process.env.XDG_RUNTIME_DIR ?? null,
-      }),
-    ),
+    cuaDriverDrawsCursorPromise,
+    cuaDriverExecutablePromise,
+    cuaDriverEndpointPromise,
   ]);
   const statementTimings = new StatementTimings();
   const tables = new AgentTables({
@@ -3014,6 +3305,7 @@ export async function createApplicationServices({
     turnStarted: (tapId, threadId) => cuaDriver.agentTurnStarted(tapId, threadId),
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
+    releaseAgent: (tapId) => cuaDriver.releaseComputerUseAgent(tapId),
     encodeImage: encodeComputerUseImage,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
@@ -3056,19 +3348,22 @@ export async function createApplicationServices({
         if (turnStartedAt === null && !remoteComputerUse.active()) return [];
         const sessions = cuaDriver.computerUseSessions();
         if (sessions.length > 0) {
+          const assistantCursor = screenAsk?.assistantCursor;
           const windows = yield* computerUseReads.listWindows();
           return chooseTargets({
             windows,
             sessions,
+            assistantCursor,
             ownPid: process.pid,
             ownCoveringWindowIds: computerUseCoveringWindowIds(),
             previous,
             toDesktop: computerUseDesktopRect,
             now: Date.now(),
-          }).map(({ agentId, target, pointer }) => ({
+          }).map(({ agentId, target, pointer, cursorOnly }) => ({
             id: agentId,
             target,
             cursor: pointer ? computerUseDesktopPoint(pointer) : null,
+            ...(cursorOnly ? { cursorOnly } : {}),
             ...computerUseHighlightLabel(agentId),
           }));
         }
@@ -3117,52 +3412,15 @@ export async function createApplicationServices({
       computerUsePermissionHelp.close();
     });
   }
-  const providerTempDirectory = join(app.getPath("userData"), "provider-temp");
   performance.mark("openbot:services.computer-use");
-  const agentApiKeys = new AgentApiKeys(join(workspaceData, "agent-api-keys"), vault.items);
-  vault.guardPersonChanges((change) => agentApiKeys.guardVaultChange(change));
-  const geminiLiveKeys = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "gemini-live-key.json"),
-    cipher: secretCipher,
-  });
-  const meetModels = createMeetModels(
-    join(app.getPath("userData"), "meet-model.json"),
-    () => voice,
-    () => voiceServer,
-  );
-  const conversationSearchPromise = Effect.runPromise(
-    createConversationSearch({
-      database: store.database,
-      workerPath: join(__dirname, "conversation-search-worker.js"),
-    }),
-  );
-  let resolvedBundledPluginServers: Awaited<typeof bundledPluginServers>;
-  let conversationSearch: Awaited<typeof conversationSearchPromise>;
-  try {
-    [, , resolvedBundledPluginServers, conversationSearch] = await Promise.all([
-      process.platform === "win32" ? Effect.runPromise(sweepProviderTemp(providerTempDirectory)) : Promise.resolve(),
-      Effect.runPromise(agentApiKeys.registerSaved()).then(() =>
-        Effect.runPromise(
-          agentApiKeys
-            .syncVault()
-            .pipe(
-              Effect.catch((failure) =>
-                Effect.sync(() =>
-                  logger.warn("The agent API keys did not sync with the vault.", { error: apiKeyFailureLog(failure) }),
-                ),
-              ),
-            ),
-        ),
-      ),
-      bundledPluginServers,
-      conversationSearchPromise,
-      runCauseEffect(geminiLiveKeys.load()),
-      runCauseEffect(meetModels.load()),
-    ]);
-  } catch (error) {
-    void conversationSearchPromise.then((search) => Effect.runPromise(search.close())).catch(() => undefined);
-    throw error;
-  }
+  const [, , resolvedBundledPluginServers, conversationSearch] = await Promise.all([
+    sweepProviderTempPromise,
+    agentApiKeysSyncVaultLoad,
+    bundledPluginServers,
+    conversationSearchPromise,
+    geminiLiveKeysLoad,
+    meetModelsLoad,
+  ]);
   let workflowTriggers: WorkflowTriggers | null = null;
   const pluginCatalog = new PluginCatalogService({
     bundled: [...resolvedBundledPluginServers, ...catalogPluginServersOf(OUTLOOK_MCP_PLUGINS)],
@@ -3243,9 +3501,6 @@ export async function createApplicationServices({
     agents: () => service.listAgents(),
   });
   let hostedStorageGb: number | null = null;
-  teardown.push(TEARDOWN_ORDER.conversationSearch, "the conversation search worker", () =>
-    Effect.runPromise(conversationSearch.close()),
-  );
   const gameStudio = createGameStudioHost(
     Boolean(hostedServer || serverModeEnvironment || localServerChild),
     join(__dirname, THREE_LIBRARY_FILE),
@@ -3640,16 +3895,7 @@ export async function createApplicationServices({
     claudeCompactWindowSetting,
     () => service.notifyProviderSettingsChanged(),
   );
-  const modelVisibility = new ModelVisibility({
-    path: join(app.getPath("userData"), MODEL_VISIBILITY_PREFERENCE_FILE),
-    catalog: modelReleaseCatalog,
-    listModels: () => service.listModels(),
-    listAgents: () => service.listAgents(),
-    customEndpoints: () => customProviders.list(),
-    modelsChanged: () => service.notifyProviderSettingsChanged(),
-    openRouterToolOnlyModels: openRouterToolOnlyModels(),
-  });
-  await runCauseEffect(modelVisibility.load());
+  await modelVisibilityLoad;
   const turnHistory = {
     turnAnswer(agentId: string, turnId: string) {
       const messages = store.database.readTurnAssistantMessages(agentId, turnId);
@@ -3817,6 +4063,7 @@ export async function createApplicationServices({
   });
   const automation = new AutomationServer({
     root: store.automationRoot,
+    serverName: () => teamStore.getIdentity()?.serverName ?? null,
     listAgents: () => withoutWorkflowBuilder(service.listAgents()),
     renderAvatar: (agent, options) => avatarPngRenderer.render(agent, options),
     agentDefaults: () => agentDefaults.get(),
@@ -3952,23 +4199,7 @@ export async function createApplicationServices({
       telegramSend: (connectionId, send) => service.messaging.telegramSend(connectionId, send),
       slackSend: (connectionId, send) => service.messaging.slackSend(connectionId, send),
       slackFiles: (connectionId, files, reserved) => service.messaging.slackFiles(connectionId, files, reserved),
-      emailSend: (accountId, send) =>
-        email.settings().pipe(
-          Effect.flatMap(
-            ({ enabled }): Effect.Effect<WorkflowEmailResult, EmailError> =>
-              enabled
-                ? email
-                    .sendFromWorkflow({ accountId, ...send })
-                    .pipe(
-                      Effect.map(
-                        (result): WorkflowEmailResult =>
-                          result.ok ? { posted: true } : { failure: emailPostFailure(result.error) },
-                      ),
-                    )
-                : Effect.succeed({ failure: "email-off" }),
-          ),
-          Effect.catch((failure) => Effect.succeed<WorkflowEmailResult>({ failure: emailPostFailure(failure.code) })),
-        ),
+      emailSend: (accountId, send) => sendWorkflowEmail(email, accountId, send),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),
@@ -4029,11 +4260,7 @@ export async function createApplicationServices({
     service.messaging.setSlackMentionHandler(null);
     return Effect.runPromise(workflowRuntime.close());
   });
-  const stripeCrmKey = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "crm-stripe-key.json"),
-    cipher: secretCipher,
-  });
-  await runCauseEffect(stripeCrmKey.load());
+  await stripeCrmKeyLoad;
   const crm = await Effect.runPromise(
     createCrm({
       database: store.database,
@@ -4181,6 +4408,8 @@ export async function createApplicationServices({
     workspaceData,
     teardown,
     secretCipher,
+    messagingCredentials,
+    messagingCredentialsLoad,
     centralAuth,
     accountSession: localServerChild ? localServerMarketplace : centralAuth,
     service,
@@ -4266,13 +4495,6 @@ export async function createApplicationServices({
   customWidgets.onChanged(() => service.notifyCustomWidgetsChanged());
   dashboardPagesService.bindRoutines((agentId) => service.listRoutines(agentId));
   const livingAgentIds = new Set(service.listAgents().map((agent) => agent.id));
-  const teamStore = new TeamStore(join(workspaceData, TEAM_STORE_FILE), join(workspaceData, LEGACY_TEAM_STORE_FILE));
-  const machineAlertStore = new MachineAlertPreferenceStore(
-    join(app.getPath("userData"), MACHINE_ALERTS_PREFERENCE_FILE),
-  );
-  const webhookDomain = hostWebhookDomain(join(app.getPath("userData"), WEBHOOK_DOMAIN_PREFERENCE_FILE), (url, init) =>
-    electronFetch(url, { ...init, credentials: "omit", cache: "no-store" }),
-  );
   await Promise.all([
     runCauseEffect(sidebarLayout.reconcileAgents(service.sidebarChatIds())),
     runCauseEffect(libraryFolders.reconcileAgents(livingAgentIds)).then(() =>
@@ -4281,9 +4503,9 @@ export async function createApplicationServices({
     runCauseEffect(dashboard.reconcileAgents(livingAgentIds)),
     runCauseEffect(dashboardPages.reconcileAgents(livingAgentIds)),
     runCauseEffect(customWidgets.reconcileAgents(livingAgentIds)),
-    runCauseEffect(teamStore.initialize()),
-    runCauseEffect(machineAlertStore.load()),
-    runCauseEffect(webhookDomain.load()),
+    teamStoreLoad,
+    machineAlertStoreLoad,
+    webhookDomainLoad,
   ]);
   dashboardRefresher.start();
   teardown.push(TEARDOWN_ORDER.dashboardRefresh, "the Dashboard updates", () =>
@@ -4521,18 +4743,7 @@ export async function createApplicationServices({
 
   const teamChatStore = new TeamChatStore(store.database);
   performance.mark("openbot:services.hosted");
-  const remoteDesktopRuntime = await Effect.runPromise(
-    resolveRemoteDesktopRuntime({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      sourceRoot: resolve(__dirname, "../.."),
-      platform: process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux",
-      architecture: process.arch,
-      ...(process.env.OPENBOT_REMOTE_DESKTOP_RUNTIME_PATH === undefined
-        ? {}
-        : { overrideRoot: process.env.OPENBOT_REMOTE_DESKTOP_RUNTIME_PATH }),
-    }),
-  );
+  const remoteDesktopRuntime = await remoteDesktopRuntimePromise;
   const agentAdminSettings = createAgentAdminSettings({ agents: service, approvalAutomation });
   const agentDefaultsSettings = createAgentDefaultsSettings({ agents: service, agentDefaults, busyMessageMode });
   const agentFolders = createAgentFolders({ service, userDataPath: app.getPath("userData") });
@@ -4908,8 +5119,7 @@ export async function createApplicationServices({
     Effect.runPromise(providerSignIns.close()),
   );
   const providerHostSignIns = process.platform === "linux" ? providerSignIns : undefined;
-  const pushNotificationStore = new PushNotificationStore(join(app.getPath("userData"), PUSH_NOTIFICATION_FILE));
-  await runCauseEffect(pushNotificationStore.load());
+  await pushNotificationStoreLoad;
   let localServersForTeam: LocalServers | null = null;
   const availableLocalServers = () =>
     Effect.suspend(() =>
@@ -5612,11 +5822,7 @@ export async function createApplicationServices({
     throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
   }
   performance.mark("openbot:services.remote-desktop");
-  const analyticsEnabled = (app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null;
-  const analyticsInstallIdFile = join(app.getPath("userData"), ANALYTICS_INSTALL_ID_FILE);
-  const readInstallId = () =>
-    analyticsEnabled ? readAnalyticsInstallId(analyticsInstallIdFile, Date.now()) : Effect.succeed(null);
-  const analyticsInstallId = telemetryPreference.off ? null : await Effect.runPromise(readInstallId());
+  const analyticsInstallId = await analyticsInstallIdPromise;
   const failureReports = analyticsEnabled
     ? new ReportQueue(
         fileReportStorage(join(app.getPath("userData"), "openbot-error-reports-v1.json")),
@@ -6221,56 +6427,6 @@ export async function createApplicationServices({
       clientComputer: sharedComputer,
     }),
   );
-  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
-  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
-  const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
-  const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  const parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
-  const qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
-  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
-  const voiceLocale = () => {
-    const chosen = language.preference.language;
-    return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
-  };
-  const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
-    const locale = voiceLocale();
-    const defaults = defaultVoiceSettings(locale);
-    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
-    const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
-    if (defaults.modelId === "tinyasr") {
-      if (
-        parakeetDownloaded &&
-        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
-          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage))
-      )
-        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
-      if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && qwen3Downloaded)
-        return { ...defaults, modelId: "qwen3-asr-0.6b" };
-      if (whisperTurboDownloaded) return { ...defaults, modelId: "whisper-turbo" };
-    }
-    return defaults;
-  });
-  const voiceApiKeys = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "voice-api-key.json"),
-    cipher: secretCipher,
-  });
-  const groqVoiceKeys = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "groq-api-key.json"),
-    cipher: secretCipher,
-  });
-  const speechPreferences = new SpeechPreferenceStore(join(app.getPath("userData"), "speech-preference.json"));
-  const xaiSpeechKeys = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "xai-api-key.json"),
-    cipher: secretCipher,
-  });
-  const voiceServerPreferences = createVoiceServerPreferenceStore(join(app.getPath("userData"), "voice-server.json"));
-  const voiceServerKeys = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), "voice-server-key.json"),
-    cipher: secretCipher,
-  });
-  const currentVersion = app.getVersion();
-  const updateMetadataAvailable = app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"));
-  const packagedLinux = process.platform === "linux" && app.isPackaged;
   const containerInstaller = packagedLinux && installationMode === "container" && existsSync(CONTAINER_UPDATE_TRIGGER);
   const selfManaged = installationMode === "self" && serverModeEnvironment !== null;
   const hasServerInstaller = selfManaged || process.env.OPENBOT_HOSTED_SERVER === "1";
@@ -6283,14 +6439,14 @@ export async function createApplicationServices({
     (hostedInstaller || (supportsInstalledUpdates(process.platform) && updateMetadataAvailable)) &&
     isValidSemver(currentVersion);
   const [, , , , , , , loadedUpdaterAdapter] = await Promise.all([
-    runCauseEffect(voicePreferences.load()),
-    runCauseEffect(voiceApiKeys.load()),
-    runCauseEffect(groqVoiceKeys.load()),
-    runCauseEffect(speechPreferences.load()),
-    runCauseEffect(xaiSpeechKeys.load()),
-    runCauseEffect(voiceServerPreferences.load()),
-    runCauseEffect(voiceServerKeys.load()),
-    updatesEnabled && !hostedInstaller ? loadElectronUpdater() : Promise.resolve(null),
+    voicePreferencesLoad,
+    voiceApiKeysLoad,
+    groqVoiceKeysLoad,
+    speechPreferencesLoad,
+    xaiSpeechKeysLoad,
+    voiceServerPreferencesLoad,
+    voiceServerKeysLoad,
+    loadedUpdaterAdapterPromise,
   ]);
   const voiceModelFetch = (input: string | URL | Request, init?: RequestInit) =>
     electronFetch(input instanceof URL ? input.href : input, init);
@@ -6511,7 +6667,20 @@ export async function createApplicationServices({
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
         closedPeriod,
         rosterLoaded: rosterLoaded.pipe(Effect.andThen(host.limitEarlierMemberMcpServers())),
-        beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
+        beforeProviderStart: Effect.all(
+          [
+            Fiber.join(computerUseWarmUp),
+            Effect.promise(() => managedSkillsSync.done),
+            providerRuntimes
+              .awaitStartupVerifications()
+              .pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => service.syncBundledExecutables(providerRuntimes.bundledExecutables())),
+                ),
+              ),
+          ],
+          { concurrency: "unbounded", discard: true },
+        ),
       });
       if (quitting()) return;
       yield* eventsRuntime.start();
@@ -6805,6 +6974,7 @@ export async function createApplicationServices({
     routineResults: routineResultRuntime,
     providerRuntimes,
     closeDatabase,
+    closeDatabaseCleanly,
     providerCredentials,
     messaging,
     teamWebRtcBridge,

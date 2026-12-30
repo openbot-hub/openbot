@@ -398,6 +398,8 @@ export const messages = {
     "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요. 컨텍스트를 압축하거나 새 채팅을 시작한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "이 모델은 이 제공자를 통해 작동하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내 주세요.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "모델 제공자가 지금 이 모델을 계정에 제공하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeToolFormatRefused":
@@ -531,6 +533,8 @@ export const messages = {
     "Grok이 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 메시지를 다시 보내 주세요.",
   "error.provider.grokRefused":
     "Grok 모델이 이 요청을 거부했어요. 요청을 바꾸거나 이 에이전트에 다른 모델을 선택한 다음 다시 시도해 주세요.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "모델 제공자가 이 채팅을 거부했어요. OpenBot이 채팅 기록으로 새 Grok 세션을 시작했어요. 이 오류가 다시 표시되면 새 스레드에서 메시지를 보내거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider}이(가) 이전 엔진에서는 이 에이전트의 도구를 쓸 수 없어요. 이 사용자 지정 ACP 에이전트를 편집해 인수 끝에 "--agent-engine=v3"을(를) 추가한 다음 메시지를 다시 보내 주세요. Kiro CLI 2.36 이상이 필요해요.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -602,6 +606,10 @@ export const messages = {
     "이 메시지를 처리하는 중에 Hermes의 연결이 끊겨 작업이 완료되었는지 알 수 없습니다. 메시지를 다시 보내기 전에 에이전트가 한 일을 확인하세요.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes가 해당 모델로 전환하지 못했습니다. 메시지의 모델 이름과 제공자 이름을 확인하거나, 모델 선택기에서 이 에이전트의 모델을 선택하세요.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Windows에서 Hermes의 백그라운드 작업이 꺼져 있어 Hermes를 시작할 수 없습니다. 작업 스케줄러를 열고 Hermes 작업을 마우스 오른쪽 버튼으로 클릭한 다음 사용을 선택하세요. 그런 다음 OpenBot을 다시 시작하세요.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes가 백그라운드 서비스를 시작할 수 없어 지금은 Hermes 에이전트가 작동할 수 없습니다. 다른 에이전트는 계속 작동합니다. Hermes를 실행하는 컴퓨터에서 Hermes 설치를 확인한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot이 이 모델을 사용할 수 없습니다. 모델이 사고 설정을 받아들이지 않았습니다. 이 에이전트에 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.copilotAnswerIncomplete":

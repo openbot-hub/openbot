@@ -100,6 +100,8 @@ export const messages = {
     "{provider} heeft geweigerd deze chat te comprimeren. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} heeft geweigerd deze chat te comprimeren. Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionCancelled":
+    "Een Pi-extensie heeft deze compressie geannuleerd, dus de chat is niet veranderd. De extensie kan de chat zelf kleiner maken. Wijzig de instellingen van de extensie of schakel die uit om OpenBot de chat te laten comprimeren.",
   "error.backend.contextCompactionTimedOut":
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
@@ -227,6 +229,8 @@ export const messages = {
   "error.backend.routineRunFailedNoReason":
     "De run is gestopt met een fout, maar zonder reden. Open de run om te zien wat de agent deed.",
   "error.backend.routineRunNotStarted": "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart. Open de routine en selecteer Testrun als de map weer beschikbaar is.",
   "error.backend.turnNotStarted": "De aanbieder heeft deze beurt niet gestart.",
   "error.backend.turnStartUnconfirmed":
     "{provider} heeft niet op tijd bevestigd dat dit bericht is gestart. OpenBot stuurt het niet opnieuw, zodat het werk niet twee keer wordt uitgevoerd. OpenBot wacht tot 5 minuten tot de agent begint.",
@@ -507,6 +511,12 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Toen {provider} de MCP-server {name} de laatste keer startte, accepteerde het een antwoord van de server niet. Agents met andere providers kunnen hem mogelijk wel gebruiken.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het de indeling van de tool {tool} niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":

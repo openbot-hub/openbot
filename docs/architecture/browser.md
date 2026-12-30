@@ -1270,9 +1270,15 @@ second `Page.startScreencast` on the debugger session of a tab with "Screencast 
   of the gateway (1 MiB) and stop the picture of a phone. So a large desktop view is less sharp while a
   phone shows the same tab. When a view closes, the screencast starts again if a larger picture fits the
   views that stay. The last view to close stops it.
+- A page that is taller than wide, such as the `mobile` preset, can get a higher picture than a wide page:
+  as many pixels as the box of the client has, up to 1.6 million, so that dense text stays below the frame
+  limit. The picture is not made higher than the client's window for this. Before, the height limit for wide
+  pages made such a page blurry (#44610). The screencast starts again when the page changes its shape. It
+  uses the lease of an open view: a new lease sends the stored page size again, which can undo a size
+  change that is not finished.
 - Each view keeps its own frame rate, page copy, dialogs and check for a protected page.
 
-The `live-view` scenario of `scripts/browser-smoke.ts` covers two views of one tab.
+The `live-view` scenario of `scripts/browser-smoke.ts` covers two views of one tab and a tall page.
 
 ### File windows in the live view
 
@@ -1365,6 +1371,16 @@ Frozen protocol projections continue to show ordinary takeover to older clients.
 carry validated metadata beside those projections. There is no database schema change.
 The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
 and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
+
+When OpenBot starts to fill a saved login in a chat and cannot finish, the page goes to the user and the
+call returns at once with `waiting` and the fixed reason in `secureInput`. The agent tells the user the
+reason and calls again to wait on the same card; that call fills nothing. If the turn completes with no
+second call, the card stays open as a released card, and an answer that the user already gave goes to
+the agent as a late answer. A stopped turn closes the card. A chat that takes no late answer, such as a
+channel, cannot keep the card after the turn, so there the call stays open until the user finishes. The
+call of a subagent also stays open, because the user does not read its text. These open calls give the
+reason in the `waiting` answer at a call limit and in the final answer. Routine runs get an error instead
+of a card.
 
 When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
 the reason why the entry stopped, and also says that the user finished the step and if the tab moved to

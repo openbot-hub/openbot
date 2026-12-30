@@ -306,6 +306,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
       "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
     words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
   },
+  "computer-use.browser-profiles": {
+    title: "Use signed-in browser profiles",
+    place: `${APP} > Computer Use`,
+    about:
+      "Let agents with Computer Use connect to Chrome or another browser where the user is already signed in, for all agents. It is not the browser profile of an agent in the OpenBot browser: agent.browser-profile is. Show it for launch_grant_required. It is only in the main window, and it must be on in OpenBot on the computer that runs that browser. The card opens the settings of the computer that shows this chat: for another computer, tell the user to open the setting there. If it is not there, that OpenBot is older than 0.93.0: ask the user to update it.",
+    words: "signed in existing own chrome edge brave profile consent grant launch_grant_required remote debugging",
+  },
   "updates.track": {
     title: "Early access",
     place: `${APP} > Updates`,
@@ -983,6 +990,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin. On: only the user's “Message yourself” chat and the people that the user allowed reach the agents; unknown people get no reply and no code, and the waiting code requests are deleted. Off: each unknown person who writes gets a code (“This number answers only people that its owner allowed. Give the owner this code”), and the user approves them in Requests. To stop all replies of the number, also to allowed people: Pause on a computer, or turn off Answer messages on the phone app.",
     words:
       "code codes pairing pair unknown stranger strangers sender senders contact contacts reply replies answer automatic auto stop block ignore allow allowed people request requests private personal own",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
+  {
+    title: "WhatsApp: Read only",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the list on the row of the contact or group in the section Who can write to (the number). On the phone app: Marketplace > Apps > WhatsApp, then tap the contact or group.",
+    about:
+      "Only the owner or an admin. For one allowed contact or group. Read only: agents read the chat, and OpenBot never replies or posts there. To let OpenBot reply again, on a computer select Can give work for a contact, or Mentions only or Every message for a group; on the phone app tap Let it give work. An agent can ask to turn Read only on, but cannot turn it off.",
+    words:
+      "read only readonly contact contacts group groups chat reply replies answer answers post send write again allow access silent stop work mention mentions",
     matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },

@@ -91,6 +91,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} refused to compact this chat. The chat did not change. Messages that wait go to the agent now. Select Compact now to try again, or start a new chat.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} refused to compact this chat. Two compactions of this chat failed in a row, so OpenBot stops compacting it automatically. Select Compact now to try again, or start a new chat.",
+  "error.backend.contextCompactionCancelled":
+    "A Pi extension cancelled this compaction, so the chat did not change. The extension can make the chat smaller by itself. To let OpenBot compact it, change the settings of the extension or turn it off.",
   "error.backend.contextCompactionTimedOut":
     "Compacting this chat timed out, so OpenBot stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.providerModelAtCapacity":
@@ -211,6 +213,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.routineRunFailedNoReason":
     "The run stopped with an error, but no reason came with it. Open the run to see what the agent did.",
   "error.backend.routineRunNotStarted": "OpenBot could not open the agent's folder, so this run did not start.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot could not open the agent's folder, so this run did not start. When the folder is available again, open the routine and select Test run.",
   "error.backend.turnNotStarted": "The provider did not start this turn.",
   "error.backend.turnStartUnconfirmed":
     "{provider} did not confirm in time that it started this message. OpenBot does not send it again, so the work does not run twice. OpenBot waits up to 5 minutes for the agent to start.",
@@ -476,6 +480,12 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not reach the MCP server {name}. Open {name} in Marketplace, Apps, and make sure that its address is correct and that the server is running. Then start a new chat to try again.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} reached the MCP server {name}, but got no list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date. Wait a minute, then send a new message.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} cannot use the MCP server {name}, because it does not accept an answer of the server. A new chat does not help. Agents with other providers can possibly use it.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "The last time that {provider} started the MCP server {name}, it did not accept an answer of the server. Agents with other providers can possibly use it.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} cannot use the MCP server {name}, because it does not accept the format of the tool {tool}. A new chat does not help. Agents with other providers can possibly use it.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} could not start the MCP server {name}, because OpenBot could not find its program. Start a new chat to try again. If it still does not start, open {name} in Marketplace, Apps, choose Edit, and check its command.",
   "error.backend.mcpServerNameConflictForProvider":

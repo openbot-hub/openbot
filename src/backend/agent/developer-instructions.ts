@@ -116,6 +116,7 @@ function computerUseNotReadyRule(serverHost: boolean): string {
 }
 
 const MCP_TASK_RULE = `Computer Use is not available in this task (no MCP apps or ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
+const MCP_TASK_APPS_RULE = `Computer Use is not available in this task (no ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
 
 const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins and use submit_secret(loginId); do not call request_takeover or submit_secret without loginId—report sign-in needed instead.";
@@ -175,7 +176,7 @@ function computerUseStateLine(
   options: DeveloperInstructionOptions,
   platform: NodeJS.Platform,
 ): string {
-  if (options.mcpTask) return MCP_TASK_RULE;
+  if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
     return computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
@@ -276,6 +277,7 @@ export interface DeveloperInstructionOptions {
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
   mcpTask?: boolean;
+  mcpTaskApps?: boolean;
   sideThread?: boolean;
   reactionsRefused?: boolean;
   homeSkills?: readonly HomeSkill[];
@@ -1017,6 +1019,7 @@ export function developerInstructionParts(
     ...(agent.provider === "antigravity"
       ? [
           "The research subagent and define_subagent without EnableMCPTools: true cannot call openbot or MCP servers; set EnableMCPTools: true or call them yourself.",
+          'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
     `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (via tool_call; expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${

@@ -627,6 +627,7 @@ const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
 const calls: Call[] = [];
 let refreshes = 0;
 let keysFromPerson = true;
+let whileApprovalWaits = () => {};
 const report: {
   passed: boolean;
   calls: Call[];
@@ -692,6 +693,7 @@ try {
         approve: (reason) =>
           Effect.sync(() => {
             approvals.push(reason);
+            whileApprovalWaits();
             return approved;
           }),
         keysFromPerson: () => Effect.succeed(keysFromPerson),
@@ -1022,6 +1024,31 @@ try {
     codexHeaders,
   };
 
+  const switched = await runCauseEffect(
+    gateway.save({ config: mcpServerConfig({ name: "switched", url: servers.open.url, enabled: false }) }),
+  ).then(() => row("switched"));
+  assert.ok(switched);
+  for (const turnedOn of [true, false]) {
+    whileApprovalWaits = () => store.setEnabled(switched.id, turnedOn);
+    const changed = await call(
+      `the user turns a server ${turnedOn ? "on" : "off"} while the approval waits`,
+      "save_mcp_server",
+      { name: "switched", url: `${servers.open.url}?on=${turnedOn}` },
+    );
+    whileApprovalWaits = () => {};
+    assert.equal(changed.success, true);
+    assert.equal(row("switched")?.url, `${servers.open.url}?on=${turnedOn}`);
+    assert.equal(row("switched")?.enabled, turnedOn, "a change to a server keeps the switch of the user");
+    assert.equal(changed.result.status, turnedOn ? "ready" : "disabled");
+  }
+  const asked = await call("the agent turns a server on with a change when the user asks", "save_mcp_server", {
+    name: "switched",
+    enabled: true,
+  });
+  assert.equal(asked.result.status, "ready");
+  assert.equal(row("switched")?.enabled, true);
+  store.remove(switched.id);
+
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
   assert.equal(row("docs")?.enabled, false);
@@ -1252,6 +1279,42 @@ try {
     missingChatTools: () => Effect.succeed(nextMessage),
   });
   assert.match(signedInAndMissing.result.next ?? "", nextTurn);
+
+  const leavesOut = (refused: string[], appOnly: string[], missing: MissingChatTools | null = null) => ({
+    ...lacking(missing),
+    leftOutTools: () => ({ refused, appOnly, othersWork: refused.length + appOnly.length < 3 }),
+  });
+  const refusedTool = await testWiki("a chat whose provider refuses one tool", leavesOut(["create_page"], []));
+  assert.equal(refusedTool.result.inThisChat, "tools_left_out");
+  assert.match(refusedTool.result.next ?? "", /input format of these tools of wiki: create_page\./u);
+  assert.doesNotMatch(refusedTool.result.next ?? "", /come with the next message|reason is not known/u);
+  assert.ok(refusedTool.chatNote && namesMissingTool(refusedTool.chatNote, "mcp__openbot_wiki__create_page"));
+
+  const blockedTask = await call(
+    "a task that has no apps",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    leavesOut(["create_page"], []),
+    true,
+    true,
+  );
+  assert.equal(blockedTask.result.inThisChat, undefined);
+  assert.doesNotMatch(blockedTask.result.next ?? "", /input format/u);
+
+  const appTool = await testWiki("a server with a tool for its app view", leavesOut([], ["create_page"]));
+  assert.equal(appTool.result.inThisChat, undefined);
+  assert.match(
+    appTool.result.next ?? "",
+    /^wiki keeps these tools for its own app view, not for agents: create_page\./u,
+  );
+
+  const refusedAndNext = await testWiki(
+    "a chat that gets one tool with the next message and never another",
+    leavesOut(["create_page"], [], { state: "next_message", tools: ["search"], allTools: false }),
+  );
+  assert.equal(refusedAndNext.result.inThisChat, "next_message");
+  assert.match(refusedAndNext.result.next ?? "", /wiki: search\..*come with the next message.*wiki: create_page\./u);
 
   const { chatNote } = comesNext;
   assert.ok(chatNote);

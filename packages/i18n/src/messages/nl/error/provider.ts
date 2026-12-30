@@ -403,6 +403,8 @@ export const messages = {
     "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden. Comprimeer de context of start een nieuwe chat en stuur je bericht opnieuw.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode kon de redenering van dit model bij dit denkniveau niet lezen. Kies een lager denkniveau of een ander model en stuur je bericht dan opnieuw.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Dit model werkt niet via deze aanbieder. Kies een ander model en stuur je bericht daarna opnieuw.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "De modelaanbieder biedt dit model nu niet aan je account aan. Kies een ander model en stuur je bericht daarna opnieuw.",
   "error.provider.opencodeToolFormatRefused":
@@ -538,6 +540,8 @@ export const messages = {
     "Grok kan geen verbinding maken met zijn service. Controleer je internetverbinding en stuur het bericht daarna opnieuw.",
   "error.provider.grokRefused":
     "Het Grok-model heeft dit verzoek geweigerd. Wijzig het verzoek of kies een ander model voor deze agent en probeer het daarna opnieuw.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "De modelprovider heeft deze chat geweigerd. OpenBot heeft een nieuwe Grok-sessie gestart met de chatgeschiedenis. Verschijnt deze fout opnieuw, stuur je bericht dan in een nieuwe thread of kies een ander model.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} kan de tools van deze agent niet gebruiken met de oudere engine. Bewerk deze eigen ACP-agent, voeg "--agent-engine=v3" toe aan het einde van Argumenten en stuur het bericht opnieuw. Hiervoor heb je Kiro CLI 2.36 of nieuwer nodig.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -608,6 +612,10 @@ export const messages = {
     "Hermes heeft tijdens dit bericht de verbinding verloren en weet dus niet of het werk klaar is. Controleer wat de agent heeft gedaan voordat je het bericht opnieuw stuurt.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes kon niet naar dat model overschakelen. Controleer de model- en providernaam in je bericht, of kies in de modelkiezer een model voor deze agent.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes kan niet starten omdat de achtergrondtaak ervan in Windows is uitgeschakeld. Open Taakplanner, klik met de rechtermuisknop op de Hermes-taak en kies Inschakelen. Start OpenBot daarna opnieuw.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes kan zijn achtergrondservice niet starten, dus Hermes-agents kunnen nu niet werken. Je andere agents werken nog. Controleer de Hermes-installatie op de computer waarop Hermes draait en start OpenBot daarna opnieuw.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot kon dit model niet gebruiken: het model accepteerde de denkinstelling niet. Selecteer een ander model voor deze agent en verstuur je bericht opnieuw.",
   "error.provider.copilotAnswerIncomplete":

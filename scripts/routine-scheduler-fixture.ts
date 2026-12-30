@@ -37,7 +37,11 @@ type TestHooks = Partial<
   >
 >;
 
-export function startTestScheduler(services: Services, options: TestHooks = {}) {
+export function startTestScheduler(
+  services: Services,
+  options: TestHooks = {},
+  folderRetryDelaysMs?: readonly number[],
+) {
   const { store, mailbox } = services;
   const idle = () => false;
   const ignore = () => {};
@@ -85,7 +89,14 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     ...options,
   };
   const timer = new RoutineTimer(() => [], idle, hooks.emitError);
-  const scheduler = new RoutineScheduler({ ...services, waits, timer, hooks, timezone: () => "UTC" });
+  const scheduler = new RoutineScheduler({
+    ...services,
+    waits,
+    timer,
+    hooks,
+    timezone: () => "UTC",
+    folderRetryDelaysMs,
+  });
   return { scheduler, timer };
 }
 
@@ -124,6 +135,7 @@ const defaultProfile = {
 interface ProfileOptions {
   profile?: typeof defaultProfile;
   hooks?: Pick<TestHooks, "emit" | "redactMcp" | "runCheckScript" | "routineRunsOn" | "signInFailed">;
+  folderRetryDelaysMs?: readonly number[];
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {
@@ -163,6 +175,7 @@ export async function openFixture(root: string, options: ProfileOptions = {}) {
         usageLimited: (agentId) => limited.has(agentId),
         ...options.hooks,
       },
+      options.folderRetryDelaysMs,
     );
     clock = timer;
     return {

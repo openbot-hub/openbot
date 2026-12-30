@@ -414,6 +414,8 @@ export const messages = {
     "Dieser Chat hat das Kontextfenster des Modells gefüllt, darum hatte das Modell keinen Platz mehr für eine Antwort. Komprimiere den Kontext oder starte einen neuen Chat und sende deine Nachricht dann erneut.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode konnte das Denken dieses Modells bei diesem Aufwand nicht lesen. Wähle einen geringeren Aufwand oder ein anderes Modell und sende deine Nachricht dann erneut.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Dieses Modell funktioniert über diesen Anbieter nicht. Wähle ein anderes Modell und sende deine Nachricht dann erneut.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Der Modellanbieter stellt dieses Modell deinem Konto gerade nicht bereit. Wähle ein anderes Modell und sende deine Nachricht dann erneut.",
   "error.provider.opencodeToolFormatRefused":
@@ -553,6 +555,8 @@ export const messages = {
     "Grok kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und sende die Nachricht dann erneut.",
   "error.provider.grokRefused":
     "Das Grok-Modell hat diese Anfrage abgelehnt. Ändere die Anfrage oder wähle ein anderes Modell für diesen Agenten und versuche es dann erneut.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Der Modellanbieter hat diesen Chat abgelehnt. OpenBot hat eine neue Grok-Sitzung mit dem Chatverlauf gestartet. Wenn dieser Fehler wieder erscheint, sende deine Nachricht in einem neuen Thread oder wähle ein anderes Modell.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} kann die Werkzeuge dieses Agenten mit seiner älteren Engine nicht nutzen. Bearbeite diesen eigenen ACP-Agenten, füge am Ende der Argumente „--agent-engine=v3“ hinzu und sende die Nachricht erneut. Dafür brauchst du Kiro CLI 2.36 oder neuer.",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -625,6 +629,10 @@ export const messages = {
     "Hermes hat während dieser Nachricht die Verbindung verloren und weiß daher nicht, ob die Arbeit fertig ist. Prüfe, was der Agent getan hat, bevor du die Nachricht erneut sendest.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes konnte nicht zu diesem Modell wechseln. Prüfe den Modell- und den Anbieternamen in deiner Nachricht oder wähle in der Modellauswahl ein Modell für diesen Agenten.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes kann nicht starten, weil seine Hintergrundaufgabe in Windows deaktiviert ist. Öffne die Aufgabenplanung, klicke mit der rechten Maustaste auf die Hermes-Aufgabe und wähle „Aktivieren“. Starte OpenBot danach neu.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes kann seinen Hintergrunddienst nicht starten, daher können Hermes-Agenten gerade nicht arbeiten. Deine anderen Agenten funktionieren weiter. Prüfe die Hermes-Installation auf dem Computer, auf dem Hermes läuft, und starte OpenBot dann neu.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot konnte dieses Modell nicht verwenden: Das Modell hat die Denk-Einstellung nicht akzeptiert. Wähle ein anderes Modell für diesen Agenten und sende deine Nachricht erneut.",
   "error.provider.copilotAnswerIncomplete":

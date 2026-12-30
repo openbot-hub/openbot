@@ -79,8 +79,8 @@ export function skillWriterPrompt(
   const steps = workSteps(messages);
   return [
     current
-      ? `You keep the skills of the agent in this profile. A review of the chat below found a lesson for its skill "${lesson.name}". Write the new revision of the skill: its current text with the lesson in it. You cannot use tools here.`
-      : `You keep the skills of the agent in this profile. A review of the chat below found a lesson for a new skill "${lesson.name}". Write the skill. You cannot use tools here.`,
+      ? "You keep the skills of the agent in this profile. A review of the chat below found a lesson for one of its skills. Write the new revision of the skill: its current text with the lesson in it. You cannot use tools here."
+      : "You keep the skills of the agent in this profile. A review of the chat below found a lesson for a new skill. Write the skill. You cannot use tools here.",
     "A skill is the instructions for one class of task, done the most efficient and correct way for this user. A later chat loads it and gets the result right the first time.",
     "Rules:",
     "- Write the procedure first: the steps in their order, with the commands, tools and decision points that worked. Attach each pitfall to its step, as a rule with one clause of why.",
@@ -105,6 +105,9 @@ export function skillWriterPrompt(
       description: agent.description.trim() || "No additional description configured.",
     }),
     "</agent_profile>",
+    "<skill_name>",
+    promptJson(lesson.name),
+    "</skill_name>",
     "<lesson>",
     promptJson(lesson.message),
     "</lesson>",

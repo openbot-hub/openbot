@@ -382,6 +382,8 @@ export const messages = {
     "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות. יש לכווץ את ההקשר או להתחיל צ׳אט חדש, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode לא הצליח לקרוא את החשיבה של המודל הזה ברמת המאמץ הזו. יש לבחור רמת מאמץ נמוכה יותר או מודל אחר, ואז לשלוח את ההודעה שוב.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "המודל הזה לא עובד דרך הספק הזה. יש לבחור מודל אחר ואז לשלוח את ההודעה שוב.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "ספק המודל לא מציע כרגע את המודל הזה לחשבון שלך. יש לבחור מודל אחר ולשלוח את ההודעה שוב.",
   "error.provider.opencodeToolFormatRefused":
@@ -509,6 +511,8 @@ export const messages = {
     "Grok לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לשלוח את ההודעה שוב.",
   "error.provider.grokRefused":
     "מודל Grok סירב לבקשה הזאת. יש לשנות את הבקשה או לבחור מודל אחר לסוכן הזה, ואז לנסות שוב.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של Grok עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} לא יכול להשתמש בכלים של הסוכן הזה עם המנוע הישן שלו. יש לערוך את סוכן ה-ACP המותאם אישית הזה, להוסיף "--agent-engine=v3" בסוף הארגומנטים ולשלוח את ההודעה שוב. נדרש Kiro CLI 2.36 ומעלה.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -577,6 +581,10 @@ export const messages = {
     "Hermes איבד את החיבור שלו במהלך ההודעה הזו, ולכן הוא לא יודע אם העבודה הסתיימה. יש לבדוק מה הסוכן עשה לפני שליחת ההודעה שוב.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes לא הצליח לעבור למודל הזה. יש לבדוק את שם המודל ואת שם הספק בהודעה, או לבחור מודל לסוכן הזה בבורר המודלים.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes לא יכול להתחיל כי משימת הרקע שלו כבויה ב-Windows. יש לפתוח את Task Scheduler (מתזמן המשימות), ללחוץ לחיצה ימנית על משימת Hermes ולבחור Enable (הפעל). לאחר מכן יש להפעיל מחדש את OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes לא יכול להפעיל את שירות הרקע שלו, ולכן סוכני Hermes לא יכולים לעבוד כרגע. הסוכנים האחרים שלך ממשיכים לעבוד. יש לבדוק את התקנת Hermes במחשב שמריץ אותו, ולאחר מכן להפעיל מחדש את OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot לא הצליח להשתמש במודל הזה: המודל לא קיבל את הגדרת החשיבה שלו. בחרו מודל אחר לסוכן הזה ושלחו שוב את ההודעה.",
   "error.provider.copilotAnswerIncomplete":

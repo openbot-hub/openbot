@@ -369,6 +369,7 @@ import { ROUTINE_RUN_COMMAND_CAPABILITY } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINE_THREAD_TURN_CAPABILITY } from "./routine-thread-turn-v1";
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_TIMEZONE_CAPABILITY } from "./routines-once-v1";
+import { GLIDE_CAPABILITY } from "./screen-assistant-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_RECAP_CAPABILITY } from "./server-recap-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
@@ -1406,6 +1407,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DASHBOARD_CARD_TABS_CAPABILITY, V10],
   [TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY, V10],
   [AGENT_MEET_TINYASR_CAPABILITY, V10],
+  [GLIDE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1420,6 +1422,7 @@ export type TeamCurrentCapability = (typeof TEAM_CURRENT_CAPABILITIES)[number];
 export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   SYNC_ONLY_RELOAD_CAPABILITY,
   GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
+  AGENT_WAITS_EVENTS_CAPABILITY,
   MCP_LINK_CHECK_CAPABILITY,
   SKILL_LONG_LISTS_CAPABILITY,
   CHANNEL_TASK_WAITS_V4_CAPABILITY,
@@ -1441,6 +1444,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   OUTLOOK_MCP_CAPABILITY,
   AGENT_AUTO_CONTINUE_CAPABILITY,
   STUDIO_APPS_CAPABILITY,
+  EMAIL_BCC_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
   AGENT_QUIET_START_CAPABILITY,
   AGENT_COMPACTION_SIZE_CAPABILITY,

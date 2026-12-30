@@ -1514,8 +1514,13 @@ change. The reads that decide these writes also read the `HOST_DB` primary:
   read after a batch that wrote nothing.
 - The read of the stored home after a lost race in `#storeSignalHome`.
 - The read of an existing route in `registerWebhookRoute`.
-- The ingress home row of `issueIngressTickets` (`#ingressHomeRow`). In `write` mode it reads the
-  `HOST_DB` primary also with `TRUTH_ADD_BACK_CUTS=ingress`. The route cache stays as before.
+- The ingress home row of `issueIngressTickets` (`#ingressHomeRow`). With
+  `TRUTH_ADD_BACK_CUTS=ingress`, it comes from the session at the client bookmark of `HOST_DB`
+  (`X-OpenBot-Host-D1-Bookmark`), and from the `HOST_DB` primary when that session has no row. This
+  session shows each home that the host stored before, because the ticket answer returns the bookmark
+  of the write. When the host sends no `HOST_DB` bookmark, the row comes from the primary, not from a
+  replica session. An old row there could skip the UPDATE of a home that moved, and the events would
+  go to the old home. The route cache stays as before.
 
 Two more helpers select the database: `hostRowWrites(dependencies)` gives `hostTruthDatabase` in
 `write` mode and the main D1 without the option, as `registerHost` does. `hostRowReads(dependencies)`
@@ -1542,7 +1547,8 @@ statement on the host database, and compares the main SQL with
 These read-only reads of `RemoteControlPlane` read `HOST_DB` in `write` mode:
 
 - The invite read and the key handover read of `previewInvite`.
-- The invite list of `listInvites`.
+- The invite list of `listInvites`, in the session at the `HOST_DB` bookmark of the client, so a client
+  sees the invites that it made and revoked. A client with no host bookmark reads the primary.
 - The pending transfer read of `pendingOwnerTransfer`. The sender read on `users` stays on the
   main D1.
 - `listHosts`, `listHostsWithTransfers` and `listMembers` already read their host rows from
@@ -1604,8 +1610,9 @@ replica and primary steps as before.
 `bun run test:host-d1-write-host-reads` (`apps/auth-api/scripts/host-d1-write-host-reads-e2e.ts`)
 runs these functions with two databases. The host rows are only on `HOST_DB`, and the main D1 has
 no host rows. With the option, each check fails when the result is not the `HOST_DB` data or when
-the main D1 gets a read of a host table. A stale `HOST_DB` replica checks the primary step of
-`routeTarget`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
+the main D1 gets a read of a host table. The ingress home row must come from the session at the
+`HOST_DB` bookmark of the request, and from the primary without that bookmark. A stale `HOST_DB`
+replica checks the primary step of `routeTarget`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
 `issueSessionTicket`), and the `HOST_DB` primary fallback of `validateResumeClaimsBatch` after the
 replica read of `#truthHosts`. The `endSession` check of `#sessionHost` runs in a `GET` request
 session and fails when the read goes to the main D1 or to a `HOST_DB` replica session. The

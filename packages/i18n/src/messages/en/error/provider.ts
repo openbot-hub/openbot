@@ -392,6 +392,8 @@ export const messages = defineMessages("error.provider", {
     "This chat filled the model's context window, so the model had no room left to answer. Compact the context or start a new chat, then send your message again.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode could not read the reasoning of this model at this effort. Select a lower effort or another model, then send your message again.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "This model does not work through this provider. Choose another model, then send your message again.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "The model provider does not offer this model to your account now. Choose another model, then send your message again.",
   "error.provider.opencodeToolFormatRefused":
@@ -524,6 +526,8 @@ export const messages = defineMessages("error.provider", {
     "Grok cannot connect to its service. Check your internet connection, then send the message again.",
   "error.provider.grokRefused":
     "The Grok model refused this request. Change the request, or select a different model for this agent, then try again.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "The model provider refused this chat. OpenBot started a new Grok session with the chat history. If this error shows again, send your message in a new thread, or select a different model.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} cannot use the tools of this agent on its older engine. Edit this custom ACP agent, add "--agent-engine=v3" at the end of Arguments, and send the message again. This needs Kiro CLI 2.36 or later.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -593,6 +597,10 @@ export const messages = defineMessages("error.provider", {
     "Hermes lost its connection during this message, so it does not know if the work finished. Check what the agent did before you send the message again.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes could not change to that model. Check the model and provider names in your message, or select a model for this agent in the model picker.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes cannot start because its background task is turned off in Windows. Open Task Scheduler, right-click the Hermes task and select Enable. Then restart OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes cannot start its background service, so Hermes agents cannot work now. Your other agents still work. Check the Hermes installation on the computer that runs it, then restart OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot could not use this model: the model did not accept its thinking setting. Select a different model for this agent, then send your message again.",
   "error.provider.copilotAnswerIncomplete":

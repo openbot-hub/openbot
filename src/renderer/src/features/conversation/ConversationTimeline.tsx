@@ -123,7 +123,7 @@ import {
 import { useConversationController } from "./conversation-controller-context";
 import { promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
-import { isIncomingAgentMessage } from "./conversation-read-state";
+import { isIncomingAgentMessage, onlyUnreadReplyIsInProgress } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { ConversationDashboardPageCard, dashboardPageMarker } from "./DashboardPageChatCard";
@@ -278,7 +278,6 @@ export function ConversationTimeline() {
     showScrollToLatest,
     unreadDividerVisible,
     updateScrollFade,
-    updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
     setLiveAreaElement,
     setChatSearchInputElement,
@@ -383,6 +382,11 @@ export function ConversationTimeline() {
         toggleReadAloud({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
     };
   };
+  const unreadReplyInProgress = createMemo(
+    () => !channel && onlyUnreadReplyIsInProgress(props.unreadCount, props.firstUnreadMessageId, props.messages),
+  );
+  const unreadBannerVisible = () =>
+    props.unreadCount > 0 && !unreadReplyInProgress() && unreadDividerVisible() === false && !sideThreadOpen();
   const markUnreadAction = (message: AgentMessage) => {
     const onMarkUnread = props.onMarkUnread;
     if (channel || !onMarkUnread || !isIncomingAgentMessage(message) || message.streaming) return;
@@ -1022,7 +1026,7 @@ export function ConversationTimeline() {
         />
       </Show>
 
-      <Show when={props.unreadCount > 0 && unreadDividerVisible() === false && !sideThreadOpen()}>
+      <Show when={unreadBannerVisible()}>
         <UnreadMessagesBanner
           count={props.unreadCount}
           busy={markingRead()}
@@ -1051,7 +1055,7 @@ export function ConversationTimeline() {
           const element = event.currentTarget;
           followReaderScroll(element);
           updateScrollFade(element);
-          updateUnreadDividerVisibility();
+          scheduleUnreadDividerVisibilityUpdate();
           replyJump.updateReturnVisibility();
           runDock.update();
         }}

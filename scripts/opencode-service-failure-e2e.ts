@@ -100,6 +100,7 @@ interface Report {
   storageFailure?: { error: string; diagnostics: string[] };
   providerLock?: { error: string | null };
   requestNotFound?: InvalidRequestReport[];
+  otherApi?: InvalidRequestReport[];
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
   blockedLocalService?: StartReport;
@@ -446,6 +447,7 @@ try {
       workflowStepError("output limit", refusal("output-limit", "The reply is too long.")),
       workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
       workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
+      workflowStepError("other API", refusal("provider.invalid-request", "Claude models must use /v1/messages")),
       workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
       workflowStepError("signed out", { FAKE_OPENCODE_PROMPT: "signed-out" }, "antigravity"),
     ]),
@@ -464,6 +466,7 @@ try {
       "provider reason": sourceText("error.workflow.providerRefused", {
         reason: "Internal error: The widget is upside down.",
       }),
+      "other API": sourceText("error.workflow.providerRefused", { reason: "Claude models must use /v1/messages" }),
       "no credit": sourceText("error.workflow.providerBilling"),
       "signed out": sourceText("error.provider.antigravitySignIn"),
     },
@@ -695,6 +698,42 @@ try {
   for (const { status, reason, newSession } of refused)
     assert.equal(newSession, true, `An HTTP ${status} with "${reason}" still starts a new session.`);
   report.requestNotFound = [...missing, ...refused];
+
+  const otherApi = await Promise.all([
+    runInvalidRequestTurn(400, "Claude models must be called via /v1/messages (Anthropic Messages API)"),
+    runInvalidRequestTurn(404, "Claude models must be called via /v1/messages (Anthropic Messages API)"),
+    runInvalidRequestTurn(400, "claude-opus-5-5 is served on POST /v1/messages"),
+    runInvalidRequestTurn(400, "gemini-4-carbon is served on POST /v1beta/models/gemini-4-carbon:generateContent"),
+    runInvalidRequestTurn(400, "This site has disabled the /v1/chat/completions endpoint; use /v1/responses instead"),
+    runInvalidRequestTurn(400, "本站已停用 /v1/chat/completions 接口，请改用 /v1/responses（Responses API）"),
+    runInvalidRequestTurn(404, "This model is only supported in v1/responses and not in v1/chat/completions."),
+    runInvalidRequestTurn(400, 'model "gpt-6-luna" is not accessible via the /chat/completions endpoint'),
+  ]);
+  for (const { status, reason, error, causes, newSession } of otherApi) {
+    assert.equal(
+      error,
+      sourceText("error.provider.opencodeModelNeedsOtherApi", { detail: reason }),
+      `An HTTP ${status} with "${reason}" says that the model does not work through this provider.`,
+    );
+    assert.equal(newSession, false, `An HTTP ${status} with "${reason}" is not sent again in a new session.`);
+    assert.ok(
+      causes.length === 1 && causes.every((cause) => isCauseCode(cause) && FAILOVER_CAUSES.has(cause)),
+      `An HTTP ${status} with "${reason}" starts a backup model.`,
+    );
+  }
+  const otherRefusals = await Promise.all([
+    runInvalidRequestTurn(400, "Upstream request failed"),
+    runInvalidRequestTurn(400, "Request to /v1/chat/completions failed: messages must alternate between roles"),
+    runInvalidRequestTurn(400, "File inputs are not supported in /v1/chat/completions. Use /v1/responses instead."),
+    runInvalidRequestTurn(400, "Unsupported parameter: 'seed'. This model must use /v1/responses for it."),
+    runInvalidRequestTurn(
+      400,
+      "Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.",
+    ),
+  ]);
+  for (const { status, reason, newSession } of otherRefusals)
+    assert.equal(newSession, true, `An HTTP ${status} with "${reason}" still starts a new session.`);
+  report.otherApi = [...otherApi, ...otherRefusals];
 
   report.slowPlugins = await startWithActivationFailures(
     "slow-plugins",

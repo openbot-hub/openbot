@@ -94,6 +94,8 @@ export const messages = {
     '{provider}에서 이 채팅의 압축을 거부했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
   "error.backend.contextCompactionRefusedStopped":
     '{provider}에서 이 채팅의 압축을 거부했습니다. 이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
+  "error.backend.contextCompactionCancelled":
+    "Pi 확장 프로그램이 이 압축을 취소하여 채팅이 변경되지 않았습니다. 이 확장 프로그램은 채팅을 직접 줄일 수 있습니다. OpenBot이 압축하도록 하려면 확장 프로그램의 설정을 변경하거나 끄세요.",
   "error.backend.contextCompactionTimedOut":
     "이 채팅의 압축 시간이 너무 오래 걸려 OpenBot이 중지했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
   "error.backend.providerModelAtCapacity":
@@ -212,6 +214,8 @@ export const messages = {
   "error.backend.routineRunFailedNoReason":
     "실행이 오류로 멈췄지만 이유가 전달되지 않았습니다. 실행을 열어 에이전트가 한 일을 확인하세요.",
   "error.backend.routineRunNotStarted": "OpenBot이 에이전트 폴더를 열 수 없어 이 실행이 시작되지 않았습니다.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot이 에이전트 폴더를 열 수 없어 이 실행이 시작되지 않았습니다. 폴더를 다시 사용할 수 있게 되면 루틴을 열고 테스트 실행을 선택하세요.",
   "error.backend.turnNotStarted": "제공자가 이 턴을 시작하지 않았어요.",
   "error.backend.turnStartUnconfirmed":
     "{provider}이(가) 이 메시지를 시작했는지 제때 확인하지 않았어요. 작업이 두 번 실행되지 않도록 OpenBot은 메시지를 다시 보내지 않아요. OpenBot은 에이전트가 시작할 때까지 최대 5분 기다려요.",
@@ -473,6 +477,12 @@ export const messages = {
     "{provider}이(가) MCP 서버 {name}에 연결할 수 없었어요. 마켓플레이스, 앱에서 {name}을(를) 열고 주소가 올바른지, 서버가 실행 중인지 확인하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}이(가) MCP 서버 {name}에 연결했지만 사용할 수 있는 도구 목록을 받지 못했어요. 서버를 실행하는 앱이 열려 있고 준비된 최신 버전인지 확인하세요. 1분 기다린 다음 새 메시지를 보내세요.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider}이(가) 서버의 응답을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider}이(가) 마지막으로 MCP 서버 {name}을(를) 시작했을 때 서버의 응답을 받아들이지 않았습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider}이(가) 도구 {tool}의 형식을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "OpenBot이 프로그램을 찾지 못해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 새 채팅을 시작해서 다시 시도해 주세요. 그래도 시작되지 않으면 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 명령을 확인해 주세요.",
   "error.backend.mcpServerNameConflictForProvider":

@@ -402,6 +402,8 @@ export const messages = {
     "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Model ini tidak berfungsi melalui penyedia ini. Pilih model lain, lalu kirim pesan Anda lagi.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Penyedia model saat ini tidak menawarkan model ini untuk akun Anda. Pilih model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeToolFormatRefused":
@@ -535,6 +537,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Penyedia model menolak obrolan ini. OpenBot memulai sesi Grok baru dengan riwayat obrolan. Jika kesalahan ini muncul lagi, kirim pesan di utas baru atau pilih model lain.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -608,6 +612,10 @@ export const messages = {
     "Koneksi Hermes terputus saat memproses pesan ini sehingga Hermes tidak tahu apakah pekerjaan sudah selesai. Periksa apa yang telah dilakukan agen sebelum mengirim ulang pesan.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes gagal beralih ke model itu. Periksa nama model dan penyedia dalam pesan Anda atau pilih model untuk agen ini di pemilih model.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes tidak dapat dimulai karena tugas latar belakangnya dimatikan di Windows. Buka Task Scheduler, klik kanan tugas Hermes, lalu pilih Enable. Kemudian mulai ulang OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes tidak dapat memulai layanan latar belakangnya sehingga agen Hermes tidak dapat bekerja sekarang. Agen Anda yang lain tetap berfungsi. Periksa instalasi Hermes di komputer yang menjalankannya, lalu mulai ulang OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot gagal menggunakan model ini karena model tidak menerima pengaturan penalarannya. Pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.",
   "error.provider.copilotAnswerIncomplete":

@@ -411,6 +411,8 @@ export const messages = {
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。コンテキストを圧縮するか新しいチャットを始めてから、メッセージをもう一度送信してください。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode はこの推論の強さでこのモデルの推論を読み取れませんでした。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "このモデルは、このプロバイダー経由では動作しません。別のモデルを選んでから、もう一度メッセージを送ってください。\n{detail}",
   "error.provider.opencodeModelNotServed":
     "モデルのプロバイダーは現在、このモデルをあなたのアカウントに提供していません。別のモデルを選んでから、メッセージをもう一度送信してください。",
   "error.provider.opencodeToolFormatRefused":
@@ -547,6 +549,8 @@ export const messages = {
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
     "Grok のモデルがこのリクエストを拒否しました。リクエストを変更するか、このエージェントに別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.grokRequestRefused":
+    "モデルのプロバイダーがこのチャットを拒否しました。OpenBot はチャット履歴を引き継いだ新しい Grok セッションを開始しました。このエラーがもう一度表示された場合は、新しいスレッドでメッセージを送信するか、別のモデルを選んでください。\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} は古いエンジンでこのエージェントのツールを使えません。このカスタム ACP エージェントを編集し、引数の最後に「--agent-engine=v3」を追加してから、メッセージをもう一度送信してください。Kiro CLI 2.36 以降が必要です。",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -622,6 +626,10 @@ export const messages = {
     "このメッセージの処理中に Hermes の接続が切れたため、作業が完了したかどうかわかりません。メッセージをもう一度送信する前に、エージェントが行ったことを確認してください。",
   "error.provider.hermesModelSwitchFailed":
     "Hermes はそのモデルに切り替えられませんでした。メッセージ内のモデル名とプロバイダー名を確認するか、モデル選択でこのエージェントのモデルを選んでください。",
+  "error.provider.hermesBackgroundTaskOff":
+    "Windows で Hermes のバックグラウンドタスクがオフになっているため、Hermes を起動できません。タスク スケジューラを開き、Hermes のタスクを右クリックして「有効化」を選択してください。その後、OpenBot を再起動してください。",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes がバックグラウンドサービスを起動できないため、Hermes のエージェントは現在動作できません。ほかのエージェントは引き続き動作します。Hermes を実行しているコンピューターで Hermes のインストールを確認してから、OpenBot を再起動してください。",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot はこのモデルを使用できませんでした。モデルが思考の設定を受け付けませんでした。このエージェントに別のモデルを選択してから、メッセージをもう一度送信してください。",
   "error.provider.copilotAnswerIncomplete":

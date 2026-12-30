@@ -87,6 +87,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function sameCurrencies(left: readonly BillingCurrency[], right: readonly BillingCurrency[]): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
 function Price(props: { value: number; currency: BillingCurrency; unit?: string | undefined }) {
   const { format } = useText();
   return (
@@ -118,6 +122,7 @@ function Segment<T extends string>(props: {
       class="order-form-segment"
       style={{ "--order-count": props.options.length, "--order-index": index() }}
       aria-label={props.label}
+      orientation="horizontal"
       value={props.value}
       disabled={props.disabled ?? false}
       onChange={(value) => {
@@ -409,8 +414,19 @@ export function OrderForm(props: OrderFormProps) {
     const chosen = chosenCurrency();
     return props.currencyLocked || currencies().includes(chosen) ? chosen : "eur";
   };
-  const shownCurrencies = (): BillingCurrency[] =>
-    currencies().includes(currency()) ? [...currencies()] : [...currencies(), currency()];
+  const shownCurrencies = createMemo<BillingCurrency[]>(
+    () => (currencies().includes(currency()) ? [...currencies()] : [...currencies(), currency()]),
+    { equals: sameCurrencies },
+  );
+  const intervalOptions = createMemo(() =>
+    BILLING_INTERVALS.map((option) => ({
+      id: option,
+      label: option === "month" ? t("billing.order.monthly") : t("billing.order.yearly"),
+    })),
+  );
+  const currencyOptions = createMemo(() =>
+    shownCurrencies().map((option) => ({ id: option, label: option.toUpperCase() })),
+  );
   const minTeam = () => clamp(props.used ?? 0, LICENSE_INCLUDED_USERS, LICENSE_MAX_USERS);
   const starterFits = () => (props.used ?? 0) <= 1;
   const [serverId, setServerId] = createSignal<ServerChoice>(untrack(() => props.initialServer) ?? "none");
@@ -532,10 +548,7 @@ export function OrderForm(props: OrderFormProps) {
     <div class="order-form-controls">
       <Segment
         label={t("billing.order.billing")}
-        options={BILLING_INTERVALS.map((option) => ({
-          id: option,
-          label: option === "month" ? t("billing.order.monthly") : t("billing.order.yearly"),
-        }))}
+        options={intervalOptions()}
         value={interval()}
         onChange={(next) => {
           if (next !== interval()) props.onIntervalChange?.(next);
@@ -547,7 +560,7 @@ export function OrderForm(props: OrderFormProps) {
         fallback={
           <Segment
             label={t("billing.order.currency")}
-            options={shownCurrencies().map((option) => ({ id: option, label: option.toUpperCase() }))}
+            options={currencyOptions()}
             value={currency()}
             disabled={props.currencyLocked}
             onChange={setCurrency}

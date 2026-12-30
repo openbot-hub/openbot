@@ -33,6 +33,7 @@ export function createChatLengthHold(
   let lastEnd: number | undefined;
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
+  let wasFollowing = false;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
   let pressedAt = Number.NEGATIVE_INFINITY;
   let card: Element | undefined;
@@ -47,6 +48,7 @@ export function createChatLengthHold(
     if (next === room) return;
     room = next;
     closing?.cancel();
+    closing = undefined;
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
     watchUnusedRoom();
   }
@@ -69,11 +71,18 @@ export function createChatLengthHold(
     const from = room;
     setRoom(0);
     const duration = rendererDuration("--openbot-duration-overlay", 240);
-    if (duration > 0)
-      closing = tail.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }], {
+    if (duration > 0) {
+      const animation = tail.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }], {
         duration,
         easing: "ease-out",
       });
+      closing = animation;
+      const clear = () => {
+        if (closing === animation) closing = undefined;
+      };
+      animation.addEventListener("finish", clear, { once: true });
+      animation.addEventListener("cancel", clear, { once: true });
+    }
   }
 
   function watch(next: Element | undefined): void {
@@ -105,8 +114,20 @@ export function createChatLengthHold(
     maxRoom = Math.max(maxRoom, Math.min(room + MAX_ROOM_PX, MAX_ANSWER_ROOM_PX));
   }
 
-  function roomLimit(): number {
-    return Math.max(MAX_ROOM_PX, Math.min(maxRoom, scroller.clientHeight - MIN_CONTENT_PX));
+  function roomLimit(clientHeight: number): number {
+    return Math.max(MAX_ROOM_PX, Math.min(maxRoom, clientHeight - MIN_CONTENT_PX));
+  }
+
+  function measureEnd(scrollTop = scroller.scrollTop): number {
+    return Math.round(tail.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scrollTop);
+  }
+
+  function captureBaseline(scrollTop = scroller.scrollTop): void {
+    const end = measureEnd(scrollTop);
+    width = scroller.clientWidth;
+    heldEnd = end + room;
+    lastEnd = end;
+    watchOpenedCard();
   }
 
   function forgetRoom(): void {
@@ -120,48 +141,67 @@ export function createChatLengthHold(
   return {
     tail,
     keep(following) {
-      const end = Math.round(
-        tail.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop,
-      );
-      if (scroller.clientWidth !== width) {
-        width = scroller.clientWidth;
-        noteLayoutChange();
+      if (!following && room === 0 && heldEnd === undefined && card === undefined) return;
+      const scrollTop = scroller.scrollTop;
+      const clientWidth = scroller.clientWidth;
+      const clientHeight = scroller.clientHeight;
+      const scrollHeight = scroller.scrollHeight;
+      const end = measureEnd(scrollTop);
+      if (clientWidth !== width) {
+        width = clientWidth;
+        if (heldEnd !== undefined) noteLayoutChange();
       }
       const layoutSettled = performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
-      watchOpenedCard();
+      if (following || card) watchOpenedCard();
       const closed = cardClosed();
       if (closed) noteCardClosed();
       const mayGrow = following && (layoutSettled || closed);
       const rowsMayReturn = mayGrow && closed && awaitsAnswerRecord();
       if (!rowsMayReturn && heldEnd !== undefined && lastEnd !== undefined) heldEnd = Math.min(heldEnd, lastEnd + room);
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
-      const next = Math.min(lost, roomLimit(), mayGrow ? maxRoom : room);
+      const next = Math.min(lost, roomLimit(clientHeight), mayGrow ? maxRoom : room);
+      const hadClosingAnimation = closing?.playState === "running";
+      const previousRoom = room;
       setRoom(next);
       if (end !== lastEnd) roomUsedAt = performance.now();
       heldEnd = end + (rowsMayReturn ? lost : next);
       lastEnd = end;
       if (!rowsMayReturn) maxRoom = Math.max(MAX_ROOM_PX, Math.min(maxRoom, next));
-      if (mayGrow && scroller.scrollTop < steadyTop) scroller.scrollTop = steadyTop;
-      steadyTop = Math.min(steadyTop, scroller.scrollHeight - scroller.clientHeight);
+      if (mayGrow && scrollTop < steadyTop) scroller.scrollTop = steadyTop;
+      const maxScroll =
+        next === previousRoom
+          ? scrollHeight - clientHeight
+          : !hadClosingAnimation && scrollHeight > clientHeight
+            ? Math.max(0, scrollHeight + (next - previousRoom) - clientHeight)
+            : scroller.scrollHeight - scroller.clientHeight;
+      steadyTop = Math.min(steadyTop, maxScroll);
     },
     noteScroll(following) {
       const steady = following && closing?.playState !== "running";
-      steadyTop = steady ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
+      const scrollTop = scroller.scrollTop;
+      steadyTop = steady ? Math.max(steadyTop, scrollTop) : scrollTop;
+      if (following && !wasFollowing && heldEnd === undefined) captureBaseline(scrollTop);
+      wasFollowing = following;
     },
     notePress() {
       pressedAt = performance.now();
+      if (heldEnd === undefined) captureBaseline();
     },
     noteReaderAction(click) {
       const pressClosedCard = click.detail > 0 && closedAt !== undefined && pressedAt < closedAt;
       if (pressClosedCard) return;
       noteLayoutChange();
       const pressed = click.target instanceof Element ? click.target.closest(WAITING_CARD) : null;
-      if (pressed) watch(pressed);
+      if (pressed) {
+        if (heldEnd === undefined) captureBaseline();
+        watch(pressed);
+      }
     },
     notePageChange() {
       heldEnd = undefined;
       lastEnd = undefined;
       steadyTop = 0;
+      wasFollowing = false;
       noteLayoutChange();
     },
     heldRoom: () => room,
@@ -173,6 +213,7 @@ export function createChatLengthHold(
     reset() {
       forgetRoom();
       steadyTop = 0;
+      wasFollowing = false;
     },
   };
 }

@@ -39,7 +39,10 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentContextCategoryUsage,
   agentProviderName,
+  COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
   defaultProviderModel,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   isTurnRetryWait,
   type McpServerConfig,
   type TurnRetryWait,
@@ -75,6 +78,7 @@ import {
   startClaudePlanTurn,
   UNTRACKED_CLAUDE_PLAN,
 } from "./agent/plan-updates";
+import { MODEL_STARTED_METHOD } from "./agent/profile-generation";
 import {
   isBalanceDiagnostic,
   isMcpSignInDiagnostic,
@@ -486,6 +490,7 @@ interface ThreadConfig extends SessionMcpScope {
   promptCache: boolean;
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
+  streamAnswer: boolean;
   channelTools: boolean;
   directTools: DirectToolCapabilities;
   delegatedSubagent: boolean;
@@ -2993,7 +2998,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     yield* clearClaudeNeedsAuthMarks(
       configDirectory,
       usable?.flatMap((server) =>
-        server.url || (server.workingDirectory && !config.workspaceOnly) ? [server.config.name] : [],
+        server.url ||
+        (!config.workspaceOnly && (server.workingDirectory || server.config.id !== COMPUTER_USE_MCP_SERVER_ID))
+          ? [server.config.name]
+          : [],
       ) ?? [],
     );
     const userSettingsFile = yield* readClaudeSettingsFile(join(configDirectory, "settings.json"));
@@ -3034,17 +3042,45 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
     const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
+    const unproxiedHttpServers = new Set(
+      usable?.flatMap((server) =>
+        server.error === undefined &&
+        server.config.transport === "http" &&
+        !server.proxied &&
+        server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+          ? [server.config.name]
+          : [],
+      ) ?? [],
+    );
+    const hasPlainStdioServers =
+      handoff !== null &&
+      !config.workspaceOnly &&
+      Object.entries(handoff.servers).some(
+        ([name, server]) => server.type === "stdio" && !server.cwd && name !== COMPUTER_USE_MCP_SERVER_NAME,
+      );
     const refusedTools = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
-    const leftOutTools =
-      refusedTools.length > 0 && !(yield* claudeHasMcpServerRules(config.cwd, configDirectory, settingSources))
-        ? refusedTools
-        : [];
+    const hasMcpServerRules =
+      (refusedTools.length > 0 || unproxiedHttpServers.size > 0 || hasPlainStdioServers) &&
+      (yield* claudeHasMcpServerRules(config.cwd, configDirectory, settingSources));
+    const leftOutTools = refusedTools.length > 0 && !hasMcpServerRules ? refusedTools : [];
     const toolFilters = claudeLeavesOutRefusedTools(this.#cli.version) ? [] : leftOutTools;
+    const boundedHttpServers = hasMcpServerRules ? new Set<string>() : unproxiedHttpServers;
+    const relayPlainStdio = !hasMcpServerRules;
+    const relaysStdio =
+      handoff !== null &&
+      !config.workspaceOnly &&
+      Object.entries(handoff.servers).some(
+        ([name, server]) =>
+          server.type === "stdio" &&
+          (Boolean(server.cwd) || (relayPlainStdio && name !== COMPUTER_USE_MCP_SERVER_NAME)),
+      );
+    const usesLocalMcpRelay = toolFilters.length > 0 || boundedHttpServers.size > 0 || relaysStdio;
     const openBotEnvironment = this.#environment(this.#onApiKey, config.agentId);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
       ...cliPathEnvironment(launchPath ? { launchPath } : {}),
       ...openBotEnvironment,
+      ...(config.outputSchema ? { CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: "1" } : {}),
     };
     const {
       settings: openBotSettings,
@@ -3071,7 +3107,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           settingSources,
           cliEnvironment,
           config.excludedInstructionFiles,
-          toolFilters.length > 0,
+          usesLocalMcpRelay,
         );
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
@@ -3113,6 +3149,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       handoff && !config.workspaceOnly
         ? yield* relayClaudeStdioMcpServers(
             handoff.servers,
+            config.cwd,
+            relayPlainStdio,
             {
               ...claudeEnvironment(this.#cli),
               ...cliPathEnvironment(launchPath ? { launchPath } : {}),
@@ -3124,7 +3162,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : handoff?.servers;
     const filteredServers =
       relayedServers &&
-      (yield* filterClaudeMcpTools(relayedServers, toolFilters, mcpRelays).pipe(Effect.onError(() => closeMcpRelays)));
+      (yield* filterClaudeMcpTools(relayedServers, toolFilters, boundedHttpServers, mcpRelays).pipe(
+        Effect.onError(() => closeMcpRelays),
+      ));
     const claudeServers = filteredServers && withSavedCommandNames(filteredServers, usable ?? []);
     const mcpConfigFile =
       claudeServers && stateDirectory && !sideloadFlagsRefused && Object.keys(claudeServers).length > 0
@@ -3166,7 +3206,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...(resume ? { resume: threadId, ...drop } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
       systemPrompt: config.profileGeneration
         ? config.developerInstructions
-        : { type: "preset", preset: "claude_code", append: config.developerInstructions },
+        : {
+            type: "preset",
+            preset: "claude_code",
+            append: config.developerInstructions,
+            excludeDynamicSections: true,
+          },
       ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
       ...(config.outputSchema ? { outputFormat: { type: "json_schema", schema: config.outputSchema } } : {}),
       ...(suggestsPrompts(config) ? { promptSuggestions: true } : {}),
@@ -5020,6 +5065,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           thinkingBlocks: new Map<number, string>(),
         };
         this.#startModelStep(runtime, "working");
+        if (!runtime.config.persistSession)
+          this.emit("notification", { method: MODEL_STARTED_METHOD, params: { threadId: runtime.id } });
       } else if (event.type === "message_delta") {
         this.#releaseHeldUpdate(runtime);
         const request = runtime.streamMessage.id
@@ -5065,10 +5112,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           this.#closeThinkingBoundary(runtime);
           if (delta.text) this.#separateEndedReply(runtime);
           this.#bufferText(runtime, delta.text);
+          if (runtime.config.streamAnswer && !runtime.config.outputSchema)
+            this.#emitUnfinishedAnswer(runtime, event.index, delta.text);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
           const turn = this.#outputTurn(runtime);
           if (turn.modelStep === "idle") turn.modelStep = "working";
           this.#appendThinking(runtime, this.#streamThinkingBlock(runtime, event.index, false), delta.thinking);
+        } else if (delta.type === "input_json_delta" && isString(delta.partial_json)) {
+          if (runtime.config.streamAnswer) this.#emitUnfinishedAnswer(runtime, event.index, delta.partial_json);
         }
       }
       return;
@@ -5695,6 +5746,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         itemId: turn.reasoningItemId,
         delta,
       },
+    });
+  }
+
+  #emitUnfinishedAnswer(runtime: ThreadRuntime, index: unknown, delta: string): void {
+    const turn = runtime.activeTurn;
+    if (!turn || !delta) return;
+    const itemId = `${runtime.streamMessage.id}:${index}`;
+    this.emit("notification", {
+      method: "item/agentMessage/delta",
+      params: { threadId: runtime.id, turnId: turn.id, itemId, delta },
     });
   }
 
@@ -6351,6 +6412,8 @@ const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(funct
 
 const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpServers")(function* (
   servers: Record<string, ClaudeMcpServer>,
+  defaultCwd: string,
+  relayPlainStdio: boolean,
   environment: NodeJS.ProcessEnv,
   launchProcess: ProcessLaunch | undefined,
   relays: ClaudeMcpRelay[],
@@ -6361,19 +6424,25 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
   const relayed: Record<string, ClaudeMcpServer> = {};
   for (const [name, server] of Object.entries(servers)) {
     relayed[name] = server;
-    if (server.type !== "stdio" || !server.cwd) continue;
+    if (server.type !== "stdio" || (!server.cwd && (!relayPlainStdio || name === COMPUTER_USE_MCP_SERVER_NAME)))
+      continue;
     const relay = yield* startStdioMcpRelay({
       command: server.command,
       args: server.args,
       env: { ...inherited, ...server.env },
-      cwd: server.cwd,
+      cwd: server.cwd ?? defaultCwd,
       launchProcess,
-      advertisePageTool: true,
+      advertisePageTool: name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
     }).pipe(
       Effect.uninterruptible,
       Effect.catch((error) =>
         Effect.sync(() => {
-          queryLogger.warn("Claude starts an MCP server without its working directory.", { error: error.cause });
+          queryLogger.warn(
+            server.cwd
+              ? "Claude starts an MCP server without its working directory."
+              : "Claude starts an MCP server without its result relay.",
+            { error: error.cause },
+          );
           return null;
         }),
       ),
@@ -6388,18 +6457,29 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
 const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(function* (
   servers: Record<string, ClaudeMcpServer>,
   filters: readonly McpToolFilter[],
+  boundedHttpServers: ReadonlySet<string>,
   relays: ClaudeMcpRelay[],
 ) {
   const filtered = { ...servers };
-  for (const { server: name, accepts } of filters) {
-    const server = servers[name];
-    if (server?.type !== "http") continue;
+  const filterByServer = new Map(filters.map((filter) => [filter.server, filter.accepts]));
+  for (const [name, server] of Object.entries(servers)) {
+    if (server.type !== "http") continue;
+    const accepts = filterByServer.get(name);
+    const ownsPageTool = boundedHttpServers.has(name);
+    if (!accepts && !ownsPageTool) continue;
     const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
-    const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts).pipe(
+    const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts, {
+      ownsPageTool,
+    }).pipe(
       Effect.uninterruptible,
       Effect.catch((error) =>
         Effect.sync(() => {
-          queryLogger.warn("Claude gets an MCP server with tools that it refuses.", { error: error.cause });
+          queryLogger.warn(
+            accepts
+              ? "Claude gets an MCP server with tools that it refuses."
+              : "Claude gets an MCP server without its result relay.",
+            { error: error.cause },
+          );
           return null;
         }),
       ),
@@ -7148,6 +7228,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
       isRecord(params) && params.profileGeneration === true && isDynamicRecord(params.outputSchema)
         ? params.outputSchema
         : null,
+    streamAnswer: isRecord(params) && params.profileGeneration === true && params.streamAnswer === true,
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     directTools: readDirectTools(params),

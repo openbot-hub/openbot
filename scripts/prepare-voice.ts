@@ -10,6 +10,7 @@ import {
   tinyAsrFilesForLanguages,
 } from "@openbot/contracts/tinyasr-models";
 import { createOpenBotLogger } from "@openbot/logging";
+import { SMART_TURN_MODEL } from "../src/main/smart-turn-model";
 import { VOICE_RUNTIME_ADDON, VOICE_SESSION_CONFIGS, VOICE_SPEECH_DETECTOR } from "../src/main/voice-model-service";
 import {
   buildTinyAsrSharedLibrary,
@@ -81,6 +82,7 @@ requireCommand("tar", ["--version"]);
 await prepareRuntime(runtimePackage);
 await writeSessionConfigs();
 await prepareSpeechDetector();
+await downloadVerified(join(runtimeRoot, SMART_TURN_MODEL.name), SMART_TURN_MODEL);
 if (isTinyAsrTarget(target)) await prepareTinyAsrRuntime(target);
 if (!runtimeOnly) await prepareModel();
 logger.info(`Prepared voice assets in ${buildRoot}`);

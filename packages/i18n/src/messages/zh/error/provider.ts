@@ -357,6 +357,8 @@ export const messages = {
     "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "此模型无法通过此服务商使用。请选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
   "error.provider.opencodeToolFormatRefused":
     "此模型无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请选择其他模型，或在“市场”的“应用”中一次关闭一个应用，然后重新发送消息。该工具也可能来自你自己的 OpenCode 设置中的 MCP 服务器。",
@@ -473,6 +475,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini 与其代理的连接已断开，已停止。请发送一条消息以继续。",
   "error.provider.grokConnectionFailed": "Grok 无法连接到其服务。请检查网络连接，然后重新发送消息。",
   "error.provider.grokRefused": "Grok 模型拒绝了此请求。请修改请求，或为此智能体选择其他模型，然后重试。\n{detail}",
+  "error.provider.grokRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 Grok 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} 在旧引擎上无法使用该助手的工具。编辑该自定义 ACP 助手，在命令参数末尾添加“--agent-engine=v3”，然后重新发送消息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -538,6 +542,10 @@ export const messages = {
     "Hermes 在处理这条消息时连接断开，因此不知道工作是否已完成。重新发送消息前，请先检查智能体做了什么。",
   "error.provider.hermesModelSwitchFailed":
     "Hermes 无法切换到该模型。请检查消息中的模型名称和提供商名称，或在模型选择器中为此智能体选择一个模型。",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes 无法启动，因为它的后台任务在 Windows 中已关闭。请打开“任务计划程序”，右键点击 Hermes 任务并选择“启用”，然后重新启动 OpenBot。",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes 无法启动其后台服务，因此 Hermes 智能体目前无法工作。你的其他智能体仍可正常工作。请检查运行 Hermes 的电脑上的 Hermes 安装，然后重新启动 OpenBot。",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot 无法使用此模型：模型不接受其思考设置。请为此 Agent 选择其他模型，然后重新发送消息。",
   "error.provider.copilotAnswerIncomplete": "模型在完成回答前停止了。请重新发送消息，或为此 Agent 选择其他模型。",

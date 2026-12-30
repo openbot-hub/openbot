@@ -7,6 +7,9 @@ export type HostTruthHost = {
   machine_token_hash: string | null;
   device_public_key: string | null;
   signal_home: string | null;
+  name?: string | null;
+  signal_home_failed?: string | null;
+  signal_home_failed_at?: number | null;
 };
 
 export type HostTruthMembership = {
@@ -70,6 +73,14 @@ export interface HostTruthCopy {
 }
 
 export type HostTruthAnswer = { state: "unsynced" | "stale" | "deleted" } | { state: "valid"; host: HostTruthHost };
+
+export type HostTruthHostMembershipAnswer =
+  | { state: "unsynced" | "stale" | "deleted" }
+  | {
+      state: "valid";
+      host: HostTruthHost;
+      membership: { membership_id: string; role: RemoteMemberRole } | null;
+    };
 
 type HostTruthTicketSession = HostTruthSession & {
   role: RemoteMemberRole;
@@ -191,6 +202,7 @@ const SESSION_FIELDS = [
 const TRUTH_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS truth_host (slot INTEGER PRIMARY KEY CHECK (slot = 1), owner_user_id TEXT NOT NULL,
     auth_epoch INTEGER NOT NULL, machine_token_hash TEXT, device_public_key TEXT, signal_home TEXT,
+    name TEXT, signal_home_failed TEXT, signal_home_failed_at INTEGER,
     deleted INTEGER NOT NULL, bookmark TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS truth_membership (membership_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
     role TEXT NOT NULL, status TEXT NOT NULL, bookmark TEXT NOT NULL, created_at INTEGER) WITHOUT ROWID`,
@@ -271,11 +283,30 @@ const TRUTH_BOOKMARK = `SELECT max(bookmark) AS bookmark FROM (
 const HOST_ROW =
   "SELECT owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home, deleted FROM truth_host WHERE slot = 1";
 
+const EXTRA_HOST_ROW = `SELECT owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home,
+  name, signal_home_failed, signal_home_failed_at, deleted FROM truth_host WHERE slot = 1`;
+
+const HOST_COLUMNS = "PRAGMA table_info(truth_host)";
+
+const EXTRA_HOST_COLUMNS = [
+  ["name", "ALTER TABLE truth_host ADD COLUMN name TEXT"],
+  ["signal_home_failed", "ALTER TABLE truth_host ADD COLUMN signal_home_failed TEXT"],
+  ["signal_home_failed_at", "ALTER TABLE truth_host ADD COLUMN signal_home_failed_at INTEGER"],
+] as const;
+
 const STORE_HOST = `INSERT INTO truth_host(slot, owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home, deleted, bookmark)
 VALUES (1, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(slot) DO UPDATE SET owner_user_id = excluded.owner_user_id, auth_epoch = excluded.auth_epoch,
   machine_token_hash = excluded.machine_token_hash, device_public_key = excluded.device_public_key,
   signal_home = excluded.signal_home, deleted = excluded.deleted, bookmark = excluded.bookmark`;
+
+const STORE_EXTRA_HOST = `INSERT INTO truth_host(slot, owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home,
+  name, signal_home_failed, signal_home_failed_at, deleted, bookmark)
+VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(slot) DO UPDATE SET owner_user_id = excluded.owner_user_id, auth_epoch = excluded.auth_epoch,
+  machine_token_hash = excluded.machine_token_hash, device_public_key = excluded.device_public_key,
+  signal_home = excluded.signal_home, name = excluded.name, signal_home_failed = excluded.signal_home_failed,
+  signal_home_failed_at = excluded.signal_home_failed_at, deleted = excluded.deleted, bookmark = excluded.bookmark`;
 
 const MEMBERSHIPS = "SELECT membership_id, user_id, role, status FROM truth_membership";
 
@@ -342,6 +373,7 @@ export class HostTruthTables {
   #outboxSchema: boolean;
   #flushSchema: boolean;
   #sourceSchema: boolean;
+  #extraHostColumns: boolean | undefined;
   #memberDates: boolean | undefined;
   #source: HostTruthDatabase | undefined;
   #bookmark: string | null | undefined;
@@ -559,8 +591,21 @@ export class HostTruthTables {
         machine_token_hash: host.machine_token_hash,
         device_public_key: host.device_public_key,
         signal_home: host.signal_home,
+        ...(host.name === undefined ? {} : { name: host.name }),
+        ...(host.signal_home_failed === undefined ? {} : { signal_home_failed: host.signal_home_failed }),
+        ...(host.signal_home_failed_at === undefined ? {} : { signal_home_failed_at: host.signal_home_failed_at }),
       },
     };
+  }
+
+  readHostMembership(userId: string): HostTruthHostMembershipAnswer {
+    if (!this.#schema && this.#primaryHasNoHost && this.#staleAt() === null) return { state: "deleted" };
+    const answer = this.read();
+    if (answer.state !== "valid") return answer;
+    const [membership] = this.#sql
+      .exec<{ membership_id: string; role: RemoteMemberRole }>(ACTIVE_MEMBERSHIP, userId)
+      .toArray();
+    return { state: "valid", host: answer.host, membership: membership ?? null };
   }
 
   readSession(sessionId: string, now: number): HostTruthSessionAnswer {
@@ -709,9 +754,43 @@ export class HostTruthTables {
     return this.#bookmark;
   }
 
+  #hasExtraHostColumns(): boolean {
+    if (!this.#schema) return false;
+    if (this.#extraHostColumns === undefined) {
+      const names = new Set(
+        this.#sql
+          .exec<{ name: string }>(HOST_COLUMNS)
+          .toArray()
+          .map((column) => column.name),
+      );
+      this.#extraHostColumns = EXTRA_HOST_COLUMNS.every(([name]) => names.has(name));
+    }
+    return this.#extraHostColumns;
+  }
+
+  #prepareExtraHostColumns(host: HostTruthHost): boolean {
+    if (this.#hasExtraHostColumns()) return true;
+    const hasExtra =
+      host.name !== undefined || host.signal_home_failed !== undefined || host.signal_home_failed_at !== undefined;
+    if (!hasExtra) return false;
+    const names = new Set(
+      this.#sql
+        .exec<{ name: string }>(HOST_COLUMNS)
+        .toArray()
+        .map((column) => column.name),
+    );
+    for (const [name, alter] of EXTRA_HOST_COLUMNS) {
+      if (!names.has(name)) this.#sql.exec(alter);
+    }
+    this.#extraHostColumns = true;
+    return true;
+  }
+
   #host(): (HostTruthHost & { deleted: number }) | null {
     if (!this.#schema) return null;
-    const [row] = this.#sql.exec<HostTruthHost & { deleted: number }>(HOST_ROW).toArray();
+    const [row] = this.#sql
+      .exec<HostTruthHost & { deleted: number }>(this.#hasExtraHostColumns() ? EXTRA_HOST_ROW : HOST_ROW)
+      .toArray();
     return row ?? null;
   }
 
@@ -754,6 +833,7 @@ export class HostTruthTables {
     if (!this.#schema) {
       for (const statement of TRUTH_SCHEMA) this.#sql.exec(statement);
       this.#schema = true;
+      this.#extraHostColumns = true;
     }
     const bookmark = snapshot.bookmark;
     const changes: string[] = [];
@@ -773,20 +853,50 @@ export class HostTruthTables {
         changes.push("host.deleted");
       }
     } else {
+      const hasExtra = this.#prepareExtraHostColumns(next);
       const hostChanges = current
         ? [...differentFields(current, next, HOST_FIELDS, "host"), ...(current.deleted === 0 ? [] : ["host.restored"])]
         : ["host.added"];
-      if (hostChanges.length > 0) {
-        this.#sql.exec(
-          STORE_HOST,
-          next.owner_user_id,
-          next.auth_epoch,
-          next.machine_token_hash,
-          next.device_public_key,
-          next.signal_home,
-          0,
-          bookmark,
-        );
+      const nextName = next.name !== undefined ? next.name : (current?.name ?? null);
+      const nextFailed =
+        next.signal_home_failed !== undefined ? next.signal_home_failed : (current?.signal_home_failed ?? null);
+      const nextFailedAt =
+        next.signal_home_failed_at !== undefined
+          ? next.signal_home_failed_at
+          : (current?.signal_home_failed_at ?? null);
+      const extraChanged =
+        hasExtra &&
+        current !== null &&
+        ((next.name !== undefined && nextName !== current.name) ||
+          (next.signal_home_failed !== undefined && nextFailed !== current.signal_home_failed) ||
+          (next.signal_home_failed_at !== undefined && nextFailedAt !== current.signal_home_failed_at));
+      if (hostChanges.length > 0 || extraChanged) {
+        if (hasExtra) {
+          this.#sql.exec(
+            STORE_EXTRA_HOST,
+            next.owner_user_id,
+            next.auth_epoch,
+            next.machine_token_hash,
+            next.device_public_key,
+            next.signal_home,
+            nextName,
+            nextFailed,
+            nextFailedAt,
+            0,
+            bookmark,
+          );
+        } else {
+          this.#sql.exec(
+            STORE_HOST,
+            next.owner_user_id,
+            next.auth_epoch,
+            next.machine_token_hash,
+            next.device_public_key,
+            next.signal_home,
+            0,
+            bookmark,
+          );
+        }
         changes.push(...hostChanges);
       }
     }

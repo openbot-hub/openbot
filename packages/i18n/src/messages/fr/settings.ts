@@ -536,6 +536,47 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "Autoriser les agents de l'OpenBot de cet ordinateur à voir et utiliser ses apps. Les agents d'un autre serveur utilisent l'ordinateur de ce serveur.",
+  "settings.tab.glide.description": "Choisissez comment Glide démarre, répond et planifie sur cet ordinateur.",
+  "settings.glide.permissions.title": "Autorisations",
+  "settings.glide.permissions.description": "Glide les utilise pour voir l'écran, utiliser les apps et vous entendre.",
+  "settings.glide.microphone.title": "Micro",
+  "settings.glide.microphone.description": "Permet à Glide d'entendre vos demandes à voix haute.",
+  "settings.glide.start.title": "À l'ouverture de Glide",
+  "settings.glide.talkKey.title": "Touche Push-to-talk",
+  "settings.glide.talkKey.description":
+    "En mode appuyer pour parler, maintenez la touche enfoncée dans n’importe quelle application tant que Glide est ouvert sur Mac et Windows, ou quand la fenêtre Glide est active sur Linux. Relâchez-la pour envoyer la demande.",
+  "settings.glide.start.input.title": "Mode de saisie",
+  "settings.glide.start.input.description":
+    "En mode texte, le micro reste désactivé. En mode appuyer pour parler sur Mac et Windows, maintenez le raccourci de Glide dans n’importe quelle app pour parler.",
+  "settings.glide.start.screen.title": "Partager l'écran",
+  "settings.glide.start.screen.description":
+    "Glide voit et utilise l'écran dès son ouverture. Il ne demande pas à chaque fois.",
+  "settings.glide.reply.title": "Réponses à l'écran",
+  "settings.glide.replySize.title": "Taille du texte",
+  "settings.glide.replySize.description": "Glide utilise cette taille quand le modèle n'en choisit pas.",
+  "settings.glide.replySize.small": "Petite",
+  "settings.glide.replySize.medium": "Moyenne",
+  "settings.glide.replySize.large": "Grande",
+  "settings.glide.replySize.huge": "Très grande",
+  "settings.glide.replyColor.title": "Couleur du texte",
+  "settings.glide.replyColor.description": "Glide utilise cette couleur quand le modèle n'en choisit pas.",
+  "settings.glide.replyColor.automatic": "Automatique",
+  "settings.glide.replyColor.white": "Blanc",
+  "settings.glide.replyColor.yellow": "Jaune",
+  "settings.glide.replyColor.blue": "Bleu",
+  "settings.glide.replyColor.green": "Vert",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rose",
+  "settings.glide.speakReplies.title": "Lire les réponses",
+  "settings.glide.speakReplies.description":
+    "Lit à voix haute les courtes réponses de Glide et s'arrête dès que vous parlez.",
+  "settings.glide.choice.title": "Réglages du modèle",
+  "settings.glide.model.title": "Modèle",
+  "settings.glide.model.description":
+    "Glide utilise un modèle du serveur actif. Vous n’avez pas besoin d’un agent de discussion.",
+  "settings.glide.model.automatic": "Automatique",
+  "settings.glide.fastMode.title": "Mode rapide",
+  "settings.glide.fastMode.description": "Le modèle répond plus tôt et utilise davantage l'usage de votre forfait.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Gérer votre apparence dans OpenBot.",
   "settings.tab.mobileConnect.title": "Appli mobile",
@@ -956,6 +997,9 @@ export const messages = {
   "settings.voice.language.parakeetEnglish":
     "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot détecte sur cet ordinateur quand vous avez fini de parler. Il peut envoyer vos paroles avant la fin de la pause ci-dessous.",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
     "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex et Gemini détecte la fin elle-même.",

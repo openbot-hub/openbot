@@ -85,6 +85,14 @@ at longer times up to 1 minute. After another error, or when OpenBot stops first
 report. The report has the same message ID on each try, so the chat never gets it two times. The late report
 quotes its run card. The routine digest for the agent is written only one time, with the first try.
 
+### A folder that does not open
+
+When the folder of an agent does not open at the scheduled time of a routine, the run stays `queued`
+and `RoutineScheduler` tries again after 2, 5, 10, 18 and 25 seconds (`FOLDER_RETRY_DELAYS_MS`). The
+check script does not run again, and a time slot that comes in this minute is skipped. After the last
+try the run fails with `error.backend.scheduledRunFolderUnavailable`. When the routine ends in this
+minute, the run is cancelled with the reason. A test run and a webhook run fail at once.
+
 ## A computer clock that was wrong
 
 When OpenBot starts, it records each routine time that passed while it was closed as a missed run
@@ -611,6 +619,8 @@ a queued message. When the user wrote two messages in a row, `continuesSource` n
 the same review. The review uses this text only to understand the source. An evidence quote must still come
 from the user's message. When no text names the task of a new item, the prompt tells the model to skip the item.
 When a retried review of the primary agent has too much text, it goes on without the agent messages.
+The review also gets the agent's answer after the message, with short replies of the user (`agentAnswer`), up to the next
+full message or automatic suggestion. It uses this only to skip finished or stopped agent work, not a step of the user.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -1025,7 +1035,13 @@ draft as a quote. Phone and desktop notifications get only the short text. A sho
 reply answers one current offer. The agent also gets the draft as background data with the message
 right after the post, and with a later message that names a draft (at most the three newest offers).
 This does not count as an answer.
-The primary agent never needs an extra model call to deliver a message.
+A conflict and an approval need no extra model call to deliver a message. If the chat has rows that the review
+of a next step did not read, the host first asks the background model one question (`#stillOpen` in
+`assistance.ts`, #44411), with the plan, the suggestion and up to 40 later messages of this user and the agent,
+redacted and cut to 500 characters each. The host drops an outdated suggestion. It closes the goal if the work
+is finished or stopped and the model quotes the chat. The user can reopen it in History. A step that the user
+still must do keeps the goal open, and the host never closes a `commitment` here. After three failed answers,
+the suggestion stays only in the private list until the user selects Later.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,
 the app shows a short notice. Open takes the user to the private list on the correct server.
@@ -1534,7 +1550,8 @@ a paused workflow.
   or output takes the only mailbox when the server has one. The board offers email steps only while
   the server has a mailbox. The "Answer new email" template (`workflow-start.tsx`) saves the agent's
   reply as a draft. The "Add node" search also matches the trigger and output type names. While Email is off, the step fails with
-  `error.workflow.emailDisabled`. It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
+  `error.workflow.emailDisabled`. When the email contains a saved secret, OpenBot saves a draft in place of the
+  send and the step fails (see [Workflows in Email](email.md#workflows)). It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
   during the send fails the step as interrupted, so the error asks the user to look in Sent first. A
   graph with an email node has workflow format 5. Export clears a chosen mailbox, and a transfer asks
   for a new link.
@@ -3085,6 +3102,11 @@ the first text counts when it wakes the agent by itself (`schedule`, a subagent)
 that ran at least as long as its background wait: 1000 ms with the OpenBot hook, else its
 `WaitMsBeforeAsync` (`AcpFlavor.commandBackgroundWaitMs`).
 
+Antigravity sends the tool calls of a subagent in the chat of its parent, while the parent still writes its reply
+(#44790). Their ID is `<subagent chat>:<call>` (`AcpFlavor.subagentToolCallId`). Such a call shows as a step, but it
+does not end the text of the parent. When a `usage_update` ended the response before the call, the text of the parent
+is complete, and counts as an answer before a wake. `scripts/antigravity-steer-e2e.ts` checks this.
+
 The ACP client only marks such a text (`beforeWake`). `TurnLifecycle` decides: when each message of the
 turn is from the user and the turn is not in a channel, the text stays in the chat as `agentMessage`. For a
 teammate, a routine or a channel it stays a step note, so it is never sent as the result. A turn that a wake
@@ -3142,6 +3164,13 @@ turn ends after `ACP_QUIET_RUN_SETTLE_MS` (20 s) with no reply step. This is bef
 any other turn. No wake is planned and the chat shows no waiting row, so a report that the CLI writes after the
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
+
+An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
+its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that
+response is blank, or after `ACP_QUIET_RUN_SETTLE_MS` with no response. The task completes and the agent that asked gets
+the result. The command runs on, and the report after it is a new turn, so it shows as a new message in the channel.
+A refused `channel_result`, or a message that joins the turn after the result, keeps the turn open. A channel turn that
+only writes its answer as text still waits for its command.
 
 The CLI sends no update while a command runs, also when the command prints. A turn that waits for a command
 thus ends as failed only after 4 hours with no update (`AcpFlavor.awaitedCommandStallMs`, the same time as

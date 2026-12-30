@@ -258,6 +258,7 @@ export interface AcpFlavor {
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
   backgroundCallsStayOpen?: true;
+  subagentToolCallId?: RegExp;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -554,7 +555,23 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   turnFailure: grokTurnFailure,
   failureCause: (error) => (grokModelRefusal(error) ? "content_blocked" : null),
   planLimit: isGrokUsageLimit,
+  refusedRequest: isGrokRefusedRequest,
 };
+
+const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+
+function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.http_status === 400 &&
+    message === detail &&
+    classifyFailure(detail) === "invalid_request" &&
+    !GROK_KEY_REFUSAL.test(detail) &&
+    !isGrokUsageLimit(error) &&
+    !isSpentBalanceDiagnostic(detail)
+  );
+}
 
 function isGrokUsageLimit(error: unknown): boolean {
   const text = errorText(error);
@@ -722,6 +739,14 @@ function hermesNotReadyAtStart(error: unknown): boolean {
   return hermesGatewayNotReady(error) || hermesOutcomeUnknown(error);
 }
 
+function hermesStartFailure(error: RequestError): string | null {
+  const reason = /^Gateway inaccessible: (\w+)/iu.exec(hermesInternalDetail(error) ?? "")?.[1];
+  if (!reason) return null;
+  return reason === "service_disabled" && process.platform === "win32"
+    ? sourceText("error.provider.hermesBackgroundTaskOff")
+    : sourceText("error.provider.hermesBackgroundServiceUnavailable");
+}
+
 function hermesRefusal(error: unknown): boolean {
   return hermesInternalDetail(error) === "invalid_params";
 }
@@ -854,6 +879,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,

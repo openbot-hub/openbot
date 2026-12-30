@@ -100,6 +100,7 @@ interface World {
   readonly replica: DatabaseSync;
   readonly host: HostD1;
   readonly plane: RemoteControlPlane;
+  readonly bindings: ConstructorParameters<typeof RemoteControlPlane>[0];
   register(hostId: string, name: string): Promise<void>;
   sync(): void;
   reset(): void;
@@ -136,6 +137,7 @@ async function world(): Promise<World> {
     replica,
     host,
     plane,
+    bindings,
     register: async (hostId, name) => {
       await runOperation(registrar.registerHost(OWNER, { hostId, name, ownerMembershipId: `membership-${hostId}` }));
       copyHostRows(main, primary);
@@ -243,6 +245,73 @@ async function workerEmptyReplicaRechecksPrimary() {
       target.host.reads.includes("replica") &&
       target.host.reads.includes("primary"),
     { names: names(listed), ...trace(target) },
+  );
+}
+
+async function inviteListFollowsClient() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const plane = new RemoteControlPlane(target.bindings, {
+    now: () => NOW,
+    fetch: async () => new Response(null, { status: 204 }),
+    hostTruthDatabase: primaryD1(target.host.binding),
+  });
+  const url = "https://account.test/v2/remote/hosts/host-a/invites";
+  const send = async <A, E>(method: string, headers: Record<string, string>, operation: () => Effect.Effect<A, E>) => {
+    target.reset();
+    const results: A[] = [];
+    const response = await withD1RequestSession(
+      new Request(url, { method, headers: { Authorization: "Bearer client", ...headers } }),
+      target.mainD1,
+      async () => {
+        results.push(await runOperation(operation()));
+        return new Response("{}");
+      },
+      target.host.binding,
+    );
+    return { results, bookmark: response.headers.get(ACCOUNT_HOST_BOOKMARK_HEADER) ?? "" };
+  };
+  const list = async (headers: Record<string, string>) => {
+    const { results } = await send("GET", headers, () => plane.listInvites(OWNER.id, "host-a"));
+    return {
+      invites: results.flat().map((invite) => `${invite.role}:${invite.revokedAt === null}`),
+      lastRead: target.host.reads.at(-1),
+      reads: [...target.host.reads],
+    };
+  };
+  const hostHeader = (bookmark: string) => ({ [ACCOUNT_HOST_BOOKMARK_HEADER]: bookmark });
+
+  target.host.state.primaryAt += 1;
+  const created = await send("POST", {}, () => plane.createInvite(OWNER, { hostId: "host-a", role: "member" }));
+  const writer = await list(hostHeader(created.bookmark));
+  const unmarked = await list({});
+  const older = await list({ [ACCOUNT_BOOKMARK_HEADER]: bookmarkAt(1) });
+  check(
+    "invite list: while the replica lags, the client that made an invite sees it, and a client with no host bookmark reads the primary",
+    created.bookmark !== "" &&
+      [writer, unmarked, older].every(
+        (listed) => listed.invites.join(",") === "member:true" && listed.lastRead === "primary",
+      ),
+    { created: created.bookmark, writer, unmarked, older },
+  );
+
+  target.sync();
+  const caught = await list(hostHeader(created.bookmark));
+  check(
+    "invite list: a replica that has reached the client bookmark answers with no primary read",
+    caught.invites.join(",") === "member:true" && caught.reads.every((read) => read === "replica"),
+    caught,
+  );
+
+  const inviteId = created.results[0]?.inviteId ?? "";
+  target.host.state.primaryAt += 1;
+  const revoked = await send("DELETE", hostHeader(created.bookmark), () => plane.revokeInvite(OWNER.id, inviteId));
+  const after = await list(hostHeader(revoked.bookmark));
+  check(
+    "invite list: while the replica lags, the client that revoked an invite sees it as revoked",
+    revoked.bookmark !== "" && after.invites.join(",") === "member:false" && after.lastRead === "primary",
+    { revoked: revoked.bookmark, after },
   );
 }
 
@@ -706,6 +775,7 @@ const scenarios: [string, () => Promise<void>][] = [
   ["worker old client", workerOldClientReadsPrimary],
   ["worker host bookmark", workerHostBookmark],
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
+  ["invite list", inviteListFollowsClient],
   ["AccountLive", accountLiveReads],
   ["AccountLive after a start", accountLiveColdReads],
   ["AccountLive empty list", accountLiveEmptyList],

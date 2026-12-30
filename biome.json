@@ -273,7 +273,12 @@
       ]
     },
     {
-      "includes": ["src/backend/**", "src/main/**", "!src/backend/database/sqlite-transaction.ts"],
+      "includes": [
+        "src/backend/**",
+        "src/main/**",
+        "!src/backend/database/sqlite-transaction.ts",
+        "!src/backend/agent-data/agent-database-transaction.ts"
+      ],
       "plugins": ["./tools/biome/anti-slop/rules/no-raw-sqlite-transaction.grit"]
     },
     {

@@ -89,6 +89,8 @@ export const messages = {
     "{provider} סירב לדחוס את הצ'אט הזה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן. יש לבחור \"כיווץ עכשיו\" כדי לנסות שוב, או להתחיל צ'אט חדש.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} סירב לדחוס את הצ'אט הזה. שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. יש לבחור \"כיווץ עכשיו\" כדי לנסות שוב, או להתחיל צ'אט חדש.",
+  "error.backend.contextCompactionCancelled":
+    "הרחבה של Pi ביטלה את הדחיסה הזו, ולכן הצ'אט לא השתנה. ההרחבה יכולה להקטין את הצ'אט בעצמה. כדי לאפשר ל-OpenBot לדחוס אותו, יש לשנות את הגדרות ההרחבה או לכבות אותה.",
   "error.backend.contextCompactionTimedOut":
     "דחיסת הצ'אט הזה נמשכה יותר מדי זמן, ולכן OpenBot עצר אותה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
   "error.backend.providerModelAtCapacity":
@@ -198,6 +200,8 @@ export const messages = {
   "error.backend.routineRunFailedNoReason":
     "ההרצה נעצרה עם שגיאה, אך לא התקבלה סיבה. פתחו את ההרצה כדי לראות מה הסוכן עשה.",
   "error.backend.routineRunNotStarted": "OpenBot לא הצליח לפתוח את התיקייה של הסוכן, ולכן ההרצה הזו לא התחילה.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot לא הצליח לפתוח את התיקייה של הסוכן, ולכן ההרצה הזו לא התחילה. כשהתיקייה תהיה זמינה שוב, פתחו את השגרה ובחרו ריצת בדיקה.",
   "error.backend.turnNotStarted": "הספק לא התחיל את התור הזה.",
   "error.backend.turnStartUnconfirmed":
     "{provider} לא אישר בזמן שהוא התחיל את ההודעה הזו. OpenBot לא שולח אותה שוב, כדי שהעבודה לא תרוץ פעמיים. OpenBot ממתין עד 5 דקות שהסוכן יתחיל.",
@@ -454,6 +458,12 @@ export const messages = {
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "בפעם האחרונה ש-{provider} הפעיל את שרת ה-MCP {name}, הוא לא קיבל תשובה של השרת. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל את הפורמט של הכלי {tool}. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא מצא את התוכנה שלו. אפשר להתחיל צ׳אט חדש כדי לנסות שוב. אם הוא עדיין לא מופעל, יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולבדוק את הפקודה שלו.",
   "error.backend.mcpServerNameConflictForProvider":

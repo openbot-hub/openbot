@@ -460,6 +460,7 @@ async function newRelicCase(
     hostedRefused = false,
     localhostRefused = false,
     pageBlocksLoopbackIp = false,
+    firewallBlocksLoopback = false,
     ownPort = 28_417,
   }: {
     issuer?: string;
@@ -474,6 +475,7 @@ async function newRelicCase(
     hostedRefused?: boolean;
     localhostRefused?: boolean;
     pageBlocksLoopbackIp?: boolean;
+    firewallBlocksLoopback?: boolean;
     ownPort?: number;
   },
 ): Promise<Case> {
@@ -509,6 +511,11 @@ async function newRelicCase(
         const asked = registrationRequest.parse(JSON.parse(String(init.body)));
         registrations.push(asked.token_endpoint_auth_method ?? null);
         redirects.push(`register ${asked.redirect_uris.join(" ")}`);
+        if (firewallBlocksLoopback && asked.redirect_uris.some((address) => address.startsWith("http://")))
+          return new Response("<html><h1>403 Forbidden</h1></html>", {
+            status: 403,
+            headers: { "content-type": "text/html" },
+          });
         const refused = [
           ...(hostedRefused ? ["https://openbot.run/mcp-sign-in/"] : []),
           ...(localhostRefused ? ["http://localhost"] : []),
@@ -608,9 +615,11 @@ async function newRelicCase(
   }
 }
 
-async function runTradingViewCases(): Promise<{ entry: Case; expected: string[]; error: string | null }[]> {
-  const tradingView = { mcpUrl: "https://mcp.tradingview.com/mcp", issuer: "https://www.tradingview.com" };
-  const here = { ...tradingView, offeredRedirect: "openbot://mcp-auth", openedHere: true };
+async function runSiteReturnCases(
+  service: string,
+  server: { mcpUrl: string; issuer: string; firewallBlocksLoopback?: boolean },
+): Promise<{ entry: Case; expected: string[]; error: string | null }[]> {
+  const here = { ...server, offeredRedirect: "openbot://mcp-auth", openedHere: true };
   const relay = MCP_OAUTH_RELAY_URL;
   const { web } = MCP_SIGN_IN_RETURN_URLS;
   const loopback = "http://127.0.0.1:28417/callback";
@@ -620,7 +629,7 @@ async function runTradingViewCases(): Promise<{ entry: Case; expected: string[];
     options: Parameters<typeof newRelicCase>[1],
     expected: string[],
     error: string | null = null,
-  ) => ({ entry: await newRelicCase(`tradingview-${name}`, options), expected, error });
+  ) => ({ entry: await newRelicCase(`${service}-${name}`, options), expected, error });
   return [
     await signInCase("first-try-returns-through-the-site", here, signedIn(relay)),
     await signInCase("every-later-try-returns-through-the-site", { ...here, attempts: 3 }, [
@@ -630,10 +639,10 @@ async function runTradingViewCases(): Promise<{ entry: Case; expected: string[];
     ]),
     await signInCase(
       "joined-desktop-returns-through-the-site",
-      { ...tradingView, offeredRedirect: "openbot://mcp-auth" },
+      { ...server, offeredRedirect: "openbot://mcp-auth" },
       signedIn(relay),
     ),
-    await signInCase("client-without-the-link-returns-through-the-site", tradingView, signedIn(relay)),
+    await signInCase("client-without-the-link-returns-through-the-site", server, signedIn(relay)),
     await signInCase("replaces-a-loopback-client", { ...here, storedClientRedirects: [loopback] }, signedIn(relay)),
     await signInCase(
       "replaces-a-link-client",
@@ -645,10 +654,10 @@ async function runTradingViewCases(): Promise<{ entry: Case; expected: string[];
       { ...here, attempts: 2, storedClientRedirects: [loopback], storedTokens: true },
       [`register ${relay}`, `page ${relay}`, ...signedIn(relay)],
     ),
-    await signInCase("web-client-keeps-its-return", { ...tradingView, offeredRedirect: web }, signedIn(web)),
+    await signInCase("web-client-keeps-its-return", { ...server, offeredRedirect: web }, signedIn(web)),
     await signInCase(
       "refused-web-return-goes-through-the-site",
-      { ...tradingView, offeredRedirect: web, hostedRefused: true },
+      { ...server, offeredRedirect: web, hostedRefused: true },
       [`register ${web}`, ...signedIn(relay)],
     ),
     await signInCase(
@@ -659,12 +668,12 @@ async function runTradingViewCases(): Promise<{ entry: Case; expected: string[];
     ),
     await signInCase(
       "taken-port-on-the-host-does-not-stop-a-joined-desktop",
-      { ...tradingView, ownPort: 28_999 },
+      { ...server, ownPort: 28_999 },
       signedIn(relay),
     ),
     await signInCase(
       "other-issuer-keeps-loopback",
-      { ...here, issuer: "https://signin.example.com" },
+      { ...here, issuer: "https://signin.example.com", firewallBlocksLoopback: false },
       signedIn(loopback),
     ),
   ];
@@ -1405,7 +1414,18 @@ async function main(): Promise<void> {
       report.cases.push(entry);
     }
 
-    for (const { entry, expected, error } of await runTradingViewCases()) {
+    const siteReturnCases = [
+      ...(await runSiteReturnCases("tradingview", {
+        mcpUrl: "https://mcp.tradingview.com/mcp",
+        issuer: "https://www.tradingview.com",
+      })),
+      ...(await runSiteReturnCases("nocfo", {
+        mcpUrl: "https://mcp.nocfo.io/",
+        issuer: "https://login.nocfo.io",
+        firewallBlocksLoopback: true,
+      })),
+    ];
+    for (const { entry, expected, error } of siteReturnCases) {
       check(entry, entry.attempts.at(-1)?.error === error, `the sign-in ended with ${entry.attempts.at(-1)?.error}`);
       check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
       check(entry, entry.signedIn === (error === null), "the stored sign-in does not match the result");

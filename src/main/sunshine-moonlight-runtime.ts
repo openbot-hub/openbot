@@ -309,6 +309,22 @@ const sunshinePairingsSchema = Schema.Struct({
 });
 const endpointSchema = Schema.Struct({ port: Schema.Int });
 
+const decodeLocalAddressEffect = Schema.decodeUnknownEffect(localAddressSchema);
+const decodeLocalAddressResult = Schema.decodeUnknownResult(localAddressSchema);
+const decodeMoonlightHosts = Schema.decodeUnknownEffect(moonlightHostsSchema);
+const decodeMoonlightCreatedHost = Schema.decodeUnknownEffect(moonlightCreatedHostSchema);
+const decodeMoonlightHostDetail = Schema.decodeUnknownEffect(moonlightHostDetailSchema);
+const decodeMoonlightApps = Schema.decodeUnknownEffect(moonlightAppsSchema);
+const decodeMoonlightRole = Schema.decodeUnknownEffect(moonlightRoleSchema);
+const decodeMoonlightPairMessage = Schema.decodeUnknownEffect(moonlightPairMessageSchema);
+const decodeSunshineSetup = Schema.decodeUnknownEffect(sunshineSetupSchema);
+const decodeSunshineTest = Schema.decodeUnknownEffect(sunshineTestSchema);
+const decodeSunshineDisplays = Schema.decodeUnknownEffect(sunshineDisplaysSchema);
+const decodeSunshinePairings = Schema.decodeUnknownEffect(sunshinePairingsSchema);
+const decodeEndpoint = Schema.decodeUnknownEffect(endpointSchema);
+
+type JsonEffectDecoder<T> = (input: unknown) => Effect.Effect<T, Schema.SchemaError>;
+
 interface MoonlightRequestInit {
   method?: "GET" | "POST" | "DELETE";
   body?: string;
@@ -407,7 +423,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/setup",
       this.#options.credentials,
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
-      sunshineSetupSchema,
+      decodeSunshineSetup,
     );
   }).bind(this);
 
@@ -430,7 +446,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/test",
       this.#options.credentials,
       certificate,
-      sunshineTestSchema,
+      decodeSunshineTest,
     );
   }).bind(this);
 
@@ -848,7 +864,7 @@ export class SunshineMoonlightRuntime {
     const endpoint = yield* Effect.gen(function* () {
       const text = yield* desktopCall(() => readFile(endpointPath, "utf8"));
       const data = yield* desktopSync(() => JSON.parse(text));
-      return yield* Schema.decodeUnknownEffect(endpointSchema)(data);
+      return yield* decodeEndpoint(data);
     }).pipe(Effect.catch(() => Effect.succeed(null)));
     const endpointChanged = endpoint?.port !== (yield* desktopSync(() => this.#requireSunshineHttpPort()));
     const hostIds: number[] = [];
@@ -857,7 +873,7 @@ export class SunshineMoonlightRuntime {
       const hosts = (yield* moonlightJsonEffect(
         baseUrl,
         "/api/hosts",
-        moonlightHostsSchema,
+        decodeMoonlightHosts,
         this.#moonlightHeader,
         {},
         user,
@@ -887,7 +903,7 @@ export class SunshineMoonlightRuntime {
         const created = yield* moonlightJsonEffect(
           baseUrl,
           "/api/host",
-          moonlightCreatedHostSchema,
+          decodeMoonlightCreatedHost,
           this.#moonlightHeader,
           {
             method: "POST",
@@ -915,7 +931,7 @@ export class SunshineMoonlightRuntime {
     const apps = (yield* moonlightJsonEffect(
       baseUrl,
       `/api/apps?host_id=${hostId}`,
-      moonlightAppsSchema,
+      decodeMoonlightApps,
       this.#moonlightHeader,
       {},
       moonlightSlotUser(1),
@@ -938,7 +954,7 @@ export class SunshineMoonlightRuntime {
     const savedPort = yield* moonlightJsonEffect(
       baseUrl,
       `/api/host?host_id=${hostId}`,
-      moonlightHostDetailSchema,
+      decodeMoonlightHostDetail,
       this.#moonlightHeader,
       {},
       user,
@@ -964,7 +980,7 @@ export class SunshineMoonlightRuntime {
       "/api/openbot/displays",
       this.#options.credentials,
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
-      sunshineDisplaysSchema,
+      decodeSunshineDisplays,
     );
     const local = this.#options.getDisplays();
     const displays = native.displays.flatMap((display, index) => {
@@ -999,7 +1015,7 @@ export class SunshineMoonlightRuntime {
         "/api/pin",
         this.#options.credentials,
         join(this.#options.stateDirectory, "sunshine-cert.pem"),
-        sunshinePairingsSchema,
+        decodeSunshinePairings,
       );
       const matches = pending.pairings.filter(
         (pairing) =>
@@ -1053,9 +1069,7 @@ export class SunshineMoonlightRuntime {
               buffer = buffer.slice(newline + 1);
               if (!line) continue;
               const json = yield* desktopSync(() => JSON.parse(line));
-              const message = yield* Schema.decodeUnknownEffect(moonlightPairMessageSchema)(json).pipe(
-                Effect.mapError(desktopFailure),
-              );
+              const message = yield* decodeMoonlightPairMessage(json).pipe(Effect.mapError(desktopFailure));
               if (typeof message === "object" && "Pin" in message) {
                 this.#options.onDiagnostic?.("moonlight", "OpenBot: received local pairing PIN.\n");
                 const pairingId = yield* this.#waitForPairingRequestEffect();
@@ -1093,7 +1107,7 @@ export class SunshineMoonlightRuntime {
       const { role } = yield* moonlightJsonEffect(
         baseUrl,
         "/api/role",
-        moonlightRoleSchema,
+        decodeMoonlightRole,
         this.#moonlightHeader,
         {},
         user,
@@ -1108,7 +1122,7 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<string, RemoteDesktopOperationError> {
     if (this.#iceServer) {
-      const address = Schema.decodeUnknownResult(localAddressSchema)(this.#iceServer.address());
+      const address = decodeLocalAddressResult(this.#iceServer.address());
       if (Result.isSuccess(address)) return `http://127.0.0.1:${address.success.port}/ice`;
     }
     this.#iceToken = randomBytes(32).toString("base64url");
@@ -1182,14 +1196,14 @@ export class SunshineMoonlightRuntime {
 const moonlightJsonEffect = Effect.fn("RemoteDesktop.moonlightJson")(function* <T>(
   baseUrl: string,
   path: string,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
   authHeader: string,
   init: MoonlightRequestInit,
   user: string,
 ) {
   return yield* Effect.acquireUseRelease(
     moonlightHttpResponseEffect(baseUrl, path, init, user, authHeader),
-    (response) => readJsonResponseEffect(response, schema, true),
+    (response) => readJsonResponseEffect(response, decode, true),
     (response) =>
       Effect.sync(() => {
         response.destroy();
@@ -1269,7 +1283,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
   path: string,
   credentials: { username: string; password: string },
   certificatePath: string,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
 ) {
   const tls = yield* sunshineTlsOptionsEffect(certificatePath);
   return yield* Effect.acquireUseRelease(
@@ -1285,7 +1299,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
       Effect.gen(function* () {
         if (!response.statusCode || response.statusCode >= 300)
           return yield* desktopFailure(new SunshineApiError(response.statusCode ?? 0));
-        return yield* readJsonResponseEffect(response, schema, false);
+        return yield* readJsonResponseEffect(response, decode, false);
       }),
     (response) =>
       Effect.sync(() => {
@@ -1296,7 +1310,7 @@ const sunshineJsonEffect = Effect.fn("RemoteDesktop.sunshineJson")(function* <T>
 
 const readJsonResponseEffect = Effect.fn("RemoteDesktop.readJsonResponse")(function* <T>(
   response: IncomingMessage,
-  schema: Schema.Decoder<T>,
+  decode: JsonEffectDecoder<T>,
   firstLine: boolean,
 ) {
   const iterator = response[Symbol.asyncIterator]();
@@ -1318,7 +1332,7 @@ const readJsonResponseEffect = Effect.fn("RemoteDesktop.readJsonResponse")(funct
   if (firstLine && !buffer.trim())
     return yield* desktopFailure(new Error(sourceText("error.backend.moonlightEmptyResponse")));
   const json = yield* desktopSync(() => JSON.parse(buffer));
-  return yield* Schema.decodeUnknownEffect(schema)(json).pipe(Effect.mapError(desktopFailure));
+  return yield* decode(json).pipe(Effect.mapError(desktopFailure));
 });
 
 const requestStreamEffect = Effect.fn("RemoteDesktop.requestStream")(
@@ -1465,7 +1479,7 @@ const reservePort = Effect.fn("RemoteDesktop.reservePort")(() =>
   Effect.acquireUseRelease(
     listenTcpEffect(0),
     (server) =>
-      Schema.decodeUnknownEffect(localAddressSchema)(server.address()).pipe(
+      decodeLocalAddressEffect(server.address()).pipe(
         Effect.map((address) => address.port),
         Effect.mapError(desktopFailure),
       ),

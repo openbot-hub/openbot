@@ -844,6 +844,22 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- Codex leaves out an MCP tool when it cannot read the input schema of the tool, for example `items` as a list
+  or `required: true` in a field. It writes this only to its own log, and `mcpServerStatus/list` still lists the
+  tool (#44431). It also leaves out a tool whose `_meta.ui.visibility` has no `model`. `codexLeftOutTools` holds
+  the rule, measured with Codex 0.172.0 to 0.181.0-alpha.34. When a server is ready, OpenBot reads the schemas from
+  that list and names the refused tools in a notice, one time. `test_mcp_server` names both types, each with its
+  reason. OpenBot does not change the schema. When a new Codex reads such a schema,
+  `scripts/codex-code-mode-mcp-e2e.ts` fails: change the rule then.
+- Codex refuses a full MCP server for one answer that it cannot read, such as a tool icon with a text in
+  `sizes`, an empty `nextCursor` or an old protocol version. The connection test of OpenBot and other
+  providers can accept the same answer. For Full access agents, the MCP relay already corrects two such
+  answers: an `outputSchema` that is not an object, and a usual result for `server/discover`. After Codex
+  refused a server, the alert, the connection test and `test_mcp_server` say so
+  (`McpGateway.recordFailedStart`). `codexToolsPageRefusal` only finds the name of the tool: it never
+  decides that Codex refuses a server. Codex gives the same text for some
+  temporary first answers and for a refused one, such as "discover and legacy initialize both failed". These keep
+  the general text (#44463).
 - Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
   fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
   Codex connects only the closed servers again, so the session, the healthy servers, their calls in
@@ -943,7 +959,12 @@ the number of turns that supplied a value. A zero count means the value is unkno
 ## Compaction ownership
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
-response. Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
+response. Pi knows no context size directly after a compaction, and OpenBot reads the size at the end of a
+turn. `PiAgentClient` thus also reads it one time after the first successful model call that follows a
+compaction or a session load, so `ContextCompaction` does not count the work of a long turn as the result
+of the compaction. `scripts/pi-compaction-no-op-e2e.ts` covers long turns after a compaction.
+
+Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
 thrashing", OpenBot shows its own text, drops that Claude session, and the next message starts a new
 session with the history handoff. OpenCode also uses turn
 events: `thread/compact/start` sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker
@@ -1663,6 +1684,14 @@ process ends, so OpenBot sends the message again after a restore. No `_meta` fie
 variable turned this Auto mode off on Grok CLI 1.0.116. `bun run test:grok-auto-mode` runs the real CLI
 against a local stand-in model, with no account, and reports in `.openbot-build/grok-auto-mode-e2e/`.
 Run it after a change of the Grok CLI: `GROK_CLI=<path>` selects a version.
+
+Grok keeps an item that the model refuses, such as a tool call with a bad name, in its session and sends it
+again with each message. Grok's own `_x.ai/session/repair` does not remove it (checked on Grok CLI 1.0.122).
+So a Grok HTTP 400 with the cause `invalid_request` is a refused request (`isGrokRefusedRequest` in
+`acp-flavor.ts`), as a general OpenCode refusal is: the turn continues one time in a new session with the chat
+history, and a second refusal shows `error.provider.grokRequestRefused` (#44467). An API key, limit, balance,
+model or context error is not one. When an automatic backup model can take the message, the backup keeps
+priority.
 
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
@@ -2697,8 +2726,9 @@ Antigravity 1.3.0 keeps `session/prompt` open until its harness reports
 `STATE_FULLY_IDLE`. A background task can thus keep a turn open after answer text
 arrives. The adapter streams that text at once. A later tool or thought changes
 the same message to commentary. It does not use a quiet period or a usage update
-as proof that the turn ended, with two exceptions, when only shell commands hold the prompt: a complete
-answer in the agent's own chat, and a turn that called `routine_no_update` (`docs/architecture/agents.md`).
+as proof that the turn ended, with three exceptions, when only shell commands hold the prompt: a complete
+answer in the agent's own chat, a turn that called `routine_no_update`, and a channel turn that posted its
+`channel_result` (`docs/architecture/agents.md`).
 
 Stop sends `session/cancel`, ends the local turn, and saves unfinished tool calls
 as interrupted. Before the next message, `session/resume` rebuilds the harness

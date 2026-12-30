@@ -429,8 +429,8 @@ export async function checkInterruptedCall(root: string, browser: BrowserHost) {
     const input = { agentId: id, text: "/meet reconnect", replyToMessageId: call };
     await assert.rejects(runCauseEffect(service.sendQueuedMessage(input)), /cannot start a call/u);
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, taskId })), /cannot start a call/u);
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, true)));
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, false, false)));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, "chrome")));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, null, false)));
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, replyToMessageId: invite })));
     const resumed = await runCauseEffect(service.sendMessage(input));
     const start = all().find((message) => message.id === resumed.messageId);

@@ -630,6 +630,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   }
 
   function scheduleUnreadDividerVisibilityUpdate(): void {
+    if (deps.sticky.getCurrentUnreadCount() === 0) {
+      if (unreadVisibilityFrame !== undefined) {
+        cancelAnimationFrame(unreadVisibilityFrame);
+        unreadVisibilityFrame = undefined;
+      }
+      setUnreadDividerVisible(undefined);
+      return;
+    }
     if (unreadVisibilityFrame !== undefined) return;
     unreadVisibilityFrame = requestAnimationFrame(() => {
       unreadVisibilityFrame = undefined;

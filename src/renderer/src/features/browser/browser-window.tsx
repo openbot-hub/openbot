@@ -5,10 +5,10 @@ import { useText } from "@openbot/ui/text";
 import { render } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import "../../styles/browser-window.css";
-import { syncAppearance } from "../../appearance-choice";
 import { FileWindowGuard } from "../../file-window-guard";
 import { I18nProvider } from "../../i18n-context";
 import { markSoftwareRendering } from "../../software-rendering";
+import { syncAppearance } from "../../sync-appearance";
 import { browserPort } from "./browser-port";
 
 const EMPTY_MODEL: BrowserWindowModel = {

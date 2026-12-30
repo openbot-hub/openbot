@@ -98,6 +98,8 @@ export const messages = {
     "{provider} menolak memadatkan obrolan ini. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} menolak memadatkan obrolan ini. Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionCancelled":
+    "Ekstensi Pi membatalkan pemadatan ini, jadi obrolan tidak berubah. Ekstensi itu dapat memperkecil obrolan sendiri. Agar OpenBot dapat memadatkannya, ubah pengaturan ekstensi atau nonaktifkan.",
   "error.backend.contextCompactionTimedOut":
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":
@@ -221,6 +223,8 @@ export const messages = {
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
   "error.backend.routineRunNotStarted":
     "OpenBot tidak dapat membuka folder agen, sehingga pelaksanaan ini tidak dimulai.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot tidak dapat membuka folder agen, sehingga pelaksanaan ini tidak dimulai. Saat folder tersedia lagi, buka rutinitas dan pilih Uji coba.",
   "error.backend.turnNotStarted": "Penyedia tidak memulai giliran ini.",
   "error.backend.turnStartUnconfirmed":
     "{provider} tidak mengonfirmasi tepat waktu bahwa pesan ini mulai diproses. OpenBot tidak mengirim ulang pesan agar pekerjaan tidak dijalankan dua kali. OpenBot menunggu hingga 5 menit agar agen mulai bekerja.",
@@ -493,6 +497,12 @@ export const messages = {
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Terakhir kali {provider} memulai server MCP {name}, jawaban server itu tidak diterima. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima format alat {tool}. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":

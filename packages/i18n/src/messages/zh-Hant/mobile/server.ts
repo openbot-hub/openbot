@@ -4,6 +4,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
+  "mobile.server.incomingMcp.action.apps": "使用代理已連線的應用",
+  "mobile.server.incomingMcp.short.apps": "應用",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",
   "mobile.server.remoteDesktop.unlockPrompt": "解鎖以控制電腦",

@@ -63,6 +63,7 @@ interface WatchSyncProps {
 const CONNECT_WAIT_MS = 8_000;
 const CONNECT_POLL_MS = 250;
 const SEND_DELAY_MS = 400;
+const PICTURE_DELAY_MS = 2_500;
 
 const AVATAR_REPLY_LIMIT = 48_000;
 const WATCH_KEY_RETRY_MS = 5 * 60_000;
@@ -155,8 +156,15 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
     if (agents.length === 0 && servers.length > 0 && !picturesSynced.current) return;
-    syncWatchPictures(agents);
-    picturesSynced.current = true;
+    if (picturesSynced.current) {
+      syncWatchPictures(agents);
+      return;
+    }
+    const timer = setTimeout(() => {
+      picturesSynced.current = true;
+      syncWatchPictures(agents);
+    }, PICTURE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [watchInstalled, serversReady, agents, servers.length]);
 
   useEffect(() => {

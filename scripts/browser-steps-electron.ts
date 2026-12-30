@@ -595,7 +595,8 @@ async function main(): Promise<void> {
     const pageSchema = z.object({
       tabId: z.string(),
       url: z.string(),
-      elements: z.array(z.object({ name: z.string() })),
+      revision: z.number(),
+      elements: z.array(z.object({ ref: z.string(), name: z.string() })),
       diagnostics: z.array(z.object({ message: z.string() })).optional(),
       challenge: z.object({ vendor: z.string(), status: z.string(), waitedMs: z.number() }).optional(),
     });
@@ -619,6 +620,33 @@ async function main(): Promise<void> {
     assert(stuckAgain.ms < 1_500, `A page that keeps its skeleton waited again: ${stuckAgain.ms} ms.`);
     measurements.stuckSkeletonSecondSnapshotMs = stuckAgain.ms;
     recordCases("snapshot-waits-once-per-document");
+
+    phase("frame-document-replaced");
+    for (const control of ["link", "form"]) {
+      const framed = await open(`/framed-${control}`);
+      const { page } = await readPage("snapshot", { tabId: framed.tab.id, image: "never", full: true });
+      const ref = page.elements.find((element) => element.name === "Next")?.ref;
+      assert(ref, `The snapshot has no ref for the ${control} in the frame.`);
+      let crashed = false;
+      framed.contents.once("render-process-gone", () => {
+        crashed = true;
+      });
+      while (framed.contents.debugger.isAttached()) await new Promise<void>((resolve) => setImmediate(resolve));
+      const pressed = await call("click", {
+        tabId: framed.tab.id,
+        target: { kind: "ref", ref, revision: page.revision },
+        snapshot: true,
+      });
+      assert.equal(crashed, false, `A ${control} in a frame crashed the page: ${toolText(pressed)}`);
+      assert.equal(pressed.success, true, toolText(pressed));
+      const opened = await call("wait_for", { tabId: framed.tab.id, text: "Frame done" });
+      assert.equal(opened.success, true, toolText(opened));
+      const after = await readPage("snapshot", { tabId: framed.tab.id, image: "never", full: true });
+      assert.equal(crashed, false, `A ${control} in a frame crashed the page after the click.`);
+      assert(names(after.page).includes("Parent"), "The parent page is gone.");
+      await close(framed.tab.id);
+      recordCases(`frame-${control}-keeps-the-page`);
+    }
 
     phase("challenge");
     const interstitial = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/challenge` });
@@ -1506,6 +1534,11 @@ async function main(): Promise<void> {
 }
 
 const PAGES: Record<string, string> = {
+  "/framed-link": `<!doctype html><meta charset="utf-8"><title>Framed link</title><button type="button">Parent</button><iframe src="/frame-link"></iframe>`,
+  "/framed-form": `<!doctype html><meta charset="utf-8"><title>Framed form</title><button type="button">Parent</button><iframe src="/frame-form"></iframe>`,
+  "/frame-link": `<!doctype html><meta charset="utf-8"><title>Frame</title><a href="/frame-done">Next</a>`,
+  "/frame-form": `<!doctype html><meta charset="utf-8"><title>Frame</title><form action="/frame-done"><button>Next</button></form>`,
+  "/frame-done": `<!doctype html><meta charset="utf-8"><title>Done</title><p>Frame done</p>`,
   "/jump-menu": `<!doctype html><meta charset="utf-8"><title>Jump menu</title>
     <select id="jump" aria-label="Jump" onchange="location.assign('/jump-target?to=' + this.value)">
       <option value="">Pick</option><option value="ca">Canada</option><option value="cl">Chile</option><option value="de">Germany</option>

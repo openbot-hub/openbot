@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   type AgentSummary,
   type BrowserElement,
@@ -7,9 +8,12 @@ import {
   DEFAULT_AGENT_DEFAULTS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { Effect } from "effect";
 import { z } from "zod";
 import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schema";
-import { SHARED_COMPUTERS_CLEARED_NOTE } from "../src/backend/agent/client-computer-tools";
+import { runClientBrowserTool } from "../src/backend/agent/client-browser-tools";
+import { runUserComputerTool, SHARED_COMPUTERS_CLEARED_NOTE } from "../src/backend/agent/client-computer-tools";
+import { runDashboardTool } from "../src/backend/agent/dashboard-tools";
 import {
   agentContextUpdate,
   developerInstructionParts,
@@ -23,9 +27,14 @@ import {
 import { finishCheckPrompt } from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
+import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
 import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
+import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
+import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
+import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
   discoverTools,
@@ -36,6 +45,7 @@ import {
 } from "../src/backend/agent/tool-catalog";
 import { toolGuidance } from "../src/backend/agent/tool-guidance";
 import { TurnContext } from "../src/backend/agent/turn-context";
+import { unclearMessageCheckPrompt } from "../src/backend/agent/unclear-message-check";
 import {
   type DeliveredSnapshotPayload,
   deliverSnapshot,
@@ -43,6 +53,7 @@ import {
   MAX_DELIVERED_SNAPSHOT_BYTES,
 } from "../src/backend/browser-snapshot-delivery";
 import { BROWSER_DYNAMIC_TOOLS, parseBrowserToolCall } from "../src/backend/browser-tools";
+import { reminderTurnText } from "../src/backend/follow-ups/review";
 import type { DynamicToolNamespace } from "../src/backend/local-mcp-bridge";
 import {
   firstToolsListIds,
@@ -54,10 +65,11 @@ import {
 } from "../src/backend/mcp-result-pages";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
+import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
 
 type CheckCase = {
   name: string;
-  run: () => void;
+  run: () => void | Promise<void>;
 };
 
 const BASE_AGENT: AgentSummary = {
@@ -1150,6 +1162,567 @@ const CASES: readonly CheckCase[] = [
       assert.equal("outputSchema" in (listedPage2.result.tools[0] ?? {}), false);
     },
   },
+  {
+    name: "background prompts keep static rules, schemas, profiles, and skills ahead of dynamic turn data",
+    run: () => {
+      const sharedPrefix = (a: string, b: string) => {
+        const left = Buffer.from(a, "utf8");
+        const right = Buffer.from(b, "utf8");
+        let i = 0;
+        const limit = Math.min(left.length, right.length);
+        while (i < limit && left[i] === right[i]) i += 1;
+        return i;
+      };
+      const skills = [
+        { skillId: "s1", name: "Deploys", description: "Check wrangler config before deploy.", updatable: true },
+      ];
+      const msg = (id: string, text: string): ConversationMessage => ({
+        id,
+        author: "user",
+        text,
+        createdAt: "2026-12-29T10:00:00Z",
+        status: "completed",
+      });
+      const checks: readonly [string, string, string, number][] = [
+        [
+          "routineReportCheckPrompt",
+          routineReportCheckPrompt({ task: "Task A", answer: "Answer A", notes: ["Note A"] }),
+          routineReportCheckPrompt({ task: "Task B", answer: "Answer B", notes: ["Note B"] }),
+          1_200,
+        ],
+        [
+          "routineRestCheckPrompt",
+          routineRestCheckPrompt({
+            request: ["Req A"],
+            answer: "Ans A",
+            openWork: ["Work A"],
+            routines: [{ name: "R1", task: "T1", timezone: "UTC", scheduled: null }],
+            clock: {
+              now: "2026-12-29T10:00:00Z",
+              requestedAt: "2026-12-29T09:50:00Z",
+              timezone: "UTC",
+              userTimezone: true,
+            },
+          }),
+          routineRestCheckPrompt({
+            request: ["Req B"],
+            answer: "Ans B",
+            openWork: ["Work B"],
+            routines: [{ name: "R2", task: "T2", timezone: "UTC", scheduled: null }],
+            clock: {
+              now: "2026-12-29T12:00:00Z",
+              requestedAt: "2026-12-29T11:50:00Z",
+              timezone: "UTC",
+              userTimezone: true,
+            },
+          }),
+          1_200,
+        ],
+        [
+          "unclearMessageCheckPrompt",
+          unclearMessageCheckPrompt({ request: ["A"], answer: "B", openWork: "C" }),
+          unclearMessageCheckPrompt({ request: ["X"], answer: "Y", openWork: "Z" }),
+          1_600,
+        ],
+        ["threadTitlePrompt", threadTitlePrompt("Deploy billing"), threadTitlePrompt("Fix layout"), 480],
+        [
+          "reminderTurnText",
+          reminderTurnText(
+            {
+              settings: {
+                enabled: true,
+                alerts: true,
+                timezone: "UTC",
+                startHour: 8,
+                endHour: 20,
+                topics: ["commitment"],
+                focus: "",
+                agentIds: [],
+                github: false,
+                mailboxId: null,
+                mailAgentId: null,
+              },
+              now: Date.parse("2026-12-29T10:00:00Z"),
+              items: [
+                {
+                  id: "i1",
+                  agentId: "a1",
+                  source: "chat",
+                  messageId: null,
+                  sourceAt: "2026-12-29T09:00:00Z",
+                  updatedAt: "2026-12-29T09:00:00Z",
+                  topic: "commitment",
+                  title: "Call Sam",
+                  reason: "Check Q4",
+                  evidence: "I will call Sam",
+                  draft: null,
+                  dueAt: "2026-12-29T10:30:00Z",
+                  snoozedUntil: null,
+                  state: "open",
+                  pinned: false,
+                },
+              ],
+            },
+            (value) => value,
+          ),
+          reminderTurnText(
+            {
+              settings: {
+                enabled: true,
+                alerts: true,
+                timezone: "UTC",
+                startHour: 8,
+                endHour: 20,
+                topics: ["commitment"],
+                focus: "",
+                agentIds: [],
+                github: false,
+                mailboxId: null,
+                mailAgentId: null,
+              },
+              now: Date.parse("2026-12-29T14:00:00Z"),
+              items: [
+                {
+                  id: "i2",
+                  agentId: "a1",
+                  source: "chat",
+                  messageId: null,
+                  sourceAt: "2026-12-29T13:00:00Z",
+                  updatedAt: "2026-12-29T13:00:00Z",
+                  topic: "commitment",
+                  title: "Email Alex",
+                  reason: "Send invoice",
+                  evidence: "I will email Alex",
+                  draft: "Hi Alex",
+                  dueAt: "2026-12-29T14:30:00Z",
+                  snoozedUntil: null,
+                  state: "open",
+                  pinned: false,
+                },
+              ],
+            },
+            (value) => value,
+          ),
+          1_500,
+        ],
+        [
+          "memoryReviewPrompt",
+          memoryReviewPrompt(
+            BASE_AGENT,
+            {
+              epoch: 1,
+              memories: [
+                {
+                  memory: {
+                    id: "m1",
+                    agentId: "agent-1",
+                    sourceTurnId: null,
+                    text: "Fact A",
+                    origin: "automatic",
+                    createdAt: "2026-01-01T00:00:00Z",
+                    updatedAt: "2026-01-01T00:00:00Z",
+                  },
+                  inclusion: "essential",
+                  userControlled: false,
+                },
+              ],
+              limit: 100,
+              essentialBytes: 20,
+            },
+            [msg("1", "Alpha")],
+            { skills, earlierSuggestions: [], automatic: true, canCreate: true },
+          ),
+          memoryReviewPrompt(
+            BASE_AGENT,
+            {
+              epoch: 1,
+              memories: [
+                {
+                  memory: {
+                    id: "m2",
+                    agentId: "agent-1",
+                    sourceTurnId: null,
+                    text: "Fact B",
+                    origin: "automatic",
+                    createdAt: "2026-02-01T00:00:00Z",
+                    updatedAt: "2026-02-01T00:00:00Z",
+                  },
+                  inclusion: "essential",
+                  userControlled: false,
+                },
+              ],
+              limit: 100,
+              essentialBytes: 25,
+            },
+            [msg("2", "Beta")],
+            { skills, earlierSuggestions: [], automatic: true, canCreate: true },
+          ),
+          8_000,
+        ],
+        [
+          "skillWriterPrompt",
+          skillWriterPrompt(BASE_AGENT, { action: "create", name: "Deploys", message: "Lesson A" }, [
+            msg("1", "Alpha"),
+          ]),
+          skillWriterPrompt(BASE_AGENT, { action: "create", name: "Migrations", message: "Lesson B" }, [
+            msg("2", "Beta"),
+          ]),
+          1_200,
+        ],
+      ];
+      for (const [label, left, right, minBytes] of checks) {
+        assert.ok(sharedPrefix(left, right) >= minBytes, `${label} shared prefix too small`);
+      }
+      const review = memoryReviewPrompt(
+        BASE_AGENT,
+        { epoch: 1, memories: [], limit: 100, essentialBytes: 0 },
+        [msg("1", "Hi")],
+        {
+          skills,
+          earlierSuggestions: [],
+          automatic: true,
+          canCreate: true,
+        },
+      );
+      assert.ok(review.indexOf("<skills>") < review.indexOf("<memories>"));
+    },
+  },
+  {
+    name: "compacted catalog schemas are Gemini-safe, omit legacy act from advertised catalog, and keep simple workflow read/list searches focused",
+    run: () => {
+      const compactedNames = [
+        "openbot.crm_propose",
+        "openbot.create_routine",
+        "openbot.update_routine",
+        "openbot.channel_create_routine",
+        "openbot.channel_update_routine",
+        "openbot.create_agent",
+        "openbot.update_profile",
+        "openbot.update_agents",
+        "openbot.list_models",
+        "openbot_browser.save_vault_item",
+        "openbot_browser.request_vault_item",
+      ];
+      const assertCompactGeminiSafe = (node: unknown, label: string): void => {
+        if (Array.isArray(node)) {
+          for (const item of node) assertCompactGeminiSafe(item, label);
+          return;
+        }
+        if (!isDynamicRecord(node)) return;
+        assert.equal("oneOf" in node, false, `${label} has no oneOf`);
+        if (node.type === "object" && isDynamicRecord(node.properties)) {
+          assert.ok(Object.keys(node.properties).length > 0, `${label} has no empty properties object`);
+        }
+        if (Array.isArray(node.anyOf)) {
+          const branches = node.anyOf;
+          const isNullablePair =
+            branches.length === 2 &&
+            branches.some(
+              (branch) => isDynamicRecord(branch) && branch.type === "null" && Object.keys(branch).length === 1,
+            );
+          assert.equal(isNullablePair, true, `${label} allows only 2-branch nullable anyOf`);
+        }
+        for (const value of Object.values(node)) assertCompactGeminiSafe(value, label);
+      };
+      for (const name of compactedNames) {
+        const entry = BUILTIN_TOOL_CATALOG.find((tool) => tool.name === name);
+        assert.notEqual(entry, undefined, `${name} exists in catalog`);
+        assertCompactGeminiSafe(entry?.inputSchema, name);
+      }
+      assert.equal(
+        BUILTIN_TOOL_CATALOG.some((tool) => tool.name === "openbot_browser.act"),
+        false,
+      );
+      const browserToolNames: readonly string[] = (BROWSER_DYNAMIC_TOOLS[0]?.tools ?? []).map((tool) => tool.name);
+      assert.equal(browserToolNames.includes("act"), false);
+      const coercedRoutine = resolveDeferredTool(
+        toolCallParams("tool_call", {
+          name: "openbot.create_routine",
+          arguments: {
+            name: "Hourly check",
+            instruction: "Check health",
+            schedule: { kind: "hourly", minute: "15" },
+            active: "true",
+          },
+        }),
+        "claude",
+      );
+      assert.ok(coercedRoutine !== null && isDynamicRecord(coercedRoutine.arguments));
+      assert.equal(coercedRoutine.arguments.active, true);
+      assert.equal(isDynamicRecord(coercedRoutine.arguments.schedule) && coercedRoutine.arguments.schedule.minute, 15);
+      const coercedProfile = resolveDeferredTool(
+        toolCallParams("tool_call", {
+          name: "openbot.update_profile",
+          arguments: {
+            agentId: "agent-1",
+            avatarHue: "null",
+            backupModels: "null",
+            providerAccountId: null,
+          },
+        }),
+        "claude",
+      );
+      assert.ok(coercedProfile !== null && isDynamicRecord(coercedProfile.arguments));
+      assert.equal(coercedProfile.arguments.avatarHue, null);
+      assert.equal(coercedProfile.arguments.backupModels, null);
+      assert.equal(coercedProfile.arguments.providerAccountId, null);
+      for (const query of ["list workflows", "read workflow", "read workflow runs"]) {
+        const result = discoverTools(toolCallParams("tool_search", { query }), "codex");
+        const schemaCount = result.tools.filter((tool) => "inputSchema" in tool).length;
+        assert.ok(schemaCount >= 1 && schemaCount <= 2, `${query} loaded ${schemaCount} schemas`);
+      }
+      const runAndStatus = discoverTools(
+        toolCallParams("tool_search", { query: "run workflow and check status" }),
+        "codex",
+      );
+      assert.equal(
+        runAndStatus.tools.some((tool) => tool.name === "openbot.run_workflow" && "inputSchema" in tool),
+        true,
+      );
+    },
+  },
+  {
+    name: "host output caps redact secrets before truncation on user_computer, dashboard list, read_workflow, and client-browser run_script",
+    run: async () => {
+      const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+      const bracketedLines = Array.from({ length: 24 }, (_, i) => `[INFO] step ${i} contact ops@example.com`).join(
+        "\n",
+      );
+      const bigText = `${bracketedLines}\n${"a".repeat(23_000)} token=${secret} ${"b".repeat(126_000)}\n[INFO] final line 24`;
+      const compRes = await Effect.runPromise(
+        runUserComputerTool(
+          {
+            computers: () => [
+              { id: "m1", name: "Mac", platform: "darwin", home: "/tmp", shell: "zsh", access: "full" },
+            ],
+            lostComputers: () => [],
+            hadComputerUse: () => false,
+            waitForComputerUse: () => Effect.void,
+            call: () => Effect.succeed({ text: bigText, image: null }),
+          },
+          ["u1"],
+          { id: "a1", name: "Ada" },
+          { action: "read_file", path: "~/big.log" },
+        ),
+      );
+      const compText = compRes.contentItems[0]?.type === "inputText" ? compRes.contentItems[0].text : "";
+      assert.ok(compText.length <= 32_000);
+      assert.equal(compText.includes(secret), false);
+      assert.equal(compText.includes("[redacted-unscanned]"), false);
+      assert.equal(compText.includes("[INFO] step 23 contact ops@example.com"), true);
+      assert.equal(compText.includes("[INFO] final line 24"), true);
+      assert.equal(compText.includes("Output truncated on host"), true);
+
+      const cards = Array.from({ length: 40 }, (_, i) => ({
+        id: `card-${i}`,
+        agentId: "a1",
+        title: `Metric ${i}`,
+        cols: 2,
+        rows: 1,
+        body: {
+          kind: "stat" as const,
+          value: String(i),
+          caption: `Cap ${i} ${"x".repeat(250)}`,
+          trend: Array.from({ length: 60 }, (_, j) => j),
+        },
+        refresh: { command: `echo ${"y".repeat(300)}`, everySeconds: 300 },
+        updatedAt: "2026-12-29T19:00:00Z",
+      }));
+      const dashStub = {
+        getSnapshot: () => ({ version: 1 as const, revision: 1, cards }),
+        mutate: () => Effect.die("unused"),
+        removeAgent: () => Effect.die("unused"),
+        runRefresh: () => Effect.die("unused"),
+      };
+      const listed = await Effect.runPromise(runDashboardTool(dashStub, "a1", { action: "list" }, () => "n"));
+      const listedJson = JSON.parse(listed.contentItems[0]?.text ?? "{}");
+      assert.ok(Buffer.byteLength(listed.contentItems[0]?.text ?? "") < 16_000);
+      assert.equal(listedJson.cards[0].trend, undefined);
+      assert.equal(listedJson.cards[0].refresh, undefined);
+      assert.ok(listedJson.cards[0].preview.length <= 200);
+      const detailed = await Effect.runPromise(
+        runDashboardTool(dashStub, "a1", { action: "list", cardId: "card-0" }, () => "n"),
+      );
+      const detailedJson = JSON.parse(detailed.contentItems[0]?.text ?? "{}");
+      assert.equal(detailedJson.card.trend.length, 60);
+      assert.ok(typeof detailedJson.card.refresh.command === "string");
+
+      const fullPrompt = `${bracketedLines}\nStep 0 ${"z".repeat(4_000)} token=${secret} tail`;
+      const templatedJsonPrompt = 'Send {"tokens": [{{items}}]} to the API';
+      const wfGraph = {
+        nodes: Array.from({ length: 30 }, (_, i) => ({
+          id: `n-${i}`,
+          kind: "llm" as const,
+          at: { x: i * 400, y: 0 },
+          fields: {
+            prompt:
+              i === 0 ? fullPrompt : i === 1 ? templatedJsonPrompt : `Step ${i} ${"z".repeat(4_000)} ops@example.com`,
+          },
+        })),
+        edges: Array.from({ length: 29 }, (_, i) => ({
+          id: `e-${i}`,
+          from: `n-${i}`,
+          to: `n-${i + 1}`,
+          type: "text" as const,
+        })),
+        strokes: [],
+      };
+      const wfStore = {
+        list: () => Effect.die("unused"),
+        listWithGraphs: () => Effect.die("unused"),
+        get: () =>
+          Effect.succeed({
+            summary: {
+              id: "wf-1",
+              title: "Big",
+              steps: 30,
+              updatedAt: "2026-12-29T19:00:00Z",
+              lastRun: null,
+            },
+            revision: 1,
+            graph: wfGraph,
+            triggers: [],
+          }),
+        create: () => Effect.die("unused"),
+        rename: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+        saveGraph: () => Effect.succeed({ ok: true as const, revision: 2 }),
+        startRun: () => Effect.die("unused"),
+        requestRuns: () => [],
+        agentRunWorks: () => true,
+        runStep: () => Effect.die("unused"),
+        runs: () => Effect.die("unused"),
+        run: () => Effect.die("unused"),
+        stepSettings: () => Effect.die("unused"),
+        runGraph: () => Effect.die("unused"),
+        stepRanAs: () => Effect.die("unused"),
+        stepWait: () => Effect.die("unused"),
+        giveAnswer: () => Effect.die("unused"),
+        githubAccess: () => Effect.die("unused"),
+      };
+      const wfRes = await Effect.runPromise(
+        handleWorkflowTool("read_workflow", { workflowId: "wf-1" }, wfStore, "a1", "k1", new Set(["a1"]), "UTC", () =>
+          Effect.succeed(false),
+        ),
+      );
+      const wfText = wfRes?.contentItems[0]?.text ?? "";
+      assert.ok(Buffer.byteLength(wfText) <= 32_000);
+      assert.equal(wfText.includes(secret), false);
+      assert.equal(wfText.includes("ops@example.com"), true);
+      const wfJson = JSON.parse(wfText);
+      assert.equal(wfJson.truncated, true);
+      assert.equal(wfJson.nodes[0].fields.prompt.includes("[redacted-unscanned]"), false);
+
+      const fullNodeRes = await Effect.runPromise(
+        handleWorkflowTool(
+          "read_workflow",
+          { workflowId: "wf-1", nodeId: "n-0" },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      const fullNodeJson = JSON.parse(fullNodeRes?.contentItems[0]?.text ?? "{}");
+      assert.equal(fullNodeJson.node.fields.prompt.includes("...[truncated "), false);
+      assert.equal(fullNodeJson.node.fields.prompt.includes("[INFO] step 23 contact ops@example.com"), true);
+      assert.equal(fullNodeJson.node.fields.prompt.includes(secret), false);
+      assert.equal(fullNodeJson.node.fields.prompt.includes("[redacted-unscanned]"), false);
+
+      const refusedTruncatedEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-0", fields: { prompt: wfJson.nodes[0].fields.prompt } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedTruncatedEdit?.success, false);
+      const refusedMaskEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-0", fields: { prompt: fullNodeJson.node.fields.prompt } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedMaskEdit?.success, false);
+
+      const unscannedNodeRes = await Effect.runPromise(
+        handleWorkflowTool(
+          "read_workflow",
+          { workflowId: "wf-1", nodeId: "n-1", field: "prompt" },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      const unscannedNodeJson = JSON.parse(unscannedNodeRes?.contentItems[0]?.text ?? "{}");
+      assert.equal(unscannedNodeJson.value.includes("[redacted-unscanned]"), true);
+      const refusedUnscannedEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-1", fields: { prompt: `${unscannedNodeJson.value} now` } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedUnscannedEdit?.success, false);
+
+      const chromeKey = createHash("sha256").update("u1").digest("hex").slice(0, 8);
+      const chromeRefs = Array.from({ length: 24 }, (_, i) => `[e${i}] button "Item ${i}" ops@example.com`).join("\n");
+      const snap = `${chromeRefs}\n${"line ".repeat(4_800)} key=${secret} ${" end ".repeat(6_200)}`;
+      const chromeRes = await Effect.runPromise(
+        runClientBrowserTool(
+          {
+            tabs: () => [
+              { chrome: "c1", tabs: [{ id: "1", title: "T", url: "https://example.com", active: true }], commands: [] },
+            ],
+            dropped: () => false,
+            call: () => Effect.succeed({ tab: null, text: snap, image: null }),
+          },
+          ["u1"],
+          { id: "a1", name: "Ada" },
+          "run_script",
+          { tabId: `chrome:${chromeKey}:c1:1`, script: "return await snapshot();", finalSnapshot: false },
+        ),
+      );
+      const chromeText = chromeRes.contentItems[0]?.type === "inputText" ? chromeRes.contentItems[0].text : "";
+      const chromeJson = JSON.parse(chromeText);
+      assert.equal(chromeJson.status, "completed");
+      assert.ok(chromeJson.value.length <= 32_000);
+      assert.equal(typeof chromeJson.valueCut, "string");
+      assert.equal(chromeText.includes(secret), false);
+      assert.equal(chromeText.includes("[redacted-unscanned]"), false);
+      assert.equal(chromeJson.value.includes('[e23] button "Item 23" ops@example.com'), true);
+    },
+  },
 ];
 
 let passed = 0;
@@ -1157,7 +1730,7 @@ const failures: Array<{ name: string; error: unknown }> = [];
 
 for (const entry of CASES) {
   try {
-    entry.run();
+    await entry.run();
     passed += 1;
     process.stdout.write(`ok ${entry.name}\n`);
   } catch (error) {
