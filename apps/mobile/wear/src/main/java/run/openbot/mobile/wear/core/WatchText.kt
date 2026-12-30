@@ -1,5 +1,8 @@
 package run.openbot.mobile.wear.core
 
+import android.content.Context
+import run.openbot.mobile.wear.R
+
 object TextKey {
   const val STATE_APPROVAL = "mobile.watch.state.approval"
   const val STATE_QUESTION = "mobile.watch.state.question"
@@ -10,6 +13,16 @@ object TextKey {
   const val DICTATE = "mobile.watch.action.dictate"
   const val MESSAGE = "mobile.watch.action.message"
   const val LISTEN = "mobile.watch.action.listen"
+  const val TALK = "mobile.watch.action.talk"
+  const val VOICE_PHONE_TITLE = "mobile.watch.voice.phone.title"
+  const val VOICE_PHONE_DETAIL = "mobile.watch.voice.phone.detail"
+  const val VOICE_MICROPHONE = "mobile.watch.voice.microphone"
+  const val VOICE_STARTING = "mobile.chat.liveVoice.phase.starting"
+  const val VOICE_MUTE = "mobile.chat.liveVoice.mute"
+  const val VOICE_UNMUTE = "mobile.chat.liveVoice.unmute"
+  const val VOICE_INTERRUPT = "mobile.chat.liveVoice.interrupt"
+  const val VOICE_SEND_NOW = "mobile.chat.liveVoice.sendNow"
+  const val VOICE_END = "mobile.chat.liveVoice.end"
   const val STOP = "mobile.watch.action.stop"
   const val SEND = "mobile.watch.action.send"
   const val AGAIN = "mobile.watch.action.again"
@@ -45,6 +58,9 @@ object TextKey {
   const val OFFLINE_TITLE = "mobile.watch.offline.title"
   const val OFFLINE_DETAIL = "mobile.watch.offline.detail"
   const val OFFLINE_UNLOCK = "mobile.watch.offline.unlock"
+  const val OFFLINE_NETWORK = "mobile.watch.offline.network"
+  const val OFFLINE_PHONE_UPDATE = "mobile.watch.offline.phoneUpdate"
+  const val SIGN_IN = "mobile.watch.android.signIn"
   const val UPDATED = "mobile.watch.updated"
   const val DISCONNECTED_TITLE = "mobile.watch.disconnected.title"
   const val DISCONNECTED_DETAIL = "mobile.watch.disconnected.detail"
@@ -66,11 +82,15 @@ object TextKey {
       APPROVAL_ON_PHONE,
       QUESTION_ON_PHONE,
       QUESTION_PRIVATE,
+      NEXT,
       TAKEOVER_ON_PHONE,
       DONE_ON_PHONE,
       OFFLINE_TITLE,
       OFFLINE_DETAIL,
       OFFLINE_UNLOCK,
+      OFFLINE_PHONE_UPDATE,
+      VOICE_PHONE_TITLE,
+      VOICE_PHONE_DETAIL,
       DISCONNECTED_DETAIL,
       LOCKED_DETAIL,
       EMPTY,
@@ -91,13 +111,27 @@ data class WatchText(val values: Map<String, String> = emptyMap()) {
   fun optional(key: String): String? = values[key]?.takeIf { it.isNotEmpty() }
 
   companion object {
-    val Empty = WatchText()
+    @Volatile
+    var BuiltIn = WatchText()
+      private set
+
+    fun install(context: Context) {
+      BuiltIn =
+        WatchText(
+          mapOf(
+            TextKey.OFFLINE_TITLE to context.getString(R.string.watch_offline_title),
+            TextKey.OFFLINE_UNLOCK to context.getString(R.string.watch_offline_unlock),
+            TextKey.SIGN_IN to context.getString(R.string.watch_sign_in),
+            TextKey.RETRY to context.getString(R.string.watch_retry),
+          ),
+        )
+    }
 
     fun of(snapshot: WatchSnapshot?): WatchText =
       when (snapshot) {
         is WatchSnapshot.Ready -> WatchText(snapshot.snapshot.text)
         is WatchSnapshot.Locked -> WatchText(snapshot.snapshot.text)
-        is WatchSnapshot.SignedOut, null -> Empty
+        is WatchSnapshot.SignedOut, null -> BuiltIn
       }
   }
 }

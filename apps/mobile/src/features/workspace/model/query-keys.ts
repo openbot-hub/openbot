@@ -22,6 +22,8 @@ type AgentRecordPart =
   | "task-limit"
   | "new-chat"
   | "plan-card"
+  | "auto-continue"
+  | "compaction-size"
   | "email-send"
   | "builtin-memory"
   | "memory-source"
@@ -38,6 +40,8 @@ export const AGENT_SETTINGS_PARTS: readonly string[] = [
   "task-limit",
   "new-chat",
   "plan-card",
+  "auto-continue",
+  "compaction-size",
   "email-send",
   "builtin-memory",
   "memory-source",
@@ -54,6 +58,7 @@ export const queryKeys = {
   hostedServerPlans: (...scope: [QueryScope] | []) => ["hosted-server-plans", ...(scope[0] ?? [])],
   hostedServerCatalog: (...scope: [QueryScope] | []) => ["hosted-server-catalog", ...(scope[0] ?? [])],
   billing: (...scope: [QueryScope] | []) => ["billing", ...(scope[0] ?? [])],
+  license: (...scope: [QueryScope] | []) => ["license", ...(scope[0] ?? [])],
   credits: (...scope: [QueryScope] | []) => ["credits", ...(scope[0] ?? [])],
   creditActivity: (...scope: [QueryScope] | []) => ["credit-activity", ...(scope[0] ?? [])],
   referrals: (...scope: [QueryScope] | []) => ["referrals", ...(scope[0] ?? [])],
@@ -415,6 +420,7 @@ export const queryKeys = {
     routineId,
     "activity",
   ],
+  geminiLiveStatus: (serverId: string) => ["gemini-live-status", serverId],
   chatQueue: (...target: [] | [serverId: string] | [serverId: string, agentId: string]) => ["chat-queue", ...target],
   chatAttachment: (serverId: string, attachmentId: string) => ["chat-attachment", serverId, attachmentId],
   chatAttachments: (serverId: string) => ["chat-attachment", serverId],

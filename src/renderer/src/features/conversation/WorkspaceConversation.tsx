@@ -40,7 +40,7 @@ import { conversationThreads } from "../agent-threads/conversation-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createWorkingTurns } from "../agents/agent-activity";
-import { attentionKey } from "../agents/agent-runtime-snapshot";
+import { attentionKey, channelWorkFor } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
@@ -157,11 +157,14 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     waitedUsageLimits,
     setWaitedUsageLimits,
     failedModels,
+    heldModels,
     agentFailedModels,
     agentsWithPoolRoom,
     agentsWaitingForBackup,
     queues,
+    channelTurns,
     workingAgentIds,
+    wholeApproval,
   } = useTurns();
 
   const {
@@ -221,7 +224,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const mediaApproval = useDesktopMediaApproval();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { selectAgent, openAgentMessage, messageFocusRequest } = useNavigation();
+  const { selectAgent, canOpenAgent, openAgentMessage, messageFocusRequest } = useNavigation();
   const channels = useChannels();
   const conversationController = useConversationController();
   const sendToChannel = () => {
@@ -236,6 +239,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       },
     };
   };
+
+  const channelWork = createMemo(() => {
+    const agentId = activeAgent()?.id;
+    return channelWorkFor(agentId ? channelTurns()[agentId] : undefined, channels.state.channels);
+  });
 
   const workingTurns = createWorkingTurns();
   const agentWaits = createMemo(() =>
@@ -571,6 +579,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     modelOptions: agents.modelOptions,
     providers: () => agentStatus().providers,
     limited: usageLimited,
+    heldModels,
     startsOnBackup: (agentId) => agentsWaitingForBackup().includes(agentId),
     update: updateConversationAgent,
   });
@@ -583,6 +592,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     modelOptions: agents.modelOptions,
     providers: () => agentStatus().providers,
     limited: usageLimited,
+    heldModels,
   });
   const usageLimitWait = createMemo(() => usageLimitWaitFor(heldAgent(), usageLimitAsk() !== undefined));
   trackUsageLimitShown(() => {
@@ -640,6 +650,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         agent={conversationAgent()}
         agents={agentList()}
         mentionAgents={agentList().filter((agent) => !userPausedAgentIds().has(agent.id))}
+        namedAgents={agents.allProfiles()}
+        canOpenAgent={canOpenAgent}
         availableRoutineIds={activeRoutineIds()}
         routines={activeRoutines()}
         modelOptions={agents.modelOptions()}
@@ -661,6 +673,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         loadingOlder={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.olderLoading === true : false}
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}
         queue={mainQueue()}
+        channelWork={channelWork()}
         browserTabs={browserTabs()}
         activeBrowserTabId={activeBrowserTabId()}
         browserVisibilitySuspended={browserVisibilitySuspended()}
@@ -754,9 +767,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onAlwaysAllowApproval={alwaysAllowApproval()}
         onAllowForRequestApproval={allowForRequestApproval()}
         mediaApproval={mediaApproval}
+        wholeApproval={wholeApproval}
         agentAutoApproves={activeAgentAutoApproves()}
         remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
+        backupModelCalls={remoteAgentAdmin.backupModelCalls()}
         remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
+        remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
+        remoteCompactionSizeLoaded={remoteAgentAdmin.compactChatsAt() !== undefined}
         remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}
         remoteComputerUseLoaded={remoteAgentAdmin.computerUse() !== undefined}
         remoteNewChatLoaded={remoteAgentAdmin.allowNewChat() !== undefined}

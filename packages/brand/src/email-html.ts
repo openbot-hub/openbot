@@ -19,7 +19,6 @@ const DROPPED_ELEMENTS = [
   "embed",
   "applet",
   "portal",
-  "form",
   "input",
   "button",
   "textarea",
@@ -74,6 +73,17 @@ function remoteSource(value: string): string {
   return trimmed.startsWith("//") ? `https:${trimmed}` : trimmed.replace(/^http:/iu, "https:");
 }
 
+function firstPictureAddress(element: Element | null | undefined): string {
+  return /^[\s,]*([^\s,](?:\S*[^\s,])?)/u.exec(element?.getAttribute("srcset") ?? "")?.[1] ?? "";
+}
+
+function keepPictureAddress(picture: Element): void {
+  if (picture.getAttribute("src")?.trim()) return;
+  const address =
+    firstPictureAddress(picture) || firstPictureAddress(picture.closest("picture")?.querySelector("source[srcset]"));
+  if (address) picture.setAttribute("src", address);
+}
+
 function cleanPicture(element: Element, showRemote: boolean): boolean {
   const source = element.getAttribute("src") ?? "";
   element.removeAttribute("src");
@@ -115,7 +125,9 @@ function useLightScheme(style: Element) {
 
 export function cleanEmailHtml(source: string, showRemote: boolean): EmailHtmlContent {
   const parsed = new DOMParser().parseFromString(source, "text/html");
+  for (const picture of parsed.querySelectorAll("img")) keepPictureAddress(picture);
   for (const node of parsed.querySelectorAll(DROPPED_ELEMENTS)) node.remove();
+  for (const form of parsed.querySelectorAll("form")) form.replaceWith(...form.childNodes);
   let remote = false;
   for (const element of parsed.querySelectorAll("*")) {
     const tag = element.tagName.toLowerCase();

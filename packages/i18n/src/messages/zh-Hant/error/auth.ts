@@ -9,6 +9,7 @@ export const messages = {
     "此網路上的防火牆或代理阻止了 OpenBot 訪問 {host}。請讓網路管理員允許 {host}，然後重試。",
   "error.auth.signInFirst": "請先登入你的 OpenBot 帳戶。",
   "error.auth.signInRequired": "需要登入。",
+  "error.auth.accountNotSaved": "OpenBot 無法儲存此帳號。請嘗試重新登入。",
   "error.auth.chatColorUnavailable": "帳戶服務暫不支援聊天顏色。請稍後重試。",
   "error.auth.accountChangedDuringRegister": "註冊該伺服器期間，已登入的帳戶發生了變化。",
   "error.auth.hostCredentialUnavailable": "遠端主機的憑據不可用。請重新註冊該主機。",

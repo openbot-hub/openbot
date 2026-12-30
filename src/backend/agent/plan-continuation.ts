@@ -15,6 +15,7 @@ import {
   providerExitContinuationPrompt,
   routineRunContinuationPrompt,
 } from "./delivery-content";
+import { describesPromisedWork, promisesOnlyWork } from "./work-promise";
 
 const CONTINUATION_LIMIT = 30;
 
@@ -29,7 +30,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
-  openStep?: string;
+  openSteps?: readonly string[];
   elseStops?: true;
 }
 
@@ -49,6 +50,14 @@ const REST_OF_WORK = String.raw`(?:\s+(?:with|to|on)\s+(?:the\s+)?(?:next(?:\s+(
 const ASKS_TO_CONTINUE = new RegExp(
   String.raw`^(?:[^?？]*[.!]\s+)?(?:(?:(?:shall|should|can|may)\s+i|(?:do\s+you\s+)?want\s+me\s+to|would\s+you\s+like\s+me\s+to|ok(?:ay)?\s+(?:if\s+i|to))\s+)?${CONTINUE_VERB}${REST_OF_WORK}\s*\?+$`,
   "i",
+);
+const CODE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$|`[^`\n]+`/gmu;
+const ENDS_QUESTION = /[?？](?=[!！"'”’»)\]）」』]*(?:\s|$|\P{ASCII}|[:：]\s*$))/gu;
+const YES_OR_NO =
+  "(?:yes|yep|no|nope|sim|não|sí|oui|non|ja|nein|nee|tak|nie|да|нет|はい|いいえ|是的?|不是|没有|네|아니요)";
+const ANSWERS_YES_OR_NO = new RegExp(
+  String.raw`^[^\p{L}]*${YES_OR_NO}(?:\s+[-–—]\s|\s*(?:[–—.,:;!。、，：；！]|$))(?!\s*${YES_OR_NO}(?:\s+or\s|\s*(?:[.,:;!?)、。，：；！？）]|$)))`,
+  "iu",
 );
 const SENTENCE_CHAR = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 const NOT_WAITING = String.raw`(?!${SENTENCE_CHAR}*\b(?:(?:if|when|once|after|unless|until|as\s+soon\s+as)\s+(?:you|your)|get\s+back|once\s+approved|(?:your|the\s+user['’]s)\s+(?:approval|confirmation|permission)|later|tomorrow|next\s+(?:week|month|time)|back\s+in)\b)`;
@@ -301,6 +310,9 @@ const PROMISES_REQUEST =
 const ASKS_FOR_WORK =
   /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|hola|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue)|¿?\s*(?:(?:me|l[oa]s?)\s+)?(?:puedes?|pod[eé]s|podr[ií]as?))(?!\p{L})/iu;
 
+const ACCEPTS_POLITELY =
+  /^(?:yes|sure\s+thing|sounds\s+good|agreed|accepted|no\s+problem|of\s+course|certainly|absolutely|right\s+away|very\s+well|noted|request\s+received|leave\s+it\s+with\s+me|(?:roger|copy)\s+that|(?:thanks|thank\s+you)(?:\s+for\s+the\s+(?:request|details))?|(?:happy|glad)\s+to(?:\s+help)?|sim|com\s+certeza|sem\s+(?:dúvida|problemas?)|combinado|perfeito|ótimo|fechado|tranquilo|tudo\s+(?:bem|certo)|(?:está|tá)\s+(?:bem|bom)|obrigad[oa](?:\s+pelo\s+pedido)?|de\s+acordo|aceito|pedido\s+aceito|(?:pode\s+)?deixar?\s+comigo|pode\s+contar\s+comigo|(?:recebi|entendi)\s+(?:o|a|seu|sua)\s+(?:pedido|solicitação|tarefa|objetivo)|(?:recebi|entendi)\s+as\s+instruções|em\s+seguida)$/iu;
+
 const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
 
@@ -324,12 +336,25 @@ export function onlyAcknowledgesRequest(answer: string): boolean {
     PROMISES_REQUEST.test(clause) ||
     ES_ACCEPTS_REQUEST.test(clause) ||
     promisesSpanishWork(clause) ||
+    promisesOnlyWork(clause) ||
     announcesStep(clause);
+  const details = new Set(
+    answer.split(/(?<=[.!?…])\s+|\n+/u).flatMap((sentence) => {
+      const parts = answerClauses(sentence);
+      const promised = parts.findIndex(accepts);
+      return promised < 0 ? [] : parts.slice(promised + 1).filter(describesPromisedWork);
+    }),
+  );
   return (
     clauses.some(accepts) &&
     clauses.every(
       (clause) =>
-        ACKNOWLEDGES.test(clause) || ES_ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause),
+        ACKNOWLEDGES.test(clause) ||
+        ES_ACKNOWLEDGES.test(clause) ||
+        ACCEPTS_POLITELY.test(clause) ||
+        onlyRestatesRequest(clause) ||
+        accepts(clause) ||
+        details.has(clause),
     )
   );
 }
@@ -449,7 +474,7 @@ function leavesChineseWorkUndone(sentence: string): boolean {
 interface ClosingParts {
   earlier: string[];
   closing: string[];
-  asksBeforeList: boolean;
+  questionBeforeList: string | null;
 }
 
 function closingParts(plain: string): ClosingParts {
@@ -474,23 +499,33 @@ function closingParts(plain: string): ClosingParts {
   return {
     earlier: sentences.slice(0, -1),
     closing: [...sentences.slice(-1), ...items, ...introduced],
-    asksBeforeList: items.length > 0 && /[?？]/u.test(intro ?? ""),
+    questionBeforeList: intro !== undefined && items.length > 0 && /[?？]/u.test(intro) ? intro.trim() : null,
   };
+}
+
+function withoutMarkup(text: string): string {
+  return text.replace(/^(\s*)\*\s+/gmu, "$1- ").replace(/[*_`>#¡]/g, "");
+}
+
+export function asksAboveClosingList(answer: string | undefined): boolean {
+  const { questionBeforeList } = closingParts(withoutMarkup((answer ?? "").replace(CODE, "code")));
+  const line = questionBeforeList ?? "";
+  const marks = [...line.matchAll(ENDS_QUESTION)].map(({ index }) => index + 1);
+  return marks.some(
+    (mark, at) =>
+      !ASKS_TO_CONTINUE.test(line.slice(marks[at - 1] ?? 0, mark).trim()) &&
+      !ANSWERS_YES_OR_NO.test(line.slice(mark, marks[at + 1])),
+  );
 }
 
 export function leavesWorkUndone(answer: string | undefined): boolean {
   const text = answer?.trim() ?? "";
   if (text.length === 0 || text.length > UNDONE_WORK_ANSWER_MAX) return false;
-  const plain = text
-    .replace(/^(\s*)\*\s+/gmu, "$1- ")
-    .replace(/[*_`>#¡]/g, "")
-    .replace(FUTURE_CHECK_IN, "")
-    .trimEnd()
-    .replace(NOTHING_FROM_USER, "");
+  const plain = withoutMarkup(text).replace(FUTURE_CHECK_IN, "").trimEnd().replace(NOTHING_FROM_USER, "");
   if (REPORTS_BLOCK.test(plain)) return true;
   if (waitsForUser(answer)) return false;
-  const { earlier, closing, asksBeforeList } = closingParts(plain);
-  if (asksBeforeList) return false;
+  const { earlier, closing, questionBeforeList } = closingParts(plain);
+  if (questionBeforeList !== null) return false;
   const sentences = [...earlier, ...closing];
   if (
     !JAPANESE_KANA.test(plain) &&
@@ -620,6 +655,7 @@ export class PlanContinuation {
     nextStep: boolean;
     checkFirst: boolean;
     checkPlan: boolean;
+    ownWait: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence: readonly (string | null)[];
@@ -678,13 +714,12 @@ export class PlanContinuation {
     const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
       const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
       this.#keep(key, { ...base, kind: "finishCheck", shown: this.#shown(count, idleTurns), ...step });
-      const openStep = open[0]?.text;
       return {
         kind: "check",
         continuations: count,
         earlierGaps,
         ...step,
-        ...(openStep === undefined ? {} : { openStep }),
+        openSteps: open.map((step) => step.text),
       };
     };
     const stopUnlessUserMustAct = () => (input.checkPlan ? checkBefore("plan", true) : STOPPED);
@@ -698,7 +733,8 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= CONTINUATION_LIMIT) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
+    if (count >= CONTINUATION_LIMIT)
+      return chained && open.length > 0 && !input.ownWait ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =

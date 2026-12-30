@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { useAuth } from "../account/account-context";
+import { accountPort } from "../account/account-port";
 import { channelsPort } from "../channels/channels-port";
 import { useServers } from "../servers/servers-context";
 import { serversPort } from "../servers/servers-port";
@@ -11,16 +12,19 @@ import {
   pendingSendAttachmentIds,
   pendingSendServer,
 } from "./pending-send-link";
+import { keepSavedSendsOf } from "./stores/pending-send-storage";
 
 export function PendingSendBridge(): null {
-  const { servers } = useServers();
-  const { centralAuth } = useAuth();
+  const { servers, serversMatchAccount } = useServers();
+  const { centralAuth, signedInAccount } = useAuth();
   const { deliverHeldMessage } = useConversation();
   const { pendingSends } = useConversationController();
   createEffect(
     () => {
       const auth = centralAuth();
-      const states = new Map(servers().map((server) => [server.id, pendingSendServer(server)]));
+      const states = new Map(
+        serversMatchAccount() ? servers().map((server) => [server.id, pendingSendServer(server)]) : [],
+      );
       return {
         accountId: auth.status === "signed_in" ? auth.user.id : null,
         signedOut: auth.status === "signed_out",
@@ -58,13 +62,30 @@ export function PendingSendBridge(): null {
       });
     },
   );
+  createEffect(
+    () => signedInAccount()?.id,
+    (accountId) => {
+      if (accountId) void keepSendsOfSavedAccounts(accountId);
+    },
+  );
+
+  async function keepSendsOfSavedAccounts(accountId: string): Promise<void> {
+    const saved = await accountPort()
+      .auth.getAccounts()
+      .catch(() => null);
+    if (!saved?.complete) return;
+    const savedIds = saved.accounts.map((account) => account.id);
+    if (savedIds.includes(accountId) || untrack(signedInAccount)?.id !== accountId) return;
+    keepSavedSendsOf([accountId, ...savedIds]);
+  }
+
   return null;
 }
 
 export function createRemovedServerForgetting(
   conversation: Pick<ConversationController, "pendingSends" | "settleTypedPromptAnswers">,
 ): void {
-  const { servers, serversLoaded, serversLoadFailed } = useServers();
+  const { servers, serversLoaded, serversLoadFailed, serversMatchAccount } = useServers();
   const { centralAuth } = useAuth();
   const [account, setAccount] = createSignal<{ accountId: string; serverIds: string[] } | null>(null);
   let reads = 0;
@@ -92,7 +113,7 @@ export function createRemovedServerForgetting(
 
   forgetRemovedServers(conversation, () => {
     const accountId = signedInId();
-    if (accountId === null || !serversLoaded() || serversLoadFailed()) return null;
+    if (accountId === null || !serversLoaded() || serversLoadFailed() || !serversMatchAccount()) return null;
     const serverIds = servers().map((server) => server.id);
     const listed = account();
     return {

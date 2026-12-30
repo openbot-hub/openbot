@@ -18,19 +18,49 @@ const FIRST_MORNING_PLAN = join(ROOT, "src/renderer/src/features/first-morning/f
 const MOBILE_SRC = join(ROOT, "apps/mobile/src");
 const MOBILE_STORE = join(MOBILE_SRC, "features/chat/model/outbox-store.ts");
 const MOBILE_OUTBOX = join(MOBILE_SRC, "features/chat/model/outbox.ts");
+const MOBILE_OUTBOX_FILES = join(MOBILE_SRC, "features/chat/model/outbox-files.ts");
+const MOBILE_QUEUE_EDIT = join(MOBILE_SRC, "features/chat/model/queue-edit-storage.ts");
 const SAVED_PREFIX = "openbot:pending-send:";
 const SERVER_ID = "server-e2e";
 const ACCOUNT_ID = "account-e2e";
 const TARGET = { agentId: "agent-e2e", serverId: SERVER_ID };
 const HOUR_MS = 60 * 60 * 1_000;
 
+const phoneFiles = new Map<string, string>();
+const phoneFile = (path: string) => {
+  const text = phoneFiles.get(path);
+  if (text === undefined) throw new Error(`The phone has no file ${path}.`);
+  return text;
+};
+const phoneFileSystem = {
+  documentDirectory: "phone/",
+  EncodingType: { Base64: "base64" },
+  getInfoAsync: async (path: string) => ({ exists: phoneFiles.has(path) }),
+  readAsStringAsync: async (path: string) => phoneFile(path),
+  writeAsStringAsync: async (path: string, text: string) => void phoneFiles.set(path, text),
+  deleteAsync: async (path: string) => void phoneFiles.delete(path),
+  makeDirectoryAsync: async () => undefined,
+  copyAsync: async ({ from, to }: { from: string; to: string }) => void phoneFiles.set(to, phoneFile(from)),
+  moveAsync: async ({ from, to }: { from: string; to: string }) => {
+    phoneFiles.set(to, phoneFile(from));
+    phoneFiles.delete(from);
+  },
+};
+const phoneSecrets = new Map<string, string>();
+const phoneSecureStore = {
+  getItem: (key: string) => phoneSecrets.get(key) ?? null,
+  setItem: (key: string, value: string) => void phoneSecrets.set(key, value),
+  getItemAsync: async (key: string) => phoneSecrets.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void phoneSecrets.set(key, value),
+  deleteItemAsync: async (key: string) => void phoneSecrets.delete(key),
+};
+
 plugin({
   name: `${NAME}-module-paths`,
   setup(build) {
-    build.module("@openbot/ui/components/SkillPreview", () => ({
-      loader: "object",
-      exports: { skillExamplePrompt: () => "" },
-    }));
+    build.module("expo-file-system/legacy", () => ({ loader: "object", exports: phoneFileSystem }));
+    build.module("expo-secure-store", () => ({ loader: "object", exports: phoneSecureStore }));
+    build.module("expo-crypto", () => ({ loader: "object", exports: { randomUUID: () => crypto.randomUUID() } }));
     build.onResolve({ filter: /^@\// }, ({ path }) => ({
       path: Bun.resolveSync(join(MOBILE_SRC, path.slice(2)), ROOT),
     }));
@@ -200,6 +230,23 @@ const {
     isOwnSender(memberId: string): boolean;
   }): { task: string; title: string } | undefined;
 } = await import(pathToFileURL(FIRST_MORNING_PLAN).href);
+const {
+  createOutboxFiles,
+}: {
+  createOutboxFiles(scope: string): {
+    load(): Promise<SavedOutbox | null>;
+    save(outbox: SavedOutbox & { version: 1 }): Promise<void>;
+  } | null;
+} = await import(pathToFileURL(MOBILE_OUTBOX_FILES).href);
+const {
+  readQueueEditAsync,
+  saveQueueEdit,
+  deleteQueueEdit,
+}: {
+  readQueueEditAsync(key: string): Promise<{ keepAttachmentIds: string[] } | null>;
+  saveQueueEdit(key: string, edit: { keepAttachmentIds: string[] }): Promise<void>;
+  deleteQueueEdit(key: string): Promise<void>;
+} = await import(pathToFileURL(MOBILE_QUEUE_EDIT).href);
 const { OutboxStore }: { OutboxStore: new (options: MobileStoreOptions) => MobileStoreView } = await import(
   pathToFileURL(MOBILE_STORE).href
 );
@@ -464,7 +511,7 @@ const cases: { name: string; run: () => Promise<void> }[] = [
       const client = new Client(new Host(true));
       const files = (name: string, count: number) =>
         Array.from({ length: count }, (_, index) => ({ id: `${name}-${index}` }));
-      client.write("first", files("first", INPUT_LIMITS.attachments - 1));
+      client.write("first", files("first", INPUT_LIMITS.messageAttachments - 1));
       client.write("too many", files("too-many", 2));
       const drafts: DraftMap = {};
       heldSendsMover(
@@ -484,7 +531,7 @@ const cases: { name: string; run: () => Promise<void> }[] = [
       assert.deepEqual(client.states(), ["too many:held"]);
       assert.deepEqual(
         Object.values(drafts).map(({ text, attachments }) => [text, attachments.length]),
-        [["first", INPUT_LIMITS.attachments - 1]],
+        [["first", INPUT_LIMITS.messageAttachments - 1]],
       );
     },
   },
@@ -920,6 +967,91 @@ const cases: { name: string; run: () => Promise<void> }[] = [
       await waitFor("both messages arrive", () => host.messages.length === 2);
       assert.deepEqual(host.messages, ["old", "new"]);
       assert.equal(host.attempts, 2);
+    },
+  },
+  {
+    name: "Phone: a message or a queue edit with more than 10 files stays out of the data that a released app reads",
+    run: async () => {
+      phoneFiles.clear();
+      phoneSecrets.clear();
+      const message = (id: string, count: number, minute: number) => ({
+        clientMessageId: id,
+        target: { kind: "agent", serverId: SERVER_ID, agentId: TARGET.agentId },
+        text: id,
+        replyToMessageId: null,
+        files: Array.from({ length: count }, (_, index) => ({
+          id: `mobile-draft-attachment-${index + 1}`,
+          name: `${index}.pdf`,
+          mimeType: "application/pdf",
+          size: 1,
+          fileName: `${index}.pdf`,
+        })),
+        createdAt: new Date(Date.UTC(2026, 11, 28, 8, minute)).toISOString(),
+        firstAttemptAt: null,
+        repeatSafe: true,
+        state: "waiting",
+        messageId: null,
+        error: null,
+        returned: false,
+        stopped: false,
+      });
+      const outbox = createOutboxFiles("account");
+      assert.ok(outbox);
+      const ids = async () => (await outbox.load())?.messages.map(({ clientMessageId }) => clientMessageId);
+      const messages = [message("first", 10, 0), message("large", 50, 1), message("last", 0, 2)];
+      await outbox.save({ version: 1, messages });
+      const released = JSON.parse(phoneFile("phone/outbox/account/messages.json"));
+      assert.deepEqual(
+        released.messages.map((item: { files: unknown[] }) => item.files.length),
+        [10, 0],
+        "The released app reads only messages that it accepts.",
+      );
+      assert.deepEqual(await ids(), ["first", "large", "last"]);
+      phoneFiles.set("phone/outbox/account/messages.json", JSON.stringify({ version: 1, messages: [] }));
+      assert.deepEqual(await ids(), ["large"], "The large message is still there after the released app ran.");
+      await outbox.save({ version: 1, messages: [] });
+      assert.deepEqual(await ids(), []);
+
+      const attachments = (count: number) =>
+        Array.from({ length: count }, (_, index) => ({
+          id: `file-${index}`,
+          name: `${index}.pdf`,
+          size: 1,
+          kind: "file",
+          mimeType: "application/pdf",
+          previewKind: "pdf",
+          previewUrl: null,
+        }));
+      const edit = (count: number) => ({
+        editId: "edit",
+        initialized: true,
+        delivery: {
+          id: "delivery",
+          messageId: "message",
+          recipientAgentId: TARGET.agentId,
+          sender: { kind: "user" },
+          text: "Read these.",
+          attachments: attachments(count),
+          replyToMessageId: null,
+          status: "queued",
+          position: 1,
+          turnId: null,
+          error: null,
+          createdAt: "2026-12-28T08:00:00.000Z",
+        },
+        text: "Read these files.",
+        keepAttachmentIds: attachments(count).map(({ id }) => id),
+        addedAttachments: [],
+      });
+      await saveQueueEdit("queue-edit", edit(10));
+      assert.ok(phoneSecrets.get("queue-edit"));
+      await saveQueueEdit("queue-edit", edit(50));
+      assert.equal(phoneSecrets.get("queue-edit"), "", "The released app finds no edit that it cannot read.");
+      assert.equal((await readQueueEditAsync("queue-edit"))?.keepAttachmentIds.length, 50);
+      await saveQueueEdit("queue-edit", edit(3));
+      assert.equal((await readQueueEditAsync("queue-edit"))?.keepAttachmentIds.length, 3);
+      await deleteQueueEdit("queue-edit");
+      assert.equal(phoneSecrets.size, 0);
     },
   },
 ];

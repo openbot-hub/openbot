@@ -87,7 +87,7 @@ function moveHeldSendsToDrafts(
   const fits = (send: PendingSend) => {
     const key = JSON.stringify([send.channel, composerDraftKey(send.target)]);
     const draft = appendRestoredDraft(merged.get(key) ?? draftFor(send), send.draft);
-    if (draft.attachments.length > INPUT_LIMITS.attachments) return false;
+    if (draft.attachments.length > INPUT_LIMITS.messageAttachments) return false;
     merged.set(key, draft);
     return true;
   };

@@ -40,8 +40,10 @@ export const messages = {
   "mobile.channel.task.failed": "נכשלה",
   "mobile.channel.task.paused": "מושהית",
   "mobile.channel.task.resume": "המשך",
-  "mobile.channel.task.reassign": "שיוך מחדש",
+  "mobile.channel.task.reassign": "הקצאה מחדש",
   "mobile.channel.task.cancel": "ביטול משימה",
+  "mobile.channel.task.confirmRequest":
+    "הפעולה מבטלת את הבקשה כולה, לא רק את המשימה הזו. סוכנים שעדיין עובדים עליה ייעצרו, ולא יהיה אפשר להמשיך אותה. כדי לשמור על שאר העבודה, אפשר להמשיך את המשימה הזו או להקצות אותה מחדש.",
   "mobile.channel.task.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "mobile.channel.task.assignmentLoopMembers":
     "החברים העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
@@ -68,6 +70,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "ממתין - {holder} משתמש בדפדפן לפני {name}",
   "mobile.channel.chat.waitLimit": "ממתין - {name} הגיע למגבלת השימוש",
   "mobile.channel.chat.waitLimitReset": "ממתין - {name} הגיע למגבלת השימוש עד {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} ממתין ל-{service}, שלא שלח דבר במשך כמה דקות. אפשר להמתין או לעצור את העבודה.",
   "mobile.channel.chat.waitWork": "ממתין - {name} יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "mobile.channel.chat.waitStart": "ממתין - {name} עוד לא התחיל",
   "mobile.channel.chat.waitRestart": "ממתין - {name} יופעל מחדש אחרי שהמשימות שרצות יסתיימו",
@@ -80,6 +84,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "יתחיל כשמשימה פעילה תסתיים",
   "mobile.channel.chat.waitReasonFolder": "{holder} משתמש קודם בתיקייה {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} משתמש קודם בדפדפן",
+  "mobile.channel.chat.serviceSilentReason": "{service} לא שלח דבר במשך כמה דקות",
   "mobile.channel.chat.waitReasonWork": "יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "mobile.channel.chat.waitReasonStart": "עוד לא התחיל",
   "mobile.channel.chat.waitReasonRestart": "יופעל מחדש אחרי שהמשימות שרצות יסתיימו",

@@ -7,6 +7,8 @@ const SLEEP_GAP_INTERVALS = 4;
 export interface SilentTurnCandidate {
   agentId: string;
   turnId: string;
+  channelId: string | null;
+  service: string;
   since: number;
   noticeAfterMs: number;
   retry: boolean;
@@ -16,6 +18,7 @@ export interface SilentTurnSources {
   candidates(): SilentTurnCandidate[];
   running(): boolean;
   changed(): void;
+  channelChanged(channelId: string): void;
   noticeAfterMs?: number | undefined;
 }
 
@@ -27,6 +30,8 @@ export class SilentTurns {
   #awakeSince = 0;
   #announced = "[]";
   readonly #read = new Set<string>();
+  readonly #readChannelTurns = new Map<string, string>();
+  #silentChannelTurns = new Map<string, string>();
 
   constructor(sources: SilentTurnSources) {
     this.#sources = sources;
@@ -43,15 +48,27 @@ export class SilentTurns {
     this.#timer.unref();
   }
 
-  current(): AgentRuntimeSilentTurn[] {
+  #silent(): SilentTurnCandidate[] {
     const now = Date.now();
     return this.#sources
       .candidates()
       .filter(
         ({ since, noticeAfterMs }) =>
           now - Math.max(since, this.#awakeSince) >= (this.#sources.noticeAfterMs ?? noticeAfterMs),
-      )
+      );
+  }
+
+  current(): AgentRuntimeSilentTurn[] {
+    return this.#silent()
+      .filter(({ channelId }) => channelId === null)
       .map(({ agentId, turnId, since, retry }) => ({ agentId, turnId, since, retry }));
+  }
+
+  channelService(turnId: string): string | null {
+    const silent = this.#silent().find((turn) => turn.turnId === turnId);
+    if (!silent || silent.channelId === null) return null;
+    this.#readChannelTurns.set(turnId, silent.channelId);
+    return silent.service;
   }
 
   read(): AgentRuntimeSilentTurn[] {
@@ -70,12 +87,24 @@ export class SilentTurns {
     this.#timer = null;
   }
 
+  #checkChannels(): void {
+    const silent = new Map<string, string>();
+    for (const { channelId, turnId } of this.#silent()) if (channelId !== null) silent.set(turnId, channelId);
+    const started = [...silent].filter(([turnId]) => !this.#silentChannelTurns.has(turnId));
+    const ended = [...this.#silentChannelTurns, ...this.#readChannelTurns].filter(([turnId]) => !silent.has(turnId));
+    this.#silentChannelTurns = silent;
+    this.#readChannelTurns.clear();
+    for (const channelId of new Set([...started, ...ended].map(([, changed]) => changed)))
+      this.#sources.channelChanged(channelId);
+  }
+
   #check(): void {
     const now = Date.now();
     if (now - this.#checkedAt > this.#intervalMs * SLEEP_GAP_INTERVALS) this.#awakeSince = now;
     this.#checkedAt = now;
     const current = JSON.stringify(this.current());
     if ([this.#announced, ...this.#read].some((sent) => sent !== current)) this.#sources.changed();
+    this.#checkChannels();
     if (!this.#sources.running()) this.dispose();
   }
 }

@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "حاول مرة أخرى.",
   "mobile.chat.dictation.microphoneUnavailable":
     "تعذّر تشغيل الميكروفون. قد تكون هناك مكالمة أو تطبيق آخر يستخدمه. أنهِ ذلك، ثم حاول مرة أخرى.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "لم يبدأ تشغيل الميكروفون. أغلق التطبيقات الأخرى التي تستخدم الميكروفون أو تغيّر صوت هذا الهاتف، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.dictation.unavailable": "الإملاء غير متاح",
   "mobile.chat.dictation.languageUnsupported": "لا يدعم التعرّف على الكلام لغتك.",
   "mobile.chat.dictation.serviceUnavailable": "التعرّف على الكلام متوقف أو غير متاح على هذا الجهاز.",
@@ -324,6 +326,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "اختر ملفًا باسم أقصر.",
   "mobile.chat.attachment.damaged": "المرفق تالف. اختره مرة أخرى.",
   "mobile.chat.attachment.tooLarge": "{name} أكبر من {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "يمكن أن يصل إجمالي حجم ملفات الرسالة الواحدة إلى {limit} على هذا الهاتف. أرسل الملفات الأخرى في رسالة جديدة.",
   "mobile.chat.attachment.cameraPermission": "اسمح بالوصول إلى الكاميرا في الإعدادات لالتقاط صورة.",
   "mobile.chat.attachment.cameraUnavailable": "لا توجد كاميرا في هذا الجهاز.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -375,14 +379,21 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "لم يتم إرسال الرسالة. تحدّث مرة أخرى.",
   "mobile.chat.liveVoice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "mobile.chat.liveVoice.speakFailed": "تعذّرت قراءة الرد بصوت عالٍ.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "لم يبدأ تشغيل مكبر الصوت. أغلق التطبيقات الأخرى التي تشغّل صوت هذا الهاتف أو تغيّره، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.liveVoice.voiceNotReady": "اختر صوت الرد في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.voiceMissingTitle": "صوت الرد غير جاهز",
+  "mobile.chat.liveVoice.languageTitle": "لغة خاطئة؟",
+  "mobile.chat.liveVoice.languageBody":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
+  "mobile.chat.liveVoice.languageAction": "اختيار اللغة",
   "mobile.chat.liveVoice.voiceModelMissing": "لبدء محادثة صوتية، نزّل نموذج الصوت من الإعدادات > الصوت.",
   "mobile.chat.liveVoice.languageUnsupported":
     "لا يستطيع Supertonic 3 قراءة هذه اللغة. اختر صوت رد آخر في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "لم يقبل ElevenLabs مفتاح API.",
   "mobile.chat.liveVoice.elevenLabsPermission": "ينقص مفتاح ElevenLabs إذنٌ. تحقق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.networkNeeded": "يحتاج ElevenLabs إلى اتصال بالشبكة.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "لم يرد ElevenLabs. تحقّق من اتصالك، ثم حاول مرة أخرى.",
   "mobile.chat.liveVoice.voiceServerFailed": "تعذّر على خادم الصوت قراءة الرد. تحقّق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.gptUnsupported": "هذا الخادم لا يدعم GPT Live Voice. حدّث OpenBot على الكمبيوتر الذي يشغّله.",
   "mobile.chat.liveVoice.gptFailed": "تعذّر بدء GPT Live Voice. ألغِ كتم الميكروفون للمحاولة مرة أخرى.",
@@ -527,6 +538,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "ملف واحد",
   "mobile.chat.message.text": "نص الرسالة",
+  "mobile.chat.message.showFull": "عرض الرسالة كاملة",
   "mobile.chat.message.addReaction": "إضافة تفاعل",
   "mobile.chat.message.react": "التفاعل بـ {emoji}",
   "mobile.chat.message.moreEmoji": "المزيد من الرموز التعبيرية",
@@ -577,14 +589,6 @@ export const messages = {
     few: "{count} ملفات",
     many: "{count} ملفًا",
     other: "{count} ملف",
-  },
-  "mobile.chat.fileGallery.seeAll": {
-    zero: "عرض الملفات",
-    one: "عرض الملف",
-    two: "عرض الملفين",
-    few: "عرض كل الملفات ({count})",
-    many: "عرض كل الملفات ({count})",
-    other: "عرض كل الملفات ({count})",
   },
   "mobile.chat.fileGallery.position": "{current} من {total}",
   "mobile.chat.fileGallery.options": "خيارات الملفات",
@@ -724,6 +728,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "انتظرت هذه الرسالة أكثر من 24 ساعة. هل تريد إرسالها الآن؟",
   "mobile.chat.outbox.sendNow": "إرسال الآن",
   "mobile.chat.outbox.cancelSend": "عدم الإرسال",
+  "mobile.chat.outbox.cancelTitle": "هل تريد عدم إرسال هذه الرسالة؟",
+  "mobile.chat.outbox.cancelBody":
+    "يؤدي هذا إلى حذف الرسالة وملفاتها من هذا الهاتف. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "قد تكون هذه الرسالة قد وصلت إلى الخادم بالفعل. يؤدي هذا إلى إزالتها من هذا الهاتف فقط. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
   "mobile.chat.outbox.menuHint": "يعرض خيارات هذه الرسالة.",
   "mobile.chat.outbox.unconfirmed": "غير مؤكد. تحقق من الدردشة، ثم المس الرسالة مع الاستمرار لتعديلها أو إلغائها.",
   "mobile.chat.outbox.editFailed": "تعذّر فتح الرسالة لتعديلها.",
@@ -736,6 +745,7 @@ export const messages = {
   "mobile.chat.reply.to": "رد على: {text}",
   "mobile.chat.reply.attachment": "مرفق",
   "mobile.chat.reply.unavailable": "الرسالة غير متاحة",
+  "mobile.chat.reply.showOriginal": "إظهار الرسالة الأصلية",
   "mobile.chat.reply.stillWorking": "لا يزال العمل جاريًا",
   "mobile.chat.question.inputRequired": "مطلوب إدخال. {question}",
   "mobile.chat.activity.waitingForAnswer": "في انتظار إجابتك",
@@ -784,6 +794,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "جارٍ التفكير…",
   "mobile.chat.activity.starting": "جارٍ تشغيل {provider}…",
   "mobile.chat.activity.waitingForProvider": "في انتظار {provider}…",
+  "mobile.chat.activity.backgroundWork": "في انتظار العمل في الخلفية…",
   "mobile.chat.providerSilent": {
     zero: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
     one: "لم يرسل {provider} أي تحديث منذ دقيقة واحدة.",
@@ -858,6 +869,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "انتهت الطلبات",
   "mobile.chat.queue.providerRestart": "في انتظار إعادة تشغيل {provider}",
   "mobile.chat.queue.signIn": "في انتظار تسجيل الدخول إلى {provider}",
+  "mobile.chat.queue.serverBusy": "في انتظار ذاكرة متاحة على المضيف",
+  "mobile.chat.queue.turnLimit": "في انتظار سلسلة متاحة على المضيف",
+  "mobile.chat.queue.agentBusy": "في انتظار عمل آخر لهذا الوكيل",
+  "mobile.chat.queue.oneTurn": "في انتظار الدور الآخر للوكيل",
   "mobile.chat.queue.usageLimit": "تم بلوغ حد الاستخدام",
   "mobile.chat.queue.usageLimitResets": "تم بلوغ حد الاستخدام · يُعاد التعيين {time}",
   "mobile.chat.providerSignIn.title": "لم يتم تسجيل الدخول إلى {provider}",
@@ -866,6 +881,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "يعمل",
   "mobile.chat.queue.replyState.replied": "تم الرد",
   "mobile.chat.queue.replyState.failed": "فشل",
+  "mobile.chat.queue.replyState.interrupted": "انقطع",
   "mobile.chat.queue.repliesReadNext": "يقرأ {name} الردود تاليًا.",
   "mobile.chat.queue.repliesWaitForAll": "يقرأ {name} الردود عندما ينتهي كل زميل.",
   "mobile.chat.queue.repliesHide": "إخفاء هذه القائمة",
@@ -1008,11 +1024,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "مشاركة مرة واحدة",
   "mobile.chat.healthRequest.save": "حفظ مرة واحدة",
   "mobile.chat.healthRequest.alwaysAllow": "السماح دائمًا",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "السماح دائمًا لهذه المهمة الدورية",
   "mobile.chat.healthRequest.decline": "عدم المشاركة",
   "mobile.chat.healthRequest.declineSave": "عدم الحفظ",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "يقرأ هذا الوكيل بياناتك في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "يحفظ هذا الوكيل في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "تقرأ هذه المهمة الدورية بياناتك في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "تحفظ هذه المهمة الدورية في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
   "mobile.chat.healthRequest.askEveryTime": "السؤال في كل مرة",
   "mobile.chat.healthRequest.reading": "جارٍ القراءة من «صحتي»…",
   "mobile.chat.healthRequest.loading": "جارٍ تحميل طلب «صحتي»…",

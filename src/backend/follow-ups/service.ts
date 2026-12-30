@@ -43,7 +43,7 @@ import {
   type ProactivityActivity,
   switchActivity,
 } from "./activity";
-import { Assistance, acceptsSuggestion } from "./assistance";
+import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
   compactMail,
@@ -97,10 +97,12 @@ import {
   shownItems,
 } from "./review";
 import {
+  agentAnswer,
   applyPull,
   awaitsRetry,
   canReviewText,
   chatContext,
+  chatRows,
   chatSignal,
   deferMailCheck,
   deferSignals,
@@ -114,6 +116,7 @@ import {
   mailboxLabels,
   mailSignal,
   messageOwner,
+  PROACTIVE_TURN_PREFIX,
   recentSignals,
   recordReview,
   reviewDelay,
@@ -196,12 +199,13 @@ const POST_CONTEXT = 2 * DAY;
 const CONCURRENT_MEMBERS = 2;
 const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
 const LATER_PAGES = 10;
+const CHAT_PAGE = 100;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
 const CONTEXT_MESSAGES = 10;
 type RetriedSources = Record<"sources" | "later", ReviewInput["sources"]>;
 const byteLength = (texts: readonly string[]) => texts.reduce((total, text) => total + Buffer.byteLength(text), 0);
-const withoutAgentMessage = ({ agentMessage: _, ...source }: ReviewInput["sources"][number]) => source;
+const withoutAgentText = ({ agentMessage: _, agentAnswer: __, ...source }: ReviewInput["sources"][number]) => source;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -269,6 +273,7 @@ export class FollowUps implements RoutineDueSource {
       reviewing: (id) => this.#reviewing.has(id),
       holding: (id, agentId) => this.#holding(id)(agentId),
       messages: (id, agentId, ids) => this.#messages(id, agentId, ids),
+      chatSince: (id, agent, messageId) => this.#chatSince(id, agent, messageId),
       emit: (id, state, alert, posts) => {
         this.#emit(id, state, alert, posts, alert ? ASSISTANCE_CAPABILITY : undefined);
         if (alert || posts.length)
@@ -486,9 +491,11 @@ export class FollowUps implements RoutineDueSource {
       if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
         const all = [...sources, ...later];
         if (later.length > LATER_MESSAGES || byteLength(all.map(({ text }) => text)) > REVIEW_BYTES) return null;
-        const context = all.map(({ text, agentMessage = "" }) => text + agentMessage);
+        const context = all.map(
+          ({ text, agentMessage = "", agentAnswer }) => text + agentMessage + (agentAnswer?.text ?? ""),
+        );
         if (byteLength(context) <= REVIEW_BYTES) return { sources, later };
-        return { sources: sources.map(withoutAgentMessage), later: later.map(withoutAgentMessage) };
+        return { sources: sources.map(withoutAgentText), later: later.map(withoutAgentText) };
       }
       anchor = { type: "before", cursor: pageInfo.olderCursor };
     }
@@ -502,6 +509,24 @@ export class FollowUps implements RoutineDueSource {
     const anchor: ConversationPageAnchor = { type: "before", cursor };
     const page = database.readConversationPage(id, threadId, anchor, CONTEXT_MESSAGES, { history: "cursor" });
     return chatContext(message, page.messages, redact);
+  }
+
+  #chatSince(memberId: string, { id, threadId }: AgentSummary, messageId: string) {
+    const { database, redact } = this.options;
+    let messages: ConversationMessage[] = [];
+    let anchor: ConversationPageAnchor = { type: "latest" };
+    for (let page = 0; threadId && page < LATER_PAGES; page++) {
+      const read = database.readConversationPage(id, threadId, anchor, CHAT_PAGE, { history: "cursor" });
+      messages = [...read.messages, ...messages];
+      const start = messages.findIndex((message) => message.id === messageId);
+      if (start >= 0) {
+        messages = messages.slice(start);
+        break;
+      }
+      if (!read.pageInfo.olderCursor) break;
+      anchor = { type: "before", cursor: read.pageInfo.olderCursor };
+    }
+    return chatRows(messages, this.#senders(memberId), redact);
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -1358,6 +1383,7 @@ export class FollowUps implements RoutineDueSource {
     replyTo?: string | null,
   ): string | null {
     let guidance: string | null = null;
+    let postedDrafts: string | null = null;
     this.#background(() => {
       const memberId = senderId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
       const agent = this.options.agent(agentId);
@@ -1372,9 +1398,9 @@ export class FollowUps implements RoutineDueSource {
       if (!stored && this.options.sources.canStart?.(memberId) === false) return;
       const state = stored ?? initialState(this.options.timezone?.());
       if (!state.settings.enabled || (state.settings.agentIds && !state.settings.agentIds.includes(agentId))) return;
-      guidance =
-        this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo) ??
-        this.#postContext(memberId, state, agentId, threadId, text, replyTo);
+      const answer = this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo);
+      if (!answer && !replyTo) postedDrafts = this.#assistance.postedDrafts(memberId, state, agentId, threadId, text);
+      guidance = answer ?? this.#postContext(memberId, state, agentId, threadId, text, replyTo);
       if (guidance || !canReviewText(text)) return;
       if (highPriority(text)) guidance = this.#proactivityNote(memberId, state, agent, text);
       const providerKey = reviewProviderKey(agent);
@@ -1439,7 +1465,7 @@ export class FollowUps implements RoutineDueSource {
         .filter(Boolean)
         .join(" ");
     });
-    return guidance;
+    return [postedDrafts, guidance].filter((note) => note !== null).join("\n") || null;
   }
 
   completed(agentId: string, messages: readonly ConversationMessage[]): void {
@@ -1889,7 +1915,7 @@ export class FollowUps implements RoutineDueSource {
             .map((item) => {
               if (results.has(item.id)) {
                 if (!item.draft || shown.length > 1) return item.reason;
-                const message = `${item.reason}\n\n> ${item.draft.replaceAll("\n", "\n> ")}`;
+                const message = withQuotedDraft(item.reason, item.draft);
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);
@@ -1908,7 +1934,7 @@ export class FollowUps implements RoutineDueSource {
           : "";
       const body = this.options.redact(text).trim();
       if (!body || (local && (body.length > 700 || !safeOfferText(body))) || !allowed()) continue;
-      const turnId = `proactive-${randomUUID()}`;
+      const turnId = `${PROACTIVE_TURN_PREFIX}${randomUUID()}`;
       const at = iso(this.#now());
       const threadId = post(agentId, {
         id: turnId,
@@ -2138,6 +2164,8 @@ export class FollowUps implements RoutineDueSource {
     } else {
       const messages = read(batch.map((signal) => signal.messageId));
       const ordered = new Map(messages.map((message) => [message.id, message]));
+      const oldest = !first.result && batch.find((signal) => ordered.has(signal.messageId));
+      const chat = oldest ? this.#chatSince(memberId, agent, oldest.messageId) : [];
       for (const signal of batch) {
         const message = ordered.get(signal.messageId);
         if (!message) continue;
@@ -2147,7 +2175,7 @@ export class FollowUps implements RoutineDueSource {
           signal,
           text: text.slice(0, 1800),
           truncated: text.length > 1800,
-          ...(first.result ? {} : this.#chatContext(agent, message)),
+          ...(first.result ? {} : { ...this.#chatContext(agent, message), ...agentAnswer(chat, message.id) }),
         });
       }
     }

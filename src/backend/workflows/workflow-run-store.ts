@@ -31,6 +31,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 import { webhookReceiptCutoff } from "../webhook-route-store";
 import { isShortenedInput } from "./shortened-input";
@@ -311,12 +312,14 @@ export class WorkflowRunStore {
     const { connection } = this.#database;
     const rows = databaseRows(
       workflowId === undefined
-        ? connection.prepare(`${RUN_SELECT} WHERE status IN (${OPEN_RUN_STATUS_SQL}) ORDER BY started_at, run_id`).all()
-        : connection
-            .prepare(
-              `${RUN_SELECT} WHERE workflow_id = ? AND status IN (${OPEN_RUN_STATUS_SQL}) ORDER BY started_at, run_id`,
-            )
-            .all(workflowId),
+        ? cachedStatement(
+            connection,
+            `${RUN_SELECT} WHERE status IN (${OPEN_RUN_STATUS_SQL}) ORDER BY started_at, run_id`,
+          ).all()
+        : cachedStatement(
+            connection,
+            `${RUN_SELECT} WHERE workflow_id = ? AND status IN (${OPEN_RUN_STATUS_SQL}) ORDER BY started_at, run_id`,
+          ).all(workflowId),
     );
     const readable: StoredWorkflowRun[] = [];
     const unreadableIds = new Set<string>();
@@ -354,14 +357,15 @@ export class WorkflowRunStore {
 
   steps(runId: string): StoredWorkflowStep[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(`${STEP_SELECT} WHERE run_id = ? ORDER BY created_at, attempt, step_id`)
-        .all(runId),
+      cachedStatement(
+        this.#database.connection,
+        `${STEP_SELECT} WHERE run_id = ? ORDER BY created_at, attempt, step_id`,
+      ).all(runId),
     ).map(toStep);
   }
 
   step(stepId: string): StoredWorkflowStep | null {
-    const row = databaseRow(this.#database.connection.prepare(`${STEP_SELECT} WHERE step_id = ?`).get(stepId));
+    const row = databaseRow(cachedStatement(this.#database.connection, `${STEP_SELECT} WHERE step_id = ?`).get(stepId));
     return row ? toStep(row) : null;
   }
 
@@ -408,9 +412,10 @@ export class WorkflowRunStore {
 
   openSteps(): StoredWorkflowStep[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(`${STEP_SELECT} WHERE status IN (${OPEN_STEP_STATUS_SQL}) ORDER BY created_at, step_id`)
-        .all(),
+      cachedStatement(
+        this.#database.connection,
+        `${STEP_SELECT} WHERE status IN (${OPEN_STEP_STATUS_SQL}) ORDER BY created_at, step_id`,
+      ).all(),
     ).map(toStep);
   }
 
@@ -535,7 +540,7 @@ export class WorkflowRunStore {
     return (
       this.#database.connection
         .prepare(
-          "UPDATE workflow_steps SET delivery_id = ?, turn_id = NULL, updated_at = ? WHERE step_id = ? AND delivery_id = ? AND status = 'running'",
+          "UPDATE workflow_steps SET delivery_id = ?, turn_id = NULL, output = NULL, updated_at = ? WHERE step_id = ? AND delivery_id = ? AND status = 'running'",
         )
         .run(nextDeliveryId, now.toISOString(), stepId, deliveryId).changes > 0
     );

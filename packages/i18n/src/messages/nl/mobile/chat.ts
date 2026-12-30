@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Probeer opnieuw.",
   "mobile.chat.dictation.microphoneUnavailable":
     "De microfoon kon niet starten. Mogelijk gebruikt een gesprek of een andere app de microfoon. Beëindig dat en probeer opnieuw.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze telefoon aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.dictation.unavailable": "Dicteren is niet beschikbaar",
   "mobile.chat.dictation.languageUnsupported": "Spraakherkenning ondersteunt je taal niet.",
   "mobile.chat.dictation.serviceUnavailable": "Spraakherkenning staat uit of is niet beschikbaar op dit apparaat.",
@@ -225,6 +227,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Kies een bestand met een kortere naam.",
   "mobile.chat.attachment.damaged": "De bijlage is beschadigd. Selecteer de bijlage opnieuw.",
   "mobile.chat.attachment.tooLarge": "{name} is groter dan {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Op deze telefoon mogen de bestanden in één bericht samen {limit} zijn. Stuur de andere bestanden in een nieuw bericht.",
   "mobile.chat.attachment.cameraPermission": "Sta cameratoegang toe in Instellingen om een foto te maken.",
   "mobile.chat.attachment.cameraUnavailable": "Dit apparaat heeft geen camera.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -251,9 +255,17 @@ export const messages = {
   "mobile.chat.composer.suggestionUse": "Spatie om te gebruiken",
   "mobile.chat.composer.suggestionHint": "Voorgesteld bericht: {text}. Typ een spatie om het te gebruiken.",
   "mobile.chat.voice.listening": "Luisteren…",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "De luidspreker is niet gestart. Sluit andere apps die geluid op deze telefoon afspelen of aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.liveVoice.voiceMissingTitle": "De antwoordstem is niet klaar",
+  "mobile.chat.liveVoice.languageTitle": "Verkeerde taal?",
+  "mobile.chat.liveVoice.languageBody":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
+  "mobile.chat.liveVoice.languageAction": "Taal kiezen",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs antwoordde niet. Controleer je verbinding en probeer het opnieuw.",
   "mobile.chat.liveVoice.wordsKept":
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice kon niet starten",
@@ -390,6 +402,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Eén bestand",
   "mobile.chat.message.text": "Berichttekst",
+  "mobile.chat.message.showFull": "Hele bericht tonen",
   "mobile.chat.message.addReaction": "Voeg reactie toe",
   "mobile.chat.message.react": "Reageer met {emoji}",
   "mobile.chat.message.moreEmoji": "Meer emoji",
@@ -429,7 +442,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Voor het delen van meerdere afbeeldingen is de nieuwste versie van de app nodig.",
   "mobile.chat.fileGallery.count": { one: "{count} bestand", other: "{count} bestanden" },
-  "mobile.chat.fileGallery.seeAll": { one: "Bekijk {count} bestand", other: "Bekijk alle {count} bestanden" },
   "mobile.chat.fileGallery.position": "{current} van {total}",
   "mobile.chat.fileGallery.options": "Bestandsopties",
   "mobile.chat.fileGallery.downloadAll": "Alles downloaden",
@@ -535,6 +547,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Dit bericht heeft meer dan 24 uur gewacht. Nu versturen?",
   "mobile.chat.outbox.sendNow": "Nu versturen",
   "mobile.chat.outbox.cancelSend": "Niet versturen",
+  "mobile.chat.outbox.cancelTitle": "Dit bericht niet versturen?",
+  "mobile.chat.outbox.cancelBody":
+    "Het bericht en de bestanden worden van deze telefoon verwijderd. Berichten die erop wachten, kunnen daarna worden verstuurd.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "De server heeft dit bericht misschien al. Het wordt alleen van deze telefoon verwijderd. Berichten die erop wachten, kunnen daarna worden verstuurd.",
   "mobile.chat.outbox.menuHint": "Toont de opties voor dit bericht.",
   "mobile.chat.outbox.unconfirmed":
     "Niet bevestigd. Controleer de chat en houd daarna het bericht ingedrukt om het te bewerken of te annuleren.",
@@ -550,6 +567,7 @@ export const messages = {
   "mobile.chat.reply.to": "Antwoord op: {text}",
   "mobile.chat.reply.attachment": "Bijlage",
   "mobile.chat.reply.unavailable": "Bericht niet beschikbaar",
+  "mobile.chat.reply.showOriginal": "Oorspronkelijk bericht tonen",
   "mobile.chat.reply.stillWorking": "Werkt hier nog aan",
   "mobile.chat.question.inputRequired": "Invoer nodig. {question}",
   "mobile.chat.activity.waitingForAnswer": "Wacht op je antwoord",
@@ -599,6 +617,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Nadenken…",
   "mobile.chat.activity.starting": "{provider} wordt gestart…",
   "mobile.chat.activity.waitingForProvider": "Wachten op {provider}…",
+  "mobile.chat.activity.backgroundWork": "Wachten op achtergrondwerk…",
   "mobile.chat.providerSilent": {
     one: "{provider} heeft al {count} minuut geen update gestuurd.",
     other: "{provider} heeft al {count} minuten geen update gestuurd.",
@@ -658,6 +677,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Verzoeken beëindigd",
   "mobile.chat.queue.providerRestart": "Wachten tot {provider} herstart",
   "mobile.chat.queue.signIn": "Wacht op aanmelding bij {provider}",
+  "mobile.chat.queue.serverBusy": "Wachten op vrij geheugen op de host",
+  "mobile.chat.queue.turnLimit": "Wachten op een vrije thread op de host",
+  "mobile.chat.queue.agentBusy": "Wachten op ander werk van deze agent",
+  "mobile.chat.queue.oneTurn": "Wachten op de andere beurt van de agent",
   "mobile.chat.queue.usageLimit": "Gebruikslimiet bereikt",
   "mobile.chat.queue.usageLimitResets": "Gebruikslimiet bereikt · Reset op {time}",
   "mobile.chat.providerSignIn.title": "{provider} is niet aangemeld",
@@ -666,6 +689,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
   "mobile.chat.queue.replyState.failed": "Mislukt",
+  "mobile.chat.queue.replyState.interrupted": "Onderbroken",
   "mobile.chat.queue.repliesReadNext": "{name} leest hierna de antwoorden.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leest de antwoorden als elk teamlid klaar is.",
   "mobile.chat.queue.repliesHide": "Verberg deze lijst",
@@ -790,12 +814,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Eén keer delen",
   "mobile.chat.healthRequest.save": "Eén keer opslaan",
   "mobile.chat.healthRequest.alwaysAllow": "Altijd toestaan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Deze routine altijd toestaan",
   "mobile.chat.healthRequest.decline": "Niet delen",
   "mobile.chat.healthRequest.declineSave": "Niet opslaan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Deze agent leest je gegevens uit Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Deze routine leest je gegevens uit Gezondheid zonder te vragen terwijl deze chat open is.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Deze routine slaat gegevens op in Gezondheid zonder te vragen terwijl deze chat open is.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
   "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",

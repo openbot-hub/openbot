@@ -48,11 +48,15 @@ import { StaticI18nProvider } from "../../i18n-context";
 import { startupLoadingScene } from "../../startup-animation-preference";
 import { syncTextStyle } from "../../text-style-preference";
 import { ChatChartProvider } from "../conversation/chat-chart";
-import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
-import { clearStoredComposerDrafts } from "../conversation/composer-draft-storage";
+import {
+  clearStoredComposerDrafts,
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
+} from "../conversation/composer-draft-storage";
 import { clearSavedSends } from "../conversation/stores/pending-send-storage";
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { forgetFirstRun } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { SignInScene } from "../onboarding/SignInScene";
@@ -356,6 +360,7 @@ function WebAppContent() {
     if (ended) {
       clearStoredComposerDrafts();
       clearSavedSends();
+      forgetUnsavedAppData();
       clearServerLastOnline();
       forgetFirstRun();
       clearStoredQueueEdit();

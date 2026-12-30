@@ -1,7 +1,7 @@
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { createSignal, untrack } from "solid-js";
 import { z } from "zod";
-import { forgetSetup, readSaved, writeSaved } from "../onboarding/first-run-storage";
+import { forgetSetup, keepSetupOf, readSaved, writeSaved } from "../onboarding/first-run-storage";
 import { firstMorningGroup } from "./first-morning-plan";
 
 const STORAGE_KEY = "openbot:first-morning";
@@ -87,6 +87,12 @@ export function declineFirstMorning({ accountId, serverId, agentId, group, start
 export function forgetFirstRun(serverId?: string): void {
   if (serverId === undefined || untrack(record)?.serverId === serverId) saveFirstMorning(undefined);
   forgetSetup(serverId);
+}
+
+export function keepFirstRunOf(keeps: (accountId: string) => boolean): void {
+  const current = untrack(record);
+  if (current && !keeps(current.accountId)) saveFirstMorning(undefined);
+  keepSetupOf(keeps);
 }
 
 export function keepFirstMorningServers(accountId: string, serverIds: readonly string[]): void {

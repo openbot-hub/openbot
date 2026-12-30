@@ -96,7 +96,10 @@ Windows reports `provider_tree_supported: false`. A sample with a failed `ps` re
 comes from the change in each process's CPU time between two listings, so a command that starts
 and ends between two samples, such as a short tool run, is not counted. The main event loop uses
 a 20 ms timer (`src/main/event-loop-delay.ts`): each value is the time between two runs, less the
-20 ms interval. When the system clock moves back, that run gives no value.
+20 ms interval. When the system clock moves back, that run gives no value. On a desktop with no
+running turn, the timer stops at the next sample when no OpenBot window has focus or the computer had
+no input for 60 s, because it wakes the processor 50 times each second. It starts again when a turn
+starts, a window gets focus, or a sample finds a window in use.
 Database time comes from `AgentDatabaseSupervisor`, from the send of a statement to its answer or to
 the end of the host. The supervisor sends a statement only after the host reports ready, so the
 start of the host process is not counted. Renderer and child process exits other than a

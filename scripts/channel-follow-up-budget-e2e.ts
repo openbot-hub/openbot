@@ -25,6 +25,8 @@ import { agentSummary, createChannelService, isActiveAssignment, untilDefined } 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-follow-up-budget-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
 const PARENT_CHANGED = "The parent request changed.";
+const ROUTING_PROMPT_LIMIT = 120_000;
+const CROWD = 240;
 const OPEN_WORK_RULE = "Each entry of tasks lists in accepts";
 
 interface CaseReport {
@@ -55,6 +57,7 @@ interface Report {
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
   agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
+  crowdedRouting?: Record<string, { owner: string | null; error: string | null; prompt: number; listed: number }>;
   memberWork?: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
@@ -519,23 +522,25 @@ try {
   );
   cancelAll(orphans.channelId);
 
+  const requestFromRoutine = (channelId: string, text: string) =>
+    runCauseEffect(
+      service.command(
+        {
+          type: "request",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: null,
+          requestMessageId: randomUUID(),
+          origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
+        },
+        PERSON,
+      ),
+    );
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });
   routingAnswer = JSON.stringify({ taskId: routine.root.id });
   const routineCalls = routingCalls;
-  await runCauseEffect(
-    service.command(
-      {
-        type: "request",
-        operationId: randomUUID(),
-        channelId: routine.channelId,
-        text: "Check the launch notes again.",
-        recipientAgentId: null,
-        requestMessageId: randomUUID(),
-        origin: { kind: "routine", routineId: "routine-e2e", routineName: "Daily check", runId: randomUUID() },
-      },
-      PERSON,
-    ),
-  );
+  await requestFromRoutine(routine.channelId, "Check the launch notes again.");
   const routineTasks = await untilDefined(() => {
     const tasks = service.store.tasks(routine.channelId);
     return routingCalls > routineCalls && tasks.find((task) => task.id === routine.root.id)?.state === "queued"
@@ -548,6 +553,66 @@ try {
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);
+
+  const crowdedRouting: NonNullable<Report["crowdedRouting"]> = {};
+  report.crowdedRouting = crowdedRouting;
+  for (const [name, states, fromRoutine] of [
+    ["routineWithStoppedTasks", ["paused", "failed"], true],
+    ["personWithStoppedTasks", ["paused", "failed"], false],
+    ["routineWithActiveTasks", ["waiting"], true],
+    ["personWithActiveTasks", ["waiting"], false],
+  ] as const) {
+    const { channelId, root } = await startTask(`Crowded: ${name}`);
+    cancelAll(channelId);
+    const crowd = Array.from({ length: CROWD }, (_, index): ChannelTask => {
+      const id = randomUUID();
+      return {
+        ...root,
+        id,
+        rootTaskId: id,
+        requestMessageId: randomUUID(),
+        ownerAgentId: writer.id,
+        instruction: `${index} ${"Compare the orders with the stock list. ".repeat(20)}`,
+        state: states[index % states.length] ?? "paused",
+        error: "The provider stopped.",
+      };
+    });
+    service.store.update(service.store.get(channelId), { tasks: crowd });
+    const known = new Set(service.store.tasks(channelId).map((task) => task.id));
+    routingAnswer = JSON.stringify({ agentIds: [reviewer.id] });
+    routingPrompt = "";
+    const text = "Post the daily numbers.";
+    await (fromRoutine ? requestFromRoutine(channelId, text) : send(channelId, text, null));
+    const added = await untilDefined(
+      () =>
+        service.store
+          .tasks(channelId)
+          .find((task) => !known.has(task.id) && (task.ownerAgentId !== null || task.state === "paused")),
+      `the lead to route a request in a crowded channel: ${name}`,
+    );
+    const listed: string[] = routingPrompt ? offeredTasks().map((task: { id: string }) => task.id) : [];
+    crowdedRouting[name] = {
+      owner: added.ownerAgentId,
+      error: added.error,
+      prompt: routingPrompt.length,
+      listed: listed.length,
+    };
+    assert.equal(added.error, null, `Old tasks stopped a new request: ${name}.`);
+    assert.equal(added.ownerAgentId, reviewer.id, `The wrong member got the work: ${name}.`);
+    assert.ok(routingPrompt.length <= ROUTING_PROMPT_LIMIT, `The routing prompt is over its limit: ${name}.`);
+    assert.deepEqual(
+      listed,
+      states[0] === "waiting" ? crowd.slice(-listed.length).map((task) => task.id) : [],
+      `Routing did not get the newest active tasks: ${name}.`,
+    );
+    assert.equal(listed.length > 0, states[0] === "waiting");
+    assert.deepEqual(
+      service.store.tasks(channelId).filter((task) => crowd.some((item) => item.id === task.id)),
+      crowd,
+      `The request changed old tasks: ${name}.`,
+    );
+    cancelAll(channelId);
+  }
 
   const nameAnotherAgent = async (name: string, channelId: string, text: string, replyToMessageId: string) => {
     interrupted = [];
@@ -640,6 +705,42 @@ try {
   assert.equal(movedTasks.length, 1);
   assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
   settle(stopped.channelId);
+
+  for (const [name, text, state, quote, canWork, owners] of [
+    ["replyToEarlierAnswer", "Why this date?", "completed", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerOfStoppedTask", "Why this date?", "paused", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerWhileAnotherWorks", "Why this date?", "running", "answer", true, [reviewer.id, writer.id]],
+    ["replyToEarlierAnswerNamesOwner", "@Ben why this date?", "completed", "answer", true, [reviewer.id]],
+    ["replyToEarlierAnswerOfDeletedAgent", "Why this date?", "completed", "answer", false, [reviewer.id]],
+    ["replyToEarlierHandoff", "Use the new date.", "completed", "handoff", true, [reviewer.id]],
+  ] as const) {
+    const moved = await startTask(name);
+    const quoted = agentMessage(moved.channelId, moved.root.id, writer, "The launch is on Monday.");
+    if (quote === "answer") quoted.message.author = "assistant";
+    assert.equal(isChannelHandoff(quoted), quote === "handoff");
+    service.store.update(service.store.get(moved.channelId), {
+      tasks: [{ ...moved.root, ownerAgentId: reviewer.id, state }],
+      assignments: [
+        {
+          ...moved.leadTurn,
+          agentId: reviewer.id,
+          state: state === "running" ? "running" : "completed",
+          turnId: randomUUID(),
+        },
+      ],
+      messages: [quoted],
+    });
+    deletedAgentId = canWork ? null : writer.id;
+    const tasks = await nameAnotherAgent(name, moved.channelId, text, quoted.id);
+    deletedAgentId = null;
+    assert.deepEqual(
+      tasks.map((task) => task.ownerAgentId),
+      owners,
+      `The reply went to the wrong agent: ${name}.`,
+    );
+    assert.deepEqual(interrupted, [], `The reply stopped an agent: ${name}.`);
+    settle(moved.channelId);
+  }
 
   for (const [name, waiting, limited] of [
     [

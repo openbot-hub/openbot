@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type AgentModelOption,
   type AgentRuntimeSnapshot,
+  agentAutoApprovalEnabled,
   BROWSER_SECRET_RESPONSE_PATH,
   LEGACY_AGENT_REASONING_EFFORTS,
 } from "@openbot/contracts/ipc";
@@ -48,6 +49,7 @@ import {
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import { AGENT_CHANNEL_TURNS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-turns-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-steps-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-turn-retry-v1";
@@ -90,12 +92,14 @@ import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { toAgentRemovalFailed } from "../src/backend/agent/agent-removal";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { ApprovalAutomation, readApprovalAutomation } from "../src/main/approval-automation-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -285,7 +289,23 @@ try {
   await runCauseEffect(agentStore.initialize());
   await runCauseEffect(mailbox.initialize());
   await runCauseEffect(team.initialize());
-  agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
+  const approvalFile = join(userData, "openbot-approval-automation-v3.json");
+  const knownAgentIds = () => agentStore.list().map((agent) => agent.id);
+  const approvals = new ApprovalAutomation({
+    path: approvalFile,
+    initial: await runCauseEffect(readApprovalAutomation(approvalFile, knownAgentIds())),
+    knownAgentIds,
+  });
+  agents = new AgentService({
+    store: agentStore,
+    mailbox,
+    browser: idleAgentBrowser,
+    sidebarLayout: sidebar,
+    approvalAutomation: approvals,
+    deleteWithRevokedApproval: (agentId, remove) => approvals.deleteAgent(agentId, remove).pipe(toAgentRemovalFailed),
+  });
+  const host = agents;
+  approvals.subscribe(() => host.notifyAgentsChanged());
   const identity = await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
   const source = await runCauseEffect(
     agents.createAgentProfile({
@@ -455,6 +475,42 @@ try {
     assert.ok(Array.isArray(listed.body));
     assert.equal(listed.body.filter((value) => record(value, "agent").name === copy.name).length, 1);
     return { copyId: text(copy.id, "copy id"), layoutKeys: Object.keys(layout).sort() };
+  });
+
+  await step("v3 duplicate: a copy keeps Ask first, and is refused when Ask first cannot be saved", async () => {
+    const path = `/v1/agents/${source.id}/duplicate`;
+    const sendDuplicate = () =>
+      wire(port, {
+        protocol: TEAM_PROTOCOL_V3,
+        method: "POST",
+        path,
+        body: { operationId: randomUUID() },
+        token: member.token,
+      });
+    const savedLevel = async (agentId: string) => {
+      const saved = await runCauseEffect(readApprovalAutomation(approvalFile, knownAgentIds()));
+      return agentAutoApprovalEnabled(saved, agentId) ? "full" : "ask";
+    };
+    const fullCopy = await savedLevel(duplicate.copyId);
+    assert.equal(fullCopy, "full", "A copy of a Full access agent did not keep Full access.");
+
+    await runCauseEffect(approvals.set({ agentId: source.id, autoApprove: false }));
+    const copied = await sendDuplicate();
+    assert.equal(copied.status, 201);
+    const copyId = text(record(record(copied.body, "duplicate").bot, "bot").id, "copy id");
+    const askCopy = { now: approvals.autoApproves(copyId) ? "full" : "ask", afterRestart: await savedLevel(copyId) };
+    assert.deepEqual(askCopy, { now: "ask", afterRestart: "ask" }, "A copy of an Ask first agent got Full access.");
+    await runCauseEffect(host.deleteAgent(copyId));
+
+    const before = knownAgentIds();
+    await rm(approvalFile);
+    await mkdir(approvalFile);
+    const refused = await sendDuplicate();
+    await rm(approvalFile, { recursive: true });
+    assert.ok(refused.status >= 400, `A copy without Ask first was made: ${refused.status}.`);
+    assert.deepEqual(knownAgentIds(), before, "A refused copy stayed on the host.");
+    await runCauseEffect(approvals.set({ agentId: source.id, autoApprove: true }));
+    return { fullCopy, askCopy, refusedStatus: refused.status };
   });
 
   await step("v3 duplicate: refuses a body that is not exactly `{operationId}`", async () => {
@@ -650,6 +706,12 @@ try {
   const runtimeSnapshot = hostAgents.getRuntimeSnapshot.bind(hostAgents);
   const sourceBackgroundWork = { agentId: source.id, taskId: null, since: 1_700_000_000_000 };
   const sourcePlanStep = { agentId: source.id, turnId: "turn-source", current: 2, total: 4 };
+  const sourceChannelTurn = {
+    agentId: source.id,
+    channelId: "channel-source",
+    threadId: "thread-source-channel",
+    turnId: "turn-source-channel",
+  };
   const sourceSilentTurn = { agentId: source.id, turnId: "turn-source", since: 1_700_000_000_000, retry: true };
   hostAgents.getRuntimeSnapshot = () => ({
     ...runtimeSnapshot(),
@@ -662,6 +724,15 @@ try {
     planSteps: [sourcePlanStep, { agentId: duplicate.copyId, turnId: "turn-copy", current: 1, total: 3 }],
     workingAgents: [{ agentId: source.id }, { agentId: duplicate.copyId }],
     silentTurns: [sourceSilentTurn, { ...sourceSilentTurn, agentId: duplicate.copyId, turnId: "turn-copy" }],
+    channelTurns: [
+      sourceChannelTurn,
+      {
+        agentId: duplicate.copyId,
+        channelId: "channel-copy",
+        threadId: "thread-copy-channel",
+        turnId: "turn-copy-channel",
+      },
+    ],
   });
 
   async function openScopedEvents(capabilities: readonly string[], token: string = member.token) {
@@ -804,7 +875,7 @@ try {
   const snapshotCases: {
     capability: ReturnType<typeof teamCapabilitiesForProtocol>[number];
     gets: string;
-    key: "backgroundWork" | "planSteps" | "workingAgents" | "silentTurns";
+    key: "backgroundWork" | "planSteps" | "workingAgents" | "silentTurns" | "channelTurns";
     relay: Parameters<typeof createTeamProtocolV8Event>[2];
     expected: object;
     hasSource: (snapshot: AgentRuntimeSnapshot) => boolean | undefined;
@@ -845,6 +916,15 @@ try {
       expected: sourceSilentTurn,
       hasSource: ({ silentTurns }) => silentTurns?.some((turn) => turn.agentId === source.id && turn.retry),
       malformed: { botId: source.id, since: "now" },
+    },
+    {
+      capability: AGENT_CHANNEL_TURNS_CAPABILITY,
+      gets: "the channel turn of each agent",
+      key: "channelTurns",
+      relay: { channelTurns: true },
+      expected: sourceChannelTurn,
+      hasSource: ({ channelTurns }) => channelTurns?.some((turn) => turn.channelId === sourceChannelTurn.channelId),
+      malformed: { botId: source.id, channelId: "", threadId: "t", turnId: "u" },
     },
   ];
   for (const { capability, gets, key, relay, expected, hasSource, malformed } of snapshotCases) {
@@ -1355,6 +1435,37 @@ try {
     assert.equal(decodeTeamProtocolV8BaseCurrentEvent(malformed).kind, "invalid");
     return { relayed: relayed.status, malformed: "invalid" };
   });
+
+  await step(
+    "browser-secret-handoff: a code request with letters keeps its released fields; a bad value fails closed",
+    async () => {
+      const request = { ...takeover, secret: { method: "otp" as const, origin: "https://app.example.com", digits: 6 } };
+      const codeEvent = (letters: boolean) =>
+        scopedEvent("browser-takeover-requested", teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9), () =>
+          hostAgents.emit("event", {
+            type: "browser-takeover-requested",
+            request: letters ? { ...request, secret: { ...request.secret, letters: true } } : request,
+          }),
+        );
+      const wire = await codeEvent(true);
+      const secret = record(record(wire.request, "request").secret, "secret");
+      assert.deepEqual(secret, { ...request.secret, letters: true });
+      const olderHost = await codeEvent(false);
+      const read = (event: unknown) => {
+        const decoded = decodeTeamProtocolV8BaseCurrentEvent(event);
+        assert.ok(decoded.kind === "known" && decoded.event.type === "browser-takeover-requested");
+        return decoded.event.request.secret;
+      };
+      assert.deepEqual(read(wire), { ...request.secret, letters: true });
+      assert.deepEqual(read(olderHost), request.secret);
+      const malformed = {
+        ...wire,
+        request: { ...record(wire.request, "request"), secret: { ...secret, letters: "yes" } },
+      };
+      assert.equal(decodeTeamProtocolV8BaseCurrentEvent(malformed).kind, "invalid");
+      return { fields: Object.keys(secret).sort(), malformed: "invalid" };
+    },
+  );
 
   const verificationLink = "https://accounts.google.com/v3/signin/continue?sarp=1&scc=1&plt=team-api-e2e";
   const accountError = {

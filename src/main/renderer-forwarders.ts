@@ -17,6 +17,7 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type NotificationRules,
+  type SavedAccountsState,
   type ServerNotificationLevel,
   type SpeechModelStatus,
   type UpdateStatus,
@@ -39,6 +40,12 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  AGENTS_SYNC_COLLECTION,
+  HIDDEN_AGENTS_SYNC_COLLECTION,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION,
+  SIDEBAR_PINS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import { redactText } from "@openbot/logging";
 import {
@@ -65,11 +72,13 @@ import {
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { notificationRulesAllow, notificationTargetMuted } from "@openbot/team-client/notification-rules";
 import type { RequestReminder } from "@openbot/team-client/request-reminders";
-import { BrowserWindow, Notification } from "electron";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
+import { BrowserWindow, type NativeImage, Notification } from "electron";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
+import type { AgentPictureLookup } from "./agent-notification-pictures";
 import type { HostAnalytics } from "./analytics";
 import {
   closeRetainedNotification,
@@ -112,6 +121,7 @@ export interface RendererForwarderDependencies {
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
     RemoteServerManager,
+    | "localServerGone"
     | "activeServerId"
     | "list"
     | "request"
@@ -131,6 +141,7 @@ export interface RendererForwarderDependencies {
   getFormat: () => AppFormat;
   desktopNotificationsEnabled: () => boolean;
   notificationPreviewEnabled: () => boolean;
+  agentPicture: AgentPictureLookup;
 }
 
 const ANSWER_LOOKUP_LIMIT = 20;
@@ -145,8 +156,27 @@ const SELECTED_SERVER_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
   "sidebar-layout-changed",
   "hidden-agents-changed",
 ]);
+const SIDEBAR_LIST_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "agents-changed",
+  "hidden-agents-changed",
+  "sidebar-layout-changed",
+  "sidebar-pins-changed",
+]);
+const SIDEBAR_LIST_COLLECTIONS: ReadonlySet<string> = new Set([
+  AGENTS_SYNC_COLLECTION.name,
+  HIDDEN_AGENTS_SYNC_COLLECTION.name,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION.name,
+  SIDEBAR_PINS_SYNC_COLLECTION.name,
+]);
 const WORKFLOW_NOTICE_LENGTH = 200;
 const CHANNEL_READ_GAP_MS = 250;
+
+function agentNotification(
+  { title, body }: { title: string; body: string },
+  picture: NativeImage | null | undefined,
+): Notification {
+  return new Notification({ title, body, ...(picture ? { icon: picture } : {}) });
+}
 
 export function createRendererForwarders({
   getMainWindow,
@@ -161,6 +191,7 @@ export function createRendererForwarders({
   getFormat,
   desktopNotificationsEnabled,
   notificationPreviewEnabled,
+  agentPicture,
   ownAgentNotificationLevels,
   ownNotificationRules,
 }: RendererForwarderDependencies) {
@@ -174,24 +205,58 @@ export function createRendererForwarders({
     return window.isFocused() || getSecondaryWindows().some((secondary) => secondary.isFocused());
   }
 
-  function windowShowsConversation(window: BrowserWindow, serverId: string, agentId: string | null): boolean {
-    if (agentId === null) return true;
-    const chat = chatWindowTarget(window);
-    if (chat === null) return window === getMainWindow();
-    return chat.serverId === serverId && chat.agentId === agentId;
+  function deliverAgentEvent(
+    target: BrowserWindow,
+    mainWindow: BrowserWindow,
+    serverId: string,
+    agentId: string | null,
+    selectedServerEvent: boolean,
+    activeServerId: string | null,
+    listKey: string | null,
+    scoped: { serverId: string; event: AgentEvent; bufferedLive?: boolean },
+  ): void {
+    const chat = agentId !== null || selectedServerEvent ? chatWindowTarget(target) : null;
+    const showsConversation =
+      agentId === null
+        ? true
+        : chat === null
+          ? target === mainWindow
+          : chat.serverId === serverId && chat.agentId === agentId;
+    const showsServer = !selectedServerEvent
+      ? true
+      : chat !== null
+        ? chat.serverId === serverId
+        : target !== mainWindow || activeServerId === serverId;
+    if (showsConversation && showsServer) {
+      if (listKey) {
+        sendNewestAfterLoad(target, listKey, () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped));
+      } else {
+        sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+      }
+    } else if (listKey) {
+      missedSends.get(target)?.delete(listKey);
+    }
   }
 
-  function windowServerId(window: BrowserWindow): string | null {
-    const chat = chatWindowTarget(window);
-    if (chat !== null) return chat.serverId;
-    if (window !== getMainWindow()) return null;
-    return getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID;
-  }
+  const missedSends = new WeakMap<BrowserWindow, Map<string, () => boolean>>();
 
-  function windowShowsServerEvent(window: BrowserWindow, serverId: string, event: AgentEvent): boolean {
-    if (!SELECTED_SERVER_EVENTS.has(event.type)) return true;
-    const selected = windowServerId(window);
-    return selected === null || selected === serverId;
+  function sendNewestAfterLoad(window: BrowserWindow, key: string, send: () => boolean): void {
+    if (send()) {
+      missedSends.get(window)?.delete(key);
+      return;
+    }
+    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
+    const waiting = missedSends.get(window);
+    if (waiting) {
+      waiting.set(key, send);
+      return;
+    }
+    const missed = new Map([[key, send]]);
+    missedSends.set(window, missed);
+    window.webContents.once("did-stop-loading", () => {
+      missedSends.delete(window);
+      for (const [missedKey, missedSend] of missed) sendNewestAfterLoad(window, missedKey, missedSend);
+    });
   }
 
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
@@ -200,15 +265,22 @@ export function createRendererForwarders({
     if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
     const agentId = conversationAgentId(event);
-    for (const target of appWindows()) {
-      if (windowShowsConversation(target, serverId, agentId) && windowShowsServerEvent(target, serverId, event)) {
-        sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+    const selectedServerEvent = SELECTED_SERVER_EVENTS.has(event.type);
+    const activeServerId = selectedServerEvent ? (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID) : null;
+    const listKey = SIDEBAR_LIST_EVENTS.has(event.type) ? `${serverId}\n${event.type}` : null;
+    deliverAgentEvent(window, window, serverId, agentId, selectedServerEvent, activeServerId, listKey, scoped);
+    const secondary = getSecondaryWindows();
+    if (secondary.length > 0) {
+      for (const target of secondary) {
+        deliverAgentEvent(target, window, serverId, agentId, selectedServerEvent, activeServerId, listKey, scoped);
       }
     }
     if (event.type === "browser-changed" && serverId !== LOCAL_SERVER_ID) {
       forwardBrowserDisplayState(serverId, { tabs: event.tabs, activeTabId: event.activeTabId });
     }
-    void notifyAgentEvent(serverId, event).catch(() => undefined);
+    if (event.type !== "conversation-delta" && event.type !== "turn-progress") {
+      void notifyAgentEvent(serverId, event).catch(() => undefined);
+    }
     if (event.type === "channels-changed") refreshChannels(serverId);
   }
 
@@ -365,10 +437,17 @@ export function createRendererForwarders({
         ((agentId, channelId) =>
           notificationRulesAllow(rules, { kind: "channel", agentId, channelId }, "computer", now)),
     });
+    const lookups = agentPictures(
+      serverId,
+      agents,
+      replies.map((reply) => reply.agentId),
+    );
+    const pictures = lookups instanceof Promise ? await lookups : lookups;
+    if (level() === null) return;
     for (const reply of replies) {
       const channelId = reply.sideThreadId ?? reply.channelId;
       const key = `${serverId}\n${channelId}`;
-      const notification = new Notification({ title: reply.title, body: reply.body });
+      const notification = agentNotification(reply, pictures.get(reply.agentId));
       const shown = channelNotifications.get(key);
       if (shown) closeRetainedNotification(shown);
       channelNotifications.set(key, notification);
@@ -404,6 +483,29 @@ export function createRendererForwarders({
     return readChannels(serverId)
       .catch(() => null)
       .then((channels) => (channels ? eventChannelIn(channels, threadId) : null));
+  }
+
+  function agentPictures(
+    serverId: string,
+    agents: readonly ClientAgentSummary[],
+    agentIds: readonly string[],
+  ): Map<string, NativeImage | null> | Promise<Map<string, NativeImage | null>> {
+    const lookups = [...new Set(agentIds)].map(
+      (agentId) =>
+        [
+          agentId,
+          agentPicture(
+            serverId,
+            agents.find((agent) => agent.id === agentId),
+          ),
+        ] as const,
+    );
+    const ready = new Map<string, NativeImage | null>();
+    for (const [agentId, lookup] of lookups) if (!(lookup instanceof Promise)) ready.set(agentId, lookup);
+    if (ready.size === lookups.length) return ready;
+    return Promise.all(lookups.map(async ([agentId, lookup]) => [agentId, await lookup] as const)).then(
+      (pictures) => new Map(pictures),
+    );
   }
 
   const remoteAgents = new Map<string, ClientAgentSummary[]>();
@@ -455,6 +557,8 @@ export function createRendererForwarders({
 
   const requestNotifications = new Map<string, Notification | null>();
 
+  const teammateQuestions = new TeammateQuestionHold();
+
   const shownReminders = new Set<ShownReminder>();
 
   function withdrawReminder(key: string, current: ShownReminder | null = null): void {
@@ -480,12 +584,13 @@ export function createRendererForwarders({
   }
 
   function withdrawSettledNotifications(serverId: string, snapshot: AgentRuntimeSnapshot): void {
+    teammateQuestions.synced(serverId, snapshot);
     const reminded = [...shownReminders].flatMap((reminder) => [...reminder.keys]);
     for (const key of settledRequestKeys(serverId, snapshot, new Set([...requestNotifications.keys(), ...reminded])))
       withdrawRequestNotification(key);
   }
 
-  async function notifyAgentEvent(serverId: string, received: AgentEvent): Promise<void> {
+  async function notifyAgentEvent(serverId: string, received: AgentEvent, summary?: string): Promise<void> {
     if (received.type === "follow-ups-changed") {
       if (!received.alert || !replyLevel(serverId)) return;
       const rules = await savedNotificationRules(serverId);
@@ -518,6 +623,16 @@ export function createRendererForwarders({
       return;
     }
     withdrawResolvedNotification(serverId, received);
+    if (received.type === "runtime-snapshot" && serverId === LOCAL_SERVER_ID)
+      teammateQuestions.synced(serverId, received.snapshot);
+    if (
+      teammateQuestions.holds(
+        serverId,
+        received,
+        (question) => void notifyAgentEvent(serverId, question).catch(() => undefined),
+      )
+    )
+      return;
     if (teammateTurnCompleted(received)) return;
     const sideThread = received.type === "thread-turn-completed" && !received.routine;
     const taskId = received.type === "thread-turn-completed" ? received.taskId : null;
@@ -551,7 +666,7 @@ export function createRendererForwarders({
     const mostOpen = agentId === null ? null : new Map([[agentId, "all" as const]]);
     if (!rules && !notifyLevel(mostOpen)) return;
     const requestKey = notificationRequestKey(serverId, event);
-    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules !== null);
+    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules !== null, summary);
     if (!requestNotifications.has(requestKey)) requestNotifications.set(requestKey, null);
     try {
       await showAgentNotification(serverId, event, notifyLevel, requestKey, null, rules !== null);
@@ -567,17 +682,18 @@ export function createRendererForwarders({
     requestKey: string | null,
     routineTaskId: string | null,
     byRules: boolean,
+    summary?: string,
   ): Promise<void> {
     const preview = notificationPreviewEnabled();
     const answer =
-      preview && event.type === "turn-completed" && event.status === "completed"
+      preview && summary === undefined && event.type === "turn-completed" && event.status === "completed"
         ? routineTaskId
           ? routineTurnAnswer(serverId, event.agentId, routineTaskId, event.turnId)
           : turnAnswer(serverId, event.agentId, event.turnId)
         : null;
     const agentLookup = notificationAgents(serverId);
     const agents = agentLookup instanceof Promise ? await agentLookup : agentLookup;
-    const reply = answer ? await answer : null;
+    const reply = summary ?? (answer ? await answer : null);
     const lookup = eventChannel(serverId, event);
     const channel = lookup instanceof Promise ? await lookup : lookup;
     const levelLookup = byRules ? null : agentNotificationLevels(serverId);
@@ -606,9 +722,15 @@ export function createRendererForwarders({
             preview && notificationPreviewEnabled() ? { reply, redact: redactText } : null,
             channel,
           );
-    if (!content || (requestKey && !requestNotifications.has(requestKey))) return;
+    if (!content) return;
+    const pictureLookup = agentPicture(
+      serverId,
+      agents.find((agent) => agent.id === content.agentId),
+    );
+    const picture = pictureLookup instanceof Promise ? await pictureLookup : pictureLookup;
+    if (!notifyLevel(levels, null, channelId) || (requestKey && !requestNotifications.has(requestKey))) return;
     const openedChannelId = content.channelId && (channel?.sideThreadId ?? content.channelId);
-    const notification = new Notification({ title: content.title, body: content.body });
+    const notification = agentNotification(content, picture);
     if (requestKey) {
       const previous = requestNotifications.get(requestKey);
       if (previous) closeRetainedNotification(previous);
@@ -663,6 +785,11 @@ export function createRendererForwarders({
         agentNotificationLevels(serverId),
         Promise.all(waiting.map(({ request }) => eventChannel(serverId, request))),
       ]);
+      const pictures = await agentPictures(
+        serverId,
+        agents,
+        waiting.flatMap(({ request }) => agentEventAgentId(request) ?? []),
+      );
       const server = shownServer();
       const enabled = desktopNotificationsEnabled();
       const now = Date.now();
@@ -694,7 +821,8 @@ export function createRendererForwarders({
         withdrawReminder(key, shown);
       }
       shown.keys = new Set(allowed.map(({ key }) => key));
-      const notification = new Notification({ title: content.title, body: content.body });
+      const oneAgent = allowed.every((request) => request.content.agentId === content.agentId);
+      const notification = agentNotification(content, oneAgent ? pictures.get(content.agentId) : null);
       shown.notification = notification;
       releaseWhenNotificationGone(notification, () => shownReminders.delete(shown));
       const openedChannelId = content.channelId && (oldest.channel?.sideThreadId ?? content.channelId);
@@ -767,7 +895,7 @@ export function createRendererForwarders({
   }
 
   function forwardWorkflowNotice(notice: WorkflowNotice): void {
-    if (!desktopNotificationsEnabled()) return;
+    if (getRemoteServerManager()?.localServerGone || !desktopNotificationsEnabled()) return;
     const rules = ownNotificationRules();
     const target = {
       kind: notice.kind === "output" ? ("workflow" as const) : notice.kind,
@@ -832,33 +960,37 @@ export function createRendererForwarders({
     showRetainedNotification(notification);
   }
 
-  function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
-    if (serverId !== (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID)) return;
-    for (const window of BrowserWindow.getAllWindows()) {
-      sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
-    }
+  function isBrowserOverlayWindow(window: BrowserWindow): boolean {
+    if (window.isDestroyed()) return false;
+    const contents = window.webContents;
+    if (!contents || contents.isDestroyed()) return false;
+    const url = typeof contents.getURL === "function" ? contents.getURL() : "";
+    if (url.length === 0) return false;
+    const query = url.indexOf("?");
+    const hash = url.indexOf("#");
+    const end = query === -1 ? (hash === -1 ? url.length : hash) : hash === -1 ? query : Math.min(query, hash);
+    const path = end === url.length ? url : url.slice(0, end);
+    return path.endsWith("/browser-pip.html") || path.endsWith("/browser-window.html");
   }
 
-  const missedUpdateStatuses = new WeakMap<BrowserWindow, UpdateStatus>();
-
-  function sendUpdateStatus(window: BrowserWindow, status: UpdateStatus): void {
-    if (sendToRenderer(window, IPC_ENDPOINTS.update.event, status)) {
-      missedUpdateStatuses.delete(window);
-      return;
+  function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
+    if (serverId !== (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID)) return;
+    const main = getMainWindow();
+    const aliveMain = main && !main.isDestroyed() ? main : null;
+    const secondary = aliveMain ? getSecondaryWindows() : [];
+    if (aliveMain) {
+      sendToRenderer(aliveMain, IPC_ENDPOINTS.browser.displayState, state);
+      for (const window of secondary) sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
     }
-    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
-    const waiting = missedUpdateStatuses.has(window);
-    missedUpdateStatuses.set(window, status);
-    if (waiting) return;
-    window.webContents.once("did-stop-loading", () => {
-      const missed = missedUpdateStatuses.get(window);
-      missedUpdateStatuses.delete(window);
-      if (missed) sendUpdateStatus(window, missed);
-    });
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window === aliveMain || (secondary.length > 0 && secondary.includes(window))) continue;
+      if (isBrowserOverlayWindow(window)) sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
+    }
   }
 
   function forwardUpdateStatus(status: UpdateStatus): void {
-    for (const window of appWindows()) sendUpdateStatus(window, status);
+    for (const window of appWindows())
+      sendNewestAfterLoad(window, "update", () => sendToRenderer(window, IPC_ENDPOINTS.update.event, status));
   }
 
   function forwardComputerUseState(state: import("@openbot/contracts/ipc").ComputerUseState): void {
@@ -954,7 +1086,11 @@ export function createRendererForwarders({
   }
 
   function forwardSyncChanged(serverId: string, name: string): void {
-    for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+    for (const target of appWindows()) {
+      const send = () => sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+      if (SIDEBAR_LIST_COLLECTIONS.has(name)) sendNewestAfterLoad(target, `${serverId}\nsync:${name}`, send);
+      else send();
+    }
   }
 
   function forwardTeamPresence(
@@ -1018,8 +1154,16 @@ export function createRendererForwarders({
     sendToRenderer(window, IPC_ENDPOINTS.auth.extensionSignInRequestsChanged);
   }
 
-  function notifyAgentMessage(serverId: string, event: AgentEvent): void {
-    void notifyAgentEvent(serverId, event).catch(() => undefined);
+  function forwardSavedAccounts(state: SavedAccountsState): void {
+    const window = getMainWindow();
+    if (!window || window.isDestroyed()) return;
+    sendToRenderer(window, IPC_ENDPOINTS.auth.accountsChanged, state);
+  }
+
+  function notifyAgentMessage(serverId: string, event: AgentEvent, summary: string): void {
+    if (event.type !== "conversation-delta" && event.type !== "turn-progress") {
+      void notifyAgentEvent(serverId, event, summary).catch(() => undefined);
+    }
   }
 
   return {
@@ -1063,6 +1207,7 @@ export function createRendererForwarders({
     forwardInstanceTransferDownloadProgress,
     forwardOwnerTransfersChanged,
     forwardExtensionSignInRequestsChanged,
+    forwardSavedAccounts,
   };
 }
 

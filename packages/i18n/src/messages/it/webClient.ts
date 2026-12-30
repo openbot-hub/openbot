@@ -33,7 +33,7 @@ export const messages = {
     "Crea un server ospitato per chattare con i tuoi agenti da questo browser. Puoi anche eseguire OpenBot sul tuo computer o unirti a un server con un invito.",
   "webClient.connect.stepInstall": "Installa OpenBot sul tuo computer e aprilo.",
   "webClient.connect.stepSignIn": "Accedi con il tuo indirizzo email.",
-  "webClient.connect.stepRemote": "In OpenBot, apri Impostazioni server > Membri e attiva Pubblica questo server.",
+  "webClient.connect.stepRemote": "In OpenBot, apri Impostazioni server > Membri e attiva «Pubblica il server».",
   "webClient.notice.download": "Ottieni OpenBot",
   "webClient.notice.createServer": "Crea un server ospitato",
   "webClient.notice.join": "Entra con un invito",
@@ -58,7 +58,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot non ha capito questa registrazione. Parla di nuovo. Se succede ancora, il proprietario o un amministratore di questo server può scegliere un altro modello in Impostazioni server → Agenti → Riconoscimento vocale.",
   "webClient.voice.liveTimedOut":
-    "La voce dal vivo di Codex non si è avviata in tempo. Controlla la connessione a internet e riprova.",
+    "La voce dal vivo di GPT non si è avviata in tempo. Controlla la connessione a internet e riprova.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI non è riuscita ad avviare la voce dal vivo. La causa può essere l'account ChatGPT di questo server o un problema di OpenAI. Riprova più tardi, oppure usa un altro account ChatGPT su questo server.",
   "webClient.settings.preferences.title": "Preferenze",
   "webClient.settings.preferences.description": "Scegli la lingua e i suoni di OpenBot per questo browser.",
   "webClient.error.checkConversation": "Prima di inviare di nuovo, controlla la conversazione.",

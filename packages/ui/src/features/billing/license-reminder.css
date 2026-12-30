@@ -116,6 +116,10 @@
   }
 }
 
+:root[data-openbot-ambient-motion-paused] .license-reminder-art :is(.license-hand, .license-heart) {
+  animation-play-state: paused;
+}
+
 @keyframes license-hand-float {
   from,
   to {

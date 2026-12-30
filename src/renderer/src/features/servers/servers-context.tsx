@@ -16,6 +16,7 @@ import { actionToast } from "../../action-toast";
 import { FALLBACK_HOST_STATUS } from "../../app-defaults";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useAuth } from "../account/account-context";
 import { sameData } from "../agents/agent-runtime-snapshot";
 import { refreshEndedPlansOnFocus, refreshMissingPlanDates } from "./ServerPlanReminder";
 import {
@@ -51,24 +52,45 @@ const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
     const { secondaryWindow } = usePlatform();
+    const { signedInAccount } = useAuth();
+    const signedInAccountId = () => signedInAccount()?.id ?? null;
+    const [listedAccountId, setListedAccountId] = createSignal<string | null>(null);
+    const serversMatchAccount = () => listedAccountId() === null || listedAccountId() === signedInAccountId();
+    const accountGeneration = createMemo<{ accountId: string | null; count: number }>(
+      (previous = { accountId: null, count: 0 }) => {
+        const accountId = listedAccountId();
+        if (!accountId || accountId === previous.accountId) return previous;
+        return { accountId, count: previous.accountId ? previous.count + 1 : previous.count };
+      },
+    );
+    const workspaceAccountId = () => accountGeneration().accountId ?? signedInAccountId();
     const [serversLoaded, setServersLoaded] = createSignal(false);
     const [serversLoadFailed, setServersLoadFailed] = createSignal(false);
     const [servers, writeServers] = createSignal<ServerSummary[]>([]);
     function setServers(next: ServerSummary[] | ((current: ServerSummary[]) => ServerSummary[])): void {
+      if (typeof next !== "function") setListedAccountId(untrack(signedInAccountId));
       writeServers((current) => keepEqualServers(current, typeof next === "function" ? next(current) : next));
     }
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
     const [joinServerOpen, setJoinServerOpen] = createSignal(false);
     const [recoveryAvailable, setRecoveryAvailable] = createSignal(false);
+    const [leftDefaultServer, setLeftDefaultServer] = createSignal(false);
     let recoveryRequest = 0;
-    function refreshRecovery(): void {
+    function refreshRecovery(listed = untrack(servers)): void {
       const request = ++recoveryRequest;
       setRecoveryAvailable(false);
-      if (untrack(servers).some((server) => server.kind === "local")) return;
+      setLeftDefaultServer(false);
+      if (listed.some((server) => server.kind === "local")) return;
       void serversPort()
         .localServers.recoveryAvailable()
         .then((available) => {
           if (request === recoveryRequest) setRecoveryAvailable(available);
+        })
+        .catch(() => undefined);
+      void serversPort()
+        .localServers.leftDefault()
+        .then((left) => {
+          if (request === recoveryRequest) setLeftDefaultServer(left);
         })
         .catch(() => undefined);
     }
@@ -233,7 +255,7 @@ const Servers = createSimpleContext({
       }
       showVersionNotices(value);
       setServers(value);
-      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery();
+      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery(value);
       if (!value.some((server) => server.kind === "remote") && untrack(localServerHidden)) setLocalServerHidden(false);
       moveLocalServerHiddenToAccount(value.find((server) => server.kind === "local"));
       const retryTarget = value.find(
@@ -472,6 +494,9 @@ const Servers = createSimpleContext({
       serversLoadFailed,
       refreshServers,
       setServers,
+      serversMatchAccount,
+      workspaceAccountId,
+      accountChanges: () => accountGeneration().count,
       setHostUpdateOpener,
       holdVersionNotices,
       activeServer,
@@ -482,6 +507,7 @@ const Servers = createSimpleContext({
       joinServerOpen,
       setJoinServerOpen,
       recoveryAvailable,
+      leftDefaultServer,
       refreshRecovery,
       createLocalServerOpen,
       setCreateLocalServerOpen,

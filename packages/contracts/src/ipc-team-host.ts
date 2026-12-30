@@ -10,6 +10,8 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { ScreenAssistantPreviewEvent } from "./team-protocol/screen-assistant-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -92,6 +94,7 @@ export interface ServerSummary {
   username?: string;
   active: boolean;
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -101,6 +104,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;
@@ -199,6 +203,8 @@ export interface TeamMemberSummary {
   role: TeamRole;
   createdAt: string;
   disabled: boolean;
+  licensed?: boolean;
+  guest?: boolean;
 }
 
 export interface TeamPresenceMember extends TeamMemberSummary {
@@ -322,6 +328,8 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | ScreenAssistantPreviewEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;
@@ -379,6 +387,8 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
     isTimestamp(value.createdAt) &&
     isBoolean(value.disabled) &&
+    (value.licensed === undefined || isBoolean(value.licensed)) &&
+    (value.guest === undefined || isBoolean(value.guest)) &&
     isBoolean(value.online) &&
     (value.typingAgentId === null || isIdentifier(value.typingAgentId))
   );

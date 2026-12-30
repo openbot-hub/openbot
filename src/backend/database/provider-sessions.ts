@@ -46,10 +46,40 @@ export class ProviderSessions {
     );
   }
 
+  activeProviderExternalSessionIds(threadIds: readonly string[]): {
+    byThreadProvider: Map<string, string>;
+    activeThreads: Set<string>;
+  } {
+    const byThreadProvider = new Map<string, string>();
+    const activeThreads = new Set<string>();
+    if (threadIds.length === 0) return { byThreadProvider, activeThreads };
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT thread_id, provider, external_session_id
+           FROM projection_provider_sessions
+           WHERE state = 'active' AND thread_id IN (SELECT value FROM json_each(?))
+           ORDER BY created_at DESC, last_event_sequence DESC`,
+        )
+        .all(JSON.stringify(threadIds)),
+    );
+    for (const row of rows) {
+      const threadId = requiredStringColumn(row, "thread_id");
+      const provider = requiredStringColumn(row, "provider");
+      if (!isAgentProvider(provider)) continue;
+      activeThreads.add(threadId);
+      const key = `${threadId}\0${provider}`;
+      if (!byThreadProvider.has(key)) {
+        byThreadProvider.set(key, requiredStringColumn(row, "external_session_id"));
+      }
+    }
+    return { byThreadProvider, activeThreads };
+  }
+
   listProviderSessions(threadId: string): ProviderSession[] {
     return databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT id, thread_id, provider, external_session_id, model, effort, state,
                   created_at, updated_at, resume_cursor
            FROM projection_provider_sessions
@@ -61,6 +91,25 @@ export class ProviderSessions {
       const session = this.#knownProviderRow(row);
       return session ? [session] : [];
     });
+  }
+
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    const threadIds = new Set<string>();
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT DISTINCT session.thread_id
+           FROM projection_provider_sessions AS session
+           LEFT JOIN provider_history_imports AS import_state ON import_state.session_id = session.id
+           WHERE session.state <> 'inactive'
+              OR import_state.session_id IS NULL
+              OR import_state.state <> 'complete'
+              OR import_state.updated_at < session.updated_at`,
+        )
+        .all(),
+    );
+    for (const row of rows) threadIds.add(requiredStringColumn(row, "thread_id"));
+    return threadIds;
   }
 
   #knownProviderRow(row: DynamicRecord): ProviderSession | null {

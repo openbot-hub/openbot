@@ -36,6 +36,7 @@ import {
   notificationForRequestReminder,
   notificationForSignInWait,
   notificationForUsageLimit,
+  notificationRequestKey,
   plainPreview,
   type SignInWaitNotice,
   teammateTurnCompleted,
@@ -63,11 +64,13 @@ import {
   type RequestReminder,
   reminderRequestAgentId,
 } from "@openbot/team-client/request-reminders";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { McpSignInWait, ProviderSignInWait, ProviderSignInWaits } from "../backend/agent/provider-sign-in-waits";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import type { ShownTaskReport } from "../backend/agent-tasks/agent-tasks";
+import type { ChannelWorkFailure } from "../backend/channel-service";
 import type { FollowUpPost } from "../backend/follow-ups/service";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
 import { LONGEST_AWAY_MS, notificationRulesAwayAfterMs } from "./notification-rule-filters";
@@ -111,10 +114,27 @@ interface TaskReportPushNotice {
   answer: { id: string; text: string; createdAt: string };
 }
 
-type PushNotice = AgentEvent | SignInWaitNotice | WorkflowPushNotice | TaskReportPushNotice;
+export interface ChannelFailureSource {
+  on(event: "channelWorkFailed", listener: (failure: ChannelWorkFailure) => void): unknown;
+  off(event: "channelWorkFailed", listener: (failure: ChannelWorkFailure) => void): unknown;
+  takeUnheardChannelStops?(): readonly ChannelWorkFailure[];
+}
+
+export interface FailedChannelWork {
+  channel: AgentNotificationChannel;
+  threadId: string;
+}
+
+interface ChannelFailurePushNotice {
+  type: "channel-work-failed";
+  failure: ChannelWorkFailure;
+}
+
+type PushNotice = AgentEvent | SignInWaitNotice | WorkflowPushNotice | TaskReportPushNotice | ChannelFailurePushNotice;
 type UsageLimitReachedEvent = Extract<AgentEvent, { type: "usage-limit-reached" }>;
 
 const USAGE_LIMIT_PUSH_KIND: PushNotificationKind = "failed";
+const CHANNEL_FAILURE_PUSH_KIND: PushNotificationKind = "failed";
 
 export type WorkflowPushNeed = "view" | "chat";
 
@@ -134,6 +154,8 @@ interface PushNotificationOptions {
   signInWaits?: Pick<ProviderSignInWaits, "on" | "off">;
   workflowNotices?: WorkflowNoticeSource;
   taskReports?: TaskReportSource;
+  channelFailures?: ChannelFailureSource;
+  failedChannelWork?(failure: ChannelWorkFailure): FailedChannelWork | null;
   workflowDetail?(workflowId: string): Effect.Effect<WorkflowPushDetail | null>;
   workflowAllows?(viewer: PushNotificationViewer, graph: WorkflowGraph, need: WorkflowPushNeed): boolean;
   store: Pick<PushNotificationStore, "list" | "replace">;
@@ -217,8 +239,12 @@ export class PushNotificationService {
     { agentIds: ReadonlySet<string>; threadIds: ReadonlySet<string>; until: number }
   >();
   readonly #awayAfterMs: number;
+  readonly #teammateQuestions = new TeammateQuestionHold();
+  readonly #unansweredSends = new Set<string>();
   readonly #listener = (event: AgentEvent) => {
     this.#releaseAnswered(event);
+    if (event.type === "runtime-snapshot") this.#teammateQuestions.synced("", event.snapshot);
+    if (this.#teammateQuestions.holds("", event, (question) => this.#listener(question))) return;
     if (this.#registrations.size === 0 || !canDeliverAgentEvent(event)) return;
     Effect.runFork(this.#deliver(event).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
@@ -247,6 +273,10 @@ export class PushNotificationService {
   #stopFollowUps: (() => void) | undefined;
   readonly #workflowListener = (notice: WorkflowNotice) => {
     const received: WorkflowPushNotice = { type: "workflow-notice", notice };
+    Effect.runFork(this.#deliver(received).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+  };
+  readonly #channelFailureListener = (failure: ChannelWorkFailure) => {
+    const received: ChannelFailurePushNotice = { type: "channel-work-failed", failure };
     Effect.runFork(this.#deliver(received).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
   #scope = Scope.makeUnsafe();
@@ -457,6 +487,7 @@ export class PushNotificationService {
 
   readonly dispose = Effect.fn("PushNotifications.dispose")(function* (this: PushNotificationService) {
     this.#running = false;
+    this.#teammateQuestions.clear();
     if (this.#listening) {
       this.#options.agents.off("event", this.#listener);
       this.#options.signInWaits?.off("signInWait", this.#signInListener);
@@ -465,6 +496,7 @@ export class PushNotificationService {
       this.#stopFollowUps = undefined;
       this.#options.workflowNotices?.off("notice", this.#workflowListener);
       this.#options.taskReports?.off("taskReportShown", this.#taskReportListener);
+      this.#options.channelFailures?.off("channelWorkFailed", this.#channelFailureListener);
     }
     this.#listening = false;
     for (const registration of this.#registrations.values()) this.#dropHeld(registration);
@@ -500,6 +532,7 @@ export class PushNotificationService {
       return yield* this.#deliverSignInWait(received, only);
     if (received.type === "workflow-notice") return yield* this.#deliverWorkflowNotice(received, only);
     if (received.type === "usage-limit-reached") return yield* this.#deliverUsageLimit(received, only);
+    if (received.type === "channel-work-failed") return yield* this.#deliverChannelFailure(received, only);
     if (
       received.type === "thread-turn-completed" &&
       (this.#options.taskReports?.taskReportShownInMainChat(received.taskId, received.turn.turnId) ||
@@ -595,7 +628,10 @@ export class PushNotificationService {
         body: notice.body,
         ...(includeReply && answer ? replyFields(answer) : {}),
       };
-      yield* this.#send(registration, content, fixed.body, cardAgentId).pipe(
+      const requestKey = notificationRequestKey(sessionId, event);
+      if (requestKey !== null) this.#unansweredSends.add(requestKey);
+      yield* this.#send(registration, content, fixed.body, cardAgentId, requestKey).pipe(
+        Effect.ensuring(Effect.sync(() => requestKey !== null && this.#unansweredSends.delete(requestKey))),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
     }
@@ -680,6 +716,55 @@ export class PushNotificationService {
       yield* this.#send(registration, content, notice.body).pipe(
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
+    }
+  });
+
+  #deliverChannelFailure = Effect.fn("PushNotifications.deliverChannelFailure")(function* (
+    this: PushNotificationService,
+    received: ChannelFailurePushNotice,
+    only?: Registration,
+  ) {
+    const { agentId, taskId } = received.failure;
+    const work = this.#options.failedChannelWork?.(received.failure);
+    const agents = this.#options.agents.listAgents();
+    const agent = agents.find((candidate) => candidate.id === agentId);
+    if (!work || !agent?.notifications) return;
+    const { channel, threadId } = work;
+    const now = this.#now();
+    const hostEvent: AgentTurnCompletedEvent = {
+      type: "turn-completed",
+      agentId,
+      threadId,
+      turnId: taskId,
+      status: "failed",
+    };
+    const targets = (only ? [only] : [...this.#registrations.values()]).filter(
+      (registration) =>
+        registration.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY) &&
+        this.#reaches(registration, received, agentId, { desktopNotifies: true, hostEvent, now, only }),
+    );
+    const userHidden = agent.hiddenAt !== undefined;
+    for (const registration of targets) {
+      const { stored } = registration;
+      const { value, memberId } = stored;
+      if (stored.platform !== "android" && stored.value.token === null) continue;
+      const rules = this.#options.memberRules?.(memberId) ?? null;
+      const chosen = this.#options.memberLevels?.(memberId);
+      const allowed = rules
+        ? notificationRulesAllow(rules, { kind: "channel", agentId, channelId: channel.id }, "phone", now, userHidden)
+        : agentNotificationLevel(chosen?.server ?? value.level, chosen?.agents ?? null, agentId, userHidden) === "all";
+      if (!allowed) continue;
+      const translate = translateFor(resolveLocale("system", value.locale));
+      const body = translate(received.failure.stopped ? "notification.workStopped" : "notification.failed");
+      const content: PushNotificationContent = {
+        serverId: value.serverId,
+        agentId,
+        threadId,
+        kind: CHANNEL_FAILURE_PUSH_KIND,
+        title: translate("notification.channelTitle", { agent: agent.name, channel: channel.name }),
+        body,
+      };
+      yield* this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
     }
   });
 
@@ -876,6 +961,7 @@ export class PushNotificationService {
     content: PushNotificationContent,
     shortBody: string,
     cardAgentId: string | null = null,
+    requestKey: string | null = null,
   ) {
     const { stored, keys } = registration;
     const seal = (notice: PushNotificationContent) => {
@@ -908,6 +994,7 @@ export class PushNotificationService {
         return;
       }
       yield* Effect.sleep(delay);
+      if (requestKey !== null && !this.#unansweredSends.has(requestKey)) return;
       if (this.#registrations.get(stored.sessionId) !== registration) return;
     }
   });
@@ -955,7 +1042,8 @@ export class PushNotificationService {
         ? { agentId: event.agentId, requestId: event.requestId }
         : null;
     if (!answered) return;
-    for (const registration of this.#registrations.values()) {
+    for (const [sessionId, registration] of this.#registrations) {
+      this.#unansweredSends.delete(notificationRequestKey(sessionId, event) ?? "");
       registration.held = registration.held.filter(({ event: held }) => {
         const request = heldRequest(held);
         return !request || request.agentId !== answered.agentId || request.requestId !== answered.requestId;
@@ -1039,7 +1127,10 @@ export class PushNotificationService {
     });
     this.#options.workflowNotices?.on("notice", this.#workflowListener);
     this.#options.taskReports?.on("taskReportShown", this.#taskReportListener);
+    this.#options.channelFailures?.on("channelWorkFailed", this.#channelFailureListener);
     this.#listening = true;
+    for (const stop of this.#options.channelFailures?.takeUnheardChannelStops?.() ?? [])
+      this.#channelFailureListener(stop);
   }
 }
 
@@ -1085,7 +1176,7 @@ function heldEventUnseen(
     if (report?.taskId === null) return (reads[event.turn.agentId]?.unreadCount ?? 0) > 0;
     return threadUnread(event.turn.agentId, report?.taskId ?? event.taskId);
   }
-  if (event.type === "provider-sign-in-wait") return true;
+  if (event.type === "provider-sign-in-wait" || event.type === "channel-work-failed") return true;
   if (event.type === "routine-paused") return (reads[event.agentId]?.unreadCount ?? 0) > 0;
   if (event.type !== "turn-completed") return true;
   if (event.status !== "completed") {

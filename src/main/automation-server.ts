@@ -46,10 +46,25 @@ import {
 } from "../backend/agent/model-tools";
 import { onlyAnnouncesNextStep } from "../backend/agent/plan-continuation";
 import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
+import type { ScriptRoutineRun } from "../backend/agent/routine-scheduler";
 import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
+import {
+  type AgentAvatarIdentity,
+  type AgentAvatarRenderOptions,
+  type AgentAvatarState,
+  agentAvatarFps,
+  agentAvatarVersion,
+  DEFAULT_AVATAR_PNG_FRAMES,
+  DEFAULT_AVATAR_PNG_SIZE,
+  MAX_AVATAR_PNG_FRAMES,
+  MAX_AVATAR_PNG_SIZE,
+  MAX_AVATAR_SPRITE_WIDTH,
+  MIN_AVATAR_PNG_SIZE,
+  normalizeAvatarState,
+} from "./agent-avatar-version";
 import { AgentInstructionsRefusedError } from "./agent-instructions-files";
 import { readBodyWithin } from "./http-body";
 import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
@@ -58,6 +73,7 @@ import { HttpError } from "./team-api/http-error";
 import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 
 const logger = createOpenBotLogger("automation");
+const SERVER_NAME_HEADER = "x-openbot-server-name";
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
@@ -66,7 +82,7 @@ const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
 const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
 const LONG_TEXT_BODY_LIMIT_BYTES = 1024 * 1024;
 const AGENT_PATH =
-  /^\/v1\/agents\/([^/]+)\/(messages|pending|settings|profile|instructions|agents|routines|context\/clear|deliveries\/([^/]+)|prompts\/([^/]+)\/answer|approvals\/([^/]+)\/respond|routines\/([^/]+)\/delete|routines\/([^/]+))$/;
+  /^\/v1\/agents\/([^/]+)\/(avatar|messages|pending|settings|profile|instructions|agents|routines|context\/clear|deliveries\/([^/]+)|prompts\/([^/]+)\/answer|approvals\/([^/]+)\/respond|routines\/([^/]+)\/delete|routines\/([^/]+))$/;
 type DeliveryState = Pick<QueueDelivery, "recipientAgentId" | "turnId" | "error" | "status"> & {
   earlierTurnIds?: readonly string[];
 };
@@ -95,9 +111,16 @@ export interface AutomationTeammateInput {
   runtime: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort"> & { providerAccountId?: string };
 }
 
+type ScriptRun = Pick<ScriptRoutineRun, "id" | "deliveryId" | "status" | "error" | "waitMatched" | "wokenWaitId">;
+
 export interface AutomationServerOptions {
   root: string;
-  listAgents: () => readonly (AgentRuntime & Pick<AgentSummary, "id" | "name" | "allowAutomation">)[];
+  serverName: () => string | null;
+  listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
+  renderAvatar: (
+    agent: AgentAvatarIdentity,
+    options: AgentAvatarRenderOptions,
+  ) => Promise<{ bytes: Uint8Array; fallback?: boolean }>;
   agentDefaults: () => AgentDefaults;
   agentModels: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[];
   poolModel: (provider: AgentModelOption["provider"], model: string) => AgentModelOption | undefined;
@@ -115,7 +138,7 @@ export interface AutomationServerOptions {
     routineId: string;
     payload: string;
     waitId?: string;
-  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">, AgentLifecycleFailed>;
+  }) => Effect.Effect<ScriptRun, AgentLifecycleFailed>;
   sendMessage: AgentService["sendQueuedMessage"];
   agentActivity: AgentService["agentActivity"];
   getLocalAttention: AgentService["getLocalAttention"];
@@ -230,9 +253,12 @@ export class AutomationServer {
         return send(response, 403, { error: "forbidden" });
       }
       if (!this.#authorized(request.headers.authorization)) return send(response, 401, { error: "unauthorized" });
-      const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const path = url.pathname;
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+        const serverName = this.#options.serverName();
+        if (serverName) response.setHeader(SERVER_NAME_HEADER, encodeURIComponent(String(toLogValue(serverName))));
         return send(response, 200, this.#listAgents());
       }
       const agentMatch = AGENT_PATH.exec(path);
@@ -240,7 +266,7 @@ export class AutomationServer {
         const agentId = decodePathPart(agentMatch[1]);
         if (agentId === null) return send(response, 404, { error: "not found" });
         const resource = agentMatch.slice(3).find((capture) => capture !== undefined);
-        await this.#agentRequest(request, response, agentId, agentMatch[2], resource);
+        await this.#agentRequest(request, response, url, agentId, agentMatch[2], resource);
         return;
       }
       const match = RUN_PATH.exec(path);
@@ -272,11 +298,34 @@ export class AutomationServer {
   async #agentRequest(
     request: IncomingMessage,
     response: ServerResponse,
+    url: URL,
     agentId: string,
     route: string,
     encodedRequestId: string | undefined,
   ): Promise<void> {
-    this.#requireAgent(agentId);
+    const agent = this.#requireAgent(agentId);
+    if (route === "avatar") {
+      if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+      const avatarOptions = avatarRenderOptions(url.searchParams);
+      const version = agentAvatarVersion(agent);
+      const etag = avatarEtag(version, avatarOptions);
+      if (ifNoneMatchMatches(request.headers["if-none-match"], etag)) {
+        response.writeHead(304, { etag, "cache-control": "private, no-cache" });
+        response.end();
+        return;
+      }
+      const { bytes, fallback } = await this.#options.renderAvatar(agent, avatarOptions);
+      response.writeHead(200, {
+        "content-type": "image/png",
+        "content-length": String(bytes.byteLength),
+        ...(fallback ? { "cache-control": "no-store" } : { etag, "cache-control": "private, no-cache" }),
+        "x-avatar-frames": String(avatarOptions.frames),
+        "x-avatar-fps": String(agentAvatarFps(avatarOptions.state, avatarOptions.frames)),
+        "x-content-type-options": "nosniff",
+      });
+      response.end(bytes);
+      return;
+    }
     if (route.startsWith("deliveries/")) {
       if (request.method !== "GET") throw new HttpError(405, "method not allowed");
       return send(response, 200, this.#readDelivery(agentId, encodedRequestId));
@@ -314,7 +363,7 @@ export class AutomationServer {
       return send(response, 200, { ok: true });
     }
     const value = await readJson(request, agentBodyLimit(route));
-    const agent = this.#requireAgent(agentId);
+    const currentAgent = this.#requireAgent(agentId);
     if (route === "profile") {
       const updated = await runCauseEffect(this.#options.updateAgent({ agentId, ...profileRequest(value) }));
       logger.info(`A local script changed the profile of agent ${agentId}.`);
@@ -355,18 +404,18 @@ export class AutomationServer {
       logger.info(`A local script changed routine ${routineId} of agent ${agentId}.`);
       return send(response, 200, routine);
     }
-    if (route === "agents") return this.#createTeammate(response, agent, value);
+    if (route === "agents") return this.#createTeammate(response, currentAgent, value);
     if (route === "settings") {
       const { runtime, providerAccountId } = settingsRequest(value);
       const statuses = this.#options.providerStatuses();
       const requested = requestedRuntime(
-        agent,
+        currentAgent,
         runtime,
-        requestModels(agent, { ...runtime, providerAccountId }, this.#options),
+        requestModels(currentAgent, { ...runtime, providerAccountId }, this.#options),
         statuses,
         this.#options.hiddenModels,
       );
-      requireRunnableChange(agent, requested, statuses);
+      requireRunnableChange(currentAgent, requested, statuses);
       const input: UpdateAgentInput = {
         agentId,
         ...requested,
@@ -510,7 +559,7 @@ export class AutomationServer {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
     const now = this.#takeSlot(agentId, true);
-    let run: Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">;
+    let run: ScriptRun;
     try {
       run = await runCauseEffect(
         this.#options.runRoutine({ agentId, routineId, payload, ...(waitId === undefined ? {} : { waitId }) }),
@@ -521,7 +570,7 @@ export class AutomationServer {
       throw error;
     }
     logger.info(`A local script ran routine ${routineId} of agent ${agentId}.`);
-    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run) });
+    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run), ...waitFields(run) });
   }
 
   #takeSlot(agentId: string, routine = false): number {
@@ -550,6 +599,7 @@ export class AutomationServer {
       .map((agent) => ({
         id: agent.id,
         name: agent.name,
+        avatarVersion: agentAvatarVersion(agent),
         ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
         routines: this.#options
           .listRoutines(agent.id)
@@ -579,6 +629,11 @@ function cancelledRunFields(run: Pick<RoutineRun, "status" | "error">): { status
   return run.error ? { status: "cancelled", reason: run.error } : { status: "cancelled" };
 }
 
+function waitFields({ waitMatched, wokenWaitId }: ScriptRun): Pick<ScriptRun, "waitMatched" | "wokenWaitId"> {
+  if (waitMatched !== false) return {};
+  return wokenWaitId ? { waitMatched, wokenWaitId } : { waitMatched };
+}
+
 function decodePathPart(value: string): string | null {
   try {
     return decodeURIComponent(value);
@@ -598,7 +653,58 @@ const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
   "deliveryId",
   "runId",
   "providerAccountId",
+  "avatarVersion",
 ]);
+
+function avatarRenderOptions(params: URLSearchParams): AgentAvatarRenderOptions {
+  const size = avatarIntParam(
+    params.get("size"),
+    "size",
+    DEFAULT_AVATAR_PNG_SIZE,
+    MIN_AVATAR_PNG_SIZE,
+    MAX_AVATAR_PNG_SIZE,
+  );
+  const frames = avatarIntParam(params.get("frames"), "frames", DEFAULT_AVATAR_PNG_FRAMES, 1, MAX_AVATAR_PNG_FRAMES);
+  const state = avatarStateParam(params.get("state"));
+  if (size * frames > MAX_AVATAR_SPRITE_WIDTH) {
+    throw new HttpError(400, `size * frames must be at most ${MAX_AVATAR_SPRITE_WIDTH}.`);
+  }
+  return { size, state, frames };
+}
+
+function avatarIntParam(raw: string | null, name: string, fallback: number, min: number, max: number): number {
+  if (raw === null) return fallback;
+  if (!/^\d+$/u.test(raw)) {
+    throw new HttpError(400, `${name} must be an integer from ${min} to ${max}.`);
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new HttpError(400, `${name} must be an integer from ${min} to ${max}.`);
+  }
+  return value;
+}
+
+function avatarStateParam(raw: string | null): AgentAvatarState {
+  const normalized = normalizeAvatarState(raw);
+  if (normalized === null) {
+    throw new HttpError(400, "state must be idle, ready, queued, working or needs-person.");
+  }
+  return normalized;
+}
+
+function avatarEtag(version: string, { size, state, frames }: AgentAvatarRenderOptions): string {
+  return state === "idle" && frames === 1 ? `"${version}-${size}"` : `"${version}-${size}-${state}-${frames}"`;
+}
+
+function ifNoneMatchMatches(header: string | string[] | undefined, etag: string): boolean {
+  if (!header) return false;
+  const raw = Array.isArray(header) ? header.join(",") : header;
+  for (const part of raw.split(",")) {
+    const candidate = part.trim();
+    if (candidate === "*" || candidate === etag || candidate === `W/${etag}`) return true;
+  }
+  return false;
+}
 
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });

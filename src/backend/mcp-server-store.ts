@@ -17,8 +17,13 @@ import { createOpenBotLogger, type Logger } from "@openbot/logging";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
 import { cachedStatement } from "./database/statement-cache";
-import { mcpEnvironmentNames } from "./mcp-provider-shapes";
-import { registerMcpSecretValues } from "./mcp-redaction";
+import {
+  isCurrentWatchedEnvironment,
+  registerMcpSecretValues,
+  sameMcpServerConfigList,
+  type WatchedMcpEnvironment,
+  watchedMcpEnvironment,
+} from "./mcp-redaction";
 import type { OpenBotDatabase } from "./openbot-database";
 
 export class McpServerError extends Error {}
@@ -33,11 +38,14 @@ function bumpServerRevision(db: DatabaseSync): void {
   serverRevisions.set(db, serverRevision(db) + 1);
 }
 
+const DATA_VERSION_TTL_MS = 2_000;
+
 interface KeptServers {
   connection: DatabaseSync;
   revision: number;
   dataVersion: unknown;
-  environment: ReadonlyMap<string, string | undefined>;
+  checkedAt: number;
+  environment: WatchedMcpEnvironment;
   configs: readonly McpServerConfig[];
 }
 
@@ -82,31 +90,49 @@ export class McpServerStore {
 
   list(): McpServerConfig[] {
     return databaseRows(
-      this.database.connection.prepare("SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id").all(),
+      cachedStatement(
+        this.database.connection,
+        "SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id",
+      ).all(),
     ).flatMap((row) => readServer(row, this.report)?.config ?? []);
   }
 
   listKept(): readonly McpServerConfig[] {
     const connection = this.database.connection;
-    if (connection.isTransaction) return this.list();
     const revision = serverRevision(connection);
-    const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+    const now = performance.now();
     const kept = this.kept;
     if (
       kept?.connection === connection &&
       kept.revision === revision &&
-      kept.dataVersion === dataVersion &&
-      isCurrentEnvironment(kept.environment)
-    )
-      return kept.configs;
+      isCurrentWatchedEnvironment(kept.environment)
+    ) {
+      if (now - kept.checkedAt < DATA_VERSION_TTL_MS) return kept.configs;
+      if (connection.isTransaction) return this.list();
+      const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+      if (kept.dataVersion === dataVersion) {
+        kept.checkedAt = now;
+        return kept.configs;
+      }
+      const configs = this.list();
+      const environment = watchedMcpEnvironment(configs);
+      if (sameMcpServerConfigList(kept.configs, configs)) {
+        this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs: kept.configs };
+        return kept.configs;
+      }
+      this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
+      return configs;
+    }
+    if (connection.isTransaction) return this.list();
+    const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
     const configs = this.list();
-    const environment = new Map(configs.flatMap(mcpEnvironmentNames).map((name) => [name, process.env[name]]));
-    this.kept = { connection, revision, dataVersion, environment, configs };
+    const environment = watchedMcpEnvironment(configs);
+    this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
     return configs;
   }
 
   listEnabled(): McpServerConfig[] {
-    return this.list().filter((config) => config.enabled);
+    return this.listKept().filter((config) => config.enabled);
   }
 
   get(mcpServerId: string): McpServerConfig | null {
@@ -260,11 +286,6 @@ export class McpServerStore {
     );
     return row ? requiredNumberColumn(row, "position") : 0;
   }
-}
-
-function isCurrentEnvironment(environment: ReadonlyMap<string, string | undefined>): boolean {
-  for (const [name, value] of environment) if (process.env[name] !== value) return false;
-  return true;
 }
 
 interface StoredServer {
