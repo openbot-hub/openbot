@@ -257,15 +257,16 @@ extension VoiceStartingIntent {
     _ agentOf: (ShortcutDirectory) -> ShortcutDirectory.Agent?
   ) async throws -> IntentResultContainer<Never, Never, Never, Never> {
     let directory = ShortcutDirectory.read()
+    let recorded = ShortcutMicrophoneHold.shared.stopRecording()
     let listens = ShortcutBridge.shared.listensForSends
-    if ShortcutVoiceActivity.running(.dictation), listens {
+    if listens, recorded != nil || ShortcutVoiceActivity.running(.dictation) {
       let finish = ["kind": "dictation", "agentId": "", "serverId": "", "action": "finish"]
       let answer = await ShortcutBridge.shared.send(shortcutPayload(finish), limit: 10)
       voiceIntentLog.notice("Dictation stop answer: \(answer ?? "none", privacy: .public)")
       if answer == "stopped" { return .result() }
     }
-    if !listens, let recorded = ShortcutMicrophoneHold.shared.stopRecording() {
-      voiceIntentLog.notice("Dictation stops before JavaScript listens: the app sends it when it runs")
+    if let recorded {
+      voiceIntentLog.notice("Dictation stops before JavaScript records: the app sends it when it runs")
       let finish = recorded.merging(["action": "finish", "microphone": "started"]) { _, finish in finish }
       ShortcutBridge.shared.open(shortcutPayload(finish))
       return .result()
