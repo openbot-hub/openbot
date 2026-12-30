@@ -226,9 +226,9 @@ const STOPPED_AFTER_START = "Stopped: somebody stopped this run after it started
 const OPEN_RUN_NOTES = {
   current: "This is the run that you work on now. Later runs are skipped or wait until it ends.",
   "needs-attention":
-    "This run waits for the user's answer to a card. Later runs are skipped or wait until it ends. Tell the user to open this run in the routine's History and answer the card.",
+    "This run waits for the user's answer to a card. Later runs are skipped or wait until it ends. Tell the user to open the chat of this run, from the routine's History or the agent's threads, and answer the card.",
   running:
-    "This run has not ended. Later runs are skipped or wait until it ends. If it makes no progress, tell the user to open this run in the routine's History and select Stop agent.",
+    "This run has not ended. Later runs are skipped or wait until it ends. If it makes no progress, tell the user to open the chat of this run, from the routine's History or the agent's threads, and select Stop agent.",
 };
 const WEBHOOK_REQUEST_REFUSALS: Record<Exclude<WebhookRoutineRequester, "person">, string> = {
   member:
