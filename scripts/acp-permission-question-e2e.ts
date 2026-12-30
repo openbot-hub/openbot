@@ -401,7 +401,8 @@ try {
   assert.equal(limited.detail, sourceText("status.agent.choiceLimit", { count: 2 }));
   const apartFields = { areas, areas_other: { type: "string", title: "Other" } };
   const apart = limitedForm(apartFields).questions;
-  assert.equal(apart[0]?.maxChoices, undefined, "Text for its own field is not a choice.");
+  assert.equal(apart[0]?.maxChoices, 2);
+  assert.equal(apart[0].typedTextApart, true, "Text for its own field is not a choice.");
   const apartParams = { requestedSchema: { properties: apartFields } };
   assert.equal(exceededChoiceLimit(apartParams, apart, { areas: ["Web", "Mobile", "Docs"] }), null);
   assert.equal(exceededChoiceLimit(apartParams, apart, { areas: ["Web", "Desktop", "Mobile"] }), 2);

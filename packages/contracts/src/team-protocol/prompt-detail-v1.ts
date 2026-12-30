@@ -8,7 +8,7 @@ export const TEAM_PROMPT_DETAIL_CAPABILITY = "prompt-detail-v1";
 
 const MAXIMUM_DEPTH = 12;
 
-type QuestionExtras = { detail: string; maxChoices?: number };
+type QuestionExtras = { detail: string; maxChoices?: number; typedTextApart?: true };
 type QuestionVisitor = (key: string, question: DynamicRecord) => void;
 
 function isPromptQuestionDetail(value: unknown): value is string {
@@ -50,9 +50,13 @@ function collect(source: unknown): Map<string, QuestionExtras> {
   const details = new Map<string, QuestionExtras>();
   eachQuestion(
     source,
-    (key, { detail, maxChoices }) => {
+    (key, { detail, maxChoices, typedTextApart }) => {
       if (isPromptQuestionDetail(detail))
-        details.set(key, { detail, ...(isPromptChoiceLimit(maxChoices) ? { maxChoices } : {}) });
+        details.set(key, {
+          detail,
+          ...(isPromptChoiceLimit(maxChoices) ? { maxChoices } : {}),
+          ...(typedTextApart === true ? { typedTextApart } : {}),
+        });
     },
     0,
   );

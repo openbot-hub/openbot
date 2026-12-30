@@ -110,14 +110,20 @@ export interface AgentPromptQuestion {
   options: Array<{ label: string; description: string }> | null;
   multiSelect?: boolean;
   maxChoices?: number;
+  typedTextApart?: boolean;
 }
 
 export function isPromptChoiceLimit(value: unknown): value is number {
   return integerInRange(value, 1, Number.MAX_SAFE_INTEGER);
 }
 
-export function takesMoreChoices(question: AgentPromptQuestion, given: number): boolean {
-  return question.maxChoices === undefined || given < question.maxChoices;
+export function takesMoreChoices(question: AgentPromptQuestion, picked: number, typed = false): boolean {
+  const typedChoices = typed && !question.typedTextApart ? 1 : 0;
+  return question.maxChoices === undefined || picked + typedChoices < question.maxChoices;
+}
+
+export function takesTypedAnswer(question: AgentPromptQuestion, picked: number): boolean {
+  return question.typedTextApart === true || takesMoreChoices(question, picked);
 }
 
 export function promptQuestionDetail(
@@ -139,6 +145,7 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
     isBoolean(value.isSecret) &&
     (value.multiSelect === undefined || isBoolean(value.multiSelect)) &&
     (value.maxChoices === undefined || isPromptChoiceLimit(value.maxChoices)) &&
+    (value.typedTextApart === undefined || isBoolean(value.typedTextApart)) &&
     (value.options === null ||
       (Array.isArray(value.options) &&
         value.options.length <= INPUT_LIMITS.promptOptions &&

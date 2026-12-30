@@ -6,6 +6,7 @@ import {
   MCP_ELICITATION_DECISION_QUESTION_ID,
   promptQuestionDetail,
   takesMoreChoices,
+  takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { localeDirection } from "@openbot/i18n";
 import {
@@ -56,6 +57,7 @@ import {
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
   answer: (text: string) => boolean;
+  refusal: () => string | undefined;
   step: () => { current: number; total: number };
 }
 
@@ -230,7 +232,9 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return typed ? [...labels, typed] : labels;
   }
 
-  const choicesFull = (question: AgentPromptQuestion) => !takesMoreChoices(question, answerOf(question).length);
+  const pickedCount = (question: AgentPromptQuestion) => answerOf(question).length - (typedAnswer(question) ? 1 : 0);
+  const choicesFull = (question: AgentPromptQuestion) =>
+    !takesMoreChoices(question, pickedCount(question), Boolean(typedAnswer(question)));
 
   const currentQuestion = () => props.questions[index()];
   const canGoOn = () => {
@@ -472,6 +476,13 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     );
   }
 
+  function composerRefusal(): string | undefined {
+    const question = currentQuestion();
+    return question?.maxChoices === undefined || takesTypedAnswer(question, pickedCount(question))
+      ? undefined
+      : t("error.backend.promptTooManyChoices", { count: question.maxChoices });
+  }
+
   function answerFromComposer(text: string): boolean {
     const page = index();
     const question = props.questions[page];
@@ -480,7 +491,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const picked = question.multiSelect
       ? (question.options ?? []).map((option) => option.label).filter((label) => answerOf(question).includes(label))
       : [];
-    if (!takesMoreChoices(question, picked.length)) return false;
+    if (composerRefusal()) return false;
     type(question, value);
     goOn(page, [...picked, value]);
     return true;
@@ -495,6 +506,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     props.registerComposerAnswer?.({
       available: composerAnswerAvailable,
       answer: answerFromComposer,
+      refusal: composerRefusal,
       step: () => ({ current: index() + 1, total: total() }),
     }),
   );
@@ -738,7 +750,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
         aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
         maxlength={answerLimit()}
-        disabled={locked() || (choicesFull(question()) && !typedAnswer(question()))}
+        disabled={locked() || (!typedAnswer(question()) && !takesTypedAnswer(question(), pickedCount(question())))}
         onValueChange={(value) => type(question(), value)}
         onKeyDown={(event) => handleCustomKey(event, question(), inputProps.page)}
       />
@@ -1030,11 +1042,13 @@ function moveChoiceFocus(event: KeyboardEvent, last: HTMLInputElement | undefine
   const step = CHOICE_FOCUS_STEP[event.key];
   const target = event.target;
   if (!step || !(event.currentTarget instanceof HTMLElement)) return false;
-  const choices = [...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input")];
+  const choices = [
+    ...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input:not(:disabled)"),
+  ];
   if (target !== event.currentTarget && !(target instanceof HTMLInputElement)) return false;
   const next =
     target instanceof HTMLInputElement
-      ? [...choices, last][choices.indexOf(target) + step]
+      ? [...choices, last?.disabled ? undefined : last][choices.indexOf(target) + step]
       : choices.at(step > 0 ? 0 : -1);
   event.preventDefault();
   next?.focus();

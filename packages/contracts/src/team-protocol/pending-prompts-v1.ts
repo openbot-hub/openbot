@@ -46,7 +46,7 @@ const question = fields(
     isSecret: boolean,
     options: nullable(list(option, INPUT_LIMITS.promptOptions)),
   },
-  { detail: string(1_000), multiSelect: boolean, maxChoices: choiceLimit },
+  { detail: string(1_000), multiSelect: boolean, maxChoices: choiceLimit, typedTextApart: boolean },
 );
 
 const prompt = fields(

@@ -189,6 +189,7 @@ export function promptQuestions(params: unknown): AgentPromptQuestion[] {
         : null,
       ...(question.multiSelect === true ? { multiSelect: true } : {}),
       ...(isPromptChoiceLimit(question.maxChoices) ? { maxChoices: question.maxChoices } : {}),
+      ...(question.typedTextApart === true ? { typedTextApart: true } : {}),
     }));
 }
 
@@ -297,7 +298,8 @@ export function acpElicitationQuestions(
       .filter(([id, choice]) => !id.endsWith("_custom") && !required.has(choice))
       .map(([id, choice]) => [choice, id]),
   );
-  for (const question of questions) if (typedTextFields.has(question.id)) delete question.maxChoices;
+  for (const question of questions)
+    if (question.maxChoices !== undefined && typedTextFields.has(question.id)) question.typedTextApart = true;
   return { questions, typedTextFields };
 }
 
@@ -807,8 +809,9 @@ export function exceededChoiceLimit(
     const limit = property && elicitationChoiceLimit(property);
     if (!limit) continue;
     const values = answerValues(answers, question.id);
-    const typedTextIsApart = question.maxChoices === undefined;
-    const chosen = typedTextIsApart ? values.filter((value) => isElicitationChoiceAnswer(property, value)) : values;
+    const chosen = question.typedTextApart
+      ? values.filter((value) => isElicitationChoiceAnswer(property, value))
+      : values;
     if (chosen.length > limit) return limit;
   }
   return null;

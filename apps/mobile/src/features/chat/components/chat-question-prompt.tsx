@@ -251,6 +251,7 @@ export function ChatQuestionPrompt({
     setReplyInChat,
     picked,
     choicesFull,
+    replyInactive,
     togglePick,
     apiKeyScope,
     chooseApiKeyScope,
@@ -415,10 +416,10 @@ export function ChatQuestionPrompt({
             size="sm"
             variant={replyInChat ? "primary" : "tertiary"}
             className="rounded-full"
-            isDisabled={disabled || (choicesFull && !replyInChat)}
+            isDisabled={disabled || replyInactive}
             accessibilityLabel={t("mobile.chat.question.replyInChat")}
             accessibilityHint={t("mobile.chat.question.replyInChatHint")}
-            accessibilityState={{ selected: replyInChat, disabled: disabled || (choicesFull && !replyInChat) }}
+            accessibilityState={{ selected: replyInChat, disabled: disabled || replyInactive }}
             onPress={() => setReplyInChat(!replyInChat)}
           >
             <Button.Label className="font-sans font-semibold">{t("mobile.chat.question.replyInChat")}</Button.Label>

@@ -40,6 +40,7 @@ export function compactRuntimeQuestion(
       })) ?? null,
     ...(question.multiSelect ? { multiSelect: true } : {}),
     ...(question.maxChoices === undefined ? {} : { maxChoices: question.maxChoices }),
+    ...(question.typedTextApart ? { typedTextApart: true } : {}),
   };
 }
 

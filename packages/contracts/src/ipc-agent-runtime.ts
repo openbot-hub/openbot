@@ -76,6 +76,7 @@ function isRuntimePromptQuestion(value: unknown): value is AgentPromptQuestion {
     isBoolean(value.isSecret) &&
     (value.multiSelect === undefined || isBoolean(value.multiSelect)) &&
     (value.maxChoices === undefined || isPromptChoiceLimit(value.maxChoices)) &&
+    (value.typedTextApart === undefined || isBoolean(value.typedTextApart)) &&
     (value.options === null ||
       (Array.isArray(value.options) &&
         value.options.length <= INPUT_LIMITS.promptOptions &&

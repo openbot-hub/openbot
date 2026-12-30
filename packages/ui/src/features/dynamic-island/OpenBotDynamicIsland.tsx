@@ -21,6 +21,7 @@ import {
   MCP_ELICITATION_DECISION_QUESTION_ID,
   promptQuestionDetail,
   takesMoreChoices,
+  takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
@@ -1376,6 +1377,10 @@ function QuestionContent(props: {
     const question = currentQuestion();
     return Boolean(question && !takesMoreChoices(question, currentPickCount()));
   };
+  const typedAnswerFull = () => {
+    const question = currentQuestion();
+    return Boolean(question && !takesTypedAnswer(question, currentPickCount()));
+  };
   const questionDetail = () => {
     const question = currentQuestion();
     return question && promptQuestionDetail(question, sourceText);
@@ -1404,7 +1409,7 @@ function QuestionContent(props: {
 
   function answerWith(label: string): boolean | Promise<boolean> | undefined {
     const question = currentQuestion();
-    if (!question || choicesFull()) return false;
+    if (!question || typedAnswerFull()) return false;
     const choice =
       question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? choiceNamed(label, question.options, sourceText) : label;
     return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), choice] : [choice]);
@@ -1569,7 +1574,7 @@ function QuestionContent(props: {
                           ? "island.reply.answerPlaceholderWithOptions"
                           : "island.reply.answerPlaceholder",
                       )}
-                      disabled={choicesFull()}
+                      disabled={typedAnswerFull()}
                       onSend={answerWith}
                     />
                   </Show>
