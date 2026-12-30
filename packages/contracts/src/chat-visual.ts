@@ -595,7 +595,7 @@ const OPENED_BY_USER_MS = 1_000;
 const BLANK_WAIT_MS = 1_000;
 const BLANK_RECHECK_MS = 500;
 const DRAWN_ELEMENTS =
-  "img,video,audio,iframe,embed,object,input,textarea,select,button,progress,meter,path,rect,circle,ellipse,line,polyline,polygon,image,use";
+  "details,img,video,audio,iframe,embed,object,input,textarea,select,button,progress,meter,path,rect,circle,ellipse,line,polyline,polygon,image,use";
 const BLANK_PAGE = `
 let blocked=false,blank=false,blankTimer=0;
 const shadows=new WeakMap(),usedCanvases=new WeakSet(),attachShadow=Element.prototype.attachShadow,canvas=HTMLCanvasElement.prototype;
@@ -605,7 +605,7 @@ const native=canvas[name];
 canvas[name]=function(...values){usedCanvases.add(this);return native.apply(this,values);};
 }
 const isColor=(color)=>color!=="none"&&!/^rgba\\([^)]*, 0\\)|\\/ 0\\)/.test(color);
-const isPainted=(style,image,color)=>image&&style.backgroundImage!=="none"||color&&isColor(style.backgroundColor)||style.boxShadow.split(/, (?=[a-z])/).some(isColor)||style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0||["Top","Right","Bottom","Left"].some((side)=>parseFloat(style["border"+side+"Width"])>0&&isColor(style["border"+side+"Color"]));
+const isPainted=(style,image,color)=>style.borderImageSource!=="none"||image&&style.backgroundImage!=="none"||color&&isColor(style.backgroundColor)||style.boxShadow.split(/, (?=[a-z])/).some(isColor)||style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0||["Top","Right","Bottom","Left"].some((side)=>parseFloat(style["border"+side+"Width"])>0&&isColor(style["border"+side+"Color"]));
 const fillsPage=(width,height)=>width>=innerWidth&&height>=innerHeight;
 const hasText=(node)=>[...node.childNodes].some((child)=>child.nodeType===Node.TEXT_NODE&&child.data.trim());
 const pseudoDrawn=(element,name)=>{
@@ -617,12 +617,12 @@ return isPainted(style,sized,sized&&!fillsPage(width,height));
 };
 const isDrawn=(element,cut)=>{
 const style=getComputedStyle(element),loose=style.display==="contents";
-const box=element.getBoundingClientRect(),sized=box.width>0&&box.height>0,isPage=element===root||element===document.body;
-if(isPage&&element.checkVisibility()&&root.checkVisibility({opacityProperty:true})&&style.backgroundImage!=="none"&&(style.backgroundImage.includes("url(")||root.getBoundingClientRect().height>0))return true;
+const box=element.getBoundingClientRect(),sized=box.width>0&&box.height>0,page=document.documentElement,isPage=element===page||element===document.body;
+if(isPage&&element.checkVisibility()&&page.checkVisibility({opacityProperty:true})&&style.backgroundImage!=="none"&&(style.backgroundImage.includes("url(")||page.getBoundingClientRect().height>0))return true;
 if(!loose&&(!element.checkVisibility()||style.opacity==="0"))return false;
 const tiny=!isPage&&box.width<2&&box.height<2,moved=["absolute","fixed"].includes(style.position);
 if(!loose&&(moved&&style.clip==="rect(0px, 0px, 0px, 0px)"||style.clipPath==="inset(50%)"||tiny&&(style.clip!=="auto"||style.clipPath!=="none")))return false;
-const hidden=cut&&!moved,clipped=!isPage&&!loose&&style.overflow!=="visible"&&(box.width<2||box.height<2);
+const hidden=cut&&!moved,clipped=!isPage&&!loose&&(style.overflowX!=="visible"&&box.width<2||style.overflowY!=="visible"&&box.height<2);
 if(!hidden&&style.visibility==="visible"&&(isPage||!sized||box.right+scrollX>0&&box.bottom+scrollY>0)){
 if(!clipped&&hasText(element)||pseudoDrawn(element,"::before")||pseudoDrawn(element,"::after"))return true;
 if(style.display==="list-item"&&(style.listStyleType!=="none"||style.listStyleImage!=="none"))return true;
@@ -634,14 +634,14 @@ return !!shadow&&(!cutInside&&hasText(shadow)||[...shadow.children].some((child)
 };
 const checkBlank=()=>{
 blankTimer=0;
-const now=!isDrawn(root,false);
+const page=document.documentElement,now=!page||!isDrawn(page,false);
 if(now!==blank){blank=now;send({method:"${CHAT_VISUAL_BLANK}",params:{blank}});}
 if(blank)scheduleBlank();
 };
 const scheduleBlank=()=>{if(!blankTimer)blankTimer=setTimeout(checkBlank,blank?${BLANK_RECHECK_MS}:${BLANK_WAIT_MS});};
 const watchBlank=()=>{
 scheduleBlank();
-new MutationObserver(scheduleBlank).observe(root,{childList:true,subtree:true,attributes:true,characterData:true});
+new MutationObserver(scheduleBlank).observe(document,{childList:true,subtree:true,attributes:true,characterData:true});
 };
 const pageBlocked=()=>{
 if(blocked)return;
