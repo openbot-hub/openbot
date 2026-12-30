@@ -153,6 +153,11 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       if (untrack(virtualized)) measureRenderedRows();
     });
   };
+  const restartPendingSettle = (): void => {
+    if (settleFrame === undefined) return;
+    cancelAnimationFrame(settleFrame);
+    settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
   const measureRowsAfterSmoothJump = (): void => {
     const ended = wasScrolling && !virtualizer.isScrolling;
     wasScrolling = virtualizer.isScrolling;
@@ -725,6 +730,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         }
         if (scroll?.smooth) smoothJumpPending = true;
         virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" });
+        restartPendingSettle();
       }),
     scrollToOffset: (offset) => {
       if (!untrack(virtualized)) {
