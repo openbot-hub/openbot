@@ -248,7 +248,7 @@ import {
   localFileHandoffToken,
   takeLocalFileHandoff,
 } from "./team-api/local-file-handoff";
-import { TEAM_API_ENCODED_RESPONSE_HEADER } from "./team-api-server";
+import { TEAM_API_ENCODED_RESPONSE_HEADER, withinTeamProtocolV2JsonLimits } from "./team-api-server";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import {
@@ -1666,7 +1666,7 @@ export class TeamWebRtcHostPeer {
   }
 
   #queuePassthroughEvent(raw: string, sequence: number, latestState: string | null, lane: EventLane): void {
-    if (Number.isSafeInteger(sequence) && sequence >= 1) {
+    if (Number.isSafeInteger(sequence) && sequence >= 1 && withinTeamProtocolV2JsonLimits(raw, 0)) {
       const wrapped = `{"version":2,"type":"event","sequence":${sequence},"payload":${raw}}`;
       if (
         wrapped.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
@@ -2174,13 +2174,7 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
   );
 }
 
-function encodeRawRpcResponse(requestId: string, resultJson: string): string {
-  const frame = `{"version":2,"type":"response","requestId":${JSON.stringify(requestId)},"result":${resultJson}}`;
-  if (
-    frame.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
-    Buffer.byteLength(frame, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
-  )
-    return frame;
+function responseTooLargeFrame(requestId: string): string {
   return encodeTeamProtocolV2Frame({
     version: 2,
     type: "response",
@@ -2194,21 +2188,21 @@ function encodeRawRpcResponse(requestId: string, resultJson: string): string {
   });
 }
 
+function encodeRawRpcResponse(requestId: string, resultJson: string): string {
+  const frame = `{"version":2,"type":"response","requestId":${JSON.stringify(requestId)},"result":${resultJson}}`;
+  if (
+    frame.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
+    Buffer.byteLength(frame, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
+  )
+    return frame;
+  return responseTooLargeFrame(requestId);
+}
+
 function encodeRpcResponse(response: TeamProtocolV2RpcFrame): string {
   try {
     return encodeTeamProtocolV2Frame(response);
   } catch {
-    return encodeTeamProtocolV2Frame({
-      version: 2,
-      type: "response",
-      requestId: response.requestId,
-      error: {
-        code: "response_too_large",
-        message: sourceText("error.remote.responseTooLarge"),
-        retryable: false,
-        status: 413,
-      },
-    });
+    return responseTooLargeFrame(response.requestId);
   }
 }
 

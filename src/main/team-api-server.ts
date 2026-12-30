@@ -607,6 +607,10 @@ import {
   decodeTeamProtocolV1CurrentClientEvent,
   encodeTeamProtocolV1CurrentEvent,
 } from "@openbot/contracts/team-protocol/v1-adapter";
+import {
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
+} from "@openbot/contracts/team-protocol/v2";
 import { encodeTeamProtocolV4BaseCurrentEvent } from "@openbot/contracts/team-protocol/v4-base-adapter";
 import { TEAM_LOCAL_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v5";
 import { encodeTeamProtocolV5BaseCurrentEvent } from "@openbot/contracts/team-protocol/v5-base-adapter";
@@ -1011,6 +1015,58 @@ const MESSAGE_EXTENSIONS: readonly {
 ];
 const SLOW_SYNC_CLIENT_CLOSE_REASON = "Sync client is too slow";
 export const TEAM_API_ENCODED_RESPONSE_HEADER = "x-openbot-team-encoded";
+const JSON_SCAN_COUNTS = new Int32Array(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH + 1);
+
+export function withinTeamProtocolV2JsonLimits(raw: string, startDepth: number): boolean {
+  if (raw.length === 0 || startDepth > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
+  let depth = startDepth - 1;
+  for (let index = 0; index < raw.length; index += 1) {
+    const code = raw.charCodeAt(index);
+    if (code === 34) {
+      if (depth >= startDepth && JSON_SCAN_COUNTS[depth] === 0) {
+        if (depth + 1 > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
+        JSON_SCAN_COUNTS[depth] = 1;
+      }
+      index += 1;
+      while (index < raw.length) {
+        const inner = raw.charCodeAt(index);
+        if (inner === 34) break;
+        if (inner === 92) index += 1;
+        index += 1;
+      }
+      if (index >= raw.length) return false;
+      continue;
+    }
+    if (code === 91 || code === 123) {
+      if (depth >= startDepth && JSON_SCAN_COUNTS[depth] === 0) {
+        if (depth + 1 > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
+        JSON_SCAN_COUNTS[depth] = 1;
+      }
+      depth += 1;
+      if (depth > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
+      JSON_SCAN_COUNTS[depth] = 0;
+      continue;
+    }
+    if (code === 93 || code === 125) {
+      if (depth < startDepth) return false;
+      depth -= 1;
+      continue;
+    }
+    if (code === 44) {
+      if (depth < startDepth) return false;
+      const nextCount = (JSON_SCAN_COUNTS[depth] ?? 0) + 1;
+      if (nextCount > TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES) return false;
+      JSON_SCAN_COUNTS[depth] = nextCount;
+      continue;
+    }
+    if (code === 32 || code === 9 || code === 10 || code === 13 || code === 58) continue;
+    if (depth >= startDepth && JSON_SCAN_COUNTS[depth] === 0) {
+      if (depth + 1 > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
+      JSON_SCAN_COUNTS[depth] = 1;
+    }
+  }
+  return depth === startDepth - 1;
+}
 const NO_CAPABILITIES: ReadonlySet<string> = new Set();
 export const SLOW_EVENT_CLIENT_BUFFER_LIMIT = 16 * 1024 * 1024;
 const SLOW_EVENT_CLIENT_CLOSE_REASON = "Event client is too slow";
@@ -4090,10 +4146,11 @@ export class TeamApiServer {
       response.end();
       return "handled";
     }
+    const passthroughEncoded = Boolean(route.webRtcSession) && withinTeamProtocolV2JsonLimits(body, 1);
     response.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
       ...(revision === null ? {} : { ETag: conditionalReadEntityTag(revision) }),
-      ...(route.webRtcSession ? { [TEAM_API_ENCODED_RESPONSE_HEADER]: "1" } : {}),
+      ...(passthroughEncoded ? { [TEAM_API_ENCODED_RESPONSE_HEADER]: "1" } : {}),
     });
     response.end(`${body}\n`);
     return "handled";

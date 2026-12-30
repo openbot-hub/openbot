@@ -13,6 +13,8 @@ import {
   decodeTeamProtocolSupportV10,
   decodeTeamProtocolV2EventFrame,
   encodeTeamProtocolV2Frame,
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
   TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES,
   TEAM_PROTOCOL_V10,
   teamCapabilitiesForProtocol,
@@ -30,6 +32,7 @@ import {
   FRAME_DEFLATE_MIN_BYTES,
   inflateTeamFrame,
 } from "@openbot/contracts/team-protocol/frame-deflate-v1";
+import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
 import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
   createTeamProtocolV4Event,
@@ -878,7 +881,9 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
   });
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { conditionalReadRevision } = await import("../src/main/team-api/conditional-read");
-  const { TEAM_API_ENCODED_RESPONSE_HEADER, TeamApiServer } = await import("../src/main/team-api-server");
+  const { TEAM_API_ENCODED_RESPONSE_HEADER, TeamApiServer, withinTeamProtocolV2JsonLimits } = await import(
+    "../src/main/team-api-server"
+  );
   const { TeamStore } = await import("../src/main/team-store");
   const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer");
   const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
@@ -926,6 +931,9 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
   const { agents: baseAgents, emit } = eventAgents([{ agentId, threadId, turnId }]);
   let snapshotAttentionComplete = true;
   let snapshotLatestText = "Latest message";
+  const oversizedPlacement = Object.fromEntries(
+    Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, (_, index) => [`file-${index}`, "folder-1"]),
+  );
   const server = new TeamApiServer({
     appVersion: "0.97.0",
     store,
@@ -961,6 +969,17 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
           messages: sampleMessages,
           readState: { throughMessageId: "msg-2", firstUnreadMessageId: null, unreadCount: 0 },
         }),
+    },
+    libraryFolders: {
+      snapshot: () => ({
+        revision: 1,
+        folders: [{ id: "folder-1", agentId, name: "Large Folder" }],
+        placement: oversizedPlacement,
+      }),
+      change: () => Effect.die(new Error("Unused in parity test.")),
+      removeAgent: () => Effect.void,
+      removeFiles: () => Effect.void,
+      workflowFiles: () => Effect.succeed(new Map()),
     },
     mailbox: eventMailbox,
     browser: eventBrowser,
@@ -1235,6 +1254,68 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
           result: { status: 304, body: null, revision: revision1 },
         });
 
+    const exactArrayAtLimit = JSON.stringify(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES }, () => 0));
+    const exactArrayOverLimit = JSON.stringify(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, () => 0));
+    const exactObjectAtLimit = JSON.stringify(
+      Object.fromEntries(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES }, (_, index) => [`k${index}`, 0])),
+    );
+    const exactObjectOverLimit = JSON.stringify(
+      Object.fromEntries(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, (_, index) => [`k${index}`, 0])),
+    );
+    const nestEmpty = (levels: number) => `${'{"a":'.repeat(levels)}{}${"}".repeat(levels)}`;
+    const nestLeaf = (levels: number) => `${'{"a":'.repeat(levels)}1${"}".repeat(levels)}`;
+    results["withinTeamProtocolV2JsonLimits matches V2 entry and depth boundaries"] =
+      withinTeamProtocolV2JsonLimits(exactArrayAtLimit, 0) &&
+      !withinTeamProtocolV2JsonLimits(exactArrayOverLimit, 0) &&
+      withinTeamProtocolV2JsonLimits(exactObjectAtLimit, 0) &&
+      !withinTeamProtocolV2JsonLimits(exactObjectOverLimit, 0) &&
+      withinTeamProtocolV2JsonLimits(nestEmpty(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH), 0) &&
+      !withinTeamProtocolV2JsonLimits(nestLeaf(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH + 1), 0) &&
+      withinTeamProtocolV2JsonLimits(nestEmpty(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH - 1), 1) &&
+      !withinTeamProtocolV2JsonLimits(nestLeaf(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH), 1) &&
+      withinTeamProtocolV2JsonLimits('{"text":"{\\"a\\":[1,2,3],\\"b\\":\\"\\\\\\"\\"}"}', 0);
+
+    const overEntriesId = "over-entries-1";
+    const overEntriesFrom = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(overEntriesId, "http.request", {
+          method: "POST",
+          path: LIBRARY_FOLDERS_ROUTES.read,
+          body: {},
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const overEntriesReply = await condBridge.rpcFrom(overEntriesFrom, rpcResponse(overEntriesId));
+    const afterOverEntriesId = "after-over-entries-1";
+    const afterOverEntriesFrom = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(afterOverEntriesId, "http.request", {
+          method: "GET",
+          path: "/v1/agents",
+          body: null,
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const afterOverEntriesReply = await condBridge.rpcFrom(afterOverEntriesFrom, rpcResponse(afterOverEntriesId));
+    results["HTTP response over 10,000 entries returns per-request 500 without breaking session"] =
+      "error" in overEntriesReply &&
+      overEntriesReply.error.status === 500 &&
+      !("error" in afterOverEntriesReply) &&
+      isDynamicRecord(afterOverEntriesReply.result) &&
+      afterOverEntriesReply.result.status === 200;
+
     const mockHttpServer = createServer((request, response) => {
       if (request.url === "/v1/agents") {
         response.writeHead(200, {
@@ -1347,6 +1428,12 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
         );
         mockWs.send(
           JSON.stringify({
+            type: "agents-changed",
+            agents: Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, () => 0),
+          }),
+        );
+        mockWs.send(
+          JSON.stringify({
             type: "turn-completed",
             botId: agentId,
             threadId,
@@ -1364,7 +1451,7 @@ async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
         const oversizeEventFrames = oversizeBridge.sent
           .slice(eventsStart)
           .filter((entry) => entry.channel === "events");
-        results["oversized event frame is dropped without breaking following events"] =
+        results["oversized and over-entry event frames are dropped without breaking following events"] =
           oversizeEventFrames.length === 1 && (oversizeEventFrames[0]?.data.includes('"turn-completed"') ?? false);
       } finally {
         await Promise.all(oversizePeers.map((peer) => Effect.runPromise(peer.dispose()).catch(() => undefined)));
