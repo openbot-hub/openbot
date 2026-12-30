@@ -1426,7 +1426,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setStatus,
     readStatus: () => workspace.runtime.status(),
     browser: workspace.runtime.browser,
-    agents: () => workspace.profiles(),
+    agents: () => [...workspace.state.agents, ...workspace.state.studioProjects],
     agentsChanged: () => workspace.shownAgents(),
   });
   onCleanup(

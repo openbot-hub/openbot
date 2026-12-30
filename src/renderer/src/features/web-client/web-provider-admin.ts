@@ -5,6 +5,7 @@ import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
   AgentProviderId,
   AgentStatus,
+  ClientAgentSummary,
   ExternalDestination,
   HostDefaultProvider,
   ProviderAccountPoolStrategy,
@@ -147,7 +148,6 @@ import {
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { isAgentAccount } from "@openbot/ui/components/provider-accounts";
-import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { AcpRegistrySettingsApi } from "@openbot/ui/features/custom-providers/AcpRegistrySettings";
 import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
@@ -155,7 +155,7 @@ import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnosti
 import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { createHostAccounts, withHostAccounts, withHostProfileAccount } from "../agents/host-provider-accounts";
+import { createHostAccounts, withHostAccounts, withHostAgentAccount } from "../agents/host-provider-accounts";
 import type { CustomAgentsEndpointApi } from "../custom-agents/custom-agents-port";
 import { createCustomAgentsStore } from "../custom-agents/stores/custom-agents-store";
 import { hostCustomProvidersApi } from "../custom-providers/custom-providers-port";
@@ -362,6 +362,8 @@ function webProviderDetectionCalls(send: TeamApiRequest): ProviderDetectionCalls
   };
 }
 
+type ProviderUser = Pick<ClientAgentSummary, "id" | "name" | "provider" | "providerAccountId">;
+
 export interface WebProviderSettingsOptions {
   server: () => ServerSummary | undefined;
   request: (serverId?: string) => TeamApiRequest;
@@ -369,7 +371,7 @@ export interface WebProviderSettingsOptions {
   setStatus: (status: AgentStatus) => void;
   readStatus: () => Promise<AgentStatus>;
   browser: BrowserViewRuntime;
-  agents: () => readonly AgentProfile[];
+  agents: () => readonly ProviderUser[];
   agentsChanged: () => unknown;
 }
 
@@ -813,7 +815,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     },
     get providerAccountUsers() {
       const host = hostAccounts.host();
-      const agents = host ? options.agents().map((agent) => withHostProfileAccount(agent, host)) : options.agents();
+      const agents = options.agents().map((agent) => withHostAgentAccount(agent, host));
       return Object.fromEntries(
         (status().providers ?? []).map((provider) => [
           provider.id,
