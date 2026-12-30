@@ -12,7 +12,7 @@ export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
 
 export interface ChatLengthHold {
   readonly tail: HTMLElement;
-  keep(following: boolean): void;
+  keep(following: boolean, grownAboveCard?: number): void;
   noteScroll(following: boolean): void;
   notePress(): void;
   noteReaderAction(click: MouseEvent): void;
@@ -27,10 +27,11 @@ export function createChatLengthHold(
   scroller: HTMLElement,
   tail: HTMLElement,
   awaitsAnswerRecord: () => boolean,
-  roomMayClose: () => boolean,
+  roomMayClose: (keepsCard: boolean) => boolean,
 ): ChatLengthHold {
   let room = 0;
   let roomBeforeKeep = 0;
+  let roomKeepsCard = false;
   let heldEnd: number | undefined;
   let lastEnd: number | undefined;
   let width = scroller.clientWidth;
@@ -49,6 +50,7 @@ export function createChatLengthHold(
   function setRoom(next: number): void {
     if (next === room) return;
     room = next;
+    if (next === 0) roomKeepsCard = false;
     closing?.cancel();
     closing = undefined;
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
@@ -63,7 +65,7 @@ export function createChatLengthHold(
   }
 
   function closeUnusedRoom(): void {
-    if (!roomMayClose()) roomUsedAt = performance.now();
+    if (!roomMayClose(roomKeepsCard)) roomUsedAt = performance.now();
     if (performance.now() - roomUsedAt < UNUSED_ROOM_MS) return;
     heldEnd = lastEnd;
     slideRoomClosed();
@@ -142,7 +144,7 @@ export function createChatLengthHold(
 
   return {
     tail,
-    keep(following) {
+    keep(following, grownAboveCard = 0) {
       roomBeforeKeep = room;
       if (!following && room === 0 && heldEnd === undefined && card === undefined) return;
       const scrollTop = scroller.scrollTop;
@@ -161,11 +163,13 @@ export function createChatLengthHold(
       const mayGrow = following && (layoutSettled || closed);
       const rowsMayReturn = mayGrow && closed && awaitsAnswerRecord();
       if (!rowsMayReturn && heldEnd !== undefined && lastEnd !== undefined) heldEnd = Math.min(heldEnd, lastEnd + room);
+      if (heldEnd !== undefined) heldEnd += grownAboveCard;
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, roomLimit(clientHeight), mayGrow ? maxRoom : room);
       const hadClosingAnimation = closing?.playState === "running";
       const previousRoom = room;
       setRoom(next);
+      if (grownAboveCard > 0 && next > previousRoom) roomKeepsCard = true;
       if (end !== lastEnd) roomUsedAt = performance.now();
       heldEnd = end + (rowsMayReturn ? lost : next);
       lastEnd = end;

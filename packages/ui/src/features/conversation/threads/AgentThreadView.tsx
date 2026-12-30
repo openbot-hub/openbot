@@ -120,7 +120,11 @@ import {
   type VoicePhase,
   voicePlaceholder,
 } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
-import { createWaitingCardHold, type WaitingCardHold } from "@openbot/ui/features/conversation/waiting-card-hold";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -652,13 +656,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
+    const runningCard = createRunningCardWatch(() => messageList);
     const threadHold = createChatLengthHold(
       element,
       list,
       () => untrack(() => props.waitsForAnswer === true),
-      () =>
+      (keepsCard) =>
         atEnd &&
         !placeToRestore &&
+        !(keepsCard && runningCard.row()) &&
         !readerMovesUp() &&
         untrack(() => running() !== undefined && props.locationAsked !== true),
     );
@@ -682,7 +688,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const follow = new ResizeObserver(() => {
       updateVirtualScrollMargin();
-      threadHold.keep(turnRuns && atEnd && !placeToRestore);
+      threadHold.keep(turnRuns && atEnd && !placeToRestore, runningCard.note());
       if (placeToRestore) restorePlace(element);
       else {
         cardHold?.keep(readerMovesUp());

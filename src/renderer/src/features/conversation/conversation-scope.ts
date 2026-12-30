@@ -43,7 +43,11 @@ import {
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { createWaitingCardHold, type WaitingCardHold } from "@openbot/ui/features/conversation/waiting-card-hold";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -217,7 +221,6 @@ const CHAT_GLIDE_TIME_CONSTANT_MS = 70;
 const CHAT_GLIDE_MAX_STEP_MS = 34;
 const CHAT_PUSH_DURATION_MS = 280;
 const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
-const RUNNING_SUBAGENTS = '.subagents-group[data-kind="subagents"][data-running]';
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
 const MEDIA_SETTLE_MS = 150;
 const HOLD_BUTTON = ".ui-block-hold";
@@ -2111,33 +2114,23 @@ export function createConversationViewScope(props: ConversationProps) {
     cardHold?.noteRest();
     return true;
   }
-  let runningCard: { element: HTMLElement; row: Element; top: number } | undefined;
-  function noteRunningCard(): void {
-    const row = virtualRoot?.lastElementChild;
-    const element = row?.querySelector<HTMLElement>(RUNNING_SUBAGENTS);
-    if (!element || !(row instanceof HTMLElement)) {
-      runningCard = undefined;
-      return;
-    }
-    let top = new DOMMatrixReadOnly(row.style.transform).m42;
-    let node: Element | null = element;
-    while (node instanceof HTMLElement && node !== virtualRoot) {
-      top += node.offsetTop;
-      node = node.offsetParent;
-    }
-    runningCard = { element, row, top };
+  const runningCard = createRunningCardWatch(() => virtualRoot);
+  let grownAboveCard = 0;
+  function noteRunningCard(): number {
+    const grown = runningCard.note();
+    grownAboveCard += grown;
+    return grown;
   }
   function slideRows(moved: number): void {
     const list = virtualRoot;
     if (moved <= 0 || !list) return;
-    const before = runningCard;
     noteRunningCard();
-    const grownAboveCard = runningCard && runningCard.element === before?.element ? runningCard.top - before.top : 0;
-    const cardMoved = Math.max(0, moved - Math.max(0, grownAboveCard));
+    const cardMoved = Math.max(0, moved - grownAboveCard);
+    grownAboveCard = 0;
     list.dataset.pushing = "";
     let push: Animation | undefined;
     for (const row of list.children) {
-      const from = row === runningCard?.row ? cardMoved : moved;
+      const from = row === runningCard.row() ? cardMoved : moved;
       if (from === 0) continue;
       push = row.animate([{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], {
         duration: CHAT_PUSH_DURATION_MS,
@@ -2468,6 +2461,7 @@ export function createConversationViewScope(props: ConversationProps) {
         } else scrollToUnreadDivider(scrollElement);
       }
       noteRunningCard();
+      grownAboveCard = 0;
       updateScrollFade();
       scheduleUnreadDividerVisibilityUpdate();
     });
@@ -3464,14 +3458,14 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement,
         agentActivitySlot,
         () => untrack(() => answeredPrompt.untilRecorded() !== undefined),
-        () => stickToLatest && !readerMovesUp() && !untrack(waitsForUser),
+        (keepsCard) => stickToLatest && !readerMovesUp() && !untrack(waitsForUser) && !(keepsCard && runningCard.row()),
       );
     }
     return lengthHold;
   }
   function keepChatLength(): void {
     const following = stickToLatest || answerStartFrame !== undefined;
-    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
+    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce(), noteRunningCard());
     const moved = cardHold?.keep(readerScrolls()) ?? 0;
     if (following && props.responseStyle === "natural" && !followAtOnce() && !prefersReducedMotion()) slideRows(moved);
   }

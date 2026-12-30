@@ -2,6 +2,7 @@ import { WAITING_CARD } from "./chat-length-hold";
 import { UI_BLOCK_EARLY_POINTER_MS } from "./ui-blocks/ui-block-support";
 
 const LIVE_CARD = `${WAITING_CARD}:not(.virtual-chat-row[data-index] *)`;
+const RUNNING_SUBAGENTS = '.subagents-group[data-kind="subagents"][data-running]';
 const READER_ACTION_MS = 600;
 
 export interface WaitingCardHold {
@@ -93,5 +94,36 @@ export function createWaitingCardHold(scroller: HTMLElement, scrollTo: (target: 
       return held.card.getBoundingClientRect().top >= view.top && lowest.bottom <= view.bottom;
     },
     inView: () => held !== undefined && showsMiddle(held.card),
+  };
+}
+
+export interface RunningCardWatch {
+  note(): number;
+  row(): Element | undefined;
+}
+
+export function createRunningCardWatch(list: () => HTMLElement | undefined): RunningCardWatch {
+  let running: { element: HTMLElement; row: Element; top: number } | undefined;
+
+  return {
+    note() {
+      const before = running;
+      const root = list();
+      const row = root?.lastElementChild;
+      const element = row?.querySelector<HTMLElement>(RUNNING_SUBAGENTS);
+      if (!element || !(row instanceof HTMLElement)) {
+        running = undefined;
+        return 0;
+      }
+      let top = new DOMMatrixReadOnly(row.style.transform).m42;
+      let node: Element | null = element;
+      while (node instanceof HTMLElement && node !== root) {
+        top += node.offsetTop;
+        node = node.offsetParent;
+      }
+      running = { element, row, top };
+      return before?.element === element ? Math.max(0, top - before.top) : 0;
+    },
+    row: () => (running?.element.isConnected && running.element.matches(RUNNING_SUBAGENTS) ? running.row : undefined),
   };
 }

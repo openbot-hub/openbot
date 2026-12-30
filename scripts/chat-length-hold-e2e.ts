@@ -43,6 +43,7 @@ interface Frame {
   steps: number;
   notes: string[];
   answer: string | null;
+  written?: number;
 }
 const working = (steps: number, notes: string[] = []): Frame => ({ steps, notes, answer: null });
 const answered = (steps: number, answer: string, notes: string[] = []): Frame => ({ steps, notes, answer });
@@ -72,6 +73,10 @@ function chatMessages(turn: string, frame: Frame, loaded = history) {
       ...frame.notes.map((_, index) => `${turn}:narration:${index}`),
     ],
     streaming: frame.answer === null,
+    itemStreaming: [
+      ...steps.map(() => false),
+      ...frame.notes.map((_, index) => frame.written !== undefined && index >= frame.written),
+    ],
   };
   return [...loaded, thinking, ...answerMessages(turn, frame)];
 }
@@ -1119,43 +1124,48 @@ async function checkThreadReader(page: Page): Promise<void> {
   }
 }
 
+const subagentCard = (turnId: string, count: number) => ({
+  id: `${turnId}:subagents`,
+  turnId,
+  author: "agent",
+  kind: "subagents",
+  time: "10:01",
+  body: "Subagents",
+  subagents: Array.from({ length: count }, (_, index) => ({
+    id: `subagent-${index}`,
+    title: `Check part ${index + 1}`,
+    agentType: null,
+    prompt: null,
+    status: "running",
+    startedAt: "2026-08-19T10:00:00.000Z",
+    endedAt: null,
+    steps: [],
+    error: null,
+  })),
+});
+const notesOf = (count: number) => Array.from({ length: count }, (_, index) => `${paragraph} ${index}`);
+const cardAnchor = ":is(.subagents-group[data-running])";
+
 async function checkRunningSubagents(page: Page, length: number): Promise<void> {
   await openStory(page, CHAT);
   const turnId = `subagents-${length}`;
   const loaded = chatHistory(length);
-  const notesOf = (count: number) => Array.from({ length: count }, (_, index) => `${paragraph} ${index}`);
-  const card = (count: number) => ({
-    id: `${turnId}:subagents`,
-    turnId,
-    author: "agent",
-    kind: "subagents",
-    time: "10:01",
-    body: "Subagents",
-    subagents: Array.from({ length: count }, (_, index) => ({
-      id: `subagent-${index}`,
-      title: `Check part ${index + 1}`,
-      agentType: null,
-      prompt: null,
-      status: "running",
-      startedAt: "2026-08-19T10:00:00.000Z",
-      endedAt: null,
-      steps: [],
-      error: null,
-    })),
-  });
-  const show = async (notes: string[], subagents: number, answer: string | null = null) => {
-    const working = chatMessages(turnId, { steps: 2, notes, answer: null }, loaded);
+  const show = async (notes: string[], subagents: number, answer: string | null = null, written = notes.length) => {
+    const working = chatMessages(turnId, { steps: 2, notes, answer: null, written }, loaded);
     const reply = answer === null ? [] : answerMessages(turnId, answered(2, answer));
     await updateStoryArgs(page, CHAT, {
       activeTurnId: turnId,
       responseStyle: "natural",
       unreadCount: 0,
-      messages: [...working, card(subagents), ...reply.map((message) => ({ ...message, streaming: false }))],
+      messages: [
+        ...working,
+        subagentCard(turnId, subagents),
+        ...reply.map((message) => ({ ...message, streaming: false })),
+      ],
     });
     await page.waitForTimeout(FRAME_WAIT_MS);
   };
   const running = page.locator(".subagents-group[data-running]");
-  const cardAnchor = ":is(.subagents-group[data-running])";
   const noteAnchor = ":is(.virtual-chat-row:has(+ .virtual-chat-row [data-running]) [data-chat-search-message])";
   do {
     await show(notesOf(1), 2);
@@ -1190,6 +1200,69 @@ async function checkRunningSubagents(page: Page, length: number): Promise<void> 
     `${length} messages: the running subagents card goes up with the text when it grows or an answer comes below it`,
     distances.every((distance) => distance <= 1),
     { distances },
+  );
+
+  await show(notesOf(4), 4);
+  await record(page, cardAnchor);
+  const streamed = page.locator(".agent-activity-slot").getByText(/ [4-6]$/);
+  for (const count of [5, 6, 7]) {
+    await show(notesOf(count), 4, null, count - 1);
+    await streamed.waitFor();
+    await show(notesOf(count), 4);
+    await streamed.waitFor({ state: "detached" });
+  }
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const streaming = await recorded(page);
+  check(
+    `${length} messages: the running subagents card does not go down when a message leaves the open steps`,
+    movedDown(streaming) <= 1,
+    { movedDown: movedDown(streaming), after: last(streaming) },
+  );
+}
+
+async function checkThreadSubagents(page: Page): Promise<void> {
+  await openStory(page, THREAD, THREAD_AREA);
+  const turnId = "thread-subagents";
+  const streamed = page.locator(`${THREAD_AREA} .agent-activity-steps`).getByText(/ [1-3]$/);
+  const show = async (written: number, streaming: number) => {
+    const note = (body: string, index: number) => ({
+      id: `${turnId}:narration:${index}`,
+      turnId,
+      author: "agent",
+      kind: "text",
+      itemType: "commentary",
+      time: "10:01",
+      body,
+    });
+    const text = notesOf(streaming).slice(written);
+    await updateStoryArgs(page, THREAD, {
+      messages: [...history, ...notesOf(written).map(note), subagentCard(turnId, 3)],
+      steps: [
+        { id: "read", kind: "progress", text: "Reading" },
+        ...text.map((body) => ({ id: "stream", kind: "thinking", text: body })),
+      ],
+      answerId: null,
+      running: true,
+    });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  do {
+    await show(1, 1);
+  } while ((await page.locator(cardAnchor).count()) === 0);
+  await scrollToLatest(page, THREAD_AREA);
+  await record(page, cardAnchor, THREAD_AREA);
+  for (const written of [1, 2, 3]) {
+    await show(written, written + 1);
+    await streamed.waitFor();
+    await show(written + 1, written + 1);
+    await streamed.waitFor({ state: "detached" });
+  }
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const samples = await recorded(page);
+  check(
+    "Side thread: the running subagents card does not go down when a message leaves the open steps",
+    movedDown(samples) <= 1,
+    { movedDown: movedDown(samples), after: last(samples) },
   );
 }
 
@@ -1381,6 +1454,7 @@ try {
     ...[history.length - 1, longHistory.length - 1].map(
       (length) => (page: Page) => checkRunningSubagents(page, length),
     ),
+    checkThreadSubagents,
     checkThreadCards,
     checkThreadDiagram,
     ...CLOSED_STEPS.map((view) => (page: Page) => checkClosedSteps(page, view)),
@@ -1397,7 +1471,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 62 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 65 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });
