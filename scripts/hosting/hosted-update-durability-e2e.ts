@@ -80,7 +80,7 @@ UNIT_DIRECTORY=$3
 RESTORE=$4/restore
 TMP_MOUNT_UNIT=$4/usr-tmp.mount
 TMP_MOUNT_FROM_FSTAB=$4/gen-tmp.mount
-DEV_SHM_MOUNT_FROM_FSTAB=$4/gen-dev-shm.mount
+FSTAB_FILE=$4/fstab
 MEMINFO_FILE=$5
 EVENTS=$6
 findmnt() {
@@ -304,7 +304,14 @@ function memoryRulesScenario(directory: string) {
 function runTmpfsStep(
   work: string,
   step: "limit_dev_shm" | "keep_tmp_on_disk",
-  options: { memTotalKib: number; devShm?: string; tmp?: string; selfHosted?: boolean; devShmUnit?: boolean },
+  options: {
+    memTotalKib: number;
+    devShm?: string;
+    tmp?: string;
+    selfHosted?: boolean;
+    devShmUnit?: boolean;
+    fstab?: string;
+  },
 ): { events: string[]; stdout: string } {
   const install = join(work, "install");
   const units = join(work, "units");
@@ -319,6 +326,8 @@ function runTmpfsStep(
   else rmSync(join(install, "hosted", "mode"), { force: true });
   if (options.devShmUnit) writeFileSync(join(units, "dev-shm.mount"), "[Mount]\n");
   else rmSync(join(units, "dev-shm.mount"), { force: true });
+  if (options.fstab !== undefined) writeFileSync(join(work, "fstab"), options.fstab);
+  else rmSync(join(work, "fstab"), { force: true });
 
   const result = spawnSync(
     "bash",
@@ -380,6 +389,20 @@ function tmpfsLimitsScenario(directory: string) {
     devShmUnit: true,
   });
   assert.deepEqual(shmCustomUnit.events, []);
+
+  const shmFstab = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# comment\ntmpfs\t/dev/shm\ttmpfs\tdefaults,size=4G\t0\t0\n",
+  });
+  assert.deepEqual(shmFstab.events, []);
+
+  const shmFstabCommented = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# tmpfs /dev/shm tmpfs defaults,size=4G 0 0\n/dev/sda2 / ext4 defaults 0 1\n",
+  });
+  assert.deepEqual(shmFstabCommented.events, [`mount -o remount,size=${2 * gib} /dev/shm`]);
 
   const shmSelfHosted = runTmpfsStep(work, "limit_dev_shm", {
     memTotalKib: 16 * 1024 * 1024,

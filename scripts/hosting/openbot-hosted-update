@@ -17,7 +17,7 @@ MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
 MEMORY_RULES_FILE=50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
 TMP_MOUNT_FROM_FSTAB=/run/systemd/generator/tmp.mount
-DEV_SHM_MOUNT_FROM_FSTAB=/run/systemd/generator/dev-shm.mount
+FSTAB_FILE=/etc/fstab
 MEMINFO_FILE=/proc/meminfo
 TMPFS_HEADROOM_BYTES=$((64 * 1024 * 1024))
 REQUEST_UNITS=(openbot-update-request.path openbot-update-request.service)
@@ -513,10 +513,22 @@ limit_tmpfs_size() {
   mount -o "remount,size=$limit" "$mount_point"
 }
 
+fstab_has_mount() {
+  local mount_point=$1
+  [ -r "$FSTAB_FILE" ] || return 1
+  awk -v target="$mount_point" '
+    /^[[:space:]]*(#|$)/ { next }
+    $2 == target { found = 1; exit }
+    END { exit(found ? 0 : 1) }
+  ' "$FSTAB_FILE"
+}
+
 limit_dev_shm() {
   local cap
   if self_hosted; then return 0; fi
-  if [ -e "$DEV_SHM_MOUNT_FROM_FSTAB" ] || [ -e "$UNIT_DIRECTORY/dev-shm.mount" ]; then return 0; fi
+  if fstab_has_mount /dev/shm || [ -e "$UNIT_DIRECTORY/dev-shm.mount" ] || [ -L "$UNIT_DIRECTORY/dev-shm.mount" ]; then
+    return 0
+  fi
   cap=$(tmpfs_cap_bytes 25 2048 256) || return 0
   limit_tmpfs_size /dev/shm "$cap"
 }
