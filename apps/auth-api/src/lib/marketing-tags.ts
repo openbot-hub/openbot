@@ -1,5 +1,5 @@
-import { PROMOTION_CODE_PARAM } from "@openbot/contracts/promotion-code";
-import { REFERRAL_CODE_PARAM } from "@openbot/contracts/referral";
+import { PROMOTION_CODE_PARAM, rememberPromotionCode } from "@openbot/contracts/promotion-code";
+import { REFERRAL_CODE_PARAM, rememberReferralCode } from "@openbot/contracts/referral";
 import type { CookieConsentChoice } from "./cookie-consent";
 import { OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_DOWNLOAD_LINKS } from "./landing-links";
 import { isMobileDevice } from "./mobile-apps";
@@ -97,6 +97,23 @@ export function hasSensitiveQueryParam(search: string): boolean {
   return SENSITIVE_QUERY_PARAMS.some((name) => params.has(name));
 }
 
+export function stripSensitiveQueryParams(win: Window): void {
+  try {
+    const now = Date.now();
+    rememberPromotionCode(() => win.localStorage, win.location.href, now);
+    rememberReferralCode(() => win.localStorage, win.location.href, now);
+    const url = new URL(win.location.href);
+    let changed = false;
+    for (const name of SENSITIVE_QUERY_PARAMS) {
+      if (!url.searchParams.has(name)) continue;
+      url.searchParams.delete(name);
+      changed = true;
+    }
+    if (!changed) return;
+    win.history.replaceState(win.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  } catch {}
+}
+
 function isMarketingTagsHost(hostname: string, isProd = import.meta.env.PROD): boolean {
   if (!isProd) return false;
   const host = hostname.toLowerCase();
@@ -176,17 +193,13 @@ function ensureFbq(win: Window, doc: Document): FbqFunction {
 class MarketingTagController {
   #googleLoaded = false;
   #metaInitialized = false;
+  #metaConsentGranted = false;
   #marketingActive = false;
   #lastMetaPage = "";
   #clickCleanup: (() => void) | undefined;
 
-  sync(
-    win: Window,
-    doc: Document,
-    consent: CookieConsentChoice,
-    pageKey: string,
-    enabled = isMarketingTagsHost(win.location.hostname),
-  ): void {
+  sync(win: Window, doc: Document, consent: CookieConsentChoice, pageKey: string, allowedPage = true): void {
+    const enabled = allowedPage && isMarketingTagsHost(win.location.hostname);
     this.#syncGoogle(win, doc, consent, enabled);
     this.#syncMeta(win, doc, consent, pageKey, enabled);
   }
@@ -228,7 +241,12 @@ class MarketingTagController {
       expireCookies(doc, win.location.hostname, ANALYTICS_COOKIE_NAMES);
       return;
     }
-    if (!enabled) return;
+    if (!enabled) {
+      if (this.#googleLoaded) {
+        win["ga-disable-G-61VG1C233D"] = true;
+      }
+      return;
+    }
     win["ga-disable-G-61VG1C233D"] = false;
     const gtag = ensureGtag(win);
     const adState: GtagConsentValue = consent.marketing ? "granted" : "denied";
@@ -251,8 +269,9 @@ class MarketingTagController {
 
   #syncMeta(win: Window, doc: Document, consent: CookieConsentChoice, pageKey: string, enabled: boolean): void {
     if (!consent.marketing) {
-      if (this.#metaInitialized && this.#marketingActive) {
+      if (this.#metaInitialized && this.#metaConsentGranted) {
         win.fbq?.("consent", "revoke");
+        this.#metaConsentGranted = false;
       }
       this.#marketingActive = false;
       this.#lastMetaPage = "";
@@ -269,17 +288,20 @@ class MarketingTagController {
       fbq("init", META_PIXEL_ID);
       fbq("track", "PageView");
       this.#metaInitialized = true;
+      this.#metaConsentGranted = true;
       this.#marketingActive = true;
       this.#lastMetaPage = pageKey;
       return;
     }
-    if (!this.#marketingActive) {
+    if (!this.#metaConsentGranted) {
       fbq("consent", "grant");
+      this.#metaConsentGranted = true;
       this.#marketingActive = true;
       fbq("track", "PageView");
       this.#lastMetaPage = pageKey;
       return;
     }
+    this.#marketingActive = true;
     if (this.#lastMetaPage !== pageKey) {
       fbq("track", "PageView");
       this.#lastMetaPage = pageKey;

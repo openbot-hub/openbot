@@ -249,7 +249,7 @@ try {
   await privacyDialog.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window["ga-disable-G-61VG1C233D"]), true);
 
-  for (const excludedPath of ["/app-preview", "/join", "/human-check", "/?ref=abcdefgh", "/?promo=TEST20"]) {
+  for (const excludedPath of ["/app-preview", "/join", "/human-check"]) {
     await context.addCookies([
       {
         name: "openbot_consent",
@@ -265,15 +265,61 @@ try {
     assert.equal(captured.metaRequests.length, beforeM, `Meta loaded on ${excludedPath}`);
   }
 
-  await page.goto(`${PREVIEW_ORIGIN}/join`, { waitUntil: "networkidle" });
-  const joinFooterButton = page.getByRole("button", { name: "Cookie settings", exact: true });
-  if ((await joinFooterButton.count()) > 0) {
-    await joinFooterButton.click();
-    const joinDialog = page.getByRole("dialog", { name: "Cookie settings" });
-    await joinDialog.waitFor({ state: "visible" });
-    await joinDialog.getByRole("button", { name: "Close cookie settings" }).click();
-    await joinDialog.waitFor({ state: "hidden" });
-  }
+  await context.addCookies([
+    {
+      name: "openbot_consent",
+      value: "v=1&analytics=1&marketing=1",
+      url: PREVIEW_ORIGIN,
+    },
+  ]);
+  await page.goto(`${PREVIEW_ORIGIN}/?ref=abcdefgh&promo=TEST20`, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => !window.location.search.includes("ref=") && !window.location.search.includes("promo="),
+  );
+  const savedCodes = await page.evaluate(() => ({
+    href: window.location.href,
+    ref: window.localStorage.getItem("openbot.referral-code.v1"),
+    promo: window.localStorage.getItem("openbot.promotion-code.v1"),
+  }));
+  assert.equal(savedCodes.href.includes("abcdefgh"), false);
+  assert.equal(savedCodes.href.includes("TEST20"), false);
+  assert.match(savedCodes.ref ?? "", /abcdefgh/u);
+  assert.match(savedCodes.promo ?? "", /TEST20/u);
+
+  const [newTab] = await Promise.all([
+    context.waitForEvent("page"),
+    page.evaluate((origin) => {
+      window.open(`${origin}/download`, "_blank");
+    }, PREVIEW_ORIGIN),
+  ]);
+  await newTab.waitForLoadState("networkidle");
+  const newTabReferrer = await newTab.evaluate(() => document.referrer);
+  assert.equal(newTabReferrer.includes("abcdefgh"), false, `Referral code leaked in referrer: ${newTabReferrer}`);
+  assert.equal(newTabReferrer.includes("TEST20"), false, `Promo code leaked in referrer: ${newTabReferrer}`);
+  await newTab.close();
+
+  await page.locator(".landing-footer-cta").click();
+  await page.waitForURL(`${PREVIEW_ORIGIN}/download`);
+  await page.goBack({ waitUntil: "networkidle" });
+  const backHref = await page.evaluate(() => window.location.href);
+  assert.equal(backHref.includes("abcdefgh"), false, `Referral code reappeared on Back: ${backHref}`);
+  assert.equal(backHref.includes("TEST20"), false, `Promo code reappeared on Back: ${backHref}`);
+
+  await page.goto(`${PREVIEW_ORIGIN}/for/agencies`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => Array.isArray(window.__capturedFbq));
+  await page.evaluate(() => {
+    window.history.pushState(window.history.state, "", "/join");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page.waitForURL(`${PREVIEW_ORIGIN}/join`);
+  assert.equal(await page.evaluate(() => window["ga-disable-G-61VG1C233D"]), true);
+  await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
+  const joinDialog = page.getByRole("dialog", { name: "Cookie settings" });
+  await joinDialog.waitFor({ state: "visible" });
+  await joinDialog.getByRole("button", { name: "Decline all" }).click();
+  await joinDialog.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window["ga-disable-G-61VG1C233D"]), true);
+  assert.deepEqual((await readCapturedFbq(page)).at(-1), ["consent", "revoke"]);
   assert.deepEqual(pageErrors, []);
   await context.close();
 

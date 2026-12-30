@@ -12,7 +12,12 @@ import {
   openCookiePreferences,
   saveCookiePreferences,
 } from "../../lib/cookie-consent";
-import { hasSensitiveQueryParam, isPublicMarketingPath, marketingTags } from "../../lib/marketing-tags";
+import {
+  hasSensitiveQueryParam,
+  isPublicMarketingPath,
+  marketingTags,
+  stripSensitiveQueryParams,
+} from "../../lib/marketing-tags";
 import { PRIVACY_POLICY_ROUTE } from "../../lib/privacy-policy";
 import { useSiteChrome } from "./SiteText";
 import "./CookieConsent.css";
@@ -20,10 +25,11 @@ import "./CookieConsent.css";
 export function CookieConsent() {
   const location = useLocation();
   const isPublicPage = () => isPublicMarketingPath(location().pathname);
-  const isTrackingPage = () => isPublicPage() && !hasSensitiveQueryParam(location().searchStr ?? "");
+  const isTrackingPage = () => isPublicPage() && !hasSensitiveQueryParam(window.location.search);
   const pageKey = () => `${location().pathname}${location().searchStr ?? ""}`;
 
   onSettled(() => {
+    stripSensitiveQueryParams(window);
     hydrateCookieConsent(document);
     return marketingTags.attachDownloadListener(window, document, isTrackingPage);
   });
@@ -32,12 +38,15 @@ export function CookieConsent() {
     () => ({
       ready: consentReady(),
       consent: consentState(),
-      trackingPage: isTrackingPage(),
+      publicPage: isPublicPage(),
       currentKey: pageKey(),
     }),
-    ({ ready, consent, trackingPage, currentKey }) => {
-      if (!ready || !trackingPage) return;
-      marketingTags.sync(window, document, consent, currentKey);
+    ({ ready, consent, publicPage }) => {
+      if (!ready) return;
+      stripSensitiveQueryParams(window);
+      const allowedPage = publicPage && !hasSensitiveQueryParam(window.location.search);
+      const currentKey = `${window.location.pathname}${window.location.search}`;
+      marketingTags.sync(window, document, consent, currentKey, allowedPage);
     },
   );
 
