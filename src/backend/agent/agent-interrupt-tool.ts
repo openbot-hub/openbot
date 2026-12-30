@@ -40,7 +40,7 @@ export interface AgentInterruptHooks {
     stop: AgentStop,
   ): Effect.Effect<boolean, ToolOperationFailed>;
   threadRecord(threadId: string): { taskId: string; title: string } | null;
-  threadOfDelivery(deliveryId: string): string | null;
+  threadOfLink(linkId: string): string | null;
   redact(text: string): string;
 }
 
@@ -203,13 +203,10 @@ export class AgentInterruptTool {
   }
 
   #askingChat(messageId: string): string {
-    const { taskId, linkId, deliveryIds } = this.#mailbox.askingContext(messageId);
+    const { taskId, linkId } = this.#mailbox.askingChat(messageId);
     if (taskId) return `task:${taskId}`;
-    for (const deliveryId of deliveryIds) {
-      const threadId = this.#hooks.threadOfDelivery(deliveryId);
-      if (threadId) return this.#threadChat(threadId);
-    }
-    return linkId && deliveryIds.length === 0 ? `link:${linkId}` : MAIN_CHAT;
+    const linkedThreadId = linkId === null ? null : this.#hooks.threadOfLink(linkId);
+    return linkedThreadId ? this.#threadChat(linkedThreadId) : MAIN_CHAT;
   }
 
   #threadChat(threadId: string): string {

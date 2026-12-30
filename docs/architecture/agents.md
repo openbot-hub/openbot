@@ -2640,12 +2640,13 @@ caller's queued requests to the target, in its main chat, and in its threads whe
 (`MailboxStore.queuedRequestIdsFrom`), before it sends `turn/interrupt`, because the interrupted
 turn drains the queue as it completes. It also stops each running thread that the caller started in the target,
 with its commands, when all deliveries of the running turn come from the chat that calls (#45214). The chat is the
-thread in which the request was sent: the main chat, a side thread, a channel or a linked chat. A wait or a routine
-that runs in the main chat counts as the main chat. Work of another chat goes on, because that chat waits for the
-result. The tool checks this again just before the stop, and it does this also when it refuses to stop the main chat
-or a channel turn. It waits for a thread that still starts. `stoppedThreads` gives the title and the redacted last
-answer of each thread that ended, because an agent stop sends no result and no note to the caller. A thread that the user, a routine or another agent started, or whose
-running turn also has a message from them, goes on and stays in `runningTasks`.
+thread that gets the answer: the main chat, a side thread or a linked chat. A channel cannot start such a thread. A
+wait or a routine that runs in the main chat counts as the main chat. Work of another chat goes on, because that chat
+waits for the result. The tool checks this again just before the stop, and it does this also when it refuses to stop
+the main chat or a channel turn. It waits for a thread that still starts. `stoppedThreads` gives the title and the
+redacted last answer of each thread that ended, because an agent stop sends no result and no note to the caller. A
+thread that the user, a routine or another agent started, or whose running turn also has a message from them, goes on
+and stays in `runningTasks`.
 When the target is still starting a turn, it cancels them before it waits for the start, and again
 after the wait, because a start that fails puts its request back in the queue. It keeps the caller's
 answers, because the target can hold them (see below). The stop sends no message and starts no turn, so the target is idle after it, unless

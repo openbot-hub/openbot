@@ -838,7 +838,7 @@ export interface OpenBotToolRouterHooks {
     mayStop: () => boolean,
     stop: AgentStop,
   ): Effect.Effect<boolean, ToolOperationFailed>;
-  threadOfDelivery(deliveryId: string): string | null;
+  threadOfLink(linkId: string): string | null;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnStoppedByAgent(turnId: string): boolean;
@@ -1220,7 +1220,7 @@ export class OpenBotToolRouter {
         stopThread: (agentId, threadId, turnId, mayStop, stop) =>
           options.hooks.stopThread(agentId, threadId, turnId, mayStop, stop),
         threadRecord: (threadId) => options.tasks.recordOfThread(threadId),
-        threadOfDelivery: (deliveryId) => options.hooks.threadOfDelivery(deliveryId),
+        threadOfLink: (linkId) => options.hooks.threadOfLink(linkId),
         redact: (text) => redactText(options.hooks.redactMcp(text)),
       },
     });

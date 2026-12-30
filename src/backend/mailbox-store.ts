@@ -876,16 +876,9 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
-  askingContext(messageId: string): { taskId: string | null; linkId: string | null; deliveryIds: string[] } {
+  askingChat(messageId: string): { taskId: string | null; linkId: string | null } {
     const request = this.#messageById(messageId);
-    const turnId = this.#sourceTurnIds().get(messageId);
-    const causes =
-      request?.sender.kind === "agent" && turnId ? this.#deliveriesOfTurn(request.sender.agentId, turnId) : [];
-    return {
-      taskId: request?.senderTaskId ?? null,
-      linkId: request?.messagingReturn?.linkId ?? null,
-      deliveryIds: causes.map(({ id }) => id),
-    };
+    return { taskId: request?.senderTaskId ?? null, linkId: request?.messagingReturn?.linkId ?? null };
   }
 
   answersOnlyPerson(deliveryId: string, personId: string): boolean {
