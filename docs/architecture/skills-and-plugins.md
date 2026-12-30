@@ -233,7 +233,11 @@ and not encrypted. A failed save leaves the form open. The agent gets only the n
 reads the file in its own command. Only the server owner or an admin can answer. The
 value is registered for log redaction when it is saved and at startup, and the stored block keeps no
 secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats. For a key
+deletes its folder. The path is on the OpenBot server.
+The commands of an agent can run in a container or on another computer, for example with the Docker or
+SSH terminal of Hermes, and OpenBot cannot see that. `MISSING_KEY_FOLDER_RULE` tells the agent what to
+say then. It is in the tool guidance and in the description of `list_api_keys`, because Hermes gets the
+tools directly, without the guidance (#45938). The form is refused in Slack, Discord and Telegram chats. For a key
 that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
 entered a value (#38487).
 

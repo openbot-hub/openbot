@@ -375,6 +375,9 @@ export const MARKETPLACE_APP_IDS: readonly string[] = [
   ...CONNECTOR_IDS,
 ];
 
+export const MISSING_KEY_FOLDER_RULE =
+  "Check a listed path before request_api_key. Only if ls says its folder does not exist either, your commands probably run in a container or on another computer: never ask for the key again (form or chat) or copy it; tell the user the key is saved but your commands cannot read it, so they must get read access to that folder or run on the OpenBot server. If the folder exists or access is denied, report that error instead.";
+
 export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   ...CHANNEL_TOOL_DEFINITIONS,
   ...MESSAGING_TOOL_DEFINITIONS,
@@ -951,7 +954,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_api_keys",
-    description: 'List usable API keys (name and path; source "vault" for Vault keys). Never returns values.',
+    description: `List usable API keys (name and path; source "vault" for Vault keys). Never returns values. ${MISSING_KEY_FOLDER_RULE}`,
     shape: {},
   },
   {
