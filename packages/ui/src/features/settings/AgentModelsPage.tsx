@@ -188,6 +188,7 @@ function ChangeDialog(props: {
   agents: readonly AgentModelsAgent[];
   target: AgentBulkTarget;
   catalog: AgentModelsCatalog;
+  accountChoice: boolean;
   onTargetChange: (target: AgentBulkTarget) => void;
   onCancel: () => void;
   onConfirm: (agents: readonly AgentModelsAgent[]) => void;
@@ -210,12 +211,17 @@ function ChangeDialog(props: {
   });
   const effortName = (effort: AgentBulkEffort) =>
     effort === "keep" ? t("settings.agentModels.keepEffort") : reasoningLabel(effort, t);
-  const changeModel = (id: string, provider: AgentBulkTarget["provider"]) => {
+  const changeModel = (id: string, provider: AgentBulkTarget["provider"], providerAccountId?: string | null) => {
     const { reasoningEffort } = props.target;
     const available = effortChoices(modelOptionOf(props.catalog, provider, id)).some(
       (item) => item === reasoningEffort,
     );
-    props.onTargetChange({ provider, model: id, reasoningEffort: available ? reasoningEffort : "keep" });
+    props.onTargetChange({
+      provider,
+      model: id,
+      reasoningEffort: available ? reasoningEffort : "keep",
+      providerAccountId,
+    });
   };
   return (
     <ConfirmDialog
@@ -238,6 +244,9 @@ function ChangeDialog(props: {
           modelOptions={props.catalog.models}
           agentStatus={props.catalog.status}
           customProviders={props.catalog.customProviders}
+          accountChoice={props.accountChoice}
+          providerAccountId={props.target.providerAccountId}
+          forManyAgents
           onChange={changeModel}
         />
         <Show when={efforts().length > 0}>
@@ -410,6 +419,7 @@ export function AgentModelsPage(props: AgentModelsPageProps) {
             agents={dialogAgents()}
             target={change().target}
             catalog={props.catalog}
+            accountChoice={props.accountChoice}
             onTargetChange={(target) =>
               setDialog((draft) => {
                 if (draft.change) draft.change.target = target;

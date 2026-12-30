@@ -431,8 +431,10 @@ export function createServerAgentsSection(
     if (!read || agents.length === 0) return;
     const serverId = props.server.id;
     const model = agentModelTargetName(target, read);
-    const before = agents.flatMap((agent) => restoreAgentModel(agent) ?? []);
     const targets = new Map(agents.map((agent) => [agent.id, bulkTargetFor(agent, target, read)]));
+    const before = agents.flatMap(
+      (agent) => restoreAgentModel(agent, targets.get(agent.id)?.providerAccountId !== undefined) ?? [],
+    );
     const changes = [...targets].map(([agentId, next]) => ({ agentId, ...next }));
     showModelChanges(serverId, changes);
     queueModelWrites(async ({ listAgents, updateAgent }) => {
