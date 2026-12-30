@@ -699,9 +699,10 @@ export class ChannelHistory {
         const update = seen !== null;
         const factsChanged = !update || delivered?.channelFacts !== channelFacts;
         const memoriesChanged = memoriesShown && (!update || delivered?.channelMemories !== channelMemories);
-        const wasIsolated = update && delivered?.channelFacts?.endsWith(',"isolated":true}') === true;
-        const hadBrowserRule = update && delivered?.channelFacts?.includes('"browser":{') === true;
-        const hadFolders = update && delivered?.channelFacts?.includes('"folders":[') === true;
+        const factsRemoved = update && delivered?.channelFacts === null;
+        const wasIsolated = factsRemoved || (update && delivered?.channelFacts?.endsWith(',"isolated":true}') === true);
+        const hadBrowserRule = factsRemoved || (update && delivered?.channelFacts?.includes('"browser":{') === true);
+        const hadFolders = factsRemoved || (update && delivered?.channelFacts?.includes('"folders":[') === true);
         const browserRule = channelBrowserRule(channel, agent.id);
         const unread =
           seen === null
@@ -741,7 +742,7 @@ export class ChannelHistory {
           openBotChannelAssignmentLead(update && resumed ? "resumed" : update ? "new" : "initial"),
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
-          ...(update && delivered?.channelFacts !== null ? [] : [rules.join("\n")]),
+          ...(update && !factsRemoved ? [] : [rules.join("\n")]),
           JSON.stringify({
             ...(factsChanged ? { channel: channelBlock } : {}),
             agentId: agent.id,
