@@ -64,7 +64,7 @@ import type {
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { answerFields } from "../workflows/workflow-answers";
-import { WorkflowRunStore } from "../workflows/workflow-run-store";
+import { type StoredWorkflowStep, WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
   type ConversationRuntime,
@@ -540,11 +540,7 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   workflowStepOwesAnswer(deliveryId: string): boolean {
-    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    if (delivery?.sender.kind !== "routine") return false;
-    const { runId } = delivery.sender;
-    if (this.#workflowRuns.handoffSource(runId) === null) return false;
-    const step = this.#workflowStepOf(runId, delivery.recipientAgentId, deliveryId) ?? this.#workflowRuns.step(runId);
+    const step = this.#handoffStep(this.#mailbox.getDelivery(deliveryId)?.delivery);
     return step !== null && answerFields(step.settings).length === 0;
   }
 
@@ -561,11 +557,15 @@ export class RoutineScheduler implements RoutineDueSource {
     if (current) return current.id;
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
     if (delivery?.sender.kind === "user") return this.#stepOfAnswer(delivery.id);
+    const step = this.#handoffStep(delivery);
+    return step?.status === "running" ? step.id : null;
+  }
+
+  #handoffStep(delivery: QueueDelivery | undefined): StoredWorkflowStep | null {
     if (delivery?.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;
-    const step = this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
-    return step?.status === "running" ? step.id : null;
+    return this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
   }
 
   workflowStepRuns(stepId: string): boolean {
