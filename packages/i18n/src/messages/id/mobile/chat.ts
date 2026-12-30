@@ -674,15 +674,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "Tampilkan lebih sedikit",
   "mobile.chat.approval.workflow.schedule.hourly": "Setiap jam pada menit ke-{minute}",
   "mobile.chat.approval.workflow.schedule.monthly": "Tanggal {day} setiap bulan pukul {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    other: "Setiap {count} menit",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    other: "Setiap {count} jam",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    other: "Setiap {count} hari",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Coba lagi",
   "mobile.chat.approval.report.bugHeadline": "Menemukan bug? Mari kita perbaiki.",

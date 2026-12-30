@@ -624,18 +624,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "Minder tonen",
   "mobile.chat.approval.workflow.schedule.hourly": "Elk uur om :{minute}",
   "mobile.chat.approval.workflow.schedule.monthly": "Dag {day} van elke maand om {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    one: "Elke minuut",
-    other: "Elke {count} minuten",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    one: "Elk uur",
-    other: "Elke {count} uur",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    one: "Elke dag",
-    other: "Elke {count} dagen",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Opnieuw",
   "mobile.chat.approval.report.bugHeadline": "Een bug gevonden? Laten we hem oplossen.",

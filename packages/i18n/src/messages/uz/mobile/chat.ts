@@ -702,18 +702,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "Kamroq koʻrsatish",
   "mobile.chat.approval.workflow.schedule.hourly": "Har soatda :{minute} da",
   "mobile.chat.approval.workflow.schedule.monthly": "Har oyning {day}-kunida soat {time} da",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    one: "Har daqiqada",
-    other: "Har {count} daqiqada",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    one: "Har soatda",
-    other: "Har {count} soatda",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    one: "Har kuni",
-    other: "Har {count} kunda",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Qayta urinish",
   "mobile.chat.approval.report.bugHeadline": "Xato topdingizmi? Keling, uni tuzatamiz.",

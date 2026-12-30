@@ -618,15 +618,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "แสดงน้อยลง",
   "mobile.chat.approval.workflow.schedule.hourly": "ทุกชั่วโมง เวลา :{minute}",
   "mobile.chat.approval.workflow.schedule.monthly": "วันที่ {day} ของทุกเดือน เวลา {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    other: "ทุก {count} นาที",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    other: "ทุก {count} ชั่วโมง",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    other: "ทุก {count} วัน",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "ลองอีกครั้ง",
   "mobile.chat.approval.report.bugHeadline": "พบข้อบกพร่องไหม มาแก้ไขกัน",

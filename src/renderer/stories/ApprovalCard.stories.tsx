@@ -203,6 +203,25 @@ export const WorkflowChangesLong: Story = {
     ]),
   },
 };
+export const WorkflowIntervalStart: Story = {
+  args: {
+    agentName: "Chief",
+    approval: workflowApproval([
+      {
+        change: "Changed",
+        subject: "trigger",
+        name: "",
+        fields: [
+          {
+            name: "schedule",
+            before: JSON.stringify({ kind: "interval", amount: 2, unit: "days", anchorAt: "2026-01-05T09:00:00.000Z" }),
+            after: JSON.stringify({ kind: "interval", amount: 2, unit: "days", anchorAt: "2026-01-06T18:30:00.000Z" }),
+          },
+        ],
+      },
+    ]),
+  },
+};
 export const WorkflowCreate: Story = {
   args: {
     agentName: "Chief",

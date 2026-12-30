@@ -657,21 +657,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "הצג פחות",
   "mobile.chat.approval.workflow.schedule.hourly": "כל שעה, בדקה {minute}",
   "mobile.chat.approval.workflow.schedule.monthly": "ב-{day} בכל חודש, ב-{time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    one: "כל דקה",
-    two: "כל שתי דקות",
-    other: "כל {count} דקות",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    one: "כל שעה",
-    two: "כל שעתיים",
-    other: "כל {count} שעות",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    one: "כל יום",
-    two: "כל יומיים",
-    other: "כל {count} ימים",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "ניסיון חוזר",
   "mobile.chat.approval.report.bugHeadline": "מצאת באג? בוא נתקן אותו.",

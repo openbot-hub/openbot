@@ -643,15 +643,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "간단히 보기",
   "mobile.chat.approval.workflow.schedule.hourly": "매시 {minute}분",
   "mobile.chat.approval.workflow.schedule.monthly": "매월 {day}일 {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    other: "{count}분마다",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    other: "{count}시간마다",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    other: "{count}일마다",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "다시 시도",
   "mobile.chat.approval.report.bugHeadline": "버그를 찾으셨나요? 고쳐 봅시다.",

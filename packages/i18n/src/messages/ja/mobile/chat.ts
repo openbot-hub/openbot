@@ -653,15 +653,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "表示を減らす",
   "mobile.chat.approval.workflow.schedule.hourly": "毎時 {minute} 分",
   "mobile.chat.approval.workflow.schedule.monthly": "毎月 {day} 日 {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    other: "{count} 分ごと",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    other: "{count} 時間ごと",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    other: "{count} 日ごと",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "再試行",
   "mobile.chat.approval.report.bugHeadline": "バグを見つけましたか？直しましょう。",

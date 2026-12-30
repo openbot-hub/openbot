@@ -632,15 +632,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "收起",
   "mobile.chat.approval.workflow.schedule.hourly": "每小时，第 {minute} 分",
   "mobile.chat.approval.workflow.schedule.monthly": "每个月的 {day} 日 {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    other: "间隔 {count} 分钟",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    other: "间隔 {count} 小时",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    other: "间隔 {count} 天",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "重试",
   "mobile.chat.approval.report.bugHeadline": "发现了问题？我们来修复它。",

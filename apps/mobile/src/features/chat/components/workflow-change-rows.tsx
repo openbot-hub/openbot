@@ -1,5 +1,6 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import type { AppMobileMessages, MobileTextKey } from "@openbot/i18n/mobile";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { routineIntervalStarted, routineIntervalStartFormat } from "@openbot/team-client/routine-schedule-draft";
 import {
   hasWorkflowSchedule,
   type ListedWorkflowChange,
@@ -16,6 +17,7 @@ import { Button, Typography } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { routineClockText, routineScheduleParts } from "@/features/agents/components/agent-routines";
+import { INTERVAL_TEXT } from "@/features/agents/components/routine-schedule-fields";
 import { WorkflowKindTile } from "@/features/workflows/components/workflow-kind-tile";
 import { kindLabel } from "@/features/workflows/model/workflow-steps";
 import { type MobileText, useText } from "@/shared/lib/text";
@@ -86,14 +88,8 @@ const FIELD_LABEL: Readonly<Record<string, MobileTextKey>> = {
   from: "mobile.agent.record.from",
 };
 
-const INTERVAL_TEXT = {
-  minutes: "mobile.chat.approval.workflow.schedule.intervalMinutes",
-  hours: "mobile.chat.approval.workflow.schedule.intervalHours",
-  days: "mobile.chat.approval.workflow.schedule.intervalDays",
-} as const satisfies Record<Extract<RoutineSchedule, { kind: "interval" }>["unit"], keyof AppMobileMessages>;
-
 function scheduleText(schedule: RoutineSchedule, text: MobileText): string | null {
-  const { t } = text;
+  const { t, format } = text;
   switch (schedule.kind) {
     case "advanced":
       return null;
@@ -105,7 +101,25 @@ function scheduleText(schedule: RoutineSchedule, text: MobileText): string | nul
         time: routineClockText(schedule.time, text),
       });
     case "interval":
-      return t(INTERVAL_TEXT[schedule.unit], { count: schedule.amount });
+      return [
+        t(INTERVAL_TEXT[schedule.unit], { count: schedule.amount }),
+        t(
+          routineIntervalStarted(schedule, new Date())
+            ? "mobile.agent.record.intervalStarted"
+            : "mobile.agent.record.intervalFirstRun",
+          { start: format.date(new Date(schedule.anchorAt), routineIntervalStartFormat(null)) },
+        ),
+      ].join(" · ");
+    case "once":
+      return [
+        format.date(new Date(`${schedule.date}T12:00:00Z`), {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        routineClockText(schedule.time, text),
+      ].join(" · ");
     case "custom":
       return t("mobile.chat.approval.workflow.schedule.cron", { expression: schedule.expression });
     default:

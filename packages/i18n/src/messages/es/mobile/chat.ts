@@ -662,18 +662,6 @@ export const messages = {
   "mobile.chat.approval.workflow.showLess": "Mostrar menos",
   "mobile.chat.approval.workflow.schedule.hourly": "Cada hora en el minuto {minute}",
   "mobile.chat.approval.workflow.schedule.monthly": "El día {day} de cada mes a las {time}",
-  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
-    one: "Cada minuto",
-    other: "Cada {count} minutos",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalHours": {
-    one: "Cada hora",
-    other: "Cada {count} horas",
-  },
-  "mobile.chat.approval.workflow.schedule.intervalDays": {
-    one: "Cada día",
-    other: "Cada {count} días",
-  },
   "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Reintentar",
   "mobile.chat.approval.report.bugHeadline": "¿Encontraste un error? Vamos a corregirlo.",

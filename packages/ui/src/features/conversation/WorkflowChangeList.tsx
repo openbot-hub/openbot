@@ -16,6 +16,7 @@ import { KIND_ICON, KIND_LABEL } from "@openbot/ui/features/workflows/workflow-k
 import { useText } from "@openbot/ui/text";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { workflowFieldLabel } from "../workflows/workflow-file-text";
+import { routineIntervalStartText } from "./routine-schedule-draft";
 import { routineScheduleSummary } from "./routine-schedule-ui";
 
 const CHANGE_LABEL = {
@@ -92,8 +93,13 @@ function WorkflowChangeField(props: { field: ShownWorkflowField }) {
   const text = useText();
   const { t } = text;
   const label = () => (props.field.named ? `${workflowFieldLabel(t, props.field.name)}: ` : "");
-  const scheduleText = (schedule: RoutineSchedule) =>
-    schedule.kind === "advanced" ? null : routineScheduleSummary(schedule, false, text);
+  const scheduleText = (schedule: RoutineSchedule) => {
+    if (schedule.kind === "advanced") return null;
+    const summary = routineScheduleSummary(schedule, false, text);
+    return schedule.kind === "interval"
+      ? `${summary} · ${routineIntervalStartText(schedule, new Date(), undefined, text)}`
+      : summary;
+  };
   const shown = (value: string) => workflowFieldText(props.field, value, scheduleText);
   return (
     <>
