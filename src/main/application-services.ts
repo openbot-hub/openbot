@@ -3568,10 +3568,10 @@ export async function createApplicationServices({
       server: Boolean(hostedServer || serverModeEnvironment || localServerChild),
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
-        return voice.getModelStatus().pipe(
+        return voice.getRecordingModelStatus().pipe(
           Effect.flatMap((status) =>
             status.phase === "ready"
-              ? voice.transcribe(audio)
+              ? voice.transcribe(audio, undefined, undefined, status.modelId)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
