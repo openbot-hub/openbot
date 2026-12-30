@@ -615,24 +615,26 @@ if(!/^"\\s*"$/.test(style.content))return true;
 const length=(...names)=>names.reduce((sum,key)=>sum+(parseFloat(style[key])||0),0),width=length("width","paddingLeft","paddingRight","borderLeftWidth","borderRightWidth"),height=length("height","paddingTop","paddingBottom","borderTopWidth","borderBottomWidth"),sized=width>0&&height>0;
 return isPainted(style,sized,sized&&!fillsPage(width,height));
 };
-const isDrawn=(element)=>{
-const style=getComputedStyle(element);
-if(!element.checkVisibility({opacityProperty:true})&&style.display!=="contents")return false;
-if(style.visibility==="visible"){
+const isDrawn=(element,cut)=>{
+const style=getComputedStyle(element),loose=style.display==="contents";
 const box=element.getBoundingClientRect(),sized=box.width>0&&box.height>0,isPage=element===root||element===document.body;
-if(!isPage&&sized&&(box.right+scrollX<=0||box.bottom+scrollY<=0))return false;
-const clipped=!isPage&&style.overflow!=="visible"&&(box.width<2||box.height<2);
+if(isPage&&element.checkVisibility()&&root.checkVisibility({opacityProperty:true})&&style.backgroundImage!=="none"&&(style.backgroundImage.includes("url(")||root.getBoundingClientRect().height>0))return true;
+if(!loose&&(!element.checkVisibility()||style.opacity==="0"))return false;
+const tiny=!isPage&&box.width<2&&box.height<2,moved=["absolute","fixed"].includes(style.position);
+if(!loose&&(moved&&style.clip==="rect(0px, 0px, 0px, 0px)"||style.clipPath==="inset(50%)"||tiny&&(style.clip!=="auto"||style.clipPath!=="none")))return false;
+const hidden=cut&&!moved,clipped=!isPage&&!loose&&style.overflow!=="visible"&&(box.width<2||box.height<2);
+if(!hidden&&style.visibility==="visible"&&(isPage||!sized||box.right+scrollX>0&&box.bottom+scrollY>0)){
 if(!clipped&&hasText(element)||pseudoDrawn(element,"::before")||pseudoDrawn(element,"::after"))return true;
 if(style.display==="list-item"&&(style.listStyleType!=="none"||style.listStyleImage!=="none"))return true;
-if(box.width+box.height>0&&(element.matches("${DRAWN_ELEMENTS}")||usedCanvases.has(element)||style.content!=="normal"))return true;
-if(isPainted(style,isPage?style.backgroundImage.includes("url(")||root.getBoundingClientRect().height>0:sized,sized&&!isPage&&!fillsPage(box.width,box.height)))return true;
+if(box.width+box.height>0&&!(tiny&&clipped)&&(element.matches("${DRAWN_ELEMENTS}")||usedCanvases.has(element)||style.content!=="normal"))return true;
+if(isPainted(style,sized&&!isPage,sized&&!isPage&&!(box.left<=0&&box.top<=0&&fillsPage(box.right,box.bottom))))return true;
 }
-const shadow=shadows.get(element)||element.shadowRoot;
-return !!shadow&&(hasText(shadow)||[...shadow.querySelectorAll("*")].some(isDrawn));
+const shadow=shadows.get(element)||element.shadowRoot,cutInside=hidden||clipped;
+return !!shadow&&(!cutInside&&hasText(shadow)||[...shadow.children].some((child)=>isDrawn(child,cutInside)))||[...element.children].some((child)=>isDrawn(child,cutInside));
 };
 const checkBlank=()=>{
 blankTimer=0;
-const now=![root,...root.querySelectorAll("*")].some(isDrawn);
+const now=!isDrawn(root,false);
 if(now!==blank){blank=now;send({method:"${CHAT_VISUAL_BLANK}",params:{blank}});}
 if(blank)scheduleBlank();
 };
