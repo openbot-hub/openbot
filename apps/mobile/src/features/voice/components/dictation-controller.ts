@@ -7,7 +7,7 @@ const DELIVERY_LIMIT_MS = 30_000;
 const COMPOSER_SEND_WAIT_MS = 1_500;
 const EMPTY_RESTART_LIMIT = 2;
 
-export interface DictationDelivery {
+interface DictationDelivery {
   watch: (listener: () => void) => () => void;
   ids: () => readonly string[];
   state: (id: string) => "pending" | "sent" | "failed";

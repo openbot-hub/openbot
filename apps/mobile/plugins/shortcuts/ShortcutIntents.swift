@@ -264,6 +264,12 @@ extension VoiceStartingIntent {
       voiceIntentLog.notice("Dictation stop answer: \(answer ?? "none", privacy: .public)")
       if answer == "stopped" { return .result() }
     }
+    if !listens, let recorded = ShortcutMicrophoneHold.shared.stopRecording() {
+      voiceIntentLog.notice("Dictation stops before JavaScript listens: the app sends it when it runs")
+      let finish = recorded.merging(["action": "finish", "microphone": "started"]) { _, finish in finish }
+      ShortcutBridge.shared.open(shortcutPayload(finish))
+      return .result()
+    }
     guard let directory, !directory.locked else { return try await openApp("home") }
     guard let agent = agentOf(directory) else { return try await openApp("settings") }
     var request = ["agentId": agent.id, "serverId": agent.serverId, "name": agent.name]
@@ -285,19 +291,12 @@ extension VoiceStartingIntent {
     }
     request["screen"] = "dictation"
     request["activity"] = "started"
-    if ShortcutMicrophoneHold.shared.records {
-      voiceIntentLog.notice("Dictation stops before JavaScript listens: the app sends it when it runs")
-      request["action"] = "finish"
-      request["microphone"] = "started"
-      ShortcutBridge.shared.open(shortcutPayload(request))
-      return .result()
-    }
     voiceIntentLog.notice("No JavaScript listener: the app starts dictation when it runs")
     await ShortcutVoiceActivity.endLeftovers(.dictation)
     guard let activity = ShortcutVoiceActivity.start(.dictation, for: agent, in: directory) else {
       return try await openApp("dictation", with: request.filter { $0.key != "activity" })
     }
-    request["microphone"] = ShortcutMicrophoneHold.shared.start(showing: activity, recording: true)
+    request["microphone"] = ShortcutMicrophoneHold.shared.start(showing: activity, recording: request)
     await ShortcutVoiceActivity.keepAppRunning()
     ShortcutBridge.shared.open(shortcutPayload(request))
     return .result()

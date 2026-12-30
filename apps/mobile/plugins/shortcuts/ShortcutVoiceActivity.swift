@@ -208,11 +208,18 @@ private final class EarlyAudio: @unchecked Sendable {
   private let lock = NSLock()
   private var converter: AVAudioConverter?
   private var samples = Data()
+  private var stopped = false
+
+  func stop() {
+    lock.lock()
+    defer { lock.unlock() }
+    stopped = true
+  }
 
   func append(_ buffer: AVAudioPCMBuffer) {
     lock.lock()
     defer { lock.unlock() }
-    guard let format = Self.format else { return }
+    guard !stopped, let format = Self.format else { return }
     if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 1
     guard let converter, let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
@@ -245,6 +252,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
   private var engine: AVAudioEngine?
   private var activity: Activity<LiveActivityAttributes>?
   private var early: EarlyAudio?
+  private var request: [String: String]?
   private var generation = 0
   private var observer: NSObjectProtocol?
 
@@ -255,14 +263,16 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
     }
   }
 
-  var records: Bool {
+  func stopRecording() -> [String: String]? {
     lock.lock()
     defer { lock.unlock() }
-    return early != nil
+    guard let early else { return nil }
+    early.stop()
+    return request
   }
 
   @discardableResult
-  func start(showing activity: Activity<LiveActivityAttributes>?, recording: Bool = false) -> String {
+  func start(showing activity: Activity<LiveActivityAttributes>?, recording request: [String: String]? = nil) -> String {
     guard AVAudioApplication.shared.recordPermission == .granted else {
       voiceActivityLog.error("Microphone hold: no microphone permission")
       return "no-permission"
@@ -272,7 +282,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
       .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP, .mixWithOthers,
     ]
     let engine = AVAudioEngine()
-    let early = recording ? EarlyAudio() : nil
+    let early = request == nil ? nil : EarlyAudio()
     do {
       try session.setCategory(.playAndRecord, mode: .default, options: options)
       try session.setActive(true)
@@ -298,6 +308,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
     self.engine = engine
     self.activity = activity
     self.early = early
+    self.request = request
     generation += 1
     let own = generation
     lock.unlock()
@@ -319,6 +330,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
     self.engine = nil
     self.activity = nil
     self.early = nil
+    self.request = nil
     return (engine, activity, early)
   }
 

@@ -22,7 +22,7 @@ const ANSWERS = {
   stopped: "declined",
 } as const satisfies Record<DictationStart, ShortcutVoiceAnswer>;
 
-export function toggleShortcutDictation(request: ShortcutDictationRequest): Promise<ShortcutVoiceAnswer> {
+function toggleShortcutDictation(request: ShortcutDictationRequest): Promise<ShortcutVoiceAnswer> {
   if (sendDictation()) {
     logShortcutVoice("Shortcut dictation answer: stopped");
     return Promise.resolve("stopped");
