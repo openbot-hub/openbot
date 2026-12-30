@@ -208,7 +208,8 @@ const BROWSER_PAGE_REFUSALS = ["The extensions gallery cannot be scripted.", "Ca
 const BROWSER_REFUSES_PAGE =
   "The browser does not let extensions read or use this page, so OpenBot cannot use this tab. Do not try again on this tab. Tell the person that their browser blocks extensions on this page. When the task does not need the person's sign-in in that browser, open the page in the OpenBot browser: call open without browser.";
 
-const CHROME_ERROR_PAGE = /^Title: [^\n]*\nURL: chrome-error:\/\/(?![\s\S]*\nHTTP ERROR \d)/u;
+const NO_SERVER_ANSWER_PAGE =
+  /^Title: [^\n]*\nURL: chrome-error:\/\/[\s\S]*\bERR_(?:CONNECTION_(?:REFUSED|RESET|CLOSED|FAILED|TIMED_OUT)|ADDRESS_UNREACHABLE|EMPTY_RESPONSE|TIMED_OUT)\b/u;
 export const LOCAL_PAGE_NOT_OPENED = "This local page did not open in the person's Chrome.";
 const LOCAL_PAGE_FAILED = `${LOCAL_PAGE_NOT_OPENED} Only the person can choose the OpenBot browser instead, so end your answer with this question, in their language, and wait: "Should I open it in the OpenBot browser instead?" First check on your computer that the local server answers. If it does not, start it again and try once more. If it does, do not try again in this Chrome. localhost, 127.0.0.1 and ::1 always mean the computer that this Chrome runs on, and that can be a different computer than yours. So this Chrome is on another computer, or the local server does not answer. Before the question, tell the person in plain words that the page did not open and that these are the possible causes, and do not say that one is certain. The OpenBot browser runs on your computer: when the person agrees, or already agreed in the request, call open without browser.`;
 
@@ -340,7 +341,7 @@ function localPageFailure(
   read: DynamicToolResult["contentItems"],
   addresses: readonly (string | undefined)[],
 ): DynamicToolResult["contentItems"] {
-  const failed = read.some((item) => item.type === "inputText" && CHROME_ERROR_PAGE.test(item.text));
+  const failed = read.some((item) => item.type === "inputText" && NO_SERVER_ANSWER_PAGE.test(item.text));
   const known = addresses.filter((address) => address !== undefined);
   const local = known.every((address) => LOOPBACK_HOST.test(URL.parse(address)?.hostname ?? ""));
   return failed && known.length && local ? [{ type: "inputText", text: LOCAL_PAGE_FAILED }] : [];

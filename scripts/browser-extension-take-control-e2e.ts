@@ -323,9 +323,21 @@ try {
   const refused = await unloadedStep("open a refused local page", { kind: "open", url: refusedUrl });
   assert.ok(refused.ok && refused.tab, "The tab of a refused page stays open.");
   assert.equal(refused.tab.url, refusedUrl, "The tab keeps the address that Chrome refused.");
-  const refusedRead = await unloadedStep("snapshot of a refused page", { kind: "snapshot", tabId: refused.tab.id });
-  assert.match(refusedRead.text, /^Title: [^\n]*\nURL: chrome-error:\/\//u, "The server can see Chrome's error page.");
   assert.ok((await unloadedStep("close a refused page", { kind: "close_tab", tabId: refused.tab.id })).ok);
+  const looping = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => Response.redirect(request.url) });
+  for (const [url, code] of [
+    [refusedUrl, "ERR_CONNECTION_REFUSED"],
+    [`http://127.0.0.1:${looping.port}/`, "ERR_TOO_MANY_REDIRECTS"],
+    [`https://127.0.0.1:${looping.port}/`, "ERR_SSL_PROTOCOL_ERROR"],
+  ] as const) {
+    const opened = await unloadedStep(`open a page with ${code}`, { kind: "open", url });
+    assert.ok(opened.tab, `The tab of a page with ${code} stays open.`);
+    const read = await unloadedStep(`snapshot with ${code}`, { kind: "snapshot", tabId: opened.tab.id });
+    assert.match(read.text, /^Title: [^\n]*\nURL: chrome-error:\/\//u, "The server can see Chrome's error page.");
+    assert.ok(read.text.includes(code), `The server can see ${code}.`);
+    assert.ok((await unloadedStep(`close a page with ${code}`, { kind: "close_tab", tabId: opened.tab.id })).ok);
+  }
+  await looping.stop(true);
 
   const openHeld = (path: string) => start({ kind: "open", url: `${pageUrl}held/${path}` });
   const opens = [await openHeld("late"), await openHeld("slow"), await openHeld("closed"), await openHeld("moved")];

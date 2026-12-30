@@ -572,12 +572,27 @@ try {
     url: ERROR_PAGE,
   });
   check("a local page that leads to a refused public page gives no local reason", !redirected.explained, redirected);
-  const answered = await showsLocalReason("http://127.0.0.1:4173/", {
-    address: "http://127.0.0.1:4173/",
-    url: ERROR_PAGE,
-    text: "This page isn't working\n\nHTTP ERROR 500\nReload",
-  });
-  check("a local server that answers with an error gives no local reason", !answered.explained, answered);
+  for (const [code, explained] of [
+    ["HTTP ERROR 500", false],
+    ["ERR_TOO_MANY_REDIRECTS", false],
+    ["ERR_SSL_PROTOCOL_ERROR", false],
+    ["ERR_UNSAFE_PORT", false],
+    ["ERR_CONNECTION_RESET", true],
+    ["ERR_CONNECTION_TIMED_OUT", true],
+    ["ERR_EMPTY_RESPONSE", true],
+  ] as const) {
+    const shown = {
+      address: "http://127.0.0.1:4173/",
+      url: ERROR_PAGE,
+      text: `This page isn't working\n\n${code}\nReload`,
+    };
+    const result = await showsLocalReason(shown.address, shown);
+    check(
+      `a local page with ${code} ${explained ? "fails and tells the agent why" : "gives no local reason"}`,
+      result.explained === explained && result.failed === explained,
+      result,
+    );
+  }
   const agentTabId = chromeTabId(opened);
   annShares([AGENT_TAB, ANN_TAB]);
   const withOwn = await listTabs(appTurn);
