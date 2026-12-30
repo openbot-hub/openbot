@@ -376,6 +376,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     setComposerErrors((current) => (current[key] === error ? current : { ...current, [key]: error }));
   };
+  const composerErrorOf = (target: ConversationTarget) => untrack(composerErrors)[composerDraftKey(target)];
   const panels = createPanelsStore({
     props,
     rightPanels,
@@ -388,7 +389,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setBrowserWindowBounds,
     sidebarFilePreview,
     setSidebarFilePreview,
-    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
+    composerErrorOf,
     setComposerError: setScopedComposerError,
     nextFilePreviewGeneration: () => {
       resources.filePreviewRequestGeneration += 1;
@@ -760,7 +761,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const browser = createBrowserStore({
     props,
     browserErrors: resources.browserErrors,
-    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
+    composerErrorOf,
     browserOpenRequests: resources.browserOpenRequests,
     browserAddress,
     setBrowserAddress,
