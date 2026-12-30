@@ -291,11 +291,17 @@ async function main() {
     expect("a later good check is quiet", await run(), []);
 
     world.disconnected = [serverId(3)];
-    const restart: string[] = [];
-    for (let count = 0; count < 9; count += 1) restart.push(...(await run()).texts);
+    world.silent.push("192.0.2.4");
+    const restart: string[] = [...(await run()).texts];
+    world.silent = [...IGNORED];
+    for (let count = 0; count < 8; count += 1) restart.push(...(await run()).texts);
     heal();
     restart.push(...(await run()).texts);
-    check("a server that is back after a long update restart sends no alert", restart.length === 0, restart);
+    check(
+      "a server that reboots briefly and takes several runs to reconnect to Signal sends no alert",
+      restart.length === 0,
+      restart,
+    );
 
     world.silent.push("192.0.2.4");
     await run();
@@ -356,7 +362,7 @@ async function main() {
         "```",
         "",
         "Fixed since the last status · 1",
-        "- starter server · 00000000 · leaseweb:100 · OpenBot is not connected to Signal · **8 min**",
+        "- starter server · 00000000 · leaseweb:100 · the machine does not answer · **8 min**",
       ].join("\n"),
     ]);
     check(

@@ -87,6 +87,7 @@ interface Problem {
 type Fault = Omit<Problem, "label">;
 
 const SILENT_MACHINE: Fault = { reason: "the machine does not answer", group: "server" };
+const NOT_CONNECTED_REASON = "OpenBot is not connected to Signal";
 
 const connectedHostsSchema = z.object({
   connected: z.array(z.string()),
@@ -361,7 +362,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
   const lost = disconnected.filter((row) => seen.has(serverKey(row)));
   const restartsAtOnce = Math.max(RESTARTS_AT_ONCE.minimum, running.length * RESTARTS_AT_ONCE.share);
   const notConnected: Fault = {
-    reason: "OpenBot is not connected to Signal",
+    reason: NOT_CONNECTED_REASON,
     group: lost.length > restartsAtOnce ? "server" : "restart",
   };
   const disconnectedFault = (host: string | null): Fault => {
@@ -412,8 +413,11 @@ function updateFailures(state: State, check: Check, now: number) {
   }
   for (const [key, problem] of check.problems) {
     const last = state.failures[key];
+    const keepReason =
+      last !== undefined && confirmed(last) && last.group === "server" && problem.reason === NOT_CONNECTED_REASON;
     state.failures[key] = {
       ...problem,
+      ...(keepReason ? { reason: last.reason, group: last.group } : {}),
       runs: (last?.runs ?? 0) + 1,
       since: last?.since ?? now,
       alerted: last?.alerted ?? false,
