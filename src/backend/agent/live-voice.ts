@@ -154,7 +154,7 @@ function wholeSpeech(text: string): string | null {
   if (short !== null) return short;
   if (UNSPOKEN_MARKDOWN.test(text)) return null;
   const speech = speechTextFromMarkdown(text);
-  return Buffer.byteLength(speech) <= SPEECH_LIMIT_BYTES ? speech : null;
+  return Buffer.byteLength(speechInput({ label: "Update", text: speech })) <= SPEECH_LIMIT_BYTES ? speech : null;
 }
 
 const HEARD_LINE_LIMIT = 20;

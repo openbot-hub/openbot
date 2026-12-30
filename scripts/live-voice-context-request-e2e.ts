@@ -1211,6 +1211,17 @@ try {
     "Summary with redacted.",
   ]);
 
+  const labeledOver = `${"The train waits for ten minutes near the river. ".repeat(83)}It stops.`;
+  assert.equal(Buffer.byteLength(labeledOver), 3_993);
+  from = server.spoken.length;
+  await request("labeled-over", "Describe the journey again.");
+  await server.speechAfter(() => update("labeled-over", labeledOver));
+  assert.deepEqual(
+    await spokenAfter("text over the speech limit with its label", from, () => finish("labeled-over", labeledOver)),
+    [labeledOver, "Summary with redacted."],
+    "An update that its label puts over the limit does not count as the answer.",
+  );
+
   from = server.spoken.length;
   await request("checked", "Fix the door.");
   answer = { success: true, text: "I fixed the door.", turnId: "checked" };
