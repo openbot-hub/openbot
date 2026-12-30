@@ -199,24 +199,7 @@ function CodeBlockFrame({
   );
 }
 
-let codeHighlightMemoryUsers = 0;
-let codeHighlightMemorySub: { remove: () => void } | null = null;
-
-function useCodeHighlightMemoryWarning() {
-  useEffect(() => {
-    codeHighlightMemoryUsers += 1;
-    if (codeHighlightMemoryUsers === 1) {
-      codeHighlightMemorySub = AppState.addEventListener("memoryWarning", clearCodeHighlightCache);
-    }
-    return () => {
-      codeHighlightMemoryUsers -= 1;
-      if (codeHighlightMemoryUsers === 0) {
-        codeHighlightMemorySub?.remove();
-        codeHighlightMemorySub = null;
-      }
-    };
-  }, []);
-}
+AppState.addEventListener("memoryWarning", clearCodeHighlightCache);
 
 function appendStreamingCodeTail(baseRuns: CodeRun[], tail: string, offset: number): CodeRun[] {
   if (!tail) return baseRuns;
@@ -235,7 +218,6 @@ function useCodeRuns(
   highlightAllowed: boolean,
   tone: BubbleTone | undefined,
 ) {
-  useCodeHighlightMemoryWarning();
   const theme = useCodeTokenColors();
   const foreground = tone?.foreground ?? theme.foreground;
   const toneMuted = tone?.muted;

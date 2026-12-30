@@ -92,7 +92,6 @@ import {
   parseStreamingChatMarkdown,
 } from "../model/chat-markdown-parser";
 import { plainMentionParts } from "../model/chat-mentions";
-import { clearCodeHighlightCache } from "../model/code-highlight";
 import { storeCodePreview } from "../model/code-preview-store";
 import { FILE_TONE_COLORS } from "../model/file-tone-colors";
 import { isMessageFileLink, isMessageFileReference, messageLinkFilePath, webLink } from "../model/message-file-target";
@@ -1791,27 +1790,7 @@ function isClosedChart(token: Token): boolean {
   return closedChatChart(token) !== null;
 }
 
-let markdownMemoryUsers = 0;
-let markdownMemorySub: { remove: () => void } | null = null;
-
-function useMarkdownMemoryWarning() {
-  useEffect(() => {
-    markdownMemoryUsers += 1;
-    if (markdownMemoryUsers === 1) {
-      markdownMemorySub = AppState.addEventListener("memoryWarning", () => {
-        clearParsedChatMarkdownCache();
-        clearCodeHighlightCache();
-      });
-    }
-    return () => {
-      markdownMemoryUsers -= 1;
-      if (markdownMemoryUsers === 0) {
-        markdownMemorySub?.remove();
-        markdownMemorySub = null;
-      }
-    };
-  }, []);
-}
+AppState.addEventListener("memoryWarning", clearParsedChatMarkdownCache);
 
 function sameTokens(left: readonly Token[], right: readonly Token[]): boolean {
   if (left.length !== right.length) return false;
@@ -1916,7 +1895,6 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   linkFavicons?: boolean;
   remoteContent?: boolean;
 }) {
-  useMarkdownMemoryWarning();
   const textReveal = useLoopingMotionPreference("textReveal");
   const fontScale = useFontScale();
   const { t } = useText();
