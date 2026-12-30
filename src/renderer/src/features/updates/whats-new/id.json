@@ -17,6 +17,7 @@
           "Kelola aplikasi yang dibagikan dalam satu jendela. Salin tautan, terbitkan perubahan baru, pilih ukuran penggunaan bulanan, atau hentikan pembagian.",
           "Tetapkan lisensi Team kepada orang melalui email di Pengaturan > Tagihan. Anda dapat memindahkan lisensi ke orang lain dan membiarkan anggota lain mengelola lisensi.",
           "Dikte dengan TinyASR, model ucapan kecil untuk 65 bahasa yang berjalan di komputer Anda. Instalasi baru menggunakannya secara default, dan Anda dapat memilihnya di Pengaturan > Suara.",
+          "Dikte ke aplikasi mana pun di komputer ini dengan Wisper. Aktifkan di Pengaturan > Wisper. Tombol bicara juga ada di sana.",
           "Hubungkan Notion dari Marketplace > Aplikasi. Agen dapat bekerja dengan Notion AI dan menjawab komentar serta tugas Notion.",
           "Biarkan agen yang Anda percayai mengubah pelanggan CRM tanpa persetujuan. Pilih “Edit pelanggan” untuk agen di “Saran” pada halaman CRM."
         ]
@@ -38,7 +39,9 @@
           "Email yang dikirim kini disimpan di “Terkirim” saat percobaan pertama gagal. OpenBot mencoba lagi dan tidak pernah mengirim email yang sama untuk kedua kalinya.",
           "Obrolan ChatGPT tidak lagi mengirim ulang gambar dari pesan yang dihentikan. Sebelumnya, jawaban berikutnya bisa sangat lama atau tidak muncul.",
           "Saat mikrofon berhenti selama panggilan suara, OpenBot membukanya kembali dan panggilan tetap berlanjut.",
-          "Server yang Anda ikuti terhubung lagi dengan sendirinya setelah gangguan jaringan singkat. Sebelumnya, Anda harus memilih “Coba lagi”."
+          "Server yang Anda ikuti terhubung lagi dengan sendirinya setelah gangguan jaringan singkat. Sebelumnya, Anda harus memilih “Coba lagi”.",
+          "Agen kembali membuka situs web di browser OpenBot. Sejak 0.97.0, agen dengan Kendali Komputer bisa mengatakan bahwa tidak ada browser yang tersedia.",
+          "Dalam percakapan suara, ketikan, klik, atau suara bising lain tidak lagi membuat OpenBot terus mendengarkan setelah Anda berhenti berbicara. Pesan Anda lebih cepat sampai ke agen."
         ]
       }
     ]

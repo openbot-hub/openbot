@@ -17,6 +17,7 @@
           "Verwalte eine geteilte App in einem Fenster. Kopiere den Link, veröffentliche deine neuen Änderungen, wähle eine monatliche Nutzungsgröße oder beende das Teilen.",
           "Weise Team-Lizenzen Personen per E-Mail unter Einstellungen › Abrechnung zu. Du kannst eine Lizenz an eine andere Person übertragen und anderen Mitgliedern erlauben, Lizenzen zu verwalten.",
           "Diktiere mit TinyASR, einem kleinen Sprachmodell für 65 Sprachen, das auf deinem Computer läuft. Neue Installationen nutzen es standardmäßig, und du kannst es unter Einstellungen › Diktat auswählen.",
+          "Diktiere mit Wisper in jede App auf diesem Computer. Aktiviere es unter Einstellungen › Wisper. Dort findest du auch die Sprechtaste.",
           "Verbinde Notion über Marktplatz › Apps. Agenten können mit Notion AI arbeiten und auf Notion-Kommentare und -Aufgaben antworten.",
           "Lass einen Agenten, dem du vertraust, CRM-Kunden ohne Genehmigung ändern. Wähle für den Agenten unter Vorschläge auf der CRM-Seite „Kunden bearbeiten“."
         ]
@@ -38,7 +39,9 @@
           "Eine gesendete E-Mail wird jetzt unter „Gesendet“ gespeichert, wenn der erste Versuch fehlschlägt. OpenBot versucht es erneut und sendet die E-Mail nie ein zweites Mal.",
           "Ein ChatGPT-Chat sendet die Bilder einer gestoppten Nachricht nicht mehr erneut. Früher konnte die nächste Antwort sehr lange dauern oder ganz ausbleiben.",
           "Wenn dein Mikrofon während eines Sprachanrufs stoppt, öffnet OpenBot es erneut und der Anruf läuft weiter.",
-          "Ein verbundener Server verbindet sich nach einem kurzen Netzwerkproblem wieder von selbst. Früher musstest du „Wiederholen“ wählen."
+          "Ein verbundener Server verbindet sich nach einem kurzen Netzwerkproblem wieder von selbst. Früher musstest du „Wiederholen“ wählen.",
+          "Agenten öffnen Websites wieder im OpenBot-Browser. Seit 0.97.0 konnte ein Agent mit Computersteuerung melden, dass kein Browser verfügbar ist.",
+          "In einem Sprachgespräch hört OpenBot wegen Tippen, Klicks oder anderer Geräusche nicht mehr weiter zu, nachdem du aufgehört hast zu sprechen. Deine Nachricht erreicht den Agenten schneller."
         ]
       }
     ]

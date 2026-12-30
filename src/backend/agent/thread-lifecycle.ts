@@ -2087,6 +2087,7 @@ export class ThreadLifecycle {
           agent.excludedFolders,
           agent.computerUse,
           agent.allowAutomation,
+          agent.automationLevel,
           agent.quickAcknowledgement,
           agentMemoryChoice(agent),
           this.#agentContextUpdates(client) ? null : agent.model,

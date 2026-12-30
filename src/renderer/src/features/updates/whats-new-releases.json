@@ -17,6 +17,7 @@
           "Manage a shared app in one window. Copy the link, publish your new edits, choose a monthly usage size or stop sharing.",
           "Assign Team licenses to people by email in Settings > Billing. You can move a license to a different person and let other members manage licenses.",
           "Dictate with TinyASR, a small speech model for 65 languages that runs on your computer. New installations use it by default, and you can select it in Settings > Voice.",
+          "Dictate into any app on this computer with Wisper. Turn it on in Settings > Wisper, where you also find the talk key.",
           "Connect Notion from Marketplace > Apps. Agents can work with Notion AI and answer Notion comments and tasks.",
           "Let an agent that you trust change CRM customers without approval. Choose \"Edit customers\" for the agent in Suggestions on the CRM page."
         ]
@@ -38,7 +39,9 @@
           "A sent email is now saved in Sent when the first try fails. OpenBot tries again and never sends the email a second time.",
           "A ChatGPT chat no longer sends the pictures of a stopped message again. Before, the next answer could take very long or not come.",
           "When your microphone stops during a voice call, OpenBot opens it again and the call continues.",
-          "A joined server connects again by itself after a short network problem. Before, you had to select Retry."
+          "A joined server connects again by itself after a short network problem. Before, you had to select Retry.",
+          "Agents open websites in the OpenBot browser again. Since 0.97.0, an agent with Computer Use could say that no browser was available.",
+          "In a voice conversation, typing, clicks or other noise no longer keep OpenBot listening after you stop speaking. Your message goes to the agent sooner."
         ]
       }
     ]

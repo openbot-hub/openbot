@@ -17,6 +17,7 @@
           "Gestisci un’app condivisa in un’unica finestra. Copia il link, pubblica le nuove modifiche, scegli una dimensione di utilizzo mensile o smetti di condividere.",
           "Assegna le licenze Team alle persone tramite email in Impostazioni › Fatturazione. Puoi spostare una licenza a un’altra persona e consentire ad altri membri di gestire le licenze.",
           "Detta con TinyASR, un piccolo modello vocale per 65 lingue che funziona sul tuo computer. Le nuove installazioni lo usano per impostazione predefinita e puoi selezionarlo in Impostazioni › Voce.",
+          "Detta in qualsiasi app su questo computer con Wisper. Attivalo in Impostazioni › Wisper, dove trovi anche il tasto per parlare.",
           "Collega Notion da Marketplace › App. Gli agenti possono lavorare con Notion AI e rispondere a commenti e attività di Notion.",
           "Consenti a un agente di cui ti fidi di modificare i clienti CRM senza approvazione. Scegli “Modificare i clienti” per l’agente in “Suggerimenti” nella pagina CRM."
         ]
@@ -38,7 +39,9 @@
           "Un’email inviata viene ora salvata in “Inviate” quando il primo tentativo non riesce. OpenBot riprova e non invia mai la stessa email una seconda volta.",
           "Una chat di ChatGPT non invia più di nuovo le immagini di un messaggio interrotto. Prima, la risposta successiva poteva richiedere molto tempo o non arrivare.",
           "Quando il microfono si ferma durante una chiamata vocale, OpenBot lo riapre e la chiamata continua.",
-          "Un server a cui ti sei unito si ricollega da solo dopo un breve problema di rete. Prima dovevi selezionare “Prova di nuovo”."
+          "Un server a cui ti sei unito si ricollega da solo dopo un breve problema di rete. Prima dovevi selezionare “Prova di nuovo”.",
+          "Gli agenti aprono di nuovo i siti web nel browser di OpenBot. Dalla versione 0.97.0, un agente con Controllo del computer poteva dire che nessun browser era disponibile.",
+          "In una conversazione vocale, la digitazione, i clic o altri rumori non tengono più OpenBot in ascolto dopo che hai smesso di parlare. Il tuo messaggio arriva prima all’agente."
         ]
       }
     ]
