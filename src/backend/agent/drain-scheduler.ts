@@ -1130,6 +1130,16 @@ export class DrainScheduler {
       else this.#recoverIdleLane({ agentId, taskId });
   }
 
+  #cancelCompactionForRuntimeSwitch(agentId: string): boolean {
+    if (
+      this.#store.get(agentId)?.pendingRuntime === undefined ||
+      this.#compaction.mayDrain(agentId) ||
+      this.#conversation.anyWorkingSnapshot(agentId) !== undefined
+    )
+      return false;
+    return this.#compaction.cancelForRuntimeSwitch(agentId);
+  }
+
   #scheduleLane(lane: Lane, followUsageLimit = true): boolean {
     const key = laneKey(lane);
     if (this.#hooks.isStopping() || this.#scheduledDrains.has(key)) return false;
@@ -1156,6 +1166,16 @@ export class DrainScheduler {
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
     if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
+    if (
+      (hold === "drain-running" ||
+        hold === "compaction" ||
+        hold === "pending-runtime" ||
+        hold === "usage-limit" ||
+        hold === "provider-failover") &&
+      this.#cancelCompactionForRuntimeSwitch(lane.agentId) &&
+      this.#compaction.mayDrain(lane.agentId)
+    )
+      return true;
     if (
       followUsageLimit &&
       (!hold || hold === "usage-limit" || hold === "provider-failover") &&
@@ -1313,6 +1333,14 @@ export class DrainScheduler {
       if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(agentId);
       if (hold === "machine" || hold === "pending-runtime") this.#recoverIdleLane(lane);
       if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
+      if (
+        hold === "drain-running" ||
+        hold === "compaction" ||
+        hold === "pending-runtime" ||
+        hold === "usage-limit" ||
+        hold === "provider-failover"
+      )
+        this.#cancelCompactionForRuntimeSwitch(agentId);
       if (hold !== "machine") this.retrySlotWaiters();
       return;
     }
@@ -1395,6 +1423,7 @@ export class DrainScheduler {
           if (
             this.#requeuedAtLimit.delete(agentId) ||
             this.#mailbox.nextQueued(agentId) ||
+            this.#store.get(agentId)?.pendingRuntime !== undefined ||
             (laneTaskId(lane) !== null && this.waitsForMissingSignIn(agentId))
           )
             this.#scheduleLane(mainLane(agentId));

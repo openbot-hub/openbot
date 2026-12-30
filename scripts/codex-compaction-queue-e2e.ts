@@ -82,37 +82,41 @@ process.on("SIGTERM", () => {
             log({ fixtureError: "Fake Codex timed out waiting for the test to save agent memory." });
           }
         }, 20);
-      } else setTimeout(end, 50);
+      } else setTimeout(end, control().turnMs ?? 50);
       return;
     }
     case "thread/compact/start": {
-      const { compactionMs, ignoreInterrupt, compactionStatus, editMemory, estimate, retry } = control();
+      const { compactionMs, startDelayMs, ignoreInterrupt, compactionStatus, editMemory, estimate, retry } = control();
       const turnId = "compact-turn-" + (++turns);
       const item = { type: "contextCompaction", id: "compact-item-" + turnId };
-      reply(message, {});
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
-      if (retry) write({ method: "error", params: { threadId: params.threadId, turnId, willRetry: true, error: { message: "Reconnecting... 1/5" } } });
-      const finish = (status) => {
-        if (compacting.get(params.threadId)?.turnId !== turnId) return;
-        compacting.delete(params.threadId);
-        clearTimeout(timer);
-        log({ compactionEnded: turnId, threadId: params.threadId, status });
-        if (status === "completed" && editMemory) {
-          const last = { totalTokens: 16000, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
-          const tokenUsage = { total: { totalTokens: 90000 }, last, modelContextWindow: 100000 };
-          write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
-        }
-        if (status === "completed" && estimate) {
-          const last = { totalTokens: 6000, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
-          const tokenUsage = { total: { totalTokens: 90000 }, last, modelContextWindow: 100000 };
-          write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
-        }
-        if (status === "completed") write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status } } });
+      const begin = () => {
+        reply(message, {});
+        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+        if (retry) write({ method: "error", params: { threadId: params.threadId, turnId, willRetry: true, error: { message: "Reconnecting... 1/5" } } });
+        const finish = (status) => {
+          if (compacting.get(params.threadId)?.turnId !== turnId) return;
+          compacting.delete(params.threadId);
+          clearTimeout(timer);
+          log({ compactionEnded: turnId, threadId: params.threadId, status });
+          if (status === "completed" && editMemory) {
+            const last = { totalTokens: 16000, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
+            const tokenUsage = { total: { totalTokens: 90000 }, last, modelContextWindow: 100000 };
+            write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
+          }
+          if (status === "completed" && estimate) {
+            const last = { totalTokens: 6000, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
+            const tokenUsage = { total: { totalTokens: 90000 }, last, modelContextWindow: 100000 };
+            write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
+          }
+          if (status === "completed") write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+          write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status } } });
+        };
+        const timer = setTimeout(() => finish(compactionStatus ?? "completed"), compactionMs);
+        compacting.set(params.threadId, { turnId, finish, ignoreInterrupt });
       };
-      const timer = setTimeout(() => finish(compactionStatus ?? "completed"), compactionMs);
-      compacting.set(params.threadId, { turnId, finish, ignoreInterrupt });
+      if (startDelayMs) setTimeout(begin, startDelayMs);
+      else begin();
       return;
     }
     case "turn/interrupt": {
@@ -295,6 +299,370 @@ async function compactOnThreadAccount() {
   }
 }
 
+async function runtimeSwitchCancelsStuckCompaction() {
+  const data = join(root, "runtime-switch");
+  const accounts = new ProviderAccountStore(
+    join(data, "openbot-provider-accounts-v1.json"),
+    join(root, "provider-accounts-switch"),
+  );
+  await runCauseEffect(accounts.load());
+  const firstAccount = await runCauseEffect(accounts.create("codex"));
+  const secondAccount = await runCauseEffect(accounts.create("codex"));
+  assert.ok(firstAccount && secondAccount, "runtime switch: the Codex accounts were not created");
+  const firstHome = accounts.home(firstAccount);
+  const secondHome = accounts.home(secondAccount);
+  const ownDatabase = new OpenBotDatabase(data);
+  const ownStore = new AgentStore(data, home, ownDatabase);
+  const ownMailbox = new MailboxStore(data, ownStore.sharedRoot, ownDatabase);
+  const switchErrors: { code: string; agentId?: string }[] = [];
+  const service = new AgentService({
+    store: ownStore,
+    mailbox: ownMailbox,
+    browser,
+    preferredProvider: "codex",
+    providerAccounts: accounts,
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    contextCompactionTimeoutMs: 5_000,
+  });
+  service.on("event", (event: AgentEvent) => {
+    if (event.type === "error")
+      switchErrors.push({ code: event.code, ...(event.agentId ? { agentId: event.agentId } : {}) });
+  });
+  try {
+    await runCauseEffect(service.initialize());
+
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 90_000 }));
+    const mainAgent = await runCauseEffect(
+      service.createAgent({
+        name: "Switch during main compaction",
+        description: "Checks that pendingRuntime cancels a stuck main-thread compaction.",
+        avatarSeed: "switch-main-compaction",
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const mainThread = await waitFor("the main thread to start stuck compaction", () => {
+      const session = ownStore.activeProviderSession(mainAgent.id)?.externalSessionId;
+      const compacted = session
+        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+        : false;
+      const running = service
+        .getRuntimeSnapshot()
+        .contextStates?.some((state) => state.agentId === mainAgent.id && state.compaction?.status === "running");
+      return session && compacted && running && isIdle(service, mainAgent.id) ? session : null;
+    });
+    const mainReceipt = await runCauseEffect(service.sendMessage({ agentId: mainAgent.id, text: "Second message." }));
+    const mainDeliveryId = mainReceipt.deliveries[0]?.id;
+    assert.ok(mainDeliveryId, "runtime switch main: no delivery");
+    assert.equal(
+      ownMailbox.getDelivery(mainDeliveryId)?.delivery.status,
+      "queued",
+      "runtime switch main: message did not queue during compaction",
+    );
+    const mainSwitchAt = Date.now();
+    const mainProtocolMark = protocol().length;
+    const mainUpdated = await runCauseEffect(
+      service.updateAgent({ agentId: mainAgent.id, providerAccountId: firstAccount.id }),
+    );
+    assert.equal(
+      mainUpdated.pendingRuntime?.providerAccountId,
+      firstAccount.id,
+      "runtime switch main: pendingRuntime was not queued",
+    );
+    const mainFinalStatus = await waitFor("the switched main message to complete", () => {
+      const status = ownMailbox.getDelivery(mainDeliveryId)?.delivery.status;
+      const current = service.listAgents().find((candidate) => candidate.id === mainAgent.id);
+      return status &&
+        ["completed", "failed", "interrupted"].includes(status) &&
+        current?.providerAccountId === firstAccount.id &&
+        current.pendingRuntime === undefined
+        ? status
+        : null;
+    });
+    const mainDurationMs = Date.now() - mainSwitchAt;
+    const mainAfter = protocol().slice(mainProtocolMark);
+    const mainResult = {
+      durationMs: mainDurationMs,
+      finalStatus: mainFinalStatus,
+      interruptSent: mainAfter.some(
+        (line) =>
+          line.method === "turn/interrupt" && line.threadId === mainThread && line.turnId?.startsWith("compact-turn-"),
+      ),
+      compactionEnd: mainAfter.find((line) => line.compactionEnded && line.threadId === mainThread)?.status ?? null,
+      ranOnSwitchedAccount: mainAfter.some((line) => line.method === "turn/start" && line.home === firstHome),
+      errors: switchErrors.filter((error) => error.agentId === mainAgent.id).map((error) => error.code),
+    };
+
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
+    const sideAgent = await runCauseEffect(
+      service.createAgent({
+        name: "Switch during side compaction",
+        description: "Checks that pendingRuntime cancels a stuck side-thread compaction.",
+        avatarSeed: "switch-side-compaction",
+        avatarHue: null,
+        initialMessage: "Main hello.",
+      }),
+    );
+    await waitFor("the side agent's first turn", () => isIdle(service, sideAgent.id));
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 90_000 }));
+    const sideTask = await runCauseEffect(service.startTask({ agentId: sideAgent.id, text: "Side work." }));
+    const sideSession = await waitFor("the side thread to start stuck compaction", () => {
+      const session = ownStore.database.activeProviderSession(sideTask.threadId, "codex")?.externalSessionId;
+      const compacted = session
+        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+        : false;
+      const taskIdle =
+        service.listTasks(sideAgent.id).tasks.find((candidate) => candidate.id === sideTask.id)?.state === "idle";
+      return session && compacted && taskIdle ? session : null;
+    });
+    const sideMainReceipt = await runCauseEffect(
+      service.sendMessage({
+        agentId: sideAgent.id,
+        taskId: sideTask.id,
+        text: "Follow-up during side compaction.",
+      }),
+    );
+    const sideMainDeliveryId = sideMainReceipt.deliveries[0]?.id;
+    assert.ok(sideMainDeliveryId, "runtime switch side: no delivery");
+    assert.equal(
+      ownMailbox.getDelivery(sideMainDeliveryId)?.delivery.status,
+      "queued",
+      "runtime switch side: message did not queue during side compaction",
+    );
+    const sideSwitchAt = Date.now();
+    const sideProtocolMark = protocol().length;
+    const sideUpdated = await runCauseEffect(
+      service.updateAgent({ agentId: sideAgent.id, providerAccountId: secondAccount.id }),
+    );
+    assert.equal(
+      sideUpdated.pendingRuntime?.providerAccountId,
+      secondAccount.id,
+      "runtime switch side: pendingRuntime was not queued",
+    );
+    const sideFinalStatus = await waitFor("the switched side-compaction message to complete", () => {
+      const status = ownMailbox.getDelivery(sideMainDeliveryId)?.delivery.status;
+      const current = service.listAgents().find((candidate) => candidate.id === sideAgent.id);
+      return status &&
+        ["completed", "failed", "interrupted"].includes(status) &&
+        current?.providerAccountId === secondAccount.id &&
+        current.pendingRuntime === undefined
+        ? status
+        : null;
+    });
+    const sideDurationMs = Date.now() - sideSwitchAt;
+    const sideAfter = protocol().slice(sideProtocolMark);
+    const sideResult = {
+      durationMs: sideDurationMs,
+      finalStatus: sideFinalStatus,
+      interruptSent: sideAfter.some(
+        (line) =>
+          line.method === "turn/interrupt" && line.threadId === sideSession && line.turnId?.startsWith("compact-turn-"),
+      ),
+      compactionEnd: sideAfter.find((line) => line.compactionEnded && line.threadId === sideSession)?.status ?? null,
+      ranOnSwitchedAccount: sideAfter.some((line) => line.method === "turn/start" && line.home === secondHome),
+      errors: switchErrors.filter((error) => error.agentId === sideAgent.id).map((error) => error.code),
+    };
+
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: true, usedTokens: 90_000 }));
+    const graceAgent = await runCauseEffect(
+      service.createAgent({
+        name: "Switch with ignored interrupt",
+        description: "Checks that the grace timer abandons an uninterruptible compaction on runtime switch.",
+        avatarSeed: "switch-grace-compaction",
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const graceThread = await waitFor("the grace agent to start stuck compaction", () => {
+      const session = ownStore.activeProviderSession(graceAgent.id)?.externalSessionId;
+      const compacted = session
+        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+        : false;
+      const running = service
+        .getRuntimeSnapshot()
+        .contextStates?.some((state) => state.agentId === graceAgent.id && state.compaction?.status === "running");
+      return session && compacted && running && isIdle(service, graceAgent.id) ? session : null;
+    });
+    const graceReceipt = await runCauseEffect(service.sendMessage({ agentId: graceAgent.id, text: "Second message." }));
+    const graceDeliveryId = graceReceipt.deliveries[0]?.id;
+    assert.ok(graceDeliveryId, "runtime switch grace: no delivery");
+    const graceSwitchAt = Date.now();
+    const graceProtocolMark = protocol().length;
+    const graceUpdated = await runCauseEffect(
+      service.updateAgent({ agentId: graceAgent.id, providerAccountId: secondAccount.id }),
+    );
+    assert.equal(
+      graceUpdated.pendingRuntime?.providerAccountId,
+      secondAccount.id,
+      "runtime switch grace: pendingRuntime was not queued",
+    );
+    const graceFinalStatus = await waitFor("the switched grace message to complete", () => {
+      const status = ownMailbox.getDelivery(graceDeliveryId)?.delivery.status;
+      const current = service.listAgents().find((candidate) => candidate.id === graceAgent.id);
+      return status &&
+        ["completed", "failed", "interrupted"].includes(status) &&
+        current?.providerAccountId === secondAccount.id &&
+        current.pendingRuntime === undefined
+        ? status
+        : null;
+    });
+    const graceDurationMs = Date.now() - graceSwitchAt;
+    const graceAfter = protocol().slice(graceProtocolMark);
+    const graceResult = {
+      durationMs: graceDurationMs,
+      finalStatus: graceFinalStatus,
+      interruptSent: graceAfter.some(
+        (line) =>
+          line.method === "turn/interrupt" && line.threadId === graceThread && line.turnId?.startsWith("compact-turn-"),
+      ),
+      ranOnSwitchedAccount: graceAfter.some((line) => line.method === "turn/start" && line.home === secondHome),
+      errors: switchErrors.filter((error) => error.agentId === graceAgent.id).map((error) => error.code),
+    };
+
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
+    const idleAgent = await runCauseEffect(
+      service.createAgent({
+        name: "Switch while idle with stuck compaction",
+        description: "Checks that pendingRuntime cancels a stuck compaction even when no messages are queued.",
+        avatarSeed: "switch-idle-compaction",
+        avatarHue: null,
+        initialMessage: "Main hello.",
+      }),
+    );
+    await waitFor("the idle agent's first turn", () => isIdle(service, idleAgent.id));
+    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 90_000 }));
+    const idleSideTask = await runCauseEffect(service.startTask({ agentId: idleAgent.id, text: "Side work." }));
+    const idleSideSession = await waitFor("the idle agent's side thread to start stuck compaction", () => {
+      const session = ownStore.database.activeProviderSession(idleSideTask.threadId, "codex")?.externalSessionId;
+      const compacted = session
+        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+        : false;
+      const taskIdle =
+        service.listTasks(idleAgent.id).tasks.find((candidate) => candidate.id === idleSideTask.id)?.state === "idle";
+      return session && compacted && taskIdle ? session : null;
+    });
+    await writeFile(
+      controlPath,
+      JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 1_000, turnMs: 300 }),
+    );
+    const activeReceipt = await runCauseEffect(
+      service.sendMessage({ agentId: idleAgent.id, text: "Brief main turn." }),
+    );
+    const activeDeliveryId = activeReceipt.deliveries[0]?.id;
+    assert.ok(activeDeliveryId, "runtime switch idle: no active delivery");
+    await waitFor(
+      "the brief main turn to start running",
+      () => ownMailbox.getDelivery(activeDeliveryId)?.delivery.status === "running",
+    );
+    const idleSwitchAt = Date.now();
+    const idleProtocolMark = protocol().length;
+    const idleUpdated = await runCauseEffect(
+      service.updateAgent({ agentId: idleAgent.id, providerAccountId: firstAccount.id }),
+    );
+    assert.equal(
+      idleUpdated.pendingRuntime?.providerAccountId,
+      firstAccount.id,
+      "runtime switch idle: pendingRuntime was not queued",
+    );
+    await waitFor(
+      "the brief main turn to finish with zero queued messages",
+      () =>
+        ownMailbox.getDelivery(activeDeliveryId)?.delivery.status === "completed" &&
+        service.listQueue(idleAgent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    const idleSwitched = await waitFor("the idle agent to complete its pendingRuntime switch", () => {
+      const current = service.listAgents().find((candidate) => candidate.id === idleAgent.id);
+      return current?.providerAccountId === firstAccount.id && current.pendingRuntime === undefined ? current : null;
+    });
+    const idleDurationMs = Date.now() - idleSwitchAt;
+    const idleAfter = protocol().slice(idleProtocolMark);
+    const idleResult = {
+      durationMs: idleDurationMs,
+      providerAccountId: idleSwitched.providerAccountId ?? null,
+      queuedDeliveries: service.listQueue(idleAgent.id).deliveries.filter((delivery) => delivery.status === "queued")
+        .length,
+      interruptSent: idleAfter.some(
+        (line) =>
+          line.method === "turn/interrupt" &&
+          line.threadId === idleSideSession &&
+          line.turnId?.startsWith("compact-turn-"),
+      ),
+      compactionEnd:
+        idleAfter.find((line) => line.compactionEnded && line.threadId === idleSideSession)?.status ?? null,
+      errors: switchErrors.filter((error) => error.agentId === idleAgent.id).map((error) => error.code),
+    };
+
+    await writeFile(
+      controlPath,
+      JSON.stringify({ compactionMs: 60_000, startDelayMs: 400, ignoreInterrupt: false, usedTokens: 90_000 }),
+    );
+    const raceAgent = await runCauseEffect(
+      service.createAgent({
+        name: "Switch before compaction turn starts",
+        description: "Checks that cancelling after thread/compact/start claims and stops a late turn/started.",
+        avatarSeed: "switch-requested-race",
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const raceThread = await waitFor("thread/compact/start to be dispatched before turn/started", () => {
+      const session = ownStore.activeProviderSession(raceAgent.id)?.externalSessionId;
+      const dispatched = session
+        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+        : false;
+      return session && dispatched && isIdle(service, raceAgent.id) ? session : null;
+    });
+    const raceReceipt = await runCauseEffect(
+      service.sendMessage({ agentId: raceAgent.id, text: "Queued during requested phase." }),
+    );
+    const raceDeliveryId = raceReceipt.deliveries[0]?.id;
+    assert.ok(raceDeliveryId, "runtime switch requested race: no delivery");
+    assert.equal(
+      ownMailbox.getDelivery(raceDeliveryId)?.delivery.status,
+      "queued",
+      "runtime switch requested race: message did not queue",
+    );
+    const raceSwitchAt = Date.now();
+    const raceProtocolMark = protocol().length;
+    const raceUpdated = await runCauseEffect(
+      service.updateAgent({ agentId: raceAgent.id, providerAccountId: firstAccount.id }),
+    );
+    assert.equal(
+      raceUpdated.pendingRuntime?.providerAccountId,
+      firstAccount.id,
+      "runtime switch requested race: pendingRuntime was not queued",
+    );
+    const raceFinalStatus = await waitFor("the requested-race message to complete on the switched account", () => {
+      const status = ownMailbox.getDelivery(raceDeliveryId)?.delivery.status;
+      const current = service.listAgents().find((candidate) => candidate.id === raceAgent.id);
+      return status &&
+        ["completed", "failed", "interrupted"].includes(status) &&
+        current?.providerAccountId === firstAccount.id &&
+        current.pendingRuntime === undefined
+        ? status
+        : null;
+    });
+    const raceDurationMs = Date.now() - raceSwitchAt;
+    const raceAfter = protocol().slice(raceProtocolMark);
+    const raceResult = {
+      durationMs: raceDurationMs,
+      finalStatus: raceFinalStatus,
+      interruptSent: raceAfter.some(
+        (line) =>
+          line.method === "turn/interrupt" && line.threadId === raceThread && line.turnId?.startsWith("compact-turn-"),
+      ),
+      compactionEnd: raceAfter.find((line) => line.compactionEnded && line.threadId === raceThread)?.status ?? null,
+      ranOnSwitchedAccount: raceAfter.some((line) => line.method === "turn/start" && line.home === firstHome),
+      errors: switchErrors.filter((error) => error.agentId === raceAgent.id).map((error) => error.code),
+    };
+
+    return { main: mainResult, side: sideResult, grace: graceResult, idle: idleResult, requestedRace: raceResult };
+  } finally {
+    await runCauseEffect(service.stop()).catch(() => {});
+    ownDatabase.close();
+  }
+}
+
 try {
   await runCauseEffect(agents.initialize());
 
@@ -347,7 +715,12 @@ try {
           .getRuntimeSnapshot()
           .contextStates?.some((state) => state.agentId === agent.id && state.usage?.usedTokens === 90000),
       );
-      agents.createMemory({ agentId: agent.id, text: "A test memory." });
+      const memory = agents.createMemory({ agentId: agent.id, text: "A test memory." });
+      const selection = agents.getMemorySelection(agent.id).selections.find((item) => item.memoryId === memory.id);
+      agents.setMemoryInclusion({
+        agentId: agent.id,
+        changes: [{ memoryId: memory.id, inclusion: "essential", expectedRevision: selection?.revision ?? 0 }],
+      });
       await writeFile(memorySaved, "");
     }
     const threadId = await waitFor("the first turn to end", () => {
@@ -779,6 +1152,80 @@ try {
     },
     "two accounts: a thread does not compact on its own account",
   );
+
+  const runtimeSwitch = await runtimeSwitchCancelsStuckCompaction();
+  Object.assign(report, { runtimeSwitch });
+  assert.equal(runtimeSwitch.main.finalStatus, "completed", "runtime switch main: message did not complete");
+  assert.ok(runtimeSwitch.main.durationMs < 5_000, `runtime switch main: took ${runtimeSwitch.main.durationMs}ms`);
+  assert.equal(runtimeSwitch.main.interruptSent, true, "runtime switch main: compaction was not interrupted");
+  assert.equal(
+    runtimeSwitch.main.compactionEnd,
+    "interrupted",
+    "runtime switch main: compaction did not end interrupted",
+  );
+  assert.equal(
+    runtimeSwitch.main.ranOnSwitchedAccount,
+    true,
+    "runtime switch main: turn did not run on switched account",
+  );
+  assert.deepEqual(runtimeSwitch.main.errors, [], "runtime switch main: unexpected error");
+  assert.equal(runtimeSwitch.side.finalStatus, "completed", "runtime switch side: message did not complete");
+  assert.ok(runtimeSwitch.side.durationMs < 5_000, `runtime switch side: took ${runtimeSwitch.side.durationMs}ms`);
+  assert.equal(runtimeSwitch.side.interruptSent, true, "runtime switch side: side compaction was not interrupted");
+  assert.equal(
+    runtimeSwitch.side.compactionEnd,
+    "interrupted",
+    "runtime switch side: side compaction did not end interrupted",
+  );
+  assert.equal(
+    runtimeSwitch.side.ranOnSwitchedAccount,
+    true,
+    "runtime switch side: turn did not run on switched account",
+  );
+  assert.deepEqual(runtimeSwitch.side.errors, [], "runtime switch side: unexpected error");
+  assert.equal(runtimeSwitch.grace.finalStatus, "completed", "runtime switch grace: message did not complete");
+  assert.ok(runtimeSwitch.grace.durationMs < 10_000, `runtime switch grace: took ${runtimeSwitch.grace.durationMs}ms`);
+  assert.equal(runtimeSwitch.grace.interruptSent, true, "runtime switch grace: compaction was not interrupted");
+  assert.equal(
+    runtimeSwitch.grace.ranOnSwitchedAccount,
+    true,
+    "runtime switch grace: turn did not run on switched account",
+  );
+  assert.deepEqual(runtimeSwitch.grace.errors, [], "runtime switch grace: unexpected error");
+  assert.ok(runtimeSwitch.idle.durationMs < 5_000, `runtime switch idle: took ${runtimeSwitch.idle.durationMs}ms`);
+  assert.equal(runtimeSwitch.idle.queuedDeliveries, 0, "runtime switch idle: unexpected queued delivery");
+  assert.equal(runtimeSwitch.idle.interruptSent, true, "runtime switch idle: compaction was not interrupted");
+  assert.equal(
+    runtimeSwitch.idle.compactionEnd,
+    "interrupted",
+    "runtime switch idle: compaction did not end interrupted",
+  );
+  assert.deepEqual(runtimeSwitch.idle.errors, [], "runtime switch idle: unexpected error");
+  assert.equal(
+    runtimeSwitch.requestedRace.finalStatus,
+    "completed",
+    "runtime switch requested race: message did not complete",
+  );
+  assert.ok(
+    runtimeSwitch.requestedRace.durationMs < 5_000,
+    `runtime switch requested race: took ${runtimeSwitch.requestedRace.durationMs}ms`,
+  );
+  assert.equal(
+    runtimeSwitch.requestedRace.interruptSent,
+    true,
+    "runtime switch requested race: late compaction turn was not interrupted",
+  );
+  assert.equal(
+    runtimeSwitch.requestedRace.compactionEnd,
+    "interrupted",
+    "runtime switch requested race: late compaction turn did not end interrupted",
+  );
+  assert.equal(
+    runtimeSwitch.requestedRace.ranOnSwitchedAccount,
+    true,
+    "runtime switch requested race: turn did not run on switched account",
+  );
+  assert.deepEqual(runtimeSwitch.requestedRace.errors, [], "runtime switch requested race: unexpected error");
 
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usageOnStop: true }));
   const lateErrors: string[] = [];
