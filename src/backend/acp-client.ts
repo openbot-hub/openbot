@@ -3744,7 +3744,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   openedWithoutMcp = true;
                 }
               }
-              if (Result.isSuccess(opened) && (stdioFailure === null || refusesMcpTransport(stdioFailure)))
+              const stdioAnswered = forwarder !== null && (stdioFailure === null || refusesMcpTransport(stdioFailure));
+              if (Result.isSuccess(opened) && (!asksForStdio || stdioAnswered))
                 this.#sessionMcpRefusal = {
                   by: this.#initialization,
                   takesStdio: refusedBefore?.takesStdio === true || (asksForStdio && stdioFailure === null),

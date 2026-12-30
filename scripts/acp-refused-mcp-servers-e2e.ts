@@ -438,7 +438,7 @@ try {
   assert.equal(drops.length, dropsBeforeStdio, "A stdio-only agent that has the tools gets no note.");
 
   for (const [name, error, forwarder, attempts] of [
-    ["no-runtime", "stdio", null, [1, 0]],
+    ["no-runtime", "stdio", null, [1, 1]],
     ["refuses-all", "stdio", FORWARDER, [3, 0]],
     ["refuses-all-in-other-words", "stdio-then-refusal", FORWARDER, [2, 2]],
   ] as const) {
