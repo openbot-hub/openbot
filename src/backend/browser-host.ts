@@ -1744,7 +1744,7 @@ export class BrowserHost {
 
   #releaseTabBuffers(tab: BrowserHostTab): void {
     tab.preview = undefined;
-    tab.delivered = undefined;
+    delete tab.delivered;
     tab.engine.invalidateReferences();
   }
 
