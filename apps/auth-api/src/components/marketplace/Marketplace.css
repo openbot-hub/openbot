@@ -89,7 +89,7 @@
   margin-top: clamp(24px, 3vw, 36px);
 }
 
-.marketplace-site-categories .plugin-tag-button[aria-current="page"] {
+.plugin-filters.marketplace-site-categories .plugin-tag-button[aria-current="page"] {
   border-color: var(--openbot-surface-light);
   background: var(--openbot-surface-light);
   color: var(--openbot-text-on-light);
@@ -356,7 +356,7 @@
   transition: color var(--openbot-duration-normal) ease;
 }
 
-.marketplace-site-detail-row {
+.plugin-hero-row.marketplace-site-detail-row {
   align-items: flex-start;
   margin-top: clamp(24px, 3vw, 32px);
 }
@@ -379,7 +379,7 @@
   height: 96px;
 }
 
-.marketplace-site-detail-title {
+.plugin-intro-title.marketplace-site-detail-title {
   margin: 0;
 }
 
@@ -513,7 +513,7 @@
     height: 72px;
   }
 
-  .marketplace-site-detail-title {
+  .plugin-intro-title.marketplace-site-detail-title {
     font-size: 26px;
   }
 
