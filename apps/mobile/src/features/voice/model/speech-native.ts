@@ -32,6 +32,16 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   loadWhisperRecognizer(directory: string, threads: number): Promise<void>;
   loadZipformerRecognizer(directory: string, threads: number): Promise<void>;
   loadSenseVoiceRecognizer(directory: string, threads: number): Promise<void>;
+  loadTinyAsrRecognizer?(
+    directory: string,
+    codes: string[],
+    packs: string[],
+    paragraphs: string,
+    languageDetector: string,
+    speechDetector: string,
+    threads: number,
+  ): Promise<void>;
+  unpackGzip?(source: string, destination: string): Promise<void>;
   setRecognizerLanguage?(language: string): void;
   unloadRecognizer(): Promise<void>;
   startCapture(mode: CaptureMode, locale?: string, restartsEngine?: boolean): Promise<void>;

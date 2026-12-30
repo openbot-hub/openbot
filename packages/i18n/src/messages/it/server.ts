@@ -148,6 +148,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot arresta il server e sposta i suoi agenti, chat e file nel cestino.",
   "server.local.deleteDefaultDescription":
     "OpenBot si riavvia. Conserva il database, le chat e le cartelle degli agenti per 30 giorni, poi li sposta nel cestino del sistema. I file condivisi, i download e gli altri server restano al loro posto.",
+  "server.local.deleteSharedDescription":
+    "OpenBot si riavvia e rimuove questo server dal tuo account. Un altro account su questo computer lo usa ancora, quindi gli agenti, le chat e i file restano su questo computer.",
   "server.local.pairingHost": "Mobile Connect usa {name}.",
   "server.local.pairingUnavailable":
     "Seleziona un server di tua proprietà per abbinare un telefono oppure accedi dal telefono.",
@@ -156,6 +158,10 @@ export const messages = {
   "server.local.restore": "Ripristina server",
   "server.local.restoreDescription":
     "OpenBot ripristina i file locali e si riavvia. Potrebbe essere necessario invitare di nuovo i membri.",
+  "server.local.leftDescription":
+    "Un altro account su questo computer usa ancora gli agenti, le chat e i file di questo server. Puoi aggiungere di nuovo il server al tuo account.",
+  "server.local.rejoinDescription":
+    "OpenBot mostra di nuovo questo server nel tuo account e si riavvia. Potrebbe essere necessario invitare di nuovo i membri.",
   "server.local.discard": "Sposta nel cestino",
   "server.local.discardDescription":
     "OpenBot sposterà subito i file nel cestino del sistema. Non potrai più ripristinare questo server in OpenBot.",

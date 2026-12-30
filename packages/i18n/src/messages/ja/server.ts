@@ -144,6 +144,8 @@ export const messages = {
     "OpenBot はサーバーを停止し、エージェント、チャット、ファイルをゴミ箱に移動します。",
   "server.local.deleteDefaultDescription":
     "OpenBot は再起動します。データベース、チャット、エージェントのフォルダは 30 日間保管した後、システムのゴミ箱に移動します。共有ファイル、ダウンロード、他のサーバーはそのまま残ります。",
+  "server.local.deleteSharedDescription":
+    "OpenBot は再起動し、このサーバーをあなたのアカウントから削除します。このコンピューターの別のアカウントがまだ使用しているため、エージェント、チャット、ファイルはこのコンピューターに残ります。",
   "server.local.pairingHost": "Mobile Connect は {name} を使用します。",
   "server.local.pairingUnavailable":
     "自分が所有するサーバーを選択してスマートフォンをペアリングするか、スマートフォンでサインインしてください。",
@@ -152,6 +154,10 @@ export const messages = {
   "server.local.restore": "サーバーを復元",
   "server.local.restoreDescription":
     "OpenBot はローカルファイルを復元して再起動します。メンバーの再招待が必要な場合があります。",
+  "server.local.leftDescription":
+    "このコンピューターの別のアカウントが、このサーバーのエージェント、チャット、ファイルをまだ使用しています。サーバーは自分のアカウントに再び追加できます。",
+  "server.local.rejoinDescription":
+    "OpenBot はこのサーバーをあなたのアカウントに再び表示し、再起動します。メンバーの再招待が必要な場合があります。",
   "server.local.discard": "ゴミ箱に移動",
   "server.local.discardDescription":
     "ファイルを今すぐシステムのゴミ箱に移動します。以後、OpenBot でこのサーバーを復元できなくなります。",

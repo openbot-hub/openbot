@@ -3204,11 +3204,20 @@ preferences and the account sign-in stay with the desktop. The desktop creates t
 ### Delete and restore the default server
 
 On the computer that stores the workspace, use **Server settings → General → Delete server** or
-the server menu. OpenBot checks the owner before deletion and recovery. It blocks deletion when
-another account has a host in this workspace. Deletion and restoration restart the installed app.
+the server menu. OpenBot checks the owner before deletion and recovery. Deletion and restoration restart the installed app.
 In development, start the dev stack again. Wait for agents, workflows and file transfers on
 this computer to finish first. Only the desktop can move these local files and restart the app.
 These operations have no Team API route.
+
+When another account also has a host in this workspace, the deletion removes only the host of the
+active account (`TeamStore.leaveSharedHost`). The database, agents and files stay for the other
+account. The team file keeps the host record aside in `leftHosts`, with the host ID that the account
+service must still remove. `LocalServers` removes it when that account is signed in, and tries again
+after a failure. A full deletion by the last account copies the waiting removals to its deletion
+record. The default server is then hidden for that account only (`RemoteServerStore.localServerGone`),
+and OpenBot does not register a new host for it. **Restore server** puts the same host record back and
+registers it again, so the workspace counts as shared again. The last account with a host deletes the
+files, as the next paragraph describes.
 
 Before restart, `DefaultServer` saves `openbot-default-server-deleted-v1.json` in the desktop
 profile. The record identifies the owner, the files and the recovery period. After shutdown,

@@ -139,6 +139,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot이 서버를 중지하고 에이전트, 채팅, 파일을 휴지통으로 옮겨요.",
   "server.local.deleteDefaultDescription":
     "OpenBot이 다시 시작됩니다. 데이터베이스, 채팅, 에이전트 폴더를 30일간 보관한 후 시스템 휴지통으로 옮깁니다. 공유 파일, 다운로드 및 다른 서버는 그대로 유지됩니다.",
+  "server.local.deleteSharedDescription":
+    "OpenBot이 다시 시작되고 내 계정에서 이 서버를 제거합니다. 이 컴퓨터의 다른 계정이 아직 사용 중이므로 에이전트, 채팅, 파일은 이 컴퓨터에 그대로 유지됩니다.",
   "server.local.pairingHost": "Mobile Connect는 {name} 서버를 사용합니다.",
   "server.local.pairingUnavailable": "소유한 서버를 선택하여 휴대폰을 페어링하거나 휴대폰에서 로그인하세요.",
   "server.local.deletedDefault": "삭제된 로컬 서버",
@@ -146,6 +148,10 @@ export const messages = {
   "server.local.restore": "서버 복원",
   "server.local.restoreDescription":
     "OpenBot이 로컬 파일을 복원하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
+  "server.local.leftDescription":
+    "이 컴퓨터의 다른 계정이 이 서버의 에이전트, 채팅, 파일을 아직 사용하고 있습니다. 서버를 내 계정에 다시 추가할 수 있습니다.",
+  "server.local.rejoinDescription":
+    "OpenBot이 이 서버를 내 계정에 다시 표시하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
   "server.local.discard": "휴지통으로 이동",
   "server.local.discardDescription":
     "파일을 지금 시스템 휴지통으로 옮깁니다. 이후에는 OpenBot에서 이 서버를 복원할 수 없습니다.",

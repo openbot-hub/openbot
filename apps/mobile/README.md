@@ -612,10 +612,20 @@ conversation settings and GPT live voice.
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
   Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
   It needs 6 GB of memory or more.
-- Whisper large-v3 turbo and Qwen3-ASR use the Dictation language (`recognition-language.ts`,
+- Whisper large-v3 turbo, Qwen3-ASR and TinyASR use the Dictation language (`recognition-language.ts`,
   `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,
   lets the model find the language. sherpa-onnx stops the app on an unknown Whisper language code, so
   only codes of `WHISPER_LANGUAGES` go to it. The other models on the phone take no language.
+- TinyASR (`loadTinyAsrRecognizer`) does not use sherpa-onnx. `scripts/prepare-mobile-tinyasr.ts` builds its
+  Rust library from the commit in `tinyasr-runtime.lock.json`, during `pod install` and in the Gradle task
+  `prepareTinyAsr`. The script installs a pinned Rust version in `.openbot-build/`, so the first build needs the
+  network and about one more minute.
+- TinyASR downloads one pack for English and one for each preferred language and the Dictation language
+  (`tinyasr-languages.ts`), and its own Silero VAD, because it cannot read the older version in the app. With
+  more than one language, it also downloads the language detector. When TinyASR is in use and the languages
+  change, the app downloads the missing pack and uses the packs that it has until then. An app start tries a
+  failed download again. A download deletes the packs of languages that are not used any more. The TinyASR
+  grades come from the FLEURS error rates that the TinyASR project publishes.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.
 - Preferred languages (`voice-languages-screen.tsx`) are saved in the voice settings

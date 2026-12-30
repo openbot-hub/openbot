@@ -210,6 +210,8 @@ export const messages = {
     "OpenBot menghentikan server dan memindahkan agen, obrolan, serta filenya ke tempat sampah.",
   "server.local.deleteDefaultDescription":
     "OpenBot dimulai ulang. OpenBot menyimpan basis data, obrolan, dan folder agen selama 30 hari, lalu memindahkannya ke tempat sampah sistem. File bersama, unduhan, dan server lain tetap di tempatnya.",
+  "server.local.deleteSharedDescription":
+    "OpenBot dimulai ulang dan menghapus server ini dari akun Anda. Akun lain di komputer ini masih menggunakannya, jadi agen, obrolan, dan file tetap ada di komputer ini.",
   "server.local.pairingHost": "Koneksi ponsel menggunakan {name}.",
   "server.local.pairingUnavailable": "Pilih server milik Anda untuk memasangkan ponsel atau masuk di ponsel Anda.",
   "server.local.deletedDefault": "Server lokal yang dihapus",
@@ -217,6 +219,10 @@ export const messages = {
   "server.local.restore": "Pulihkan server",
   "server.local.restoreDescription":
     "OpenBot memulihkan file lokal dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
+  "server.local.leftDescription":
+    "Akun lain di komputer ini masih menggunakan agen, obrolan, dan file server ini. Anda dapat menambahkan server ini ke akun Anda lagi.",
+  "server.local.rejoinDescription":
+    "OpenBot menampilkan server ini di akun Anda lagi dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
   "server.local.discard": "Pindahkan ke Tempat Sampah",
   "server.local.discardDescription":
     "OpenBot akan memindahkan file ke tempat sampah sistem sekarang. Anda tidak akan dapat memulihkan server ini lagi di OpenBot.",

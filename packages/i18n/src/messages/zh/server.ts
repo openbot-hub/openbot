@@ -138,12 +138,17 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot 会停止该服务器，并将其助手、对话和文件移到回收站。",
   "server.local.deleteDefaultDescription":
     "OpenBot 将重新启动。数据库、聊天和智能体文件夹将保留 30 天，随后移至系统回收站。共享文件、下载内容和其他服务器保持不变。",
+  "server.local.deleteSharedDescription":
+    "OpenBot 将重新启动，并从你的账号中移除此服务器。这台电脑上的另一个账号仍在使用它，因此智能体、聊天和文件会保留在这台电脑上。",
   "server.local.pairingHost": "Mobile Connect 使用 {name}。",
   "server.local.pairingUnavailable": "请选择你拥有的服务器来配对手机，或直接在手机上登录。",
   "server.local.deletedDefault": "已删除的本地服务器",
   "server.local.retention": "删除后 30 天内可恢复此服务器。",
   "server.local.restore": "恢复服务器",
   "server.local.restoreDescription": "OpenBot 将恢复本地文件并重新启动。你可能需要重新邀请成员。",
+  "server.local.leftDescription":
+    "这台电脑上的另一个账号仍在使用此服务器的智能体、聊天和文件。你可以将此服务器重新添加到你的账号。",
+  "server.local.rejoinDescription": "OpenBot 将在你的账号中重新显示此服务器并重新启动。你可能需要重新邀请成员。",
   "server.local.discard": "移至回收站",
   "server.local.discardDescription": "OpenBot 将立即把文件移至系统回收站。之后你将无法在 OpenBot 中恢复此服务器。",
   "server.local.deleting": "正在删除服务器…",

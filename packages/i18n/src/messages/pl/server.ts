@@ -155,6 +155,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot zatrzyma serwer i przeniesie jego agentów, czaty i pliki do kosza.",
   "server.local.deleteDefaultDescription":
     "OpenBot uruchomi się ponownie. Zachowa bazę danych, czaty i foldery agentów przez 30 dni, a potem przeniesie je do kosza systemowego. Pliki udostępnione, pobrane pliki i inne serwery pozostaną na miejscu.",
+  "server.local.deleteSharedDescription":
+    "OpenBot uruchomi się ponownie i usunie ten serwer z Twojego konta. Inne konto na tym komputerze nadal go używa, więc agenci, czaty i pliki pozostaną na tym komputerze.",
   "server.local.pairingHost": "Mobile Connect korzysta z serwera {name}.",
   "server.local.pairingUnavailable":
     "Aby sparować telefon, wybierz serwer, którego jesteś właścicielem, lub zaloguj się na telefonie.",
@@ -163,6 +165,10 @@ export const messages = {
   "server.local.restore": "Przywróć serwer",
   "server.local.restoreDescription":
     "OpenBot przywróci pliki lokalne i uruchomi się ponownie. Może być konieczne ponowne zaproszenie członków.",
+  "server.local.leftDescription":
+    "Inne konto na tym komputerze nadal używa agentów, czatów i plików tego serwera. Możesz ponownie dodać serwer do swojego konta.",
+  "server.local.rejoinDescription":
+    "OpenBot znowu pokaże ten serwer na Twoim koncie i uruchomi się ponownie. Może być konieczne ponowne zaproszenie członków.",
   "server.local.discard": "Przenieś do kosza",
   "server.local.discardDescription":
     "OpenBot przeniesie teraz pliki do kosza systemowego. Nie będzie można przywrócić tego serwera w OpenBot.",

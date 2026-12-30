@@ -992,7 +992,7 @@ export class HostService extends EventEmitter<HostEvents> {
       background = false,
       enabledOnLaunch = false,
     ): Effect.fn.Return<HostStatus, RemoteWorkflowError> {
-      if (this.#options.defaultServerDeleted)
+      if (this.#options.defaultServerDeleted || this.#options.store.leftHost(this.#signedInAccountId()))
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
       const optionalRegisterRemoteHost = this.#options.registerRemoteHost;
       const optionalUpdateRemoteHostLogo = this.#options.updateRemoteHostLogo;
@@ -1284,6 +1284,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly register = Effect.fn("HostService.register")(function* (this: HostService) {
     if (this.#options.defaultServerDeleted || this.#boundAccountId !== this.#signedInAccountId()) return;
     if (!this.#options.store.configured) {
+      if (this.#options.store.leftHost(this.#signedInAccountId())) return;
       yield* this.configure({ serverName: "OpenBot" }, true);
       return;
     }

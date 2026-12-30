@@ -210,6 +210,8 @@ export const messages = defineMessages("server", {
     "OpenBot stops the server and moves its agents, chats and files to the trash.",
   "server.local.deleteDefaultDescription":
     "OpenBot restarts. It keeps the database, chats and agent folders for 30 days, then moves them to the system Trash. Shared files, downloads and other servers stay in place.",
+  "server.local.deleteSharedDescription":
+    "OpenBot restarts and removes this server from your account. Another account on this computer still uses it, so the agents, chats and files stay on this computer.",
   "server.local.pairingHost": "Mobile Connect uses {name}.",
   "server.local.pairingUnavailable": "Select a server you own to pair a phone, or sign in on your phone.",
   "server.local.deletedDefault": "Deleted local server",
@@ -217,6 +219,10 @@ export const messages = defineMessages("server", {
   "server.local.restore": "Restore server",
   "server.local.restoreDescription":
     "OpenBot restores the local files and restarts. You may need to invite members again.",
+  "server.local.leftDescription":
+    "Another account on this computer still uses the agents, chats and files of this server. You can add the server to your account again.",
+  "server.local.rejoinDescription":
+    "OpenBot shows this server in your account again and restarts. You may need to invite members again.",
   "server.local.discard": "Move to Trash",
   "server.local.discardDescription":
     "OpenBot will move the files to the system Trash now. You will no longer be able to restore this server in OpenBot.",

@@ -134,12 +134,17 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot จะหยุดเซิร์ฟเวอร์และย้ายเอเจนต์ แชท และไฟล์ไปที่ถังขยะ",
   "server.local.deleteDefaultDescription":
     "OpenBot จะเริ่มใหม่และเก็บฐานข้อมูล แชต และโฟลเดอร์ของเอเจนต์ไว้ 30 วัน จากนั้นจะย้ายไปที่ถังขยะของระบบ ไฟล์ที่แชร์ รายการดาวน์โหลด และเซิร์ฟเวอร์อื่นจะยังอยู่ที่เดิม",
+  "server.local.deleteSharedDescription":
+    "OpenBot จะเริ่มใหม่และนำเซิร์ฟเวอร์นี้ออกจากบัญชีของคุณ บัญชีอื่นบนคอมพิวเตอร์เครื่องนี้ยังใช้เซิร์ฟเวอร์นี้อยู่ เอเจนต์ แชต และไฟล์จึงยังอยู่บนคอมพิวเตอร์เครื่องนี้",
   "server.local.pairingHost": "Mobile Connect ใช้ {name}",
   "server.local.pairingUnavailable": "เลือกเซิร์ฟเวอร์ที่คุณเป็นเจ้าของเพื่อจับคู่โทรศัพท์ หรือลงชื่อเข้าใช้บนโทรศัพท์",
   "server.local.deletedDefault": "เซิร์ฟเวอร์ในเครื่องที่ลบแล้ว",
   "server.local.retention": "คุณกู้คืนเซิร์ฟเวอร์นี้ได้ภายใน 30 วันหลังจากลบ",
   "server.local.restore": "กู้คืนเซิร์ฟเวอร์",
   "server.local.restoreDescription": "OpenBot จะกู้คืนไฟล์ในเครื่องแล้วเริ่มใหม่ คุณอาจต้องเชิญสมาชิกอีกครั้ง",
+  "server.local.leftDescription":
+    "บัญชีอื่นบนคอมพิวเตอร์เครื่องนี้ยังใช้เอเจนต์ แชต และไฟล์ของเซิร์ฟเวอร์นี้อยู่ คุณเพิ่มเซิร์ฟเวอร์นี้กลับเข้าบัญชีของคุณได้",
+  "server.local.rejoinDescription": "OpenBot จะแสดงเซิร์ฟเวอร์นี้ในบัญชีของคุณอีกครั้งแล้วเริ่มใหม่ คุณอาจต้องเชิญสมาชิกอีกครั้ง",
   "server.local.discard": "ย้ายไปถังขยะ",
   "server.local.discardDescription": "OpenBot จะย้ายไฟล์ไปยังถังขยะของระบบทันที หลังจากนั้นคุณจะกู้คืนเซิร์ฟเวอร์นี้ใน OpenBot ไม่ได้อีก",
   "server.local.deleting": "กำลังลบเซิร์ฟเวอร์…",
