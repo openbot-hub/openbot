@@ -652,7 +652,7 @@ export function AgentDockSurface() {
             onOpenInMain={(seat, threadId) =>
               void perform(
                 seat.kind === "channel"
-                  ? { type: "open-channel", serverId: server, channelId: seat.id }
+                  ? { type: "open-channel", serverId: server, channelId: seat.id, ...(threadId ? { threadId } : {}) }
                   : { type: "open-agent", serverId: server, agentId: seat.id, ...(threadId ? { threadId } : {}) },
               ).catch(() => undefined)
             }

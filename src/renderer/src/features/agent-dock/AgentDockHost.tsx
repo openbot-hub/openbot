@@ -814,6 +814,13 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         return { error: errorMessage(error, t("conversation.threads.error.send")) };
       }
     },
+    channelViewOf(channelId: string, threadId?: string): string {
+      const asks = channels.state.threads.find(
+        (thread) =>
+          thread.parentChannelId === channelId && thread.threads.some((context) => context.threadId === threadId),
+      );
+      return asks?.id ?? channelId;
+    },
     mainTabOf(agentId: string, threadId?: string): string | undefined {
       if (threadId !== undefined)
         return agentTasks.snapshot(agentId)?.tasks.find((task) => task.threadId === threadId)?.id ?? MAIN_THREAD_ID;
@@ -964,7 +971,9 @@ function WindowAgentDock(props: { serverId: string }) {
       }
       files={dock.files}
       onOpenInMain={(seat, threadId) =>
-        seat.kind === "channel" ? void channels.open(seat.id) : selectAgent(seat.id, dock.mainTabOf(seat.id, threadId))
+        seat.kind === "channel"
+          ? void channels.open(dock.channelViewOf(seat.id, threadId))
+          : selectAgent(seat.id, dock.mainTabOf(seat.id, threadId))
       }
       onAskScreen={ask()}
       onOpenWindow={(agentId) => void appPort().openChatWindow({ serverId: props.serverId, agentId })}
@@ -1154,7 +1163,7 @@ function ScreenAgentDock(props: { serverId: string }) {
           openTakeoverPage(action.agentId, action.tabId);
           return;
         case "open-channel":
-          void channels.open(action.channelId);
+          void channels.open(dock.channelViewOf(action.channelId, action.threadId));
           return;
         case "open-window":
           void appPort().openChatWindow({ serverId: action.serverId, agentId: action.agentId });
