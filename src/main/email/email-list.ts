@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { EmailListFlag, EmailPerson } from "@openbot/contracts/ipc";
 import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -172,6 +172,15 @@ const findsKnownText = Effect.fn("EmailList.findsKnownText")(function* (
   return false;
 });
 
+const FIRST_IDEOGRAPH = 0x4e00;
+const IDEOGRAPHS = 0x5000;
+
+function randomText(kind: TextKind): string {
+  if (kind === "ascii") return randomBytes(16).toString("hex");
+  const codes = Array.from({ length: 16 }, () => FIRST_IDEOGRAPH + (randomBytes(2).readUInt16BE() % IDEOGRAPHS));
+  return String.fromCodePoint(...codes);
+}
+
 const textSearches = new WeakMap<ImapSession["client"], Map<TextKind, TextSearch>>();
 
 const textSearchWith = Effect.fn("EmailList.textSearchWith")(function* (session: ImapSession, search: ListSearch) {
@@ -180,8 +189,7 @@ const textSearchWith = Effect.fn("EmailList.textSearchWith")(function* (session:
   textSearches.set(session.client, answers);
   const known = answers.get(kind);
   if (known !== undefined) return known;
-  const random = randomUUID().replaceAll("-", "");
-  const nowhere = kind === "unicode" ? `${random}\u00e9` : random;
+  const nowhere = randomText(kind);
   const filters = filterCriteria(search);
   const finds = (criteria: SearchObject) =>
     session

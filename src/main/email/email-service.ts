@@ -372,7 +372,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const pool = new ImapPool(throttle);
   const smtp = new SmtpPool();
   const listings = new BoundedCache<CachedListing>(LISTING_CACHE_SIZE);
-  const slowTextChecks = new Set<string>();
+  const slowKnownTextChecks = new Set<string>();
+  const slowRandomTextChecks = new Set<string>();
   const messages = new BoundedCache<ReadMessage>(MESSAGE_CACHE_SIZE);
   const threads = new EmailThreadCache({ count: THREAD_CACHE_COUNT, bytes: THREAD_CACHE_BYTES });
   const threadFiles = new EmailThreadFiles({
@@ -676,7 +677,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       listedIds.dropAccount(accountId);
       threads.dropAccount(accountId);
       morePages.dropAccount(accountId);
-      slowTextChecks.delete(accountId);
+      slowKnownTextChecks.delete(accountId);
+      slowRandomTextChecks.delete(accountId);
       return Effect.all([pool.close(accountId), smtp.close(accountId), sync.flush(), saveThreads], {
         concurrency: "unbounded",
         discard: true,
@@ -1038,21 +1040,22 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
 
   const checkText = Effect.fn("EmailService.checkText")(function* <A>(
     input: EmailListInput,
+    slowChecks: Set<string>,
     check: (session: ImapSession) => Effect.Effect<A, EmailError>,
     unknown: A,
   ) {
-    if (slowTextChecks.has(input.accountId)) return unknown;
+    if (slowChecks.has(input.accountId)) return unknown;
     const access = yield* requireAccess(input.accountId);
     return yield* pool
       .use(
         access,
-        (session) => (slowTextChecks.has(input.accountId) ? Effect.succeed(unknown) : check(session)),
+        (session) => (slowChecks.has(input.accountId) ? Effect.succeed(unknown) : check(session)),
         input.folderPath,
       )
       .pipe(
         Effect.catch((error: EmailError) =>
           Effect.sync(() => {
-            if (error.code === "timeout") slowTextChecks.add(input.accountId);
+            if (error.code === "timeout") slowChecks.add(input.accountId);
             return unknown;
           }),
         ),
@@ -1067,9 +1070,15 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const query = input.query?.trim() ?? "";
     if (query === "" || (isEmpty && input.before !== undefined)) return "combined";
     if (!isEmpty)
-      return yield* checkText(input, (session) => textSearchOf(session, input.folderPath, search), "combined");
+      return yield* checkText(
+        input,
+        slowRandomTextChecks,
+        (session) => textSearchOf(session, input.folderPath, search),
+        "combined",
+      );
     const searches = yield* checkText(
       input,
+      slowKnownTextChecks,
       (session) => searchesText(session, input.folderPath, textKind(query)),
       true,
     );
