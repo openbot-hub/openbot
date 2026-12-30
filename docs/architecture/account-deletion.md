@@ -14,6 +14,8 @@ A user deletes their account in Settings > Profile, on the desktop app and the w
 - A deletion is never immediate. Scheduling sets `users.deletion_scheduled_at` to 30 days later
   (`ACCOUNT_DELETION_DELAY_DAYS`). The user can cancel it until the job starts to delete the
   account. While the job holds the lease, a cancel changes nothing.
+- The job closes the account, and the D1 trigger `clear_closed_account_license_seats` then deletes the
+  license seats that the account gave to others, the seats that have its email address, and its organization.
 - The dialog shows what OpenBot deletes and keeps. The user confirms with a 2 second hold.
 
 ## Routes
@@ -55,6 +57,8 @@ scheduling, it cancels the deletion. Otherwise it:
    (`referral_codes`, `referrals`), the daily feedback counts and the extension sign-in snooze.
    The `users` row stays, so `ON DELETE CASCADE` never runs: a new table with account data needs its
    own delete here (`DELETE_CLOSED_ACCOUNT_ROWS_SQL`). `company_sign_in_users` is in `HOST_DB`.
+   The payment reminders (`billing_payment_reminders`) go with the
+   `clear_closed_account_billing_payment_reminders` trigger, which runs when `deleted_at` is set.
 
 When a step fails, the job logs the attempt and the error code, and moves
 `deletion_scheduled_at` later with exponential backoff and jitter (10 minutes doubled for each

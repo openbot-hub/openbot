@@ -142,7 +142,7 @@ export const messages = {
     "帶有禮物圖示的模型支援迎新點數。迎新點數必須足以支付整次請求的費用，不能與購買的點數合用，也不能轉到伺服器。",
   "sitePage.credits.license": "點數包和許可證",
   "sitePage.credits.licenseBody":
-    "在應用中開啟「點數」，即可為自己或伺服器購買點數包。Starter 許可證每月含 {starter} 點數。Team 許可證每月為 {people} 人提供 {team} 點數，每增加一人再加 {extra} 點數。未使用的許可證點數每月到期。",
+    "在應用中開啟「點數」，即可為自己或伺服器購買點數包。每位擁有許可證的人每月可獲得 {amount} 點數。未使用的許可證點數每月到期。",
   "sitePage.credits.googleAppsBody":
     "透過 OpenBot 登入 Google 時，每台伺服器上的 Gmail、Google 日曆和 Google 雲端硬碟每月共享 {free} 次免費呼叫。超出後，每 1 點數可呼叫 {perCredit} 次。在 Gmail 中，每次搜尋郵件會話或取得草稿清單均計為 {search} 次呼叫。",
   "sitePage.credits.unavailable": "暫時無法顯示模型價格。",

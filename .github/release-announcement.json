@@ -1,10 +1,10 @@
 {
-  "version": "0.96.6",
+  "version": "0.97.0",
   "highlights": [
-    "Update your joined server to 0.96.6 to use the new server features and fixes.",
-    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
-    "A Claude agent no longer stays at \"working\" after it finishes.",
-    "Your unsent text now comes back after a crash or a forced quit.",
-    "The Computer view of a joined server now opens faster."
+    "Update your joined server to 0.97.0, and check that any duplicated \"Ask first\" agent still uses \"Ask first\" under Permissions.",
+    "Switch between multiple OpenBot accounts in the desktop app, and write to an offline joined server while OpenBot holds your messages until it returns.",
+    "Connect Outlook.com, Hotmail, Live, and Microsoft 365 mailboxes in Email, and organize Dashboard cards into tabs with action buttons.",
+    "Make surveys and multiplayer games with room codes in App Studio, and point at any part of an app to change it.",
+    "The desktop app installs updates automatically while you are away and plugged in, starts faster, and uses less CPU and memory."
   ]
 }

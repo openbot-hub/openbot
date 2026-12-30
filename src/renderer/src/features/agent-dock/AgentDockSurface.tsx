@@ -30,6 +30,7 @@ import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowExtent, windowShape } from "../../window-shape";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import {
   AGENT_DOCK_STRIP_FEEL,
   AGENT_DOCK_STRIP_REST,
@@ -42,12 +43,16 @@ import { createAgentDockVoice } from "./agent-dock-voice";
 const TUCK_DELAY_MS = 900;
 const EDGE_STRIP = 4;
 const SHAPED_WINDOW = currentDevicePlatform() === "linux" || currentDevicePlatform() === "win32";
-const FITTED_WINDOW = currentDevicePlatform() === "darwin";
+const FITTED_WINDOW = new URLSearchParams(window.location.search).get("fit-window") === "true";
 const POINTER_ZONE_WHILE_MOVING = currentDevicePlatform() === "win32";
 const WIDEN_WAIT_MS = 250;
 const EXTENT_SETTLE_MS = 700;
 const EXTENT_SLACK = 4;
 const EXTENT_SIDES = ["inward", "above", "below"] as const;
+
+function shapeKey(rects: readonly AgentDockShapeRect[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
+}
 
 function extentChange(
   current: AgentDockExtent | null | undefined,
@@ -89,6 +94,8 @@ function nextGrowth(): Promise<void> {
 }
 
 export function AgentDockSurface() {
+  const [unsavedDraft, setUnsavedDraft] = createSignal(false);
+  reportUnsavedWork("agent-dock", () => (unsavedDraft() ? ["draft"] : []));
   const { t, errorMessage } = useText();
   const [presentation, setPresentation] = createSignal<AgentDockPresentation | null>(null);
   const [closeRequest, setCloseRequest] = createSignal(0);
@@ -242,7 +249,16 @@ export function AgentDockSurface() {
 
   function syncShape(offScreen = false) {
     if (FITTED_WINDOW) syncExtent(offScreen);
+    syncInputRegion();
+  }
+
+  function syncInputRegion() {
     if (!SHAPED_WINDOW) return;
+    const growth = widening;
+    if (growth && (dockShape === null || menuOpen())) {
+      void growth.then(syncInputRegion);
+      return;
+    }
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const parts = dockShape === null || menuOpen() ? [whole] : [...dockShape];
     if (isTucked) {
@@ -250,7 +266,7 @@ export function AgentDockSurface() {
       parts.push(tuckedStrip(body, 0));
     }
     const shape = POINTER_ZONE_WHILE_MOVING && dockShape === null && !menuOpen() ? [] : windowShape(parts);
-    const key = JSON.stringify(shape);
+    const key = shape.length === 0 ? "[]" : shapeKey(shape);
     if (key === sentShape) return;
     sentShape = key;
     void agentDockPort()
@@ -337,9 +353,18 @@ export function AgentDockSurface() {
       });
     };
     const onBlur = () => setBlurRequest((value) => value + 1);
+    let menuFrame: number | undefined;
+    let lastMenuOpen = menuOpen();
     const menus = new MutationObserver(() => {
-      sync();
-      syncShape();
+      if (menuFrame !== undefined) return;
+      menuFrame = requestAnimationFrame(() => {
+        menuFrame = undefined;
+        const open = menuOpen();
+        if (open === lastMenuOpen) return;
+        lastMenuOpen = open;
+        sync();
+        syncShape();
+      });
     });
     menus.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
     document.addEventListener("mouseover", onPointer);
@@ -351,6 +376,8 @@ export function AgentDockSurface() {
       unsubscribe();
       stopCloseChat();
       stopScreenChat();
+      if (menuFrame !== undefined) cancelAnimationFrame(menuFrame);
+      menuFrame = undefined;
       menus.disconnect();
       document.removeEventListener("mouseover", onPointer);
       document.removeEventListener("mousemove", onPointer);
@@ -516,7 +543,8 @@ export function AgentDockSurface() {
     if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
   };
   const voice = createAgentDockVoice(() => serverId() ?? "");
-  createEffect(serverId, () => {
+  createEffect(serverId, (server) => {
+    if (server === null) setUnsavedDraft(false);
     untrack(voice.onCancel);
     setScreenChat(null);
     chatOpen = false;
@@ -545,10 +573,10 @@ export function AgentDockSurface() {
                 ? (parts) => {
                     dockMoving = parts === null;
                     if (dockMoving && slide === "due") slide = "moving";
-                    const keepExtent = slide === "due" || (dockMoving && slide === "moving");
-                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return;
-                    if (!dockMoving && slide === "moving") slide = "none";
+                    const keepExtent = dockMoving && slide === "moving";
                     dockShape = parts;
+                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return syncInputRegion();
+                    if (!dockMoving && slide !== "none") slide = "none";
                     dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
                     if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
@@ -585,6 +613,9 @@ export function AgentDockSurface() {
               });
             }}
             files={filesFor(server)}
+            onUnsavedDraftChange={(unsaved) => {
+              setUnsavedDraft(unsaved);
+            }}
             onSend={async (seat, text, attachmentDraftIds) => {
               const seatKey = agentDockSeatKey(seat);
               const shown = presentation()?.chats.find((chat) => agentDockSeatKey(chat.seat) === seatKey);
@@ -618,11 +649,11 @@ export function AgentDockSurface() {
                 };
               }
             }}
-            onOpenInMain={(seat) =>
+            onOpenInMain={(seat, threadId) =>
               void perform(
                 seat.kind === "channel"
-                  ? { type: "open-channel", serverId: server, channelId: seat.id }
-                  : { type: "open-agent", serverId: server, agentId: seat.id },
+                  ? { type: "open-channel", serverId: server, channelId: seat.id, ...(threadId ? { threadId } : {}) }
+                  : { type: "open-agent", serverId: server, agentId: seat.id, ...(threadId ? { threadId } : {}) },
               ).catch(() => undefined)
             }
             onAskScreen={askScreen()}

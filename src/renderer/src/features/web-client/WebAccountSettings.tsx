@@ -1,4 +1,14 @@
 import { type AppAppearance, isAppAppearance } from "@openbot/contracts/app-appearance";
+import "../settings/settings-mobile-connect.css";
+import "@openbot/ui/features/settings/profile.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
+import "@openbot/ui/features/settings/sound-choice-select.css";
+import "@openbot/ui/features/settings/agent-voices.css";
+import "@openbot/ui/features/settings/talk-key-recorder.css";
+import "@openbot/ui/features/settings/keyboard-shortcuts.css";
+import "@openbot/ui/features/settings/notification-matrix.css";
+import "@openbot/ui/features/settings/notification-rules.css";
+import "@openbot/ui/features/referral/referral.css";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { AvatarColor, CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
@@ -116,6 +126,8 @@ export interface WebAccountSettingsProps {
   onOpenChange: (open: boolean) => void;
   page: SettingsPagePlacement | undefined;
   account: CentralAuthUser;
+  licensed: boolean;
+  licenseOrganizations: readonly string[];
   calls: WebAccountCalls;
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   language: AppLanguage;
@@ -192,6 +204,10 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => props.referral,
     () => props.open && activeTab() === "referral",
   );
+  const openBilling = () => {
+    props.onOpenChange(false);
+    props.onOpenBilling();
+  };
   const navItem = () => TAB_ITEMS[activeTab()];
   const visibleTabs = () => TABS.filter((tab) => tab !== "proactivity" || props.followUpSettings !== undefined);
   const openFocusRequest = () => (props.open ? (props.notificationFocusRequest ?? null) : null);
@@ -268,15 +284,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               })}
             </Tabs.List>
             <div class="settings-modal-nav">
-              <Button
-                variant="ghost"
-                type="button"
-                class="settings-modal-nav-item"
-                onClick={() => {
-                  props.onOpenChange(false);
-                  props.onOpenBilling();
-                }}
-              >
+              <Button variant="ghost" type="button" class="settings-modal-nav-item" onClick={openBilling}>
                 <CreditCard aria-hidden="true" />
                 <span>{t("account.menu.billing")}</span>
               </Button>
@@ -288,10 +296,13 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            licensed={props.licensed}
+            licenseOrganizations={props.licenseOrganizations}
             activity={props.server ? profileActivity : undefined}
             canListSessions
             canRevokeSession
             onSignOut={props.onSignOut}
+            onOpenBilling={openBilling}
             accountDeletion={props.calls.accountDeletion}
             extensionSignIn={extensionSignIn}
             extensionSignInReloadKey={props.extensionSignInReloadKey}

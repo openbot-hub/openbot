@@ -1,6 +1,5 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { WatchSnapshot } from "@openbot/contracts/watch-protocol";
-import type { RemoteWorkspacePreferences } from "@openbot/team-client";
 import * as Crypto from "expo-crypto";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useCSSVariable } from "uniwind";
@@ -24,7 +23,7 @@ import {
 import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import type { MobileAgent, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
 import {
   CAR_NAME_KEY,
@@ -41,13 +40,6 @@ import { carPicture, syncCarPictures } from "./model/car-pictures";
 import type { CarCommand, CarRowTarget } from "./model/car-protocol";
 import { type CarCallView, type CarFlow, carScreen, questionSheetId } from "./model/car-screens";
 import { buildCarSnapshot, type CarTarget, type CarWorkflow, carShownAgents } from "./model/car-snapshot";
-
-interface CarPlaySyncProps {
-  servers: readonly MobileServer[];
-  serversReady: boolean;
-  agents: readonly MobileAgent[];
-  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
-}
 
 type ReadyWatchSnapshot = Extract<WatchSnapshot, { state: "ready" }>;
 type WaitFlow = Extract<CarFlow, { kind: "wait" }>;
@@ -101,7 +93,7 @@ function callRunsWith(target: CarTarget): boolean {
   return sameTarget(target, request) && live?.open === true && !live.exit;
 }
 
-type CarVoiceProblem = "voiceMatch" | "replyVoice" | "unavailable";
+type CarVoiceProblem = "phoneLocked" | "voiceMatch" | "replyVoice" | "unavailable";
 
 function voiceMatchOn(): boolean {
   return (
@@ -116,12 +108,12 @@ function agentKey(agent: { serverId: string; id: string }): string {
   return `${agent.serverId}\n${agent.id}`;
 }
 
-export function CarPlaySync(props: CarPlaySyncProps): ReactNode {
+export function CarPlaySync(props: WorkspaceSyncProps): ReactNode {
   const connected = useCarPlayConnected();
   return carPlaySupported && connected ? <CarPlaySession {...props} /> : null;
 }
 
-function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlaySyncProps): null {
+function CarPlaySession({ servers, serversReady, agents, preferences }: WorkspaceSyncProps): null {
   const text = useText();
   const { t } = text;
   const accent = String(useCSSVariable("--openbot-accent"));
@@ -146,6 +138,7 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
   const watchRef = useRef<ReadyWatchSnapshot | null>(null);
   const requested = useRef(new Set<string>());
   const syncPicturesRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const scheduleSendRef = useRef<() => void>(() => undefined);
 
   const setFlow = useCallback((next: CarFlow | null) => {
     flowRef.current = next;
@@ -153,8 +146,11 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
   }, []);
 
   const agentOf = useCallback(
-    (serverId: string, agentId: string) => agents.find((agent) => agent.serverId === serverId && agent.id === agentId),
-    [agents],
+    (serverId: string, agentId: string) =>
+      actions.agentRecords.seeded()
+        ? actions.agentRecords.get(serverId, agentId)
+        : agents.find((agent) => agent.serverId === serverId && agent.id === agentId),
+    [actions, agents],
   );
   const agentOfRef = useRef(agentOf);
   agentOfRef.current = agentOf;
@@ -170,9 +166,10 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
   const speakingId = speaking?.id;
 
   const build = useCallback(() => {
+    const snapshotAgents = actions.agentRecords.seeded() ? actions.agentRecords.all() : agents;
     const watch = buildWatchSnapshot({
       servers,
-      agents,
+      agents: snapshotAgents,
       hidden: (serverId) => preferences[serverId]?.hidden ?? [],
       hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
       pins: (serverId) => {
@@ -231,10 +228,9 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
     agentOf,
   ]);
   const buildRef = useRef(build);
-  buildRef.current = build;
 
   const send = useCallback(() => {
-    const snapshot = build();
+    const snapshot = buildRef.current();
     if (!snapshot) return;
     sendCarSnapshot(snapshot);
     const listed = new Map<string, MobileAgent>();
@@ -258,7 +254,7 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
       .join("\u001f");
     syncPicturesRef.current = () => syncCarPictures([...listed.values()], [...voiced.values()]);
     setPictureKey(looks);
-  }, [build]);
+  }, []);
 
   useEffect(() => {
     if (!pictureKey) return;
@@ -309,16 +305,24 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
         send();
       }, SEND_DELAY_MS);
     };
+    scheduleSendRef.current = schedule;
     schedule();
     const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       stopped = true;
       unsubscribe();
+      unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
       if (timer) clearTimeout(timer);
     };
   }, [serversReady, servers, liveState, actions, send]);
+
+  useEffect(() => {
+    buildRef.current = build;
+    scheduleSendRef.current();
+  }, [build]);
 
   useEffect(() => {
     if (!serversReady) return;
@@ -389,6 +393,7 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
   }, []);
 
   const voiceProblem = useCallback((): CarVoiceProblem | null => {
+    if (!useVoiceSettings.getState().ready) return "phoneLocked";
     if (!voiceMatchOn()) return "voiceMatch";
     if (!speechNative || !dictationRef.current) return "unavailable";
     return replyVoiceReady() ? null : "replyVoice";
@@ -444,7 +449,9 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
             ]
           : problem === "replyVoice"
             ? replyVoiceTitles()
-            : [t("mobile.car.voice.unavailable")];
+            : problem === "phoneLocked"
+              ? [t("mobile.car.voice.needsUnlock"), t("mobile.car.voice.needsUnlockShort")]
+              : [t("mobile.car.voice.unavailable")];
       showCarAlert({ titles, button: t("mobile.car.voice.ok") });
     },
     [t, replyVoiceTitles],
@@ -457,7 +464,8 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlayS
       const target: CarTarget = { kind: "agent", serverId, id: agentId };
       const running = callRunsWith(target);
       const problem = voiceProblem();
-      if (problem === "voiceMatch" || (problem && !running)) {
+      const blocksRunningCall = problem === "phoneLocked" || problem === "voiceMatch";
+      if (problem && (blocksRunningCall || !running)) {
         alertVoice(problem);
         return;
       }

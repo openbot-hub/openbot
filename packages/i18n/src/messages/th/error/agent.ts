@@ -50,6 +50,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "อ่านไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.instructionsSaveFailed": "บันทึกไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.profileGenerationBusy": "การสร้างโปรไฟล์ไม่ว่างอยู่ ลองอีกครั้งในอีกสักครู่",
+  "error.agent.routineHiddenText":
+    "งานประจำนี้มีส่วนที่สคริปต์มองไม่เห็น เช่น ที่อยู่อีเมลหรือคีย์ และการเปลี่ยนแปลงนี้จะลบส่วนเหล่านั้น ส่งข้อความที่มีค่าจริง หรือเปลี่ยนงานประจำใน OpenBot",
   "error.agent.instructionsChanged": "เอเจนต์ได้เปลี่ยนไฟล์คำสั่ง การเปลี่ยนแปลงล่าสุดของคุณไม่ได้ถูกบันทึก ให้เปลี่ยนอีกครั้ง",
   "error.agent.initialMessageRequired": "ต้องมีข้อความเริ่มต้น",
   "error.agent.initialMessageTooLong": "ข้อความเริ่มต้นยาวเกินไป",
@@ -129,6 +131,8 @@ export const messages = {
     "การเชื่อมต่อหยุดลงระหว่างที่เอเจนต์ย่อบริบท งานจึงหยุด ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคุณ แล้วส่งข้อความเพื่อดำเนินการต่อ",
   "error.agent.compactionConnectionLostAddress":
     "การเชื่อมต่อหยุดลงระหว่างที่เอเจนต์ย่อบริบท งานจึงหยุด ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคุณ และตรวจสอบด้วยว่า {variable} ในส่วนตัวแปรของการตั้งค่า {provider} เป็นที่อยู่ API ของบริการโมเดลของคุณ ซึ่งมักลงท้ายด้วย /v1 แล้วส่งข้อความ",
+  "error.agent.offlineRunsAgain":
+    "{provider} ตอบกลับไม่ได้เพราะคอมพิวเตอร์เครื่องนี้ไม่ได้เชื่อมต่ออินเทอร์เน็ต ข้อความจะทำงานอีกครั้งเมื่อการเชื่อมต่อกลับมา",
   "error.agent.compactionLoopStopped":
     "{provider} ย่อบริบทซ้ำแล้วซ้ำอีก และทุกครั้งบริบทยังเต็มเกินกว่าจะทำงานต่อได้ OpenBot จึงหยุดรอบนี้ เลือกโมเดลที่มีหน้าต่างบริบทใหญ่กว่า หากคุณหรือเอเจนต์ได้เปลี่ยนเวลาที่ {provider} ย่อบริบท ให้เลิกทำการเปลี่ยนแปลงนั้น",
   "error.agent.compactionLoopFreshSession":
@@ -159,7 +163,11 @@ export const messages = {
     "โปรแกรมอื่นยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ เช่น โปรแกรมที่เอเจนต์เปิดไว้ ปิดโปรแกรมนั้นหรือรีสตาร์ตคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ แล้วลบเอเจนต์อีกครั้ง",
   "error.agent.deleteFolderNoPermission":
     "OpenBot ไม่มีสิทธิ์ลบไฟล์บางไฟล์ในโฟลเดอร์ของเอเจนต์นี้ ขอให้ผู้ดูแลระบบของคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ลบไฟล์เหล่านั้น แล้วลบเอเจนต์อีกครั้ง",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot ไม่มีสิทธิ์ลบไฟล์บางไฟล์ในโฟลเดอร์ของเอเจนต์นี้ เอเจนต์ยังไม่ถูกลบ แต่ไฟล์บางไฟล์ของเอเจนต์อาจถูกลบไปแล้ว ขอให้ผู้ดูแลระบบของคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ลบไฟล์ที่เหลือ แล้วลบเอเจนต์อีกครั้ง",
   "error.agent.deletedFolderHeld": "โปรแกรมอื่นยังใช้โฟลเดอร์ของเอเจนต์ที่ลบแล้วอยู่ ปิดโปรแกรมนั้น แล้ว OpenBot จะลบโฟลเดอร์ให้เอง",
+  "error.agent.deletedFolderRefused":
+    "Windows ไม่ยอมให้ลบไฟล์บางไฟล์ของเอเจนต์ที่ลบแล้ว ปิดโปรแกรมที่เอเจนต์เปิดไว้ หรือรีสตาร์ทคอมพิวเตอร์ที่เอเจนต์เคยทำงาน แล้ว OpenBot จะลบไฟล์ให้เอง หากยังมีไฟล์เหลืออยู่ในโฟลเดอร์ Agents ของ OpenBot ให้ขอให้ผู้ดูแลระบบลบไฟล์",
   "error.agent.deleteWhenFolderFree":
     "งานอื่นใน OpenBot ยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ OpenBot จะลบเอเจนต์นี้เมื่องานนั้นเสร็จ หาก OpenBot ปิดหรือเริ่มใหม่ก่อนหน้านั้น ให้ลบเอเจนต์นี้อีกครั้ง",
   "error.agent.duplicationBusy": "กำลังทำสำเนาเอเจนต์นี้อยู่แล้ว",
@@ -213,6 +221,8 @@ export const messages = {
   "error.agent.automationOff": "เอเจนต์นี้ไม่อนุญาตให้สคริปต์ในเครื่องเรียกใช้งานประจำของเอเจนต์",
   "error.agent.automationPayloadTooLong": "เพย์โหลดยาวเกิน {limit} อักขระ",
   "error.agent.automationRateLimited": "สคริปต์ในเครื่องเรียกใช้งานประจำของเอเจนต์นี้ {limit} ครั้งในชั่วโมงที่ผ่านมา ลองอีกครั้งภายหลัง",
+  "error.agent.workspaceOnlyNeedsMac":
+    "สำหรับผู้ให้บริการนี้ “เฉพาะเวิร์กสเปซ” ใช้ได้บน macOS เท่านั้น เลือก “ถามก่อน” หรือ “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.agent.workspaceOnlyMacOnly":
     "“เฉพาะเวิร์กสเปซ” ใช้ได้กับผู้ให้บริการนี้บน macOS เท่านั้น เลือก “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.agent.lowMemory":
@@ -268,6 +278,7 @@ export const messages = {
     "พื้นที่ไม่ได้อยู่ภายในจอแสดงผลเดียว ใช้จุดบนเดสก์ท็อปภายในขอบเขตของจอแสดงผลเดียวจาก list_capture_sources",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot ไม่มีสิทธิ์บันทึกหน้าจอ ขอให้ผู้ใช้เปิด System Settings > Privacy & Security > Screen & System Audio Recording แล้วเปิด OpenBot จากนั้นออกและเปิด OpenBot อีกครั้ง",
+  "error.agent.screenPermissionForUser": "อนุญาตให้ OpenBot บันทึกหน้าจอในการตั้งค่าระบบ จากนั้นปิด OpenBot แล้วเปิดใหม่",
   "error.agent.screenCaptureListPermission":
     "OpenBot ยังไม่มีสิทธิ์บันทึกหน้าจอ จึงแสดงรายการหน้าต่างไม่ได้ หากต้องการจับภาพจอแสดงผล ให้เรียก capture_screen ด้วย target screen ผู้ใช้จะอนุมัติการจับภาพก่อน แล้ว macOS อาจขอสิทธิ์จากผู้ใช้",
   "error.agent.screenCaptureEmptyWindows":
@@ -279,6 +290,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "โฟลเดอร์ของเอเจนต์นี้ไม่ได้อยู่บนคอมพิวเตอร์เครื่องนี้",
   "error.agent.terminalFailed": "เริ่มเทอร์มินัลไม่สำเร็จ",
   "error.agent.retryUnavailable": "ลองเทิร์นนี้ใหม่ตอนนี้ไม่ได้",
+  "error.agent.retryAfterWork": "เอเจนต์ทำงานบางส่วนในเทิร์นนี้ไปแล้ว หยุดเอเจนต์ก่อน แล้วส่งข้อความอีกครั้ง",
+  "error.agent.retryWorksAgain": "เอเจนต์กลับมาทำงานแล้ว ไม่ได้ส่งข้อความซ้ำ",
   "error.agent.retryModelUnavailable": "โมเดลนี้ใช้กับเอเจนต์นี้ไม่ได้ในตอนนี้",
   "error.agent.memorySourceAccount": "ลงชื่อเข้าใช้แอปความจำสำหรับเอเจนต์นี้ก่อน",
+  "error.agent.subagentTimedOut": "เอเจนต์ย่อยหมดเวลาแล้ว",
+  "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
+  "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
+  "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
 } as const satisfies PartialTranslation<typeof source>;

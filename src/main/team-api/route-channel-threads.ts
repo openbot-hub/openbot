@@ -17,7 +17,7 @@ import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { parsedInput, readJson } from "./request-helpers";
 import { channelVisible, requireVisibleChannel } from "./route-channels";
 
 export async function routeChannelThreads(
@@ -58,11 +58,7 @@ export function channelThreadPage(visible: readonly ChannelSideThread[], body: u
 function threadCommand(body: DynamicRecord) {
   if ((body.type === "create" || body.type === "rename") && !(isString(body.title) && channelThreadTitle(body.title)))
     throw new HttpError(400, sourceText("error.backend.threadTitleRequired"));
-  try {
-    return parseChannelThreadCommand(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid channel thread command.");
-  }
+  return parsedInput(parseChannelThreadCommand, body, "Invalid channel thread command.");
 }
 
 export function visibleChannelThreads(
@@ -71,9 +67,17 @@ export function visibleChannelThreads(
   hiddenAgentIds: ReadonlySet<string>,
 ): ChannelSideThread[] {
   const hidden: ReadonlySet<string> = canAdministerServer(member.role) ? new Set() : hiddenAgentIds;
+  const parentVisible = new Map<string, boolean>();
+  const isParentVisible = (parentChannelId: string): boolean => {
+    const cached = parentVisible.get(parentChannelId);
+    if (cached !== undefined) return cached;
+    const visible = channelVisible(channels, parentChannelId, hidden);
+    parentVisible.set(parentChannelId, visible);
+    return visible;
+  };
   return channels.store
     .sideThreads(member.id, false, hidden)
-    .filter((thread) => channelVisible(channels, thread.parentChannelId, hidden))
+    .filter((thread) => isParentVisible(thread.parentChannelId))
     .map((thread) => {
       const author = thread.lastMessage?.author;
       return author?.kind === "agent" && hidden.has(author.id)

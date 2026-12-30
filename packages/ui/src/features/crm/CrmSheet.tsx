@@ -6,7 +6,6 @@ import {
   ArrowUp,
   Button,
   buttonVariants,
-  Check,
   Checkbox,
   DropdownMenu,
   Eye,
@@ -28,6 +27,8 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { createDragScrollStep } from "../../components/createDragScroll";
+import { MenuMark } from "../../components/MenuMark";
+import { csvText, downloadCsv } from "../../csv";
 import { COLUMN_MAX_WIDTH, COLUMN_MIN_WIDTH, matches, parseNumber, type SheetRange, type SheetSort } from "./crm-model";
 
 export type CrmIcon = typeof UsersRound;
@@ -173,33 +174,10 @@ const DRAG_MAX_SPEED = 24;
 export function useCsvExport() {
   const { t } = useText();
   return <R,>(name: string, columns: readonly SheetColumn<R>[], rows: readonly R[]) => {
-    const safe = (value: string) => (/^[=+@\t\r]|^-(?!\d)/u.test(value) ? `'${value}` : value);
-    const cell = (raw: string) => {
-      const value = safe(raw);
-      return /[",\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-    };
-    const lines = [
-      columns.map((column) => cell(column.label)).join(","),
-      ...rows.map((row) => columns.map((column) => cell(column.text(row))).join(",")),
-    ];
-    const url = URL.createObjectURL(new Blob([`${lines.join("\n")}\n`], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
+    const labels = columns.map((column) => column.label);
+    downloadCsv(name, csvText([labels, ...rows.map((row) => columns.map((column) => column.text(row)))]));
     toast(t("crm.export.done", { count: rows.length, file: name }));
   };
-}
-
-export function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
 }
 
 function SheetHead<R>(props: {

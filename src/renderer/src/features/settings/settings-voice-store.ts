@@ -27,6 +27,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
+import { automaticWithoutPreferredLanguages } from "../conversation/voice-languages";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
@@ -37,10 +38,11 @@ interface SettingsVoiceState {
   settings: VoiceSettings | null;
   speech: { status: SpeechModelStatus | null; settings: SpeechSettings | null; listening: boolean };
   server: VoiceServerSettings | null;
-  geminiLiveKey: boolean;
+  geminiLiveKey: boolean | null;
 }
 
 const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
+  tinyasr: null,
   "parakeet-tdt-0.6b-v3": null,
   "parakeet-unified-en-0.6b": null,
   "bark-3.0-plus": null,
@@ -68,13 +70,13 @@ type FailureKey =
   | "settings.voice.server.saveFailed"
   | "settings.voice.server.removeFailed";
 
-export function createSettingsVoiceStore(active: () => boolean) {
+export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: () => boolean) {
   const [state, setState] = createStore<SettingsVoiceState>({
     statuses: { ...EMPTY_STATUSES },
     settings: null,
     speech: { status: null, settings: null, listening: false },
     server: null,
-    geminiLiveKey: false,
+    geminiLiveKey: null,
   });
   let serverRevision = 0;
   let settingsRevision = 0;
@@ -126,9 +128,8 @@ export function createSettingsVoiceStore(active: () => boolean) {
       voice.getSpeechModelStatus(),
       voice.getSpeechSettings(),
       voice.getServer(),
-      voice.getGeminiLiveStatus(LOCAL_SERVER_ID),
     ])
-      .then(([statuses, settings, speechStatus, speechSettings, server, gemini]) => {
+      .then(([statuses, settings, speechStatus, speechSettings, server]) => {
         if (closed) return;
         for (const status of statuses) setStatus(status);
         setState((draft) => {
@@ -136,7 +137,6 @@ export function createSettingsVoiceStore(active: () => boolean) {
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
           if (revision === serverRevision) draft.server = server;
-          draft.geminiLiveKey = gemini.available;
         });
       })
       .catch((error: unknown) => {
@@ -150,6 +150,31 @@ export function createSettingsVoiceStore(active: () => boolean) {
       stopSettings();
     };
   });
+
+  createEffect(
+    () => active() && hasLocalServer(),
+    (load) => {
+      setState((draft) => {
+        draft.geminiLiveKey = null;
+      });
+      if (!load) return;
+      let closed = false;
+      voicePort()
+        .voice.getGeminiLiveStatus(LOCAL_SERVER_ID)
+        .then(
+          (status) => {
+            if (closed) return;
+            setState((draft) => {
+              draft.geminiLiveKey = status.available;
+            });
+          },
+          () => undefined,
+        );
+      return () => {
+        closed = true;
+      };
+    },
+  );
 
   function fail(error: unknown, fallback: FailureKey): void {
     const { t, errorMessage } = currentText();
@@ -181,9 +206,19 @@ export function createSettingsVoiceStore(active: () => boolean) {
 
   let saveGeneration = 0;
 
+  function canBeAutomatic(): boolean {
+    const saved = state.settings;
+    return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
+  }
+
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
+    const tinyAsrPhase = state.statuses.tinyasr?.phase;
+    const tinyAsrInstalled =
+      current.modelId === "tinyasr" &&
+      state.server?.routes.dictation !== true &&
+      (tinyAsrPhase === "ready" || tinyAsrPhase === "downloading");
     const merged = { ...current, ...patch };
     const next: VoiceSettings = {
       modelId: merged.modelId,
@@ -202,6 +237,20 @@ export function createSettingsVoiceStore(active: () => boolean) {
         setState((draft) => {
           draft.settings = saved;
         });
+        if (
+          tinyAsrInstalled &&
+          saved.modelId === "tinyasr" &&
+          (patch.preferredLanguages !== undefined || patch.language !== undefined)
+        ) {
+          void voicePort()
+            .voice.getModelStatus()
+            .then((status) => {
+              setStatus(status);
+              if (generation === saveGeneration && status.modelId === "tinyasr" && status.phase === "missing")
+                download("tinyasr");
+            })
+            .catch(() => undefined);
+        }
       })
       .catch((error: unknown) => {
         if (generation === saveGeneration)
@@ -304,19 +353,28 @@ export function createSettingsVoiceStore(active: () => boolean) {
     void saveSpeech(geminiLive ? { geminiLive, codexLive: false } : { geminiLive });
   }
 
-  function setGeminiLiveKey(key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID)
+  function saveApiKey<Status>(
+    key: string | null,
+    request: Promise<Status>,
+    apply: (status: Status) => void,
+  ): Promise<boolean> {
+    return request
       .then((status) => {
-        setState((draft) => {
-          draft.geminiLiveKey = status.available;
-        });
+        apply(status);
         return true;
       })
       .catch((error: unknown) => {
         fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
         return false;
       });
+  }
+
+  function setGeminiLiveKey(key: string | null): Promise<boolean> {
+    return saveApiKey(key, voicePort().voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID), (status) => {
+      setState((draft) => {
+        draft.geminiLiveKey = status.available;
+      });
+    });
   }
 
   function setCodexLiveVoice(codexLiveVoice: CodexLiveVoice | null): void {
@@ -351,29 +409,11 @@ export function createSettingsVoiceStore(active: () => boolean) {
   }
 
   function setSpeechApiKey(provider: SpeechKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setSpeechApiKey({ provider, key })
-      .then((status) => {
-        setSpeechStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setSpeechApiKey({ provider, key }), setSpeechStatus);
   }
 
   function setDictationApiKey(provider: DictationKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setApiKey({ provider, key })
-      .then((status) => {
-        setStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setApiKey({ provider, key }), setStatus);
   }
 
   function setReadReplies(readReplies: boolean): void {
@@ -416,7 +456,10 @@ export function createSettingsVoiceStore(active: () => boolean) {
     useModel,
     setLanguage: (language: VoiceLanguage) => save({ language }),
     useModelForLanguage: (modelId: VoiceModelId, language: VoiceLanguage) => save({ modelId, language }),
-    setPreferredLanguages: (preferredLanguages: WhisperLanguage[]) => save({ preferredLanguages }),
+    canBeAutomatic,
+    languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
+    setPreferredLanguages: (languages: WhisperLanguage[]) =>
+      save({ preferredLanguages: languages.length > 0 ? languages : null }),
     downloadSpeech,
     cancelSpeech,
     removeSpeech,
@@ -434,6 +477,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
     setGeminiLive,
     saveGeminiLiveKey: (key: string) => setGeminiLiveKey(key),
     removeGeminiLiveKey: () => setGeminiLiveKey(null),
+    setSmartTurn: (smartTurn: boolean) => void saveSpeech({ smartTurn }),
     setTurnPause,
     setSpeechVoice: (voice: SpeechVoice) =>
       void saveSpeech({ voice }).then((saved) =>

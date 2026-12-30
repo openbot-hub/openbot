@@ -9,6 +9,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "אין חיבור לאינטרנט",
   "composer.providerWait.offline": "{provider} לא יכול להשיב עד שהמחשב הזה יחזור להיות מחובר.",
   "composer.providerWait.silent": "{provider} לא שלח עדכון במשך {duration}.",
+  "composer.providerWait.noAnswerTitle": "אין עדיין תשובה",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} לא שלח דבר במשך כמה דקות. ניסיון חוזר עוצר את התור הזה ושולח שוב את ההודעה שלך.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} לא שלח דבר במשך כמה דקות. אי אפשר לנסות שוב כי ייתכן שהסוכן כבר ביצע חלק מהעבודה. אפשר להמתין או לעצור אותו.",
+  "composer.providerWait.stop": "עצירה",
   "composer.notice.dismiss": "סגירת השגיאה",
   "composer.signIn.title": "נדרשת התחברות",
   "composer.signIn.body": "יש להתחבר אל {provider} כדי לשלוח הודעות.",
@@ -74,6 +80,8 @@ export const messages = {
   "composer.voice.starting": "מתחיל הקלטה קולית",
   "composer.voice.requesting": "מבקש גישה למיקרופון",
   "composer.voice.transcribing": "מתמלל הנחיה קולית",
+  "composer.voice.transcribingPlaceholder": "מתמלל את ההקלטה…",
+  "composer.voice.textAfterStop": "הטקסט יופיע כאן כשתעצרו את ההקלטה.",
   "composer.voice.start": "יצירת הנחיה בקול",
   "composer.voice.blocked": "הגישה למיקרופון חסומה. יש לאפשר ל-OpenBot להשתמש במיקרופון בהגדרות המערכת.",
   "composer.voice.noMicrophone": "אין מיקרופון זמין.",
@@ -91,6 +99,7 @@ export const messages = {
   "composer.attachment.attachAgain": "לצרף שוב את {name}",
   "composer.placeholder.hostSetup": "יש להשלים את הגדרת הספק במארח כדי להתחיל",
   "composer.placeholder.connectHost": "יש להתחבר למארח כדי להתחיל",
+  "composer.placeholder.sendLater": "אפשר לכתוב הודעה. היא תישלח כאשר {server} יחזור",
   "composer.placeholder.hostSleeping": "השרת במצב שינה. אפשר ללחוץ על מקש או ללחוץ כדי להעיר אותו",
   "composer.placeholder.hostWaking": "מעיר את השרת…",
   "composer.placeholder.cliSetup": "יש להשלים את הגדרת ה-CLI של הסוכן כדי להתחיל",
@@ -122,7 +131,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
   "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
-    "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
   "composer.voice.languageNotice.action": "שפה אחרת",
   "composer.send.saveQueued": "שמירת ההודעה בתור",
   "composer.send.voice": "שליחת הודעה קולית",
@@ -156,7 +165,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
   "composer.voice.otherLanguageOffer":
-    "ההכתבה מכירה 25 שפות אירופיות, כמו אנגלית. אם דיברת בשפה אחרת, יש לבחור אותה. ההכתבה תשתמש אז במודל גדול יותר ({size}).",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",

@@ -12,7 +12,7 @@ import {
   verifyFuses,
   verifyLaunch,
 } from "./package-launch-check";
-import { verifyPackagedLibraries } from "./packaged-archive";
+import { verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -34,8 +34,10 @@ const voiceRuntimeFiles = [
   "sherpa-onnx-c-api.dll",
   "onnxruntime.dll",
   "onnxruntime_providers_shared.dll",
+  "tinyasr.dll",
   "no-arena.cfg",
   "silero_vad_v5.onnx",
+  "smart-turn-v3.2-int8.onnx",
 ];
 const databaseHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/agent-database-host.js");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
@@ -45,6 +47,9 @@ const processLauncherHostPath = resolve(resourcesPath, "app.asar.unpacked/out/ma
 await Promise.all([
   access(executablePath),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/package.json")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/index.cjs")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/koffi/src/koffi/index.cjs")),
+  access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@koromix/koffi-win32-x64/package.json")),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/dist/index.js")),
   ...["conpty.node", "conpty_console_list.node"].map((name) =>
     access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@lydell/node-pty-win32-x64", name)),
@@ -60,12 +65,14 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
   access(resolve(resourcesPath, "licenses/THIRD-PARTY-LICENSES.txt")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Smart-Turn-v3.2-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-TDT-0.6B-v3-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-Unified-EN-0.6B-LICENSE")),
   access(resolve(resourcesPath, "licenses/Underdog-Bark-3.0-Plus-LICENSE")),
   access(resolve(resourcesPath, "licenses/OpenAI-Whisper-LICENSE")),
   access(resolve(resourcesPath, "licenses/Cohere-Transcribe-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/Supertone-Supertonic-3-LICENSE")),
   ...voiceRuntimeFiles.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceHostPath),
@@ -105,6 +112,7 @@ await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
 await assertAbsent(resolve(resourcesPath, "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"));
 await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
+await verifyMainCodeFolder(resolve(resourcesPath, "app.asar"));
 
 await assertNoVoiceModels(resourcesPath);
 

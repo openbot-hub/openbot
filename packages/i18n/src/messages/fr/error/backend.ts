@@ -99,6 +99,8 @@ export const messages = {
     "{provider} a refusé de compacter cette discussion. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} a refusé de compacter cette discussion. Deux compactages de suite de cette discussion ont échoué, donc OpenBot ne la compacte plus automatiquement. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
+  "error.backend.contextCompactionCancelled":
+    "Une extension Pi a annulé ce compactage, donc la discussion n'a pas changé. L'extension peut réduire elle-même la discussion. Pour laisser OpenBot la compacter, modifiez les réglages de l'extension ou désactivez-la.",
   "error.backend.contextCompactionTimedOut":
     "Le compactage de cette discussion a pris trop de temps, donc OpenBot l’a arrêté. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent.",
   "error.backend.providerModelAtCapacity":
@@ -127,6 +129,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Le canal a un démarrage de tâche non confirmé. Vérifiez son résultat avant de le supprimer.",
   "error.backend.channelNotFound": "Canal introuvable.",
+  "error.backend.channelIdNear":
+    "Aucun canal n’a l’identifiant {id}. Le canal {name} a l’identifiant {nearId}, presque identique. S’il s’agit de ce canal, réessayez avec son identifiant.",
   "error.backend.channelMemberUnavailable": "Un membre du canal est indisponible.",
   "error.backend.channelInstructionsTooLong":
     "Raccourcissez les instructions à 2 000 caractères. Les instructions plus longues ne sont pas enregistrées.",
@@ -225,10 +229,14 @@ export const messages = {
   "error.backend.routineRunGone": "Cette exécution de la routine n’existe plus.",
   "error.backend.routineProviderFailures":
     "Les demandes au fournisseur ont échoué lors des trois dernières exécutions planifiées de « {name} ». La planification reste active. Vérifiez l’historique des exécutions et le modèle de l’agent.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Les demandes au fournisseur ont échoué lors des trois dernières exécutions planifiées de « {name} ». OpenBot l’exécute moins souvent jusqu’à ce qu’une exécution réussisse. Vérifiez l’historique des exécutions et le modèle de l’agent.",
   "error.backend.routineRunFailedNoReason":
     "L’exécution s’est arrêtée sur une erreur, sans raison indiquée. Ouvrez l’exécution pour voir ce que l’agent a fait.",
   "error.backend.routineRunNotStarted":
     "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré. Quand le dossier est de nouveau disponible, ouvrez la routine et lancez une exécution de test.",
   "error.backend.turnNotStarted": "Le fournisseur n’a pas démarré ce tour.",
   "error.backend.turnStartUnconfirmed":
     "{provider} n’a pas confirmé à temps qu’il a démarré ce message. OpenBot ne le renvoie pas, pour que le travail ne s’exécute pas deux fois. OpenBot attend jusqu’à 5 minutes que l’agent démarre.",
@@ -349,6 +357,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Cet agent a déjà {count} attentes ouvertes. Fermez une attente avec openbot.close_wait avant d’en ouvrir une autre.",
   "error.backend.agentWaitGone": "Cette attente n’est pas ouverte. L’agent l’a fermée, ou quelqu’un l’a annulée.",
+  "error.backend.agentWaitOtherAgent":
+    "Cette attente est ouverte, mais elle appartient à un autre agent. Pour la fermer, appelez de nouveau openbot.close_wait avec agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Aucune attente ouverte n’a cet identifiant. L’attente est déjà fermée, ou l’identifiant est incorrect. Le résultat contient les attentes ouvertes.",
   "error.backend.agentWaitNoRequest": "Une attente a besoin d’un message pour continuer. Ce tour n’a pas de message.",
   "error.backend.agentWaitOwnChatOnly":
     "Ouvrez une attente dans votre propre discussion ou dans un fil secondaire. Une conversation de canal ou de messagerie ne peut pas attendre.",
@@ -391,6 +403,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Connectez-vous d’abord à votre compte OpenBot. OpenBot en a besoin pour terminer une connexion à Google.",
   "error.backend.googleSignInUnavailable": "OpenBot n’a pas pu terminer la connexion à Google. Réessayez plus tard.",
+  "error.backend.googleSignInHostRemoved":
+    "Cet OpenBot a été retiré de votre compte, il ne peut donc pas terminer une connexion à Google. Reconnectez-le pour continuer.",
+  "error.backend.googleSignInOtherAccount":
+    "Cet OpenBot appartient à un autre compte OpenBot. Connectez-vous avec ce compte pour connecter les apps Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Le serveur local de cet ordinateur a été supprimé, il ne peut donc pas terminer une connexion à Google. Restaurez le serveur pour continuer.",
   "error.backend.googleMcpDailyLimit":
     "{service} a atteint la limite du jour d’OpenBot pour ce compte Google. Le service fonctionnera de nouveau demain.",
   "error.backend.googleMcpLimited": "Google limite l’utilisation de {service} pour le moment. Réessayez plus tard.",
@@ -459,6 +477,8 @@ export const messages = {
     "Le serveur s’est arrêté avec le code de sortie {code} avant de répondre et n’a écrit aucun texte d’erreur. OpenBot le démarre avec moins de variables d’environnement qu’un terminal, et pas dans le dossier du terminal. S’il a besoin d’une variable, comme une clé d’API, ajoutez son nom dans Variables d’environnement transmises : le serveur reçoit alors la valeur de l’ordinateur qui exécute OpenBot. S’il lit des fichiers dans un dossier, indiquez ce dossier dans Répertoire de travail : seuls les agents Claude et Codex reçoivent alors ce serveur.",
   "error.backend.mcpServerDownloadFailed":
     "Le serveur n’a pas démarré, car son téléchargement a échoué. Vérifiez la connexion internet, puis réessayez.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Le serveur n’a pas démarré, car son téléchargement ne s’est pas terminé en {seconds} secondes. Aucune clé n’a encore été vérifiée. Réessayez : les parties déjà téléchargées sont conservées.",
   "error.backend.mcpServerCaFileUnusable":
     "Le serveur n’a pas démarré, car le fichier de certificat {path} est introuvable ou non valide. Corrigez ou supprimez la ligne cafile du fichier .npmrc ou .bunfig.toml dans le dossier personnel de l’ordinateur qui exécute OpenBot, puis réessayez.",
   "error.backend.mcpServerFailedToStart": "Le serveur n’a pas démarré : {reason}",
@@ -468,6 +488,8 @@ export const messages = {
     "{provider} ne peut pas utiliser le serveur MCP {name}, car il refuse le nom d’outil {tool}. Les autres fournisseurs peuvent toujours utiliser {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} ne peut pas utiliser le serveur MCP {name}, car son outil {tool} a un format d’entrée que {provider} ne prend pas en charge. Les agents {provider} fonctionnent sans {name}. Les agents avec d’autres fournisseurs peuvent toujours l’utiliser.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} n’accepte pas ces outils du serveur MCP {name} : {tools}. Les autres outils de {name} fonctionnent. Les agents avec d’autres fournisseurs peuvent utiliser tous ses outils.",
   "error.backend.mcpServerToolCheckPending":
     "Les agents {provider} n’utilisent pas le serveur MCP {name} dans ce chat, car {name} n’a pas envoyé sa liste d’outils à temps. Un chat ultérieur pourra utiliser {name} quand OpenBot aura vérifié ses outils.",
   "error.backend.mcpServerStartAbandoned":
@@ -493,6 +515,14 @@ export const messages = {
     "{provider} n’a pas pu démarrer le serveur MCP {name}, car le serveur n’est pas disponible pour le moment. Attendez quelques minutes, puis commencez une nouvelle discussion pour réessayer.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} n’a pas pu joindre le serveur MCP {name}. Ouvrez {name} dans Marketplace, Apps, et vérifiez que son adresse est correcte et que le serveur fonctionne. Commencez ensuite une nouvelle discussion pour réessayer.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} a joint le serveur MCP {name}, mais n’a pas reçu de liste d’outils utilisable. Vérifiez que l’app qui exécute le serveur est ouverte, prête et à jour. Attendez une minute, puis envoyez un nouveau message.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas une réponse du serveur. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Au dernier démarrage du serveur MCP {name}, {provider} n’a pas accepté une réponse du serveur. Les agents d’autres fournisseurs peuvent peut-être l’utiliser.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas le format de l’outil {tool}. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} n’a pas pu démarrer le serveur MCP {name}, car OpenBot n’a pas trouvé son programme. Commencez une nouvelle discussion pour réessayer. S’il ne démarre toujours pas, ouvrez {name} dans Marketplace, Apps, choisissez Modifier et vérifiez sa commande.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -509,6 +539,8 @@ export const messages = {
     "{provider} n’a pas pu obtenir les outils GitHub, car GitHub n’a pas répondu. Ouvrez GitHub dans Marketplace, Apps, et reconnectez-le s’il vous le demande. Commencez ensuite une nouvelle discussion pour réessayer.",
   "error.backend.computerUseNotStarted":
     "{provider} n’a pas pu démarrer Computer Use, donc les agents ne peuvent pas utiliser d’autres apps pour le moment. Commencez une nouvelle discussion pour réessayer. Si cela échoue encore, redémarrez OpenBot et vérifiez la configuration dans Réglages, Computer Use.",
+  "error.backend.codexAutoReviewRequired":
+    "La politique Codex de votre organisation exige la vérification automatique. Codex approuve ou refuse les actions de cet agent, donc OpenBot ne vous demande pas votre accord avant.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot n’a pas pu démarrer sa connexion locale de connexion pour ce serveur. Redémarrez OpenBot, puis réessayez.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -516,8 +548,10 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot n’a pas pu renouveler la connexion à ce serveur MCP pour le moment. La connexion est conservée, et la prochaine requête réessaiera. Si cette erreur persiste, l’utilisateur peut se déconnecter du serveur dans OpenBot, puis se reconnecter.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion Google d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
+    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot n’a pas pu joindre le serveur. Vérifiez l’URL et votre réseau.",
+  "error.backend.mcpServerUnreachableAt":
+    "L’ordinateur qui exécute OpenBot n’a pas pu se connecter à {host}. Vérifiez qu’un pare-feu, un VPN, un proxy ou un filtre DNS de cet ordinateur ne bloque pas cette adresse.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot ne fait pas confiance au certificat de sécurité de ce serveur. Vérifiez que l’ordinateur qui exécute OpenBot lui fait confiance. Si vous l’avez approuvé après le démarrage d’OpenBot, quittez OpenBot sur cet ordinateur et rouvrez-le.",
   "error.backend.mcpLocalServerOff":
@@ -528,6 +562,8 @@ export const messages = {
     "Ce serveur demande une vérification de navigateur qui dépose un cookie. OpenBot ne peut pas conserver ce cookie, il ne peut donc pas se connecter. Demandez au propriétaire du serveur de retirer cette vérification pour cette adresse, ou utilisez une autre adresse.",
   "error.backend.mcpServerIncompatible":
     "Quelque chose a répondu à cette adresse, mais pas comme un serveur MCP en Streamable HTTP. Vérifiez l’URL et mettez à jour l’app qui exécute le serveur.",
+  "error.backend.mcpServerNoToolList":
+    "Le serveur a répondu, mais n’a pas donné de liste d’outils qu’OpenBot peut utiliser. Vérifiez que l’app qui exécute le serveur est ouverte, prête et à jour, puis refaites le test.",
   "error.backend.mcpServerKeyNotAccepted": "Le serveur n’a pas accepté la clé API. Vérifiez la clé, puis réessayez.",
   "error.backend.mcpRemoteBridge":
     "{reason} Cette commande lance la passerelle mcp-remote. Choisissez plutôt Streamable HTTP avec l’URL {url}, et OpenBot vous connecte.",
@@ -564,6 +600,10 @@ export const messages = {
   "error.backend.dashboardContent": "Le titre ou le contenu de la carte est vide ou trop long.",
   "error.backend.dashboardRefresh":
     "La mise à jour automatique nécessite une commande et un intervalle de 10 secondes à 1 jour.",
+  "error.backend.dashboardTabLimit": "Le tableau de bord ne peut contenir que {limit} onglets.",
+  "error.backend.dashboardTabGone": "L’onglet n’existe pas ou est déjà supprimé.",
+  "error.backend.dashboardTabAccess":
+    "Cet onglet contient des cartes d’agents que vous ne pouvez pas utiliser. Demandez à un administrateur de le modifier.",
   "error.backend.dashboardPageLimit": "Le Tableau de bord ne peut contenir que {limit} pages.",
   "error.backend.dashboardPageGone": "La page n’existe pas ou a déjà été retirée.",
   "error.backend.dashboardPagePublishUnavailable": "Connectez-vous à OpenBot pour publier une page.",
@@ -610,6 +650,11 @@ export const messages = {
   "error.backend.promptInactive": "Cette question n’est plus active.",
   "error.backend.promptAnswerMismatch": "Une réponse ne correspond à aucune question active.",
   "error.backend.promptChoiceOnly": "Cette question n’accepte que les choix proposés. Répondez par l’un d’eux.",
+  "error.backend.promptTooManyChoices": {
+    one: "Cette question n’accepte que {count} choix. Retirez les autres, puis renvoyez votre réponse.",
+    many: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+    other: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+  },
   "error.backend.approvalInactive": "Cette approbation n’est plus active.",
   "error.backend.feedbackNeedsPhone":
     "Seule l'app OpenBot du téléphone peut envoyer ce rapport, car elle ajoute la version et le journal d'assistance du téléphone. Ouvre cette discussion sur le téléphone. Si tu y vois ce message, mets à jour l'app du téléphone.",
@@ -664,8 +709,12 @@ export const messages = {
     "La page est restée ouverte : des modifications ne sont pas enregistrées. Enregistrez-les ou fermez l’onglet pour les abandonner.",
   "error.backend.browserLowMemory":
     "Ce serveur manque de mémoire : le navigateur ne peut pas ouvrir un autre onglet. Fermez un onglet, ou attendez la fin du travail des autres agents.",
+  "error.backend.browserLowMemoryComputer":
+    "Cet ordinateur manque de mémoire : le navigateur ne peut pas ouvrir un autre onglet. Fermez un onglet, ou attendez la fin du travail des autres agents.",
   "error.backend.browserNoMemory":
     "Ce serveur n'a presque plus de mémoire : le navigateur ne peut pas ouvrir d'onglet pour le moment. Attendez la fin du travail des autres agents, puis réessayez.",
+  "error.backend.browserNoMemoryComputer":
+    "Cet ordinateur n'a presque plus de mémoire : le navigateur ne peut pas ouvrir d'onglet pour le moment. Attendez la fin du travail des autres agents, puis réessayez.",
   "error.backend.browserProcessLimit":
     "Le navigateur n’a pas pu exécuter cette page, probablement parce que ce serveur a atteint sa limite de {limit} processus et threads. Demandez au propriétaire du serveur d’augmenter cette limite, par exemple la limite de processus de son conteneur, puis redémarrez OpenBot. {detail}",
   "error.backend.browserOpenFailed": "Impossible d’ouvrir {url} : {reason}",
@@ -685,6 +734,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Les codes d’authentification doivent comporter de 4 à 12 chiffres.",
   "error.backend.authExpired": "La demande d’authentification a expiré.",
   "error.backend.authDigitsRequired": "Saisissez le nombre de chiffres demandé.",
+  "error.backend.authCodeRequired": "Saisissez le code complet.",
   "error.backend.browserViewProtected": "La vue du navigateur est protégée pendant l’authentification.",
   "error.backend.browserPreviewPageChanged": "La page du navigateur a changé pendant l’aperçu. Réessayez.",
   "error.backend.browserInputProtected": "La saisie du navigateur est protégée pendant l’authentification.",
@@ -744,6 +794,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Cet agent a {count} tâches ouvertes. Fermez une tâche, puis lancez-en ou ouvrez-en une autre.",
   "error.backend.taskRemoteUnsupported": "Les tâches sont disponibles uniquement pour les agents de cet ordinateur.",
+  "error.backend.taskFollowUpFailed": "Le suivi de {time} UTC dans « {title} » a échoué. {reason}",
   "error.backend.taskMessageFailed": "OpenBot n’a pas pu envoyer le message à la tâche. Réessayez plus tard.",
   "error.backend.taskStartFailed": "OpenBot n’a pas pu lancer la tâche. Faites plutôt le travail dans ce tour.",
   "error.backend.uiBlockActionRunning": "OpenBot est encore en train de le faire. Attends la fin.",

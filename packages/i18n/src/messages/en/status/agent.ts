@@ -18,6 +18,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpSignInPageDeclineDetail": "The request stops.",
   "status.agent.mcpToolApproval": "Use the {app} app: {tool}",
   "status.agent.elicitationMoreOptions": "More choices: {options}. To select one, type it as your answer.",
+  "status.agent.choiceLimit": { one: "Choose only {count}.", other: "Choose up to {count}." },
   "status.agent.mcpConsentAllowOnce": "Allow once",
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
   "status.agent.mcpConsentAllowAlways": "Always allow",
@@ -52,7 +53,28 @@ export const messages = defineMessages("status.agent", {
     "Skipped: the last run waits for free capacity on the computer that runs OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Skipped: the last run waits for the provider to start",
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
+  "status.agent.routineSkippedTooLate": "Skipped: the next time slot came before this run could start",
   "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
+  "status.agent.routineSkippedFailures": "Skipped: the last runs failed, so OpenBot runs this routine less often",
+  "status.agent.routinePausedNotice": "OpenBot paused the routine “{name}” because its runs kept failing.",
+  "status.agent.routinePausedAlert": "OpenBot paused a routine because its runs kept failing.",
+  "status.agent.routinePausedHold": "OpenBot paused this routine because its runs kept failing.",
+  "status.agent.routineSlowedHold": "OpenBot runs this routine less often because its last runs failed.",
+  "status.agent.routineSlowedNext": "Next run: {time}.",
+  "status.agent.routineCauseSignIn": "The AI provider needs you to sign in again.",
+  "status.agent.routineCauseBilling": "The AI provider account has no credits or no active plan.",
+  "status.agent.routineCauseModel": "The AI model is not available.",
+  "status.agent.routineCauseTemporary": "The AI provider did not answer, or its usage limit was reached.",
+  "status.agent.routineCauseReported": "The agent reported that it could not finish the task.",
+  "status.agent.routineCauseOther": "The run history shows the last error.",
+  "status.agent.routineFixSignIn": "Sign in, and OpenBot starts the routine again.",
+  "status.agent.routineFixModel": "Choose another provider or model, and OpenBot starts the routine again.",
+  "status.agent.routineFixOpen": "Open the routine, fix the problem, and turn the routine on again.",
+  "status.agent.routineFixResume": "Turn the routine on again when the provider works.",
+  "status.agent.routineActionSignIn": "Sign in",
+  "status.agent.routineActionModel": "Change model",
+  "status.agent.routineActionOpen": "Open routine",
+  "status.agent.routineActionResume": "Turn on again",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
   "status.agent.modelSwitchedForErrorReason": "Switched to {model} after a provider error: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "The model's reply was longer than its output limit three times.",
@@ -60,9 +82,23 @@ export const messages = defineMessages("status.agent", {
     "This chat filled the model's context window, so the model had no room left to answer.",
   "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini refused the request because a rate limit or the plan's quota is reached.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had no free capacity for the previous model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini could not use the previous model.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google's Gemini service did not complete the request.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google did not accept the Gemini sign-in for this request.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini refused the saved API key.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google must verify your account before Gemini can answer.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google does not let Gemini work from the network location of the computer that runs this agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Your saved Gemini API key has no credits left. Switched to {model}. The key is used instead of your Google plan. Add credits to the key, or remove the key in Settings to use your Google plan. Then select {previous} again.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google disabled this Google account for Gemini. Switched to {model}. To ask Google to enable the account again: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -91,6 +127,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.creditMediaLateFile": "Its file is {file}",
   "status.agent.creditMediaLateFailed": "The video or image that you started was not made. {reason}",
   "status.agent.creditsHoldBalance": "This uses {credits} credits, and the balance is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "This uses {credits} credits, and the balance is {balance} credits. {model} does not take free credits ({free}).",
   "status.agent.creditsHoldAgentsOff": "Agents on this server cannot use credits.",
   "status.agent.screenCapturePermissionNext": "macOS can then ask you to allow Screen Recording for OpenBot.",
   "status.agent.screenCaptureDisplay": "Capture the display {name} and send the image to the agent's model.",
@@ -271,6 +309,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.browserPaying": "Sending the payment…",
   "status.agent.browserReviewing": "Reviewing the web page…",
   "status.agent.sharedComputerWaiting": "Waiting for {computer}. If it asks, allow the action there.",
+  "status.agent.nextStepWaiting": "Waiting before the next step…",
+  "status.agent.thinkingAgain": "Thinking it through…",
   "status.agent.memoriesSearching": "Searching its memories…",
   "status.agent.chatsSearching": "Searching its past chats…",
   "status.agent.memoriesSearched": {
@@ -332,6 +372,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.teammateAnswered": "{name} answered this question.",
   "status.agent.uiBlockClosedByMessage": "Closed by a new message",
   "status.agent.emailClosedByMessage": "The email was not sent. Closed by a new message.",
+  "status.agent.emailNotSent": "OpenBot did not send this email. {reason}",
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",
@@ -350,6 +391,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.health.submit": "Send",
   "status.agent.health.shared": "Health data shared",
   "status.agent.health.saved": "Saved to Apple Health",
+  "status.agent.health.lateDenied": "Not allowed in Apple Health: {entries}",
+  "status.agent.health.lateFailed": "Not saved to Apple Health: {entries}",
+  "status.agent.health.lateTyped": "I typed an answer in the card. Ask me for it in this chat.",
   "status.agent.vaultExpiryHint": "MM/YY",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Username or email",
@@ -372,6 +416,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
   "status.agent.turnStopped": "The agent stopped.",
+  "status.agent.turnStoppedVideo":
+    "The agent stopped, but the video that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedImage":
+    "The agent stopped, but the image that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedMedia":
+    "The agent stopped, but the {files} videos and images that it started do not stop. They use {credits} credits and show in this chat when they are ready.",
+  "status.agent.turnStoppedMediaNotMade":
+    "The agent stopped. A video or image that it started was not made and used no credits.",
+  "status.agent.turnStoppedMediaMissing":
+    "The agent stopped. OpenBot could not get a video or image that it started. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot did not get another video or image that it started.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",
   "status.agent.continuationLimitReached":
@@ -403,6 +458,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gmailSend.cancel": "Don't send",
   "status.agent.gmailSend.sendAlways": "Send, don't ask again",
   "status.agent.gmailSend.automaticTitle": "Sending this email",
+  "status.agent.emailSend.signature": "Signature",
+  "status.agent.emailSend.noSignature": "None. This mailbox has no default signature.",
+  "status.agent.emailSend.signatureUnread": "None. OpenBot could not read the signatures.",
+  "status.agent.emailSend.original": "Original message",
+  "status.agent.emailSend.originalNewPeople": "Not included. A recipient is not in the original email.",
+  "status.agent.emailSend.originalTooLong": "Not included. There is no room for it.",
   "status.agent.importedChatTitle": "Imported chat",
   "status.agent.takeoverLateCompleted":
     "I finished the browser takeover in tab {tabId}. Take a fresh snapshot and continue.",

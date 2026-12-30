@@ -6,6 +6,7 @@ import type {
   RoutineRun,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { useText } from "@openbot/ui/text";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentRoutinesSettings } from "../src/features/conversation/AgentRoutinesSettings";
@@ -67,8 +68,10 @@ function RoutinesStory(props: {
   routines?: Routine[];
   runs?: RoutineRun[];
   localHost?: boolean;
+  queuedRunWaits?: boolean;
   results?: Pick<MockOpenBotOptions, "routineResultOptions" | "routineResultDestinations" | "routineResultDeliveries">;
 }) {
+  const { t } = useText();
   const mock = useMockOpenBot({ routines: { chief: props.routines ?? storyRoutines }, ...props.results });
   if (props.runs) mock.api.agent.listRoutineRuns = async () => structuredClone(props.runs ?? []);
   return (
@@ -78,6 +81,7 @@ function RoutinesStory(props: {
         onCountChange={fn()}
         onBack={fn()}
         onClose={fn()}
+        queuedRunNote={props.queuedRunWaits ? () => t("conversation.threads.hold.oneTurn") : undefined}
       />
     </main>
   );
@@ -215,6 +219,7 @@ const runStatuses: RoutineRun["status"][] = [
 export const RunHistoryStatuses: Story = {
   render: () => (
     <RoutinesStory
+      queuedRunWaits
       runs={runStatuses.map((status, index) => ({
         ...storyRun(`run-${status}`, status, index === 0 ? "manual" : "scheduled", index),
         error: status === "failed" ? sourceText("error.provider.routineNoReport", { provider: "ChatGPT" }) : null,
@@ -239,6 +244,36 @@ export const LinkedAgentFailed: Story = {
           linkedFailure: { agentId: "agent-mail", agentName: "Mail", error: null },
         },
         storyRun("run-linked-done", "succeeded", "scheduled", 49),
+      ]}
+    />
+  ),
+};
+
+export const LinkedAgentNotStarted: Story = {
+  render: () => (
+    <RoutinesStory
+      localHost
+      routines={[morningBrief]}
+      runs={[
+        {
+          ...storyRun("run-skip-one", "succeeded", "scheduled", 1),
+          linkedSkip: {
+            agentId: "agent-mail",
+            agentName: "Mail",
+            error: sourceText("error.backend.routineFlowNoReport"),
+            more: 0,
+          },
+        },
+        {
+          ...storyRun("run-skip-two", "succeeded", "scheduled", 25),
+          linkedSkip: {
+            agentId: "agent-mail",
+            agentName: "Mail",
+            error: sourceText("error.backend.routineFlowEarlierAgentEnded"),
+            more: 1,
+          },
+        },
+        { ...storyRun("run-skip-quiet", "succeeded", "scheduled", 49), quiet: true },
       ]}
     />
   ),

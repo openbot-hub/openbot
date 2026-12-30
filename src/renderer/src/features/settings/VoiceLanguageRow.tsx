@@ -4,6 +4,7 @@ import {
   WHISPER_LANGUAGES,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Item,
   ItemActions,
@@ -18,11 +19,11 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, Show } from "solid-js";
-import { VOICE_LANGUAGE_NAME } from "./voice-model-catalog";
 
 interface VoiceLanguageRowProps {
   value: VoiceLanguage | null;
   languages: readonly WhisperLanguage[] | undefined;
+  allowAutomatic?: boolean | undefined;
   description: string;
   disabled: boolean;
   mount: HTMLElement | undefined;
@@ -40,7 +41,7 @@ function flagFor(language: VoiceLanguage): string {
 export function VoiceLanguageRow(props: VoiceLanguageRowProps) {
   const { t, format } = useText();
   const languageName = (language: VoiceLanguage) =>
-    language === AUTOMATIC_VOICE_LANGUAGE ? t("settings.voice.language.automatic") : t(VOICE_LANGUAGE_NAME[language]);
+    language === AUTOMATIC_VOICE_LANGUAGE ? t("settings.voice.language.automatic") : t(LANGUAGE_NAMES[language]);
   const languageOptions = createMemo((): VoiceLanguage[] => {
     const collator = new Intl.Collator(format.locale);
     const own = props.languages;
@@ -49,7 +50,7 @@ export function VoiceLanguageRow(props: VoiceLanguageRowProps) {
     const sorted = [...languages].sort((left, right) =>
       collator.compare(names.get(left) ?? left, names.get(right) ?? right),
     );
-    return own ? sorted : [AUTOMATIC_VOICE_LANGUAGE, ...sorted];
+    return own && !props.allowAutomatic ? sorted : [AUTOMATIC_VOICE_LANGUAGE, ...sorted];
   });
   const LanguageLabel = (labelProps: { language: VoiceLanguage | undefined }) => (
     <Show when={labelProps.language}>

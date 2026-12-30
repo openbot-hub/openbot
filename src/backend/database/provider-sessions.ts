@@ -18,19 +18,6 @@ export interface ProviderSession {
   resumeCursor: string | null;
 }
 
-interface SessionRow {
-  id: string;
-  thread_id: string;
-  provider: AgentProviderId;
-  external_session_id: string;
-  model: string;
-  effort: string;
-  state: ProviderSession["state"];
-  created_at: string;
-  updated_at: string;
-  resume_cursor: string | null;
-}
-
 export interface ProviderSessionsOptions {
   core: DatabaseCore;
 }
@@ -46,7 +33,7 @@ export class ProviderSessions {
   }
 
   activeProviderSession(threadId: string, provider: AgentProviderId): ProviderSession | null {
-    const row = decodeSessionRow(
+    return decodeSessionRow(
       this.#core
         .statement(
           `SELECT id, thread_id, provider, external_session_id, model, effort, state,
@@ -57,13 +44,42 @@ export class ProviderSessions {
         )
         .get(threadId, provider),
     );
-    return row ? toProviderSession(row) : null;
+  }
+
+  activeProviderExternalSessionIds(threadIds: readonly string[]): {
+    byThreadProvider: Map<string, string>;
+    activeThreads: Set<string>;
+  } {
+    const byThreadProvider = new Map<string, string>();
+    const activeThreads = new Set<string>();
+    if (threadIds.length === 0) return { byThreadProvider, activeThreads };
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT thread_id, provider, external_session_id
+           FROM projection_provider_sessions
+           WHERE state = 'active' AND thread_id IN (SELECT value FROM json_each(?))
+           ORDER BY created_at DESC, last_event_sequence DESC`,
+        )
+        .all(JSON.stringify(threadIds)),
+    );
+    for (const row of rows) {
+      const threadId = requiredStringColumn(row, "thread_id");
+      const provider = requiredStringColumn(row, "provider");
+      if (!isAgentProvider(provider)) continue;
+      activeThreads.add(threadId);
+      const key = `${threadId}\0${provider}`;
+      if (!byThreadProvider.has(key)) {
+        byThreadProvider.set(key, requiredStringColumn(row, "external_session_id"));
+      }
+    }
+    return { byThreadProvider, activeThreads };
   }
 
   listProviderSessions(threadId: string): ProviderSession[] {
     return databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT id, thread_id, provider, external_session_id, model, effort, state,
                   created_at, updated_at, resume_cursor
            FROM projection_provider_sessions
@@ -73,11 +89,30 @@ export class ProviderSessions {
         .all(threadId),
     ).flatMap((row) => {
       const session = this.#knownProviderRow(row);
-      return session ? [toProviderSession(session)] : [];
+      return session ? [session] : [];
     });
   }
 
-  #knownProviderRow(row: DynamicRecord): SessionRow | null {
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    const threadIds = new Set<string>();
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT DISTINCT session.thread_id
+           FROM projection_provider_sessions AS session
+           LEFT JOIN provider_history_imports AS import_state ON import_state.session_id = session.id
+           WHERE session.state <> 'inactive'
+              OR import_state.session_id IS NULL
+              OR import_state.state <> 'complete'
+              OR import_state.updated_at < session.updated_at`,
+        )
+        .all(),
+    );
+    for (const row of rows) threadIds.add(requiredStringColumn(row, "thread_id"));
+    return threadIds;
+  }
+
+  #knownProviderRow(row: DynamicRecord): ProviderSession | null {
     if (isAgentProvider(requiredStringColumn(row, "provider"))) return sessionRow(row);
     const id = requiredStringColumn(row, "id");
     if (!this.#reportedUnknownProviders.has(id)) {
@@ -242,27 +277,12 @@ export class ProviderSessions {
   }
 }
 
-function toProviderSession(row: SessionRow): ProviderSession {
-  return {
-    id: row.id,
-    threadId: row.thread_id,
-    provider: row.provider,
-    externalSessionId: row.external_session_id,
-    model: row.model,
-    effort: row.effort,
-    state: row.state,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    resumeCursor: row.resume_cursor,
-  };
-}
-
-function decodeSessionRow(value: unknown): SessionRow | null {
+function decodeSessionRow(value: unknown): ProviderSession | null {
   const row = databaseRow(value);
   return row ? sessionRow(row) : null;
 }
 
-function sessionRow(row: DynamicRecord): SessionRow {
+function sessionRow(row: DynamicRecord): ProviderSession {
   const provider = requiredStringColumn(row, "provider");
   const state = requiredStringColumn(row, "state");
   if (!isAgentProvider(provider)) throw new Error("Invalid provider column.");
@@ -271,14 +291,14 @@ function sessionRow(row: DynamicRecord): SessionRow {
   }
   return {
     id: requiredStringColumn(row, "id"),
-    thread_id: requiredStringColumn(row, "thread_id"),
+    threadId: requiredStringColumn(row, "thread_id"),
     provider,
-    external_session_id: requiredStringColumn(row, "external_session_id"),
+    externalSessionId: requiredStringColumn(row, "external_session_id"),
     model: requiredStringColumn(row, "model"),
     effort: requiredStringColumn(row, "effort"),
     state,
-    created_at: requiredStringColumn(row, "created_at"),
-    updated_at: requiredStringColumn(row, "updated_at"),
-    resume_cursor: optionalStringColumn(row, "resume_cursor"),
+    createdAt: requiredStringColumn(row, "created_at"),
+    updatedAt: requiredStringColumn(row, "updated_at"),
+    resumeCursor: optionalStringColumn(row, "resume_cursor"),
   };
 }

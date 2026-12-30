@@ -55,6 +55,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.profileGenerationBusy": "Profile generation is busy. Try again shortly.",
   "error.agent.instructionsHiddenSecrets":
     "The instructions contain secrets that scripts cannot see. Change them in the agent's settings in OpenBot.",
+  "error.agent.routineHiddenText":
+    "This routine has parts that scripts cannot see, such as email addresses or keys, and the update would erase them. Send the text with the real values, or change the routine in OpenBot.",
   "error.agent.instructionsChanged":
     "The agent changed the instructions file. Your last change was not saved. Make it again.",
   "error.agent.initialMessageRequired": "Initial message is required.",
@@ -150,6 +152,8 @@ export const messages = defineMessages("error.agent", {
     "The connection stopped while the agent compacted its context, so the task stopped. Check your internet connection, then send a message to continue.",
   "error.agent.compactionConnectionLostAddress":
     "The connection stopped while the agent compacted its context, so the task stopped. Check your internet connection. Also make sure that {variable} under Variables in the {provider} settings is the API address of your model service, which often ends in /v1. Then send a message.",
+  "error.agent.offlineRunsAgain":
+    "{provider} could not reply because this computer has no internet connection. The message runs again when the connection comes back.",
   "error.agent.compactionLoopStopped":
     "{provider} compacted the context again and again, and each time it stayed too full to continue, so OpenBot stopped this turn. Choose a model with a larger context window. If you or the agent changed when {provider} compacts, undo that change.",
   "error.agent.compactionLoopFreshSession":
@@ -181,8 +185,12 @@ export const messages = defineMessages("error.agent", {
     "Another program still uses this agent's folder, for example a program that the agent started. Close that program or restart the computer that this agent runs on, then delete the agent again.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot does not have permission to remove some files in this agent's folder. Ask the administrator of the computer that this agent runs on to remove them, then delete the agent again.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot does not have permission to remove some files in this agent's folder. The agent was not deleted, but some of its files may already be gone. Ask the administrator of the computer that this agent runs on to remove the rest, then delete the agent again.",
   "error.agent.deletedFolderHeld":
     "Another program still uses the folder of a deleted agent. Close that program, and OpenBot removes the folder by itself.",
+  "error.agent.deletedFolderRefused":
+    "Windows refused to remove some files of a deleted agent. Close programs that the agent started, or restart its computer, and OpenBot removes the files by itself. If files stay in OpenBot's Agents folder, ask the administrator to remove them.",
   "error.agent.deleteWhenFolderFree":
     "Other work in OpenBot still uses this agent's folder. OpenBot deletes this agent when that work ends. If OpenBot closes or restarts before then, delete this agent again.",
   "error.agent.duplicationBusy": "This agent is already being duplicated.",
@@ -241,6 +249,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.automationPayloadTooLong": "The payload is longer than {limit} characters.",
   "error.agent.automationRateLimited":
     "Local scripts ran this agent's routines {limit} times in the last hour. Try again later.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Workspace only is available for this provider on macOS only. Choose Ask first or Full access in the agent settings.",
   "error.agent.workspaceOnlyMacOnly":
     "Workspace only is available for this provider on macOS only. Choose Full access in the agent settings.",
   "error.agent.lowMemory":
@@ -303,6 +313,8 @@ export const messages = defineMessages("error.agent", {
     "The region is not inside one display. Use desktop points inside the bounds of one display from list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot does not have the Screen Recording permission. Ask the user to open System Settings > Privacy & Security > Screen & System Audio Recording, turn on OpenBot, then quit and open OpenBot again.",
+  "error.agent.screenPermissionForUser":
+    "Allow Screen Recording for OpenBot in System Settings. Then quit and reopen OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot does not have the Screen Recording permission yet, so it cannot list the windows. To capture a display, call capture_screen with target screen. The user approves the capture first, and then macOS can ask the user for the permission.",
   "error.agent.screenCaptureEmptyWindows":
@@ -315,6 +327,12 @@ export const messages = defineMessages("error.agent", {
   "error.agent.terminalNoAgent": "The folder of this agent is not on this computer.",
   "error.agent.terminalFailed": "The terminal could not start.",
   "error.agent.retryUnavailable": "This turn cannot be retried now.",
+  "error.agent.retryAfterWork": "The agent already did some work in this turn. Stop it, then send the message again.",
+  "error.agent.retryWorksAgain": "The agent works again. The message was not sent again.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
+  "error.agent.subagentTimedOut": "Subagent timed out.",
+  "error.agent.subagentStartFailed": "Subagent thread failed to start.",
+  "error.agent.subagentDisconnected": "Subagent provider disconnected.",
+  "error.agent.subagentFailed": "Subagent failed.",
 });

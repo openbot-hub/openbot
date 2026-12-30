@@ -10,6 +10,7 @@ import {
   type ConversationMessage,
   isAgentEvent,
   isAgentTasksSnapshot,
+  parseRoutineRunConversationEventItemType,
   routineCardMessageId,
   routineReportMessageId,
   routineRunConversationEventItemType,
@@ -142,7 +143,7 @@ const createScheduler = () =>
       emitQueue: () => {},
       scheduleDrain: (agentId) => drains.push(agentId),
       interrupt: () => Effect.void,
-      awaitDrain: () => undefined,
+      endStarts: () => undefined,
       syncMailboxMessages: () => {},
       listAgents: () => store.list(),
       excludedAgents: () => new Set(),
@@ -156,9 +157,11 @@ const createScheduler = () =>
       routineThread: tasks.routineThread.bind(tasks),
       archiveFinishedRoutine: tasks.archiveFinishedRoutine.bind(tasks),
       waitThread: (agentId, taskId) => tasks.waitThread(agentId, taskId),
+      reportThreadHasRoom: tasks.reportThreadHasRoom.bind(tasks),
+      openReportThread: tasks.openReportThread.bind(tasks),
       queueHold: () => null,
       routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
+      runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
       forkRun: (run) => {
         forks.push(Effect.runPromise(run));
       },
@@ -401,7 +404,7 @@ try {
       assert.ok(prompt.includes("Perform the task below now"), "The turn does the routine task.");
       assert.ok(prompt.includes(opened.chatWait), "The same turn continues the wait.");
       assert.ok(prompt.includes("When you close a wait, write the result"), "The turn answers a closed wait.");
-      assert.ok(!prompt.includes("Follow the notification conditions"), "The routine cannot silence that answer.");
+      assert.ok(!prompt.includes("Follow task notification rules."), "The routine cannot silence that answer.");
       await finish(agent.id, [run.deliveryId]);
       deliveries.push(run.deliveryId);
     }
@@ -749,6 +752,234 @@ try {
     return { waits: waits.list(owner.id).waits.length };
   });
 
+  await step("A script event with an almost correct wait ID continues that wait (#45304)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Typo", description: "Waits for jobs", avatarSeed: "wait-typo", avatarHue: null }),
+    );
+    const other = await runCauseEffect(
+      store.createAgent({ name: "Other", description: "Also waits", avatarSeed: "wait-other", avatarHue: null }),
+    );
+    const thread = tasks.create(owner.id, "Follow the export", "user");
+    const event = scheduler.create(
+      parseCreateRoutine({
+        agentId: owner.id,
+        name: "Job ended",
+        instruction: "Check the job.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+        runIn: "thread",
+      }),
+      { recordConversationEvent: false },
+    );
+    const change = (id: string, count: number) => {
+      let left = count;
+      return id.replace(/[0-9a-f]/gu, (digit) => (left-- > 0 ? (digit === "0" ? "1" : "0") : digit));
+    };
+    const send = (waitId?: string) =>
+      runCauseEffect(
+        scheduler.runForScript({
+          agentId: owner.id,
+          routineId: event.id,
+          payload: "exit 0",
+          ...(waitId === undefined ? {} : { waitId }),
+        }),
+      );
+    const answer = ({ waitMatched, wokenWaitId }: Awaited<ReturnType<typeof send>>) => [waitMatched, wokenWaitId];
+    const wokenAt = (agentId: string, waitId: string) =>
+      waits.list(agentId).waits.find((wait) => wait.id === waitId)?.wokenAt;
+    const inChat = await requestInTurn(owner.id, "Tell me when the job ends.");
+    const chatWait = String(awaitEvent(owner.id, owner.threadId ?? "", inChat, "Job runs").value.waitId);
+    const inThread = await requestInTurn(owner.id, "Tell me when the export ends.", thread.taskId);
+    const sideWait = String(awaitEvent(owner.id, thread.threadId, inThread, "Export runs").value.waitId);
+    const elsewhere = await requestInTurn(other.id, "Tell me when the import ends.");
+    const otherWait = String(awaitEvent(other.id, other.threadId ?? "", elsewhere, "Import runs").value.waitId);
+
+    for (const wrong of [change(chatWait, 9), change(otherWait, 2), otherWait, "hello", crypto.randomUUID()]) {
+      const run = await send(wrong);
+      assert.deepEqual(answer(run), [false, undefined], "The answer says that no wait matched.");
+      assert.equal(deliveryTask(run.deliveryId), threads.threadForRoutine(owner.id, event.id)?.taskId);
+      assert.ok(!promptText(owner.id, run.deliveryId ?? "").includes("OpenBot note about the wait"));
+      await finish(owner.id, [run.deliveryId]);
+    }
+    assert.deepEqual([wokenAt(owner.id, chatWait), wokenAt(owner.id, sideWait)], [null, null]);
+    assert.equal(wokenAt(other.id, otherWait), null, "The wait of another agent never wakes.");
+
+    for (const [waitId, count, taskId] of [
+      [chatWait, 2, null],
+      [chatWait.toUpperCase(), 0, null],
+      [sideWait, 8, thread.taskId],
+    ] as const) {
+      const given = change(waitId, count);
+      const run = await send(given);
+      const open = waitId.toLowerCase();
+      assert.deepEqual(answer(run), [false, open], "The answer names the wait that woke.");
+      assert.equal(deliveryTask(run.deliveryId), taskId, "The run goes to the chat that waits.");
+      assert.deepEqual(
+        waits.wokenBy(run.deliveryId ?? "").map((wait) => wait.id),
+        [open],
+      );
+      scheduler = createScheduler();
+      const prompt = promptText(owner.id, run.deliveryId ?? "");
+      const check = prompt.indexOf(`The script named the wait ${given}, which is not open.`);
+      assert.ok(check > prompt.indexOf("--- end of event ---"), "The note is not a part of the script's data.");
+      assert.ok(check < prompt.indexOf("--- open waits that this run wakes ---"), "The agent checks the event first.");
+      await finish(owner.id, [run.deliveryId]);
+    }
+
+    const exact = await send(chatWait);
+    assert.deepEqual(answer(exact), [undefined, undefined]);
+    assert.ok(!promptText(owner.id, exact.deliveryId ?? "").includes("OpenBot note about the wait"));
+    const during = await send(change(chatWait, 2));
+    assert.deepEqual(answer(during), [false, undefined], "An earlier wake of the wait is in progress.");
+    assert.equal(waits.wakeOf(owner.id, chatWait), exact.deliveryId);
+    await runCauseEffect(mailbox.markStarting(exact.deliveryId ?? ""));
+    await runCauseEffect(mailbox.markRunning(exact.deliveryId ?? "", `typo-turn-${++turn}`));
+    await endRun(owner.id, exact.deliveryId ?? "", "completed");
+    await runCauseEffect(mailbox.markStarting(during.deliveryId ?? ""));
+    await runCauseEffect(mailbox.markRunning(during.deliveryId ?? "", `typo-turn-${++turn}`));
+    await endRun(owner.id, during.deliveryId ?? "", "completed");
+    const later = waits.wakeOf(owner.id, chatWait);
+    assert.ok(later && later !== exact.deliveryId, "The run wakes the wait after it ends.");
+    await finish(owner.id, [later]);
+
+    database.connection
+      .prepare("UPDATE agent_waits SET wait_id = ? WHERE wait_id = ?")
+      .run(change(chatWait, 4), sideWait);
+    const unsure = await send(change(chatWait, 2));
+    assert.deepEqual(answer(unsure), [false, undefined], "Two waits are near, so OpenBot selects none.");
+    await finish(owner.id, [unsure.deliveryId]);
+
+    waits.cancel(owner.id, chatWait);
+    waits.cancel(owner.id, change(chatWait, 4));
+    waits.cancel(other.id, otherWait);
+    const late = await send(chatWait);
+    assert.deepEqual(answer(late), [false, undefined], "A late event of a closed wait still runs.");
+    assert.ok(late.deliveryId);
+    await finish(owner.id, [late.deliveryId]);
+    return { chatWait, sideWait };
+  });
+
+  await step("A run that names a side-thread wait keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Status", description: "Shows runs", avatarSeed: "wait-status", avatarHue: null }),
+    );
+    const thread = tasks.create(owner.id, "Follow the import", "user");
+    const event = createIdleRoutine(owner.id, "Import ended", "Check the import.");
+    const ref = { agentId: owner.id, routineId: event.id };
+    const mainThreadId = owner.threadId ?? "";
+    const stored = (threadId: string) =>
+      conversation.ensureSnapshot(owner.id, threadId).messages.filter((message) => message.routine || message.itemType);
+    const statusRows = (runId: string) =>
+      stored(thread.threadId).flatMap((message) => {
+        const line = parseRoutineRunConversationEventItemType(message.itemType);
+        return line?.runId === runId ? [line.status] : [];
+      });
+    const start = async () => {
+      const request = await requestInTurn(owner.id, "Tell me when the import ends.", thread.taskId);
+      const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Import runs").value.waitId);
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({ ...ref, payload: "exit 0", source: "script", waitId }),
+      );
+      assert.ok(run.deliveryId);
+      assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+      assert.deepEqual(statusRows(run.id), [], "While the run waits, the routine message shows the queue.");
+      const turnId = `status-turn-${++turn}`;
+      await runCauseEffect(mailbox.markStarting(run.deliveryId));
+      await runCauseEffect(mailbox.markRunning(run.deliveryId, turnId));
+      const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+      assert.ok(delivery);
+      scheduler.reconcileDeliveries(owner.id, [delivery]);
+      assert.deepEqual(statusRows(run.id), ["running"]);
+      assert.equal(scheduler.cards.route(run), null, "The run has no card of a routine thread.");
+      return { run, deliveryId: run.deliveryId, turnId };
+    };
+    const history = (runId: string) => scheduler.listRuns(ref).find((run) => run.id === runId)?.status;
+    const answer = (turnId: string) =>
+      conversation.withThreadTransaction(owner.id, thread.threadId, ({ threadId, snapshot }) => {
+        const message: ConversationMessage = {
+          id: `answer-${turnId}`,
+          turnId,
+          author: "assistant",
+          text: "The import ended.",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: "final_answer",
+        };
+        snapshot.messages.push(message);
+        snapshot.revision = database.persistConversationChanges({
+          agentId: owner.id,
+          threadId,
+          activeTurnId: turnId,
+          changedMessages: [message],
+          eventType: "e2e.answer",
+          detail: {},
+        });
+        return { result: undefined, snapshot };
+      });
+
+    const reported = await start();
+    answer(reported.turnId);
+    await endRun(owner.id, reported.deliveryId, "completed");
+    assert.deepEqual([statusRows(reported.run.id), history(reported.run.id)], [["succeeded"], "succeeded"]);
+
+    const failed = await start();
+    scheduler = createScheduler();
+    await endRun(owner.id, failed.deliveryId, "failed", "The provider stopped.");
+    assert.deepEqual([statusRows(failed.run.id), history(failed.run.id)], [["failed"], "failed"]);
+
+    const quiet = await start();
+    await endRun(owner.id, quiet.deliveryId, "completed");
+    assert.deepEqual(
+      [statusRows(quiet.run.id), history(quiet.run.id)],
+      [[], "succeeded"],
+      "A quiet run leaves no line.",
+    );
+
+    const stopped = await start();
+    await runCauseEffect(scheduler.stopRun({ ...ref, runId: stopped.run.id }));
+    assert.deepEqual([statusRows(stopped.run.id), history(stopped.run.id)], [["cancelled"], "cancelled"]);
+
+    const deleted = await start();
+    await runCauseEffect(scheduler.delete(ref));
+    assert.deepEqual(statusRows(deleted.run.id), ["cancelled"], "A deleted routine ends its line in the thread.");
+    assert.ok(
+      !stored(mainThreadId).some((message) => parseRoutineRunConversationEventItemType(message.itemType)),
+      "The main chat gets no line of these runs.",
+    );
+    return { rows: stored(thread.threadId).length };
+  });
+
+  await step("A run that names a wait of a workflow thread keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Flow", description: "Builds workflows", avatarSeed: "flow-status", avatarHue: null }),
+    );
+    const thread = threads.create({
+      agentId: owner.id,
+      origin: "user",
+      title: "Release workflow",
+      titleSource: "agent",
+      workflowId: "workflow-status",
+    });
+    const event = createIdleRoutine(owner.id, "Build ended", "Check the build.");
+    const request = await requestInTurn(owner.id, "Tell me when the build ends.", thread.taskId);
+    const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Build runs").value.waitId);
+    const run = await runCauseEffect(
+      scheduler.runWithPayload({ agentId: owner.id, routineId: event.id, payload: "exit 1", source: "script", waitId }),
+    );
+    assert.ok(run.deliveryId);
+    assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+    await runCauseEffect(mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(mailbox.markRunning(run.deliveryId, `workflow-status-turn-${++turn}`));
+    await endRun(owner.id, run.deliveryId, "failed", "The provider stopped.");
+    const statuses = (threadId: string) =>
+      conversation
+        .ensureSnapshot(owner.id, threadId)
+        .messages.flatMap((message) => parseRoutineRunConversationEventItemType(message.itemType)?.status ?? []);
+    assert.deepEqual([statuses(thread.threadId), statuses(owner.threadId ?? "")], [["failed"], []]);
+    return { status: "failed" };
+  });
+
   await step("The second step of a workflow run for one agent keeps its own state", async () => {
     const step = (id: string, second: number, status: "completed" | "failed"): ConversationMessage => ({
       id,
@@ -803,6 +1034,11 @@ try {
     );
     const desktop = messages.map((message) => toAgentMessage(message));
     assert.equal(classicThreadRows(desktop, "codex").length, 2, "A thread shows each step.");
+    assert.deepEqual(
+      desktop.map((row) => row.actionMarker?.status),
+      ["succeeded", "failed"],
+      "A routine message shows how its turn ended.",
+    );
     assert.equal(routineRunTurnMessages(desktop, [{ body: "Step 2 failed.", turnId: "step-2-turn" }]).size, 1);
     return { markers: markers.length };
   });

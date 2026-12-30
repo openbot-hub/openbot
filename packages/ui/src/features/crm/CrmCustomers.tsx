@@ -2,6 +2,7 @@ import type { CrmTextField } from "@openbot/contracts/ipc";
 import {
   Button,
   CalendarClock,
+  CalendarDays,
   CircleAlert,
   CircleCheck,
   CircleDot,
@@ -48,9 +49,11 @@ import {
 import {
   activePlans,
   daysBetween,
+  daysLate,
   dueThisWeek,
   FIELD_KEY,
   formatDay,
+  formatDayWithYear,
   formatTotals,
   localDateOf,
   majorUnits,
@@ -59,6 +62,7 @@ import {
   type SheetRange,
   type SheetState,
   totalsByCurrency,
+  websiteUrl,
 } from "./crm-model";
 import type { CrmViewModel } from "./crm-state";
 import { useCrmText } from "./crm-text";
@@ -131,6 +135,25 @@ export function sheetLayout<R>(
   };
 }
 
+function Website(props: { crm: CrmViewModel; domain: string }) {
+  return (
+    <Show when={websiteUrl(props.domain)} fallback={props.domain}>
+      {(url) => (
+        <a
+          class="crm-sheet-link"
+          href={url()}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => props.crm.openLink(event, url())}
+        >
+          <Link2 class="crm-sheet-link-icon" aria-hidden="true" />
+          {props.domain}
+        </a>
+      )}
+    </Show>
+  );
+}
+
 function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
   const { t, format } = useText();
   const text = useCrmText(crm);
@@ -142,7 +165,10 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       format,
       totalsByCurrency(rows, amount, (row) => row.customer.currency),
     );
-  const oldestLate = (row: CustomerRow) => row.summary.late[0];
+  const lateDays = (row: CustomerRow) => {
+    const oldest = row.summary.late[0];
+    return oldest ? daysLate(oldest, crm.today()) : null;
+  };
   const plansMonthly = (row: CustomerRow) =>
     activePlans(row.customer, crm.today()).reduce((sum, plan) => sum + monthlyMinor(plan), 0);
   const plansText = (row: CustomerRow) =>
@@ -151,6 +177,7 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
         t("crm.customers.planText", { plan: plan.name, price: text.price(plan, row.customer.currency) }),
       ),
     );
+  const addedOn = (row: CustomerRow) => localDateOf(row.customer.createdAt);
   const lastPaid = (row: CustomerRow) => (row.customer.lastPaidAt ? localDateOf(row.customer.lastPaidAt) : null);
 
   return [
@@ -246,32 +273,14 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       label: t("crm.column.late"),
       icon: Clock3,
       width: 120,
-      sort: {
-        kind: "number",
-        value: (row) => {
-          const oldest = oldestLate(row);
-          return oldest ? -daysBetween(crm.today(), oldest.dueOn) : null;
-        },
-      },
+      sort: { kind: "number", value: lateDays },
       cell: (row) => (
-        <Show when={oldestLate(row)} keyed>
-          {(oldest) => (
-            <span class="crm-late">
-              {t("crm.customers.lateDays", { count: -daysBetween(crm.today(), oldest.dueOn) })}
-            </span>
-          )}
+        <Show when={lateDays(row)}>
+          {(days) => <span class="crm-late">{t("crm.customers.lateDays", { count: days() })}</span>}
         </Show>
       ),
-      text: (row) => {
-        const oldest = oldestLate(row);
-        return oldest ? String(-daysBetween(crm.today(), oldest.dueOn)) : "";
-      },
-      filter: {
-        range: (row) => {
-          const oldest = oldestLate(row);
-          return oldest ? -daysBetween(crm.today(), oldest.dueOn) : 0;
-        },
-      },
+      text: (row) => String(lateDays(row) ?? ""),
+      filter: { range: (row) => lateDays(row) ?? 0 },
       total: (rows) => ({ label: t("crm.total.late"), lines: [count(rows, (row) => row.customer.lateMinor > 0)] }),
     },
     {
@@ -370,6 +379,16 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       cell: (row) => <Owner crm={crm} id={row.customer.ownerAgentId} label />,
       text: (row) => crm.agentName(row.customer.ownerAgentId),
     },
+    {
+      id: "added",
+      label: t("crm.column.added"),
+      icon: CalendarDays,
+      width: 140,
+      sort: { kind: "date", value: (row) => row.customer.createdAt },
+      cell: (row) => formatDayWithYear(format, addedOn(row)),
+      text: addedOn,
+      filter: "none",
+    },
     ...TEXT_COLUMNS.map(
       (column): SheetColumn<CustomerRow> => ({
         id: column.field,
@@ -379,14 +398,7 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
         field: column.field,
         sort: { kind: "text", value: (row) => row.customer[column.field] || null },
         cell: (row) =>
-          column.field === "domain" && row.customer.domain ? (
-            <span class="crm-sheet-link">
-              <Link2 class="crm-sheet-link-icon" aria-hidden="true" />
-              {row.customer.domain}
-            </span>
-          ) : (
-            row.customer[column.field]
-          ),
+          column.field === "domain" ? <Website crm={crm} domain={row.customer.domain} /> : row.customer[column.field],
         text: (row) => row.customer[column.field],
       }),
     ),

@@ -31,6 +31,7 @@ import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-provide
 import type { FollowUpSettingsAction } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
 import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
@@ -202,15 +203,14 @@ function WrappedRecap() {
   );
 }
 
-function ExtensionSignIns(props: AccountProps) {
-  const platform = usePlatform();
+function createAccountReloadKey(subscribe: (reload: () => void) => () => void): () => number {
   const [reloadRequest, setReloadRequest] = createSignal(0);
   let reloadedAt = Date.now();
   const reload = () => {
     reloadedAt = Date.now();
     setReloadRequest((request) => request + 1);
   };
-  const unsubscribe = appPort().auth.onExtensionSignInRequestsChanged(reload);
+  const unsubscribe = subscribe(reload);
   const focus = () => {
     if (Date.now() - reloadedAt >= REMOTE_ACCOUNT_CHECK_INTERVAL_MS) reload();
   };
@@ -219,6 +219,12 @@ function ExtensionSignIns(props: AccountProps) {
     unsubscribe();
     window.removeEventListener("focus", focus);
   });
+  return reloadRequest;
+}
+
+function ExtensionSignIns(props: AccountProps) {
+  const platform = usePlatform();
+  const reloadRequest = createAccountReloadKey((reload) => appPort().auth.onExtensionSignInRequestsChanged(reload));
   return (
     <Show when={!platform.secondaryWindow}>
       <ExtensionSignInPrompt
@@ -233,21 +239,7 @@ function ExtensionSignIns(props: AccountProps) {
 function OwnerTransfers() {
   const platform = usePlatform();
   const { refreshServers } = useServers();
-  const [reloadRequest, setReloadRequest] = createSignal(0);
-  let reloadedAt = Date.now();
-  const reload = () => {
-    reloadedAt = Date.now();
-    setReloadRequest((request) => request + 1);
-  };
-  const unsubscribe = appPort().auth.onOwnerTransfersChanged(reload);
-  const focus = () => {
-    if (Date.now() - reloadedAt >= REMOTE_ACCOUNT_CHECK_INTERVAL_MS) reload();
-  };
-  window.addEventListener("focus", focus);
-  onCleanup(() => {
-    unsubscribe();
-    window.removeEventListener("focus", focus);
-  });
+  const reloadRequest = createAccountReloadKey((reload) => appPort().auth.onOwnerTransfersChanged(reload));
   return (
     <Show when={!platform.secondaryWindow}>
       <OwnerTransferPrompt
@@ -791,7 +783,13 @@ function ServerSettings() {
     const eligible = servers().filter((entry) => serverCanAdminister(entry, "instance-transfer-v1"));
     if (eligible.length < 2) return undefined;
     return {
-      servers: eligible,
+      servers: eligible.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        logoUrl: entry.logoUrl,
+        appearance: entry.appearance,
+        chatHistory: serverCanAdminister(entry, "instance-transfer-chunks-v1"),
+      })),
       onOpenServer: (serverId) => {
         setServerSettingsOpen(false);
         if (!eligible.find((entry) => entry.id === serverId)?.active) void selectServer(serverId);
@@ -967,6 +965,9 @@ function ServerSettings() {
       },
       get detectionSettingsError() {
         return detectionOf()?.settingsError() ?? null;
+      },
+      get detectionSettingsSaved() {
+        return detectionOf()?.settingsSaved();
       },
       get onShown() {
         const store = detectionOf();
@@ -1344,7 +1345,9 @@ function AppSettings(props: AccountProps) {
           onGetMobileConnectLink={auth.getMobileConnectLink}
           onCreateMobileConnectLink={auth.createMobileConnectLink}
           onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
-          onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
+          onListMobileConnectedDevices={() =>
+            auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID, runsOnThisComputer(activeServer()))
+          }
           onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
           onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
           onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}

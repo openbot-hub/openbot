@@ -141,7 +141,7 @@ export const messages = {
     "带有礼物图标的模型支持迎新积分。迎新积分必须足以支付整次请求的费用，不能与购买的积分合用，也不能转到服务器。",
   "sitePage.credits.license": "积分包和许可证",
   "sitePage.credits.licenseBody":
-    "在应用中打开“积分”，即可为自己或服务器购买积分包。Starter 许可证每月含 {starter} 积分。Team 许可证每月为 {people} 人提供 {team} 积分，每增加一人再加 {extra} 积分。未使用的许可证积分每月到期。",
+    "在应用中打开“积分”，即可为自己或服务器购买积分包。每位拥有许可证的人每月可获得 {amount} 积分。未使用的许可证积分每月到期。",
   "sitePage.credits.googleAppsBody":
     "通过 OpenBot 登录 Google 时，每台服务器上的 Gmail、Google 日历和 Google 云端硬盘每月共享 {free} 次免费调用。超出后，每 1 积分可调用 {perCredit} 次。在 Gmail 中，每次搜索邮件会话或获取草稿列表均计为 {search} 次调用。",
   "sitePage.credits.unavailable": "暂时无法显示模型价格。",

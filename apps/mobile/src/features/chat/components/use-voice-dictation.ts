@@ -4,14 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
+import { takesModelLanguage } from "@/features/voice/model/recognition-language";
 import {
   isLocalRecognition,
   localRecognitionSupported,
   useLocalModelReady,
-  useParakeetModel,
-  useParakeetUnifiedModel,
-  useQwenModel,
-  useWhisperModel,
 } from "@/features/voice/model/recognition-models";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useVoiceServer } from "@/features/voice/model/voice-server";
@@ -42,6 +40,7 @@ import {
   recognizerLanguage,
   retriesWithSystemService,
   spokenText,
+  withoutSentText,
 } from "../model/voice-dictation";
 import {
   type ModelRecognition,
@@ -59,6 +58,7 @@ type StartOptions = Parameters<Recognizer["start"]>[0];
 interface DictationSession {
   base: string;
   transcript: DictationTranscript;
+  sentText: string;
   options: StartOptions | null;
   native: boolean;
   heard: boolean;
@@ -95,6 +95,7 @@ let owner: symbol | null = null;
 export function voiceDictationRunning(): boolean {
   return owner !== null || modelDictationRunning();
 }
+registerPhoneAudioUse(voiceDictationRunning);
 
 const STOP_TIMEOUT_MS = 3000;
 
@@ -106,7 +107,7 @@ const CALL_AUDIO_CATEGORY = {
 
 let cachedAvailable: boolean | null = null;
 
-function recognitionAvailable(): boolean {
+export function recognitionAvailable(): boolean {
   if (!speechRecognition) return false;
   if (isIOS) return true;
   if (cachedAvailable !== null) return cachedAvailable;
@@ -175,8 +176,9 @@ export interface VoiceDictation {
   phase: DictationPhase;
   level: SharedValue<number>;
   start: (base: string) => boolean;
-  finish: () => Promise<DictationEnd>;
-  cancel: () => void;
+  split: () => boolean;
+  finish: (quiet?: boolean) => Promise<DictationEnd>;
+  cancel: (quiet?: boolean) => void;
 }
 
 function useSystemDictation({
@@ -225,7 +227,10 @@ function useSystemDictation({
     (delivered = true) => {
       const complete = delivered && !session.current?.ending && !session.current?.cutShort;
       if (session.current) trackTurn(session.current, transcriptionOf(session.current.options));
-      if (owner === id) owner = null;
+      if (owner === id) {
+        owner = null;
+        returnPhoneAudioSoon();
+      }
       session.current = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
       stopTimer.current = null;
@@ -257,7 +262,8 @@ function useSystemDictation({
         }
         if (isIOS && isRepeatedFinal(current.transcript, result)) return;
         current.transcript = applyDictationResult(current.transcript, result);
-        onDraftRef.current(dictationDraft(current.base, spokenText(current.transcript)));
+        const spoken = withoutSentText(spokenText(current.transcript), current.sentText);
+        onDraftRef.current(dictationDraft(current.base, spoken));
       }),
       speechRecognition.addListener("error", (event) => {
         const current = session.current;
@@ -321,6 +327,7 @@ function useSystemDictation({
       const current: DictationSession = {
         base,
         transcript: emptyDictationTranscript,
+        sentText: "",
         options: null,
         native: false,
         heard: false,
@@ -372,38 +379,51 @@ function useSystemDictation({
     [available, id, settle, update],
   );
 
-  const finish = useCallback((): Promise<DictationEnd> => {
-    if (owner !== id || !speechRecognition) return Promise.resolve("complete");
-    if (phaseRef.current === "starting") {
-      speechRecognition.abort();
-      settle();
-      return Promise.resolve("incomplete");
-    }
-    const module = speechRecognition;
-    return new Promise((resolve) => {
-      finished.current.push(resolve);
-      if (phaseRef.current === "stopping") return;
-      if (session.current) session.current.stoppingAt = performance.now();
-      update("stopping");
-      void haptics.selection();
-      module.stop();
-      stopTimer.current = setTimeout(() => {
-        if (owner !== id) return;
-        module.abort();
-        settle(false);
-      }, STOP_TIMEOUT_MS);
-    });
-  }, [id, settle, update]);
-
-  const cancel = useCallback(() => {
+  const split = useCallback((): boolean => {
     const current = session.current;
-    if (owner !== id || !current) return;
-    current.ending = "cancelled";
-    speechRecognition?.abort();
-    onDraftRef.current(current.base);
-    void haptics.selection();
-    settle();
-  }, [id, settle]);
+    if (owner !== id || !current?.native || phaseRef.current !== "listening") return false;
+    current.sentText = spokenText(current.transcript);
+    return true;
+  }, [id]);
+
+  const finish = useCallback(
+    (quiet = false): Promise<DictationEnd> => {
+      if (owner !== id || !speechRecognition) return Promise.resolve("complete");
+      if (phaseRef.current === "starting") {
+        speechRecognition.abort();
+        settle();
+        return Promise.resolve("incomplete");
+      }
+      const module = speechRecognition;
+      return new Promise((resolve) => {
+        finished.current.push(resolve);
+        if (phaseRef.current === "stopping") return;
+        if (session.current) session.current.stoppingAt = performance.now();
+        update("stopping");
+        if (!quiet) void haptics.selection();
+        module.stop();
+        stopTimer.current = setTimeout(() => {
+          if (owner !== id) return;
+          module.abort();
+          settle(false);
+        }, STOP_TIMEOUT_MS);
+      });
+    },
+    [id, settle, update],
+  );
+
+  const cancel = useCallback(
+    (quiet = false) => {
+      const current = session.current;
+      if (owner !== id || !current) return;
+      current.ending = "cancelled";
+      speechRecognition?.abort();
+      onDraftRef.current(current.base);
+      if (!quiet) void haptics.selection();
+      settle();
+    },
+    [id, settle],
+  );
 
   const foreground = useAppForeground() || background;
   useEffect(() => {
@@ -417,44 +437,33 @@ function useSystemDictation({
       if (owner !== id) return;
       speechRecognition?.abort();
       owner = null;
+      returnPhoneAudioSoon();
       if (stopTimer.current) clearTimeout(stopTimer.current);
     },
     [id],
   );
 
-  return { available, capture: false, liveText: true, phase, level, start, finish, cancel };
+  return { available, capture: false, liveText: true, phase, level, start, split, finish, cancel };
 }
 
 export function takesDictationLanguage(engine: "system" | ModelRecognition): boolean {
-  return engine === "system" || engine === "elevenlabs" || engine === "groq" || engine === "voice-server";
+  return (
+    engine === "system" ||
+    engine === "elevenlabs" ||
+    engine === "groq" ||
+    engine === "voice-server" ||
+    takesModelLanguage(engine)
+  );
 }
 
 export function useActiveRecognition(): "system" | ModelRecognition {
   const recognition = useVoiceSettings((state) => state.recognition);
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
-  const parakeetReady = useParakeetModel((state) => state.phase === "ready");
-  const unifiedReady = useParakeetUnifiedModel((state) => state.phase === "ready");
-  const qwenReady = useQwenModel((state) => state.phase === "ready");
-  const whisperReady = useWhisperModel((state) => state.phase === "ready");
-  const ultraReady = useLocalModelReady("parakeet-ultra");
-  const thaiReady = useLocalModelReady("zipformer-thai");
-  const lomasubReady = useLocalModelReady("lomasub-open");
-  const senseVoiceReady = useLocalModelReady("sense-voice");
+  const localReady = useLocalModelReady(isLocalRecognition(recognition) ? recognition : "parakeet");
   const serverDictates = useVoiceServer((state) => state.server?.routes.dictation === true);
   const hasGroqKey = useVoiceSettings((state) => state.hasGroqKey);
   if (!modelCaptureAvailable()) return "system";
-  const ready = {
-    parakeet: parakeetReady,
-    "parakeet-unified": unifiedReady,
-    "qwen3-asr": qwenReady,
-    "whisper-turbo": whisperReady,
-    "parakeet-ultra": ultraReady,
-    "zipformer-thai": thaiReady,
-    "lomasub-open": lomasubReady,
-    "sense-voice": senseVoiceReady,
-  };
-  if (isLocalRecognition(recognition) && ready[recognition] && localRecognitionSupported(recognition))
-    return recognition;
+  if (isLocalRecognition(recognition) && localReady && localRecognitionSupported(recognition)) return recognition;
   if (recognition === "elevenlabs" && hasKey) return "elevenlabs";
   if (recognition === "voice-server" && serverDictates) return "voice-server";
   if (recognition === "groq" && hasGroqKey) return "groq";
@@ -474,7 +483,7 @@ export function useVoiceDictation({
   readRetryDraft,
 }: {
   enabled: boolean;
-  onDraft: (text: string) => void;
+  onDraft: (text: string, settled?: boolean) => void;
   endsOnPause?: boolean;
   background?: boolean;
   readRetryDraft?: () => string;

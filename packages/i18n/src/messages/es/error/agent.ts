@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "No se pudo leer el archivo de instrucciones.",
   "error.agent.instructionsSaveFailed": "No se pudo guardar el archivo de instrucciones.",
   "error.agent.profileGenerationBusy": "La generación de perfiles está ocupada. Inténtalo de nuevo en breve.",
+  "error.agent.routineHiddenText":
+    "Esta rutina tiene partes que los scripts no pueden ver, como direcciones de correo o claves, y el cambio las borraría. Envía el texto con los valores reales o cambia la rutina en OpenBot.",
   "error.agent.instructionsChanged":
     "El agente cambió el archivo de instrucciones. Tu último cambio no se guardó. Vuelve a hacerlo.",
   "error.agent.initialMessageRequired": "Se requiere un mensaje inicial.",
@@ -160,6 +162,8 @@ export const messages = {
     "La conexión se detuvo mientras el agente compactaba su contexto, así que la tarea se detuvo. Comprueba tu conexión a internet y envía un mensaje para continuar.",
   "error.agent.compactionConnectionLostAddress":
     "La conexión se detuvo mientras el agente compactaba su contexto, así que la tarea se detuvo. Comprueba tu conexión a internet y que {variable}, en Variables de los ajustes de {provider}, sea la dirección API de tu servicio de modelos (suele terminar en /v1). Luego envía un mensaje.",
+  "error.agent.offlineRunsAgain":
+    "{provider} no pudo responder porque este equipo no tiene conexión a internet. El mensaje se ejecuta de nuevo cuando vuelva la conexión.",
   "error.agent.compactionLoopStopped":
     "{provider} compactó el contexto una y otra vez, y cada vez quedó demasiado lleno para continuar, así que OpenBot detuvo este turno. Elige un modelo con una ventana de contexto más grande. Si tú o el agente cambiasteis cuándo compacta {provider}, deshaz ese cambio.",
   "error.agent.compactionLoopFreshSession":
@@ -192,8 +196,12 @@ export const messages = {
     "Otro programa todavía usa la carpeta de este agente, por ejemplo un programa que inició el agente. Cierra ese programa o reinicia el ordenador en el que funciona este agente y vuelve a eliminar el agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. El agente no se eliminó, pero es posible que algunos de sus archivos ya no estén. Pide al administrador del ordenador en el que funciona este agente que quite el resto y vuelve a eliminar el agente.",
   "error.agent.deletedFolderHeld":
     "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
+  "error.agent.deletedFolderRefused":
+    "Windows no permitió quitar algunos archivos de un agente eliminado. Cierra los programas que inició el agente o reinicia su ordenador, y OpenBot quitará los archivos automáticamente. Si quedan archivos en la carpeta Agents de OpenBot, pide al administrador que los quite.",
   "error.agent.deleteWhenFolderFree":
     "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",
@@ -254,6 +262,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "El contenido supera los {limit} caracteres.",
   "error.agent.automationRateLimited":
     "Los scripts locales ejecutaron las rutinas de este agente {limit} veces en la última hora. Inténtalo más tarde.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "«Solo espacio de trabajo» solo está disponible en macOS con este proveedor. Elige «Preguntar antes» o «Acceso completo» en los ajustes del agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Con este proveedor, «Solo espacio de trabajo» únicamente está disponible en macOS. Elige Acceso completo en los ajustes del agente.",
   "error.agent.lowMemory":
@@ -303,6 +313,8 @@ export const messages = {
     "La región no está dentro de una sola pantalla. Usa puntos del escritorio dentro de los límites de una pantalla de list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot no tiene el permiso de grabación de pantalla. Pide al usuario que abra Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema, active OpenBot y después cierre OpenBot y vuelva a abrirlo.",
+  "error.agent.screenPermissionForUser":
+    "Permite que OpenBot grabe la pantalla en Ajustes del Sistema. Luego cierra OpenBot y vuelve a abrirlo.",
   "error.agent.screenCaptureListPermission":
     "OpenBot todavía no tiene el permiso de grabación de pantalla, así que no puede listar las ventanas. Para capturar una pantalla, llama a capture_screen con target screen. El usuario aprueba primero la captura y después macOS puede pedirle el permiso.",
   "error.agent.screenCaptureEmptyWindows":
@@ -315,6 +327,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "La carpeta de este agente no está en este equipo.",
   "error.agent.terminalFailed": "No se pudo iniciar la terminal.",
   "error.agent.retryUnavailable": "Este turno no se puede reintentar ahora.",
+  "error.agent.retryAfterWork":
+    "El agente ya hizo parte del trabajo en este turno. Detenlo y vuelve a enviar el mensaje.",
+  "error.agent.retryWorksAgain": "El agente vuelve a trabajar. El mensaje no se envió de nuevo.",
   "error.agent.retryModelUnavailable": "Este modelo no está disponible ahora para este agente.",
   "error.agent.memorySourceAccount": "Primero inicia sesión en la app de memoria para este agente.",
+  "error.agent.subagentTimedOut": "Se agotó el tiempo del subagente.",
+  "error.agent.subagentStartFailed": "No se pudo iniciar el hilo del subagente.",
+  "error.agent.subagentDisconnected": "Se desconectó el proveedor del subagente.",
+  "error.agent.subagentFailed": "El subagente falló.",
 } as const satisfies PartialTranslation<typeof source>;

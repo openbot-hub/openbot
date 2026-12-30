@@ -3,6 +3,7 @@ import { createHmac, generateKeyPairSync, randomBytes, randomUUID, sign as signB
 import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { connect as connectNet } from "node:net";
 import { resolve } from "node:path";
 import { text as readBody } from "node:stream/consumers";
 import {
@@ -90,10 +91,12 @@ import {
   ticketSigner,
   waitForSignalReady,
 } from "./signal-e2e-support";
+import { maskedTextFrame } from "./websocket-frames";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-security-e2e");
 const WAIT_MS = 10_000;
+const SILENT_HOST_WAIT_MS = 20_000;
 
 const logger = createOpenBotLogger("signal-security-e2e");
 
@@ -599,6 +602,36 @@ async function watchBody(
 const allFrames: string[] = [];
 const connect = (url: string) => connectSignalPeer(url, WAIT_MS, (frame) => allFrames.push(frame));
 
+async function connectSilentHost(port: number, token: string) {
+  const socket = connectNet(port, "127.0.0.1");
+  const received: Buffer[] = [];
+  const until = async (text: string) => {
+    const deadline = Date.now() + WAIT_MS;
+    while (!Buffer.concat(received).includes(text)) {
+      if (Date.now() > deadline) throw new Error(`The silent host did not get ${text}.`);
+      await new Promise((wake) => setTimeout(wake, 25));
+    }
+  };
+  socket.on("data", (chunk) => received.push(chunk));
+  socket.on("error", () => undefined);
+  socket.write(
+    [
+      "GET /v1/signal HTTP/1.1",
+      "Host: 127.0.0.1",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`,
+      "Sec-WebSocket-Version: 13",
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  await until("101 Switching Protocols");
+  socket.write(maskedTextFrame(JSON.stringify({ type: "hello", version: 1, peer: "host", token, multiplex: true })));
+  await until('"type":"ready"');
+  return { socket };
+}
+
 function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
   return rejectAfter(promise, label, WAIT_MS);
 }
@@ -949,7 +982,13 @@ async function helloFails(name: string, ticket: string) {
 const teamRelayUrl = new URL(SIGNAL_TEAM_RELAY_PATH, signalUrl).href;
 const teamRelaySecrets: string[] = [];
 
-async function teamRelayPeer(hostId: string, peer: "host" | "client", optIn: boolean, sessionId = randomUUID()) {
+async function teamRelayPeer(
+  hostId: string,
+  peer: "host" | "client",
+  optIn: boolean,
+  sessionId = randomUUID(),
+  appVersion?: string,
+) {
   const control = await connect(signalUrl);
   const token = await remoteTicket({
     hostId,
@@ -958,7 +997,15 @@ async function teamRelayPeer(hostId: string, peer: "host" | "client", optIn: boo
     role: peer === "host" ? "host" : "member",
   });
   control.socket.send(
-    JSON.stringify({ type: "hello", version: 1, peer, token, multiplex: true, ...(optIn ? { teamRelay: true } : {}) }),
+    JSON.stringify({
+      type: "hello",
+      version: 1,
+      peer,
+      token,
+      multiplex: true,
+      ...(optIn ? { teamRelay: true } : {}),
+      ...(appVersion === undefined ? {} : { appVersion }),
+    }),
   );
   const ready = decodeSignalServerMessage(
     JSON.parse(await control.next((frame) => frame.includes('"type":"ready"'), "Team peer ready")),
@@ -1268,8 +1315,13 @@ try {
       });
       return { status: response.status, text: await response.text() };
     };
+    const oldId = `fleet-${randomUUID()}`;
+    const badId = `fleet-${randomUUID()}`;
     const hostIds = JSON.stringify({ hostIds: [hostId, unknownId] });
-    const host = await teamRelayPeer(hostId, "host", true);
+    const host = await teamRelayPeer(hostId, "host", true, randomUUID(), "0.96.7-beta.1");
+    const old = await teamRelayPeer(oldId, "host", true);
+    const bad = await teamRelayPeer(badId, "host", true, randomUUID(), "1.2.3\n**not a version**");
+    const client = await teamRelayPeer(oldId, "client", true, randomUUID(), "9.9.9");
     const refused = await Promise.all([
       ask(hostIds, null),
       ask(hostIds, METRICS_TOKEN),
@@ -1286,14 +1338,26 @@ try {
       "A refused request got a body.",
     );
     const open = await ask(hostIds, FLEET_TOKEN);
-    expect(open.text === JSON.stringify({ connected: [hostId], single: true }), `Open host: ${open.text}`);
+    expect(
+      open.text === JSON.stringify({ connected: [hostId], versions: { [hostId]: "0.96.7-beta.1" }, single: true }),
+      `Open host: ${open.text}`,
+    );
+    const unversioned = await ask(JSON.stringify({ hostIds: [oldId, badId] }), FLEET_TOKEN);
+    expect(
+      unversioned.text === JSON.stringify({ connected: [oldId, badId], versions: {}, single: true }),
+      `Hosts without a version: ${unversioned.text}`,
+    );
+    for (const peer of [client, old, bad]) peer.socket.close();
     host.socket.close();
     await withDeadline(host.closed, "fleet host close");
     const deadline = Date.now() + 5_000;
     let closed = await ask(hostIds, FLEET_TOKEN);
     while (closed.text.includes(hostId) && Date.now() < deadline) closed = await ask(hostIds, FLEET_TOKEN);
-    expect(closed.text === JSON.stringify({ connected: [], single: true }), `Closed host: ${closed.text}`);
-    return `refused ${statuses}; only the open host is listed, and it goes when its socket closes`;
+    expect(
+      closed.text === JSON.stringify({ connected: [], versions: {}, single: true }),
+      `Closed host: ${closed.text}`,
+    );
+    return `refused ${statuses}; only the open host is listed, with its valid version, and it goes when its socket closes`;
   });
 
   await check("A phone without WebRTC verifies both relay keys and receives a large binary stream", async () => {
@@ -1558,6 +1622,54 @@ try {
   await check("A valid host ticket with a Telegram route is admitted", async () => {
     expect(JSON.parse(ready).capabilities?.includes("telegram") === true, `ready: ${ready.slice(0, 200)}`);
     return "ready names the telegram capability";
+  });
+
+  await check("A client learns that a silent host is offline, and a live host keeps its socket", async () => {
+    const silentHostId = randomUUID();
+    const liveHostId = randomUUID();
+    const silent = await connectSilentHost(signalPort, await remoteTicket({ hostId: silentHostId }));
+    const live = await connect(signalUrl);
+    live.socket.send(
+      JSON.stringify({
+        type: "hello",
+        version: 1,
+        peer: "host",
+        token: await remoteTicket({ hostId: liveHostId }),
+        multiplex: true,
+      }),
+    );
+    await live.next((frame) => frame.includes('"type":"ready"'), "live host ready");
+    const join = async (hostId: string) => {
+      const client = await connect(signalUrl);
+      const token = await remoteTicket({ hostId, role: "member", membershipId: randomUUID() });
+      client.socket.send(JSON.stringify({ type: "hello", version: 1, peer: "client", token }));
+      return client;
+    };
+    const [first, member] = await Promise.all([join(silentHostId), join(liveHostId)]);
+    await first.next((frame) => frame.includes('"type":"ready"'), "ready for the silent host");
+    await member.next((frame) => frame.includes('"type":"ready"'), "ready for the live host");
+    const startedAt = Date.now();
+    const code = await Promise.race([
+      first.closed,
+      new Promise<null>((give) => setTimeout(() => give(null), SILENT_HOST_WAIT_MS)),
+    ]);
+    const waited = Date.now() - startedAt;
+    expect(code === 1013, `The client of the silent host closed with ${code} after ${waited} ms.`);
+    expect(
+      first.frames.some((frame) => frame.includes('"code":"host_unavailable"')),
+      `frames: ${first.frames.join(" ").slice(0, 300)}`,
+    );
+    const next = await join(silentHostId);
+    await next.next((frame) => frame.includes('"code":"host_unavailable"'), "host_unavailable for the next client");
+    await new Promise((wake) => setTimeout(wake, 1_000));
+    expect(
+      live.socket.readyState === WebSocket.OPEN && member.socket.readyState === WebSocket.OPEN,
+      "Signal closed the live host or its client.",
+    );
+    silent.socket.destroy();
+    live.socket.close();
+    member.socket.close();
+    return `host_unavailable after ${waited} ms; the next client got it at once; the live host stayed connected`;
   });
 
   await check("A Telegram update with a wrong or empty secret header gets 401 and reaches no host", async () => {
@@ -3147,19 +3259,17 @@ try {
     return `closed with ${code}`;
   });
 
-  const refresh = async (): Promise<string> => {
+  const refresh = async (): Promise<{ username: string; resumeToken: string }> => {
     const before = ingress.frames.length;
     ingress.socket.send(JSON.stringify({ type: "turn-refresh", version: 1, connectionId: null }));
-    const answer = JSON.parse(
-      await ingress.next(
-        (frame) => ingress.frames.indexOf(frame) >= before && frame.includes('"type":"ready"'),
-        "ready after turn-refresh",
-      ),
-    );
+    const readyFrame = () => ingress.frames.slice(before).find((frame) => frame.includes('"type":"ready"'));
+    await ingress.next(() => readyFrame() !== undefined, "ready after turn-refresh");
+    const answer = JSON.parse(readyFrame() ?? "");
     const usernames: unknown[] = (answer.iceServers ?? []).map((server: { username?: unknown }) => server.username);
     const username = usernames.find((value) => typeof value === "string");
     expect(typeof username === "string", `ready: ${JSON.stringify(answer).slice(0, 200)}`);
-    return username;
+    expect(typeof answer.resumeToken === "string", "The ready frame has no resume token.");
+    return { username, resumeToken: answer.resumeToken };
   };
   const firstRefresh = await refresh();
 
@@ -3177,11 +3287,18 @@ try {
     return `closed with ${code} and an authentication_required error`;
   });
 
-  await check("A second turn-refresh soon after the first gets the same TURN credentials", async () => {
-    const second = await refresh();
-    expect(second !== "" && firstRefresh === second, "Signal made new TURN credentials for each turn-refresh.");
-    return "both answers have the same TURN username";
-  });
+  await check(
+    "A second turn-refresh soon after the first gets the same TURN credentials and resume token",
+    async () => {
+      const second = await refresh();
+      expect(
+        second.username !== "" && firstRefresh.username === second.username,
+        "Signal made new TURN credentials for each turn-refresh.",
+      );
+      expect(firstRefresh.resumeToken === second.resumeToken, "Signal made a new resume token for each turn-refresh.");
+      return "both answers have the same TURN username and the same resume token";
+    },
+  );
 
   await check(
     "After the clock skew margin, only tickets and route tickets issued before the Signal start are checked",

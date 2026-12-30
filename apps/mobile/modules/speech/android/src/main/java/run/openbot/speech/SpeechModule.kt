@@ -36,6 +36,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -60,6 +61,17 @@ private fun withReplyGain(samples: FloatArray): FloatArray {
   val gain = min(REPLY_GAIN_LIMIT, REPLY_PEAK_LIMIT / peak)
   if (gain <= 1f) return samples
   return FloatArray(samples.size) { samples[it] * gain }
+}
+
+private const val UNPACK_BUFFER_BYTES = 1 shl 20
+private const val AUDIBLE_SAMPLE = 0.01f
+private const val FIRST_PART_LEAD_SECONDS = 0.02
+private const val LATER_PART_LEAD_SECONDS = 0.12
+
+private fun withoutLeadingSilence(samples: FloatArray, sampleRate: Int, keepSeconds: Double): FloatArray {
+  val audible = samples.indexOfFirst { abs(it) >= AUDIBLE_SAMPLE }
+  val start = audible - (keepSeconds * sampleRate).toInt()
+  return if (audible >= 0 && start > 0) samples.copyOfRange(start, samples.size) else samples
 }
 
 private class SpeechModelException : CodedException("ERR_SPEECH_MODEL", "The speech model could not load.", null)
@@ -101,6 +113,7 @@ class SpeechModule : Module() {
   private val synthesis = Executors.newSingleThreadExecutor()
   private val parts = LinkedBlockingQueue<SpeechPart>()
   private val generation = AtomicInteger(0)
+  private var spokenGeneration = -1
   private var tts: OfflineTts? = null
   private var loadedDirectory: String? = null
   private var ttsThreads = 1
@@ -116,8 +129,9 @@ class SpeechModule : Module() {
   private var callModeBefore: Int? = null
   private var callBluetoothScoStarted = false
   /** Only the recognition executor reads and writes it. */
-  private var recognizer: OfflineSpeechRecognizer? = null
+  private var recognizer: PhoneRecognizer? = null
   private var recognizerSource: RecognizerSource? = null
+  private var recognizerLanguage = ""
   private var memoryCallbacks: ComponentCallbacks2? = null
   private var memoryContext: Context? = null
   private var speakerModel: SpeakerModel? = null
@@ -126,7 +140,7 @@ class SpeechModule : Module() {
   private val capture = SpeechCapture(
     executor = captureExecutor,
     recognition = recognition,
-    recognizer = { recognizer ?: reloadedRecognizer() },
+    recognizer = { (recognizer ?: reloadedRecognizer())?.also { it.language = recognizerLanguage } },
     send = { name, body -> sendEvent(name, body) },
     interrupt = {
       pausePlayback()
@@ -242,6 +256,30 @@ class SpeechModule : Module() {
       loadRecognizer(location, RecognizerModel.SENSE_VOICE, threads, promise)
     }
 
+    AsyncFunction("loadTinyAsrRecognizer") {
+        location: String,
+        codes: List<String>,
+        packs: List<String>,
+        paragraphs: String,
+        languageDetector: String,
+        speechDetector: String,
+        threads: Int,
+        promise: Promise ->
+      val files = TinyAsrFiles(pathOf(location), codes, packs, paragraphs, languageDetector, speechDetector)
+      useRecognizer(RecognizerSource("tinyasr $files") { TinyAsrRecognizer(files, threads) }, promise)
+    }
+
+    AsyncFunction("unpackGzip") { source: String, destination: String ->
+      GZIPInputStream(File(pathOf(source)).inputStream()).use { input ->
+        File(pathOf(destination)).outputStream().use { output -> input.copyTo(output, UNPACK_BUFFER_BYTES) }
+      }
+      Unit
+    }
+
+    Function("setRecognizerLanguage") { language: String ->
+      recognition.execute { recognizerLanguage = language }
+    }
+
     /** Frees the recognizer, such as before its files are deleted. */
     AsyncFunction("unloadRecognizer") { promise: Promise ->
       recognition.execute {
@@ -281,15 +319,14 @@ class SpeechModule : Module() {
       }
     }
 
-    AsyncFunction("speakerEmbedding") { pcm: Uint8Array, promise: Promise ->
-      val bytes = ByteArray(pcm.byteLength).also { pcm.read(it, 0, pcm.byteLength) }
+    AsyncFunction("speakerEmbedding") { pcm: ByteArray, promise: Promise ->
       recognition.execute {
         val model = speakerModel
         if (model == null) {
           promise.reject(SpeakerModelException())
           return@execute
         }
-        val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val shorts = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val samples = FloatArray(shorts.remaining()) { shorts.get(it) / 32_768f }
         val embedding = profileEmbedding(model, capture.speechOnlySamples(samples), CAPTURE_SAMPLE_RATE * 3 / 2)
         if (embedding == null) promise.reject(SpeakerEmbeddingException())
@@ -322,6 +359,10 @@ class SpeechModule : Module() {
     /** Closes the microphone, sends the text of the speech that is left, then `onCaptureEnd`. */
     Function("finishCapture") {
       captureExecutor.execute { capture.finish() }
+    }
+
+    Function("splitCapture") {
+      captureExecutor.execute { capture.split() }
     }
 
     /** Closes the microphone and drops the speech that was not sent. */
@@ -403,7 +444,10 @@ class SpeechModule : Module() {
           sendEvent("onSpeechError", mapOf("id" to id, "code" to "inference-failed"))
           return@execute
         }
-        if (own == generation.get()) parts.put(SpeechPart(id, withReplyGain(audio.samples), audio.sampleRate, own))
+        val keepSeconds = if (spokenGeneration == own) LATER_PART_LEAD_SECONDS else FIRST_PART_LEAD_SECONDS
+        spokenGeneration = own
+        val samples = withoutLeadingSilence(withReplyGain(audio.samples), audio.sampleRate, keepSeconds)
+        if (own == generation.get()) parts.put(SpeechPart(id, samples, audio.sampleRate, own))
       }
     }
 
@@ -511,9 +555,13 @@ class SpeechModule : Module() {
 
   /** Loads a recognizer on the recognition executor. The same directory and model keep the loaded one. */
   private fun loadRecognizer(location: String, model: RecognizerModel, threads: Int, promise: Promise) {
+    val directory = pathOf(location)
+    useRecognizer(RecognizerSource("$model $directory") { OfflineSpeechRecognizer(directory, model, threads) }, promise)
+  }
+
+  private fun useRecognizer(source: RecognizerSource, promise: Promise) {
     recognition.execute {
-      val directory = pathOf(location)
-      if (recognizer?.directory == directory && recognizer?.model == model) {
+      if (recognizer != null && recognizerSource?.key == source.key) {
         promise.resolve(null)
         return@execute
       }
@@ -521,8 +569,8 @@ class SpeechModule : Module() {
       recognizer = null
       recognizerSource = null
       try {
-        recognizer = OfflineSpeechRecognizer(directory, model, threads)
-        recognizerSource = RecognizerSource(directory, model, threads)
+        recognizer = source.open()
+        recognizerSource = source
         promise.resolve(null)
       } catch (error: Throwable) {
         promise.reject(SpeechModelException())
@@ -552,10 +600,10 @@ class SpeechModule : Module() {
     }
   }
 
-  private fun reloadedRecognizer(): OfflineSpeechRecognizer? {
+  private fun reloadedRecognizer(): PhoneRecognizer? {
     val source = recognizerSource ?: return null
     return try {
-      OfflineSpeechRecognizer(source.directory, source.model, source.threads).also { recognizer = it }
+      source.open().also { recognizer = it }
     } catch (error: Throwable) {
       recognizerSource = null
       null
@@ -724,4 +772,4 @@ class SpeechModule : Module() {
   }
 }
 
-private data class RecognizerSource(val directory: String, val model: RecognizerModel, val threads: Int)
+private class RecognizerSource(val key: String, val open: () -> PhoneRecognizer)

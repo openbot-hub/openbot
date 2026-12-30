@@ -1,9 +1,10 @@
+import { joinEmailQuote, splitEmailQuote } from "@openbot/contracts/email-quote";
 import {
   type DraftAttachment,
   type EmailAccount,
   type EmailAccountInput,
+  type EmailAccountRefusal,
   type EmailDetectResult,
-  type EmailErrorCode,
   type EmailFolder,
   type EmailFolderRole,
   type EmailMessage,
@@ -11,7 +12,6 @@ import {
   type EmailOverview,
   type EmailPictureType,
   type EmailRule,
-  type EmailSecurity,
   type EmailSendInput,
   type EmailSignature,
   type EmailSignatureCardEntry,
@@ -28,16 +28,14 @@ import {
   type EmailThreadSummary,
   emailDraftsFolder,
   emailReplyRecipient,
+  hasEmailFormatting,
   isEmailAddress,
   isEmailDomain,
+  type McpSignInRelayPage,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-
-export interface EmailServerDraft {
-  host: string;
-  port: string;
-  security: EmailSecurity;
-}
+import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
+import type { EmailSort } from "@openbot/team-client/email-tag-order";
 
 export interface EmailConnectDraft {
   address: string;
@@ -85,6 +83,8 @@ export interface EmailData {
   accountScope: string | null;
   allInboxes: boolean;
   query: string;
+  tag: string | null;
+  sort: EmailSort;
   threads: EmailListItem[];
   unsearchable: string[];
   loading: boolean;
@@ -113,6 +113,13 @@ export interface EmailFlagsChange {
   flagged?: boolean;
 }
 
+export interface EmailSignInRelay {
+  page: McpSignInRelayPage | null;
+  open: () => void | Promise<void>;
+  paste: (address: string) => Promise<void>;
+  cancel: () => void;
+}
+
 export interface EmailModel {
   readonly data: EmailData;
   readonly canManage: boolean;
@@ -139,6 +146,9 @@ export interface EmailModel {
   setAccountScope(accountId: string): void;
   showAllInboxes(): void;
   setQuery(query: string): void;
+  setTagFilter(tagId: string | null): void;
+  clearListing(): void;
+  setSort(sort: EmailSort): void;
   loadMore(): void;
   select(key: string | null): void;
   preview(key: string | null): void;
@@ -160,7 +170,8 @@ export interface EmailModel {
   updateTag(tagId: string, change: { name?: string; hue?: number }): void;
   deleteTag(tagId: string): void;
   detect(address: string): Promise<EmailDetectResult | null>;
-  addAccount(input: EmailAccountInput): Promise<EmailErrorCode | null>;
+  addAccount(input: EmailAccountInput): Promise<EmailAccountRefusal | null>;
+  signIn(address: string, onRelay: (relay: EmailSignInRelay) => void): Promise<string | null>;
   connectDraft(): EmailConnectDraft | null;
   keepConnectDraft(draft: EmailConnectDraft | null): void;
   setDefaultAccount(accountId: string | null): Promise<boolean>;
@@ -211,26 +222,10 @@ export const EMAIL_FILTER_NAMES = {
   attachments: "email.filter.attachments",
 } as const satisfies Record<EmailFilter, AppTextKey>;
 
-export const EMAIL_ERROR_KEYS = {
-  auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
-  "oauth-only": "error.email.oauthOnly",
-  network: "error.email.network",
-  tls: "error.email.tls",
-  timeout: "error.email.timeout",
-  server: "error.email.server",
-  keywords: "error.email.keywords",
-  duplicate: "error.email.duplicate",
-  limit: "error.email.limit",
-  missing: "error.email.missing",
-  "too-large": "error.email.tooLarge",
-  "files-gone": "error.email.filesGone",
-  "sender-refused": "error.email.senderRefused",
-  "recipient-refused": "error.email.recipientRefused",
-  "message-refused": "error.email.messageRefused",
-  busy: "error.email.busy",
-  "maybe-sent": "error.email.maybeSent",
-} as const satisfies Record<EmailErrorCode, AppTextKey>;
+export const EMAIL_SORT_NAMES = {
+  date: "email.sort.date",
+  tags: "email.sort.tags",
+} as const satisfies Record<EmailSort, AppTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",
@@ -650,20 +645,6 @@ export function folderLabel(overview: EmailOverview | null, accountId: string, p
   return names.join(" / ");
 }
 
-export const EMAIL_PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  gmail: "Gmail",
-  icloud: "iCloud",
-  yahoo: "Yahoo",
-  aol: "AOL",
-  fastmail: "Fastmail",
-  zoho: "Zoho",
-  gmx: "GMX",
-  outlook: "Outlook",
-  proton: "Proton",
-  privateemail: "Private Email",
-  ionos: "IONOS",
-};
-
 const REPLY_PREFIX = /^re:\s/iu;
 
 export function defaultSignatureId(library: EmailTemplateLibrary, accountId: string): string | null {
@@ -682,29 +663,45 @@ export function withSignature(text: string, signature: string): string {
 
 export function resignedText(text: string, before: string, after: string, blank: boolean): string | null {
   if (before.trim() === "") return blank ? withSignature(text, after) : null;
-  const tail = withSignature("", before);
-  return text.endsWith(tail) ? withSignature(text.slice(0, -tail.length), after) : null;
+  const { own, quote } = splitEmailQuote(text);
+  const tail = signatureTail(own, before);
+  return tail === "" ? null : joinEmailQuote(withSignature(own.slice(0, -tail.length), after), quote);
+}
+
+export function signatureTail(text: string, signature: string): string {
+  const tail = withSignature("", signature);
+  return signature.trim() !== "" && splitEmailQuote(text).own.endsWith(tail) ? tail : "";
 }
 
 export function withoutSignature(text: string, signature: string): string {
-  const tail = withSignature("", signature);
-  return signature.trim() !== "" && text.endsWith(tail) ? text.slice(0, -tail.length) : text;
+  const { own } = splitEmailQuote(text);
+  return own.slice(0, own.length - signatureTail(own, signature).length);
+}
+
+export function hasMailText(text: string, signature: string): boolean {
+  return withoutSignature(text, signature).trim() !== "" || splitEmailQuote(text).quote !== "";
+}
+
+export function replacedSignature(text: string, signature: string): string {
+  return joinEmailQuote(withSignature(bodyBeforeSignature(text).trimEnd(), signature), splitEmailQuote(text).quote);
 }
 
 const SIGNATURE_LINE = /^--[ \t]*$/u;
 
 export function bodyBeforeSignature(text: string): string {
-  const lines = text.split("\n");
+  const { own } = splitEmailQuote(text);
+  const lines = own.split("\n");
   const delimiter = lines.findLastIndex((line) => SIGNATURE_LINE.test(line));
-  return delimiter === -1 ? text : lines.slice(0, delimiter).join("\n");
+  return delimiter === -1 ? own : lines.slice(0, delimiter).join("\n");
 }
 
 export function restoredDraftText(restored: string, newer: string): string {
   const newerBody = bodyBeforeSignature(newer).trim();
   if (newerBody === "") return restored;
   const restoredBody = bodyBeforeSignature(restored).trimEnd();
-  if (restoredBody.trim() === "" || restoredBody.trim() === newerBody) return newer;
-  return `${restoredBody}\n\n${newer.trimStart()}`;
+  const quote = splitEmailQuote(newer).quote === "" ? splitEmailQuote(restored).quote : "";
+  if (restoredBody.trim() === "" || restoredBody.trim() === newerBody) return joinEmailQuote(newer, quote);
+  return joinEmailQuote(`${restoredBody}\n\n${newer.trimStart()}`, quote);
 }
 
 export function restoredDraftList<T>(restored: readonly T[], newer: readonly T[], id: (item: T) => string): T[] {
@@ -766,7 +763,8 @@ export function newestDraft(messages: readonly EmailMessage[]): EmailMessage | u
 }
 
 export function editableDraft(message: EmailMessage | undefined): EmailMessage | undefined {
-  return message && message.attachments.length === 0 && !message.truncated ? message : undefined;
+  if (!message || message.attachments.length > 0 || message.truncated || hasEmailFormatting(message)) return undefined;
+  return message;
 }
 
 export function validAddresses(list: readonly string[]): string[] {

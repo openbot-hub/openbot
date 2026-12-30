@@ -134,13 +134,24 @@ interface Probe {
   ingress: SignalIngress;
   seeded: Promise<SeededRoutes>;
   delivered: string[];
+  reports: { missingRoutes: number; repairs: boolean[] };
   connects: () => number;
   reconnectsAfterOnline: () => number;
   states: string[];
   release: () => void;
 }
 
-function probe(hostId: string, platforms: readonly MessagingPlatform[], webhooks: boolean): Probe {
+interface ProbeFaults {
+  noWebhookRoute?: boolean;
+  refusedCredential?: boolean;
+}
+
+function probe(
+  hostId: string,
+  platforms: readonly MessagingPlatform[],
+  webhooks: boolean,
+  faults: ProbeFaults = {},
+): Probe {
   const machineToken = randomBytes(24).toString("base64url");
   const centralAuth = new CentralAuthManager({
     apiUrl: accountUrl,
@@ -148,8 +159,15 @@ function probe(hostId: string, platforms: readonly MessagingPlatform[], webhooks
     encrypt: (value) => Buffer.from(value),
     decrypt: (value) => value.toString(),
   });
-  centralAuth.useHostCredential(hostId, machineToken);
-  const pending = shimCall("/__host", { hostId, machineToken }).then(decodeSeeded);
+  centralAuth.useHostCredential(
+    hostId,
+    faults.refusedCredential ? randomBytes(24).toString("base64url") : machineToken,
+  );
+  const pending = shimCall("/__host", { hostId, machineToken }).then(async (seeded) => {
+    if (faults.noWebhookRoute) await shimCall("/__remove-webhook-routes", { hostId });
+    return decodeSeeded(seeded);
+  });
+  const reports: Probe["reports"] = { missingRoutes: 0, repairs: [] };
   const ingress = new SignalIngress({
     hostId: () => hostId,
     signedIn: () => true,
@@ -161,6 +179,16 @@ function probe(hostId: string, platforms: readonly MessagingPlatform[], webhooks
     issueIngressTickets: (id, routes, ingressHome) =>
       centralAuth.issueIngressTickets(id, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute: () => Effect.fail(new RemoteWorkflowError({ cause: new Error("GitHub is not used.") })),
+    webhookRoutesMissing: () => {
+      reports.missingRoutes += 1;
+      void shimCall("/__register-webhook-route", { hostId, machineToken });
+    },
+    repairHost: (refused) =>
+      Effect.sync(() => {
+        reports.repairs.push(refused);
+        if (refused) centralAuth.useHostCredential(hostId, machineToken);
+        return refused;
+      }),
   });
   const states: string[] = [];
   const delivered: string[] = [];
@@ -189,6 +217,7 @@ function probe(hostId: string, platforms: readonly MessagingPlatform[], webhooks
     ingress,
     seeded: pending,
     delivered,
+    reports,
     states,
     connects: () => states.filter((state) => state === "connecting").length,
     reconnectsAfterOnline: () => {
@@ -343,8 +372,9 @@ try {
     deliveries: combined.deliveries,
   };
   check(
-    "a new Worker: each open makes one account request",
-    combined.first.requests.length === combined.firstConnects &&
+    "a new Worker: each open makes at most one account request, and none when a newer open replaced it",
+    combined.first.requests.length >= 1 &&
+      combined.first.requests.length <= combined.firstConnects &&
       combined.first.requests.every((path) => path.includes("ingress-tickets")) &&
       combined.second.requests.length === 1,
     {
@@ -354,8 +384,8 @@ try {
     },
   );
   check(
-    "a new Worker: each open makes one D1 batch for all route tables",
-    combined.first.d1.batches === combined.firstConnects && combined.second.d1.batches === 1,
+    "a new Worker: each account request makes one D1 batch for all route tables",
+    combined.first.d1.batches === combined.first.requests.length && combined.second.d1.batches === 1,
     { starts: combined.firstConnects, first: combined.first.d1, later: combined.second.d1 },
   );
   check(
@@ -426,6 +456,27 @@ try {
     );
     await finish(entry);
   }
+  await setMode({ combined: true, telegram: true, failWebhook: 0 });
+  const [removedRoutes, refusedHost] = [
+    probe("host-routes-removed", [], true, { noWebhookRoute: true }),
+    probe("host-credential-refused", [], true, { refusedCredential: true }),
+  ];
+  await Promise.all(
+    [removedRoutes, refusedHost].map((entry) =>
+      until(() => entry.ingress.webhookReady(), "webhooks ready after a repair", 30_000).catch(() => undefined),
+    ),
+  );
+  check(
+    "removed webhook routes: the host registers them again and its webhooks connect",
+    removedRoutes.reports.missingRoutes > 0 && removedRoutes.ingress.webhookReady(),
+    removedRoutes.reports,
+  );
+  check(
+    "a refused credential: a host with only webhooks repairs its registration and its webhooks connect",
+    refusedHost.reports.repairs.includes(true) && refusedHost.ingress.webhookReady(),
+    refusedHost.reports,
+  );
+  await Promise.all([finish(removedRoutes), finish(refusedHost)]);
 } catch (error) {
   check("the scenarios ran to the end", false, error instanceof Error ? error.message : String(error));
 } finally {

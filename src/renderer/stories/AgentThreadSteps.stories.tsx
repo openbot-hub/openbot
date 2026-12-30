@@ -10,7 +10,9 @@ interface ThreadStepsArgs {
   steps: AgentStep[];
   answerId: string | null;
   running: boolean;
+  stepsOpen: boolean;
   approval?: AgentApproval | undefined;
+  queued?: AgentTask["queuedMessages"] | undefined;
 }
 
 const task: AgentTask = {
@@ -34,7 +36,7 @@ const idleTask: AgentTask = { ...task, state: "idle", activeTurnId: null };
 const noAction = () => undefined;
 
 function ThreadSteps(props: ThreadStepsArgs) {
-  const shownTask = () => (props.running ? task : idleTask);
+  const shownTask = () => ({ ...(props.running ? task : idleTask), queuedMessages: props.queued ?? [] });
   const activeSteps = () => (props.answerId === null ? props.steps : []);
   return (
     <div class="agent-threads-story" style={{ display: "flex", "flex-direction": "column" }}>
@@ -51,7 +53,7 @@ function ThreadSteps(props: ThreadStepsArgs) {
           messageId === props.answerId ? { durationMs: 26_000, failed: 1, closesTurn: true } : undefined
         }
         traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
-        stepsOpenByDefault
+        stepsOpenByDefault={props.stepsOpen}
         approval={props.approval}
         subagents={{ selectedId: null, onOpen: noAction }}
         onCopyMessage={noAction}
@@ -82,5 +84,6 @@ export const StepsBecomeAnswer: Story = {
     steps: [{ id: "step-1", kind: "thinking", text: "Reading the plan" }],
     answerId: null,
     running: true,
+    stepsOpen: true,
   },
 };

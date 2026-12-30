@@ -7,7 +7,7 @@ import { useText } from "../../text";
 import type { McpConnectSubject } from "./McpConnectShell";
 import { McpKeyDialog } from "./McpKeyDialog";
 import { McpLocalDialog } from "./McpLocalDialog";
-import { McpSignInDialog } from "./McpSignInDialog";
+import { McpSignInDialog, type McpSignInLinkSource } from "./McpSignInDialog";
 
 export interface McpConnectDialogProps {
   subject: McpConnectSubject;
@@ -20,8 +20,9 @@ export interface McpConnectDialogProps {
   hostName?: string | undefined;
   signInHostName?: string | undefined;
   onCancelSignIn?: (() => void) | undefined;
-  onCopySignInLink?: (() => Promise<void>) | undefined;
+  signInLink?: McpSignInLinkSource | undefined;
   onPasteSignInAddress?: ((address: string) => Promise<void>) | undefined;
+  onConnectAgain?: (() => Promise<void>) | undefined;
   signInExtra?: JSX.Element;
   signInStepper?: JSX.Element;
 }
@@ -72,8 +73,9 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
           stepper={props.signInStepper}
           hostName={props.signInHostName}
           onCancelSignIn={props.onCancelSignIn}
-          onCopySignInLink={props.onCopySignInLink}
+          link={props.signInLink}
           onPasteSignInAddress={props.onPasteSignInAddress}
+          onConnectAgain={props.onConnectAgain}
           alternative={alternative()}
         />
         {props.signInExtra}

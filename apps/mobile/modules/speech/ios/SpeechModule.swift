@@ -64,6 +64,16 @@ private func withReplyGain(_ samples: [Float]) -> [Float] {
   return samples.map { $0 * gain }
 }
 
+private let audibleSample: Float = 0.01
+private let firstPartLeadSeconds = 0.02
+private let laterPartLeadSeconds = 0.12
+
+private func withoutLeadingSilence(_ samples: [Float], sampleRate: Double, keeping seconds: Double) -> [Float] {
+  guard let audible = samples.firstIndex(where: { abs($0) >= audibleSample }) else { return samples }
+  let start = audible - Int(seconds * sampleRate)
+  return start > 0 ? Array(samples[start...]) : samples
+}
+
 private struct ScheduledPart {
   let token: Int
   let part: SpeechPart
@@ -127,8 +137,9 @@ private final class SupertonicVoice {
   }
 }
 
-private enum SpeechError: Error {
+enum SpeechError: Error {
   case modelLoadFailed
+  case unpackFailed
 }
 
 /// The files of the Parakeet TDT 0.6B v3 export, as `@openbot/contracts/speech-models` downloads them.
@@ -153,10 +164,15 @@ private let qwen3AsrFiles = (
   decoder: "decoder.int8.onnx"
 )
 
+protocol PhoneRecognizer: AnyObject {
+  var language: String { get set }
+  func decode(_ samples: [Float]) -> String
+}
+
 /// A speech model of the phone in sherpa-onnx. Parakeet TDT 0.6B v3 is the speech recognizer of
 /// desktop; Qwen3-ASR 0.6B also hears Chinese mixed with English. Both find the spoken language
 /// themselves. Only the recognition queue uses it.
-private final class OfflineSpeechRecognizer {
+private final class OfflineSpeechRecognizer: PhoneRecognizer {
   enum Model {
     case parakeet
     case qwen3Asr
@@ -165,9 +181,20 @@ private final class OfflineSpeechRecognizer {
     case senseVoice
   }
 
-  let directory: String
   let model: Model
   let recognizer: OpaquePointer
+  var language = "" {
+    didSet {
+      guard model == .whisper, language != oldValue else { return }
+      let strings = [strdup(language), strdup("transcribe")]
+      defer { strings.forEach { free($0) } }
+      var config = SherpaOnnxOfflineRecognizerConfig()
+      config.model_config.whisper.language = UnsafePointer(strings[0])
+      config.model_config.whisper.task = UnsafePointer(strings[1])
+      config.model_config.whisper.tail_paddings = -1
+      SherpaOnnxOfflineRecognizerSetConfig(recognizer, &config)
+    }
+  }
 
   init(directory: String, model: Model, threads: Int) throws {
     let file = { (name: String) in strdup((directory as NSString).appendingPathComponent(name)) }
@@ -247,7 +274,6 @@ private final class OfflineSpeechRecognizer {
     }
     defer { strings.forEach { free($0) } }
     guard let recognizer = SherpaOnnxCreateOfflineRecognizer(&config) else { throw SpeechError.modelLoadFailed }
-    self.directory = directory
     self.model = model
     self.recognizer = recognizer
   }
@@ -260,6 +286,7 @@ private final class OfflineSpeechRecognizer {
     guard !samples.isEmpty, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return "" }
     defer { SherpaOnnxDestroyOfflineStream(stream) }
     if model == .whisper { SherpaOnnxOfflineStreamSetOption(stream, "max_tokens_per_second", "15") }
+    if model == .qwen3Asr, !language.isEmpty { SherpaOnnxOfflineStreamSetOption(stream, "language", language) }
     samples.withUnsafeBufferPointer { buffer in
       SherpaOnnxAcceptWaveformOffline(stream, Int32(captureSampleRate), buffer.baseAddress, Int32(buffer.count))
     }
@@ -304,6 +331,7 @@ private let speechLoudness = 0.3
 /// Speech for this long starts a segment; silence for this long after it ends the segment.
 private let speechStartFrames = 3
 private let segmentEndFrames = 7
+private let settledFrames = 2
 /// A segment this long ends even while the user speaks, so one decode stays short.
 private let maximumSegmentSamples = 25 * 16_000
 /// Silence before speech is kept for this long, so the first word is not cut.
@@ -330,12 +358,16 @@ private final class SpeechCapture {
   private var spoke = false
   private var framesSinceInterim = 0
   private var interimRunning = false
+  private var segmentNumber = 0
+  private var firstSegmentAfterSplit = 0
+  private var voicedFrames = 0
+  private var settled: (segment: Int, voiced: Int, text: String)?
   /// Each start, finish and cancel makes the work of the session before it stale.
   private(set) var session = 0
   private(set) var mode: String?
 
   private let recognition: DispatchQueue
-  private let recognizer: () -> OfflineSpeechRecognizer?
+  private let recognizer: () -> PhoneRecognizer?
   private let send: (String, [String: Any]) -> Void
   private let interrupt: () -> Void
   private let release: (AVAudioEngine) -> Void
@@ -343,7 +375,7 @@ private final class SpeechCapture {
 
   init(
     recognition: DispatchQueue,
-    recognizer: @escaping () -> OfflineSpeechRecognizer?,
+    recognizer: @escaping () -> PhoneRecognizer?,
     send: @escaping (String, [String: Any]) -> Void,
     interrupt: @escaping () -> Void,
     release: @escaping (AVAudioEngine) -> Void,
@@ -747,11 +779,7 @@ private final class SpeechCapture {
 
   private func reset() {
     pending.removeAll()
-    segment.removeAll()
-    loudFrames = 0
-    quietFrames = 0
-    spoke = false
-    framesSinceInterim = 0
+    nextSegment()
   }
 
   private func stopEngine() {
@@ -856,8 +884,11 @@ private final class SpeechCapture {
       return
     }
     framesSinceInterim += 1
+    if speaking { voicedFrames += 1 }
     if quietFrames >= segmentEndFrames || segment.count >= maximumSegmentSamples {
       commit()
+    } else if quietFrames == settledFrames {
+      settle()
     } else if framesSinceInterim >= interimFrames && !interimRunning {
       interim()
     }
@@ -867,25 +898,58 @@ private final class SpeechCapture {
   private func commit() {
     let samples = segment
     let own = session
+    let number = segmentNumber
+    let voiced = voicedFrames
+    nextSegment()
+    recognition.async { [weak self] in
+      guard let self, let recognizer = self.recognizer() else { return }
+      let known = self.settled.flatMap { $0.segment == number && $0.voiced == voiced ? $0.text : nil }
+      let text = known ?? recognizer.decode(samples)
+      self.queue.async {
+        guard own == self.session, number >= self.firstSegmentAfterSplit else { return }
+        self.send("onCaptureText", ["text": text, "final": true, "settled": true])
+      }
+    }
+  }
+
+  private func nextSegment() {
     segment.removeAll()
     loudFrames = 0
     quietFrames = 0
     spoke = false
     framesSinceInterim = 0
+    segmentNumber += 1
+    voicedFrames = 0
+  }
+
+  private func settle() {
+    let samples = segment
+    let own = session
+    let number = segmentNumber
+    let voiced = voicedFrames
+    framesSinceInterim = 0
     recognition.async { [weak self] in
       guard let self, let recognizer = self.recognizer() else { return }
       let text = recognizer.decode(samples)
+      self.settled = (number, voiced, text)
       self.queue.async {
-        guard own == self.session else { return }
-        self.send("onCaptureText", ["text": text, "final": true])
+        guard own == self.session, number == self.segmentNumber, self.mode == "transcribe" else { return }
+        self.send("onCaptureText", ["text": text, "final": false, "settled": voiced == self.voicedFrames])
       }
     }
+  }
+
+  func split() {
+    guard mode == "transcribe" else { return }
+    nextSegment()
+    firstSegmentAfterSplit = segmentNumber
   }
 
   /// Shows the words of the segment so far. One runs at a time, so a slow phone skips some.
   private func interim() {
     let samples = segment
     let own = session
+    let number = segmentNumber
     framesSinceInterim = 0
     interimRunning = true
     recognition.async { [weak self] in
@@ -894,7 +958,7 @@ private final class SpeechCapture {
       self.queue.async {
         self.interimRunning = false
         // A final text of this segment can be on its way already; it is sent after this one.
-        guard own == self.session, self.mode == "transcribe" else { return }
+        guard own == self.session, number == self.segmentNumber, self.mode == "transcribe" else { return }
         self.send("onCaptureText", ["text": text, "final": false])
       }
     }
@@ -988,6 +1052,16 @@ private final class CuePlayer {
       }
     }
   }
+
+  func whenFinished(_ action: @escaping () -> Void) {
+    queue.async { [self] in
+      guard let remaining = players.filter(\.isPlaying).map({ $0.duration - $0.currentTime }).max() else {
+        action()
+        return
+      }
+      queue.asyncAfter(deadline: .now() + max(remaining, 0.05)) { [self] in whenFinished(action) }
+    }
+  }
 }
 
 private final class SpeechPlayer {
@@ -1065,6 +1139,13 @@ private final class SpeechPlayer {
     scheduled.removeAll()
     paused = false
     node.stop()
+  }
+
+  func stopIdleEngine() {
+    guard engine === ownEngine, scheduled.isEmpty, ownEngine.isRunning else { return }
+    node.stop()
+    ownEngine.stop()
+    voiceAudioLog.notice("Reply player engine stopped")
   }
 
   func leave(_ shared: AVAudioEngine) {
@@ -1295,12 +1376,18 @@ public class SpeechModule: Module {
   private let synthesis = DispatchQueue(label: "run.openbot.speech.synthesis", qos: .userInitiated)
   private var voice: SupertonicVoice?
   /// Only `recognitionQueue` reads and writes it.
-  private var recognizer: OfflineSpeechRecognizer?
+  private var recognizer: PhoneRecognizer?
+  private var recognizerKey = ""
+  private var recognizerLanguage = ""
   private let recognitionQueue = DispatchQueue(label: "run.openbot.speech.recognition", qos: .userInitiated)
   private var observers: [NSObjectProtocol] = []
   private lazy var capture: SpeechCapture = SpeechCapture(
     recognition: recognitionQueue,
-    recognizer: { [weak self] in self?.recognizer },
+    recognizer: { [weak self] in
+      guard let self, let recognizer = self.recognizer else { return nil }
+      recognizer.language = self.recognizerLanguage
+      return recognizer
+    },
     send: { [weak self] name, body in self?.sendEvent(name, body) },
     interrupt: { [weak self] in
       guard let self else { return }
@@ -1328,6 +1415,7 @@ public class SpeechModule: Module {
   private let lock = NSLock()
   /// Each stop makes the parts that wait or play stale.
   private var generation = 0
+  private var spokenGeneration = -1
   private let hold = AudioHold()
   private var speakerModel: SpeakerModel?
   private let cuePlayer = CuePlayer()
@@ -1339,14 +1427,21 @@ public class SpeechModule: Module {
 
   /// Loads a recognizer on the recognition queue. The same directory and model keep the loaded one.
   private func loadRecognizer(_ directory: URL, model: OfflineSpeechRecognizer.Model, threads: Int, promise: Promise) {
+    useRecognizer("\(model) \(directory.path)", promise: promise) {
+      try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+    }
+  }
+
+  private func useRecognizer(_ key: String, promise: Promise, open: @escaping () throws -> PhoneRecognizer) {
     recognitionQueue.async {
-      if self.recognizer?.directory == directory.path && self.recognizer?.model == model {
+      if self.recognizer != nil && self.recognizerKey == key {
         promise.resolve(nil)
         return
       }
       self.recognizer = nil
       do {
-        self.recognizer = try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+        self.recognizer = try open()
+        self.recognizerKey = key
         promise.resolve(nil)
       } catch {
         promise.reject("ERR_SPEECH_MODEL", "The speech recognition model could not load.")
@@ -1474,6 +1569,28 @@ public class SpeechModule: Module {
 
     AsyncFunction("loadSenseVoiceRecognizer") { (directory: URL, threads: Int, promise: Promise) in
       self.loadRecognizer(directory, model: .senseVoice, threads: threads, promise: promise)
+    }
+
+    AsyncFunction("loadTinyAsrRecognizer") {
+      (
+        directory: URL, codes: [String], packs: [String], paragraphs: String, languageDetector: String,
+        speechDetector: String, threads: Int, promise: Promise
+      ) in
+      let files = TinyAsrFiles(
+        directory: directory, codes: codes, packs: packs, paragraphs: paragraphs, languageDetector: languageDetector,
+        speechDetector: speechDetector
+      )
+      self.useRecognizer("tinyasr \(directory.path) \(codes) \(packs)", promise: promise) {
+        try TinyAsrRecognizer(files: files, threads: threads)
+      }
+    }
+
+    AsyncFunction("unpackGzip") { (source: URL, destination: URL) in
+      try unpackGzip(source, to: destination)
+    }
+
+    Function("setRecognizerLanguage") { (language: String) in
+      self.recognitionQueue.async { self.recognizerLanguage = language }
     }
 
     /// Frees the recognizer, such as before its files are deleted.
@@ -1620,6 +1737,11 @@ public class SpeechModule: Module {
       capture.queue.async { capture.finish() }
     }
 
+    Function("splitCapture") {
+      let capture = self.capture
+      capture.queue.async { capture.split() }
+    }
+
     /// Closes the microphone and drops the speech that was not sent.
     Function("cancelCapture") {
       let capture = self.capture
@@ -1679,7 +1801,13 @@ public class SpeechModule: Module {
           self.sendEvent("onSpeechError", ["id": id, "code": "inference-failed"])
           return
         }
-        self.enqueue(SpeechPart(id: id, samples: withReplyGain(audio.samples), sampleRate: audio.sampleRate), generation: own)
+        let samples = withoutLeadingSilence(
+          withReplyGain(audio.samples),
+          sampleRate: audio.sampleRate,
+          keeping: self.spokenGeneration == own ? laterPartLeadSeconds : firstPartLeadSeconds
+        )
+        self.spokenGeneration = own
+        self.enqueue(SpeechPart(id: id, samples: samples, sampleRate: audio.sampleRate), generation: own)
       }
     }
 
@@ -1710,6 +1838,16 @@ public class SpeechModule: Module {
       self.lock.unlock()
       let player = self.player
       player.queue.async { player.stop() }
+    }
+
+    AsyncFunction("stopIdlePlayback") { (promise: Promise) in
+      let player = self.player
+      self.cuePlayer.whenFinished {
+        player.queue.async {
+          player.stopIdleEngine()
+          promise.resolve(nil)
+        }
+      }
     }
 
     OnDestroy {

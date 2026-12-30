@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "مضغوط",
   "settings.chatLineSpacing.regular": "عادي",
   "settings.chatLineSpacing.relaxed": "مريح",
+  "settings.chatWidth.title": "عرض الدردشة",
+  "settings.chatWidth.description": "المساحة التي تشغلها الرسائل في نافذة عريضة.",
+  "settings.chatWidth.narrow": "ضيق",
+  "settings.chatWidth.default": "الافتراضي",
+  "settings.chatWidth.full": "كامل",
   "settings.motion.title": "الحركة",
   "settings.backgroundBlur.title": "تمويه الخلفية",
   "settings.backgroundBlur.description": "تمويه خلف القوائم ومربعات الحوار. يبدأ متوقفًا على جهاز بلا GPU.",
@@ -125,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "إبقاء هذا الحاسوب في وضع التشغيل",
   "settings.keepAwake.description":
     "تعمل المهام الدورية في موعدها ما دام الحاسوب متصلًا بالكهرباء. يمكن أن تنطفئ الشاشة مع ذلك.",
+  "settings.keepAwakeOffer.title": "هل تريد إبقاء هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء؟",
+  "settings.keepAwakeOffer.body":
+    "لا يمكن لهاتفك وللأعضاء الوصول إلى وكلائك إلا عندما يكون هذا الحاسوب في وضع التشغيل. ما زال بإمكان الشاشة أن تنطفئ. وعند استخدام البطارية أو إغلاق الغطاء، قد يدخل الحاسوب في وضع السكون.",
+  "settings.keepAwakeOffer.accept": "إبقاؤه مشغّلًا",
+  "settings.keepAwakeOffer.decline": "لا، شكرًا",
+  "settings.keepAwakeOffer.accepted":
+    "يبقى هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء. يمكنك تغيير ذلك في الإعدادات > سلوك التطبيق.",
   "settings.keepAwakeOnBattery.title": "على البطارية أيضًا",
   "settings.keepAwakeOnBattery.description": "إبقاء الحاسوب في وضع التشغيل على البطارية أيضًا. تنفد البطارية أسرع.",
   "settings.restoreWorkspace.title": "استعادة آخر مساحة عمل عند التشغيل",
@@ -453,13 +465,17 @@ export const messages = {
     "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة. على شاشة ذات نتوء، حرّك المؤشر إلى النتوء لرؤيتهما.",
   "settings.notch.displays.title": "العرض على شاشات إضافية",
   "settings.notch.displays.description": "عرض Dynamic Island على الشاشات الخارجية المتصلة.",
+  "settings.notch.position.title": "الموضع",
+  "settings.notch.position.description": "اسحب الجزيرة إلى أي مكان على الشاشة.",
+  "settings.notch.position.reset": "إعادة تعيين",
   "settings.notch.haptics.title": "الاستجابة اللمسية",
   "settings.notch.haptics.description": "استخدام لوحة التتبع Force Touch لتأكيد التفاعلات مع Dynamic Island.",
   "settings.notch.servers.title": "الخوادم",
   "settings.notch.servers.description": "اختر الخوادم التي تعرض عناصر في الجزيرة.",
   "settings.notch.servers.later": "عرض الخوادم التي تضيفها لاحقًا",
   "settings.notch.size.title": "الحجم",
-  "settings.notch.size.description": "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا.",
+  "settings.notch.size.description":
+    "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا. عند أصغر عرض، تبقى داخل النتوء ولا تعرض الحالة إلا عند فتحها.",
   "settings.notch.size.reset": "إعادة التعيين إلى الافتراضي",
   "settings.notch.size.width": "العرض",
   "settings.notch.size.height": "الارتفاع",
@@ -498,6 +514,8 @@ export const messages = {
     "اسحب لتغيير حجم الشريط فوق التطبيقات الأخرى. في النافذة الرئيسية، يتبع الشريط حجم الواجهة.",
   "settings.agentDock.autoHide.title": "إخفاء عند عدم الاستخدام",
   "settings.agentDock.autoHide.description": "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره. مع خيار «الشاشة» الحالي، يختفي الشريط عندما تكون نافذة OpenBot في المقدمة، حتى لو كان هذا الخيار متوقفًا.",
   "settings.agentDock.edgeStrip.title": "إظهار شريط رفيع عند الحافة",
   "settings.agentDock.edgeStrip.description":
     "يبقى شريط رفيع حيث يختفي الشريط. قرّب المؤشر منه لإظهار الشريط. تمر موجة ألوان على الشريط عندما يسألك وكيل عن شيء.",
@@ -531,6 +549,46 @@ export const messages = {
   "settings.tab.computerUse.title": "التحكم في الحاسوب",
   "settings.tab.computerUse.description":
     "السماح للوكلاء في OpenBot على هذا الحاسوب برؤية تطبيقاته واستخدامها. يستخدم الوكلاء على خادم آخر حاسوب ذلك الخادم.",
+  "settings.tab.glide.description": "اختر كيف يبدأ Glide ويرد ويخطط على هذا الكمبيوتر.",
+  "settings.glide.permissions.title": "الأذونات",
+  "settings.glide.permissions.description": "يستخدمها Glide لرؤية الشاشة واستخدام التطبيقات وسماعك.",
+  "settings.glide.microphone.title": "الميكروفون",
+  "settings.glide.microphone.description": "يتيح لـ Glide سماع طلباتك المنطوقة.",
+  "settings.glide.start.title": "عند فتح Glide",
+  "settings.glide.talkKey.title": "مفتاح التحدث بالضغط",
+  "settings.glide.talkKey.description":
+    "في وضع الضغط للتحدث، اضغط مطولًا على المفتاح في أي تطبيق بينما Glide مفتوح على Mac وWindows، أو عندما تكون نافذة Glide نشطة على Linux. اتركه لإرسال طلبك.",
+  "settings.glide.start.input.title": "وضع الإدخال",
+  "settings.glide.start.input.description":
+    "يبقى الميكروفون متوقفًا في وضع الكتابة. في وضع الضغط للتحدث على Mac وWindows، اضغط مطولًا على اختصار Glide في أي تطبيق للتحدث.",
+  "settings.glide.start.screen.title": "مشاركة الشاشة",
+  "settings.glide.start.screen.description": "يرى Glide الشاشة ويستخدمها فور فتحه. لا يسأل في كل مرة.",
+  "settings.glide.voice.title": "التعرف على الكلام",
+  "settings.glide.voice.description": "يستخدم Glide نموذج الكلام واللغات من إعدادات الصوت.",
+  "settings.glide.reply.title": "الردود على الشاشة",
+  "settings.glide.replySize.title": "حجم النص",
+  "settings.glide.replySize.description": "يستخدم Glide هذا الحجم عندما لا يختار النموذج حجمًا.",
+  "settings.glide.replySize.small": "صغير",
+  "settings.glide.replySize.medium": "متوسط",
+  "settings.glide.replySize.large": "كبير",
+  "settings.glide.replySize.huge": "كبير جدًا",
+  "settings.glide.replyColor.title": "لون النص",
+  "settings.glide.replyColor.description": "يستخدم Glide هذا اللون عندما لا يختار النموذج لونًا.",
+  "settings.glide.replyColor.automatic": "تلقائي",
+  "settings.glide.replyColor.white": "أبيض",
+  "settings.glide.replyColor.yellow": "أصفر",
+  "settings.glide.replyColor.blue": "أزرق",
+  "settings.glide.replyColor.green": "أخضر",
+  "settings.glide.replyColor.orange": "برتقالي",
+  "settings.glide.replyColor.pink": "وردي",
+  "settings.glide.speakReplies.title": "نطق الردود",
+  "settings.glide.speakReplies.description": "قراءة ردود Glide القصيرة بصوت عالٍ والتوقف فور بدء كلامك.",
+  "settings.glide.choice.title": "إعدادات النموذج",
+  "settings.glide.model.title": "النموذج",
+  "settings.glide.model.description": "يستخدم Glide نموذجًا على الخادم النشط. لا تحتاج إلى وكيل محادثة.",
+  "settings.glide.model.automatic": "تلقائي",
+  "settings.glide.fastMode.title": "الوضع السريع",
+  "settings.glide.fastMode.description": "يرد النموذج أسرع ويستهلك قدرًا أكبر من استخدام خطتك.",
   "settings.tab.profile.title": "الملف الشخصي",
   "settings.tab.profile.description": "إدارة كيفية ظهورك في OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -847,7 +905,7 @@ export const messages = {
   "settings.updates.actionFailed": "تعذّر تحديث OpenBot.",
   "settings.updates.autoInstall.title": "تثبيت التحديثات تلقائيًا",
   "settings.updates.autoInstall.description":
-    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما يكون الوكلاء في وضع الخمول. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
+    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما تكون بعيدًا عن الكمبيوتر ويكون الوكلاء في وضع الخمول. ينتظر ما دام هناك نص غير محفوظ، ولا يطلب كلمة مرور أبدًا. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
   "settings.updates.idleRestart.title": "إعادة تشغيل OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "يعيد OpenBot التشغيل عندما لا يعمل أي وكيل. تستمر المهام الدورية في العمل حتى ذلك الحين.",
@@ -978,12 +1036,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
   "settings.voice.language.parakeetChoose":
-    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size})، الذي لا يُظهر النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size})، الذي لا يُظهر النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.automatic": "تلقائي",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "يكتشف OpenBot على هذا الكمبيوتر متى تنتهي من الكلام. ويمكنه إرسال كلامك قبل انتهاء فترة التوقف أدناه.",
   "settings.voice.pause.title": "التوقف قبل الإرسال",
   "settings.voice.pause.description":
     "في المحادثة الصوتية، يرسل OpenBot كلماتك عندما تتوقف عن الكلام لهذه المدة. اختر توقفًا أطول إذا كنت تتكلم ببطء أو تتوقف للتفكير. صوت Codex وGemini المباشر يحدد النهاية بنفسه.",
@@ -1157,6 +1218,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "لا يوجد هنا بعد نموذج يعرف هذه اللغات جيدًا: {languages}.",
   "settings.voice.model.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
+  "settings.voice.model.tinyasr.description":
+    "الأسرع. تنزيل صغير لكل لغة، عبر 65 لغة. يكتشف اللغة المنطوقة تلقائيًا، أو يمكنك تحديد لغة.",
   "settings.voice.model.parakeetUltra.description":
     "أخطاء أقل من Parakeet TDT، في اللغات الأوروبية الـ25 نفسها. يتعرّف على اللغة المنطوقة بنفسه.",
   "settings.voice.model.qwen.description":
@@ -1171,10 +1234,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "يتعرّف Lomasub-open على التايلاندية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.languages.title": "اللغات المفضلة",
+  "settings.voice.languages.tinyasrDescription":
+    "اختر اللغات التي تتحدثها. يثبّت TinyASR الإنجليزية وحزمة صغيرة لكل لغة هنا، ويكتشفها تلقائيًا.",
   "settings.voice.languages.description":
     "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
-  "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "settings.voice.languages.dialogDescription":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.search": "ابحث عن لغات",
   "settings.voice.languages.chosen": "لغاتك",
   "settings.voice.languages.all": "كل اللغات",
@@ -1308,6 +1374,12 @@ export const messages = {
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
   "settings.transfer.copy.notCopiedNoFiles":
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.historyDescription":
+    "الدردشات والسلاسل الجانبية ورسائل القنوات، مع ملفاتها. لا تُنسخ رسائل القنوات من الوكلاء غير المحددين. قد يستغرق النسخ وقتًا أطول.",
   "settings.transfer.copy.submit": {
     zero: "لا وكلاء للنسخ",
     one: "نسخ وكيل واحد",

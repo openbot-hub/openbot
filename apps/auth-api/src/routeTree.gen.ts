@@ -171,6 +171,7 @@ import { Route as V1MeActivityRouteImport } from './routes/v1/me/activity'
 import { Route as V1MeAnalyticsRouteImport } from './routes/v1/me/analytics'
 import { Route as V1MeAvatarRouteImport } from './routes/v1/me/avatar'
 import { Route as V1MeChatColorRouteImport } from './routes/v1/me/chat-color'
+import { Route as V1MeComputerLinkRouteImport } from './routes/v1/me/computer-link'
 import { Route as V1MeDeletionRouteImport } from './routes/v1/me/deletion'
 import { Route as V1MeFollowUpsRouteImport } from './routes/v1/me/follow-ups'
 import { Route as V1MeProfileRouteImport } from './routes/v1/me/profile'
@@ -228,6 +229,7 @@ import { Route as V1MarketplaceAgentsAgentIdRouteImport } from './routes/v1/mark
 import { Route as V1MarketplaceAgentsMineRouteImport } from './routes/v1/marketplace/agents/mine'
 import { Route as V1MeBillingIndexRouteImport } from './routes/v1/me/billing/index'
 import { Route as V1MeBillingDetailsRouteImport } from './routes/v1/me/billing/details'
+import { Route as V1MeBillingPaymentDueRouteImport } from './routes/v1/me/billing/payment-due'
 import { Route as V1MeBillingPortalRouteImport } from './routes/v1/me/billing/portal'
 import { Route as V1MeBillingStorageRouteImport } from './routes/v1/me/billing/storage'
 import { Route as V1MeCreditsIndexRouteImport } from './routes/v1/me/credits/index'
@@ -237,9 +239,11 @@ import { Route as V1MeCreditsRedeemRouteImport } from './routes/v1/me/credits/re
 import { Route as V1MeCreditsTransferRouteImport } from './routes/v1/me/credits/transfer'
 import { Route as V1MeLicenseIndexRouteImport } from './routes/v1/me/license/index'
 import { Route as V1MeLicenseCheckoutRouteImport } from './routes/v1/me/license/checkout'
+import { Route as V1MeLicenseOrganizationRouteImport } from './routes/v1/me/license/organization'
 import { Route as V1MeLicensePlanRouteImport } from './routes/v1/me/license/plan'
 import { Route as V1MeLicenseReminderRouteImport } from './routes/v1/me/license/reminder'
 import { Route as V1MeLicenseRenewalRouteImport } from './routes/v1/me/license/renewal'
+import { Route as V1MeLicenseSeatsRouteImport } from './routes/v1/me/license/seats'
 import { Route as V1MeLicenseUsersRouteImport } from './routes/v1/me/license/users'
 import { Route as V1MediaJobsIndexRouteImport } from './routes/v1/media/jobs/index'
 import { Route as V1MobileAuthCompanyExchangeRouteImport } from './routes/v1/mobile-auth/company/exchange'
@@ -1162,6 +1166,11 @@ const V1MeChatColorRoute = V1MeChatColorRouteImport.update({
   path: '/chat-color',
   getParentRoute: () => V1MeRoute,
 } as any)
+const V1MeComputerLinkRoute = V1MeComputerLinkRouteImport.update({
+  id: '/computer-link',
+  path: '/computer-link',
+  getParentRoute: () => V1MeRoute,
+} as any)
 const V1MeDeletionRoute = V1MeDeletionRouteImport.update({
   id: '/deletion',
   path: '/deletion',
@@ -1452,6 +1461,11 @@ const V1MeBillingDetailsRoute = V1MeBillingDetailsRouteImport.update({
   path: '/billing/details',
   getParentRoute: () => V1MeRoute,
 } as any)
+const V1MeBillingPaymentDueRoute = V1MeBillingPaymentDueRouteImport.update({
+  id: '/billing/payment-due',
+  path: '/billing/payment-due',
+  getParentRoute: () => V1MeRoute,
+} as any)
 const V1MeBillingPortalRoute = V1MeBillingPortalRouteImport.update({
   id: '/billing/portal',
   path: '/billing/portal',
@@ -1497,6 +1511,11 @@ const V1MeLicenseCheckoutRoute = V1MeLicenseCheckoutRouteImport.update({
   path: '/license/checkout',
   getParentRoute: () => V1MeRoute,
 } as any)
+const V1MeLicenseOrganizationRoute = V1MeLicenseOrganizationRouteImport.update({
+  id: '/license/organization',
+  path: '/license/organization',
+  getParentRoute: () => V1MeRoute,
+} as any)
 const V1MeLicensePlanRoute = V1MeLicensePlanRouteImport.update({
   id: '/license/plan',
   path: '/license/plan',
@@ -1510,6 +1529,11 @@ const V1MeLicenseReminderRoute = V1MeLicenseReminderRouteImport.update({
 const V1MeLicenseRenewalRoute = V1MeLicenseRenewalRouteImport.update({
   id: '/license/renewal',
   path: '/license/renewal',
+  getParentRoute: () => V1MeRoute,
+} as any)
+const V1MeLicenseSeatsRoute = V1MeLicenseSeatsRouteImport.update({
+  id: '/license/seats',
+  path: '/license/seats',
   getParentRoute: () => V1MeRoute,
 } as any)
 const V1MeLicenseUsersRoute = V1MeLicenseUsersRouteImport.update({
@@ -2286,6 +2310,7 @@ export interface FileRoutesByFullPath {
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
   '/v1/me/chat-color': typeof V1MeChatColorRoute
+  '/v1/me/computer-link': typeof V1MeComputerLinkRoute
   '/v1/me/deletion': typeof V1MeDeletionRoute
   '/v1/me/follow-ups': typeof V1MeFollowUpsRoute
   '/v1/me/profile': typeof V1MeProfileRoute
@@ -2341,6 +2366,7 @@ export interface FileRoutesByFullPath {
   '/v1/marketplace/agents/$agentId': typeof V1MarketplaceAgentsAgentIdRouteWithChildren
   '/v1/marketplace/agents/mine': typeof V1MarketplaceAgentsMineRoute
   '/v1/me/billing/details': typeof V1MeBillingDetailsRoute
+  '/v1/me/billing/payment-due': typeof V1MeBillingPaymentDueRoute
   '/v1/me/billing/portal': typeof V1MeBillingPortalRoute
   '/v1/me/billing/storage': typeof V1MeBillingStorageRoute
   '/v1/me/credits/activity': typeof V1MeCreditsActivityRoute
@@ -2348,9 +2374,11 @@ export interface FileRoutesByFullPath {
   '/v1/me/credits/redeem': typeof V1MeCreditsRedeemRoute
   '/v1/me/credits/transfer': typeof V1MeCreditsTransferRoute
   '/v1/me/license/checkout': typeof V1MeLicenseCheckoutRoute
+  '/v1/me/license/organization': typeof V1MeLicenseOrganizationRoute
   '/v1/me/license/plan': typeof V1MeLicensePlanRoute
   '/v1/me/license/reminder': typeof V1MeLicenseReminderRoute
   '/v1/me/license/renewal': typeof V1MeLicenseRenewalRoute
+  '/v1/me/license/seats': typeof V1MeLicenseSeatsRoute
   '/v1/me/license/users': typeof V1MeLicenseUsersRoute
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
@@ -2622,6 +2650,7 @@ export interface FileRoutesByTo {
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
   '/v1/me/chat-color': typeof V1MeChatColorRoute
+  '/v1/me/computer-link': typeof V1MeComputerLinkRoute
   '/v1/me/deletion': typeof V1MeDeletionRoute
   '/v1/me/follow-ups': typeof V1MeFollowUpsRoute
   '/v1/me/profile': typeof V1MeProfileRoute
@@ -2677,6 +2706,7 @@ export interface FileRoutesByTo {
   '/v1/marketplace/agents/$agentId': typeof V1MarketplaceAgentsAgentIdRouteWithChildren
   '/v1/marketplace/agents/mine': typeof V1MarketplaceAgentsMineRoute
   '/v1/me/billing/details': typeof V1MeBillingDetailsRoute
+  '/v1/me/billing/payment-due': typeof V1MeBillingPaymentDueRoute
   '/v1/me/billing/portal': typeof V1MeBillingPortalRoute
   '/v1/me/billing/storage': typeof V1MeBillingStorageRoute
   '/v1/me/credits/activity': typeof V1MeCreditsActivityRoute
@@ -2684,9 +2714,11 @@ export interface FileRoutesByTo {
   '/v1/me/credits/redeem': typeof V1MeCreditsRedeemRoute
   '/v1/me/credits/transfer': typeof V1MeCreditsTransferRoute
   '/v1/me/license/checkout': typeof V1MeLicenseCheckoutRoute
+  '/v1/me/license/organization': typeof V1MeLicenseOrganizationRoute
   '/v1/me/license/plan': typeof V1MeLicensePlanRoute
   '/v1/me/license/reminder': typeof V1MeLicenseReminderRoute
   '/v1/me/license/renewal': typeof V1MeLicenseRenewalRoute
+  '/v1/me/license/seats': typeof V1MeLicenseSeatsRoute
   '/v1/me/license/users': typeof V1MeLicenseUsersRoute
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
@@ -2963,6 +2995,7 @@ export interface FileRoutesById {
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
   '/v1/me/chat-color': typeof V1MeChatColorRoute
+  '/v1/me/computer-link': typeof V1MeComputerLinkRoute
   '/v1/me/deletion': typeof V1MeDeletionRoute
   '/v1/me/follow-ups': typeof V1MeFollowUpsRoute
   '/v1/me/profile': typeof V1MeProfileRoute
@@ -3018,6 +3051,7 @@ export interface FileRoutesById {
   '/v1/marketplace/agents/$agentId': typeof V1MarketplaceAgentsAgentIdRouteWithChildren
   '/v1/marketplace/agents/mine': typeof V1MarketplaceAgentsMineRoute
   '/v1/me/billing/details': typeof V1MeBillingDetailsRoute
+  '/v1/me/billing/payment-due': typeof V1MeBillingPaymentDueRoute
   '/v1/me/billing/portal': typeof V1MeBillingPortalRoute
   '/v1/me/billing/storage': typeof V1MeBillingStorageRoute
   '/v1/me/credits/activity': typeof V1MeCreditsActivityRoute
@@ -3025,9 +3059,11 @@ export interface FileRoutesById {
   '/v1/me/credits/redeem': typeof V1MeCreditsRedeemRoute
   '/v1/me/credits/transfer': typeof V1MeCreditsTransferRoute
   '/v1/me/license/checkout': typeof V1MeLicenseCheckoutRoute
+  '/v1/me/license/organization': typeof V1MeLicenseOrganizationRoute
   '/v1/me/license/plan': typeof V1MeLicensePlanRoute
   '/v1/me/license/reminder': typeof V1MeLicenseReminderRoute
   '/v1/me/license/renewal': typeof V1MeLicenseRenewalRoute
+  '/v1/me/license/seats': typeof V1MeLicenseSeatsRoute
   '/v1/me/license/users': typeof V1MeLicenseUsersRoute
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
@@ -3301,6 +3337,7 @@ export interface FileRouteTypes {
     | '/v1/me/analytics'
     | '/v1/me/avatar'
     | '/v1/me/chat-color'
+    | '/v1/me/computer-link'
     | '/v1/me/deletion'
     | '/v1/me/follow-ups'
     | '/v1/me/profile'
@@ -3356,6 +3393,7 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/$agentId'
     | '/v1/marketplace/agents/mine'
     | '/v1/me/billing/details'
+    | '/v1/me/billing/payment-due'
     | '/v1/me/billing/portal'
     | '/v1/me/billing/storage'
     | '/v1/me/credits/activity'
@@ -3363,9 +3401,11 @@ export interface FileRouteTypes {
     | '/v1/me/credits/redeem'
     | '/v1/me/credits/transfer'
     | '/v1/me/license/checkout'
+    | '/v1/me/license/organization'
     | '/v1/me/license/plan'
     | '/v1/me/license/reminder'
     | '/v1/me/license/renewal'
+    | '/v1/me/license/seats'
     | '/v1/me/license/users'
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
@@ -3637,6 +3677,7 @@ export interface FileRouteTypes {
     | '/v1/me/analytics'
     | '/v1/me/avatar'
     | '/v1/me/chat-color'
+    | '/v1/me/computer-link'
     | '/v1/me/deletion'
     | '/v1/me/follow-ups'
     | '/v1/me/profile'
@@ -3692,6 +3733,7 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/$agentId'
     | '/v1/marketplace/agents/mine'
     | '/v1/me/billing/details'
+    | '/v1/me/billing/payment-due'
     | '/v1/me/billing/portal'
     | '/v1/me/billing/storage'
     | '/v1/me/credits/activity'
@@ -3699,9 +3741,11 @@ export interface FileRouteTypes {
     | '/v1/me/credits/redeem'
     | '/v1/me/credits/transfer'
     | '/v1/me/license/checkout'
+    | '/v1/me/license/organization'
     | '/v1/me/license/plan'
     | '/v1/me/license/reminder'
     | '/v1/me/license/renewal'
+    | '/v1/me/license/seats'
     | '/v1/me/license/users'
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
@@ -3977,6 +4021,7 @@ export interface FileRouteTypes {
     | '/v1/me/analytics'
     | '/v1/me/avatar'
     | '/v1/me/chat-color'
+    | '/v1/me/computer-link'
     | '/v1/me/deletion'
     | '/v1/me/follow-ups'
     | '/v1/me/profile'
@@ -4032,6 +4077,7 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/$agentId'
     | '/v1/marketplace/agents/mine'
     | '/v1/me/billing/details'
+    | '/v1/me/billing/payment-due'
     | '/v1/me/billing/portal'
     | '/v1/me/billing/storage'
     | '/v1/me/credits/activity'
@@ -4039,9 +4085,11 @@ export interface FileRouteTypes {
     | '/v1/me/credits/redeem'
     | '/v1/me/credits/transfer'
     | '/v1/me/license/checkout'
+    | '/v1/me/license/organization'
     | '/v1/me/license/plan'
     | '/v1/me/license/reminder'
     | '/v1/me/license/renewal'
+    | '/v1/me/license/seats'
     | '/v1/me/license/users'
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
@@ -5521,6 +5569,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1MeChatColorRouteImport
       parentRoute: typeof V1MeRoute
     }
+    '/v1/me/computer-link': {
+      id: '/v1/me/computer-link'
+      path: '/computer-link'
+      fullPath: '/v1/me/computer-link'
+      preLoaderRoute: typeof V1MeComputerLinkRouteImport
+      parentRoute: typeof V1MeRoute
+    }
     '/v1/me/deletion': {
       id: '/v1/me/deletion'
       path: '/deletion'
@@ -5920,6 +5975,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1MeBillingDetailsRouteImport
       parentRoute: typeof V1MeRoute
     }
+    '/v1/me/billing/payment-due': {
+      id: '/v1/me/billing/payment-due'
+      path: '/billing/payment-due'
+      fullPath: '/v1/me/billing/payment-due'
+      preLoaderRoute: typeof V1MeBillingPaymentDueRouteImport
+      parentRoute: typeof V1MeRoute
+    }
     '/v1/me/billing/portal': {
       id: '/v1/me/billing/portal'
       path: '/billing/portal'
@@ -5983,6 +6045,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1MeLicenseCheckoutRouteImport
       parentRoute: typeof V1MeRoute
     }
+    '/v1/me/license/organization': {
+      id: '/v1/me/license/organization'
+      path: '/license/organization'
+      fullPath: '/v1/me/license/organization'
+      preLoaderRoute: typeof V1MeLicenseOrganizationRouteImport
+      parentRoute: typeof V1MeRoute
+    }
     '/v1/me/license/plan': {
       id: '/v1/me/license/plan'
       path: '/license/plan'
@@ -6002,6 +6071,13 @@ declare module '@tanstack/solid-router' {
       path: '/license/renewal'
       fullPath: '/v1/me/license/renewal'
       preLoaderRoute: typeof V1MeLicenseRenewalRouteImport
+      parentRoute: typeof V1MeRoute
+    }
+    '/v1/me/license/seats': {
+      id: '/v1/me/license/seats'
+      path: '/license/seats'
+      fullPath: '/v1/me/license/seats'
+      preLoaderRoute: typeof V1MeLicenseSeatsRouteImport
       parentRoute: typeof V1MeRoute
     }
     '/v1/me/license/users': {
@@ -6947,12 +7023,14 @@ interface V1MeRouteChildren {
   V1MeAnalyticsRoute: typeof V1MeAnalyticsRoute
   V1MeAvatarRoute: typeof V1MeAvatarRoute
   V1MeChatColorRoute: typeof V1MeChatColorRoute
+  V1MeComputerLinkRoute: typeof V1MeComputerLinkRoute
   V1MeDeletionRoute: typeof V1MeDeletionRoute
   V1MeFollowUpsRoute: typeof V1MeFollowUpsRoute
   V1MeProfileRoute: typeof V1MeProfileRoute
   V1MeReferralsRoute: typeof V1MeReferralsRoute
   V1MeServerUsageRoute: typeof V1MeServerUsageRoute
   V1MeBillingDetailsRoute: typeof V1MeBillingDetailsRoute
+  V1MeBillingPaymentDueRoute: typeof V1MeBillingPaymentDueRoute
   V1MeBillingPortalRoute: typeof V1MeBillingPortalRoute
   V1MeBillingStorageRoute: typeof V1MeBillingStorageRoute
   V1MeCreditsActivityRoute: typeof V1MeCreditsActivityRoute
@@ -6960,9 +7038,11 @@ interface V1MeRouteChildren {
   V1MeCreditsRedeemRoute: typeof V1MeCreditsRedeemRoute
   V1MeCreditsTransferRoute: typeof V1MeCreditsTransferRoute
   V1MeLicenseCheckoutRoute: typeof V1MeLicenseCheckoutRoute
+  V1MeLicenseOrganizationRoute: typeof V1MeLicenseOrganizationRoute
   V1MeLicensePlanRoute: typeof V1MeLicensePlanRoute
   V1MeLicenseReminderRoute: typeof V1MeLicenseReminderRoute
   V1MeLicenseRenewalRoute: typeof V1MeLicenseRenewalRoute
+  V1MeLicenseSeatsRoute: typeof V1MeLicenseSeatsRoute
   V1MeLicenseUsersRoute: typeof V1MeLicenseUsersRoute
   V1MeBillingIndexRoute: typeof V1MeBillingIndexRoute
   V1MeCreditsIndexRoute: typeof V1MeCreditsIndexRoute
@@ -6977,12 +7057,14 @@ const V1MeRouteChildren: V1MeRouteChildren = {
   V1MeAnalyticsRoute: V1MeAnalyticsRoute,
   V1MeAvatarRoute: V1MeAvatarRoute,
   V1MeChatColorRoute: V1MeChatColorRoute,
+  V1MeComputerLinkRoute: V1MeComputerLinkRoute,
   V1MeDeletionRoute: V1MeDeletionRoute,
   V1MeFollowUpsRoute: V1MeFollowUpsRoute,
   V1MeProfileRoute: V1MeProfileRoute,
   V1MeReferralsRoute: V1MeReferralsRoute,
   V1MeServerUsageRoute: V1MeServerUsageRoute,
   V1MeBillingDetailsRoute: V1MeBillingDetailsRoute,
+  V1MeBillingPaymentDueRoute: V1MeBillingPaymentDueRoute,
   V1MeBillingPortalRoute: V1MeBillingPortalRoute,
   V1MeBillingStorageRoute: V1MeBillingStorageRoute,
   V1MeCreditsActivityRoute: V1MeCreditsActivityRoute,
@@ -6990,9 +7072,11 @@ const V1MeRouteChildren: V1MeRouteChildren = {
   V1MeCreditsRedeemRoute: V1MeCreditsRedeemRoute,
   V1MeCreditsTransferRoute: V1MeCreditsTransferRoute,
   V1MeLicenseCheckoutRoute: V1MeLicenseCheckoutRoute,
+  V1MeLicenseOrganizationRoute: V1MeLicenseOrganizationRoute,
   V1MeLicensePlanRoute: V1MeLicensePlanRoute,
   V1MeLicenseReminderRoute: V1MeLicenseReminderRoute,
   V1MeLicenseRenewalRoute: V1MeLicenseRenewalRoute,
+  V1MeLicenseSeatsRoute: V1MeLicenseSeatsRoute,
   V1MeLicenseUsersRoute: V1MeLicenseUsersRoute,
   V1MeBillingIndexRoute: V1MeBillingIndexRoute,
   V1MeCreditsIndexRoute: V1MeCreditsIndexRoute,

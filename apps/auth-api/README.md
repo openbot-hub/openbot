@@ -136,8 +136,8 @@ also sets the allow list from `HOSTED_SERVERS_TEST_ALLOW_LIST` and the developer
 failed renewal, cancel at the period end, plan change, self-serve plan change (`plan-change-self-serve`), renew, delete, another account's server, a
 deleted customer, a refund, a dispute, the welcome email of a first plan, and the storage tiers
 (`storage-tier`, which needs the storage Prices of the bootstrap). The `license-*`
-scenarios check the license: buy, Checkout, one open Checkout page, change users, the user count,
-renewal, failed renewal, currency, isolation from the server plans, and the user limit at a join. The `credits`
+scenarios check the license: buy, Checkout, one open Checkout page, change seats, assign seats,
+renewal, failed renewal, currency, isolation from the server plans, and the member limit at a join. The `credits`
 scenario buys the smallest credit pack and checks the invoice: Polish VAT for PL and DE, the OSS amount for DE, and no VAT
 for US. Each scenario uses a Stripe
 test clock and deletes it at the end. Start the Worker
@@ -228,6 +228,11 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | Page | File |
 | --- | --- |
 | `/news/<slug>`, `/providers/<slug>` | `social/news/<slug>.png`, `social/providers/<slug>.png` (1200×630) |
+| `/guides/<slug>` with a designed card | `social/guides/<slug>.png` (1200×630) |
+| `/`, `/guides`, `/brand`, `/changelog`, `/contact`, `/download` | `social/home.png` (`/`), `social/<page>.png` (1600×900) |
+| The 404 page | `social/404.png` (1600×900) |
+| `/marketplace/agents/<id>` of an OpenBot agent | `social/marketplace/agents/<id>.png` (1200×630) |
+| `/marketplace/skills/<slug>` of an OpenBot skill | `social/marketplace/skills/<slug>.png` (1200×630) |
 | `/cla` | `social/cla.png` (1600×900) |
 | `/credits` | `social/credits.png` (1600×900) |
 | An agent page with no card of its own | `social/marketplace-agent.png` (1600×900) |
@@ -235,8 +240,10 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | `/plugins/<slug>` with an official logo | `social/plugins/<slug>.png` (1200×630) |
 | Any other `/plugins/<slug>` | `social/plugins/marketplace-bg-NN.png` (1200×630) |
 
-An article of `news` or `providers` that has no file in `ARTICLE_SOCIAL_CARDS` keeps its drawn card
-from `content-art/`. To add a plugin logo card, add the PNG and the slug in
+An article of `guides`, `news` or `providers` that is not in `ARTICLE_SOCIAL_CARDS` keeps its drawn
+card from `content-art/`. A marketplace listing uses the card in `MARKETPLACE_AGENT_CARD_IDS` or
+`MARKETPLACE_SKILL_CARD_SLUGS` first, then its uploaded card, then the shared card. To add a plugin
+logo card, add the PNG and the slug in
 `PLUGIN_LOGO_CARD_SLUGS`. A plugin with no logo card gets card `hash(slug) % 40 + 1`, where the hash
 is 32-bit FNV-1a, so a plugin always has the same card. The share card of a published agent is not
 here: the desktop app draws it (see [Agent templates](../../docs/architecture/agents.md#agent-templates)).
@@ -310,7 +317,14 @@ number of attempts and status. An `accepted` status means the mail service accep
 An `unknown` status means the service might have accepted it. Do not retry an uncertain send.
 If the Worker cannot check the suppression list, it leaves the notice pending until the next check.
 
-License emails (the first payment, a failed renewal payment, and the end of a license) go from
+The emails about a failed renewal payment use `billing_payment_reminders`: one row for each
+subscription, with its next email (`stage`) and the time to send it. The Worker claims the row before
+each send, so two checks send one email. `read_at` is the time of the last Stripe read: an older read
+that ends later does not change the row. It tries one email up to three times and does not retry an
+uncertain send. The Worker needs migration `0118_billing_payment_reminders.sql` before it starts.
+
+License emails (the first payment, a failed renewal payment, the end of a license, a seat for a person,
+and removing a seat from a person) go from
 `EMAIL_LICENSE_FROM`. The SMTP account must be allowed to send as that address: on Private Email,
 make it an alias of the `EMAIL_SMTP_USERNAME` mailbox. An empty value uses `EMAIL_FROM`, as production
 does. A reply goes to `EMAIL_LICENSE_REPLY_TO` (`licenses@openbot.run` in production), or to the
@@ -642,7 +656,7 @@ unknown name stops the deploy job with an error, and CI deploys nothing. The hol
 `/v1/sites` takes two optional headers: `OpenBot-Host-Id` and `OpenBot-Host-Token`, the machine token
 of a registered server. With them, a request sees only that server's sites, and a new site counts
 against the server's limit: a `server_site_limits` row, else its plan's limit, else the account's shared
-pool (3 sites for each license user, else 3), within an account cap of 300. A wrong token gets 401
+pool (3 sites, or more for a license from before the seats), within an account cap of 300. A wrong token gets 401
 `host_unauthorized`. Without them, a new site goes into the account's unlinked bucket of 3 sites;
 `GET /v1/sites?scope=unlinked` lists only that bucket. `GET /v1/sites` returns `{ sites, limit, used }`, plus an optional `limitReason`: `shared` for a
 server in the shared pool, `account` when the account cap is full.

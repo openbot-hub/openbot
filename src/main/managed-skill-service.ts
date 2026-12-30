@@ -1,11 +1,10 @@
-import { lstatSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { agentProviderDescriptor, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import type { AgentSummary, InstalledSkill } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Fiber, Result, Schema } from "effect";
 import { parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
@@ -22,6 +21,42 @@ export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
 export function managedSkillsAt(root: string) {
   return Array.from(MANAGED_SKILL_SLUGS, (slug) => new ManagedSkillService(join(root, slug, "SKILL.md"), slug));
 }
+
+const pendingManagedSkillSyncs = new Set<Promise<void>>();
+
+export interface ManagedSkillSyncHandle {
+  readonly done: Promise<void>;
+  readonly stop: () => Promise<void>;
+}
+
+export function startManagedSkillsSync(
+  skills: readonly ManagedSkillService[],
+  agents: AgentSummary[],
+): ManagedSkillSyncHandle {
+  if (agents.length === 0) {
+    return { done: Promise.resolve(), stop: () => Promise.resolve() };
+  }
+  const fiber = Effect.runFork(
+    Effect.forEach(skills, (skill) => skill.syncAll(agents), {
+      concurrency: "unbounded",
+      discard: true,
+    }),
+  );
+  const done = Effect.runPromise(Fiber.await(fiber).pipe(Effect.asVoid)).finally(() => {
+    pendingManagedSkillSyncs.delete(done);
+  });
+  pendingManagedSkillSyncs.add(done);
+  return {
+    done,
+    stop: () => Effect.runPromise(Fiber.interrupt(fiber).pipe(Effect.asVoid)),
+  };
+}
+
+export const awaitPendingManagedSkillSyncs: Effect.Effect<void> = Effect.suspend(() =>
+  pendingManagedSkillSyncs.size > 0
+    ? Effect.promise(() => Promise.allSettled(Array.from(pendingManagedSkillSyncs))).pipe(Effect.asVoid)
+    : Effect.void,
+);
 
 const logger = createOpenBotLogger("managed-skill-service");
 const AGENTS_SYNCED_TOGETHER = 16;
@@ -41,6 +76,7 @@ class ManagedSkillService {
 
   syncAll(agents: AgentSummary[]): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      if (agents.length === 0) return;
       const content = yield* Effect.result(this.content());
       if (Result.isFailure(content)) {
         this.reportFailure(this.sourcePath, content.failure.cause);
@@ -162,22 +198,39 @@ const isAlreadySynced = (
   ownershipContent: string,
 ): Effect.Effect<boolean> =>
   managedIO(async () => {
-    if (!hasRealDirectories(workspaceRoot, dirname(target)) || !isRealFile(marker) || !isRealFile(target)) return false;
+    const directories = realDirectoryPaths(workspaceRoot, dirname(target));
+    const checks = await Promise.all([
+      ...directories.map((path) => isRealDirectory(path)),
+      isRealFile(marker),
+      isRealFile(target),
+    ]);
+    if (!checks.every(Boolean)) return false;
     const [savedOwnership, savedContent] = await Promise.all([readFile(marker, "utf8"), readFile(target, "utf8")]);
     return savedOwnership === ownershipContent && savedContent === content;
   }).pipe(Effect.catch(() => Effect.succeed(false)));
 
-function hasRealDirectories(workspaceRoot: string, directory: string): boolean {
+function realDirectoryPaths(workspaceRoot: string, directory: string): string[] {
   let current = workspaceRoot;
-  for (const segment of ["", ...containedRelativePath(workspaceRoot, directory).split(sep)]) {
+  const paths = [workspaceRoot];
+  for (const segment of containedRelativePath(workspaceRoot, directory).split(sep).filter(Boolean)) {
     current = join(current, segment);
-    if (!lstatSync(current, { throwIfNoEntry: false })?.isDirectory()) return false;
+    paths.push(current);
   }
-  return true;
+  return paths;
 }
 
-function isRealFile(path: string): boolean {
-  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+async function isRealDirectory(path: string): Promise<boolean> {
+  return lstat(path).then(
+    (stats) => !stats.isSymbolicLink() && stats.isDirectory(),
+    () => false,
+  );
+}
+
+async function isRealFile(path: string): Promise<boolean> {
+  return lstat(path).then(
+    (stats) => !stats.isSymbolicLink() && stats.isFile(),
+    () => false,
+  );
 }
 
 const atomicWrite = Effect.fn("ManagedSkill.atomicWrite")(function* (
@@ -266,6 +319,7 @@ function isFileExistsError(error: unknown): boolean {
 }
 
 export const listManagedSkillsForChat = Effect.fn("ManagedSkill.listForChat")(function* (agent: AgentSummary) {
+  yield* awaitPendingManagedSkillSyncs;
   const root = yield* managedIO(() => realpath(agent.workspacePath));
   const reads = agentProviderDescriptor(agent.provider).skillFolders;
   const directory = join(root, MANAGED_SKILL_FOLDERS.find((folder) => reads.includes(folder)) ?? reads[0]);

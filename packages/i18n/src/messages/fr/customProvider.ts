@@ -32,8 +32,7 @@ export const messages = {
   "customProvider.error.modelIdDuplicate": "Ce fournisseur liste déjà {id}.",
   "customProvider.error.modelIdInvalid":
     "Cet ID de modèle n’est pas utilisable. Supprimez les guillemets et les autres signes de ponctuation.",
-  "customProvider.error.contextWindowInvalid": "Saisissez un nombre entier de jetons entre {min} et {max}.",
-  "customProvider.error.maxOutputInvalid": "Saisissez un nombre entier de jetons entre {min} et {max}.",
+  "customProvider.error.tokenCountInvalid": "Saisissez un nombre entier de jetons entre {min} et {max}.",
   "customProvider.error.maxOutputNeedsWindow": "La sortie maximale nécessite une fenêtre de contexte.",
   "customProvider.error.maxOutputAboveWindow": "La sortie maximale doit être inférieure à la fenêtre de contexte.",
   "customProvider.error.headerNameRequired": "Saisissez un nom d’en-tête.",
@@ -79,10 +78,9 @@ export const messages = {
   "customProvider.model.name": "Nom d’affichage du modèle {number}",
   "customProvider.model.namePlaceholder": "Nom d’affichage",
   "customProvider.model.contextWindow": "Fenêtre de contexte du modèle {number}",
-  "customProvider.model.contextWindowPlaceholder": "Jetons",
+  "customProvider.model.tokensPlaceholder": "Jetons",
   "customProvider.model.contextWindowColumn": "Fenêtre de contexte",
   "customProvider.model.maxOutput": "Sortie maximale du modèle {number}",
-  "customProvider.model.maxOutputPlaceholder": "Jetons",
   "customProvider.model.maxOutputColumn": "Sortie max.",
   "customProvider.model.efforts": "Effort du modèle {number}",
   "customProvider.model.effortsLabel": "Effort",
@@ -112,6 +110,8 @@ export const messages = {
     one: "Le point de terminaison liste {count} modèle. Sélectionnez les modèles à ajouter.",
     other: "Le point de terminaison liste {count} modèles. Sélectionnez les modèles à ajouter.",
   },
+  "customProvider.discovery.cut":
+    "Le point de terminaison liste peut-être plus de modèles que cette liste n’en affiche, et la recherche ne trouve que ceux-ci. Pour ajouter un autre modèle, utilisez « Ajouter un modèle » et saisissez son ID.",
   "customProvider.discovery.empty":
     "Le point de terminaison ne liste aucun modèle. Ajoutez vous-même les ID de modèle.",
   "customProvider.discovery.choose": "Choisir des modèles",

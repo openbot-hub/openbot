@@ -20,7 +20,9 @@ import {
   parseLicenseCheckoutRequest,
   parseLicensePlanRequest,
   parseLicenseRenewalRequest,
+  parseLicenseSeatRequest,
   parseLicenseUsersRequest,
+  parseOrganizationRequest,
 } from "@openbot/contracts/license";
 import { parsePromotionCode } from "@openbot/contracts/promotion-code";
 import { isReferralCode } from "@openbot/contracts/referral";
@@ -41,25 +43,28 @@ import {
 import { AvatarUploadError, readAvatarUpload, removeAccountAvatar, storeAccountAvatar } from "./avatar-storage";
 import { BILLING_UNAVAILABLE_STATE, BillingError, type BillingService } from "./billing-service";
 import { withSuggestedCountry } from "./billing-tax";
+import { BROWSER_SESSION_COOKIE, browserSessionToken, cookieValue } from "./browser-session-cookie";
 import { companySignInApiOrigin, inviteLinkOrigin } from "./canonical-redirect";
 import { CompanySignInError, type CompanySignInService, WEB_RETURN_PATH } from "./company-sign-in";
 import { randomToken, sha256 } from "./crypto";
 import type { CustomServerOffers } from "./custom-server-offers";
 import { runApiResponse } from "./effect-runtime";
 import { ExtensionSignInError, type ExtensionSignInService, extensionSignInSnooze } from "./extension-sign-in";
+import { type CopiedHostList, copiedListResponse, type HostListCopyFailed, requestBookmarks } from "./host-list-copy";
+import type { HostListClientBookmarks } from "./host-list-reads";
 import type { readHostLogo } from "./host-logo";
 import type { HostedServerService } from "./hosted-server-service";
 import { HostedSiteInputError, requireIdempotencyKey } from "./hosted-site-contract";
 import type { HostedSiteService } from "./hosted-site-service";
 import { readJsonObject } from "./json-body";
 import { startOwnerTransfer } from "./owner-transfer";
+import { NO_PAYMENT_DUE } from "./payment-reminders";
 import { type Referrals, referralPageQuery, referralState } from "./referrals";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
 import { startSessionWithTicket } from "./session-start-ticket";
 import { sendTeamInviteEmail } from "./team-invite-email";
 import type { AuthUser, OwnerTransferEmailDelivery, SessionReads, TeamInviteEmailDelivery } from "./types";
 
-const COOKIE = "__Host-openbot-web";
 const PREFIX = "/api/browser/";
 const COOKIE_ATTRIBUTES = "Path=/; Secure; HttpOnly; SameSite=Lax";
 const COMPANY_COOKIE = "__Host-openbot-company";
@@ -112,6 +117,10 @@ export interface BrowserApiServices {
     | "declineOwnerTransfer"
   >;
   sessionStartTicket: () => boolean;
+  copiedHostList?: (
+    user: AuthUser,
+    bookmarks: HostListClientBookmarks,
+  ) => Effect.Effect<CopiedHostList | null, RemoteControlPlaneError | HostListCopyFailed>;
   companySignIn: () => CompanySignInService;
   extensionSignIn: () => ExtensionSignInService;
   hostLogo: (hostId: string, version: string) => ReturnType<typeof readHostLogo>;
@@ -127,6 +136,7 @@ export interface BrowserApiServices {
   billing: () => Pick<
     BillingService,
     | "getState"
+    | "getPaymentDue"
     | "createPortal"
     | "buyStorage"
     | "previewPlanChange"
@@ -180,24 +190,9 @@ function refuseWith(refusal: abstract new (...args: never) => { status: number; 
     );
 }
 
-function cookieValue(request: Request, name: string): string | null {
-  const values = (request.headers.get("Cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.startsWith(`${name}=`));
-  const [value] = values;
-  if (values.length !== 1 || value === undefined) return null;
-  return value.slice(name.length + 1);
-}
-
 function browserSessionReads(request: Request, path: string): SessionReads {
   if (isStrictAccountWrite(request.method, `/${path}`)) return "strict";
   return path === "session" ? ownAccountReadsFor(request) : "replica";
-}
-
-export function browserSessionToken(request: Request): string | null {
-  const token = cookieValue(request, COOKIE);
-  return token !== null && /^[A-Za-z0-9_-]{20,512}$/u.test(token) ? token : null;
 }
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
@@ -274,7 +269,7 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
     );
   if ("error" in result) return back(result.error);
   yield* endPreviousSession(request, services);
-  cookies.push(`${COOKIE}=${result.session.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+  cookies.push(`${BROWSER_SESSION_COOKIE}=${result.session.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
   return back();
 });
 
@@ -305,7 +300,10 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
     });
     yield* endPreviousSession(request, services);
     const response = json({ user: result.user });
-    response.headers.set("Set-Cookie", `${COOKIE}=${result.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+    response.headers.set(
+      "Set-Cookie",
+      `${BROWSER_SESSION_COOKIE}=${result.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`,
+    );
     return response;
   }
   if (path === "company/start" && request.method === "POST") {
@@ -370,7 +368,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   if (path === "logout" && request.method === "POST") {
     if (token && user) yield* services.remote.endAccountSession(user.id, yield* sha256(token));
     const response = json({ signedOut: true });
-    response.headers.set("Set-Cookie", `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
+    response.headers.set("Set-Cookie", `${BROWSER_SESSION_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
     return response;
   }
   if (!token || !user) return failure(401, "sign_in_required", "Sign in is required.");
@@ -411,8 +409,11 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
       .unsnooze(user.id)
       .pipe(Effect.as(new Response(null, { status: 204 })), refuseWith(ExtensionSignInError));
   }
-  if (path === "v2/remote/hosts" && request.method === "GET")
+  if (path === "v2/remote/hosts" && request.method === "GET") {
+    const copied = services.copiedHostList ? yield* services.copiedHostList(user, requestBookmarks(request)) : null;
+    if (copied !== null) return copiedListResponse(copied);
     return json(yield* services.remote.listHostsWithTransfers(user));
+  }
   const [, removedHostId] = /^v2\/remote\/hosts\/([^/]+)$/u.exec(path) ?? [];
   if (removedHostId !== undefined && request.method === "DELETE") {
     yield* services.remote.removeOwnedHost(user.id, decodeURIComponent(removedHostId));
@@ -581,6 +582,8 @@ const handleBilling = Effect.fn("BrowserApi.handleBilling")(function* (
   const billing = services.billing();
   if (path === "v1/me/billing" && request.method === "GET")
     return json(billing ? yield* billing.getState(user.id) : BILLING_UNAVAILABLE_STATE);
+  if (path === "v1/me/billing/payment-due" && request.method === "GET")
+    return json(billing ? yield* billing.getPaymentDue(user.id) : NO_PAYMENT_DUE);
   if (path === "v1/me/billing/details" && (request.method === "GET" || request.method === "PUT")) {
     if (!billing) return failure(503, "billing_unavailable", "Billing is not available.");
     if (request.method === "GET") return json(withSuggestedCountry(yield* billing.getBillingDetails(user.id), request));
@@ -632,6 +635,16 @@ const handleBilling = Effect.fn("BrowserApi.handleBilling")(function* (
     const input = parseLicenseUsersRequest(body);
     if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
     return json(yield* billing.license.setUsers(user.id, input.users));
+  }
+  if (path === "v1/me/license/seats") {
+    const input = parseLicenseSeatRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.changeSeat(user, input));
+  }
+  if (path === "v1/me/license/organization") {
+    const input = parseOrganizationRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.renameOrganization(user.id, input));
   }
   if (path === "v1/me/license/plan") {
     const input = parseLicensePlanRequest(body);

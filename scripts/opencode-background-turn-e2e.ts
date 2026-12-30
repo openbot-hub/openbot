@@ -39,6 +39,7 @@ interface Event {
 interface Report {
   passed: boolean;
   events: Record<string, Event[]>;
+  crowd: string[] | null;
   heldRead: { reply: string; elapsedMs: number } | null;
   heldReopen: { failure: string; elapsedMs: number } | null;
   ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
@@ -51,6 +52,7 @@ const log = join(root, "fake.jsonl");
 const report: Report = {
   passed: false,
   events: {},
+  crowd: null,
   heldRead: null,
   heldReopen: null,
   ownCommands: null,
@@ -237,8 +239,122 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
     assert.equal(asked.filter((thread) => thread === stopped).length, 1, "The stopped command asks for no approval.");
     assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
   };
-  await Promise.all([answers(), stops()]);
+  const answersImage = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the sent turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await events.until(
+      `the end of the sent turn after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.equal(
+      events.items(own.turnId ?? "").at(-1)?.text,
+      "The background task finished: DONE.",
+      `The answer after "${text}" shows in the chat.`,
+    );
+  };
+  const images = sendsJobs ? ["image", "image execute"] : [];
+  await Promise.all([answers(), stops(), ...images.map(answersImage)]);
   report.events[`sent-${version}`] = one.events;
+}
+
+async function stopsBesideSubagents(workspace: string, version: string): Promise<void> {
+  const executable = join(root, `beside-${version}`, "bin", "opencode");
+  const besideLog = join(root, `beside-${version}.jsonl`);
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: besideLog,
+    FAKE_RELEASE: release,
+    FAKE_VERSION: version,
+  });
+  const cli: AgentCliInfo = { executable, version, source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  const unanswered = new Set<string>();
+  client.on("request", (request) => {
+    if (!unanswered.has(getString(request.params, "threadId") ?? ""))
+      client.respond(request.id, { decision: "accept" });
+  });
+  client.start();
+  const stopped = async (text: string, beforeStop?: (thread: string) => Promise<void>) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      "OpenCode's own turn",
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await logged(besideLog, "own-turn", thread);
+    await beforeStop?.(thread);
+    await runCauseEffect(client.request("turn/interrupt", { threadId: thread, turnId: own.turnId }, (value) => value));
+    const ended = await events.until(
+      "the stopped turn's end",
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.equal(ended.status, "interrupted");
+    return { thread, events, own };
+  };
+  const cardOf = (events: Event[]) => events.findLast((event) => event.subagents)?.subagents;
+
+  const idle = async () => {
+    const { thread, events, own } = await stopped("own subagent");
+    assert.deepEqual(cardOf(events.events), ["running"], "A subagent goes on when only it still works.");
+    await writeFile(join(release, thread), "");
+    const reported = await events.until(
+      "the turn that reports the subagent",
+      (event) => event.method === "turn/started" && event.unprompted && event.turnId !== own.turnId,
+    );
+    await events.until(
+      "the report",
+      (event) =>
+        event.turnId === reported.turnId &&
+        event.method === "item/completed" &&
+        event.item?.text === "The background task finished: DONE.",
+    );
+    assert.deepEqual(cardOf(events.events), ["completed"]);
+    const entries = await entriesOf(besideLog, thread);
+    assert.ok(!entries.includes("closed"), "OpenBot does not close a session that has nothing to stop.");
+    assert.equal(
+      entries.filter((entry) => entry === "allowed").length,
+      2,
+      "The commands of the subagent and of the report get their approvals directly after the stop.",
+    );
+  };
+  const busy = async () => {
+    const { thread, events } = await stopped("busy own subagent");
+    assert.deepEqual(cardOf(events.events), ["stopped"], "A stop of a working agent also stops its subagent.");
+    assert.deepEqual(
+      (await entriesOf(besideLog, thread)).filter((entry) => entry.includes("closed") || entry === "resume"),
+      ["child-closed-2", "child-closed-1", "closed", "resume"],
+      "The nested subagent ends first and the agent last, so no late result starts one of them again.",
+    );
+    assert.equal((await runTurn(client, thread, { text: "ping" })).reply, "pong");
+  };
+  const unknown = async () => {
+    const { thread, events } = await stopped("own subagent unknown state");
+    assert.deepEqual(cardOf(events.events), ["stopped"]);
+    assert.ok(
+      (await entriesOf(besideLog, thread)).includes("closed"),
+      "When OpenCode does not say that the agent is idle, OpenBot stops it.",
+    );
+  };
+  const openCard = async () => {
+    const { thread, events } = await stopped("own subagent", async (id) => {
+      unanswered.add(id);
+      await writeFile(join(release, id), "");
+      await logged(besideLog, "asked", id);
+    });
+    assert.deepEqual(cardOf(events.events), ["stopped"]);
+    const entries = await entriesOf(besideLog, thread);
+    assert.ok(
+      entries.includes("child-closed-1") && entries.includes("closed"),
+      "A stop with an open approval of a subagent stops both, so its refusal does not start the agent again.",
+    );
+  };
+  await Promise.all([idle(), busy(), unknown(), openCard()]);
 }
 
 async function polledJob(workspace: string): Promise<void> {
@@ -252,16 +368,25 @@ async function polledJob(workspace: string): Promise<void> {
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: workspace });
-  const events = record(client, thread);
-  assert.equal((await runTurn(client, thread, { text: "image" })).status, "completed");
-  const own = await events.until("the job's turn", (event) => event.method === "turn/started" && event.unprompted);
-  await writeFile(join(release, thread), "");
-  await events.until("the job's end", (event) => event.method === "turn/completed" && event.turnId === own.turnId);
-  assert.ok(
-    events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
-    "OpenCode before 2.6.7 does not send the turn after an image job, so OpenBot still loads it.",
-  );
+  const loads = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the job's turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await writeFile(join(release, thread), "");
+    await events.until(
+      `the job's end after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.ok(
+      events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
+      `OpenCode before 2.6.7 does not send the turn after "${text}", so OpenBot still loads it.`,
+    );
+  };
+  await Promise.all(["image", "image execute"].map(loads));
 }
 
 async function subagentAnswers(workspace: string): Promise<void> {
@@ -418,6 +543,32 @@ async function slowReplies(workspace: string): Promise<void> {
   }
 }
 
+async function crowdedCard(workspace: string): Promise<void> {
+  const executable = join(root, "crowd", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", { FAKE_LOG: join(root, "crowd.jsonl") });
+  const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  client.start();
+  const crowded = await startThread(client, { cwd: workspace });
+  const crowd = record(client, crowded);
+  assert.equal((await runTurn(client, crowded, { text: "crowd" })).status, "completed");
+  report.crowd = crowd.events.findLast((event) => event.subagents)?.subagents ?? [];
+  assert.deepEqual(
+    report.crowd,
+    [...Array.from({ length: 21 }, () => "completed"), "running", "running", "running"],
+    "The card of a turn with 30 subagents keeps the 3 that still run and the 21 that ended last.",
+  );
+  const busy = await startThread(client, { cwd: workspace });
+  const busyCrowd = record(client, busy);
+  assert.equal((await runTurn(client, busy, { text: "busy crowd" })).status, "completed");
+  assert.deepEqual(
+    busyCrowd.events.findLast((event) => event.subagents)?.subagents,
+    ["completed", ...Array.from({ length: 23 }, () => "running")],
+    "With 29 subagents at work, the card also shows the one that ended last.",
+  );
+}
+
 async function heldReadThread(
   name: string,
   workspace: string,
@@ -449,10 +600,13 @@ try {
   const versions = Promise.all([
     sentTurns(workspace, "2.6.7"),
     sentTurns(workspace, "2.4.0"),
+    stopsBesideSubagents(workspace, "2.6.7"),
+    stopsBesideSubagents(workspace, "2.4.0"),
     polledJob(workspace),
     ownCommands(workspace),
     subagentAnswers(workspace),
     slowReplies(workspace),
+    crowdedCard(workspace),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

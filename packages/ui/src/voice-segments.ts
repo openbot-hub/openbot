@@ -5,6 +5,8 @@ const LIVE_SEGMENT_SAMPLES = 20 * VOICE_AUDIO_LIMITS.sampleRate;
 const LIVE_SPLIT_SEARCH_SAMPLES = 5 * VOICE_AUDIO_LIMITS.sampleRate;
 const SPLIT_WINDOW_SAMPLES = VOICE_AUDIO_LIMITS.sampleRate / 50;
 const CHANGEABLE_LIVE_WORDS = 2;
+const LOST_WORDS_LIMIT = 1;
+const HEARD_WORD = new RegExp(`${NO_SPACE_SCRIPT.source}|(?:(?!${NO_SPACE_SCRIPT.source})[\\p{L}\\p{M}\\p{N}])+`, "gu");
 
 let wordSegmenter: Intl.Segmenter | undefined;
 
@@ -84,6 +86,22 @@ function wordParts(word: string): string[] {
   if (!NO_SPACE_SCRIPT.test(word) || typeof Intl.Segmenter !== "function") return [word];
   wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
   return Array.from(wordSegmenter.segment(word), (part) => part.segment);
+}
+
+export function keepsHeardWords(heard: string, next: string): boolean {
+  const heardWords = heard.match(HEARD_WORD) ?? [];
+  const nextWords = next.match(HEARD_WORD) ?? [];
+  let heardAt = 0;
+  let nextAt = 0;
+  for (const [heardIndex, nextIndex] of [
+    ...matchingWords(heardWords, nextWords),
+    [heardWords.length, nextWords.length] as const,
+  ]) {
+    if (heardIndex - heardAt - (nextIndex - nextAt) > LOST_WORDS_LIMIT) return false;
+    heardAt = heardIndex + 1;
+    nextAt = nextIndex + 1;
+  }
+  return true;
 }
 
 function spokenWords(text: string): string[] {

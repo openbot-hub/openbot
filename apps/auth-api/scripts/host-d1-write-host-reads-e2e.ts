@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
+import {
+  ACCOUNT_BOOKMARK_HEADER,
+  ACCOUNT_HOST_BOOKMARK_HEADER,
+  isAccountBookmark,
+} from "@openbot/contracts/account-bookmark";
 import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
 import { Effect, Schema } from "effect";
 import type { AccountLive } from "../src/server/account-live-object";
@@ -13,7 +17,8 @@ import { HOST_STATE_RECHECK_MS, type HostStateStore } from "../src/server/host-s
 import type { HostStateFill, HostStateSnapshot } from "../src/server/host-state-object";
 import type { HostTruthStore } from "../src/server/host-truth";
 import type { HostTruthSourceStore } from "../src/server/host-truth-source";
-import { sampledD1, setReplicaRoute } from "../src/server/observed-d1";
+import type { HostReadStart, MembershipTruth } from "../src/server/membership-truth";
+import { primaryD1, sampledD1, setReplicaRoute } from "../src/server/observed-d1";
 import { RemoteControlPlane, type RemoteResumeClaims } from "../src/server/remote-control-plane";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { type Attempt, attempt, emptyHostTables, hostKeyHandover, insertUser, testUser } from "./host-d1-fixtures";
@@ -47,6 +52,7 @@ const SESSION_HOST_READ = "SELECT host_id FROM remote_sessions WHERE session_id 
 const SESSION_CANDIDATES_READ = "SELECT host_id, 1 AS copied FROM remote_sessions";
 const CREDENTIALS_READ = "FROM remote_hosts WHERE host_id IN (SELECT value FROM json_each(?))";
 const HOMED_ELSEWHERE_READ = "SELECT host_id, signal_home FROM remote_hosts";
+const INGRESS_HOME_ROW_READ = "SELECT signal_home, ingress_signal_home FROM remote_hosts WHERE host_id = ? LIMIT 1";
 const INGRESS_HOME_READ = "SELECT ingress_signal_home FROM remote_hosts WHERE host_id = ? LIMIT 1";
 const WEBHOOK_LINKED_READ = "SELECT route.route_id, route.connected_at FROM webhook_routes route";
 const ACTIVE_MEMBERS_READ = "SELECT user_id FROM remote_memberships WHERE host_id = ? AND status = 'active' LIMIT ?";
@@ -79,11 +85,12 @@ const TICKET_BINDINGS = {
 interface SessionBookmarks {
   readonly range: string;
   readonly opened: string[];
+  readonly prepared: { readonly start: string; readonly query: string }[];
   given: number;
 }
 
 function sessionBookmarks(range: string): SessionBookmarks {
-  return { range, opened: [], given: 0 };
+  return { range, opened: [], prepared: [], given: 0 };
 }
 
 function nextBookmark(bookmarks: SessionBookmarks): string {
@@ -108,9 +115,13 @@ function recorded(
     withSession: (constraint) => {
       const session = d1.withSession(constraint);
       if (bookmarks) {
-        bookmarks.opened.push(constraint ?? "first-unconstrained");
+        const start = constraint ?? "first-unconstrained";
+        bookmarks.opened.push(start);
         return {
-          prepare: (query) => session.prepare(query),
+          prepare: (query) => {
+            bookmarks.prepared.push({ start, query });
+            return session.prepare(query);
+          },
           batch: (statements) => session.batch(statements),
           getBookmark: () => nextBookmark(bookmarks),
         };
@@ -150,11 +161,13 @@ function recordedHostState(invalidated: string[]): HostStateStore {
 
 interface PlaneOptions {
   readonly write?: boolean;
+  readonly forcedPrimary?: boolean;
   readonly cuts?: string;
   readonly copiedHosts?: boolean;
   readonly hostState?: HostStateStore;
   readonly hostTruth?: HostTruthStore;
   readonly truthSource?: HostTruthSourceStore;
+  readonly membershipTruth?: MembershipTruth;
 }
 
 interface World {
@@ -216,11 +229,12 @@ function world(bookmarked = false): World {
         {
           now: () => clock.now,
           fetch: async () => new Response(null, { status: 204 }),
-          ...(options.write ? { hostTruthDatabase: hostTruth } : {}),
+          ...(options.write ? { hostTruthDatabase: options.forcedPrimary ? primaryD1(hostTruth) : hostTruth } : {}),
           ...(options.copiedHosts ? { hostState: copiedHostState } : {}),
           ...(options.hostState ? { hostState: options.hostState } : {}),
           ...(options.hostTruth ? { hostTruth: options.hostTruth } : {}),
           ...(options.truthSource ? { truthSource: options.truthSource } : {}),
+          ...(options.membershipTruth ? { membershipTruth: options.membershipTruth } : {}),
         },
       ),
   };
@@ -419,7 +433,7 @@ async function serverListReadsHost({ target }: Prepared) {
   );
 }
 
-async function routeHostReadsHost({ target }: Prepared) {
+async function routeTargetReadsHost({ target }: Prepared) {
   const routes: IngressRoute[] = [
     { platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM },
     { platform: "discord", guildId: DISCORD_GUILD },
@@ -427,11 +441,11 @@ async function routeHostReadsHost({ target }: Prepared) {
     { platform: "webhook", routeId: WEBHOOK_ROUTE },
   ];
   for (const route of routes) {
-    const found = await traced(target, () => target.plane({ write: true }).routeHost(route));
+    const found = await traced(target, () => target.plane({ write: true }).routeTarget(route));
     check(
-      `routeHost (${route.platform}): the route is found on HOST_DB`,
-      hostRead(found) && found.result.ok && found.result.value === HOST,
-      { ...evidence(found), hostId: found.result.ok ? found.result.value : null },
+      `routeTarget (${route.platform}): the route is found on HOST_DB`,
+      hostRead(found) && found.result.ok && found.result.value.hostId === HOST,
+      { ...evidence(found), target: found.result.ok ? found.result.value : null },
     );
   }
   const staleReplica = migrated("migrations-hosts");
@@ -443,12 +457,31 @@ async function routeHostReadsHost({ target }: Prepared) {
     }),
   );
   const fallback = await traced(target, () =>
-    target.plane({ write: true }).routeHost({ platform: "webhook", routeId: WEBHOOK_ROUTE }),
+    target.plane({ write: true }).routeTarget({ platform: "webhook", routeId: WEBHOOK_ROUTE }),
   );
   check(
-    "routeHost: a route that the HOST_DB replica does not show yet is found on the HOST_DB primary",
-    hostRead(fallback) && fallback.result.ok && fallback.result.value === HOST && staleSql.length === 1,
-    { ...evidence(fallback), hostId: fallback.result.ok ? fallback.result.value : null, replicaReads: staleSql.length },
+    "routeTarget: a route that the HOST_DB replica does not show yet is found on the HOST_DB primary",
+    hostRead(fallback) && fallback.result.ok && fallback.result.value.hostId === HOST && staleSql.length === 1,
+    { ...evidence(fallback), target: fallback.result.ok ? fallback.result.value : null, replicaReads: staleSql.length },
+  );
+  seedSignalHomes(target.host);
+  const partialReplica = migrated("migrations-hosts");
+  partialReplica
+    .prepare(
+      "INSERT INTO slack_workspace_routes(team_id, host_id, account_id, app_id, bot_user_id, connected_at) VALUES (?, ?, ?, ?, 'U-bot', 1)",
+    )
+    .run(SLACK_TEAM, HOST, OWNER.id, SLACK_APP);
+  setReplicaRoute(target.hostTruth, sqliteD1(partialReplica));
+  const partial = await traced(target, () =>
+    target.plane({ write: true }).routeTarget({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM }),
+  );
+  check(
+    "routeTarget: a host row that the HOST_DB replica does not show yet gives the home of the HOST_DB primary",
+    hostRead(partial) &&
+      partial.result.ok &&
+      partial.result.value.hostId === HOST &&
+      partial.result.value.home?.id === "b",
+    { ...evidence(partial), target: partial.result.ok ? partial.result.value : null },
   );
 }
 
@@ -720,6 +753,65 @@ async function ingressRoutesReadHost({ target, machineToken }: Prepared, cuts?: 
       ownedFound.telegram === TELEGRAM_CHAT &&
       ownedFound.webhook === WEBHOOK_ROUTE,
     { ...evidence(ownerRoutes), hostReplicaRoutes, found: ownedFound },
+  );
+}
+
+async function ingressHomeStartsAtTheHostBookmark() {
+  const { target, machineToken } = await hostOnly(true);
+  target.host.prepare("UPDATE remote_hosts SET signal_home = 'b' WHERE host_id = ?").run(HOST);
+  const hostBookmark = `${HOST_BOOKMARK_RANGE}-00ffffff`;
+  const mainBookmark = `${MAIN_BOOKMARK_RANGE}-00ffffff`;
+  const homeReads = async (headers: Record<string, string>, cuts?: string) => {
+    const sqlStart = target.hostSql.length;
+    const sessionStart = target.hostBookmarks?.prepared.length ?? 0;
+    const issued: { result: Attempt<{ readonly signalUrl: string }> } = { result: { ok: false, code: "not_run" } };
+    const response = await withD1RequestSession(
+      new Request("https://account.test/v2/remote/hosts/ingress-tickets", {
+        method: "POST",
+        headers: { Authorization: "Bearer test", ...headers },
+      }),
+      target.mainD1,
+      async () => {
+        issued.result = await attempt(
+          target
+            .plane({ write: true, ...(cuts ? { cuts } : {}) })
+            .issueIngressTickets(HOST, machineToken, new Set(["webhook"]), "place"),
+        );
+        return new Response("{}");
+      },
+      target.hostD1,
+    );
+    return {
+      ok: issued.result.ok,
+      reads: target.hostSql.slice(sqlStart).filter((query) => query === INGRESS_HOME_ROW_READ).length,
+      sessions: (target.hostBookmarks?.prepared ?? [])
+        .slice(sessionStart)
+        .filter((entry) => entry.query === INGRESS_HOME_ROW_READ)
+        .map((entry) => entry.start),
+      wrote: target.hostSql.slice(sqlStart).filter((query) => query.startsWith("UPDATE remote_hosts SET ingress_"))
+        .length,
+      returnsHostBookmark: response.headers.has(ACCOUNT_HOST_BOOKMARK_HEADER),
+    };
+  };
+  const first = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark }, "ingress");
+  const second = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark }, "ingress");
+  check(
+    "issueIngressTickets with the ingress cut and a HOST_DB bookmark: the home row comes only from the session at that bookmark",
+    [first, second].every((found) => found.ok && found.reads === 1 && found.sessions.join() === hostBookmark),
+    { first, second },
+  );
+  check(
+    "issueIngressTickets with the ingress cut: a ticket that stores the home returns the HOST_DB bookmark of that write, and the next ticket stores nothing",
+    first.wrote === 1 && first.returnsHostBookmark && second.wrote === 0,
+    { first, second },
+  );
+  const noBookmark = await homeReads({}, "ingress");
+  const mainOnly = await homeReads({ [ACCOUNT_BOOKMARK_HEADER]: mainBookmark }, "ingress");
+  const cutOff = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark });
+  check(
+    "issueIngressTickets: without a HOST_DB bookmark or without the ingress cut, the home row comes from the HOST_DB primary",
+    [noBookmark, mainOnly, cutOff].every((found) => found.ok && found.reads === 1 && found.sessions.length === 0),
+    { noBookmark, mainOnly, cutOff },
   );
 }
 
@@ -1039,6 +1131,80 @@ async function hostCopyBookmarksStaySeparate() {
   );
 }
 
+function ownerTruth(hostReadStart: HostReadStart): MembershipTruth {
+  return {
+    mode: "read",
+    compare: () => Effect.void,
+    read: () =>
+      Effect.succeed({
+        state: "valid",
+        membership: { membership_id: "membership-owner", role: "owner" },
+        hostReadStart,
+        members: null,
+      }),
+    compareRows: () => undefined,
+    countRows: () => Effect.void,
+    members: () => Effect.succeed({ state: "unavailable" }),
+  };
+}
+
+async function memberListStartsAtTheObjectBookmark() {
+  const { target } = await hostOnly(true);
+  const older = `${HOST_BOOKMARK_RANGE}-00000100`;
+  const newer = `${HOST_BOOKMARK_RANGE}-00000200`;
+  const cases = [
+    { name: "no client bookmark", client: null, object: older, expected: older },
+    { name: "an older client bookmark", client: older, object: newer, expected: newer },
+    { name: "a newer client bookmark", client: newer, object: older, expected: newer },
+    { name: "no object bookmark", client: newer, object: null, expected: null },
+    { name: "an unchanged object", client: null, object: "first-unconstrained", expected: "first-unconstrained" },
+    {
+      name: "an unchanged object and a client bookmark",
+      client: newer,
+      object: "first-unconstrained",
+      expected: newer,
+    },
+  ] as const;
+  const listed = async (client: string | null, options: PlaneOptions) => {
+    const mainBefore = target.mainBookmarks?.opened.length ?? 0;
+    const hostBefore = target.hostBookmarks?.opened.length ?? 0;
+    const hostSqlBefore = target.hostSql.length;
+    const emails: string[] = [];
+    await withD1RequestSession(
+      new Request("https://account.test/v2/remote/hosts/host-1/members/", {
+        headers: client ? { [ACCOUNT_HOST_BOOKMARK_HEADER]: client } : {},
+      }),
+      target.mainD1,
+      async () => {
+        const members = await runOperation(target.plane(options).listMembers(OWNER.id, HOST));
+        emails.push(...members.map(({ email }) => email));
+        return new Response("{}");
+      },
+      target.hostD1,
+    );
+    return {
+      emails,
+      hostReads: hostTableReads(target.hostSql.slice(hostSqlBefore)).length,
+      mainOpened: target.mainBookmarks?.opened.slice(mainBefore) ?? [],
+      hostOpened: target.hostBookmarks?.opened.slice(hostBefore) ?? [],
+    };
+  };
+  for (const { name, client, object, expected } of cases) {
+    const list = await listed(client, { write: true, forcedPrimary: true, membershipTruth: ownerTruth(object) });
+    check(
+      `listMembers with ${name}: the read uses ${expected ? `a HOST_DB replica at ${expected}` : "the HOST_DB primary"}`,
+      list.emails.includes(OWNER.email) && list.hostReads === 1 && list.hostOpened.join() === (expected ?? ""),
+      list,
+    );
+  }
+  const mainTruth = await listed(null, { membershipTruth: ownerTruth(older) });
+  check(
+    "listMembers with the main D1 as the host truth: the HOST_DB bookmark of the object is not used",
+    mainTruth.hostReads === 0 && mainTruth.hostOpened.length === 0 && mainTruth.mainOpened.length === 0,
+    mainTruth,
+  );
+}
+
 async function credentialCopyReadsHostReplica() {
   const { target } = await hostOnly(true);
   const hostState = keptHostState();
@@ -1121,11 +1287,11 @@ async function unsetFlow() {
   const members = await runOperation(plane.listMembers(OWNER.id, HOST));
   const hosts = await runOperation(plane.listHosts(OWNER.id));
   const copiedHosts = await runOperation(target.plane({ copiedHosts: true }).listHosts(OWNER.id));
-  const routeHosts = [
-    await runOperation(plane.routeHost({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM })),
-    await runOperation(plane.routeHost({ platform: "discord", guildId: DISCORD_GUILD })),
-    await runOperation(plane.routeHost({ platform: "telegram", botId: BOT_ID, chatId: TELEGRAM_CHAT })),
-    await runOperation(plane.routeHost({ platform: "webhook", routeId: WEBHOOK_ROUTE })),
+  const routeTargets = [
+    await runOperation(plane.routeTarget({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM })),
+    await runOperation(plane.routeTarget({ platform: "discord", guildId: DISCORD_GUILD })),
+    await runOperation(plane.routeTarget({ platform: "telegram", botId: BOT_ID, chatId: TELEGRAM_CHAT })),
+    await runOperation(plane.routeTarget({ platform: "webhook", routeId: WEBHOOK_ROUTE })),
   ];
   await runOperation(plane.issueDiscordRoute(HOST, token));
   const guilds = await runOperation(
@@ -1191,7 +1357,7 @@ async function unsetFlow() {
     members.length === 1 &&
     hosts.length === 1 &&
     copiedHosts.length === 1 &&
-    routeHosts.every((hostId) => hostId === HOST) &&
+    routeTargets.every((found) => found.hostId === HOST) &&
     guilds.join() === DISCORD_GUILD &&
     telegram.chats.join() === TELEGRAM_CHAT &&
     emailable.hostName === HOST_NAME &&
@@ -1244,7 +1410,7 @@ const readScenarios: [string, (prepared: Prepared) => Promise<void>][] = [
   ["pendingOwnerTransfer", pendingOwnerTransferReadsHost],
   ["listMembers", memberListReadsHost],
   ["listHosts", serverListReadsHost],
-  ["routeHost", routeHostReadsHost],
+  ["routeTarget", routeTargetReadsHost],
   ["Discord routes", discordRouteReadsHost],
   ["issueTelegramRoute", telegramRouteReadsHost],
   ["issueIngressTickets", (prepared) => ingressRoutesReadHost(prepared)],
@@ -1266,6 +1432,8 @@ const readScenarios: [string, (prepared: Prepared) => Promise<void>][] = [
 
 const separateScenarios: [string, () => Promise<void>][] = [
   ["host copy bookmarks (write mode)", hostCopyBookmarksStaySeparate],
+  ["issueIngressTickets (HOST_DB bookmark)", ingressHomeStartsAtTheHostBookmark],
+  ["listMembers (object bookmark)", memberListStartsAtTheObjectBookmark],
   ["host credential copy replica read (write mode)", credentialCopyReadsHostReplica],
   ["host credential copy in a batch (write mode)", credentialCopyKeepsBatchAccountReplica],
 ];

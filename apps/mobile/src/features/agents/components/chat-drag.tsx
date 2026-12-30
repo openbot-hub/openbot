@@ -60,6 +60,8 @@ export interface ChatDragSource extends DraggedChat {
 export interface ChatDragScreen {
   items: readonly MobileSidebarItem[];
   pins: readonly SidebarPin[];
+  folderPins: readonly SidebarPin[] | undefined;
+  naturalOrder: () => readonly string[];
   collapsedSectionIds: ReadonlySet<string> | undefined;
   drops: ListDrops;
   canPin: boolean;
@@ -147,7 +149,7 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
   const update = useCallback(() => {
     const current = session.current;
     if (!current) return;
-    const { items, pins, collapsedSectionIds, drops, canPin } = screenRef.current;
+    const { items, pins, folderPins, collapsedSectionIds, drops, canPin } = screenRef.current;
     const list: ListFrame[] = [];
     let sectionId: string | null = null;
     for (const item of items) {
@@ -177,7 +179,15 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
       { canPin, drops },
     );
     const change = found
-      ? chatDropChange(current.source, found.target, screenRef.current.readPins(), screenRef.current.layout())
+      ? chatDropChange(
+          current.source,
+          found.target,
+          screenRef.current.readPins(),
+          screenRef.current.layout(),
+          items,
+          folderPins,
+          screenRef.current.naturalOrder,
+        )
       : {};
     const useful = found !== null && (change.pins !== undefined || change.move !== undefined);
     const target = useful ? found.target : null;
@@ -308,22 +318,6 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
 
 function DropMarkView({ mark }: { mark: DropMark }) {
   const [accent] = useThemeColor(["accent"]);
-  if (mark.shape === "zone") {
-    return (
-      <View
-        style={{
-          position: "absolute",
-          left: mark.rect.x,
-          top: mark.rect.y,
-          width: mark.rect.width,
-          height: mark.rect.height,
-          borderRadius: 20,
-          borderWidth: 2,
-          borderColor: accent,
-        }}
-      />
-    );
-  }
   return (
     <View
       style={{
@@ -332,8 +326,9 @@ function DropMarkView({ mark }: { mark: DropMark }) {
         top: mark.rect.y,
         width: mark.rect.width,
         height: mark.rect.height,
-        borderRadius: 2,
-        backgroundColor: accent,
+        ...(mark.shape === "zone"
+          ? { borderRadius: 20, borderWidth: 2, borderColor: accent }
+          : { borderRadius: 2, backgroundColor: accent }),
       }}
     />
   );

@@ -325,6 +325,11 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
   }
 
+  function update(skill: InstalledSkill): void {
+    if (skill.state === "modified") requestReplace(skill);
+    else void install(skill);
+  }
+
   async function install(skill: InstalledSkill): Promise<void> {
     const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
@@ -350,6 +355,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
           result: "failed",
           failure_code: "update_failed",
         });
+        await loadSkills(false);
       }
       setError(errorMessage(caught, t("skill.updateFailed")));
     } finally {
@@ -409,12 +415,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                       <SkillMoreMenu
                         skill={skill()}
                         disabled={savingId() === skill().skillId}
-                        onUpdate={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill())
-                        }
-                        onRepair={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill())
-                        }
+                        onUpdate={() => update(skill())}
                         onUninstall={() => requestRemove(skill())}
                       />
                       <Switch
@@ -563,11 +564,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                                 class="agent-skill-update"
                                                 aria-label={t("skill.updateName", { name: skill().name })}
                                                 disabled={savingId() !== null}
-                                                onClick={() =>
-                                                  skill().state === "modified"
-                                                    ? requestReplace(skill())
-                                                    : void install(skill())
-                                                }
+                                                onClick={() => update(skill())}
                                               >
                                                 {t("skill.update")}
                                               </Button>
@@ -575,16 +572,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                             <SkillMoreMenu
                                               skill={skill()}
                                               disabled={savingId() === skill().skillId}
-                                              onUpdate={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill())
-                                              }
-                                              onRepair={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill())
-                                              }
+                                              onUpdate={() => update(skill())}
                                               onUninstall={() => requestRemove(skill())}
                                               triggerRef={(element) => {
                                                 confirmationTrigger = element;
@@ -706,7 +694,6 @@ function SkillMoreMenu(props: {
   skill: InstalledSkill;
   disabled: boolean;
   onUpdate: () => void;
-  onRepair: () => void;
   onUninstall: () => void;
   triggerRef?: (element: HTMLButtonElement) => void;
 }) {
@@ -729,7 +716,7 @@ function SkillMoreMenu(props: {
           <Show
             when={props.skill.state === "needs-repair" || (props.skill.state === "modified" && !canUpdate(props.skill))}
           >
-            <DropdownMenu.Item onSelect={props.onRepair}>{t("skill.repair")}</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={props.onUpdate}>{t("skill.repair")}</DropdownMenu.Item>
           </Show>
           <DropdownMenu.Item class="ui-action-menu-danger" onSelect={props.onUninstall}>
             <Trash2 />

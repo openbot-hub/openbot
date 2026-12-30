@@ -9,6 +9,7 @@ import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-togg
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
 import { agentDeleteBodyKey } from "@/features/agents/model/agent-delete-text";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useAgentThreadUnread, useMarkAgentThreadsRead } from "@/features/chat/components/use-agent-thread-reads";
 import { usePrimaryAgentAction } from "@/features/servers/model/use-primary-agent";
 import {
   setSyncedNotificationLevels,
@@ -45,7 +46,10 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     isPinned,
   );
   const canPublish = useMobileWorkspaceSelector(({ canPublishAgent }) => canPublishAgent(agent.serverId));
-  const isUnread = useAgentUnread(agent.id);
+  const mainChatUnread = useAgentUnread(agent.id);
+  const threadsUnread = useAgentThreadUnread(agent.serverId, agent.id) > 0;
+  const isUnread = mainChatUnread || threadsUnread;
+  const markThreadsRead = useMarkAgentThreadsRead(agent.serverId, agent.id);
   const levels = useSyncedNotificationLevels((state) => state.servers[agent.serverId]);
   const canMute =
     useMobileWorkspaceSelector(({ canSetAgentNotificationLevel }) => canSetAgentNotificationLevel(agent.serverId)) &&
@@ -98,10 +102,20 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
   }, [t, name, serverId, workspace, runAgentAction]);
 
   const handleRead = useCallback(() => {
-    if (isUnread) workspace().markAgentRead(agentId);
-    else workspace().markAgentUnread(agentId);
+    if (mainChatUnread) workspace().markAgentRead(agentId);
+    if (threadsUnread)
+      markThreadsRead().catch((error: unknown) => {
+        const text = currentText();
+        showFailureAlert(
+          error,
+          "settings",
+          text.t("mobile.workspace.alert.markAllReadTitle"),
+          text.t("mobile.workspace.alert.markAllReadBody"),
+        );
+      });
+    if (!mainChatUnread && !threadsUnread) workspace().markAgentUnread(agentId);
     void haptics.selection();
-  }, [isUnread, workspace, agentId]);
+  }, [mainChatUnread, threadsUnread, markThreadsRead, workspace, agentId]);
   const handleMute = useCallback(() => {
     void haptics.selection();
     const level = isMuted ? null : "nothing";
