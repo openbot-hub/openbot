@@ -117,9 +117,10 @@ interface WorkflowToolArgs {
     | {
         op: "update";
         node: string;
-        fields: { schedule: { kind: string } } | { prompt: string } | { trigger: "schedule" };
+        fields: { schedule: { kind: string } } | { prompt: string } | { trigger: "schedule" } | { channelId: string };
       }
     | { op: "remove"; node: string }
+    | { op: "connect" | "disconnect"; from: string; to: string }
   )[];
   fromNodeId?: string;
 }
@@ -707,6 +708,69 @@ try {
       ],
     ),
     JSON.stringify(triggers.card),
+  );
+  const saveChannel = async (name: string) => {
+    const channelId = crypto.randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: { name, title: "", instructions: "Answer.", members: [{ agentId: agent.id }], leadAgentId: agent.id },
+        },
+        PERSON,
+      ),
+    );
+    return channelId;
+  };
+  const firstChannel = await saveChannel("market");
+  const secondChannel = await saveChannel("Market");
+  const twin = (id: string, channelId: string, x: number) => ({
+    kind: "output" as const,
+    id,
+    at: { x, y: 0 },
+    fields: { target: "chat-channel", channelId, stepName: "Post" },
+  });
+  const posting = await Effect.runPromise(
+    workflows.create({
+      title: "Twin posts",
+      graph: {
+        nodes: [
+          { kind: "llm", id: "write", at: { x: 0, y: 0 }, fields: { prompt: "Write.", stepName: "Write" } },
+          twin("one", firstChannel, 500),
+          twin("two", secondChannel, 1000),
+          twin("three", secondChannel, 1500),
+        ],
+        edges: [{ id: "write>one:text", from: "write", to: "one", type: "text" }],
+        strokes: [],
+      },
+    }),
+  );
+  const moved = await proposedFromRoutine(
+    "move an output to a channel with the same name",
+    agent.id,
+    {
+      workflowId: posting.summary.id,
+      ops: [
+        { op: "update", node: "one", fields: { channelId: secondChannel } },
+        { op: "disconnect", from: "write", to: "one" },
+        { op: "connect", from: "write", to: "two" },
+      ],
+    },
+    answerCard("decline"),
+  );
+  const movedFields = moved.card?.changes.flatMap(({ fields }) => fields) ?? [];
+  const channelField = movedFields.find(({ name }) => name === "channelId");
+  const linkField = movedFields.find(({ name }) => name === "connections");
+  pass(
+    "The card tells channels and steps with the same name apart",
+    channelField?.before?.includes(firstChannel) === true &&
+      channelField.after?.includes(secondChannel) === true &&
+      linkField?.before?.includes(firstChannel) === true &&
+      linkField.after?.includes(secondChannel) === true &&
+      linkField.after.endsWith("#1"),
+    JSON.stringify(moved.card),
   );
   const cardsBeforeNext = approvals.length;
   const next = await proposedFromRoutine(

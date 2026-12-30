@@ -60,7 +60,7 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
-import { type WorkflowIdName, workflowChangeList } from "./workflow-change-list";
+import { distinctName, type WorkflowIdName, workflowChangeList } from "./workflow-change-list";
 import {
   changedEmailNodes,
   changesEmailSend,
@@ -1275,7 +1275,12 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     const mailboxes = email ? yield* email.mailboxes() : null;
     const named: WorkflowIdName = (kind, id) =>
       idName(kind, id) ??
-      (kind === "connection" ? mailboxes?.find((mailbox) => mailbox.accountId === id)?.address : undefined);
+      (kind === "connection" && mailboxes
+        ? distinctName(
+            mailboxes.map((mailbox) => ({ id: mailbox.accountId, name: mailbox.address })),
+            id,
+          )
+        : undefined);
     const changes = workflowChangeList(before, after, named);
     if (before && changes.length === 0) return yield* toolStep(() => refuse(EDIT_WITHOUT_CHANGE));
     const text = workflowChangesText(changes);

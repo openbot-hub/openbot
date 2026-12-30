@@ -15,6 +15,15 @@ import { stepNameOf } from "./workflow-graph";
 
 export type WorkflowIdName = (kind: WorkflowIdKind, id: string) => string | undefined;
 
+const comparable = (name: string) => name.replace(/\s+/gu, " ").trim().toLowerCase();
+
+export function distinctName(items: readonly { id: string; name: string }[], id: string): string | undefined {
+  const name = items.find((item) => item.id === id)?.name;
+  if (name === undefined) return undefined;
+  const shared = items.some((item) => item.id !== id && comparable(item.name) === comparable(name));
+  return shared ? `${name} (${id})` : name;
+}
+
 const MAIN_FIELD: Partial<Record<WorkflowNodeKind, string>> = {
   agent: "task",
   llm: "prompt",
@@ -70,11 +79,31 @@ export function workflowChangeList(
     const line = name.replace(/\s+/gu, " ").trim();
     return (line.length > STEP_NAME_CHARS ? `${line.slice(0, STEP_NAME_CHARS)}…` : line) || node.kind;
   };
-  const connection = (edge: WorkflowEdge, nodes: ReadonlyMap<string, WorkflowNode>) => {
-    const name = (id: string) => {
-      const node = nodes.get(id);
-      return node ? shortName(node) : id;
-    };
+  const allNodes = [...old.values(), ...[...next.values()].filter((node) => !old.has(node.id))];
+  const place = (node: WorkflowNode) =>
+    workflowIdFields(node.kind)
+      .flatMap(({ name }) => {
+        const value = node.fields[name];
+        return value === undefined || isEmpty(value) ? [] : [text(node.kind, name, value)];
+      })
+      .join(", ");
+  const stepLabels = new Map(allNodes.map((node) => [node.id, shortName(node)]));
+  const sharedLabel = (id: string) => {
+    const label = comparable(stepLabels.get(id) ?? "");
+    return allNodes.filter((node) => comparable(stepLabels.get(node.id) ?? "") === label).length > 1;
+  };
+  const sharedNames = new Set(allNodes.filter((node) => sharedLabel(node.id)).map((node) => node.id));
+  for (const node of allNodes) {
+    const detail = sharedNames.has(node.id) ? place(node) : "";
+    if (detail) stepLabels.set(node.id, `${stepLabels.get(node.id)} (${detail})`);
+  }
+  const stillShared = allNodes.filter((node) => sharedLabel(node.id));
+  for (const [index, node] of stillShared.entries())
+    stepLabels.set(node.id, `${stepLabels.get(node.id)} #${index + 1}`);
+  const headerName = (node: WorkflowNode) =>
+    sharedNames.has(node.id) ? (stepLabels.get(node.id) ?? "") : stepName(node) || agentName(node) || "";
+  const connection = (edge: WorkflowEdge) => {
+    const name = (id: string) => stepLabels.get(id) ?? id;
     const kind = edge.type === "text" ? "" : ` (${edge.type})`;
     return `${name(edge.from)}${edge.branch ? ` (${edge.branch})` : ""} → ${name(edge.to)}${kind}`;
   };
@@ -87,7 +116,7 @@ export function workflowChangeList(
       return {
         change: "Removed",
         subject: node.kind,
-        name: stepName(node) || agentName(node) || "",
+        name: headerName(node),
         fields: value === undefined ? [] : [{ name: main, before: text(node.kind, main, value) }],
       };
     });
@@ -109,7 +138,7 @@ export function workflowChangeList(
       ];
     });
     if (fields.length === 0) return [];
-    return [{ change: "Changed", subject: node.kind, name: stepName(previous) || agentName(previous) || "", fields }];
+    return [{ change: "Changed", subject: node.kind, name: headerName(previous), fields }];
   });
   const added = [...next.values()]
     .filter((node) => !old.has(node.id))
@@ -117,7 +146,7 @@ export function workflowChangeList(
       (node): WorkflowChange => ({
         change: "Added",
         subject: node.kind,
-        name: stepName(node) || agentName(node) || "",
+        name: headerName(node),
         fields: [...valuesOf(node)]
           .filter(([name]) => name !== WORKFLOW_STEP_NAME_FIELD)
           .map(([name, value]) => ({ name, after: text(node.kind, name, value) })),
@@ -138,8 +167,8 @@ export function workflowChangeList(
             fields: [
               {
                 name: "connections",
-                ...(lostEdges.length > 0 ? { before: lostEdges.map((edge) => connection(edge, old)).join("\n") } : {}),
-                ...(newEdges.length > 0 ? { after: newEdges.map((edge) => connection(edge, next)).join("\n") } : {}),
+                ...(lostEdges.length > 0 ? { before: lostEdges.map((edge) => connection(edge)).join("\n") } : {}),
+                ...(newEdges.length > 0 ? { after: newEdges.map((edge) => connection(edge)).join("\n") } : {}),
               },
             ],
           },

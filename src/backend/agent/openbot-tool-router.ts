@@ -223,6 +223,7 @@ import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
 import { WORKFLOW_ANSWER_TOOL } from "../workflows/workflow-answers";
+import { distinctName } from "../workflows/workflow-change-list";
 import {
   handleWorkflowAnswerTool,
   handleWorkflowTool,
@@ -5368,13 +5369,21 @@ export class OpenBotToolRouter {
   }
 
   #workflowIdName(kind: WorkflowIdKind, id: string): string | undefined {
-    if (kind === "agent") {
-      const agents = this.#hooks.listAgents();
-      const name = agents.find((agent) => agent.id === id)?.name;
-      return name && agents.filter((agent) => agent.name === name).length > 1 ? `${name} (${id})` : name;
-    }
-    if (kind === "channel") return this.#channels.store.exists(id) ? this.#channels.store.get(id).name : undefined;
-    if (kind === "connection") return this.#messaging.store.connection(id)?.workspaceName;
+    if (kind === "agent") return distinctName(this.#hooks.listAgents(), id);
+    if (kind === "channel")
+      return distinctName(
+        this.#channels.store
+          .listedIds()
+          .map((channelId) => ({ id: channelId, name: this.#channels.store.get(channelId).name })),
+        id,
+      );
+    if (kind === "connection")
+      return distinctName(
+        this.#messaging.store
+          .connections()
+          .map((connection) => ({ id: connection.connectionId, name: connection.workspaceName })),
+        id,
+      );
     return undefined;
   }
 
