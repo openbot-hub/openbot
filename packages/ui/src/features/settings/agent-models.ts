@@ -42,13 +42,14 @@ export interface AgentModelTarget {
   provider: AgentProviderId;
   model: string;
   reasoningEffort: AgentReasoningEffort;
-  providerAccountId?: string | null | undefined;
+  providerAccountId?: string | null;
 }
 
 export type AgentBulkEffort = AgentReasoningEffort | "keep";
 
-export type AgentBulkTarget = Pick<AgentModelTarget, "provider" | "model" | "providerAccountId"> & {
+export type AgentBulkTarget = Pick<AgentModelTarget, "provider" | "model"> & {
   reasoningEffort: AgentBulkEffort;
+  providerAccountId?: string | null | undefined;
 };
 
 export interface AgentModelGroup {
@@ -201,7 +202,10 @@ export function restoreAgentModel(agent: AgentModelsAgent, accountChanges: boole
   return { agentId: agent.id, ...target, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-export function usesTarget(agent: AgentModelsAgent, target: AgentModelTarget): boolean {
+export function usesTarget(
+  agent: AgentModelsAgent,
+  target: Omit<AgentModelTarget, "providerAccountId"> & Pick<AgentBulkTarget, "providerAccountId">,
+): boolean {
   const next = nextAgentRuntime(agent);
   return (
     next.provider === target.provider &&
