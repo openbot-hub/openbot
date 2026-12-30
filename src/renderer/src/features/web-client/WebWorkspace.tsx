@@ -422,6 +422,7 @@ import {
   createSideThreadWaitLoading,
   sideThreadToOpen,
   threadIdsOnScreen,
+  threadRoutineRuns,
   threadToOpenFromShownRow,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
@@ -3603,6 +3604,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const activity = sidebarActivity();
     const next = computeSidebarAgentStates({
       ...activity,
+      threadRoutineRuns: threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns),
       ...withSideThreadAttention(activity, agentThreads()?.tasks, activity.agentIds, threadWaits()),
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
