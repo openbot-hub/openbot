@@ -4,6 +4,8 @@ import type {
   AgentEvent,
   AgentFailedModel,
   AgentModelChoice,
+  AgentRuntimeChannelTurn,
+  AgentRuntimeSilentTurn,
   AgentRuntimeWorkItem,
   AgentWaitsSnapshot,
   CreditsHold,
@@ -14,8 +16,16 @@ import type {
   RoutineFields,
   TurnRetryWait,
 } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
 import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
+import {
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { desktopAnalytics } from "./analytics";
@@ -31,6 +41,7 @@ import type { ApprovalAnswerOptions, PromptAnswerOptions } from "./features/conv
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
 import { useDynamicIsland } from "./features/dynamic-island/dynamic-island-context";
 import { useServers } from "./features/servers/servers-context";
+import { noteLateCardAnswer } from "./features/speech/speech-replies";
 import { cancelQueueEdit, type QueueEdit, queueWithEdit, reorderQueueEdit, steerQueueEdit } from "./queue-optimistic";
 import { queuedDeliveriesInOrder } from "./queue-reconciliation";
 import { isQuietSteerRefusal } from "./quiet-steer-refusal";
@@ -52,6 +63,18 @@ const Turns = createSimpleContext({
       equals: (a, b) => a.phase === b.phase && a.serverId === b.serverId,
     });
     const refreshSequence = createMemo(() => activeServer()?.connectionSequence);
+    const syncEpoch = createMemo(() => {
+      const session = connection();
+      const server = activeServer();
+      const state = server?.kind === "remote" ? server.state : "online";
+      return `${session.serverId}\0${session.phase}\0${refreshSequence() ?? ""}\0${state}`;
+    });
+    const waitsLiveSynced = createMemo(() => {
+      const server = activeServer();
+      return (
+        server?.kind !== "remote" || server.compatibility?.capabilities.includes(AGENT_WAITS_EVENTS_CAPABILITY) === true
+      );
+    });
 
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
@@ -59,21 +82,61 @@ const Turns = createSimpleContext({
     const [turnProgressStore, setTurnProgress] = createStore<
       Record<
         string,
-        { turnId: string; detail: string; running?: boolean; activity?: string; retry?: TurnRetryWait } | undefined
+        | {
+            turnId: string;
+            detail: string;
+            running?: boolean;
+            activity?: string;
+            retry?: TurnRetryWait;
+            openCount?: number;
+          }
+        | undefined
       >
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
-    const [turnStepLines, setTurnStepLines] = createSignal<TurnStepLines>({});
+    const [turnStepLinesStore, setTurnStepLinesStore] = createStore<Record<string, TurnStepLines[string]>>({});
+    const turnStepOrder = new Set<string>();
+    const turnStepLines = (): TurnStepLines => turnStepLinesStore;
+    const setTurnStepLines = (next: TurnStepLines | ((current: TurnStepLines) => TurnStepLines)) => {
+      setTurnStepLinesStore((draft) => {
+        const current: Record<string, TurnStepLines[string]> = untrack(() => {
+          const ordered: Record<string, TurnStepLines[string]> = {};
+          for (const key of turnStepOrder) {
+            const value = draft[key];
+            if (value !== undefined) ordered[key] = value;
+          }
+          return ordered;
+        });
+        const resolved = typeof next === "function" ? next(current) : next;
+        if (resolved === current) return;
+        for (const key of Object.keys(draft)) {
+          if (!(key in resolved)) {
+            delete draft[key];
+            turnStepOrder.delete(key);
+          }
+        }
+        for (const [key, value] of Object.entries(resolved)) {
+          if (draft[key] !== value) {
+            draft[key] = value;
+            turnStepOrder.delete(key);
+            turnStepOrder.add(key);
+          }
+        }
+      });
+    };
     const [failedTurns, setFailedTurns] = createSignal<Record<string, string | undefined>>(seed?.failedTurns ?? {});
     const [contextStates, setContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [threadContextStates, setThreadContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [usageLimits, setUsageLimits] = createSignal<Record<string, number | null>>({});
+    const [silentTurns, setSilentTurns] = createSignal<Record<string, AgentRuntimeSilentTurn> | undefined>();
     const [subagentTurns, setSubagentTurns] = createSignal<Record<string, string>>({});
+    const [channelTurns, setChannelTurns] = createSignal<Record<string, AgentRuntimeChannelTurn[]>>({});
     const [backgroundWork, setBackgroundWork] = createSignal<Record<string, number>>({});
     const [usageLimitedModels, setUsageLimitedModels] = createSignal<AgentModelChoice[]>([]);
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
     const [agentFailedModels, setAgentFailedModels] = createSignal<AgentFailedModel[]>([]);
     const [agentsWithPoolRoom, setAgentsWithPoolRoom] = createSignal<string[]>([]);
+    const [agentsWaitingForBackup, setAgentsWaitingForBackup] = createSignal<string[]>([]);
     const [workingAgentIds, setWorkingAgentIds] = createSignal<string[]>([]);
     const [workElsewhere, setWorkElsewhere] = createSignal<AgentRuntimeWorkItem[]>([]);
     const [waitedUsageLimits, setWaitedUsageLimits] = createSignal<Record<string, number | null>>({});
@@ -114,48 +177,72 @@ const Turns = createSimpleContext({
           : current,
       );
     }
-    const wholeApprovalReads = new Set<string>();
+    const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+    const wholeApprovalReads = createWholeApprovalReads({
+      read: async ({ agentId, requestId }) => {
+        const whole = await turnsPort().agent.readPendingApproval({ agentId, requestId });
+        if (whole) return whole;
+        if (scopeServerId === LOCAL_SERVER_ID) throw new Error("The approval no longer waits.");
+        return "unsupported";
+      },
+      apply: (whole) => {
+        let applied = false;
+        setApprovals((current) => {
+          const next = withWholeApproval(current, whole);
+          applied = next !== current;
+          return applied ? [...next] : current;
+        });
+        return applied;
+      },
+      show: (states) => {
+        if (scopeIsCurrent()) setWholeApprovalStates(states);
+      },
+    });
     createEffect(
       () => approvals().filter(approvalIsCut),
       (cut) => {
-        for (const approval of cut) {
-          const key = JSON.stringify([scopeServerId, approval.agentId, approval.turnId, approval.requestId]);
-          if (wholeApprovalReads.has(key)) continue;
-          wholeApprovalReads.add(key);
-          void turnsPort()
-            .agent.readPendingApproval({ agentId: approval.agentId, requestId: approval.requestId })
-            .then((whole) => {
-              if (!whole) {
-                wholeApprovalReads.delete(key);
-                return;
-              }
-              if (!scopeIsCurrent()) return;
-              setApprovals((current) => {
-                const next = withWholeApproval(current, whole);
-                return next === current ? current : [...next];
-              });
-            })
-            .catch(() => wholeApprovalReads.delete(key));
-        }
+        wholeApprovalReads.follow(cut);
       },
     );
+    const wholeApproval: WholeApprovalControls = {
+      state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+      retry: wholeApprovalReads.retry,
+    };
     const completedTurnByAgent = new Map<string, string>();
     const queueSnapshotRequests = new Map<string, number>();
     const waitSnapshotRequests = new Map<string, number>();
     const routineSnapshotRequests = new Map<string, number>();
+    const syncedRoutines = new Set<string>();
+    const syncedQueues = new Set<string>();
+    const syncedWaits = new Set<string>();
+    let lastSyncedEpoch = "";
+
+    function currentSyncEpoch(): string {
+      const epoch = untrack(syncEpoch);
+      if (epoch !== lastSyncedEpoch) {
+        lastSyncedEpoch = epoch;
+        syncedRoutines.clear();
+        syncedQueues.clear();
+        syncedWaits.clear();
+      }
+      return epoch;
+    }
 
     function refreshRoutineIds(agentId: string, serverId: string): void {
+      const epoch = currentSyncEpoch();
+      syncedRoutines.delete(agentId);
       const key = agentConversationKey(serverId, agentId);
       const request = (routineSnapshotRequests.get(key) ?? 0) + 1;
       routineSnapshotRequests.set(key, request);
       setRoutinesByConversation((current) => {
         const snapshot = current[key];
-        return snapshot ? { ...current, [key]: { ...snapshot, current: false } } : current;
+        return snapshot?.current ? { ...current, [key]: { ...snapshot, current: false } } : current;
       });
       void turnsPort()
         .agent.listRoutines(agentId)
         .then((routines) => {
-          if (routineSnapshotRequests.get(key) !== request) return;
+          if (!scopeIsCurrent() || routineSnapshotRequests.get(key) !== request) return;
+          if (epoch === currentSyncEpoch() && serverId === untrack(activeServerId)) syncedRoutines.add(agentId);
           setRoutinesByConversation((current) => ({ ...current, [key]: { routines, current: true } }));
         })
         .catch(() => undefined);
@@ -168,35 +255,51 @@ const Turns = createSimpleContext({
     }
 
     async function refreshQueue(agentId: string) {
+      const epoch = currentSyncEpoch();
+      syncedQueues.delete(agentId);
       const version = requestQueue(agentId);
       const queue = await turnsPort()
         .agent.listQueue(agentId)
         .catch(() => null);
       if (queue && scopeIsCurrent() && queueSnapshotRequests.get(agentId) === version) {
+        if (epoch === currentSyncEpoch()) syncedQueues.add(agentId);
         setQueues((current) => ({ ...current, [agentId]: queue }));
       }
     }
 
     function loadWaits(agentId: string): void {
+      const epoch = currentSyncEpoch();
+      syncedWaits.delete(agentId);
       const request = (waitSnapshotRequests.get(agentId) ?? 0) + 1;
       waitSnapshotRequests.set(agentId, request);
       void turnsPort()
         .agent.listWaits(agentId)
         .then((snapshot) => {
           if (!scopeIsCurrent() || waitSnapshotRequests.get(agentId) !== request) return;
+          if (epoch === currentSyncEpoch()) syncedWaits.add(agentId);
           setWaits((current) => ({ ...current, [agentId]: snapshot }));
         })
         .catch(() => undefined);
     }
 
     createEffect(
-      () => ({ agent: activeAgentId(), session: connection(), revision: refreshSequence() }),
-      ({ agent, session }) => {
-        if (agent) {
-          refreshRoutineIds(agent, session.serverId);
-          void refreshQueue(agent);
-          loadWaits(agent);
+      () => ({
+        agent: activeAgentId(),
+        serverId: connection().serverId,
+        epoch: syncEpoch(),
+        waitsLive: waitsLiveSynced(),
+      }),
+      ({ agent, serverId, epoch, waitsLive }) => {
+        if (epoch !== lastSyncedEpoch) {
+          lastSyncedEpoch = epoch;
+          syncedRoutines.clear();
+          syncedQueues.clear();
+          syncedWaits.clear();
         }
+        if (!agent) return;
+        if (!syncedRoutines.has(agent)) refreshRoutineIds(agent, serverId);
+        if (!syncedQueues.has(agent)) void refreshQueue(agent);
+        if (!waitsLive || !syncedWaits.has(agent)) loadWaits(agent);
       },
     );
 
@@ -205,6 +308,7 @@ const Turns = createSimpleContext({
       if (opened && agentIds.includes(opened)) void refreshQueue(opened);
       const rows = agentIds.filter((agentId) => agentId !== opened);
       if (rows.length === 0) return;
+      for (const id of rows) syncedQueues.delete(id);
       const requests = new Map(rows.map((id) => [id, requestQueue(id)] as const));
       void readQueues(rows).then((queues) => {
         if (!scopeIsCurrent()) return;
@@ -264,7 +368,7 @@ const Turns = createSimpleContext({
       const prompt = agent ? pendingPrompts()[attentionKey(agent.id, threadId ?? agent.threadId)] : undefined;
       if (!agent || prompt?.type !== "prompt") return false;
       const mark = threadId === undefined ? agent.id : attentionKey(agent.id, threadId);
-      return submitPromptAnswers(agent.id, mark, prompt, answers, options?.onError);
+      return submitPromptAnswers(agent.id, mark, prompt, answers, options);
     }
 
     async function answerPromptRequest(
@@ -272,11 +376,14 @@ const Turns = createSimpleContext({
       threadId: string | null,
       requestId: string | number,
       answers: Record<string, string[]>,
+      onError?: PromptAnswerOptions["onError"],
     ): Promise<boolean> {
       const prompt = pendingPrompts()[attentionKey(agentId, threadId)];
       if (prompt?.type !== "prompt" || String(prompt.requestId) !== String(requestId)) return false;
       const own = agentList().some((agent) => agent.id === agentId && agent.threadId === threadId);
-      return submitPromptAnswers(agentId, own ? agentId : attentionKey(agentId, threadId), prompt, answers);
+      return submitPromptAnswers(agentId, own ? agentId : attentionKey(agentId, threadId), prompt, answers, {
+        onError,
+      });
     }
 
     async function submitPromptAnswers(
@@ -284,7 +391,7 @@ const Turns = createSimpleContext({
       mark: string,
       prompt: PromptEvent,
       answers: Record<string, string[]>,
-      onError?: PromptAnswerOptions["onError"],
+      options?: PromptAnswerOptions,
     ): Promise<boolean> {
       const serverId = activeServerId();
       const analytics = desktopAnalytics.scope();
@@ -292,6 +399,7 @@ const Turns = createSimpleContext({
         ...current,
         [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
       }));
+      const forgetLateAnswer = options?.skipped ? () => {} : noteLateCardAnswer({ serverId, agentId }, prompt.turnId);
       try {
         await turnsPort().agent.respondToPrompt({
           requestId: prompt.requestId,
@@ -304,6 +412,7 @@ const Turns = createSimpleContext({
         });
         return true;
       } catch (error) {
+        forgetLateAnswer();
         setSubmittedPromptRequests((current) => ({ ...current, [mark]: undefined }));
         analytics.track("agent_input_action", {
           kind: "prompt",
@@ -311,8 +420,8 @@ const Turns = createSimpleContext({
           result: "failed",
           failure_code: "response_failed",
         });
-        if (!onError) appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
-        else onError(error);
+        if (options?.onError) options.onError(error);
+        else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
         return false;
       }
     }
@@ -427,11 +536,14 @@ const Turns = createSimpleContext({
       if (event?.type !== "browser-takeover-requested" || String(event.request.requestId) !== String(requestId))
         return false;
       const serverId = activeServerId();
+      const forgetLateAnswer =
+        decision === "complete" ? noteLateCardAnswer({ serverId, agentId }, event.request.turnId) : () => {};
       try {
         await turnsPort().agent.respondToBrowserTakeover({ requestId: event.request.requestId, decision });
         setPendingPrompts((current) => ({ ...current, [key]: undefined }));
         return true;
       } catch (error) {
+        forgetLateAnswer();
         if (options?.onError) options.onError(error);
         else appendUiError(agentId, error, currentText().t("app.errorStatus.browserTakeover"), serverId);
         return false;
@@ -678,18 +790,29 @@ const Turns = createSimpleContext({
       setThreadContextStates,
       usageLimits,
       setUsageLimits,
+      silentTurns,
+      setSilentTurns,
       subagentTurns,
       setSubagentTurns,
+      channelTurns,
+      setChannelTurns,
       backgroundWork,
       setBackgroundWork,
       usageLimitedModels,
       setUsageLimitedModels,
       failedModels,
+      heldModels: () => ({
+        usageLimitedModels: usageLimitedModels(),
+        failedModels: failedModels(),
+        agentFailedModels: agentFailedModels(),
+      }),
       setFailedModels,
       agentFailedModels,
       setAgentFailedModels,
       agentsWithPoolRoom,
       setAgentsWithPoolRoom,
+      agentsWaitingForBackup,
+      setAgentsWaitingForBackup,
       workingAgentIds,
       setWorkingAgentIds,
       workElsewhere,
@@ -725,6 +848,7 @@ const Turns = createSimpleContext({
       answerPromptRequest,
       respondToApproval,
       respondToApprovalRequest,
+      wholeApproval,
       readMediaApproval,
       respondToMediaApproval,
       respondToCreditsHold,

@@ -1,6 +1,6 @@
 import { INPUT_LIMITS } from "./input-limits";
 import type { AvatarImageInput } from "./ipc-agents";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isIdentifier, isIdList } from "./ipc-bounded-values";
 import { isChannelFolderPaths } from "./ipc-channel-folders";
 import { type ConversationMessage, isConversationMessage } from "./ipc-conversation-messages";
 import { optionalHistoryExtent } from "./ipc-decoding";
@@ -140,6 +140,8 @@ export interface ChannelSideThread {
   unreadCount: number;
   activeTasks: number;
   openTasks: number;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
 }
@@ -189,6 +191,8 @@ export interface ChannelTask {
   error: string | null;
   seenDependencies?: string[];
   historyScope?: ChannelHistoryScope;
+  unexpectedStop?: { revision: number; at: string };
+  failure?: { revision: number; at: string };
 }
 
 export interface ChannelMessage {
@@ -219,18 +223,26 @@ export interface ChannelThread {
   threadId: string;
 }
 
+export interface ChannelStoppedWork {
+  agentId: string;
+  at: string;
+}
+
 export const CHANNEL_PREVIEW_LIMIT = 160;
 
 export interface ChannelSummary extends Channel {
   unreadCount: number;
   activeTasks: number;
   openTasks?: number;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
 
 export const CHANNEL_WAIT_AGENT_LIMIT = 16;
 export const CHANNEL_WAIT_FOLDER_NAME_LIMIT = 255;
+export const CHANNEL_WAIT_SERVICE_NAME_LIMIT = 128;
 
 export type ChannelTaskWait =
   | { taskId: string; agentId: string; reason: "agent-busy"; channelId: string; channelName: string }
@@ -244,7 +256,8 @@ export type ChannelTaskWait =
       holderAgentId?: string;
     }
   | { taskId: string; agentId: string; reason: "agent-working" }
-  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold };
+  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold }
+  | { taskId: string; agentId: string; reason: "service-silent"; service: string };
 
 export const CHANNEL_QUEUE_HOLDS = ["task-limit", "agent-restarting", "server-busy", "agent-busy", "one-turn"] as const;
 export type ChannelQueueHold = (typeof CHANNEL_QUEUE_HOLDS)[number];
@@ -411,19 +424,6 @@ function isChannelMember(value: unknown): value is ChannelMember {
   return isDynamicRecord(value) && isIdentifier(value.agentId);
 }
 
-function identifiers(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) &&
-    value.length <= INPUT_LIMITS.agents &&
-    value.every(isIdentifier) &&
-    new Set(value).size === value.length
-  );
-}
-
-function sequence(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 export function isChannel(value: unknown): value is Channel {
   return (
     isDynamicRecord(value) &&
@@ -433,7 +433,7 @@ export function isChannel(value: unknown): value is Channel {
     (value.parallelLimit === undefined || isChannelParallelLimit(value.parallelLimit)) &&
     (value.assignmentLimit === undefined || isChannelAssignmentLimit(value.assignmentLimit)) &&
     typeof value.archived === "boolean" &&
-    sequence(value.revision) &&
+    isCount(value.revision) &&
     isBoundedString(value.createdAt, 80) &&
     (value.imageUrl === undefined || value.imageUrl === null || isBoundedString(value.imageUrl, 2048)) &&
     (value.folders === undefined || isChannelFolderPaths(value.folders)) &&
@@ -449,10 +449,10 @@ function isChannelRetry(value: unknown): value is ChannelRetry {
   return (
     isDynamicRecord(value) &&
     (value.limit === 1 || value.limit === 3) &&
-    sequence(value.attempt) &&
+    isCount(value.attempt) &&
     value.attempt >= 1 &&
     value.attempt <= value.limit &&
-    (value.at === null || sequence(value.at)) &&
+    (value.at === null || isCount(value.at)) &&
     (value.fallback === undefined || (value.at === null && (value.fallback === "backup" || value.fallback === "lead")))
   );
 }
@@ -466,20 +466,20 @@ export function isChannelTask(value: unknown): value is ChannelTask {
     (value.parentTaskId === null || isIdentifier(value.parentTaskId)) &&
     (value.ownerAgentId === null || isIdentifier(value.ownerAgentId)) &&
     isIdentifier(value.requestMessageId) &&
-    identifiers(value.attachmentDraftIds) &&
+    isIdList(value.attachmentDraftIds, INPUT_LIMITS.agents) &&
     isBoundedString(value.instruction, INPUT_LIMITS.messageText) &&
     isBoundedString(value.expectedResult, INPUT_LIMITS.messageText) &&
-    identifiers(value.sourceMessageIds) &&
-    identifiers(value.dependencies) &&
+    isIdList(value.sourceMessageIds, INPUT_LIMITS.agents) &&
+    isIdList(value.dependencies, INPUT_LIMITS.agents) &&
     Array.isArray(value.resources) &&
     value.resources.length <= 64 &&
     value.resources.every((resource) => isBoundedString(resource, INPUT_LIMITS.path)) &&
     isOneOf(["queued", "running", "waiting", "paused", "completed", "failed", "cancelled"] as const, value.state) &&
-    sequence(value.revision) &&
-    sequence(value.assignmentCount) &&
+    isCount(value.revision) &&
+    isCount(value.assignmentCount) &&
     (value.retry === undefined || isChannelRetry(value.retry)) &&
     (value.error === null || isBoundedString(value.error, INPUT_LIMITS.messageText)) &&
-    (value.seenDependencies === undefined || identifiers(value.seenDependencies)) &&
+    (value.seenDependencies === undefined || isIdList(value.seenDependencies, INPUT_LIMITS.agents)) &&
     (value.historyScope === undefined || isChannelHistoryScope(value.historyScope))
   );
 }
@@ -489,13 +489,7 @@ function scopeTime(value: unknown): boolean {
 }
 
 function scopeRuns(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (Array.isArray(value) &&
-      value.length <= CHANNEL_HISTORY_SCOPE_RUN_LIMIT &&
-      value.every(isIdentifier) &&
-      new Set(value).size === value.length)
-  );
+  return value === undefined || isIdList(value, CHANNEL_HISTORY_SCOPE_RUN_LIMIT);
 }
 
 export function isChannelHistoryScope(value: unknown): value is ChannelHistoryScope {
@@ -512,16 +506,28 @@ function finishedChannelTask(task: ChannelTask): boolean {
   return task.state === "completed" || task.state === "cancelled";
 }
 
-function linksMessages(messages: readonly ChannelMessage[]): (task: ChannelTask) => boolean {
+function linksMessages(messages: readonly Pick<ChannelMessage, "id" | "taskId">[]): (task: ChannelTask) => boolean {
   const taskIds = new Set(messages.map((item) => item.taskId));
   const messageIds = new Set(messages.map((item) => item.id));
   return (task) => taskIds.has(task.id) || messageIds.has(task.requestMessageId);
 }
 
-export function channelPageTasks(tasks: readonly ChannelTask[], messages: readonly ChannelMessage[]): ChannelTask[] {
+export function channelPageTasks(
+  tasks: readonly ChannelTask[],
+  messages: readonly Pick<ChannelMessage, "id" | "taskId">[],
+): ChannelTask[] {
   const openRuns = new Set(tasks.flatMap((task) => (finishedChannelTask(task) ? [] : [task.rootTaskId])));
   const linked = linksMessages(messages);
   return tasks.filter((task) => openRuns.has(task.rootTaskId) || linked(task));
+}
+
+export function ownChannelTurns<Turn extends { agentId: string; channelId: string }>(
+  { channel, tasks }: Pick<ChannelPage, "tasks"> & { channel: Pick<Channel, "id" | "archived"> },
+  turns: readonly Turn[],
+): Turn[] {
+  if (channel.archived) return [];
+  const taskWorkers = new Set(tasks.flatMap((task) => (task.state === "running" ? [task.ownerAgentId] : [])));
+  return turns.filter((turn) => turn.channelId === channel.id && !taskWorkers.has(turn.agentId));
 }
 
 export function earlierChannelMessages(current: ChannelPage, page: ChannelPage): ChannelMessage[] {
@@ -531,6 +537,13 @@ export function earlierChannelMessages(current: ChannelPage, page: ChannelPage):
   if (!earlier.length || (earlier.at(-1)?.sequence ?? 0) + 1 < first) return [];
   if (page.olderCount !== undefined && page.olderCount < (current.olderCount ?? 0) + earlier.length) return [];
   return earlier;
+}
+
+export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {
+  const selected = tasks.find((task) => task.id === taskId);
+  return tasks.some(
+    (task) => task.id !== taskId && task.rootTaskId === selected?.rootTaskId && !finishedChannelTask(task),
+  );
 }
 
 export function mergeChannelTasks(
@@ -561,7 +574,7 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
     isIdentifier(value.channelId) &&
-    sequence(value.sequence) &&
+    isCount(value.sequence) &&
     isDynamicRecord(value.author) &&
     isOneOf(["member", "agent", "coordinator"] as const, value.author.kind) &&
     isIdentifier(value.author.id) &&
@@ -587,8 +600,8 @@ export function decodeChannelPage(value: unknown): ChannelPage {
     !value.messages.every(isChannelMessage) ||
     !Array.isArray(value.tasks) ||
     !value.tasks.every(isChannelTask) ||
-    !(value.olderCursor === null || sequence(value.olderCursor)) ||
-    !sequence(value.throughSequence) ||
+    !(value.olderCursor === null || isCount(value.olderCursor)) ||
+    !isCount(value.throughSequence) ||
     !(
       value.waits === undefined ||
       (Array.isArray(value.waits) && value.waits.length <= value.tasks.length && value.waits.every(isChannelTaskWait))
@@ -617,6 +630,8 @@ export function decodeChannelPage(value: unknown): ChannelPage {
 function isChannelTaskWait(value: unknown): value is ChannelTaskWait {
   if (!isDynamicRecord(value) || !isIdentifier(value.taskId) || !isIdentifier(value.agentId)) return false;
   if (value.reason === "agent-working") return true;
+  if (value.reason === "service-silent")
+    return isBoundedString(value.service, CHANNEL_WAIT_SERVICE_NAME_LIMIT) && value.service.length > 0;
   if (value.reason === "queue-held") return value.hold === undefined || isOneOf(CHANNEL_QUEUE_HOLDS, value.hold);
   if (value.reason === "channel-full")
     return (
@@ -652,9 +667,11 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
   return (
     isDynamicRecord(value) &&
     isChannel(value) &&
-    sequence(value.unreadCount) &&
-    sequence(value.activeTasks) &&
-    (value.openTasks === undefined || sequence(value.openTasks)) &&
+    isCount(value.unreadCount) &&
+    isCount(value.activeTasks) &&
+    (value.openTasks === undefined || isCount(value.openTasks)) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
       (Array.isArray(value.threads) &&
@@ -665,6 +682,14 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
 
 function isChannelThread(value: unknown): value is ChannelThread {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isIdentifier(value.threadId);
+}
+
+function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= INPUT_LIMITS.hostAgents &&
+    value.every((stop) => isDynamicRecord(stop) && isIdentifier(stop.agentId) && isBoundedString(stop.at, 80))
+  );
 }
 
 function isChannelPreview(value: unknown): value is ChannelPreview {
@@ -694,9 +719,11 @@ function isChannelSideThread(value: unknown): value is ChannelSideThread {
     typeof value.archived === "boolean" &&
     isBoundedString(value.createdAt, 80) &&
     isBoundedString(value.updatedAt, 80) &&
-    sequence(value.unreadCount) &&
-    sequence(value.activeTasks) &&
-    sequence(value.openTasks) &&
+    isCount(value.unreadCount) &&
+    isCount(value.activeTasks) &&
+    isCount(value.openTasks) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     Array.isArray(value.threads) &&
     value.threads.every(isChannelThread)
@@ -729,7 +756,7 @@ export function parseChannelRead(value: unknown): ChannelReadInput {
   if (
     !isDynamicRecord(value) ||
     !isIdentifier(value.channelId) ||
-    !(value.beforeSequence === undefined || sequence(value.beforeSequence))
+    !(value.beforeSequence === undefined || isCount(value.beforeSequence))
   ) {
     throw new Error("Provide a valid channel and message cursor.");
   }
@@ -749,7 +776,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
   if (
     (value.type === "retry-now" || value.type === "pause-retry") &&
     isIdentifier(value.taskId) &&
-    sequence(value.revision)
+    isCount(value.revision)
   )
     return { ...common, type: value.type, taskId: value.taskId, revision: value.revision };
   const draft = normalizeChannelDraft(value.draft);
@@ -761,7 +788,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
       ...(value.update === true ? { update: true } : {}),
     };
   if (value.type === "archive" || value.type === "restore") return { ...common, type: value.type };
-  if (value.type === "read" && sequence(value.throughSequence))
+  if (value.type === "read" && isCount(value.throughSequence))
     return { ...common, type: value.type, throughSequence: value.throughSequence };
   if (
     (value.type === "stop" || value.type === "resume" || value.type === "reassign" || value.type === "cancel") &&
@@ -775,7 +802,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
     isBoundedString(value.text, INPUT_LIMITS.messageText) &&
     (value.recipientAgentId === null || isIdentifier(value.recipientAgentId)) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
-    identifiers(value.attachmentDraftIds) &&
+    isIdList(value.attachmentDraftIds, INPUT_LIMITS.agents) &&
     (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0)
   ) {
     return {

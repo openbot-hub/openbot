@@ -88,6 +88,16 @@ const FAKE_SYSTEMCTL = [
   "esac",
   "",
 ].join("\n");
+const stoppedUnitSystemctl = (activeState: string, subState: string) =>
+  [
+    "#!/bin/bash",
+    'case "$1 $2" in',
+    "  is-active*) exit 3 ;;",
+    `  "show --property=ActiveState") echo ${activeState} ;;`,
+    `  "show --property=SubState") echo ${subState} ;;`,
+    "esac",
+    "",
+  ].join("\n");
 
 async function runRootCasesInNamespace(): Promise<RootResult[]> {
   const base = mkdtempSync(join(tmpdir(), "openbot-cli-root-"));
@@ -265,6 +275,25 @@ async function runRootCasesInNamespace(): Promise<RootResult[]> {
       absent: [],
     });
     await stop(restarted);
+    rmSync(socket, { force: true });
+    const startHint = "OpenBot is not running. Start it with: sudo openbot start";
+    const restartHint = "OpenBot stopped. The service starts it again in a few seconds.";
+    writeFileSync(join(bin, "systemctl"), stoppedUnitSystemctl("activating", "auto-restart"), { mode: 0o755 });
+    await check({
+      name: "root: while systemd waits to start OpenBot again, the command says so and names the log",
+      exitCode: 1,
+      stdout: [],
+      stderr: [restartHint, "read the log with: openbot logs"],
+      absent: [startHint],
+    });
+    writeFileSync(join(bin, "systemctl"), stoppedUnitSystemctl("inactive", "dead"), { mode: 0o755 });
+    await check({
+      name: "root: a stopped service gets the start command",
+      exitCode: 1,
+      stdout: [],
+      stderr: [startHint],
+      absent: [restartHint],
+    });
     const pins = readdirSync(runtime).filter((entry) => entry.startsWith("openbot-cli."));
     results.push({
       name: "root: the CLI removes its pinned socket links",
@@ -292,6 +321,7 @@ const work = mkdtempSync(join(tmpdir(), "openbot-cli-"));
 const socket = join(work, "control.sock");
 const install = join(work, "install");
 const marker = join(work, "command-ran");
+const installMode = join(install, "hosted", "mode");
 const cli = join(work, "openbot");
 mkdirSync(join(install, "hosted"), { recursive: true });
 
@@ -339,9 +369,80 @@ interface Case {
   absent?: string[];
   qrColors?: boolean;
   stdin?: string;
+  installMode?: "self" | "container";
 }
 
 const cases: Case[] = [
+  {
+    name: "status from an older server without a recovery reason",
+    args: ["status"],
+    replies: [{ status: 200, lines: statusLines({}) }],
+    exitCode: 0,
+    stdout: ["Account: signed out. Sign in with: openbot login"],
+  },
+  {
+    name: "status with an unreadable saved session",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: `Check the keyring.${ESC}[2J` }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Account: signed out. Check the keyring.?[2J"],
+    absent: ["Sign in with: openbot login", "/srv/openbot-keyring"],
+  },
+  {
+    name: "status of a self-hosted install with an unreadable saved session",
+    args: ["status"],
+    installMode: "self",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+    ],
+    exitCode: 0,
+    stdout: [
+      "Account: signed out. Check the keyring.",
+      "/srv/openbot-hosted/keyrings/login.keyring",
+      "~openbot/.config/openbot-hosted/keyring-password",
+      "sudo chown openbot: /srv/openbot-hosted/keyrings/login.keyring ~openbot/.config/openbot-hosted/keyring-password",
+      "sudo mv /srv/openbot-keyring /srv/openbot-keyring.old",
+    ],
+    absent: ["Sign in with: openbot login"],
+  },
+  {
+    name: "status of a container with an unreadable saved session",
+    args: ["status"],
+    installMode: "container",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Account: signed out. Check the keyring."],
+    absent: ["/srv/openbot-keyring"],
+  },
+  {
+    name: "a claim still works without a prompt after a session decrypt failure",
+    args: ["login", "--claim"],
+    stdin: "claim-e2e\n",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+      { status: 200, lines: { email: "owner@example.com" } },
+      { status: 200, lines: statusLines({ account: "signed_in", email: "owner@example.com" }) },
+    ],
+    exitCode: 0,
+    stderr: ["Check the keyring."],
+    stdout: ["Account: owner@example.com"],
+  },
   {
     name: "status with valid memory values",
     args: ["status"],
@@ -438,6 +539,48 @@ const cases: Case[] = [
       "Memory: 1024 MiB free of 2048 MiB (ok?)",
       "Turns at the same time: at most ?[5m4",
     ],
+  },
+  {
+    name: "status of a server that the owner removed from the account",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({
+          account: "signed_in",
+          email: "owner@example.com",
+          server: "idle",
+          server_name: "VPS",
+          server_message: "This OpenBot was removed from your account. Publish it again to share it.",
+          server_removed: "1",
+        }),
+      },
+    ],
+    exitCode: 0,
+    stdout: [
+      "Server: VPS (idle)",
+      "  This server was removed from your account. To publish it again, run: openbot mobile-connect",
+      "  That command also shows a QR code for the phone app. You do not have to scan it.",
+    ],
+  },
+  {
+    name: "status of a private server that nobody removed",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({
+          account: "signed_in",
+          email: "owner@example.com",
+          server: "idle",
+          server_name: "VPS",
+          server_message: "This OpenBot is private.",
+        }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Server: VPS (idle)"],
+    absent: ["removed from your account", "mobile-connect", "This OpenBot is private."],
   },
   {
     name: "status with lone 8-bit control bytes that are not UTF-8",
@@ -622,6 +765,8 @@ const results = [];
 try {
   for (const testCase of cases) {
     rmSync(marker, { force: true });
+    rmSync(installMode, { force: true });
+    if (testCase.installMode) writeFileSync(installMode, `${testCase.installMode}\n`);
     replies = [...testCase.replies];
     requests = [];
     const output = await run(testCase.args, testCase.stdin);

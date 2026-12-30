@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Ajan uzun süre ilerleme göstermedi, bu yüzden OpenBot bu isteği sonlandırdı. Mesajı yeniden gönderin.",
   "status.messaging.noAnswer": "OpenBot yazılı bir yanıt vermeden bitirdi.",
+  "status.messaging.answerNotPosted":
+    "Ajan işini bitirdi ama OpenBot yanıtın buraya gönderildiğini doğrulayamadı. Yanıtı görmüyorsanız mesajınızı yeniden gönderin.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot bu yanıtın gönderildiğini doğrulayamadı, bu yüzden kişi yanıtı almamış olabilir.",
   "status.messaging.noAgent": "Burada henüz yanıt verebilecek bir ajan yok. OpenBot'ta Slack Orchestrator'ı ekleyin.",
   "status.messaging.delegated": "Bir ekip arkadaşı üzerinde çalışıyor. Yanıt buraya gelir.",
   "status.messaging.delegatedBehindOtherWork":
@@ -33,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Bu isteğin süresi geçti.",
   "status.messaging.onlyRequester": "Bunu yalnızca {user} yapabilir. OpenBot ana makinesi de yanıtlayabilir.",
   "status.messaging.hostOnly": "Bu isteğe yalnızca OpenBot ana makinesinden cevap verilebilir.",
+  "status.messaging.approvalTooLong":
+    "Bu istek burada gösterilemeyecek kadar uzun. İzin vermek için tamamını OpenBot ana makinesinde, OpenBot içinde okuyun.",
   "status.messaging.filesSkipped": "Şu dosyalar iletilmedi: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Slack'te yanıtlar ve ekibe sorar",
@@ -63,9 +69,11 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram'da yanıt verir ve ekibe sorar",
   "status.messaging.whatsappGroupFailed": "İsteğinizi tamamlayamadım.",
   "status.messaging.whatsappNoAgent":
-    "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta WhatsApp Düzenleyicisini ekleyin.",
+    "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta Pazar yeri > Uygulamalar > WhatsApp'ı açın ve WhatsApp Düzenleyicisini ekleyin.",
   "status.messaging.whatsappApprovalMenu": "Onaylamak için 1, reddetmek için 2 yazın.",
+  "status.messaging.whatsappDenyMenu": "Reddetmek için 2 yazın.",
   "status.messaging.whatsappStopMenu": "Durdurmak için “stop” yazın.",
+  "status.messaging.whatsappQuotedMedia": "Ek",
   "status.messaging.whatsappPairingCode":
     "Bu numara yalnızca sahibinin izin verdiği kişileri yanıtlar. Sahibine şu kodu verin: {code}",
   "status.messaging.whatsappPairingApproved": "Artık bu numaraya istek gönderebilirsiniz.",

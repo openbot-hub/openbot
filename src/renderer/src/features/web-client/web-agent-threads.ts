@@ -29,6 +29,7 @@ import { AGENT_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   agentTaskControl,
@@ -47,6 +48,7 @@ import {
   renameAgentThread,
   runQueuedMessageAsAgentTask,
   sendAgentTaskMessage,
+  setThreadModel,
   startAgentTask,
   steerQueuedMessage,
   stopRoutineRun,
@@ -58,6 +60,7 @@ import { onCleanup, untrack } from "solid-js";
 import type { AgentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { createAgentTasks, isAgentTaskEvent } from "../agent-tasks/agent-tasks-state";
 import { createAgentThreadTabs } from "../agent-threads/agent-thread-tabs";
+import { threadReadingPlaces } from "../conversation/reading-places";
 import type { WebWorkspace } from "./web-client-context";
 
 export function withoutPreviewUrls<T extends ConversationSnapshot>(snapshot: T): T {
@@ -67,11 +70,13 @@ export function withoutPreviewUrls<T extends ConversationSnapshot>(snapshot: T):
   };
 }
 
-function withoutMessagePreviewUrls(message: ConversationMessage): ConversationMessage {
-  const { voiceRecording, ...rest } = message;
+export function withoutMessagePreviewUrls<T extends Pick<ConversationMessage, "attachments" | "voiceRecording">>(
+  message: T,
+): T {
+  const { voiceRecording } = message;
   if (!message.attachments && !voiceRecording) return message;
   return {
-    ...rest,
+    ...message,
     ...(message.attachments
       ? { attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) }
       : {}),
@@ -140,6 +145,7 @@ function webAgentTasksPort(
         ),
       ),
     startTask: (input) => run((host) => startAgentTask(host, input)),
+    setTaskModel: (input) => run((host) => setThreadModel(host, input)),
     sendToTask: (input) => run((host) => sendAgentTaskMessage(host, input)),
     stopRoutineRun: (input) => run((host) => stopRoutineRun(host, input)),
     stopTask: (input) => run((host) => agentTaskControl(host, "stop", input)),
@@ -192,6 +198,8 @@ export function createWebAgentThreads(options: {
     archivedPageable: () => workspace.state.capabilities.includes(AGENT_ARCHIVED_THREADS_CAPABILITY),
     archivable: () => workspace.state.capabilities.includes(AGENT_THREADS_ARCHIVE_CAPABILITY),
     queuesListed: queued,
+    modelsChoosable: () => workspace.state.capabilities.includes(THREAD_MODELS_CAPABILITY),
+    savedReadingPlace: (taskId) => threadReadingPlaces(hostId).read(taskId)?.messageId,
     reloadKey: () => null,
   });
   const tabs = createAgentThreadTabs({

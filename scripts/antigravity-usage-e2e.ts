@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -23,7 +24,7 @@ import {
   type ProviderClientContext,
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
-import { completeLines } from "./complete-lines";
+import { readJsonl } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-usage-e2e");
 const TOKEN_FILE = "antigravity-oauth-token";
@@ -241,7 +242,6 @@ if (process.argv[2] === "-p" || process.argv[2] === "usage") {
         sessionId: "s-" + message.id,
         models: { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" },
       } });
-    if (message.method === "session/prompt") log({ event: "prompt" });
     write({ id: message.id, result: {} });
   };
   let buffer = "";
@@ -270,7 +270,7 @@ interface FakeEnvironment {
 
 interface LogEntry {
   pid: number;
-  event: "usage" | "start" | "prompt";
+  event: "usage" | "start";
   argv?: string[];
   home?: string;
   cwd?: string;
@@ -336,20 +336,6 @@ await writeFile(
     [USAGE_COMMAND]: RECORDED_USAGE_COMMAND_1_5_22,
   }),
 );
-
-async function entries(): Promise<LogEntry[]> {
-  const text = await readFile(log, "utf8").catch(() => "");
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 async function install(version: string): Promise<AgentCliInfo> {
   const executable = join(root, "antigravity", version, "bin", "antigravity");
@@ -422,7 +408,7 @@ async function readUsage(
     readings.push(reading);
   }
   const elapsedMs = Date.now() - startedAt;
-  const logged = await entries();
+  const logged = await readJsonl<LogEntry>(log);
   return {
     name,
     readings,
@@ -450,7 +436,7 @@ try {
   assert.ok(run, "the first read runs the usage command");
   report.firstAccount = {
     ...firstCase,
-    homeRemoved: !(await exists(run.home ?? "")),
+    homeRemoved: !existsSync(run.home ?? ""),
     tokenUnchanged: (await readFile(first.token, "utf8")) === first.text,
   };
   assert.equal(firstCase.usageRuns.length, 1, "later reads within a minute use the kept reading");
@@ -742,6 +728,32 @@ try {
   assert.equal(offRun?.unified, false, "with AGY_UNIFIED_LOGIN=0 the CLI reads the old slot");
   assert.equal(offRun?.email, FIRST, "the command reads the old token, as the agent does");
   assert.equal(offRun?.target, await realpath(unifiedOff.legacy), "through a link to the old token file");
+
+  const concurrentHome = await signedInHome("concurrent-gemini", FIRST);
+  process.env.GEMINI_HOME = concurrentHome.home;
+  await rm(log, { force: true });
+  const concurrentClient = requireProviderDriver("antigravity").createClient(usageCli, 30_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(concurrentClient);
+  concurrentClient.start();
+  const concurrentReadings = await Promise.all(
+    [null, "gemini-4-neon", "claude-sonnet-5-5"].map((model) =>
+      runCauseEffect(
+        concurrentClient.request(
+          "account/rateLimits/read",
+          model === null ? {} : { model },
+          decodeAccountRateLimitsReadResult,
+        ),
+      ),
+    ),
+  );
+  const concurrentRuns = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "usage");
+  assert.equal(concurrentRuns.length, 1, "concurrent reads on one token coalesce into one usage command");
+  assert.deepEqual(concurrentReadings[0]?.rateLimits, gemini, "coalesced default read returns the Gemini pool");
+  assert.deepEqual(
+    concurrentReadings[2]?.rateLimits,
+    thirdParty,
+    "coalesced third-party read returns the Claude and GPT pool",
+  );
 
   report.passed = true;
 } finally {

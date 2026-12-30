@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   COMPUTER_USE_MCP_SERVER_ID,
@@ -13,13 +12,18 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
+import { finishCheckPrompt, finishCheckScripts } from "../src/backend/agent/finish-check";
 import { codexFeaturesConfig } from "../src/backend/agent/thread-lifecycle";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { codexTakesMcpMixedOutput, resolveCodexCli } from "../src/backend/cli";
+import type { CodexLeftOutTools } from "../src/backend/codex-mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
 import {
   type CodexOwnTransports,
   codexDirectMcpNamespaces,
@@ -33,8 +37,10 @@ import {
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
 import { GitHubMcpProxy } from "../src/main/github-mcp-proxy";
 import { GITHUB_PAGE_TOOL } from "../src/main/github-mcp-results";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
 import { CODE_MODE_MODEL, MODEL_CATALOG, SEARCH_MODEL } from "./provider-fakes/codex-code-mode-model";
-import { modelStreamServer } from "./provider-fakes/host";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-code-mode-mcp-e2e");
 const NL = String.fromCharCode(10);
@@ -46,6 +52,50 @@ const STRUCTURED = "calendar_fixture_structured";
 const GITHUB_READ = "list_issues";
 const GITHUB_END = "last_issue_from_github";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+const ASK_TOOLS = "name the lesson tools";
+const ASK_VALUES = "print the measured values";
+const MEASURED = "search 1: 812 ms";
+const PRINTED_KEY = "sk-test-local-e2e-0123456789abcdef";
+const PRINTED_HEADER = "tenant-value-number";
+const PRINTED = [
+  `${MEASURED}, key ${PRINTED_KEY}`,
+  ...Array.from({ length: 300 }, () => "a plain line of text"),
+  JSON.stringify({
+    headers: Object.fromEntries(
+      Array.from({ length: 120 }, (_, index) => [`X-Tenant-${index}`, `${PRINTED_HEADER}-${index}-abcdef`]),
+    ),
+  }),
+].join(NL);
+const pair = { type: "array", items: [{ type: "number" }, { type: "string" }] };
+const lesson = (name: string, field: DynamicRecord, more: DynamicRecord = {}) => ({
+  name,
+  description: name,
+  inputSchema: { type: "object" as const, properties: { field }, ...more },
+});
+const READABLE_LESSONS = [
+  lesson("get_course", { type: "string" }),
+  lesson("save_one_type", { type: "array", items: { anyOf: [{ type: "number" }, { type: "string" }] }, minItems: 2 }),
+  lesson("save_prefix_items", { type: "array", prefixItems: [{ type: "number" }, { type: "string" }] }),
+  lesson("save_unused_definition", { type: "string" }, { $defs: { Pair: pair } }),
+  lesson(
+    "save_nested_definition",
+    { type: "object", $defs: { Local: { $ref: "#/$defs/Pair" } } },
+    { $defs: { Pair: pair } },
+  ),
+  lesson("save_untyped", { description: { en: "text" } }),
+];
+const REFUSED_LESSONS = [
+  lesson("save_tuple", pair),
+  lesson("save_tuple_definition", { $ref: "#/$defs/Pair" }, { $defs: { Pair: pair } }),
+  lesson("save_required_flag", { type: "string", required: true }),
+  lesson("save_text_items", { type: "array", items: "string" }),
+  lesson("save_part_item", { type: "array", items: {}, minItems: 1.5 }),
+  lesson("save_long", pair, { description: "d".repeat(70_000) }),
+];
+const APP_LESSON = { ...lesson("save_from_view", { type: "string" }), _meta: { ui: { visibility: ["app"] } } };
+const LESSONS = [...READABLE_LESSONS, ...REFUSED_LESSONS, APP_LESSON];
+const namesOf = (tools: readonly { name: string }[]) => tools.map(({ name }) => name).sort();
 
 interface ModelTool {
   type?: string;
@@ -79,14 +129,27 @@ interface Offer {
   hasStructured: boolean;
   hasImage: boolean;
   hasLastPage: boolean;
+  lessons: string[];
 }
 
 function modelResponse(
   tools: ModelTool[],
   results: NonNullable<ModelRequest["input"]>,
   readIssues: boolean,
+  nameTools: boolean,
+  printValues: boolean,
 ): ModelItem {
-  const done = { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
+  const done = modelMessage("done");
+  if (printValues) {
+    const id = `call-${crypto.randomUUID()}`;
+    const input = `text(${JSON.stringify(PRINTED)});`;
+    return results.length > 0 ? done : { type: "custom_tool_call", id, call_id: id, name: "exec", input };
+  }
+  if (nameTools) {
+    const id = `call-${crypto.randomUUID()}`;
+    const input = 'text(ALL_TOOLS.map((tool) => tool.name).join(" "));';
+    return results.length > 0 ? done : { type: "custom_tool_call", id, call_id: id, name: "exec", input };
+  }
   const cursor = readIssues ? /[a-f0-9-]{36}\.\d+/u.exec(JSON.stringify(results.at(-1) ?? {}))?.[0] : undefined;
   if (results.length > 0 && (!cursor || results.length >= 5)) return done;
   if (!readIssues && tools.some((tool) => tool.tools?.some((t) => t.name === GITHUB_READ))) return done;
@@ -128,11 +191,17 @@ async function startFakeModel() {
       hasStructured: output.includes(STRUCTURED),
       hasImage: output.includes('"input_image"'),
       hasLastPage: output.includes(GITHUB_END),
+      lessons: [...output.matchAll(/mcp__openbot_lessons__(\w+)/gu)].flatMap(([, name]) => name ?? []).sort(),
     });
-    const item = modelResponse(tools, results, body.includes("read the issues"));
-    return item;
+    return modelResponse(
+      tools,
+      results,
+      body.includes("read the issues"),
+      body.includes(ASK_TOOLS),
+      body.includes(ASK_VALUES),
+    );
   });
-  return { offers, ...(await listen(server)) };
+  return { offers, ...(await listenLocally(server)) };
 }
 
 async function startHttpMcp() {
@@ -143,21 +212,24 @@ async function startHttpMcp() {
     const github = request.url === "/github";
     const mcp = new Server({ name: "calendar", version: "1.0.0" }, { capabilities: { tools: {} } });
     mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: github
-        ? [
-            {
-              name: GITHUB_READ,
-              description: "List issues.",
-              inputSchema: { type: "object" },
-              outputSchema: {
-                type: "object",
-                properties: { marker: { type: "string" } },
-                required: ["marker"],
-                additionalProperties: false,
-              },
-            },
-          ]
-        : [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
+      tools:
+        request.url === "/lessons"
+          ? LESSONS
+          : github
+            ? [
+                {
+                  name: GITHUB_READ,
+                  description: "List issues.",
+                  inputSchema: { type: "object" },
+                  outputSchema: {
+                    type: "object",
+                    properties: { marker: { type: "string" } },
+                    required: ["marker"],
+                    additionalProperties: false,
+                  },
+                },
+              ]
+            : [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
     }));
     mcp.setRequestHandler(CallToolRequestSchema, async (message) => {
       calls.push(message.params.name);
@@ -182,53 +254,11 @@ async function startHttpMcp() {
     await mcp.connect(asTransport(transport));
     await transport.handleRequest(request, response);
   });
-  return { calls, ...(await listen(server)) };
+  return { calls, ...(await listenLocally(server)) };
 }
 
-async function listen(server: HttpServer) {
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert(address && typeof address === "object");
-  return {
-    port: address.port,
-    close: () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  };
-}
-
-function asTransport(inner: StreamableHTTPServerTransport): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-  };
-  return transport;
-}
-
-function row(name: string, fields: Partial<McpServerConfig> = {}): McpServerConfig {
-  return {
-    id: `row-${name}`,
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: httpUrl,
-    headers: [],
-    ...fields,
-  };
-}
+const row = (name: string, fields: Partial<McpServerConfig> = {}) =>
+  mcpServerConfig({ id: `row-${name}`, name, url: httpUrl, ...fields });
 
 function computerUse(url = httpUrl): McpServerConfig {
   return row(COMPUTER_USE_MCP_SERVER_NAME, { id: COMPUTER_USE_MCP_SERVER_ID, url });
@@ -241,6 +271,7 @@ interface Case {
   model?: string;
   resume?: boolean;
   openBotFeatures?: boolean;
+  ask?: string;
 }
 
 interface Outcome {
@@ -254,6 +285,9 @@ interface Outcome {
   structuredReturned: boolean;
   imageReturned: boolean;
   lastPageReturned: boolean;
+  lessons: string[];
+  leftOut: CodexLeftOutTools | null;
+  check: string;
 }
 
 async function open(home: string) {
@@ -264,29 +298,20 @@ async function open(home: string) {
   });
   client.start();
   try {
-    await runCauseEffect(
-      client.request(
-        "initialize",
-        {
-          clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" },
-          capabilities: { experimentalApi: true },
-        },
-        decodeRecordResponse,
-      ),
-    );
+    await initializeCodex(client, { experimentalApi: true });
   } catch (error) {
     await runCauseEffect(client.stop());
     throw error;
   }
-  client.notify("initialized");
   const turn = async (threadId: string, text = "list calendars") => {
     const done = new Promise<void>((resolveTurn) => {
       turnDone = resolveTurn;
     });
-    await runCauseEffect(
+    const started = await runCauseEffect(
       client.request("turn/start", { threadId, input: [{ type: "text", text }] }, decodeRecordResponse),
     );
-    await Promise.race([done, deadline(`the turn in ${home}`)]);
+    await Promise.race([done, deadline(`the turn in ${home}`, DEADLINE_MS)]);
+    return getString(getRecord(started, "turn"), "id") ?? "";
   };
   return { client, turn };
 }
@@ -296,18 +321,7 @@ async function run(test: Case): Promise<Outcome> {
   await mkdir(home, { recursive: true });
   await writeFile(
     join(home, "config.toml"),
-    [
-      `model = "${test.model ?? MODEL}"`,
-      `model_catalog_json = ${JSON.stringify(catalog)}`,
-      'model_provider = "fake"',
-      "[model_providers.fake]",
-      'name = "fake"',
-      `base_url = "http://127.0.0.1:${model.port}/v1"`,
-      'env_key = "FAKE_KEY"',
-      'wire_api = "responses"',
-      "",
-      test.user ?? "",
-    ].join(NL),
+    fakeModelConfig(model.port, { model: test.model ?? MODEL, catalog, user: test.user }),
   );
   let session = await open(home);
   try {
@@ -360,11 +374,13 @@ async function run(test: Case): Promise<Outcome> {
     }
     const firstOffer = model.offers.length;
     const firstCall = http.calls.length;
-    await session.turn(
+    const turnId = await session.turn(
       threadId,
-      test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : undefined,
+      test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : test.ask,
     );
     const offers = model.offers.slice(firstOffer);
+    const outputs = await runCauseEffect(session.client.scriptOutputs(threadId, new Set([turnId])));
+    const scripts = finishCheckScripts(outputs, turnId, [], [], redactText);
     return {
       keys: Object.keys(servers).sort(),
       directOnly: current,
@@ -376,16 +392,21 @@ async function run(test: Case): Promise<Outcome> {
       structuredReturned: offers.some((offer) => offer.hasStructured),
       imageReturned: offers.some((offer) => offer.hasImage),
       lastPageReturned: offers.some((offer) => offer.hasLastPage),
+      lessons: offers.at(-1)?.lessons ?? [],
+      check: finishCheckPrompt({
+        request: [ASK_VALUES],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "done",
+        continuations: 0,
+        ...(scripts ? { scripts } : {}),
+      }),
+      leftOut: test.ask ? await runCauseEffect(session.client.leftOutMcpTools(threadId, "openbot_lessons")) : null,
     };
   } finally {
     await runCauseEffect(session.client.stop());
   }
-}
-
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
 }
 
 const steps: Array<{ step: string; outcome: Outcome }> = [];
@@ -514,6 +535,33 @@ try {
         assert.equal(o.structuredReturned, true, "the model did not get structuredContent");
         assert.equal(o.resultReturned, mixed, "the text of content");
         assert.equal(o.imageReturned, mixed, "the image of content");
+      },
+    );
+  }
+
+  const inspected = await runCauseEffect(inspectMcpServer(row("lessons", { url: `${httpOrigin}/lessons` })));
+  await step(
+    "issue #44431: OpenBot names exactly the tools that Codex does not give to the model",
+    { name: "left-out", rows: [row("lessons", { url: `${httpOrigin}/lessons` })], ask: ASK_TOOLS },
+    ({ lessons, leftOut }) => {
+      assert.deepEqual(lessons, namesOf(READABLE_LESSONS), "Codex changed the tools that it accepts");
+      for (const found of [leftOut, inspected.codexLeftOut]) {
+        assert.deepEqual([...(found?.refused ?? [])].sort(), namesOf(REFUSED_LESSONS));
+        assert.deepEqual(found?.appOnly, [APP_LESSON.name]);
+        assert.equal(found?.othersWork, true);
+      }
+    },
+  );
+
+  for (const resume of [false, true]) {
+    await step(
+      `issue #45582: the finish check of a ${resume ? "resumed" : "new"} thread gets what a script printed, with its key masked`,
+      { name: resume ? "script-output-resumed" : "script-output", resume, rows: [], ask: ASK_VALUES },
+      ({ check }) => {
+        assert.ok(check.includes(MEASURED), "The check did not get the printed value.");
+        assert.ok(!check.includes(PRINTED_KEY.slice(8, 24)), "The check got the printed key.");
+        assert.ok(check.includes("[redacted]"), "The check does not show the end of the output.");
+        assert.ok(!check.includes(PRINTED_HEADER), "The check got a header value from the end of a long output.");
       },
     );
   }

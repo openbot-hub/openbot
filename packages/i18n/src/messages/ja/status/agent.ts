@@ -6,10 +6,13 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.choiceLimit": { other: "{count} 個まで選択できます。" },
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
   "status.agent.mcpConsentAllowAlwaysDetail": "今後の {name} のリクエストでもこのアクセスを記憶します。",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "このツールについては今後確認しません。{name} の他のツールは引き続き確認することがあります。",
   "status.agent.mcpConsentDecline": "許可しない",
   "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
@@ -34,11 +37,56 @@ export const messages = {
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
+  "status.agent.routineSkippedTooLate": "スキップ: この実行が始まる前に次の予定時刻になりました",
   "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
+  "status.agent.routineSkippedFailures":
+    "スキップ: 直近の実行が失敗したため、OpenBot はこのルーティンの実行頻度を下げています",
+  "status.agent.routinePausedNotice": "実行の失敗が続いたため、OpenBot がルーティン「{name}」を一時停止しました。",
+  "status.agent.routinePausedAlert": "実行の失敗が続いたため、OpenBot がルーティンを一時停止しました。",
+  "status.agent.routinePausedHold": "実行の失敗が続いたため、OpenBot がこのルーティンを一時停止しました。",
+  "status.agent.routineSlowedHold": "直近の実行が失敗したため、OpenBot はこのルーティンの実行頻度を下げています。",
+  "status.agent.routineSlowedNext": "次回の実行: {time}。",
+  "status.agent.routineCauseSignIn": "AI プロバイダーにもう一度サインインする必要があります。",
+  "status.agent.routineCauseBilling": "AI プロバイダーのアカウントにクレジットまたは有効なプランがありません。",
+  "status.agent.routineCauseModel": "AI モデルを利用できません。",
+  "status.agent.routineCauseTemporary": "AI プロバイダーが応答しなかったか、使用量の上限に達しました。",
+  "status.agent.routineCauseReported": "エージェントがタスクを完了できなかったと報告しました。",
+  "status.agent.routineCauseOther": "最後のエラーは実行履歴で確認できます。",
+  "status.agent.routineFixSignIn": "サインインすると、OpenBot がルーティンを再開します。",
+  "status.agent.routineFixModel": "別のプロバイダーまたはモデルを選択すると、OpenBot がルーティンを再開します。",
+  "status.agent.routineFixOpen": "ルーティンを開いて問題を解決し、もう一度オンにしてください。",
+  "status.agent.routineFixResume": "プロバイダーが動作するようになったら、ルーティンをもう一度オンにしてください。",
+  "status.agent.routineActionSignIn": "サインイン",
+  "status.agent.routineActionModel": "モデルを変更",
+  "status.agent.routineActionOpen": "ルーティンを開く",
+  "status.agent.routineActionResume": "もう一度オンにする",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForErrorReason": "プロバイダーのエラーのため、{model} に切り替えました。{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "モデルの応答が出力上限を3回超えました。",
+  "status.agent.modelSwitchCauseContextFull":
+    "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
+  "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "レート制限またはプランの割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google に前のモデルの空き容量がありませんでした。",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini は前のモデルを使用できませんでした。",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google の Gemini サービスがリクエストを完了しませんでした。",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google はこのリクエストの Gemini サインインを受け付けませんでした。",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini は保存された API キーを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini が応答するには、Google でアカウントの確認が必要です。",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google は、このエージェントを実行しているコンピューターのネットワーク上の場所からの Gemini の利用を許可していません。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
+  "status.agent.modelSwitchedForSpentKey":
+    "保存された Gemini API キーのクレジットがなくなりました。{model} に切り替えました。このキーは Google のプランの代わりに使われています。キーにクレジットを追加するか、Google のプランを使うために設定でキーを削除してください。その後、もう一度 {previous} を選択してください。",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google がこの Google アカウントでの Gemini の利用を停止しました。{model} に切り替えました。アカウントの再有効化を Google に依頼するには: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google によると、このアカウントでは {previous} を使えません。{model} に切り替えました。もう一度試すには、選択してください。",
   "status.agent.modelReturnedAfterError": "プロバイダーのエラーの後、{model} に戻しました。",
@@ -62,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "結果はチャンネル {channel} に表示され、このサーバーでチャンネルを読むすべてのメンバーが見られます。",
   "status.agent.creditsHoldBalance": "{credits} クレジットを使い、残高は {balance} クレジットです。",
+  "status.agent.creditsHoldPaidOnly":
+    "{credits} クレジットを使い、残高は {balance} クレジットです。無料クレジット（{free}）は {model} には使えません。",
   "status.agent.creditsHoldAgentsOff": "このサーバーのエージェントはクレジットを使えません。",
   "status.agent.screenCapturePermissionNext": "その後、macOS が OpenBot に画面収録を許可するよう求めることがあります。",
   "status.agent.screenCaptureDisplay":
@@ -100,6 +150,8 @@ export const messages = {
     "{agents} をブラウザープロファイル {profile} に移動します。そのログイン情報と Cookie を使えるようになります。開いているタブは閉じます。",
   "status.agent.commitCoAuthorOff": "すべてのエージェントのコミットに OpenBot を共同作成者として追加するのをやめます。",
   "status.agent.commitCoAuthorOn": "すべてのエージェントのコミットに OpenBot を共同作成者として再び追加します。",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 番号 {number} の {place} を読み取り専用にします。OpenBot は引き続き読みますが、そこへの投稿や返信はしません。",
   "status.agent.browserProfileNew":
     "新しいブラウザープロファイル {profile} を作成し、{agents} を移動します。ログイン情報はありません。開いているタブは閉じます。",
   "status.agent.browserProfileShared":
@@ -161,6 +213,9 @@ export const messages = {
   "status.agent.browserActing": "Web ページを操作しています…",
   "status.agent.browserPaying": "支払いを送信しています…",
   "status.agent.browserReviewing": "Web ページを確認しています…",
+  "status.agent.sharedComputerWaiting": "{computer} を待っています。そこで確認が表示されたら、操作を許可してください。",
+  "status.agent.nextStepWaiting": "次の手順まで待機しています…",
+  "status.agent.thinkingAgain": "よく考えています…",
   "status.agent.memoriesSearching": "メモリーを検索しています…",
   "status.agent.chatsSearching": "過去のチャットを検索しています…",
   "status.agent.memoriesSearched": { other: "メモリーを検索しました: {count} 件見つかりました" },
@@ -184,7 +239,12 @@ export const messages = {
   "status.agent.agentCoordinating": "別のエージェントと連携しています…",
   "status.agent.agentResponseReviewing": "もう一方のエージェントの応答を確認しています…",
   "status.agent.commandRunningUnnamed": "コマンドを実行しています…",
+  "status.agent.stepsRunning": { other: "{count} ステップを実行しています…" },
   "status.agent.toolStepWorking": "ツールを使う次の手順に取り組んでいます…",
+  "status.agent.toolsFinding": "適切なツールを探しています…",
+  "status.agent.toolsReading": "ツールの使い方を読んでいます…",
+  "status.agent.toolUsing": "ツール「{tool}」を使用しています…",
+  "status.agent.appToolUsing": "{app} の「{tool}」を使用しています…",
   "status.agent.webSearching": "Web で「{query}」を検索しています…",
   "status.agent.urlFetching": "{host} を開いています…",
   "status.agent.fileReading": "{name} を読んでいます…",
@@ -205,6 +265,8 @@ export const messages = {
   "status.agent.teammateAnswered": "{name}がこの質問に回答しました。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
   "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
+  "status.agent.emailNotSent": "OpenBotはこのメールを送信しませんでした。{reason}",
+  "status.agent.vaultPasswordNotSaved": "パスワードは Vault に保存されませんでした: {name}",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",
   "status.agent.apiKeyScope.agent": "このエージェントのみ",
@@ -218,11 +280,25 @@ export const messages = {
   "status.agent.health.submit": "送信",
   "status.agent.health.shared": "ヘルスケアデータを共有しました",
   "status.agent.health.saved": "ヘルスケアに保存しました",
+  "status.agent.health.lateDenied": "ヘルスケアで許可されていません: {entries}",
+  "status.agent.health.lateFailed": "ヘルスケアに保存されませんでした: {entries}",
+  "status.agent.health.lateTyped": "カードに回答を入力しました。このチャットで私に聞いてください。",
   "status.agent.nextStepContinues": "エージェントが次のステップの前で止まりました。続けます（{current}/{limit}）。",
   "status.agent.planContinues": "プランに未完了のステップがあります。エージェントが続けます（{current}/{limit}）。",
   "status.agent.planStopped":
     "プランに未完了のステップを残してエージェントが停止しました。続けるにはメッセージを送信してください。",
   "status.agent.turnStopped": "エージェントが停止しました。",
+  "status.agent.turnStoppedVideo":
+    "エージェントは停止しましたが、開始した動画の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedImage":
+    "エージェントは停止しましたが、開始した画像の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMedia":
+    "エージェントは停止しましたが、開始した動画と画像 {files} 件の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMediaNotMade":
+    "エージェントが停止しました。開始した動画または画像は生成されず、クレジットは使われませんでした。",
+  "status.agent.turnStoppedMediaMissing":
+    "エージェントが停止しました。OpenBot は開始した動画または画像を取得できませんでした。{reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot は、開始した別の動画または画像を受け取れませんでした。",
   "status.agent.restartStopped":
     "エージェントが終わる前に OpenBot が再起動しました。続けるにはメッセージを送信してください。",
   "status.agent.restartContinues": "エージェントが終わる前に OpenBot が再起動しました。エージェントは続行します。",
@@ -252,6 +328,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "送信しない",
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
+  "status.agent.emailSend.signature": "署名",
+  "status.agent.emailSend.noSignature": "なし。このメールボックスには既定の署名がありません。",
+  "status.agent.emailSend.signatureUnread": "なし。OpenBot は署名を読み取れませんでした。",
+  "status.agent.emailSend.original": "元のメッセージ",
+  "status.agent.emailSend.originalNewPeople": "含まれていません。元のメールにいない宛先があります。",
+  "status.agent.emailSend.originalTooLong": "含まれていません。入れる余裕がありません。",
   "status.agent.questionLateSkipped": "この質問はスキップしました。",
   "status.agent.channelAssignedTo": "{name} に割り当てました。",
   "status.agent.channelContinuedWith": "{name} が既存の作業を続けます。",

@@ -8,18 +8,25 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
-  type ChannelSummary,
+  type ClientAgentSummary,
   type ConversationMessage,
   type ConversationPage,
+  type ConversationSnapshot,
   decodeChannelSummaries,
   isQueueSnapshot,
   type TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
+import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { INLINE_FILE_BODY_MAX_BYTES } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
@@ -37,11 +44,9 @@ import {
 } from "@openbot/contracts/team-protocol/webrtc-framing";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
-import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type Ws from "ws";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -50,73 +55,41 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import type { TeamWebRtcLinkReading } from "../src/main/team-webrtc-bridge";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import {
+  channelUpserts,
+  conversationMessages,
+  countHttpCall,
+  httpCallCount,
+  ids,
+  openWaits,
+  recordSync,
+  until,
+} from "./remote-sync-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-webrtc-e2e");
 const APP_VERSION = "0.0.0-e2e";
 const STEP_DEADLINE_MS = 30_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const CHANNELS = CHANNELS_SYNC_COLLECTION.name;
+const AGENT_COLOR = "#336699";
+const LATE_AGENT_COLOR = "#993366";
+const AGENT_LOOKS_READS = [AGENT_COLORS_ROUTES.read, CHAT_COLORS_ROUTES.read, AGENT_VOICES_ROUTES.read];
 const CLIENT_FINGERPRINTS = { localFingerprint: "client-fingerprint", remoteFingerprint: "host-fingerprint" };
 const HOST_FINGERPRINTS = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "remote-server-sync-webrtc-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("remote-server-sync-webrtc-electron-boundary", APP_VERSION);
 
 const realFetch = globalThis.fetch;
-const httpCalls = new Map<string, number>();
-
-function callKey(port: string | number, method: string, path: string): string {
-  return `${port} ${method} ${path}`;
-}
-
-function httpCallCount(port: string | number, method: string, path: string): number {
-  return httpCalls.get(callKey(port, method, path)) ?? 0;
-}
 
 globalThis.fetch = Object.assign(
   (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const call = callKey(url.port, method, url.pathname);
-    httpCalls.set(call, (httpCalls.get(call) ?? 0) + 1);
+    countHttpCall(input, init);
     return realFetch(input, init);
   },
   { preconnect: realFetch.preconnect },
@@ -135,14 +108,7 @@ type Manager = InstanceType<typeof RemoteServerManager>;
 type HostPeer = InstanceType<typeof TeamWebRtcHostPeer>;
 type Channel = "rpc" | "events" | "files" | "desktop";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The RTCPeerConnection, ICE, DTLS and Signal. Two loopback bridges carry the data channel frames in memory; the frames, the end-to-end authentication, the host peer and the client transport are the production code.",
@@ -152,29 +118,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  describe: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: describe(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function eventFrame(data: string | ArrayBuffer): TeamProtocolV2EventFrame | null {
   if (!isString(data)) return null;
@@ -241,6 +185,7 @@ function isDeflateFrame(frame: string | ArrayBuffer): boolean {
 
 interface RpcRequest {
   requestId: string;
+  path: string;
   carriesCapabilities: boolean;
   withoutCapabilities: (requestId: string) => string;
 }
@@ -253,6 +198,7 @@ function rpcRequest(data: string | ArrayBuffer): RpcRequest | null {
   if (!isDynamicRecord(payload)) return null;
   return {
     requestId: frame.requestId,
+    path: String(payload.path),
     carriesCapabilities: Array.isArray(payload.capabilities),
     withoutCapabilities: (requestId) =>
       JSON.stringify({
@@ -332,7 +278,19 @@ class ClientLoopbackBridge extends TeamWebRtcBridge {
   override readonly send = (hostId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) =>
     this.link.fromClient(hostId, channel, data, deflate);
 
-  override readonly readLink = () => Effect.sync(() => this.link.linkReading());
+  #reading = false;
+
+  override readonly readLink = () =>
+    Effect.suspend(() => {
+      const overlaps = this.#reading;
+      this.#reading = true;
+      return Effect.sleep(20).pipe(
+        Effect.map(() => {
+          this.#reading = false;
+          return overlaps ? null : this.link.linkReading();
+        }),
+      );
+    });
 }
 
 function stripInlineAuthComplete(data: string | ArrayBuffer): string | ArrayBuffer {
@@ -374,6 +332,10 @@ class LoopbackLink {
   recordHostEvents = false;
   eventGate: Promise<void> | null = null;
   answerGate: Promise<void> | null = null;
+  heldPaths: ReadonlySet<string> = new Set();
+  heldPathGate: Promise<void> | null = null;
+  readonly heldRequests: string[] = [];
+  readonly #heldRequestIds = new Set<string>();
   linkReading: () => TeamWebRtcLinkReading | null = () => null;
   resetReceipt: Promise<void> | null = null;
   readonly tickets = new Map<string, TicketClaims>();
@@ -382,6 +344,7 @@ class LoopbackLink {
   readonly client = new ClientLoopbackBridge(this);
   peerId: string | null = null;
   down = false;
+  breakAtSignInFrame: "auth-init" | "auth-complete" | null = null;
   dropSyncEvent: ((message: SyncServerMessage) => boolean) | null = null;
   #heldDial: string | null = null;
 
@@ -435,9 +398,17 @@ class LoopbackLink {
     if (message) this.counts.syncEvents[message.type] = (this.counts.syncEvents[message.type] ?? 0) + 1;
     if (frame?.type === "event-reset") this.counts.eventResets += 1;
     if (channel === "files") this.counts.filesFrames += 1;
-    const deliver = Effect.sync(() => queueMicrotask(() => this.client.emit("data", this.hostId, channel, data)));
+    const deliver = Effect.sync(() =>
+      queueMicrotask(() => {
+        if (peerId === this.peerId) this.client.emit("data", this.hostId, channel, data);
+      }),
+    );
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
+    if (channel === "rpc" && this.#heldRequestIds.delete(rpcResponse(data)?.requestId ?? "")) {
+      const held = this.heldPathGate;
+      return Effect.promise(async () => held).pipe(Effect.andThen(deliver));
+    }
     const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
     return gate ? Effect.promise(() => gate).pipe(Effect.andThen(deliver)) : deliver;
   }
@@ -445,8 +416,18 @@ class LoopbackLink {
   fromClient(hostId: string, channel: Channel, sent: string | ArrayBuffer, deflate = false) {
     const peerId = this.peerId;
     if (this.down || hostId !== this.hostId || !peerId) return linkClosed();
+    const signInFrame = this.breakAtSignInFrame;
+    if (signInFrame && channel === "rpc" && isString(sent) && sent.includes(`"type":"${signInFrame}"`)) {
+      this.breakAtSignInFrame = null;
+      setImmediate(() => this.#drop());
+      return linkClosed();
+    }
     const data = this.#carry("client", channel, sent, deflate);
     const request = channel === "rpc" ? rpcRequest(data) : null;
+    if (request && this.heldPaths.has(request.path)) {
+      this.#heldRequestIds.add(request.requestId);
+      this.heldRequests.push(request.path);
+    }
     if (request?.carriesCapabilities === true) this.counts.requestsWithCapabilities += 1;
     if (request?.carriesCapabilities === false) this.counts.requestsWithoutCapabilities += 1;
     const injected = this.refuseOmittedCapabilities;
@@ -562,109 +543,15 @@ class LoopbackLink {
   }
 }
 
-function recordSync(manager: Manager): SyncServerMessage[] {
-  const received: SyncServerMessage[] = [];
-  const receive = manager.sync.receive.bind(manager.sync);
-  manager.sync.receive = (serverId, message) => {
-    received.push(message);
-    receive(serverId, message);
-  };
-  return received;
-}
-
-const openWaits = new Set<() => void>();
-
-function until<T>(manager: Manager, read: () => T | null | undefined): Promise<T> {
-  return new Promise((resolveValue) => {
-    const stop = () => {
-      manager.off("changed", check);
-      manager.off("syncChanged", check);
-      clearInterval(poll);
-      openWaits.delete(stop);
-    };
-    const check = () => {
-      const value = read();
-      if (value === null || value === undefined) return;
-      stop();
-      resolveValue(value);
-    };
-    manager.on("changed", check);
-    manager.on("syncChanged", check);
-    const poll = setInterval(check, 25);
-    openWaits.add(stop);
-    check();
-  });
-}
-
-function ids(channels: readonly ChannelSummary[]): string[] {
-  return channels.map((channel) => channel.id).sort();
-}
-
-function channelUpserts(messages: readonly SyncServerMessage[]): { keys: string[]; deletes: string[] } {
-  const changes = messages.flatMap((message) =>
-    message.type === "sync-changes" && message.collection === CHANNELS ? [message] : [],
-  );
-  return {
-    keys: changes.flatMap((message) => message.upserts.map((upsert) => upsert.key)).sort(),
-    deletes: changes.flatMap((message) => message.deletes),
-  };
+function payloadType(frame: TeamProtocolV2EventFrame): string | null {
+  return frame.type === "event" && isDynamicRecord(frame.payload) && isString(frame.payload.type)
+    ? frame.payload.type
+    : null;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-remote-sync-webrtc-"));
 const userData = join(root, "user-data");
 const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
@@ -748,9 +635,15 @@ try {
           description: "Synthetic agent for the WebRTC sync check",
           avatarSeed: "remote-sync-webrtc",
           avatarHue: null,
+          avatarColor: AGENT_COLOR,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       agents = service;
       await runCauseEffect(team.configure("E2E WebRTC Host", OWNER.username, OWNER.password));
       const ownerId = team.getOwnerMemberId();
@@ -776,7 +669,8 @@ try {
         store: team,
         agents: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
+        agentTasks: service,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         channels: service.channels,
@@ -806,21 +700,26 @@ try {
       link = loopback;
       loopback.probeHostWithoutCapabilities = true;
       const accountUserId = `account-${ownerId}`;
+      let accountHasHost = true;
       const transport = new TeamWebRtcClientTransport({
         bridge: loopback.client,
         listHosts: () =>
-          Effect.succeed([
-            {
-              hostId: serverId,
-              name: identity.serverName,
-              logoKey: null,
-              devicePublicKey: identity.publicKey,
-              keyHandovers: [],
-              authEpoch: 1,
-              membershipId: ownerId,
-              role: "owner" as const,
-            },
-          ]),
+          Effect.succeed(
+            accountHasHost
+              ? [
+                  {
+                    hostId: serverId,
+                    name: identity.serverName,
+                    logoKey: null,
+                    devicePublicKey: identity.publicKey,
+                    keyHandovers: [],
+                    authEpoch: 1,
+                    membershipId: ownerId,
+                    role: "owner" as const,
+                  },
+                ]
+              : [],
+          ),
         startSession: (hostId) =>
           Effect.sync(() => {
             onSessionStart();
@@ -910,6 +809,9 @@ try {
         transport,
         received,
         resets: () => eventResets,
+        leaveAccountHost: () => {
+          accountHasHost = false;
+        },
         serverId,
         hostPort,
         first,
@@ -930,6 +832,7 @@ try {
     transport,
     received,
     resets,
+    leaveAccountHost,
     serverId,
     hostPort,
     first,
@@ -938,6 +841,60 @@ try {
   } = setup;
   const listCalls = () => httpCallCount(hostPort, "GET", CHANNEL_ROUTES.list);
   const hostList = () => runCauseEffect(client.request(serverId, CHANNEL_ROUTES.list, decodeChannelSummaries));
+
+  await step(
+    "The agent list does not wait for slow color and voice reads, and shows them when they arrive",
+    async () => {
+      const colorOf = (agents: readonly ClientAgentSummary[]) =>
+        agents.find(({ id }) => id === agentId)?.avatarColor ?? null;
+      const eventColors: (string | null)[] = [];
+      const record = (from: string, event: AgentEvent) => {
+        if (from === serverId && event.type === "agents-changed") eventColors.push(colorOf(event.agents));
+      };
+      const answers = Promise.withResolvers<void>();
+      const events = Promise.withResolvers<void>();
+      assert.equal(colorOf(await runCauseEffect(client.listAgents(serverId))), AGENT_COLOR);
+      client.on("agent", record);
+      loopback.eventGate = events.promise;
+      await runCauseEffect(
+        transport.request(serverId, AGENT_COLORS_ROUTES.set, {
+          method: "POST",
+          body: { agentId, color: LATE_AGENT_COLOR },
+        }),
+      );
+      loopback.heldPathGate = answers.promise;
+      loopback.heldPaths = new Set(AGENT_LOOKS_READS);
+      try {
+        const startedAt = performance.now();
+        const lists = await Promise.all([
+          runCauseEffect(client.listAgents(serverId)),
+          runCauseEffect(client.listAgents(serverId)),
+        ]);
+        const listedAfterMs = Math.round(performance.now() - startedAt);
+        assert.ok(listedAfterMs < 5_000, `The agent list took ${listedAfterMs} ms.`);
+        assert.deepEqual(
+          lists.map((agents) => [agents.length, colorOf(agents)]),
+          [
+            [1, AGENT_COLOR],
+            [1, AGENT_COLOR],
+          ],
+        );
+        assert.deepEqual([...loopback.heldRequests].sort(), [...AGENT_LOOKS_READS].sort());
+        answers.resolve();
+        await until(client, () => (eventColors.includes(LATE_AGENT_COLOR) ? true : null));
+        loopback.heldPaths = new Set();
+        assert.equal(colorOf(await runCauseEffect(client.listAgents(serverId))), LATE_AGENT_COLOR);
+        return { listedAfterMs, reads: loopback.heldRequests.length, eventColors };
+      } finally {
+        answers.resolve();
+        events.resolve();
+        loopback.eventGate = null;
+        loopback.heldPaths = new Set();
+        loopback.heldPathGate = null;
+        client.off("agent", record);
+      }
+    },
+  );
 
   await step("The first sync arrives as WebRTC event frames, and a read makes no HTTP list call", async () => {
     const synced = await until(client, () => client.sync.channels.values(serverId));
@@ -1002,11 +959,38 @@ try {
     },
   );
 
+  for (const frame of ["auth-init", "auth-complete"] as const)
+    await step(`A link that breaks at the ${frame} sign-in frame connects again with no Retry`, async () => {
+      const errors: string[] = [];
+      const onError = (_hostId: string, code: string) => errors.push(code);
+      transport.on("error", onError);
+      const dialsBefore = loopback.counts.dials;
+      loopback.breakAtSignInFrame = frame;
+      loopback.cut();
+      loopback.restore();
+      await runCauseEffect(client.wake());
+      const online = await until(client, () => {
+        const summary = client.list().find((entry) => entry.id === serverId);
+        return summary?.state === "online" && transport.isConnected(serverId) ? summary : null;
+      });
+      transport.off("error", onError);
+      assert.equal(loopback.breakAtSignInFrame, null, "The link did not break at the sign-in frame.");
+      assert.ok(!errors.includes("protocol_error"), "The app read the broken link as unsafe data.");
+      assert.equal(online.issue, null, "The connection issue stayed after the reconnect.");
+      assert.ok((await hostList()).length > 0, "A read failed after the reconnect.");
+      return { errors, dials: loopback.counts.dials - dialsBefore };
+    });
+
   await step("A lost sync event frame causes event-reset, and the resubscribe delivers the lost change", async () => {
     const resetsBefore = resets();
     const framesBefore = loopback.counts.eventResets;
     received.length = 0;
     let receivedAtReset: number | null = null;
+    let threadListNotices = 0;
+    const countThreadListNotice = (from: string, name: string) => {
+      if (from === serverId && name === AGENT_TASKS_SYNC_NAME) threadListNotices += 1;
+    };
+    client.on("syncChanged", countThreadListNotice);
     transport.once("eventReset", () => {
       receivedAtReset = received.length;
     });
@@ -1027,6 +1011,12 @@ try {
     assert.ok(loopback.counts.eventResets > framesBefore, "The host did not send event-reset.");
     assert.ok(resets() > resetsBefore, "The client transport did not report event-reset.");
     assert.ok(receivedAtReset !== null, "The client got no event-reset.");
+    client.off("syncChanged", countThreadListNotice);
+    assert.equal(
+      threadListNotices,
+      resets() - resetsBefore,
+      "Main did not tell the renderer to read the thread lists again after each reset.",
+    );
     assert.ok(
       channelUpserts(received.slice(receivedAtReset)).keys.includes(lost),
       "No sync message after the reset holds the lost channel.",
@@ -1037,25 +1027,14 @@ try {
       droppedSyncEvents: loopback.counts.droppedSyncEvents,
       eventResetFrames: loopback.counts.eventResets - framesBefore,
       clientResets: resets() - resetsBefore,
+      threadListNotices,
     };
   });
 
   const hostService = agents;
   assert.ok(hostService, "The host has no agent service.");
   const baseTime = Date.now();
-  let messageClock = 0;
-  const conversationMessage = (id: string, author: "user" | "assistant", text: string): ConversationMessage => {
-    messageClock += 1;
-    return {
-      id,
-      author,
-      text,
-      createdAt: new Date(baseTime + messageClock * 1000).toISOString(),
-      status: "completed",
-      reactions: [],
-      reaction: null,
-    };
-  };
+  const conversationMessage = conversationMessages(baseTime);
   const writeAgentMessages = (changedMessages: ConversationMessage[]) => {
     const threadId = agentStore.ensureThreadIdNow(agentId);
     database.persistConversationChanges({
@@ -1155,9 +1134,11 @@ try {
     return { messages: page.messages.length, logChanges: changes.length, rows };
   });
 
-  const wakeWithBusyHost = async (linkReading: () => TeamWebRtcLinkReading | null, holdMs: number | null) => {
-    const transport = clientTransport;
-    assert.ok(transport);
+  const checkBusyHost = async (
+    linkReading: () => TeamWebRtcLinkReading | null,
+    holdMs: number | null,
+    startCheck: () => Promise<unknown> = () => runCauseEffect(client.wake()),
+  ) => {
     const answers = Promise.withResolvers<void>();
     const dialsBefore = loopback.counts.dials;
     loopback.answerGate = answers.promise;
@@ -1171,7 +1152,7 @@ try {
       transport.once("disconnected", () => resolve(Math.round(performance.now() - startedAt)));
     });
     try {
-      await runCauseEffect(client.wake());
+      await startCheck();
       const droppedAfterMs = await (holdMs === null
         ? dropped
         : Promise.race([dropped, new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs))]));
@@ -1186,7 +1167,7 @@ try {
 
   await step("A wake keeps a link that still receives packets while the host does not answer", async () => {
     let received = 100;
-    const outcome = await wakeWithBusyHost(() => {
+    const outcome = await checkBusyHost(() => {
       received += 40;
       return { pairId: "pair", received };
     }, 7_500);
@@ -1195,8 +1176,8 @@ try {
   });
 
   await step("A wake replaces a link after 3 s when no packet arrives, or when the link cannot be read", async () => {
-    const silent = await wakeWithBusyHost(() => ({ pairId: "pair", received: 100 }), null);
-    const unreadable = await wakeWithBusyHost(() => null, null);
+    const silent = await checkBusyHost(() => ({ pairId: "pair", received: 100 }), null);
+    const unreadable = await checkBusyHost(() => null, null);
     for (const outcome of [silent, unreadable]) {
       assert.equal(outcome.dials, 1);
       assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 5_500);
@@ -1206,7 +1187,7 @@ try {
 
   await step("A link that goes silent during the longer wait is replaced in the next round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
     return outcome;
@@ -1214,17 +1195,56 @@ try {
 
   await step("A link that moves to a new candidate pair after a wake stays for one more round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
+  });
+
+  await step("A request timeout replaces a silent link and ends the requests that still wait", async () => {
+    const readTasks = () =>
+      runCauseEffect(
+        transport.request(serverId, AGENT_TASKS_ROUTES.list, { method: "POST", body: { agentId } }).pipe(Effect.result),
+      );
+    let waiting: ReturnType<typeof readTasks> | undefined;
+    const outcome = await checkBusyHost(
+      () => ({ pairId: "pair", received: 100 }),
+      null,
+      async () => {
+        waiting = readTasks();
+        const read = () =>
+          runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        const reads = await Promise.all([read(), read()]);
+        assert.ok(reads.every(Result.isFailure), "A read got an answer on a link that gives none.");
+      },
+    );
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 6_000);
+    assert.ok(waiting && Result.isFailure(await waiting), "The waiting task list did not end with its link.");
+    assert.ok(Result.isSuccess(await readTasks()), "The new link gave no task list.");
+    return outcome;
+  });
+
+  await step("A request timeout and a wake at the same time keep a link that still receives packets", async () => {
+    let received = 100;
+    const outcome = await checkBusyHost(
+      () => {
+        received += 40;
+        return { pairId: "pair", received };
+      },
+      7_500,
+      async () => {
+        await runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        await runCauseEffect(client.wake());
+      },
+    );
+    assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
     return outcome;
   });
 
   await step(
     "A session that ended during the sleep connects again, however long the new connection takes",
     async () => {
-      const transport = clientTransport;
-      assert.ok(transport);
       const realNow = Date.now;
       const dialsBefore = loopback.counts.dials;
       let failures = 0;
@@ -1347,11 +1367,10 @@ try {
   await step(
     "A small attachment comes back in the rpc answer, and a large one still uses the files channel",
     async () => {
-      assert.ok(agents, "The host agent service is not running.");
       const small = randomBytes(64 * 1024);
       const large = randomBytes(INLINE_FILE_BODY_MAX_BYTES + 1);
       const [smallDraft, largeDraft] = await runCauseEffect(
-        agents.prepareImportedAttachments(
+        hostService.prepareImportedAttachments(
           [],
           [
             { name: "small.bin", mimeType: "application/octet-stream", bytes: small },
@@ -1389,10 +1408,6 @@ try {
       loopback.recordHostEvents = true;
       const resetsBefore = resets();
       const sent = () => loopback.hostEvents;
-      const payloadType = (frame: TeamProtocolV2EventFrame) =>
-        frame.type === "event" && isDynamicRecord(frame.payload) && isString(frame.payload.type)
-          ? frame.payload.type
-          : null;
       const agentList = (name: string) => hostService.listAgents().map((agent) => ({ ...agent, name }));
       const emitSnapshots = (count: number) => {
         for (let index = 0; index < count; index += 1)
@@ -1459,7 +1474,7 @@ try {
     const requestId = randomUUID();
     const partial = Promise.withResolvers<void>();
     let approvals = snapshot.pendingApprovals;
-    const receive = (id: string, event: AgentEvent | TeamRealtimeEvent) => {
+    const receive = (id: string, event: AgentEvent | TeamRealtimeEvent | AgentTaskConversationChangeEvent) => {
       if (id !== serverId || event.type !== "runtime-snapshot") return;
       approvals = reconcilePendingRequests(
         approvals,
@@ -1512,6 +1527,168 @@ try {
     );
     return { approvalReceived: true };
   });
+
+  await step(
+    "Two running threads stay equal to the host through changed messages, an event-reset and a WebRTC reconnect",
+    async () => {
+      const saved = new Map<string, ConversationSnapshot>();
+      const shown = new Map<string, ConversationSnapshot>();
+      const taskIds = ["task-first", "task-second"];
+      const threadMessage = (id: string, text: string): ConversationMessage => ({
+        id,
+        author: "assistant",
+        text,
+        createdAt: "2026-12-24T08:00:00.000Z",
+        status: "completed",
+      });
+      for (const taskId of taskIds)
+        saved.set(taskId, {
+          agentId,
+          threadId: `thread-${taskId}`,
+          activeTurnId: "turn-long",
+          revision: 1,
+          messages: Array.from({ length: 98 }, (_, index) =>
+            threadMessage(`${taskId}-${index}`, `${taskId} reply ${index} `.repeat(20)),
+          ),
+        });
+      const readTask = hostService.readTask.bind(hostService);
+      hostService.readTask = (id, taskId, purpose, readerId) =>
+        saved.get(taskId) ?? readTask(id, taskId, purpose, readerId);
+      const narrate = (count: number) => {
+        for (let index = 0; index < count; index += 1)
+          for (const taskId of taskIds) {
+            const current = saved.get(taskId);
+            assert.ok(current);
+            const revision = current.revision + 1;
+            const message = threadMessage(`${taskId}-narration-${revision}`, `Narration ${revision}. `.repeat(8));
+            const snapshot = { ...current, revision, messages: [...current.messages, message] };
+            saved.set(taskId, snapshot);
+            hostService.emit("event", {
+              type: "agent-task-conversation",
+              taskId,
+              snapshot: structuredClone(snapshot),
+            });
+          }
+      };
+      const receive = (id: string, event: AgentEvent) => {
+        if (id !== serverId || event.type !== "agent-task-conversation") return;
+        const newest = shown.get(event.taskId)?.revision ?? 0;
+        assert.ok(event.snapshot.revision >= newest, "A thread went back to an older revision.");
+        shown.set(event.taskId, event.snapshot);
+      };
+      const settled = () => until(client, () => (isDeepStrictEqual(shown, saved) ? true : null));
+      const threadTypes = () =>
+        loopback.hostEvents.map(payloadType).filter((type) => type?.startsWith("agent-task-conversation"));
+      client.on("agent", receive);
+      loopback.hostEvents.length = 0;
+      loopback.recordHostEvents = true;
+      const gate = Promise.withResolvers<void>();
+      try {
+        narrate(20);
+        await settled();
+        const running = threadTypes();
+        assert.equal(running.filter((type) => type === "agent-task-conversation").length, taskIds.length);
+        assert.equal(running.length, 40);
+
+        const resetsBefore = resets();
+        loopback.eventGate = gate.promise;
+        const framesBefore = loopback.hostEvents.length;
+        narrate(1);
+        await until(client, () => (loopback.hostEvents.length > framesBefore ? true : null));
+        narrate(3);
+        for (let batch = 0; batch < 22; batch += 1) {
+          for (let event = 0; event < 100; event += 1)
+            hostService.emit("event", { type: "browser-user-control-changed", tabIds: [] });
+          await waitForQueuedEvents();
+        }
+        loopback.eventGate = null;
+        gate.resolve();
+        await until(client, () => (resets() > resetsBefore ? true : null));
+        await waitForQueuedEvents();
+        loopback.hostEvents.length = 0;
+        narrate(3);
+        await settled();
+        const afterReset = threadTypes();
+        assert.equal(afterReset.filter((type) => type === "agent-task-conversation").length, taskIds.length);
+
+        loopback.cut();
+        const revisionAtCut = saved.get("task-first")?.revision ?? 0;
+        narrate(2);
+        loopback.restore();
+        await runCauseEffect(client.wake());
+        await until(client, () => {
+          narrate(1);
+          return taskIds.every((taskId) => (shown.get(taskId)?.revision ?? 0) > revisionAtCut) ? true : null;
+        });
+        await settled();
+        return { running: running.length, resets: resets() - resetsBefore, afterReset };
+      } finally {
+        loopback.eventGate = null;
+        gate.resolve();
+        loopback.recordHostEvents = false;
+        hostService.readTask = readTask;
+        client.off("agent", receive);
+      }
+    },
+  );
+
+  await step(
+    "A sync change passes the live text that waits on a slow link, and the event numbers have no gap",
+    async () => {
+      const gate = Promise.withResolvers<void>();
+      const resetsBefore = resets();
+      const threadId = agentStore.ensureThreadIdNow(agentId);
+      const revision = database.readConversationRevision(agentId, threadId);
+      const room = randomUUID();
+      const waiting = 200;
+      loopback.hostEvents.length = 0;
+      loopback.recordHostEvents = true;
+      loopback.eventGate = gate.promise;
+      try {
+        for (let index = 0; index < waiting; index += 1)
+          hostService.emit("event", {
+            type: "conversation-delta",
+            agentId,
+            threadId,
+            turnId: "slow-link-turn",
+            messageId: "slow-link-reply",
+            delta: `word${index} `,
+            createdAt: new Date(baseTime).toISOString(),
+            revision: revision + index + 1,
+          });
+        await createChannel("Room on a slow link", room);
+        await waitForQueuedEvents();
+      } finally {
+        loopback.eventGate = null;
+        gate.resolve();
+      }
+      await until(client, () => (client.sync.channels.values(serverId)?.some(({ id }) => id === room) ? true : null));
+      await until(client, () =>
+        loopback.hostEvents.filter(({ type }) => type === "event").length > waiting ? true : null,
+      );
+      loopback.recordHostEvents = false;
+      const events = loopback.hostEvents.flatMap((frame) =>
+        frame.type === "event" ? [{ sequence: frame.sequence, text: JSON.stringify(frame.payload) }] : [],
+      );
+      const syncAt = events.findIndex(({ text }) => text.includes(room) && text.includes('"sync-changes"'));
+      const deltas = events.flatMap(({ text }, place) =>
+        text.includes('"conversation-delta"') ? [{ place, text }] : [],
+      );
+      const passed = deltas.filter(({ place }) => place > syncAt).length;
+      assert.ok(syncAt >= 0, "The channel change did not reach the client.");
+      assert.ok(passed > waiting / 2, `Only ${passed} of ${waiting} waiting text events came after the sync change.`);
+      assert.ok(
+        deltas.every(({ text }, index) => text.includes(`"word${index} "`)),
+        "The live text changed its order.",
+      );
+      assert.ok(
+        events.every(({ sequence }, index) => index === 0 || sequence === (events[index - 1]?.sequence ?? 0) + 1),
+        "The event numbers have a gap.",
+      );
+      assert.equal(resets(), resetsBefore, "The new order caused an event reset.");
+      return { waiting, passed, events: events.length };
+    },
+  );
 
   await step("A queue overflow during event reset triggers another sync", async () => {
     const receipt = Promise.withResolvers<void>();
@@ -1722,6 +1899,16 @@ try {
       }
     },
   );
+
+  await step("The account server list is empty after the last server goes, and unknown after a sign-out", async () => {
+    assert.deepEqual(client.accountServerIds(), [serverId], "The account server list does not hold the server.");
+    leaveAccountHost();
+    await runCauseEffect(client.syncRemoteHosts());
+    assert.deepEqual(client.accountServerIds(), [], "The account server list still holds the removed server.");
+    await runCauseEffect(client.disconnectRemoteSessions());
+    assert.equal(client.accountServerIds(), null, "The account server list stayed after the sign-out.");
+    return { joined: 1, left: 0, signedOut: null };
+  });
 
   report.passed = true;
 } finally {

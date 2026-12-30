@@ -6,15 +6,17 @@ import type {
   AgentTasksSnapshot,
   ArchivedAgentTasksCursor,
   ConversationSnapshot,
+  ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import type { AgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createStore, untrack } from "solid-js";
+import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasksPort } from "./agent-tasks-port";
@@ -78,6 +80,10 @@ interface TaskHistory {
 
 const OLDER_PAGE_SIZE = 50;
 
+const RETAINED_PAGE_SIZE = OLDER_PAGE_SIZE;
+
+const OPEN_THREAD_RETAINED_MESSAGES = RETAINED_PAGE_SIZE * 3;
+
 const AROUND_LIMIT = 100;
 
 const HIDDEN_CONVERSATION_LIMIT = 5;
@@ -91,6 +97,13 @@ function withOlderMessages(held: ConversationSnapshot, snapshot: ConversationSna
   const ids = new Set(snapshot.messages.map((message) => message.id));
   const older = held.messages.slice(0, index).filter((message) => !ids.has(message.id));
   return { ...snapshot, messages: [...older, ...snapshot.messages] };
+}
+
+interface TaskModelChanges {
+  latest: number;
+  saved: number;
+  open: number;
+  confirmed: ThreadModelChoice | null;
 }
 
 export interface AgentTasksOptions {
@@ -110,6 +123,8 @@ export interface AgentTasksOptions {
   archivedPageable: () => boolean;
   archivable: () => boolean;
   queuesListed: () => boolean;
+  modelsChoosable: () => boolean;
+  savedReadingPlace?: ((taskId: string) => string | undefined) | undefined;
   reloadKey: () => unknown;
 }
 
@@ -130,6 +145,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     archivedPageable,
     archivable,
     queuesListed,
+    modelsChoosable,
   } = options;
   const scopeIsCurrent = createScopeGuard();
   const [state, setState] = createStore<AgentTasksState>({
@@ -191,18 +207,66 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
   }
 
+  function trimConversationInDraft(
+    current: AgentTasksState,
+    taskId: string,
+    limit: number,
+    oldestVisibleId?: string,
+  ): void {
+    if (!untrack(pageable)) return;
+    const conversation = current.conversations[taskId];
+    const history = current.history[taskId];
+    if (!conversation || history?.hasNewer || history?.loading || conversation.messages.length <= limit) return;
+    let startIndex = conversation.messages.length - limit;
+    const keepMessageId = oldestVisibleId ?? options.savedReadingPlace?.(taskId);
+    if (keepMessageId !== undefined) {
+      const visibleIndex = conversation.messages.findIndex((message) => message.id === keepMessageId);
+      if (visibleIndex < 0) return;
+      if (visibleIndex < startIndex) startIndex = visibleIndex;
+    }
+    if (startIndex <= 0) return;
+    const keepPaged =
+      conversation.messages.length - startIndex > limit ||
+      (oldestVisibleId === undefined && keepMessageId !== undefined);
+    conversation.messages = conversation.messages.slice(startIndex);
+    current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: keepPaged };
+  }
+
+  function trimOlderMessages(taskId: string, oldestVisibleId?: string): void {
+    if (!scopeIsCurrent() || !untrack(pageable)) return;
+    const shouldTrim = untrack(() => {
+      const conversation = state.conversations[taskId];
+      const history = state.history[taskId];
+      return Boolean(
+        conversation &&
+          !history?.hasNewer &&
+          !history?.loading &&
+          conversation.messages.length > OPEN_THREAD_RETAINED_MESSAGES,
+      );
+    });
+    if (!shouldTrim) return;
+    setState((current) => {
+      trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE, oldestVisibleId);
+    });
+  }
+
   function keepHiddenConversation(taskId: string): void {
     if (shown.has(taskId) || hidden.has(taskId) || !untrack(() => state.conversations[taskId])) return;
     hidden.add(taskId);
+    setState((current) => {
+      trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
+    });
     dropHiddenConversations();
   }
 
   function showConversations(taskIds: readonly string[]): void {
     const next = new Set(taskIds);
+    const leaving: string[] = [];
     for (const taskId of shown) {
       if (next.has(taskId) || !untrack(() => state.conversations[taskId])) continue;
       hidden.delete(taskId);
       hidden.add(taskId);
+      leaving.push(taskId);
     }
     for (const taskId of next) {
       if (!hidden.delete(taskId)) continue;
@@ -210,6 +274,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
       if (snapshot) readHistory(snapshot.agentId, taskId, snapshot);
     }
     shown = next;
+    if (leaving.length > 0 && untrack(pageable)) {
+      setState((current) => {
+        for (const taskId of leaving) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
+      });
+    }
     dropHiddenConversations();
   }
 
@@ -254,6 +323,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) {
           delete current.conversations[taskId];
           delete current.history[taskId];
+          queuedConversations.delete(taskId);
           hidden.delete(taskId);
           newestMessages.delete(taskId);
         }
@@ -279,7 +349,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   function olderArchived(agentId: string): { loading: boolean } | undefined {
     const snapshot = state.snapshots[agentId];
     const pages = state.archived[agentId];
-    if (!snapshot || !archivedPageable() || !port().listArchivedTasks) return undefined;
+    if (!snapshot || !archivedPageable()) return undefined;
     if (pages ? !pages.hasMore : !listIsFull(snapshot)) return undefined;
     return { loading: pages?.loading ?? false };
   }
@@ -287,9 +357,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
   function loadArchivedPage(agentId: string): Promise<boolean> {
     const pending = archivedRequests.get(agentId);
     if (pending) return pending;
-    const list = port().listArchivedTasks;
     const snapshot = state.snapshots[agentId];
-    if (!list || !snapshot) return Promise.resolve(false);
+    if (!snapshot) return Promise.resolve(false);
     const last = state.archived[agentId]?.tasks.at(-1) ?? snapshot.tasks.findLast((task) => task.state === "closed");
     const before: ArchivedAgentTasksCursor | null = last
       ? { updatedAt: last.updatedAt, threadId: last.threadId }
@@ -306,7 +375,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
       });
       return true;
     };
-    const request: Promise<boolean> = list({ agentId, before })
+    const request: Promise<boolean> = port()
+      .listArchivedTasks({ agentId, before })
       .then((page) => {
         let added = 0;
         const current = settle((pages) => {
@@ -371,13 +441,21 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const stored = state.conversations[taskId];
     if (stored && snapshot.revision < stored.revision) return;
     const before = rememberNewest(taskId, snapshot);
+    const oldest = snapshot.messages[0];
+    const startsWithUnknown =
+      stored !== undefined &&
+      stored.messages.length > 0 &&
+      oldest !== undefined &&
+      !stored.messages.some((message) => message.id === oldest.id);
     const changedOutside =
       stored !== undefined &&
       state.history[taskId]?.hasNewer === true &&
       snapshot.revision > stored.revision &&
       before === newestMessages.get(taskId);
+    let keptPart = false;
     setState((current) => {
       const held = current.conversations[taskId];
+      if (held && snapshot.revision < held.revision) return;
       const history = current.history[taskId];
       if (held && history?.hasNewer) {
         const joined = withOlderMessages(held, snapshot);
@@ -395,12 +473,24 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return;
         }
         current.conversations[taskId] = { ...snapshot, messages: held.messages };
+        keptPart = true;
         return;
       }
       if (held && history?.paged) {
+        const savedPlaceId = options.savedReadingPlace?.(taskId);
+        if (!shown.has(taskId) && untrack(pageable) && savedPlaceId === undefined) {
+          current.conversations[taskId] = snapshot;
+          history.paged = false;
+          history.hasOlder = true;
+          trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
+          return;
+        }
         const joined = withOlderMessages(held, snapshot);
         current.conversations[taskId] = joined ?? snapshot;
-        if (joined) return;
+        if (joined) {
+          if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
+          return;
+        }
         history.paged = false;
         history.hasOlder = true;
         return;
@@ -408,18 +498,24 @@ export function createAgentTasks(options: AgentTasksOptions) {
       current.conversations[taskId] = snapshot;
       const first = snapshot.messages[0];
       const moved = held && first ? held.messages.findIndex((message) => message.id === first.id) > 0 : false;
-      if (!moved || !pageable()) return;
+      if (!moved || !pageable()) {
+        if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
+        return;
+      }
       if (history) history.hasOlder = true;
       else current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: false };
+      if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
     });
     keepHiddenConversation(taskId);
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
+    if (startsWithUnknown && !keptPart) readHistory(snapshot.agentId, taskId, snapshot, true);
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
+    flushUpdates();
     const read = port().readTaskAround;
     const messages = state.conversations[taskId]?.messages ?? [];
-    if (!read || messages.length === 0) return;
+    if (messages.length === 0) return;
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
     const current = () => scopeIsCurrent() && readRequests.get(taskId) === request && state.history[taskId]?.hasNewer;
@@ -440,14 +536,19 @@ export function createAgentTasks(options: AgentTasksOptions) {
     } catch {}
   }
 
-  function readHistory(agentId: string, taskId: string, snapshot: ConversationSnapshot): void {
-    const read = port().readTaskPage;
+  function readHistory(agentId: string, taskId: string, snapshot: ConversationSnapshot, again = false): void {
     const oldest = snapshot.messages[0];
-    if (!read || !pageable() || !oldest || state.history[taskId]) return;
-    void read({ agentId, taskId, beforeMessageId: oldest.id, limit: 0 })
+    if (!pageable() || !oldest || (state.history[taskId] && !again)) return;
+    void port()
+      .readTaskPage({ agentId, taskId, beforeMessageId: oldest.id, limit: 0 })
       .then((page) => {
-        if (!scopeIsCurrent() || !state.conversations[taskId] || state.history[taskId]) return;
+        if (!scopeIsCurrent() || !state.conversations[taskId] || (state.history[taskId] && !again)) return;
         setState((current) => {
+          const known = current.history[taskId];
+          if (known) {
+            if (current.conversations[taskId]?.messages[0]?.id === oldest.id) known.hasOlder = page.hasOlder;
+            return;
+          }
           current.history[taskId] = { hasOlder: page.hasOlder, hasNewer: false, loading: false, paged: false };
         });
       })
@@ -455,16 +556,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function loadOlderMessages(agentId: string, taskId: string): Promise<void> {
-    const read = port().readTaskPage;
     const oldest = state.conversations[taskId]?.messages[0];
     const history = state.history[taskId];
-    if (!read || !oldest || !history?.hasOlder || history.loading) return;
+    if (!oldest || !history?.hasOlder || history.loading) return;
     setState((current) => {
       const entry = current.history[taskId];
       if (entry) entry.loading = true;
     });
     try {
-      const page = await read({ agentId, taskId, beforeMessageId: oldest.id, limit: OLDER_PAGE_SIZE });
+      const page = await port().readTaskPage({ agentId, taskId, beforeMessageId: oldest.id, limit: OLDER_PAGE_SIZE });
       if (!scopeIsCurrent()) return;
       setState((current) => {
         const conversation = current.conversations[taskId];
@@ -492,6 +592,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function loadLatest(agentId: string, taskId: string): Promise<void> {
+    flushUpdates();
     const history = state.history[taskId];
     if (!history?.hasNewer || history.loadingLatest) return;
     const request = (readRequests.get(taskId) ?? 0) + 1;
@@ -520,33 +621,102 @@ export function createAgentTasks(options: AgentTasksOptions) {
     }
   }
 
-  function applyDelta(event: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>): void {
-    const stored = state.conversations[event.taskId];
-    if (!stored || event.revision <= stored.revision || state.history[event.taskId]?.hasNewer) return;
+  const queuedDeltas: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>[] = [];
+  const queuedConversations = new Map<string, ConversationSnapshot>();
+  let stopUpdateFrame: (() => void) | null = null;
+  function cancelUpdateFrame(): void {
+    stopUpdateFrame?.();
+    stopUpdateFrame = null;
+  }
+  function scheduleUpdates(): void {
+    stopUpdateFrame ??= onNextFrame(flushUpdates);
+  }
+  onCleanup(() => {
+    cancelUpdateFrame();
+    queuedDeltas.length = 0;
+    queuedConversations.clear();
+  });
+
+  function flushUpdates(): void {
+    cancelUpdateFrame();
+    const conversations = [...queuedConversations];
+    const batch = queuedDeltas.splice(0);
+    queuedConversations.clear();
+    if (!scopeIsCurrent()) return;
+    for (const [taskId, snapshot] of conversations) applyConversation(taskId, snapshot);
+    if (batch.length === 0) return;
     setState((current) => {
-      const conversation = current.conversations[event.taskId];
-      if (!conversation) return;
-      conversation.revision = event.revision;
-      const existing = conversation.messages.find((message) => message.id === event.messageId);
-      if (existing) {
-        existing.text += event.delta;
-        existing.status = "streaming";
-        if (event.itemType !== undefined && existing.itemType === undefined) existing.itemType = event.itemType;
-        return;
+      const merged = joinConsecutiveDeltas(
+        batch,
+        (event) => {
+          const stored = current.conversations[event.taskId];
+          return Boolean(stored && event.revision > stored.revision && !current.history[event.taskId]?.hasNewer);
+        },
+        (event) => event.taskId,
+        (previous, event) =>
+          previous.taskId === event.taskId &&
+          previous.turnId === event.turnId &&
+          previous.messageId === event.messageId,
+      );
+      for (const event of merged) {
+        const conversation = current.conversations[event.taskId];
+        if (!conversation) continue;
+        conversation.revision = event.revision;
+        const existing = conversation.messages.find((message) => message.id === event.messageId);
+        if (existing) {
+          existing.text += event.delta;
+          existing.status = "streaming";
+          if (event.itemType !== undefined && existing.itemType === undefined) existing.itemType = event.itemType;
+          continue;
+        }
+        conversation.messages.push({
+          id: event.messageId,
+          turnId: event.turnId,
+          author: "assistant",
+          text: event.delta,
+          createdAt: event.createdAt,
+          status: "streaming",
+          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
+        });
+        if (!shown.has(event.taskId)) {
+          trimConversationInDraft(current, event.taskId, RETAINED_PAGE_SIZE);
+        }
       }
-      conversation.messages.push({
-        id: event.messageId,
-        turnId: event.turnId,
-        author: "assistant",
-        text: event.delta,
-        createdAt: event.createdAt,
-        status: "streaming",
-        ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-      });
     });
   }
 
+  function applyDelta(event: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>): void {
+    const queued = queuedConversations.get(event.taskId);
+    const known = queued ?? state.conversations[event.taskId];
+    if (!known || event.revision <= known.revision || (!queued && state.history[event.taskId]?.hasNewer)) return;
+    queuedDeltas.push(event);
+    scheduleUpdates();
+  }
+
+  function queueConversation(taskId: string, snapshot: ConversationSnapshot): void {
+    if (state.history[taskId]?.hasNewer) {
+      flushUpdates();
+      applyConversation(taskId, snapshot);
+      return;
+    }
+    const queued = queuedConversations.get(taskId);
+    if (queued && snapshot.revision < queued.revision) return;
+    queuedConversations.set(taskId, snapshot);
+    scheduleUpdates();
+  }
+
+  function turnChangedWithQueuedConversation(snapshot: AgentTasksSnapshot): boolean {
+    if (queuedConversations.size === 0) return false;
+    const stored = state.snapshots[snapshot.agentId]?.tasks;
+    return snapshot.tasks.some(
+      (task) =>
+        queuedConversations.has(task.id) &&
+        stored?.find((held) => held.id === task.id)?.activeTurnId !== task.activeTurnId,
+    );
+  }
+
   function applyTasksChanged(snapshot: AgentTasksSnapshot): void {
+    if (untrack(() => turnChangedWithQueuedConversation(snapshot))) flushUpdates();
     const stored = untrack(() => state.snapshots[snapshot.agentId]);
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     const before = stored ? untrack(() => unreadKey(stored)) : undefined;
@@ -615,7 +785,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (event.type === "agent-tasks-changed") applyTasksChanged(event.snapshot);
     else if (event.type === "agent-thread-reads-changed") loadUnread(event.agentId);
     else if (event.type === "agent-thread-requests-changed") applyRequestsChanged(event.requests);
-    else if (event.type === "agent-task-conversation") applyConversation(event.taskId, event.snapshot);
+    else if (event.type === "agent-task-conversation") queueConversation(event.taskId, event.snapshot);
     else applyDelta(event);
   }
 
@@ -683,10 +853,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   function loadUnread(agentId: string): void {
     if (untrack(() => state.snapshots[agentId]?.readOnly)) return;
-    const list = untrack(readable) ? port().listTaskReads : undefined;
-    if (!list) return;
+    if (!untrack(readable)) return;
     const request = nextUnreadRequest(agentId);
-    void list(agentId)
+    void port()
+      .listTaskReads(agentId)
       .then((reads) => {
         if (!scopeIsCurrent() || unreadRequests.get(agentId) !== request) return;
         setState((current) => {
@@ -726,6 +896,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   });
 
   function openTask(agentId: string, taskId: string, openingChat = true): void {
+    flushUpdates();
     if (!openingChat) {
       if (readingPreviews.has(taskId)) return;
       readingPreviews.add(taskId);
@@ -789,14 +960,16 @@ export function createAgentTasks(options: AgentTasksOptions) {
     agentId: string,
     text: string,
     attachmentDraftIds: string[] = [],
+    model: ThreadModelChoice | null = null,
   ): Promise<AgentTask | null> {
-    const start = startIds([agentId, text, attachmentDraftIds]);
+    const start = startIds([agentId, text, attachmentDraftIds, model]);
     const task = await runAction(
       () =>
         port().startTask({
           agentId,
           text,
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+          ...(model ? { model } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
@@ -807,25 +980,23 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function runQueuedMessageAsTask(agentId: string, deliveryId: string): Promise<AgentTask | null> {
-    const run = port().runQueuedMessageAsTask;
-    if (!run) return null;
-    const task = await runAction(() => run({ agentId, deliveryId }), "conversation.threads.error.start");
+    const task = await runAction(
+      () => port().runQueuedMessageAsTask({ agentId, deliveryId }),
+      "conversation.threads.error.start",
+    );
     if (task && scopeIsCurrent()) rememberTask(task);
     return task;
   }
-
-  const canBranch = (): boolean => branchable() && port().branchTask !== undefined;
 
   async function branchTask(
     agentId: string,
     sourceTaskId: string | null,
     messageId: string,
   ): Promise<AgentTask | null> {
-    const branch = port().branchTask;
-    if (!branch || !branchable()) return null;
+    if (!branchable()) return null;
     const analytics = desktopAnalytics.scope();
     const task = await runAction(
-      () => branch({ agentId, taskId: sourceTaskId, messageId, requestId: crypto.randomUUID() }),
+      () => port().branchTask({ agentId, taskId: sourceTaskId, messageId, requestId: crypto.randomUUID() }),
       "conversation.threads.error.branch",
     );
     analytics.track("agent_action", { action: "branch", result: task ? "succeeded" : "failed" });
@@ -843,6 +1014,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     replyToMessageId: string | null = null,
   ): Promise<string | null> {
     void loadLatest(agentId, taskId);
+    trimOlderMessages(taskId);
     const message = sendIds([agentId, taskId, text, attachmentDraftIds, replyToMessageId]);
     const receipt = await runAction(
       () =>
@@ -914,13 +1086,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
-  const canArchiveTasks = (): boolean => archivable() && port().archiveTasks !== undefined;
-
   async function archiveTasks(agentId: string, taskIds: readonly string[]): Promise<string[]> {
-    const archive = port().archiveTasks;
-    if (!archive || taskIds.length === 0) return [];
+    if (taskIds.length === 0) return [];
     const done = await runAction(
-      () => archive({ agentId, taskIds: [...taskIds] }),
+      () => port().archiveTasks({ agentId, taskIds: [...taskIds] }),
       "conversation.threads.error.archive",
     );
     return done?.taskIds ?? [];
@@ -957,6 +1126,58 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  function showTaskModel(agentId: string, taskId: string, model: ThreadModelChoice | null): void {
+    const update = (task: AgentTask) => {
+      if (model) task.model = { ...model };
+      else delete task.model;
+    };
+    setState((current) => {
+      const task = current.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId);
+      if (task) update(task);
+    });
+    updateArchivedPage(agentId, taskId, (tasks) =>
+      tasks.map((task) => {
+        if (task.id !== taskId) return task;
+        const next = { ...task };
+        update(next);
+        return next;
+      }),
+    );
+  }
+
+  const modelChanges = new Map<string, TaskModelChanges>();
+
+  async function setTaskModel(agentId: string, taskId: string, model: ThreadModelChoice | null): Promise<boolean> {
+    if (!modelsChoosable()) return false;
+    const shown = [...(state.snapshots[agentId]?.tasks ?? []), ...(state.archived[agentId]?.tasks ?? [])].find(
+      (task) => task.id === taskId,
+    )?.model;
+    const changes = modelChanges.get(taskId) ?? {
+      latest: 0,
+      saved: 0,
+      open: 0,
+      confirmed: shown ? { ...shown } : null,
+    };
+    modelChanges.set(taskId, changes);
+    changes.latest += 1;
+    changes.open += 1;
+    const change = changes.latest;
+    showTaskModel(agentId, taskId, model);
+    const saved = await runAction(
+      async () => ({ model: await port().setTaskModel({ agentId, taskId, model }) }),
+      "composer.error.changeModel",
+    );
+    changes.open -= 1;
+    if (saved && change > changes.saved) {
+      changes.saved = change;
+      changes.confirmed = saved.model;
+    }
+    if (changes.open === 0) modelChanges.delete(taskId);
+    if (scopeIsCurrent() && (changes.open === 0 || change === changes.latest))
+      showTaskModel(agentId, taskId, changes.confirmed);
+    return saved !== null;
+  }
+
   async function deleteTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
     const done = await runAction(
       () => port().deleteTask({ agentId, taskId }, serverId),
@@ -969,46 +1190,47 @@ export function createAgentTasks(options: AgentTasksOptions) {
       delete current.history[taskId];
     });
     updateArchivedPage(agentId, taskId, (tasks) => tasks.filter((task) => task.id !== taskId));
+    queuedConversations.delete(taskId);
     hidden.delete(taskId);
     newestMessages.delete(taskId);
     return true;
   }
 
-  const canDeleteMessage = (): boolean => messageDeletable() && port().deleteTaskMessage !== undefined;
-
   async function deleteTaskMessage(agentId: string, taskId: string, messageId: string): Promise<void> {
-    const remove = port().deleteTaskMessage;
-    if (!remove || !messageDeletable()) throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
-    await remove({ agentId, taskId, messageId });
+    if (!messageDeletable()) throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
+    await port().deleteTaskMessage({ agentId, taskId, messageId });
     if (!scopeIsCurrent()) return;
+    flushUpdates();
     setState((current) => {
       const conversation = current.conversations[taskId];
       if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
     });
   }
 
+  function markTaskReadThrough(agentId: string, taskId: string, throughMessageId: string): void {
+    if (readMarks.get(taskId) === throughMessageId) return;
+    readMarks.set(taskId, throughMessageId);
+    nextUnreadRequest(agentId);
+    setUnread(agentId, taskId, 0);
+    marking.add(taskId);
+    void port()
+      .markTaskRead({ agentId, taskId, throughMessageId })
+      .then((read) => {
+        if (readMarks.get(taskId) !== throughMessageId) return;
+        marking.delete(taskId);
+        if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
+      })
+      .catch(() => {
+        if (readMarks.get(taskId) !== throughMessageId) return;
+        marking.delete(taskId);
+        readMarks.delete(taskId);
+        if (scopeIsCurrent()) loadUnread(agentId);
+      });
+  }
+
   function taskReadHandler(agentId: string, taskId: string) {
     if (!readable() || state.history[taskId]?.hasNewer) return undefined;
-    return (throughMessageId: string) => {
-      if (readMarks.get(taskId) === throughMessageId) return;
-      readMarks.set(taskId, throughMessageId);
-      nextUnreadRequest(agentId);
-      setUnread(agentId, taskId, 0);
-      marking.add(taskId);
-      void port()
-        .markTaskRead({ agentId, taskId, throughMessageId })
-        .then((read) => {
-          if (readMarks.get(taskId) !== throughMessageId) return;
-          marking.delete(taskId);
-          if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
-        })
-        .catch(() => {
-          if (readMarks.get(taskId) !== throughMessageId) return;
-          marking.delete(taskId);
-          readMarks.delete(taskId);
-          if (scopeIsCurrent()) loadUnread(agentId);
-        });
-    };
+    return (throughMessageId: string) => markTaskReadThrough(agentId, taskId, throughMessageId);
   }
 
   async function taskMessages(agentId: string, taskId: string): Promise<ConversationSnapshot["messages"]> {
@@ -1018,11 +1240,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   const aroundRequests = new Map<string, number>();
   async function loadMessage(agentId: string, taskId: string, messageId: string): Promise<boolean> {
+    flushUpdates();
     const has = (messages: readonly { id: string }[]) => messages.some((message) => message.id === messageId);
     const loaded = () => has(state.conversations[taskId]?.messages ?? []);
     if (loaded()) return true;
-    const read = port().readTaskAround;
-    if (!read || !aroundReadable()) {
+    if (!aroundReadable()) {
       if (!state.conversations[taskId]) {
         const snapshot = await port().readTask({ agentId, taskId });
         if (!scopeIsCurrent()) return false;
@@ -1034,7 +1256,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     }
     const request = (aroundRequests.get(taskId) ?? 0) + 1;
     aroundRequests.set(taskId, request);
-    const part = await read({ agentId, taskId, messageId, limit: AROUND_LIMIT });
+    const part = await port().readTaskAround({ agentId, taskId, messageId, limit: AROUND_LIMIT });
     if (!scopeIsCurrent() || aroundRequests.get(taskId) !== request || part.conversation.messages.length === 0)
       return false;
     if (loaded()) return true;
@@ -1067,9 +1289,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
   async function taskHasMessage(agentId: string, taskId: string, messageId: string): Promise<boolean> {
     const held = state.conversations[taskId]?.messages.some((message) => message.id === messageId);
     if (held || (await taskMessages(agentId, taskId)).some((message) => message.id === messageId)) return true;
-    const read = port().readTaskAround;
-    if (!read || !aroundReadable()) return false;
-    return (await read({ agentId, taskId, messageId, limit: 1 })).conversation.messages.length > 0;
+    if (!aroundReadable()) return false;
+    return (await port().readTaskAround({ agentId, taskId, messageId, limit: 1 })).conversation.messages.length > 0;
   }
 
   async function markAllTasksRead(agentId: string): Promise<void> {
@@ -1077,7 +1298,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     await Promise.all(
       unread.map(async (task) => {
         const latestMessageId = (await taskMessages(agentId, task.id)).at(-1)?.id;
-        if (latestMessageId && scopeIsCurrent()) taskReadHandler(agentId, task.id)?.(latestMessageId);
+        if (latestMessageId && readable() && scopeIsCurrent()) markTaskReadThrough(agentId, task.id, latestMessageId);
       }),
     );
   }
@@ -1125,14 +1346,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return history?.hasNewer ? { loading: history.loadingLatest === true } : undefined;
     },
     loadLatest,
+    trimOlderMessages,
     applyEvent,
     reload,
     loadTasks,
     openTask,
     showConversations,
     startTask,
+    canChooseModel: modelsChoosable,
+    setTaskModel,
     runQueuedMessageAsTask,
-    canBranch,
+    canBranch: branchable,
     branchTask,
     sendToTask,
     deliverToTask,
@@ -1144,13 +1368,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
     steerQueuedMessage,
     reorderQueue,
     closeTask,
-    canArchiveTasks,
+    canArchiveTasks: archivable,
     archiveTasks,
     reopenTask,
     reopenTasks,
     renameTask,
     deleteTask,
-    canDeleteMessage,
+    canDeleteMessage: messageDeletable,
     deleteTaskMessage,
     taskReadHandler,
     markAllTasksRead,
@@ -1159,7 +1383,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
     unreadCount,
     knownUnreadCount,
     unreadTotals,
-    loadUnread,
   };
 }
 

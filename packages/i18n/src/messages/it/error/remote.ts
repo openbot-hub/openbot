@@ -132,6 +132,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Ci sono troppi stream dell’host aperti.",
   "error.remote.streamSocketFailed": "Il socket dello stream dell’host non è riuscito.",
   "error.remote.signalRecoveryFailed": "Il ripristino di Remote Signal non è riuscito.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Questo computer non è riuscito a connettersi in tempo al servizio di connessione di OpenBot. Controlla la sua connessione a Internet, la VPN o il proxy, poi riprova.",
   "error.remote.signalTimeout": "Tempo scaduto per la connessione a Remote Signal.",
   "error.remote.serverConnectionReplaced": "La connessione al server è stata rimpiazzata.",
   "error.remote.selectedServerOffline": "Il server scelto è offline.",
@@ -181,6 +183,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Aspetta che l'allegato attuale finisca.",
   "error.remote.attachmentChanged": "Il file è cambiato o non è disponibile. Selezionalo di nuovo.",
   "error.remote.uploadTimeout": "Tempo scaduto per il caricamento dell'allegato.",
+  "error.remote.uploadStopped": "Il caricamento si è interrotto. Controlla la connessione e riprova.",
   "error.remote.hostSessionActive": "L’host ha già una sessione remota attiva.",
   "error.remote.tooManyConnections": "Ci sono troppe connessioni remote attive.",
   "error.remote.serverRequestFailed": "La richiesta al server è fallita.",
@@ -242,7 +245,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Questo trasferimento di proprietà non è più disponibile. Chiedi al proprietario di inviarlo di nuovo.",
   "error.remote.channelsUnsupported": "Aggiorna questo server desktop per usare i canali.",
-  "error.remote.channelDeleteUnsupported": "Aggiorna questo server desktop per eliminare i canali.",
   "error.remote.historyRefreshFailed":
     "Il messaggio è stato inviato, ma non è stato possibile aggiornare la cronologia della chat.",
   "error.remote.taskHistoryRefreshFailed":

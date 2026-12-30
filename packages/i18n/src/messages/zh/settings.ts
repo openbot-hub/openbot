@@ -43,6 +43,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "紧凑",
   "settings.chatLineSpacing.regular": "常规",
   "settings.chatLineSpacing.relaxed": "宽松",
+  "settings.chatWidth.title": "聊天宽度",
+  "settings.chatWidth.description": "消息在宽窗口中占用的宽度。",
+  "settings.chatWidth.narrow": "窄",
+  "settings.chatWidth.default": "默认",
+  "settings.chatWidth.full": "全宽",
   "settings.motion.title": "动效",
   "settings.backgroundBlur.title": "背景模糊",
   "settings.backgroundBlur.description": "菜单和对话框背后的模糊效果。在没有 GPU 的电脑上默认关闭。",
@@ -86,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景未保存。",
   "settings.chatBackdrop.removeFailed": "背景未移除。",
   "settings.chatColor.title": "聊天颜色",
-  "settings.chatColor.description": "为你的消息气泡着色。你服务器上的成员也能看到。",
+  "settings.chatColor.description":
+    "为你的消息气泡着色。你服务器上的成员也能看到。选择“无”时，你的气泡可以使用助手的颜色。",
   "settings.chatColor.yours": "你的聊天颜色",
   "settings.chatColor.agentLabel": "{name} 的聊天颜色",
   "settings.chatColor.none": "无",
@@ -105,7 +111,8 @@ export const messages = {
   "settings.chatColor.green": "绿",
   "settings.chatColor.blue": "蓝",
   "settings.bubbleStyle.title": "你的气泡",
-  "settings.bubbleStyle.description": "在与助手的聊天中，你的气泡使用助手的颜色。只有你能看到。",
+  "settings.bubbleStyle.description":
+    "在与助手的聊天中，“纯色”和“淡色”使用你的聊天颜色。如果选择“无”，则使用助手的颜色。只有你能看到此样式。",
   "settings.bubbleStyle.solid": "纯色",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "经典",
@@ -121,6 +128,12 @@ export const messages = {
   "settings.showInDock.description": "关闭后，只有在 OpenBot 窗口打开时，Dock 中才会显示图标。",
   "settings.keepAwake.title": "让这台电脑保持唤醒",
   "settings.keepAwake.description": "电脑接通电源时，自动化任务会按时运行。显示器仍可关闭。",
+  "settings.keepAwakeOffer.title": "接通电源时让这台电脑保持唤醒吗？",
+  "settings.keepAwakeOffer.body":
+    "只有这台电脑处于唤醒状态时，你的手机和成员才能联系你的智能体。显示器仍可关闭。使用电池或合上盖子时，电脑仍可能休眠。",
+  "settings.keepAwakeOffer.accept": "保持唤醒",
+  "settings.keepAwakeOffer.decline": "不用了",
+  "settings.keepAwakeOffer.accepted": "接通电源时，这台电脑会保持唤醒。你可以在“设置”>“应用的行为”中更改。",
   "settings.keepAwakeOnBattery.title": "使用电池时也保持唤醒",
   "settings.keepAwakeOnBattery.description": "使用电池供电时也让电脑保持唤醒。电池耗电会更快。",
   "settings.restoreWorkspace.title": "启动时回到上次的工作区",
@@ -166,7 +179,7 @@ export const messages = {
     "在消息旁显示“回应”“回复”和“更多”，并在消息之间显示时间。关闭后，所有操作和时间都显示在每条消息下方。",
   "settings.busyMessage.title": "在助手工作时引导它们",
   "settings.busyMessage.description":
-    "新消息会并入助手当前的工作，而不是进入队列。不支持此功能的助手会让消息在队列中等待。",
+    "新消息会并入助手当前的工作，而不是进入队列。不支持此功能的助手会让消息在队列中等待。助手处理另一个助手的请求时，你的消息会在队列中等待。",
   "settings.agentDefaults.title": "默认设置",
   "settings.agentDefaults.description": "除非你为某个助手单独更改，助手都会遵循这些默认值。",
   "settings.agentDefaults.value": "默认为：{value}",
@@ -378,13 +391,17 @@ export const messages = {
     "没有活动状态时，显示 OpenBot 徽标和问候语。在有刘海的显示器上，将指针移到刘海即可看到。",
   "settings.notch.displays.title": "在其他屏幕上也显示",
   "settings.notch.displays.description": "在连接的外部显示器上也显示灵动岛。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "可将灵动岛拖动到屏幕上的任意位置。",
+  "settings.notch.position.reset": "重置",
   "settings.notch.haptics.title": "触感反馈",
   "settings.notch.haptics.description": "用 Force Touch 触控板确认灵动岛上的操作。",
   "settings.notch.servers.title": "显示哪些服务器",
   "settings.notch.servers.description": "选择在灵动岛中显示事项的服务器。",
   "settings.notch.servers.later": "显示你之后添加的服务器",
   "settings.notch.size.title": "大小",
-  "settings.notch.size.description": "在有刘海的显示器上，灵动岛不会比刘海更小。",
+  "settings.notch.size.description":
+    "在有刘海的显示器上，灵动岛不会比刘海更小。宽度设为最小时，灵动岛会留在刘海内，只在你打开时显示状态。",
   "settings.notch.size.reset": "还原为默认值",
   "settings.notch.size.width": "宽",
   "settings.notch.size.height": "高",
@@ -421,6 +438,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖动以更改显示在其他应用上方的停靠栏大小。在主窗口中，停靠栏跟随界面大小。",
   "settings.agentDock.autoHide.title": "不使用时隐藏",
   "settings.agentDock.autoHide.description": "停靠栏会滑入边缘。将指针移到边缘即可显示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠栏会滑入边缘。将指针移到边缘即可显示。按当前的“显示器”选项，即使关闭此项，OpenBot 窗口在最前面时停靠栏也会隐藏。",
   "settings.agentDock.edgeStrip.title": "在边缘显示细条",
   "settings.agentDock.edgeStrip.description":
     "停靠栏隐藏后，边缘会留下一条细条。将指针移近即可显示停靠栏。当代理向你提问时，细条上会有一道彩色波浪经过。",
@@ -446,8 +465,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "关闭",
   "settings.tab.general.title": "常规",
   "settings.tab.general.description": "选择聊天的工作方式以及 OpenBot 共享的内容。",
-  "settings.tab.agents.title": "智能体",
-  "settings.tab.agents.description": "当你没有为某个助手单独设置时，选择这台电脑上的助手可以做什么。",
   "settings.tab.notifications.title": "通知提醒",
   "settings.tab.notifications.description": "选择 OpenBot 如何提醒你。",
   "settings.tab.voice.title": "语音功能",
@@ -455,6 +472,44 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "允许这台电脑上 OpenBot 的助手查看并操作这台电脑上的应用。其他服务器上的助手使用那台服务器的电脑。",
+  "settings.tab.glide.description": "选择 Glide 在这台电脑上如何启动、回复和规划。",
+  "settings.glide.permissions.title": "权限",
+  "settings.glide.permissions.description": "Glide 用这些权限查看屏幕、使用应用并听到你的声音。",
+  "settings.glide.microphone.title": "麦克风",
+  "settings.glide.microphone.description": "让 Glide 听到你说出的请求。",
+  "settings.glide.start.title": "Glide 打开时",
+  "settings.glide.talkKey.title": "按键说话的按键",
+  "settings.glide.talkKey.description":
+    "在按住说话模式下，在 Mac 和 Windows 上只要 Glide 已打开即可在任意应用中按住按键说话，在 Linux 上需在 Glide 窗口处于活动状态时按住按键。松开按键即可发送请求。",
+  "settings.glide.start.input.title": "输入模式",
+  "settings.glide.start.input.description":
+    "在打字模式下，麦克风会保持关闭。在 Mac 和 Windows 的按住说话模式下，在任意应用中按住 Glide 快捷键即可说话。",
+  "settings.glide.start.screen.title": "共享屏幕",
+  "settings.glide.start.screen.description": "Glide 一打开就查看和使用屏幕，不会每次询问。",
+  "settings.glide.reply.title": "屏幕上的回复",
+  "settings.glide.replySize.title": "文字大小",
+  "settings.glide.replySize.description": "模型未选择大小时，Glide 使用此大小。",
+  "settings.glide.replySize.small": "小",
+  "settings.glide.replySize.medium": "中",
+  "settings.glide.replySize.large": "大",
+  "settings.glide.replySize.huge": "特大",
+  "settings.glide.replyColor.title": "文字颜色",
+  "settings.glide.replyColor.description": "模型未选择颜色时，Glide 使用此颜色。",
+  "settings.glide.replyColor.automatic": "自动",
+  "settings.glide.replyColor.white": "白色",
+  "settings.glide.replyColor.yellow": "黄色",
+  "settings.glide.replyColor.blue": "蓝色",
+  "settings.glide.replyColor.green": "绿色",
+  "settings.glide.replyColor.orange": "橙色",
+  "settings.glide.replyColor.pink": "粉色",
+  "settings.glide.speakReplies.title": "朗读回复",
+  "settings.glide.speakReplies.description": "朗读简短的 Glide 回复，并在你开口时立即停止。",
+  "settings.glide.choice.title": "模型设置",
+  "settings.glide.model.title": "模型",
+  "settings.glide.model.description": "Glide 使用当前服务器上的模型，无需聊天智能体。",
+  "settings.glide.model.automatic": "自动",
+  "settings.glide.fastMode.title": "快速模式",
+  "settings.glide.fastMode.description": "模型回复更快，并会消耗更多套餐用量。",
   "settings.tab.profile.title": "我的资料",
   "settings.tab.profile.description": "设置你在 OpenBot 里的展示信息。",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -482,8 +537,6 @@ export const messages = {
   "settings.preferences.loadFailed": "你的设置加载失败。",
   "settings.preferences.saveFailed": "无法保存此设置。请重试。",
   "settings.agentSelect.placeholder": "选择智能体",
-  "settings.agentSelect.empty": "没有本地智能体",
-  "settings.agentSelect.label": "安装给",
   "settings.disconnect.action": "断开",
   "settings.disconnect.pending": "正在断开连接…",
   "settings.mobileConnect.phones.title": "你的手机",
@@ -643,7 +696,8 @@ export const messages = {
     other: "你正在为 {count} 个套餐付费。请在“账单”中取消，并等待已付费期限结束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你拥有 {count} 台其他人正在使用的服务器。请移除其他人，或将服务器转让给新的所有者。",
+    other:
+      "你拥有 {count} 台其他人正在使用的服务器。请在每台服务器的服务器选项 > 成员管理中移除其他人。如果那里显示“转移所有权”，你也可以改为将该服务器转让给新的所有者。",
   },
   "settings.profile.deletion.openBilling": "打开账单",
   "settings.profile.deletion.action": "删除账号",
@@ -727,7 +781,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot 更新失败。",
   "settings.updates.autoInstall.title": "自动安装新版本",
   "settings.updates.autoInstall.description":
-    "助手空闲时，OpenBot 会重启并安装已下载的更新。你服务器的成员会短暂断开连接。",
+    "你不在电脑前且助手空闲时，OpenBot 会重启并安装已下载的更新。有未保存的文本时，它会等待，并且绝不会要求输入密码。你服务器的成员会短暂断开连接。",
   "settings.updates.idleRestart.title": "重新启动 OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 OpenBot 会重启。自动化任务在此之前会照常运行。",
   "settings.updates.idleRestart.updateDescription":
@@ -755,9 +809,6 @@ export const messages = {
   "settings.hostedSites.deleting": "移除中…",
   "settings.hostedSites.loadFailed": "托管站点加载失败。",
   "settings.hostedSites.deleteFailed": "无法删除该站点。",
-  "settings.hostedSites.reloadFailed": "托管站点重新加载失败。",
-  "settings.hostedServers.title": "我的服务器",
-  "settings.hostedServers.description": "每台服务器都有自己的助手、文件和自动化任务。",
   "settings.hostedServers.add": "新增服务器",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU，{memory} GB 内存，{disk} GB 存储",
   "settings.hostedServers.creating": "创建中…",
@@ -840,11 +891,14 @@ export const messages = {
   "settings.voice.language.description": "你所说的语言。“自动”会根据录音识别语言。",
   "settings.voice.language.modelLanguages": "你说的语言。此模型只支持这些语言，不会自动识别语言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 会自动识别语言。如果它写成了错误的语言，请在这里选择你的语言。听写随后会使用 Whisper large-v3 turbo（{size}），文字只在你停止后显示。",
+    "Parakeet 会自动识别语言。如果它写成了错误的语言，请在这里选择你的语言。英语使用 Parakeet Unified EN（{englishSize}）。泰语使用 TinyASR（{thaiSize}）。中文和粤语使用 Qwen3-ASR（{chineseSize}），它会自动识别语言。其他语言使用 Whisper large-v3 turbo（{size}）。两者都只在你停止后显示文字。",
   "settings.voice.language.englishOnly": "Bark 只能识别英语。要指定语言，请使用 Whisper、Cohere 或 ElevenLabs。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified 只能识别英语。要指定语言，请使用 Whisper、Cohere 或 ElevenLabs。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified 只能识别英语。“自动”使用 Parakeet TDT（{automaticSize}）。泰语使用 TinyASR（{thaiSize}）。中文和粤语使用 Qwen3-ASR（{chineseSize}），它会自动识别语言。其他语言使用 Whisper large-v3 turbo（{size}）。两者都只在你停止后显示文字。",
   "settings.voice.language.automatic": "自动识别",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot 会在这台电脑上检测你何时说完，并可在下方设置的停顿时间结束前发送你的话。",
   "settings.voice.pause.title": "发送前的停顿",
   "settings.voice.pause.description":
     "在语音对话中，如果你在这段时间内没有说话，OpenBot 会发送你的话。如果你说话较慢或会停下来思考，请选择更长的停顿。Codex 和 Gemini 实时语音会自行判断结束。",
@@ -986,8 +1040,11 @@ export const messages = {
   "settings.voice.model.results": "结果",
   "settings.voice.model.noMatches": "没有与搜索匹配的模型。",
   "settings.voice.model.noSuggested": "这里没有能很好支持你所有语言的模型。",
+  "settings.voice.model.noneKnowsWell": "这里还没有能很好支持这些语言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等级是 OpenBot 对模型掌握你每种语言程度的估计，从 A（最好）到 C。有 3 种或更多语言时，该行显示最低的等级。短横线表示模型不支持该语言。",
+  "settings.voice.model.tinyasr.description":
+    "最快。支持 65 种语言，每种语言下载体积小。可自动识别所说语言，也可以手动指定。",
   "settings.voice.model.parakeetUltra.description":
     "在同样的 25 种欧洲语言中，错误比 Parakeet TDT 更少。可自动识别语言。",
   "settings.voice.model.qwen.description": "速度较慢，支持 30 种语言，也支持中英混说。可自动识别语言。",
@@ -999,9 +1056,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open 只能识别泰语。要指定语言，请使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.languages.title": "首选语言",
-  "settings.voice.languages.description": "最擅长这些语言的模型会作为推荐，显示在最前面。",
+  "settings.voice.languages.tinyasrDescription":
+    "选择你使用的语言。TinyASR 会安装英语以及此处每种语言的小体积语音包，并自动识别。",
+  "settings.voice.languages.description":
+    "最擅长这些语言的模型会作为推荐，显示在最前面。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.edit": "编辑首选语言",
-  "settings.voice.languages.dialogDescription": "OpenBot 会推荐最擅长这些语言的语音模型。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot 会推荐最擅长这些语言的语音模型。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.search": "搜索语言",
   "settings.voice.languages.chosen": "你的语言",
   "settings.voice.languages.all": "所有语言",
@@ -1117,6 +1178,12 @@ export const messages = {
     "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.historyDescription":
+    "对话、侧边线程和频道消息，以及其文件。未选中的助手的频道消息不会被复制。复制可能需要更长时间。",
   "settings.transfer.copy.submit": { one: "复制 {count} 个助手", other: "复制 {count} 个助手" },
   "settings.transfer.copy.duplicatesTitle": "复制重复的助手？",
   "settings.transfer.copy.duplicatesDescription":

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Плотный",
   "settings.chatLineSpacing.regular": "Обычный",
   "settings.chatLineSpacing.relaxed": "Свободный",
+  "settings.chatWidth.title": "Ширина чата",
+  "settings.chatWidth.description": "Сколько места сообщения занимают в широком окне.",
+  "settings.chatWidth.narrow": "Узкая",
+  "settings.chatWidth.default": "По умолчанию",
+  "settings.chatWidth.full": "Полная",
   "settings.motion.title": "Движение",
   "settings.backgroundBlur.title": "Размытие фона",
   "settings.backgroundBlur.description": "Размытие за меню и диалогами. На компьютере без GPU сначала выключено.",
@@ -89,7 +94,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Фон не сохранён.",
   "settings.chatBackdrop.removeFailed": "Фон не удалён.",
   "settings.chatColor.title": "Цвет чата",
-  "settings.chatColor.description": "Подкрашивает пузыри ваших сообщений. Люди на ваших серверах тоже его видят.",
+  "settings.chatColor.description":
+    "Подкрашивает пузыри ваших сообщений. Люди на ваших серверах тоже его видят. Если выбрано «Нет», ваши пузыри могут принимать цвет агента.",
   "settings.chatColor.yours": "Ваш цвет чата",
   "settings.chatColor.agentLabel": "Цвет чата {name}",
   "settings.chatColor.none": "Нет",
@@ -108,7 +114,8 @@ export const messages = {
   "settings.chatColor.green": "Зелёный",
   "settings.chatColor.blue": "Синий",
   "settings.bubbleStyle.title": "Ваши пузыри",
-  "settings.bubbleStyle.description": "В чате с агентом ваши пузыри принимают цвет агента. Это видите только вы.",
+  "settings.bubbleStyle.description":
+    "В чате с агентом «Заливка» и «Оттенок» используют ваш цвет чата. Если выбрано «Нет», они используют цвет агента. Этот стиль видите только вы.",
   "settings.bubbleStyle.solid": "Заливка",
   "settings.bubbleStyle.tint": "Оттенок",
   "settings.bubbleStyle.classic": "Классика",
@@ -125,6 +132,13 @@ export const messages = {
   "settings.keepAwake.title": "Не переводить компьютер в сон",
   "settings.keepAwake.description":
     "Регулярные задачи запускаются вовремя, пока компьютер подключён к сети. Экран всё равно может выключаться.",
+  "settings.keepAwakeOffer.title": "Не переводить компьютер в сон, пока он подключён к питанию?",
+  "settings.keepAwakeOffer.body":
+    "Ваш телефон и участники могут связаться с агентами, только пока этот компьютер не спит. Экран по-прежнему может выключаться. При работе от батареи или с закрытой крышкой компьютер может уснуть.",
+  "settings.keepAwakeOffer.accept": "Не усыплять",
+  "settings.keepAwakeOffer.decline": "Нет, спасибо",
+  "settings.keepAwakeOffer.accepted":
+    "Этот компьютер не будет засыпать, пока он подключён к питанию. Это можно изменить в разделе «Настройки» > «Работа приложения».",
   "settings.keepAwakeOnBattery.title": "И от батареи",
   "settings.keepAwakeOnBattery.description":
     "Не давать компьютеру засыпать и при работе от батареи. Батарея разряжается быстрее.",
@@ -176,7 +190,7 @@ export const messages = {
     "Показывает «Реакция», «Ответить» и «Ещё» рядом с сообщением, а время — между сообщениями. Если выключено, все действия и время показываются под каждым сообщением.",
   "settings.busyMessage.title": "Направлять агентов во время работы",
   "settings.busyMessage.description":
-    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди.",
+    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "settings.agentDefaults.title": "По умолчанию",
   "settings.agentDefaults.description": "Агенты следуют этим настройкам, если вы не измените их для агента.",
   "settings.agentDefaults.value": "По умолчанию: {value}",
@@ -439,13 +453,17 @@ export const messages = {
     "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
+  "settings.notch.position.title": "Положение",
+  "settings.notch.position.description": "Перетащите остров в любое место на экране.",
+  "settings.notch.position.reset": "Сбросить",
   "settings.notch.haptics.title": "Вибрация",
   "settings.notch.haptics.description": "Трекпад Force Touch подтверждает действия с Dynamic Island.",
   "settings.notch.servers.title": "Серверы",
   "settings.notch.servers.description": "Выберите серверы, элементы которых показывает панель.",
   "settings.notch.servers.later": "Показывать серверы, добавленные позже",
   "settings.notch.size.title": "Размеры",
-  "settings.notch.size.description": "На экране с вырезом остров никогда не бывает меньше выреза.",
+  "settings.notch.size.description":
+    "На экране с вырезом остров никогда не бывает меньше выреза. При минимальной ширине он остается внутри выреза и показывает статус, только когда вы его открываете.",
   "settings.notch.size.reset": "Сбросить размер",
   "settings.notch.size.width": "Ширина",
   "settings.notch.size.height": "Высота",
@@ -484,6 +502,8 @@ export const messages = {
     "Перетащите, чтобы изменить размер дока поверх других приложений. В главном окне док следует размеру интерфейса.",
   "settings.agentDock.autoHide.title": "Скрывать, когда не используется",
   "settings.agentDock.autoHide.description": "Док уходит за край. Подведите указатель к краю, чтобы показать его.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Док уходит за край. Подведите указатель к краю, чтобы показать его. При текущем выборе в поле «Дисплей» док скрывается, пока окно OpenBot на переднем плане, даже если этот параметр выключен.",
   "settings.agentDock.edgeStrip.title": "Показывать полоску у края",
   "settings.agentDock.edgeStrip.description":
     "Там, где прячется док, остаётся тонкая полоска. Подведите к ней указатель, чтобы показать док. Когда агент о чём-то спрашивает, по полоске проходит цветная волна.",
@@ -509,9 +529,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Отключить",
   "settings.tab.general.title": "Общие",
   "settings.tab.general.description": "Как работают чаты и чем делится OpenBot.",
-  "settings.tab.agents.title": "Агенты",
-  "settings.tab.agents.description":
-    "Выберите, что могут делать агенты на этом компьютере, если вы не задали это для агента.",
   "settings.tab.notifications.title": "Уведомления",
   "settings.tab.notifications.description": "Выберите, как OpenBot сообщает вам о событиях.",
   "settings.tab.voice.title": "Голос",
@@ -520,6 +537,47 @@ export const messages = {
   "settings.tab.computerUse.title": "Управление компьютером",
   "settings.tab.computerUse.description":
     "Разрешите агентам OpenBot на этом компьютере видеть его приложения и работать с ними. Агенты на другом сервере используют компьютер этого сервера.",
+  "settings.tab.glide.description": "Выберите, как Glide запускается, отвечает и планирует на этом компьютере.",
+  "settings.glide.permissions.title": "Разрешения",
+  "settings.glide.permissions.description":
+    "Glide использует их, чтобы видеть экран, управлять приложениями и слышать вас.",
+  "settings.glide.microphone.title": "Микрофон",
+  "settings.glide.microphone.description": "Glide слышит ваши голосовые запросы.",
+  "settings.glide.start.title": "Когда Glide открывается",
+  "settings.glide.talkKey.title": "Клавиша «нажми и говори»",
+  "settings.glide.talkKey.description":
+    "В режиме «Нажмите, чтобы говорить» удерживайте клавишу в любом приложении, пока Glide открыт на Mac и Windows, или когда окно Glide активно на Linux. Отпустите её, чтобы отправить запрос.",
+  "settings.glide.start.input.title": "Режим ввода",
+  "settings.glide.start.input.description":
+    "В режиме ввода текста микрофон остаётся выключенным. В режиме «Нажмите, чтобы говорить» на Mac и Windows удерживайте сочетание клавиш Glide в любом приложении, чтобы говорить.",
+  "settings.glide.start.screen.title": "Показать экран",
+  "settings.glide.start.screen.description":
+    "Glide сразу после открытия видит экран и управляет им. Он не спрашивает каждый раз.",
+  "settings.glide.reply.title": "Ответы на экране",
+  "settings.glide.replySize.title": "Размер текста",
+  "settings.glide.replySize.description": "Glide использует этот размер, если модель не выбрала свой.",
+  "settings.glide.replySize.small": "Маленький",
+  "settings.glide.replySize.medium": "Средний",
+  "settings.glide.replySize.large": "Большой",
+  "settings.glide.replySize.huge": "Очень большой",
+  "settings.glide.replyColor.title": "Цвет текста",
+  "settings.glide.replyColor.description": "Glide использует этот цвет, если модель не выбрала свой.",
+  "settings.glide.replyColor.automatic": "Автоматически",
+  "settings.glide.replyColor.white": "Белый",
+  "settings.glide.replyColor.yellow": "Жёлтый",
+  "settings.glide.replyColor.blue": "Синий",
+  "settings.glide.replyColor.green": "Зелёный",
+  "settings.glide.replyColor.orange": "Оранжевый",
+  "settings.glide.replyColor.pink": "Розовый",
+  "settings.glide.speakReplies.title": "Озвучивать ответы",
+  "settings.glide.speakReplies.description":
+    "Читает короткие ответы Glide вслух и останавливается, когда вы начинаете говорить.",
+  "settings.glide.choice.title": "Настройки модели",
+  "settings.glide.model.title": "Модель",
+  "settings.glide.model.description": "Glide использует модель на активном сервере. Агент чата не нужен.",
+  "settings.glide.model.automatic": "Автоматически",
+  "settings.glide.fastMode.title": "Быстрый режим",
+  "settings.glide.fastMode.description": "Модель отвечает раньше и расходует больше лимита вашего плана.",
   "settings.tab.profile.title": "Профиль",
   "settings.tab.profile.description": "Настройте, как вы выглядите в OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -547,8 +605,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Не удалось загрузить настройки.",
   "settings.preferences.saveFailed": "Не удалось сохранить эту настройку. Повторите попытку.",
   "settings.agentSelect.placeholder": "Выбрать агента",
-  "settings.agentSelect.empty": "Локальных агентов нет",
-  "settings.agentSelect.label": "Установить в",
   "settings.disconnect.action": "Отсоединить",
   "settings.disconnect.pending": "Отсоединение…",
   "settings.mobileConnect.phones.title": "Ваши телефоны",
@@ -731,11 +787,11 @@ export const messages = {
     other: "Вы оплачиваете {count} тарифа. Отмените их в разделе «Оплата» и дождитесь окончания оплаченного периода.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей или передайте сервер новому владельцу.",
-    few: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
-    many: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать сервер новому владельцу.",
+    few: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
+    many: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
     other:
-      "Вы владеете {count} сервера, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+      "Вы владеете {count} сервера, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
   },
   "settings.profile.deletion.openBilling": "Открыть раздел «Оплата»",
   "settings.profile.deletion.action": "Удалить аккаунт",
@@ -834,7 +890,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot обновить не удалось.",
   "settings.updates.autoInstall.title": "Автоматическая установка обновлений",
   "settings.updates.autoInstall.description":
-    "OpenBot перезапускается в скачанное обновление, когда агенты простаивают. Участники ваших серверов ненадолго отключаются.",
+    "OpenBot перезапускается в скачанное обновление, когда вас нет за компьютером, а агенты простаивают. Он ждёт, пока есть несохранённый текст, и никогда не запрашивает пароль. Участники ваших серверов ненадолго отключаются.",
   "settings.updates.idleRestart.title": "Перезапуск OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot перезапустится, когда ни один агент не работает. До этого регулярные задачи продолжают выполняться.",
@@ -867,9 +923,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Удаляем…",
   "settings.hostedSites.loadFailed": "Список размещённых сайтов загрузить не удалось.",
   "settings.hostedSites.deleteFailed": "Сайт удалить не удалось.",
-  "settings.hostedSites.reloadFailed": "Не удалось обновить список размещённых сайтов.",
-  "settings.hostedServers.title": "Мои серверы",
-  "settings.hostedServers.description": "Каждый сервер хранит собственных агентов, файлы и регулярные задачи.",
   "settings.hostedServers.add": "Новый сервер",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, память {memory} ГБ, диск {disk} ГБ",
   "settings.hostedServers.creating": "Создаём…",
@@ -966,12 +1019,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой язык. Тогда диктовка будет использовать Whisper large-v3 turbo ({size}), и текст появится только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для тайского — TinyASR ({thaiSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot определяет на этом компьютере, когда вы закончили говорить. Он может отправить ваши слова до конца указанной ниже паузы.",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
     "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex и Gemini сам находит конец.",
@@ -1119,8 +1175,11 @@ export const messages = {
   "settings.voice.model.results": "Результаты",
   "settings.voice.model.noMatches": "Нет модели, подходящей под поиск.",
   "settings.voice.model.noSuggested": "Здесь нет модели, которая хорошо знает все ваши языки.",
+  "settings.voice.model.noneKnowsWell": "Здесь пока нет модели, которая хорошо знает эти языки: {languages}.",
   "settings.voice.model.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
+  "settings.voice.model.tinyasr.description":
+    "Самый быстрый. Небольшая загрузка на язык, 65 языков. Определяет язык речи сам, или вы можете выбрать его вручную.",
   "settings.voice.model.parakeetUltra.description":
     "Меньше ошибок, чем у Parakeet TDT, на тех же 25 европейских языках. Сама определяет язык речи.",
   "settings.voice.model.qwen.description":
@@ -1135,11 +1194,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open распознаёт только тайский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.languages.title": "Предпочтительные языки",
+  "settings.voice.languages.tinyasrDescription":
+    "Выберите языки, на которых вы говорите. TinyASR устанавливает английский и небольшой пакет для каждого выбранного языка и определяет их автоматически.",
   "settings.voice.languages.description":
-    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые.",
+    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
-    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.search": "Поиск языков",
   "settings.voice.languages.chosen": "Ваши языки",
   "settings.voice.languages.all": "Все языки",
@@ -1268,6 +1329,12 @@ export const messages = {
     "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.historyDescription":
+    "Чаты, боковые ветки и сообщения каналов с их файлами. Сообщения каналов от невыбранных агентов не копируются. Копирование может занять больше времени.",
   "settings.transfer.copy.submit": {
     one: "Копировать {count} агента",
     few: "Копировать {count} агентов",

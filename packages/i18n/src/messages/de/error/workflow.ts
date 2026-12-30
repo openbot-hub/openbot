@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "Die Nachricht an den Agenten wurde entfernt, bevor er antwortete.",
   "error.workflow.agentStepStopped":
     "Der Agent hat angehalten, bevor er auf diesen Schritt antwortete. Führe den Schritt erneut aus.",
+  "error.workflow.questionClosed":
+    "Die Frage dieses Schritts wurde geschlossen, bevor sie beantwortet wurde. Führe den Schritt erneut aus.",
   "error.workflow.conditionUnclear": "Das Modell hat nicht mit Ja oder Nein geantwortet.",
   "error.workflow.answerInvalid":
     "Die Antwort hatte nicht die Felder, die dieser Schritt verlangt: {fields}. Führe den Schritt erneut aus.",
@@ -116,6 +118,10 @@ export const messages = {
     "Der Mailserver hat die E-Mail abgelehnt. Prüfe die Adressen und die Größe der E-Mail.",
   "error.workflow.emailUncertain":
     "Die E-Mail wurde unterwegs unterbrochen. Sie wurde eventuell gesendet. Sieh im Ordner „Gesendet“ nach, bevor du es erneut versuchst.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot hat die E-Mail nicht gesendet, weil sie ein gespeichertes Passwort oder einen Schlüssel enthält. Die E-Mail liegt in den Entwürfen, mit [redacted] an dieser Stelle. Prüfe den Entwurf und sende ihn von dort.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot hat die E-Mail nicht gesendet, weil sie ein gespeichertes Passwort oder einen Schlüssel enthält. Auch ein Entwurf konnte nicht gespeichert werden. Entferne das Passwort oder den Schlüssel aus dem Workflow und versuche es erneut.",
   "error.workflow.emailDisabled":
     "E-Mail ist auf diesem Server aus. Ein Eigentümer oder Admin kann sie in den Servereinstellungen einschalten.",
   "error.workflow.outputConnectionOff":
@@ -134,6 +140,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Wähle ein Repository für diese Ausgabe.",
   "error.workflow.githubItemMissing":
     "Diese Ausgabe hat kein Issue und keinen Pull Request. Starte den Lauf über ein GitHub-Ereignis oder gib die Nummer in ihre Eingabe.",
+  "error.workflow.githubItemOtherRepository":
+    "Das GitHub-Ereignis kommt aus {eventRepository}, aber diese Ausgabe ist auf {repository} eingestellt. Stelle ihr Repository auf „Wie Auslöser“ oder gib die Nummer in ihre Eingabe.",
   "error.workflow.githubPullRequestOnly": "Diese Aktion funktioniert nur bei Pull Requests.",
   "error.workflow.githubTextMissing":
     "Diese Ausgabe hat keinen Text zum Senden. Verbinde einen Schritt, der ihn schreibt.",

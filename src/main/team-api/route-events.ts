@@ -1,6 +1,7 @@
 import { isReleasedRoutineSchedule } from "@openbot/contracts/ipc";
 import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { ROUTINE_LINKED_FAILURES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-linked-failures-v1";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import {
   ROUTINE_RECOVERY_CAPABILITY,
@@ -11,6 +12,7 @@ import {
   WEBHOOK_AGENT_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY, WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import {
   WEBHOOK_SENDER_SECRET_CAPABILITY,
   WEBHOOK_SENDER_SECRET_ROUTES,
@@ -26,13 +28,14 @@ import {
   parseListEventRoutines,
   parseSaveEventRoutine,
   parseSetWebhookSecret,
+  parseVerifyNotionWebhook,
   parseWebhookDomainSettings,
 } from "../host-events-inputs";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireReleasedSchedule } from "./request-helpers";
+import { readJson, requireAdmin, requireReleasedSchedule, validInput } from "./request-helpers";
 
-const EVENT_ROUTE_PATHS = new Set<string>(Object.values(EVENTS_ROUTES));
+const EVENT_ROUTE_PATHS = new Set<string>([...Object.values(EVENTS_ROUTES), WEBHOOK_NOTION_ROUTES.verify]);
 const RECOVERY_ROUTE_PATHS = new Set<string>(Object.values(ROUTINE_RECOVERY_ROUTES));
 const DOMAIN_ROUTE_PATHS = new Set<string>(Object.values(WEBHOOK_DOMAIN_ROUTES));
 
@@ -47,14 +50,6 @@ export async function runEventsEffect<A>(operation: Effect.Effect<A, HostEventsF
     const message = error instanceof HostEventsFailure ? hostEventsFailureMessage(error) : null;
     if (message !== null) throw new HttpError(400, message);
     throw error;
-  }
-}
-
-function parseEventsInput<A>(parse: () => A): A {
-  try {
-    return parse();
-  } catch {
-    throw new HttpError(400, sourceText("error.backend.webhookSettingsInvalid"));
   }
 }
 
@@ -81,7 +76,8 @@ export async function routeEvents(
   }
   requireAdmin(member);
   const body = await readJson(request);
-  const input = <A>(parse: (value: unknown) => A): A => parseEventsInput(() => parse(body));
+  const input = <A>(parse: (value: unknown) => A): A =>
+    validInput(parse, body, sourceText("error.backend.webhookSettingsInvalid"));
   switch (path) {
     case EVENTS_ROUTES.status:
       return json(200, await runEventsEffect(events.getStatus()));
@@ -113,7 +109,15 @@ export async function routeEvents(
     }
     case ROUTINE_RECOVERY_ROUTES.listRuns: {
       const runs = await runEventsEffect(events.listRoutineRuns(input(parseListEventRoutineRuns)));
-      return json(200, capabilities.has(ROUTINE_QUIET_RUNS_CAPABILITY) ? runs : runs.map(({ quiet, ...run }) => run));
+      return json(
+        200,
+        runs.map(({ quiet, linkedFailure, linkedSkip, ...run }) => ({
+          ...run,
+          ...(quiet !== undefined && capabilities.has(ROUTINE_QUIET_RUNS_CAPABILITY) ? { quiet } : {}),
+          ...(linkedFailure && capabilities.has(ROUTINE_LINKED_FAILURES_CAPABILITY) ? { linkedFailure } : {}),
+          ...(linkedSkip && capabilities.has(ROUTINE_LINKED_FAILURES_CAPABILITY) ? { linkedSkip } : {}),
+        })),
+      );
     }
     case EVENTS_ROUTES.deleteRoutine:
       await runEventsEffect(events.deleteRoutine(input(parseEventRoutineRef)));
@@ -126,6 +130,8 @@ export async function routeEvents(
     case WEBHOOK_SENDER_SECRET_ROUTES.set:
       await runEventsEffect(events.setSecret(input(parseSetWebhookSecret)));
       return json(200, {});
+    case WEBHOOK_NOTION_ROUTES.verify:
+      return json(200, await runEventsEffect(events.verifyNotionWebhook(input(parseVerifyNotionWebhook))));
     case WEBHOOK_AGENT_SECRET_ROUTES.give:
       return json(200, await runEventsEffect(events.giveSecretToAgent(input(parseEventRoutineRef))));
     case WEBHOOK_TESTS_ROUTES.send:

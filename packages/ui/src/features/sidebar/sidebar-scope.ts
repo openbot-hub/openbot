@@ -1,11 +1,21 @@
-import { createContext, createEffect, createSignal, onCleanup, onSettled, useContext } from "solid-js";
+import { sidebarChatOrderSortsSections } from "@openbot/contracts/ipc";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onSettled,
+  untrack,
+  useContext,
+} from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { prefersReducedMotion } from "../../utils";
 import { createSidebarDragEngine } from "./createSidebarDragEngine";
 import { SIDEBAR_DRAG_SELECTORS } from "./sidebar-drag-dom";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "./sidebar-pins";
-import { type SidebarProps, sidebarChatOrderSortsSections } from "./sidebar-types";
+import type { SidebarProps } from "./sidebar-types";
 import { createSidebarAnnouncementStore } from "./stores/announcement-store";
 import { createSidebarDataStore } from "./stores/data-store";
 import { createSidebarDragStateStore } from "./stores/drag-state-store";
@@ -38,7 +48,6 @@ export function createSidebarScope(props: SidebarProps) {
     customSectionById,
     directThreadByMember,
     filterFolders,
-    filteredAgents,
     filteredChats,
     filteredChatsBySection,
     listFilter,
@@ -55,7 +64,6 @@ export function createSidebarScope(props: SidebarProps) {
     sectionIsInside,
     sectionLabel,
     sectionParent,
-    sectionPosition,
     sectionUnreadCount,
     setListFilter,
     shownPeople,
@@ -102,7 +110,9 @@ export function createSidebarScope(props: SidebarProps) {
   let agentList: HTMLElement | undefined;
   const foldersSupported = () => props.foldersSupported === true && layoutMutable();
   const dragFolders = () =>
-    foldersSupported() ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent } : null;
+    foldersSupported()
+      ? { canNest: sectionCanNest, children: sectionChildren, isInside: sectionIsInside, parent: sectionParent }
+      : null;
 
   const dragState = createSidebarDragStateStore({ chatKind, sectionAcceptsChat });
   dragActive = () => dragState.draggingKind() !== undefined;
@@ -222,6 +232,19 @@ export function createSidebarScope(props: SidebarProps) {
         : `[data-chat-id="${CSS.escape(item.id)}"]`;
     onSettled(() => {
       let target = agentList?.querySelector<HTMLElement>(`${selector} .agent-row`);
+      if (!target?.isConnected && !(placement === "top" && pinned)) {
+        let sectionId: string | null = assignedSectionId(item.id);
+        while (sectionId) {
+          const toggle = agentList?.querySelector<HTMLElement>(
+            `[data-section-id="${CSS.escape(sectionId)}"] > header .sidebar-section-toggle`,
+          );
+          if (toggle?.isConnected) {
+            target = toggle;
+            break;
+          }
+          sectionId = sectionParent(sectionId);
+        }
+      }
       if (!target?.isConnected) return;
       let collapsed = target.closest(SIDEBAR_DRAG_SELECTORS.closedBody);
       while (collapsed) {
@@ -256,7 +279,6 @@ export function createSidebarScope(props: SidebarProps) {
     deleting,
     chatIsFolderPinned,
     chatIsUnread,
-    chatPinnedItems,
     chatsDraggable,
     directThreadByMember,
     dragOffset: dragState.dragOffset,
@@ -269,7 +291,6 @@ export function createSidebarScope(props: SidebarProps) {
     emptyPinnedDropVisible: dragState.emptyPinnedDropVisible,
     endChatDragging,
     filterFolders,
-    filteredAgents,
     filteredChats,
     filteredChatsBySection,
     foldersSupported,
@@ -302,7 +323,6 @@ export function createSidebarScope(props: SidebarProps) {
     sectionIsCollapsed,
     sectionLabel,
     sectionParent,
-    sectionPosition,
     sectionSiblingIndex,
     sectionUnreadCount,
     setAgentListElement,
@@ -338,4 +358,48 @@ export function useSidebarScope(): SidebarScope {
   const scope = useContext(SidebarScopeContext);
   if (!scope) throw new Error("Sidebar scope is unavailable outside Sidebar.");
   return scope;
+}
+
+const COLLAPSE_UNMOUNT_FALLBACK_MS = 260;
+
+export function sectionDragStyle(offsetY: number): string | undefined {
+  return offsetY !== 0 ? `--sidebar-drag-y: ${offsetY}px;` : undefined;
+}
+
+export function createCollapsingBody(collapsed: () => boolean) {
+  const [closingBody, setClosingBody] = createSignal(false);
+  let wasCollapsed = untrack(collapsed);
+  const bodyShown = createMemo(() => {
+    const isCollapsed = collapsed();
+    const closing = closingBody();
+    const collapsingNow = !wasCollapsed && isCollapsed && !prefersReducedMotion();
+    wasCollapsed = isCollapsed;
+    return !isCollapsed || collapsingNow || closing;
+  });
+  let unmountTimer: number | undefined;
+  const clearUnmountTimer = () => {
+    if (unmountTimer !== undefined) {
+      window.clearTimeout(unmountTimer);
+      unmountTimer = undefined;
+    }
+  };
+  const finishCollapse = () => {
+    clearUnmountTimer();
+    setClosingBody(false);
+  };
+  createEffect(collapsed, (isCollapsed) => {
+    clearUnmountTimer();
+    if (!isCollapsed) {
+      setClosingBody(false);
+      return;
+    }
+    if (!untrack(bodyShown) || prefersReducedMotion()) {
+      setClosingBody(false);
+      return;
+    }
+    setClosingBody(true);
+    unmountTimer = window.setTimeout(finishCollapse, COLLAPSE_UNMOUNT_FALLBACK_MS);
+  });
+  onCleanup(clearUnmountTimer);
+  return { bodyShown, finishCollapse };
 }

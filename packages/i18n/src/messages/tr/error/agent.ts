@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Geçersiz araç keşfi bağımsız değişkenleri. Bildirilen şemayı ve özgün nitelikli araç adını kullanın.",
   "error.agent.mcpTaskToolsOff":
-    "Araç çalışmadı. Başka bir sunucunun veya bir uygulamanın gönderdiği görevde OpenBot araçları kapalıdır. Yalnızca, gönderenin erişimi izin verdiğinde devretme çalışır. Bu görevde başka OpenBot araçlarını denemeyin. Yanıtınızı metin olarak verin. Görevi gönderen sunucunun bir aracı dosya kabul ediyorsa, dosyaları onunla gönderebilirsiniz.",
+    "Araç çalışmadı. Başka bir sunucunun veya bir uygulamanın gönderdiği görevde OpenBot araçları kapalıdır. Yalnızca, gönderenin erişimi izin verdiğinde devretme çalışır. Bu görevde başka OpenBot araçlarını denemeyin. Yanıtınızı metin olarak verin.",
   "error.agent.toolCallArgumentsNotObject":
     "Araç çalışmadı. tool_call içinde arguments metin değil, bir JSON nesnesi olmalı. Çağrıyı arguments bir nesne olacak şekilde yeniden gönderin.",
   "error.agent.toolCallDiscoveryTool":
@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Talimat dosyası okunamadı.",
   "error.agent.instructionsSaveFailed": "Talimat dosyası kaydedilemedi.",
   "error.agent.profileGenerationBusy": "Profil oluşturma meşgul. Birazdan tekrar deneyin.",
+  "error.agent.routineHiddenText":
+    "Bu rutinde e-posta adresleri veya anahtarlar gibi betiklerin göremediği bölümler var ve bu değişiklik onları silerdi. Metni gerçek değerlerle gönderin veya rutini OpenBot'ta değiştirin.",
   "error.agent.instructionsChanged":
     "Ajan talimat dosyasını değiştirdi. Son değişikliğiniz kaydedilmedi. Lütfen tekrar yapın.",
   "error.agent.initialMessageRequired": "İlk mesaj gerekli.",
@@ -97,6 +99,8 @@ export const messages = {
     "“{model}” modeli “{effort}” akıl yürütme çabasını desteklemiyor. Desteklenen çabalar: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     '"{model}" modelinin akıl yürütme eforu ayarı yok, bu yüzden eforunu değiştiremezsiniz.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot, "{model}" modelinin akıl yürütme eforlarını henüz okumadı. Modeli şimdi efor olmadan ayarlayın, eforu birkaç dakika sonra yeniden ayarlayın.',
   "error.agent.providerNotConnected": "{provider} bağlı değil. Sunucu ayarları → Sağlayıcılar bölümünden bağlayın.",
   "error.agent.noStartingModelInSettings":
     "{provider} için kullanılabilir model yok ve oturum açılmış diğer sağlayıcılarda da yok. Bir sağlayıcıda oturum açın veya Sunucu ayarları → Sağlayıcılar bölümünden varsayılan sağlayıcıyı değiştirin.",
@@ -148,6 +152,8 @@ export const messages = {
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin, ardından devam etmek için bir mesaj gönderin.",
   "error.agent.compactionConnectionLostAddress":
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin. {provider} ayarlarında Değişkenler altındaki {variable} değerinin model hizmetinizin API adresi olduğundan da emin olun (çoğu zaman /v1 ile biter). Ardından bir mesaj gönderin.",
+  "error.agent.offlineRunsAgain":
+    "Bu bilgisayarın internet bağlantısı olmadığı için {provider} yanıt veremedi. Bağlantı geri geldiğinde mesaj yeniden çalışır.",
   "error.agent.compactionLoopStopped":
     "{provider} bağlamı tekrar tekrar sıkıştırdı ve her seferinde devam edemeyecek kadar dolu kaldı, bu yüzden OpenBot bu turu durdurdu. Daha büyük bağlam penceresi olan bir model seçin. Siz veya ajan {provider} uygulamasının ne zaman sıkıştırdığını değiştirdiyseniz, bu değişikliği geri alın.",
   "error.agent.compactionLoopFreshSession":
@@ -179,6 +185,12 @@ export const messages = {
     "Başka bir program, örneğin ajanın başlattığı bir program, bu ajanın klasörünü hâlâ kullanıyor. O programı kapatın veya bu ajanın çalıştığı bilgisayarı yeniden başlatın, sonra ajanı tekrar silin.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot'un bu ajanın klasöründeki bazı dosyaları kaldırma izni yok. Bu ajanın çalıştığı bilgisayarın yöneticisinden bu dosyaları kaldırmasını isteyin, sonra ajanı tekrar silin.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot'un bu ajanın klasöründeki bazı dosyaları kaldırma izni yok. Ajan silinmedi, ancak bazı dosyaları zaten silinmiş olabilir. Bu ajanın çalıştığı bilgisayarın yöneticisinden kalan dosyaları kaldırmasını isteyin, sonra ajanı tekrar silin.",
+  "error.agent.deletedFolderHeld":
+    "Başka bir program, silinen bir ajanın klasörünü hâlâ kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
+  "error.agent.deletedFolderRefused":
+    "Windows, silinen bir ajanın bazı dosyalarının kaldırılmasını reddetti. Ajanın başlattığı programları kapatın veya bilgisayarını yeniden başlatın; OpenBot dosyaları kendiliğinden kaldırır. OpenBot'un Agents klasöründe dosya kalırsa yöneticiden bunları kaldırmasını isteyin.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot'taki başka bir iş bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde OpenBot bu ajanı siler. OpenBot daha önce kapanır veya yeniden başlarsa bu ajanı yeniden silin.",
   "error.agent.duplicationBusy": "Bu ajan zaten çoğaltılıyor.",
@@ -217,6 +229,19 @@ export const messages = {
     "Şu anda hiçbir yedek model devralamaz: Windows ve Linux'ta bu ajanın yedek modelleri Yalnızca çalışma alanı ile çalışmaz. Şimdi devam etmek için ajan ayarlarında İzinler'i Tam erişim olarak değiştirin, Claude veya ChatGPT'den bir yedek model ekleyin ya da sınırın sıfırlanmasını bekleyin.",
   "error.agent.backupModelsProviderPaused":
     "Şu anda hiçbir yedek model devralamaz: bir yedek modelin sağlayıcısı art arda birkaç kez başlamadı. OpenBot onu yeniden başlatmayı deniyor. Başladığında mesajınızı yeniden gönderin. Başlamazsa sağlayıcıları yenileyin veya sıfırlamayı bekleyin.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nHiçbir yedek model devralmadı: her biri sınırında veya kısa süre önce başarısız oldu. Ajan ayarlarında başka bir sağlayıcıdan bir model ekleyin.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nHiçbir yedek model devralmadı: bir yedek model burada Yalnızca çalışma alanı ile çalışmaz. Ajan ayarlarında Claude veya ChatGPT'den bir yedek model ekleyin.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nHiçbir yedek model devralmadı: bir yedek modelin sağlayıcısı art arda birkaç kez başlamadı. OpenBot onu yeniden başlatmayı deniyor.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nHiçbir yedek model devralmadı: bir yedek modelin sağlayıcısı hâlâ başlatılıyordu. Birazdan yeniden deneyin.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nHiçbir yedek model devralmadı: bir yedek modelin sağlayıcısında oturum açmanız gerekiyor. Oturum açın, ardından yeniden deneyin.",
+  "error.agent.backupNoteShort": "{detail}\n\nHazır bir yedek model yoktu.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nHiçbir yedek model devralmadı: şu anda hiçbiri kullanılamıyor. Ajan ayarlarında Yedek modeller bölümünü kontrol edin.",
   "error.agent.taskLimitLocalOnly": "Görev limiti yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
   "error.agent.localScriptsOff": "Bu ajan yerel betiklere izin vermiyor.",
   "error.agent.localScriptsRateLimited":
@@ -225,6 +250,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Yük {limit} karakterden uzun.",
   "error.agent.automationRateLimited":
     "Yerel betikler bu ajanın rutinlerini son bir saatte {limit} kez çalıştırdı. Daha sonra tekrar deneyin.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bu sağlayıcıda “Sadece çalışma alanı” yalnızca macOS'ta kullanılabilir. Ajan ayarlarında “Önce sor” veya “Tam erişim” seçeneğini belirleyin.",
   "error.agent.workspaceOnlyMacOnly":
     "Yalnızca çalışma alanı seçeneği bu sağlayıcı için yalnızca macOS'ta kullanılabilir. Ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.lowMemory":
@@ -264,6 +291,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "Kullanıcı bu oluşturmaya izin vermedi. Hiç kredi harcanmadı.",
   "error.agent.creditMediaNotSaved": "Dosya oluşturuldu, ancak OpenBot onu sohbete kaydedemedi.",
   "error.agent.mcpToolDeclined": "Kullanıcı bu MCP aracı çağrısına izin vermedi. Araç çalışmadı.",
+  "error.agent.mcpServerNotForAgent":
+    "{name} uygulaması bu ajan için açık değil. Kullanıcı, onu kullanabilecek ajanları Pazar yeri, Uygulama listesi, {name}, Ajanlar bölümünde seçebilir.",
   "error.agent.screenCaptureWindowMissing":
     "Bu pencere şu anda açık değil. Geçerli pencere kimliklerini almak için list_capture_sources çağırın.",
   "error.agent.screenCaptureDisplayMissing":
@@ -272,6 +301,8 @@ export const messages = {
     "Bölge tek bir ekranın içinde değil. list_capture_sources sonucundaki tek bir ekranın sınırları içinde kalan masaüstü noktaları kullanın.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot'un Ekran Kaydı izni yok. Kullanıcıdan Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Sesi Kaydı bölümünü açmasını, OpenBot'u etkinleştirmesini, sonra OpenBot'tan çıkıp yeniden açmasını isteyin.",
+  "error.agent.screenPermissionForUser":
+    "Sistem Ayarları’nda OpenBot’a ekran kaydı izni verin. Ardından OpenBot’u kapatıp yeniden açın.",
   "error.agent.screenCaptureListPermission":
     "OpenBot'un henüz Ekran Kaydı izni yok, bu yüzden pencereleri listeleyemez. Bir ekranı yakalamak için capture_screen'i target screen ile çağırın. Kullanıcı önce yakalamayı onaylar, sonra macOS kullanıcıdan izin isteyebilir.",
   "error.agent.screenCaptureEmptyWindows":
@@ -284,6 +315,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "Bu ajanın klasörü bu bilgisayarda değil.",
   "error.agent.terminalFailed": "Terminal başlatılamadı.",
   "error.agent.retryUnavailable": "Bu tur şu anda yeniden denenemez.",
+  "error.agent.retryAfterWork": "Ajan bu turda zaten bazı işler yaptı. Durdurun, sonra mesajı yeniden gönderin.",
+  "error.agent.retryWorksAgain": "Ajan yeniden çalışıyor. Mesaj tekrar gönderilmedi.",
   "error.agent.retryModelUnavailable": "Bu model şu anda bu ajan için kullanılamıyor.",
   "error.agent.memorySourceAccount": "Önce bu ajan için bellek uygulamasında oturum açın.",
+  "error.agent.subagentTimedOut": "Alt ajan zaman aşımına uğradı.",
+  "error.agent.subagentStartFailed": "Alt ajan dizisi başlatılamadı.",
+  "error.agent.subagentDisconnected": "Alt ajan sağlayıcısının bağlantısı kesildi.",
+  "error.agent.subagentFailed": "Alt ajan başarısız oldu.",
 } as const satisfies PartialTranslation<typeof source>;

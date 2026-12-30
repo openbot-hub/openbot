@@ -27,25 +27,52 @@
   animation-delay: var(--openbot-duration-overlay);
 }
 
-:root[data-openbot-ambient-motion-paused]
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons])
   :is(
     .agent-row-thinking-dots i,
+    .team-typing-dots i,
     .agent-activity-shine,
     .agent-activity-shine-text,
+    .icon-spinning,
+    .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"],
+    .sidebar-server-name-sleep[data-state="waking"],
+    .server-menu-sleep[data-state="waking"],
     .image-generation-glow,
     .media-generation-label[data-shine],
     .computer-control-dot,
     .trace-row[data-running] .trace-span-name,
     .trace-bar[data-running],
+    .trace-spinner,
     .task-list-item[data-state="active"] .task-list-item-text,
+    .task-list-mark[data-state="active"],
+    .subagents-status[data-state="running"] .subagents-status-icon,
+    .chat-action-target-status-in-progress .ui-marker-icon svg,
     .awaiting-replies-item[data-state="active"] .awaiting-replies-state-label,
-    [data-wait-state="resuming"] .open-waits-row-state
+    [data-wait-state="resuming"] .open-waits-row-state,
+    [data-naming],
+    .composer-spinner,
+    .composer-dictation-caret,
+    .context-meter-ring[data-compacting] .ui-radial-progress-chart,
+    .ui-spinner,
+    .ui-progress-fill[data-indeterminate],
+    .ui-toast-loading-icon,
+    .ui-skeleton,
+    .ui-plush-body,
+    .ui-plush-eye,
+    .ui-plush-eyes
   ) {
   animation-play-state: paused;
 }
 
-:root[data-openbot-ambient-motion-paused] .task-list-title[data-showing="task"] .task-list-title-task-text {
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons])
+  :is(.ui-plush-ball, .task-list-title[data-showing="task"] .task-list-title-task-text) {
   animation-play-state: running, paused;
+}
+
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-icons])
+  .app-loading[data-scene="quiet"]
+  .ui-plush-ball {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1149,6 +1176,12 @@
   margin: 2px 0 4px;
 }
 
+.composer-attachments:has(> :nth-child(11)) {
+  max-height: 196px;
+  padding-top: 8px;
+  overflow-y: auto;
+}
+
 .composer-attachment {
   position: relative;
   display: flex;
@@ -1243,8 +1276,23 @@
   border-style: dashed;
 }
 
+.composer-attachment[data-stalled] {
+  width: 320px;
+}
+
 .composer-attachment[data-upload="failed"] {
   border-color: var(--openbot-danger);
+}
+
+.composer-attachment[data-refused] {
+  width: 320px;
+  height: auto;
+  min-height: 52px;
+}
+
+.composer-attachment[data-refused] .composer-attachment-copy small {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {
@@ -1297,4 +1345,30 @@
 
 .composer[data-rows-resizing] > .composer-input-label {
   align-self: start;
+}
+
+.agent-thread-model {
+  min-width: 0;
+}
+
+.agent-thread-model .provider-model-trigger {
+  max-width: 220px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--openbot-text-secondary);
+}
+
+.agent-thread-model .provider-model-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  border-color: transparent;
+  background: var(--openbot-border);
+  color: var(--openbot-text-primary);
+}
+
+.agent-thread-model .provider-model-trigger :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
+  font-size: var(--openbot-text-sm);
+}
+
+.composer[data-compact] .agent-thread-model :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
+  display: none;
 }

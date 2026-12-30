@@ -1,11 +1,8 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
 import type { HostTruthOutboxRow } from "../src/server/host-truth-object";
+import type { D1Call } from "./host-state-object-worker";
 import type {
   D1Session,
   ProbeAccountChange,
@@ -21,15 +18,13 @@ import type {
   ProbeRequest,
   SignalCall,
 } from "./host-truth-source-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "truth-add-back-cuts");
-const MIGRATIONS = join(APP, "migrations");
-const BILLING_MIGRATIONS = join(APP, "migrations-billing");
 const ENTRY = join(APP, "scripts", "host-truth-source-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const FAR_FUTURE = 4_102_444_800_000;
 const FEED_POLL_PASSED_MS = 31_000;
 const OBJECT_CLASSES = ["SourceHostState", "FastOutboxHostState", "SwitchHostState", "DownHostState"] as const;
@@ -48,6 +43,8 @@ const BATCH_CANDIDATES = candidates("h-batch-");
 const ACTIVITY_CANDIDATES = candidates("act-");
 const BATCH_REVOKE = "h-batch-revoke";
 const BATCH_MEMBER = "h-batch-member";
+const SINK_LIMIT_MS = 15_000;
+const LATE_SINK_MS = 18_000;
 const ACTIVITY_REVOKED = "act-revoked";
 const COPY_FAIL_TRIGGER = "probe_copy_fail";
 const ACTIVITY_FAIL_TRIGGER = "probe_activity_fail";
@@ -60,6 +57,12 @@ const REGISTER_TRANSFER = "h-register-transfer";
 const REGISTER_REMOVED = "h-register-removed";
 const REGISTER_RENAMED = "h-register-renamed";
 const REGISTER_NEW = "h-register-new";
+const REGISTER_FAST = "h-register-fast";
+const BY_HOST_STEP2B = "h-step2b";
+const BY_HOST_PERSONAL = "h-step2b-personal";
+const BY_HOST_TEAM_PAID_OWNER = "h-step2b-team-paid";
+const BY_HOST_HOMED = "h-step2b-homed";
+const BY_HOST_SIGNAL_FAIL = "h-step2b-sigfail";
 const REGISTER_RESERVED = "h-register-reserved";
 const REGISTER_RESERVED_OWN = "h-register-reserved-own";
 const REGISTER_RESERVED_DELETED = "h-register-reserved-deleted";
@@ -80,6 +83,10 @@ const HOSTS = [
   REGISTER_TRANSFER,
   REGISTER_REMOVED,
   REGISTER_RENAMED,
+  REGISTER_FAST,
+  BY_HOST_STEP2B,
+  BY_HOST_HOMED,
+  BY_HOST_SIGNAL_FAIL,
   ...BATCH_CANDIDATES,
 ];
 
@@ -91,14 +98,10 @@ const RESERVATIONS = [
 
 type SideName = "cuts" | "old";
 
-const ALL_CUTS = "ticket,flush,notices,start,owner,batch,activity,list,members,credits,register,ingress";
+const ALL_CUTS =
+  "ticket,flush,notices,start,owner,batch,activity,list,members,credits,register,ingress,register-fast,host-truth-reads";
 
 const SIDES: Record<SideName, string> = { cuts: ALL_CUTS, old: "off" };
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 interface RetryResult {
   first: boolean;
@@ -122,11 +125,18 @@ interface ProbeResult {
   retry?: RetryResult;
   alarm?: ProbeAlarmCopy;
   activity?: ProbeActivity;
+  lateCopied?: boolean | null;
   notices?: ProbeNotice[];
   rows?: Record<string, string | number | null>[];
   names?: string[];
   changes?: ProbeAccountChange[];
   ingress?: ProbeIngress;
+  deviceCount?: number;
+  hostIds?: string[];
+  ownerLicense?: { ownerId: string; users: number; entitled: boolean } | null;
+  creditBalance?: { wallet: string; available: number; welcome?: number };
+  expiredGrants?: number;
+  trackedAccounts?: (string | null)[];
   d1: D1Call[];
   backgroundD1: D1Call[];
   signal: SignalCall[];
@@ -139,15 +149,10 @@ interface Check {
   detail: unknown;
 }
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
 const signInHash = (userId: string) => tokenHash(`sign-in-${userId}`);
 const membershipId = (hostId: string, userId: string) => `${hostId}:${userId}`;
 
 function seedSql(usedAt: number): string {
-  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const rows = USERS.flatMap((userId) => [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(signInHash(userId))}, ${FAR_FUTURE}, 1, ${usedAt}, NULL);`,
@@ -189,43 +194,31 @@ function seedSql(usedAt: number): string {
   );
   rows.push(
     `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
+    `INSERT INTO mobile_auth_sessions(session_id, user_id, device_id, device_name, platform, created_at) VALUES ('auth-owner', 'owner', 'dev-owner', 'Phone', 'ios', 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('solo', 'email:solo@example.test', 'solo@example.test', 'solo', 1, 1);`,
+    `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_PERSONAL)}, 'solo', ${quote(BY_HOST_PERSONAL)}, ${quote(tokenHash(`token-${BY_HOST_PERSONAL}`))}, ${quote(`key-${BY_HOST_PERSONAL}`)}, 1, 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_PERSONAL}:solo`)}, ${quote(BY_HOST_PERSONAL)}, 'solo', 'owner', 'active', 1, 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('team-paid-owner', 'email:team-paid-owner@example.test', 'team-paid-owner@example.test', 'team-paid-owner', 1, 1);`,
+    `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', ${quote(BY_HOST_TEAM_PAID_OWNER)}, ${quote(tokenHash(`token-${BY_HOST_TEAM_PAID_OWNER}`))}, ${quote(`key-${BY_HOST_TEAM_PAID_OWNER}`)}, 1, 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:team-paid-owner`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:a`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'a', 'member', 'active', 1, 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('solo-paid', 'solo', NULL, 500, 'purchase', 'solo', 'solo-ref', 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('team-owner-paid', 'team-paid-owner', NULL, 500, 'purchase', 'team-paid-owner', 'team-owner-ref', 1);`,
+    `UPDATE remote_hosts SET signal_home = 'probe-home' WHERE host_id = ${quote(BY_HOST_HOMED)};`,
+    `UPDATE remote_hosts SET signal_home = NULL, signal_home_failed = 'probe-other', signal_home_failed_at = ${usedAt} WHERE host_id = ${quote(BY_HOST_SIGNAL_FAIL)};`,
+    `INSERT INTO credit_grants(grant_id, user_id, server_id, credits_tenths, remaining_tenths, source, scope, starts_at, expires_at, created_at) VALUES ('exp-server-grant', NULL, ${quote(BY_HOST_STEP2B)}, 100, 100, 'promo', 'all', 1, 2, 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('exp-server-ledger', NULL, ${quote(BY_HOST_STEP2B)}, 100, 'grant', NULL, 'exp-server-grant', 1);`,
   );
   return rows.join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 async function startProbe(side: SideName, cuts: string): Promise<Unstable_DevWorker> {
-  const work = join(OUT, side);
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `truth-add-back-cuts-${side}`,
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: `cuts-${side}`, migrations_dir: MIGRATIONS },
-        {
-          binding: "BILLING_DB",
-          database_name: "openbot-billing",
-          database_id: `billing-${side}`,
-          migrations_dir: BILLING_MIGRATIONS,
-        },
-      ],
+  return startProbeWorker({
+    work: join(OUT, side),
+    name: `truth-add-back-cuts-${side}`,
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql(Date.now()), "openbot-billing": "" },
+    config: {
       durable_objects: {
         bindings: [
           { name: "HOST_STATE", class_name: "SourceHostState" },
@@ -249,37 +242,13 @@ async function startProbe(side: SideName, cuts: string): Promise<Unstable_DevWor
         ACTIVITY_TRUTH_MODE: "object",
         TRUTH_ADD_BACK_CUTS: cuts,
       },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-billing" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql(Date.now()));
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
 function caller(worker: Unstable_DevWorker) {
-  return async (options: ProbeOptions, request: ProbeRequest): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    }
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options: ProbeOptions, request: ProbeRequest) => call({ options, request });
 }
 
 const OBJECT: ProbeOptions = { source: "object", object: "object" };
@@ -430,6 +399,8 @@ async function runSide(side: SideName): Promise<SideResult> {
   const ACTIVITY_USERS = activityShard.hosts;
   const ACTIVITY_RETRY = activityShard.retry;
   const ACTIVITY_NEIGHBOR = activityShard.neighbor;
+  const ACTIVITY_LATE =
+    ACTIVITY_CANDIDATES.find((id) => ![...ACTIVITY_USERS, ACTIVITY_RETRY, ACTIVITY_NEIGHBOR].includes(id)) ?? "";
   const start = (userId: string, hostId: string) =>
     call(OBJECT, { op: "start", userId, hostId, authSessionHash: signInHash(userId) });
   const ticket = (options: ProbeOptions, userId: string, sessionId: string | undefined) =>
@@ -726,6 +697,30 @@ async function runSide(side: SideName): Promise<SideResult> {
         typeof failedObjectCopy?.alarmAt === "number" &&
         neighborActivityRow?.last_used_at === usedAt,
       { activity: failedActivity.activity, rows: [failedActivityRow, neighborActivityRow] },
+    );
+
+    await call(OBJECT, { op: "late-activity-sink", userId: ACTIVITY_LATE, lateByMs: LATE_SINK_MS });
+    const lateStartedAt = Date.now();
+    const lateActivity = await call(OBJECT, { op: "activity-copy", userIds: [ACTIVITY_LATE], usedAt });
+    const lateElapsedMs = Date.now() - lateStartedAt;
+    const [directRow] = await lastUsed([ACTIVITY_LATE]);
+    check(
+      "activity cut: when the sink does not answer in time, the object writes the use itself",
+      false,
+      (side === "old" || lateElapsedMs >= SINK_LIMIT_MS) &&
+        lateElapsedMs < LATE_SINK_MS &&
+        directRow?.last_used_at === usedAt &&
+        lateActivity.activity?.objects[0]?.queued === 0,
+      { activity: lateActivity.activity, elapsedMs: lateElapsedMs, row: directRow },
+    );
+    await d1("UPDATE auth_sessions SET last_used_at = ? WHERE id = ?", [usedAt + 1, `auth-${ACTIVITY_LATE}`]);
+    const lateCopy = await call(OBJECT, { op: "late-activity-copy", userId: ACTIVITY_LATE });
+    const [afterLateRow] = await lastUsed([ACTIVITY_LATE]);
+    check(
+      "activity cut: the late sink copy does not lower a newer use time",
+      false,
+      (side === "old" || lateCopy.lateCopied === true) && afterLateRow?.last_used_at === usedAt + 1,
+      { lateCopied: lateCopy.lateCopied, row: afterLateRow },
     );
 
     const hidden = await call(SIGNAL_STORES, { op: "hide-host", userId: "a", hostId: "h-ticket", hidden: true });
@@ -1160,6 +1155,162 @@ async function runSide(side: SideName): Promise<SideResult> {
       false,
       !wrongToken.ok,
       ingressSummary(wrongToken),
+    );
+
+    const FAST_OPTS: ProbeOptions = { ...OBJECT, absenceCache: "on", localCache: "on" };
+    await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} synced` });
+    const fastBefore = (await call(OBJECT, { op: "object", hostId: REGISTER_FAST })).object?.rowsWritten ?? 0;
+    const fastRepeat = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} synced` }),
+    );
+    const fastAfter = (await call(OBJECT, { op: "object", hostId: REGISTER_FAST })).object?.rowsWritten ?? 0;
+    check(
+      "register-fast cut: a warm repeat register makes 0 D1 primary queries and 0 DO SQLite writes",
+      true,
+      fastRepeat.ok && fastRepeat.statements === 0 && fastAfter === fastBefore,
+      { fastRepeat, rowsWrittenDelta: fastAfter - fastBefore },
+    );
+    const fastRenamed = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} v2` }),
+    );
+    const fastRenamedRepeat = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} v2` }),
+    );
+    check(
+      "register-fast cut: a rename updates D1 and HostState, then the repeat with the new name makes 0 D1 queries",
+      false,
+      fastRenamed.ok &&
+        fastRenamed.statements > 0 &&
+        fastRenamedRepeat.ok &&
+        (side === "cuts" ? fastRenamedRepeat.statements === 0 : fastRenamedRepeat.statements > 0),
+      { fastRenamed, fastRenamedRepeat },
+    );
+
+    const STEP2B_OPTS: ProbeOptions = { ...OBJECT, localCache: "on", signalHomes: "multi" };
+    const hostTableRead = (result: ProbeResult) =>
+      result.d1.filter((item) => /\b(remote_hosts|remote_memberships)\b/u.test(item.sql));
+    const signalFailRead = (result: ProbeResult) =>
+      result.d1.filter((item) =>
+        /\bSELECT signal_home_failed, signal_home_failed_at FROM remote_hosts\b/u.test(item.sql),
+      );
+    const confirmPersonalRead = (result: ProbeResult) =>
+      result.d1.filter(
+        (item) => PRIMARY_SESSIONS.has(item.session) && /\bSELECT 1 AS allowed FROM remote_hosts\b/u.test(item.sql),
+      );
+    const displayOwnerRead = (result: ProbeResult) =>
+      result.d1.filter((item) => /\bAS personal FROM remote_hosts\b/u.test(item.sql));
+
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_STEP2B, name: `${BY_HOST_STEP2B} synced` });
+    await call(STEP2B_OPTS, {
+      op: "register",
+      hostId: BY_HOST_PERSONAL,
+      userId: "solo",
+      name: `${BY_HOST_PERSONAL} synced`,
+    });
+    await call(STEP2B_OPTS, {
+      op: "register",
+      hostId: BY_HOST_TEAM_PAID_OWNER,
+      userId: "team-paid-owner",
+      name: `${BY_HOST_TEAM_PAID_OWNER} synced`,
+    });
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_HOMED, name: `${BY_HOST_HOMED} synced` });
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_SIGNAL_FAIL, name: `${BY_HOST_SIGNAL_FAIL} synced` });
+
+    const mobileBefore = (await call(OBJECT, { op: "object", hostId: BY_HOST_STEP2B })).object?.rowsWritten ?? 0;
+    const mobileReachable = await call(STEP2B_OPTS, {
+      op: "mobile-devices",
+      userId: "owner",
+      hostId: BY_HOST_STEP2B,
+    });
+    const mobileAfter = (await call(OBJECT, { op: "object", hostId: BY_HOST_STEP2B })).object?.rowsWritten ?? 0;
+    check(
+      "host-truth-reads cut: listMobileAuthDevices reachable check makes 0 host D1 queries and 0 DO writes",
+      true,
+      mobileReachable.ok &&
+        mobileReachable.deviceCount === 1 &&
+        hostTableRead(mobileReachable).length === 0 &&
+        mobileAfter === mobileBefore,
+      {
+        deviceCount: mobileReachable.deviceCount,
+        hostReads: hostTableRead(mobileReachable),
+        rowsWrittenDelta: mobileAfter - mobileBefore,
+      },
+    );
+
+    const homed = await call(STEP2B_OPTS, {
+      op: "homed-elsewhere",
+      signalId: "probe-other",
+      hostIds: [BY_HOST_HOMED],
+    });
+    const homedPrimary = homed.d1.filter(
+      (item) => PRIMARY_SESSIONS.has(item.session) && /\bFROM remote_hosts\b/u.test(item.sql),
+    );
+    check(
+      "host-truth-reads cut: signalHostsHomedElsewhere confirms candidates via HostState with 0 D1 primary queries",
+      true,
+      homed.ok && JSON.stringify(homed.hostIds) === JSON.stringify([BY_HOST_HOMED]) && homedPrimary.length === 0,
+      { hostIds: homed.hostIds, d1: homed.d1 },
+    );
+
+    const signalTicket = await call(STEP2B_OPTS, {
+      op: "host-ticket-signal",
+      hostId: BY_HOST_SIGNAL_FAIL,
+      token: `token-${BY_HOST_SIGNAL_FAIL}`,
+    });
+    check(
+      "host-truth-reads cut: #placeHost uses signal_home_failed from HostState with 0 signal_home_failed D1 queries",
+      true,
+      signalTicket.ok && signalFailRead(signalTicket).length === 0,
+      { ok: signalTicket.ok, d1: signalTicket.d1 },
+    );
+
+    const license = await call(STEP2B_OPTS, { op: "owner-license", hostId: BY_HOST_STEP2B });
+    check(
+      "host-truth-reads cut: ownerLicenseForHost keeps reading remote_hosts from D1 primary",
+      false,
+      license.ok &&
+        license.ownerLicense?.ownerId === "owner" &&
+        license.ownerLicense.users === 50 &&
+        hostTableRead(license).length === 1,
+      { license: license.ownerLicense, d1: license.d1 },
+    );
+
+    const teamBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_STEP2B });
+    const teamPaidOwnerBalance = await call(STEP2B_OPTS, {
+      op: "credit-media-balance",
+      serverId: BY_HOST_TEAM_PAID_OWNER,
+    });
+    const personalBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_PERSONAL });
+    check(
+      "host-truth-reads cut: CreditMediaService balance skips DISPLAY_SERVER_OWNER_SQL and keeps CONFIRM_PERSONAL_SERVER_SQL off D1 primary for team servers",
+      true,
+      teamBalance.ok &&
+        displayOwnerRead(teamBalance).length === 0 &&
+        hostTableRead(teamBalance).length === 0 &&
+        teamPaidOwnerBalance.ok &&
+        teamPaidOwnerBalance.creditBalance?.available === 10 &&
+        displayOwnerRead(teamPaidOwnerBalance).length === 0 &&
+        confirmPersonalRead(teamPaidOwnerBalance).length === 0 &&
+        personalBalance.ok &&
+        personalBalance.creditBalance?.available === 60 &&
+        displayOwnerRead(personalBalance).length === 0 &&
+        confirmPersonalRead(personalBalance).length === 1,
+      {
+        teamBalance: { balance: teamBalance.creditBalance, d1: teamBalance.d1 },
+        teamPaidOwnerBalance: { balance: teamPaidOwnerBalance.creditBalance, d1: teamPaidOwnerBalance.d1 },
+        personalBalance: { balance: personalBalance.creditBalance, d1: personalBalance.d1 },
+      },
+    );
+
+    const expired = await call(STEP2B_OPTS, { op: "credit-grants-expire" });
+    check(
+      "host-truth-reads cut: CreditGrants expire resolves server owner via HostState with 0 remote_hosts D1 queries",
+      true,
+      expired.ok &&
+        expired.expiredGrants === 1 &&
+        JSON.stringify(expired.trackedAccounts) === JSON.stringify(["owner"]) &&
+        hostTableRead(expired).length === 0,
+      { expired: expired.expiredGrants, tracked: expired.trackedAccounts, d1: expired.d1 },
     );
   } finally {
     await worker.stop();

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "狭い",
   "settings.chatLineSpacing.regular": "標準",
   "settings.chatLineSpacing.relaxed": "広い",
+  "settings.chatWidth.title": "チャットの幅",
+  "settings.chatWidth.description": "広いウィンドウでメッセージが使う幅。",
+  "settings.chatWidth.narrow": "狭い",
+  "settings.chatWidth.default": "デフォルト",
+  "settings.chatWidth.full": "全幅",
   "settings.motion.title": "モーション",
   "settings.backgroundBlur.title": "背景のぼかし",
   "settings.backgroundBlur.description":
@@ -90,7 +95,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "背景を削除できませんでした。",
   "settings.chatColor.title": "チャットの色",
   "settings.chatColor.description":
-    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。",
+    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。「なし」にすると、吹き出しがエージェントの色になることがあります。",
   "settings.chatColor.yours": "自分のチャットの色",
   "settings.chatColor.agentLabel": "{name}のチャットの色",
   "settings.chatColor.none": "なし",
@@ -110,7 +115,7 @@ export const messages = {
   "settings.chatColor.blue": "青",
   "settings.bubbleStyle.title": "自分の吹き出し",
   "settings.bubbleStyle.description":
-    "エージェントとのチャットでは、自分の吹き出しがエージェントの色になります。表示されるのは自分だけです。",
+    "エージェントとのチャットでは、「塗りつぶし」と「淡色」は自分のチャットの色を使います。「なし」の場合はエージェントの色を使います。このスタイルが表示されるのは自分だけです。",
   "settings.bubbleStyle.solid": "塗りつぶし",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "クラシック",
@@ -128,6 +133,13 @@ export const messages = {
   "settings.keepAwake.title": "このコンピュータをスリープさせない",
   "settings.keepAwake.description":
     "電源に接続している間、ルーティンが予定どおりに実行されます。ディスプレイはオフになることがあります。",
+  "settings.keepAwakeOffer.title": "電源接続中はこのコンピュータをスリープさせないようにしますか？",
+  "settings.keepAwakeOffer.body":
+    "スマートフォンやメンバーがエージェントを使えるのは、このコンピュータが起動している間だけです。画面はオフになることがあります。バッテリー使用時やふたを閉じたときは、スリープすることがあります。",
+  "settings.keepAwakeOffer.accept": "スリープさせない",
+  "settings.keepAwakeOffer.decline": "今はしない",
+  "settings.keepAwakeOffer.accepted":
+    "電源接続中、このコンピュータはスリープしません。設定 > アプリの動作 で変更できます。",
   "settings.keepAwakeOnBattery.title": "バッテリー駆動中も",
   "settings.keepAwakeOnBattery.description": "バッテリー駆動中もスリープさせません。バッテリーの消耗が早くなります。",
   "settings.restoreWorkspace.title": "起動時に前回のワークスペースを復元する",
@@ -178,7 +190,7 @@ export const messages = {
     "メッセージの横にリアクション、返信、その他を表示し、メッセージの間に時刻を表示します。オフにすると、すべての操作と時刻が各メッセージの下に表示されます。",
   "settings.busyMessage.title": "作業中のエージェントの方向を修正",
   "settings.busyMessage.description":
-    "新しいメッセージはキューに入らず、エージェントの現在の作業に加わります。対応していないエージェントでは、キューで待機します。",
+    "新しいメッセージはキューに入らず、エージェントの現在の作業に加わります。対応していないエージェントでは、キューで待機します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",
   "settings.agentDefaults.title": "デフォルト",
   "settings.agentDefaults.description": "エージェントごとに変更しない限り、エージェントはこのデフォルトに従います。",
   "settings.agentDefaults.value": "デフォルト: {value}",
@@ -400,13 +412,17 @@ export const messages = {
     "表示する状況がないときに OpenBot のロゴとあいさつを表示します。ノッチのあるディスプレイでは、ポインタをノッチに移動すると表示されます。",
   "settings.notch.displays.title": "追加のディスプレイにも表示する",
   "settings.notch.displays.description": "接続された外部ディスプレイにも Dynamic Island を表示します。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "アイランドを画面の好きな場所へドラッグできます。",
+  "settings.notch.position.reset": "リセット",
   "settings.notch.haptics.title": "触覚フィードバック",
   "settings.notch.haptics.description": "Force Touch トラックパッドで Dynamic Island の操作を確認します。",
   "settings.notch.servers.title": "サーバー",
   "settings.notch.servers.description": "アイランドに項目を表示するサーバーを選択します。",
   "settings.notch.servers.later": "後で追加するサーバーを表示",
   "settings.notch.size.title": "サイズ",
-  "settings.notch.size.description": "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。",
+  "settings.notch.size.description":
+    "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。幅を最小にすると、ノッチの中に収まり、開いたときだけ状況を表示します。",
   "settings.notch.size.reset": "デフォルトに戻す",
   "settings.notch.size.width": "幅",
   "settings.notch.size.height": "高さ",
@@ -446,6 +462,8 @@ export const messages = {
     "ドラッグして、他のアプリの上に表示するドックのサイズを変更します。メインウィンドウでは、ドックはインターフェイスのサイズに従います。",
   "settings.agentDock.autoHide.title": "使用していないときは隠す",
   "settings.agentDock.autoHide.description": "ドックが端に隠れます。ポインタを端に移動すると表示されます。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ドックが端に隠れます。ポインタを端に移動すると表示されます。現在の「ディスプレイ」の設定では、これがオフでも、OpenBot ウィンドウが前面にある間はドックが隠れます。",
   "settings.agentDock.edgeStrip.title": "端に細い帯を表示",
   "settings.agentDock.edgeStrip.description":
     "ドックが隠れた場所に細い帯が残ります。ポインタを近づけるとドックが表示されます。エージェントから質問があると、帯に色の波が流れます。",
@@ -471,9 +489,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "オフにする",
   "settings.tab.general.title": "一般",
   "settings.tab.general.description": "チャットの動作と OpenBot が共有する内容を設定します。",
-  "settings.tab.agents.title": "エージェント",
-  "settings.tab.agents.description":
-    "エージェントごとに設定しないときに、このコンピューターのエージェントができることを選びます。",
   "settings.tab.notifications.title": "通知",
   "settings.tab.notifications.description": "OpenBot からの知らせ方を選びます。",
   "settings.tab.voice.title": "音声",
@@ -482,6 +497,45 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "このコンピューターの OpenBot のエージェントが、このコンピューターのアプリを見て操作できるようにします。別のサーバーのエージェントは、そのサーバーのコンピューターを使います。",
+  "settings.tab.glide.description": "このコンピューターでの Glide の起動、返答、計画の方法を選びます。",
+  "settings.glide.permissions.title": "権限",
+  "settings.glide.permissions.description": "Glide はこれらを使って画面を見て、アプリを操作し、あなたの声を聞きます。",
+  "settings.glide.microphone.title": "マイク",
+  "settings.glide.microphone.description": "Glide が話しかけた依頼を聞けるようにします。",
+  "settings.glide.start.title": "Glide を開いたとき",
+  "settings.glide.talkKey.title": "プッシュトゥトーク用のキー",
+  "settings.glide.talkKey.description":
+    "プッシュトゥトークでは、Mac と Windows では Glide が開いていればどのアプリからでも、Linux では Glide のウィンドウがアクティブな間にキーを押したまま話します。キーを離すとリクエストが送信されます。",
+  "settings.glide.start.input.title": "入力モード",
+  "settings.glide.start.input.description":
+    "文字入力モードではマイクはオフのままです。Mac と Windows のプッシュトゥトークでは、どのアプリでも Glide のショートカットを押したまま話せます。",
+  "settings.glide.start.screen.title": "画面を共有する",
+  "settings.glide.start.screen.description": "Glide は開いてすぐに画面を表示して操作します。毎回は確認しません。",
+  "settings.glide.reply.title": "画面上の返答",
+  "settings.glide.replySize.title": "文字サイズ",
+  "settings.glide.replySize.description": "モデルがサイズを選ばないときに使います。",
+  "settings.glide.replySize.small": "小",
+  "settings.glide.replySize.medium": "中",
+  "settings.glide.replySize.large": "大",
+  "settings.glide.replySize.huge": "特大",
+  "settings.glide.replyColor.title": "文字の色",
+  "settings.glide.replyColor.description": "モデルが色を選ばないときに使います。",
+  "settings.glide.replyColor.automatic": "自動",
+  "settings.glide.replyColor.white": "白",
+  "settings.glide.replyColor.yellow": "黄",
+  "settings.glide.replyColor.blue": "青",
+  "settings.glide.replyColor.green": "緑",
+  "settings.glide.replyColor.orange": "オレンジ",
+  "settings.glide.replyColor.pink": "ピンク",
+  "settings.glide.speakReplies.title": "返答を読み上げる",
+  "settings.glide.speakReplies.description": "Glide の短い返答を読み上げ、話し始めるとすぐに止めます。",
+  "settings.glide.choice.title": "モデル設定",
+  "settings.glide.model.title": "モデル",
+  "settings.glide.model.description":
+    "Glide はアクティブなサーバー上のモデルを使用します。チャットエージェントは不要です。",
+  "settings.glide.model.automatic": "自動",
+  "settings.glide.fastMode.title": "高速モード",
+  "settings.glide.fastMode.description": "モデルは早く返答し、プランの使用量をより多く使います。",
   "settings.tab.profile.title": "プロフィール",
   "settings.tab.profile.description": "OpenBot での自分の表示を設定します。",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -510,8 +564,6 @@ export const messages = {
   "settings.preferences.loadFailed": "設定を読み込めませんでした。",
   "settings.preferences.saveFailed": "この設定を保存できませんでした。もう一度お試しください。",
   "settings.agentSelect.placeholder": "エージェントを選択",
-  "settings.agentSelect.empty": "ローカルのエージェントがありません",
-  "settings.agentSelect.label": "インストール先",
   "settings.disconnect.action": "接続を解除",
   "settings.disconnect.pending": "接続解除中…",
   "settings.mobileConnect.phones.title": "お使いのスマートフォン",
@@ -679,7 +731,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "ほかの人が使っているサーバーを {count} 台所有しています。ほかの人を削除するか、サーバーを新しいオーナーに譲渡してください。",
+      "ほかの人が使っているサーバーを {count} 台所有しています。各サーバーの「サーバーの設定」>「メンバー」で、ほかの人を削除してください。そこに「所有権を移す」が表示されている場合は、代わりにそのサーバーを新しいオーナーに譲渡できます。",
   },
   "settings.profile.deletion.openBilling": "お支払いを開く",
   "settings.profile.deletion.action": "アカウントを削除",
@@ -773,7 +825,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot をアップデートできませんでした。",
   "settings.updates.autoInstall.title": "アップデートを自動的にインストールする",
   "settings.updates.autoInstall.description":
-    "エージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。サーバーのメンバーは短時間切断されます。",
+    "離席中でエージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。未保存のテキストがある間は待機し、パスワードを求めることはありません。サーバーのメンバーは短時間切断されます。",
   "settings.updates.idleRestart.title": "OpenBot を再起動",
   "settings.updates.idleRestart.relaunchDescription":
     "どのエージェントも作業していないときに OpenBot を再起動します。それまでルーティンは実行され続けます。",
@@ -801,9 +853,6 @@ export const messages = {
   "settings.hostedSites.deleting": "削除中…",
   "settings.hostedSites.loadFailed": "公開サイトを読み込めませんでした。",
   "settings.hostedSites.deleteFailed": "サイトを削除できませんでした。",
-  "settings.hostedSites.reloadFailed": "公開サイトを再読み込みできませんでした。",
-  "settings.hostedServers.title": "あなたのサーバー",
-  "settings.hostedServers.description": "各サーバーには専用のエージェント、ファイル、ルーティンがあります。",
   "settings.hostedServers.add": "サーバーを追加",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU、{memory} GB メモリー、{disk} GB ストレージ",
   "settings.hostedServers.creating": "作成中…",
@@ -889,12 +938,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。音声入力は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。タイ語は TinyASR（{thaiSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。タイ語は TinyASR（{thaiSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "このコンピューターで話し終わりを検出します。下の待ち時間が過ぎる前に発言を送信できます。",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":
     "音声会話では、この長さだけ話さないと OpenBot が言葉を送信します。ゆっくり話す場合や考えるために止まる場合は、長めの間を選んでください。Codex と Gemini のライブ音声は終わりを自分で判断します。",
@@ -1042,8 +1094,11 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "検索に一致するモデルがありません。",
   "settings.voice.model.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
+  "settings.voice.model.noneKnowsWell": "これらの言語に強いモデルは、まだここにはありません：{languages}",
   "settings.voice.model.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
+  "settings.voice.model.tinyasr.description":
+    "最速です。65言語に対応し、言語ごとのダウンロードも軽量です。話された言語を自動で判別でき、指定もできます。",
   "settings.voice.model.parakeetUltra.description":
     "同じヨーロッパの 25 言語で、Parakeet TDT より誤りが少ないです。話している言語を自動で判別します。",
   "settings.voice.model.qwen.description":
@@ -1058,9 +1113,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open はタイ語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.languages.title": "優先する言語",
-  "settings.voice.languages.description": "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。",
+  "settings.voice.languages.tinyasrDescription":
+    "話す言語を選択してください。TinyASRは英語とここで選んだ各言語の軽量パックをインストールし、自動で判別します。",
+  "settings.voice.languages.description":
+    "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
-  "settings.voice.languages.dialogDescription": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.search": "言語を検索",
   "settings.voice.languages.chosen": "あなたの言語",
   "settings.voice.languages.all": "すべての言語",
@@ -1176,6 +1235,12 @@ export const messages = {
     "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
   "settings.transfer.copy.notCopiedNoFiles":
     "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.historyDescription":
+    "チャット、サイドスレッド、チャンネルのメッセージと、そのファイルです。選択していないエージェントのチャンネルメッセージはコピーされません。コピーに時間がかかることがあります。",
   "settings.transfer.copy.submit": { other: "エージェント {count} 件をコピー" },
   "settings.transfer.copy.duplicatesTitle": "重複するエージェントをコピーしますか？",
   "settings.transfer.copy.duplicatesDescription":

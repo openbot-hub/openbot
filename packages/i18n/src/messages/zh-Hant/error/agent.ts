@@ -12,7 +12,7 @@ export const messages = {
     "歷史記錄引數不正確：{detail} 請更正引數後重試。openbot.tool_describe 可提供架構。",
   "error.agent.toolRequestInvalid": "工具發現的引數無效。請使用宣告的結構和原始的限定工具名稱。",
   "error.agent.mcpTaskToolsOff":
-    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。如果傳送該任務的伺服器有接受檔案的工具，你可以用它傳送檔案。",
+    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。",
   "error.agent.toolCallArgumentsNotObject":
     "工具未執行。在 tool_call 中，arguments 必須是 JSON 物件，而不是文字。請將 arguments 作為物件，再次傳送呼叫。",
   "error.agent.toolCallDiscoveryTool":
@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "無法讀取指令檔案。",
   "error.agent.instructionsSaveFailed": "無法儲存指令檔案。",
   "error.agent.profileGenerationBusy": "資料生成正忙，請稍後再試。",
+  "error.agent.routineHiddenText":
+    "這個自動化任務包含指令碼看不到的內容，例如電子郵件地址或金鑰，此次更改會將其抹掉。請傳送包含真實值的文字，或在 OpenBot 中更改該任務。",
   "error.agent.instructionsChanged": "智慧體已更改指令檔案。你的最後一次更改未儲存。請重新更改。",
   "error.agent.initialMessageRequired": "需要初始訊息。",
   "error.agent.initialMessageTooLong": "初始訊息太長。",
@@ -85,6 +87,8 @@ export const messages = {
     "你的模型「{model}」目前不在模型清單中，因此新智慧體無法使用它啟動。請幾秒後重試，或將 provider 和 model 設為 list_models 顯示的模型。",
   "error.agent.reasoningEffortUnsupported": "模型「{model}」不支援「{effort}」推理強度。可用的強度有：{efforts}。",
   "error.agent.reasoningEffortNotConfigurable": "模型「{model}」沒有推理強度設定，因此無法更改其推理強度。",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot 尚未讀取模型「{model}」的推理強度。請先只設置模型、不設定推理強度，幾分鐘後再設定推理強度。",
   "error.agent.providerNotConnected": "{provider} 未連線。請在「伺服器設定 > 供應商」中連線。",
   "error.agent.noStartingModelInSettings":
     "{provider} 沒有可用的模型，其他已登入的供應商也沒有。請登入一個供應商，或在「伺服器設定 > 供應商」中更改預設供應商。",
@@ -131,6 +135,7 @@ export const messages = {
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，然後傳送訊息以繼續。",
   "error.agent.compactionConnectionLostAddress":
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，並確認 {provider} 設定中「變數」下的 {variable} 是模型服務的 API 地址（通常以 /v1 結尾）。然後傳送一條訊息。",
+  "error.agent.offlineRunsAgain": "這台電腦沒有網路連線，因此 {provider} 無法回覆。連線恢復後，該訊息會再次執行。",
   "error.agent.compactionLoopStopped":
     "{provider} 反覆壓縮上下文，但每次壓縮後仍然太滿，無法繼續，因此 OpenBot 停止了這一輪。請選擇上下文視窗更大的模型。如果你或智慧體更改過 {provider} 的壓縮時機，請撤銷該更改。",
   "error.agent.compactionLoopFreshSession":
@@ -161,6 +166,11 @@ export const messages = {
     "另一個程式（例如助手啟動的程式）仍在使用此助手的資料夾。請關閉該程式或重新啟動執行此助手的電腦，然後再次刪除此助手。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot 沒有權限刪除此助手資料夾中的部分檔案。請讓執行此助手的電腦的管理員刪除這些檔案，然後再次刪除此助手。",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot 沒有權限刪除此助手資料夾中的部分檔案。此助手未被刪除，但它的部分檔案可能已被刪除。請讓執行此助手的電腦的管理員刪除其餘檔案，然後再次刪除此助手。",
+  "error.agent.deletedFolderHeld": "另一個程式仍在使用已刪除助手的資料夾。請關閉該程式，OpenBot 會自動刪除該資料夾。",
+  "error.agent.deletedFolderRefused":
+    "Windows 拒絕刪除已刪除助手的部分檔案。請關閉該助手啟動的程式，或重新啟動執行過它的電腦，OpenBot 會自動刪除這些檔案。如果 OpenBot 的 Agents 資料夾中仍有檔案，請讓管理員刪除它們。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的資料夾。該工作結束後，OpenBot 會刪除此助手。如果 OpenBot 在此之前關閉或重新啟動，請再次刪除此助手。",
   "error.agent.duplicationBusy": "該智慧體正在複製中。",
@@ -194,6 +204,17 @@ export const messages = {
     "現在沒有備用模型可以接手：在 Windows 和 Linux 上，此智慧體的備用模型不支援「僅工作區」。要現在繼續，請在智慧體設定中將權限改為「完全訪問」，新增來自 Claude 或 ChatGPT 的備用模型，或等待上限重置。",
   "error.agent.backupModelsProviderPaused":
     "現在沒有備用模型可以接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。啟動後，請重新發送你的訊息。如果仍無法啟動，請重新整理供應商或等待重置。",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n沒有備用模型接手：每個備用模型都已到上限，或剛剛失敗。請在智慧體設定中新增其他供應商的備用模型。",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n沒有備用模型接手：一個備用模型在此處不支援「僅工作區」。請在智慧體設定中新增來自 Claude 或 ChatGPT 的備用模型。",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n沒有備用模型接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。",
+  "error.agent.backupNoteStarting": "{detail}\n\n沒有備用模型接手：一個備用模型的供應商仍在啟動。請稍後再試。",
+  "error.agent.backupNoteSignIn": "{detail}\n\n沒有備用模型接手：需要登入一個備用模型的供應商。請先登入，然後再試。",
+  "error.agent.backupNoteShort": "{detail}\n\n沒有備用模型處於就緒狀態。",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
   "error.agent.localScriptsRateLimited":
@@ -201,6 +222,8 @@ export const messages = {
   "error.agent.automationOff": "該智慧體不允許本機指令碼執行它的自動化任務。",
   "error.agent.automationPayloadTooLong": "載荷超過了 {limit} 個字元。",
   "error.agent.automationRateLimited": "過去一小時內，本機指令碼已執行該助手的自動化任務 {limit} 次。請稍後再試。",
+  "error.agent.workspaceOnlyNeedsMac":
+    "使用此供應商時，「僅限工作區」只在 macOS 上可用。請在助手設定中選擇「先詢問」或「完全訪問」。",
   "error.agent.workspaceOnlyMacOnly": "此供應商的「僅工作區」只在 macOS 上可用。請在助手設定中選擇「完全訪問」。",
   "error.agent.lowMemory":
     "該伺服器記憶體不足。你的訊息會在佇列中等待，記憶體空閒後開始。更大的方案會給伺服器更多記憶體。",
@@ -236,6 +259,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "檔案已生成，但 OpenBot 無法將其儲存到聊天中。",
   "error.agent.mcpServerDeclined": "使用者沒有允許此次 MCP 伺服器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "使用者未允許這次 MCP 工具呼叫，工具沒有執行。",
+  "error.agent.mcpServerNotForAgent":
+    "應用 {name} 沒有為該助手開啟。使用者可以在「市場 > 應用 > {name} > 智慧體」中選擇可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 伺服器沒有響應，因此未儲存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 伺服器 {name} 儲存著其目前伺服器的金鑰。請讓使用者在「市場 > 應用 > {name}」中更改它的地址、命令、引數或傳輸方式。",
@@ -252,6 +277,7 @@ export const messages = {
     "該區域不在同一塊顯示器內。請使用 list_capture_sources 返回的某一塊顯示器範圍內的桌面座標點。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot 沒有「螢幕錄製」權限。請讓使用者開啟「系統設定 > 隱私與安全性 > 螢幕與系統音訊錄製」，開啟 OpenBot，然後退出並重新開啟 OpenBot。",
+  "error.agent.screenPermissionForUser": "請在「系統設定」中允許 OpenBot 錄製螢幕，然後退出並重新開啟 OpenBot。",
   "error.agent.screenCaptureListPermission":
     "OpenBot 還沒有螢幕錄製權限，因此無法列出視窗。要擷取顯示器，請以 target screen 呼叫 capture_screen。使用者先批准擷取，然後 macOS 可能會向使用者請求該權限。",
   "error.agent.screenCaptureEmptyWindows":
@@ -262,6 +288,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "此助手的資料夾不在這台電腦上。",
   "error.agent.terminalFailed": "無法啟動終端。",
   "error.agent.retryUnavailable": "現在無法重試此輪。",
+  "error.agent.retryAfterWork": "代理在此輪中已經完成了部分工作。請先停止，然後重新發送訊息。",
+  "error.agent.retryWorksAgain": "代理已恢復工作。訊息沒有重新發送。",
   "error.agent.retryModelUnavailable": "此代理現在無法使用該模型。",
   "error.agent.memorySourceAccount": "請先為此助手登入記憶應用。",
+  "error.agent.subagentTimedOut": "子助手已超時。",
+  "error.agent.subagentStartFailed": "子助手執行緒啟動失敗。",
+  "error.agent.subagentDisconnected": "子助手提供方已斷開連線。",
+  "error.agent.subagentFailed": "子助手執行失敗。",
 } as const satisfies PartialTranslation<typeof source>;

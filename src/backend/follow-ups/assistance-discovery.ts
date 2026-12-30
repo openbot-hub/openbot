@@ -1,9 +1,5 @@
 import type { FollowUpItem } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import {
-  type AssistanceChoice,
-  type AssistanceIssue,
-  reserveBlocksReview,
-} from "@openbot/contracts/team-protocol/proactive-assistance-v1";
+import type { AssistanceChoice, AssistanceIssue } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Result } from "effect";
 import type { Assistance } from "./assistance";
 import { confirmedPlans, conflictSource } from "./assistance-events";
@@ -30,18 +26,26 @@ import {
   assistancePrompt,
   conflictReview,
   decodeAssistanceReview,
-  estimateMicros,
 } from "./assistance-review";
 import { type AssistanceState, fingerprint, remember, resetAt } from "./assistance-store";
 import { HOUR, iso, MINUTE } from "./policy";
 import { mergeReview, prompt, type ReviewInput, resolveReviewIds } from "./review";
-import { deferMailCheck, type MailCheck, recordReview, reviewSchedule, signalKey } from "./sources";
+import {
+  awaitsRetry,
+  deferMailCheck,
+  type MailCheck,
+  recordReview,
+  retryReview,
+  reviewSchedule,
+  signalKey,
+} from "./sources";
 import type { FollowUpState } from "./store";
 
 type Incoming = Extract<MailCheck, { kind: "pending" }>;
 interface Discovery {
   memberId: string;
   input: ReviewInput;
+  later: ReviewInput["sources"];
   initial: FollowUpState;
   current(): FollowUpState | null;
   consume(state: FollowUpState): FollowUpState;
@@ -117,7 +121,8 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
   }
   const earlier = assistance.events(memberId, agent.id, saved);
   const capture = state.settings.topics.includes("commitment");
-  const checked = chatEvidence(input.sources, earlier, input.settings.timezone, now, repeated);
+  const retried = !!input.sources[0] && awaitsRetry(input.sources[0].signal);
+  const checked = chatEvidence(input.sources, earlier, input.settings.timezone, now, repeated, retried);
   if (!checked.sources.length) return empty;
   const selected = priorityPlans(state, checked.sources);
   const corrections = checked.sources.filter(({ text }) => supersedes(text));
@@ -162,13 +167,9 @@ const runReview = Effect.fn("Assistance.review")(function* (
   key: string,
   detail?: string,
 ) {
-  const { options, store, host } = assistance;
+  const { options } = assistance;
   const { memberId, input } = task;
-  const model = options.assistance;
   const investigation = !!detail;
-  if (!model?.available(input.agent, choice.model)) return "provider" as const;
-  if (!options.spare(input.agent.id)) return "capacity" as const;
-  if (reserveBlocksReview(choice.remainingPercent, saved.settings.reservePercent)) return "reserve" as const;
   const stopped = saved.stopped.includes(opportunity.kind);
   const pair = stopped ? null : conflictReview(input, opportunity, options.redact);
   const body = stopped
@@ -179,53 +180,23 @@ const runReview = Effect.fn("Assistance.review")(function* (
         ...(detail ? { detail } : {}),
         allowInvestigation: !investigation && !!input.open.length && opportunity.kind !== "nextStep",
       }));
-  if (Buffer.byteLength(body) > 32000) return "failed" as const;
-  if (!input.current()) return null;
-  const estimate = estimateMicros(choice, body, investigation);
-  if (saved.processed.some((entry) => entry.hash === key)) return null;
-  if (!saved.providerKey) return null;
-  const issue = store.budgetIssue(saved, store.account(saved.providerKey, host.now()), estimate);
-  if (issue) return issue;
-  let reservation: ReturnType<typeof store.reserve> | "reserve" | undefined;
-  const start = () => {
-    if (reservation !== undefined || !input.current()) return null;
-    const latest = model.describe(input.agent);
-    if (!latest || latest.model !== choice.model) return null;
-    reservation = reserveBlocksReview(latest.remainingPercent, saved.settings.reservePercent)
-      ? "reserve"
-      : store.reserve(memberId, host.now(), choice.selection, key, estimate, investigation);
-    return reservation && typeof reservation !== "string" ? reservation.id : null;
-  };
-  const response = yield* Effect.result(
-    assistance
-      .generate(memberId, task.initial.revision, choice.selection, model, {
-        agent: input.agent,
-        model: choice.model,
-        start,
-        investigation,
-        prompt: body,
-        current: input.current,
-      })
-      .pipe(
-        Effect.flatMap((answer) => decodeAssistanceReview(answer, pair?.quotes ?? null)),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (reservation && typeof reservation !== "string") assistance.settle(reservation, model);
-          }),
-        ),
-      ),
-  );
-  if (reservation === undefined) {
-    if (!input.current()) return null;
-    return options.spare(input.agent.id) ? ("provider" as const) : ("capacity" as const);
-  }
-  if (!reservation || typeof reservation === "string") return reservation;
-  return Result.isSuccess(response) ? response.success : ("failed" as const);
+  return yield* assistance.ask({
+    memberId,
+    revision: task.initial.revision,
+    agent: input.agent,
+    saved,
+    choice,
+    key,
+    body,
+    investigation,
+    current: input.current,
+    decode: (answer) => decodeAssistanceReview(answer, pair?.quotes ?? null),
+  });
 });
 
 export const discoverAssistance = Effect.fn("Assistance.discover")(function* (assistance: Assistance, task: Discovery) {
   const { host, store, options } = assistance;
-  const { memberId, initial, input, current, mail, consume } = task;
+  const { memberId, initial, input, later, current, mail, consume } = task;
   const { agent } = input;
   const saved = assistance.current(memberId, initial);
   if (!saved || saved.settings.agentId !== agent.id) return;
@@ -297,7 +268,12 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     const record = assistance.current(memberId, state);
     return record?.settings.selection === choice.selection ? { state, record } : null;
   };
-  const reviewed: ReviewInput = { ...input, sources: local.sources, open: local.open, current: () => !!fresh() };
+  const sources = [...local.sources, ...later].sort((a, b) => a.signal.at.localeCompare(b.signal.at));
+  const reviewed: ReviewInput = { ...input, sources, open: local.open, current: () => !!fresh() };
+  const settled = (source: number) => {
+    const entry = sources[source];
+    return !!entry && later.includes(entry);
+  };
   let result: AssistanceReview | null = null;
   let issue: AssistanceIssue | null = null;
   const conflict = opportunity?.conflict;
@@ -307,7 +283,29 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     local.versions,
     local.open.map((item) => [item.id, item.updatedAt]),
     conflict ? [conflict.previous.fact.hash, conflict.current.fact.id] : opportunity?.earlier,
+    ...later.map(({ signal }) => signal.messageId),
   );
+  const investigation = fingerprint("investigation", work);
+  const retryUnfinished = () => {
+    const active = fresh();
+    const state = active && retryReview(active.state, task.keys, host.now());
+    if (!state) return false;
+    const { record } = active;
+    store.transaction(() => {
+      const waiting: AssistanceState = {
+        ...record,
+        facts: local.facts,
+        issue: "provider",
+        lastCheckedAt: iso(host.now()),
+        offers: record.offers.filter((row) => !local.withdrawn.has(row.id)),
+        processed: record.processed.filter(({ hash }) => hash !== work && hash !== investigation),
+      };
+      const changedPlans = local.versions.slice(input.sources.length);
+      store.write(memberId, remember(waiting, host.now(), changedPlans));
+      host.save(memberId, state, false);
+    });
+    return true;
+  };
   const unrelated = conflict && local.sources.some(({ signal }) => !conflictSource(conflict, signal.messageId));
   const mailReview = mail && input.sources[0]?.signal.mailReview;
   const mailKey = mail && fingerprint(work, mailVersion(mail, options.redact), input.settings);
@@ -328,23 +326,16 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
       const refreshed = options.assistance && assistanceChoice(agent, options.assistance);
       answer =
         excerpt && refreshed?.selection === choice.selection
-          ? yield* runReview(
-              assistance,
-              request,
-              active,
-              opportunity,
-              refreshed,
-              fingerprint("investigation", work),
-              excerpt,
-            )
+          ? yield* runReview(assistance, request, active, opportunity, refreshed, investigation, excerpt)
           : null;
       if (answer && typeof answer !== "string" && answer.need) answer = null;
-      if (typeof answer === "string" && answer !== "failed") {
+      if (typeof answer === "string" && answer !== "failed" && answer !== "unfinished") {
         issue = answer;
         answer = null;
       }
     }
-    if (answer === "failed") issue = "provider";
+    if (answer === "unfinished" && retryUnfinished()) return;
+    if (answer === "failed" || answer === "unfinished") issue = "provider";
     else if (typeof answer === "string") return defer(answer);
     else result = answer;
   }
@@ -379,7 +370,11 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
   let state = done.state;
   if (result && (!mail || opportunity?.replyOwed)) {
     const changes = resolveReviewIds(reviewed, result);
-    const currentFinding = (finding: { source: number }) =>
+    const currentFinding = (finding: { source: number; earlier?: { source: number } | null | undefined }) =>
+      (!settled(finding.source) ||
+        (!!finding.earlier &&
+          !settled(finding.earlier.source) &&
+          !done.state.items.some(({ item }) => item.messageId === sources[finding.source]?.signal.messageId))) &&
       !supersededSource(reviewed.sources, finding.source) &&
       reviewed.sources[finding.source]?.signal.messageId !== opportunity?.conflict?.current.fact.id &&
       reviewed.sources[finding.source]?.signal.messageId !== opportunity?.conflict?.previous.fact.id;
@@ -395,7 +390,7 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     state = { ...state, items: mergeReview(reviewed, safe, state, host.now(), options.redact) };
   }
   let offer =
-    result?.offer && opportunity && !local.ambiguous
+    result?.offer && opportunity && !local.ambiguous && !settled(result.offer.source)
       ? supportedOffer(result.offer, opportunity, reviewed, state, record, host.now(), options.redact)
       : null;
   if (offer && mail) {

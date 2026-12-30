@@ -6,6 +6,7 @@ import { WorkflowKindTile } from "@/features/workflows/components/workflow-kind-
 import { rowIndent } from "@/features/workflows/components/workflow-steps-list";
 import { stepLabel, stepStatusLabel, stepText, triggerType } from "@/features/workflows/model/workflow-steps";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { Disclosure } from "@/shared/components/disclosure";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -22,6 +23,7 @@ const STATUS_CLASS: Record<WorkflowStep["status"], string> = {
 export function WorkflowRunStepRow({
   node,
   step,
+  tries = 1,
   agents,
   busy,
   onDecide,
@@ -31,6 +33,7 @@ export function WorkflowRunStepRow({
 }: {
   node: WorkflowNode;
   step: WorkflowStep | undefined;
+  tries?: number;
   agents: readonly MobileAgent[];
   busy: boolean;
   onDecide: (step: WorkflowStep, approved: boolean) => void;
@@ -66,7 +69,11 @@ export function WorkflowRunStepRow({
             className={status ? STATUS_CLASS[status] : "text-text-secondary"}
             style={typeScale.small}
           >
-            {step ? t(stepStatusLabel(step)) : t("mobile.workflow.status.notRun")}
+            {status === "failed" && tries > 1
+              ? t("mobile.workflow.status.failedAttempt", { attempt: format.number(tries) })
+              : step
+                ? t(stepStatusLabel(step))
+                : t("mobile.workflow.status.notRun")}
           </Typography.Paragraph>
         </View>
         {step && status === "approval" ? null : (
@@ -112,13 +119,13 @@ export function WorkflowRunStepRow({
                 {open ? t("mobile.workflow.run.hideOutput") : t("mobile.workflow.run.showOutput")}
               </Typography.Paragraph>
             </Pressable>
-            {open ? (
+            <Disclosure open={open} gap={6}>
               <View className="rounded-xl bg-control px-3 py-2.5">
                 <Typography.Paragraph selectable className="text-text-secondary" style={typeScale.preview}>
                   {output}
                 </Typography.Paragraph>
               </View>
-            ) : null}
+            </Disclosure>
           </View>
         ) : null}
         {step && status === "approval" ? (

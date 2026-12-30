@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Открыто чрезмерно много потоков хоста.",
   "error.remote.streamSocketFailed": "Сокет потока хоста завершился с ошибкой.",
   "error.remote.signalRecoveryFailed": "Не удалось восстановить удалённый Signal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Этот компьютер не смог вовремя подключиться к сервису соединений OpenBot. Проверьте его подключение к интернету, VPN или прокси и повторите попытку.",
   "error.remote.signalTimeout": "Время ожидания подключения к удалённому Signal истекло.",
   "error.remote.serverConnectionReplaced": "Соединение с сервером было заменено.",
   "error.remote.selectedServerOffline": "Выбранный сервер офлайн.",
@@ -184,6 +186,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Подождите, пока завершится текущее вложение.",
   "error.remote.attachmentChanged": "Файл изменился или недоступен. Выберите его снова.",
   "error.remote.uploadTimeout": "Время ожидания загрузки вложения истекло.",
+  "error.remote.uploadStopped": "Загрузка остановилась. Проверьте подключение и повторите попытку.",
   "error.remote.hostSessionActive": "На хосте уже есть активный удалённый сеанс.",
   "error.remote.tooManyConnections": "Активных удалённых подключений слишком много.",
   "error.remote.serverRequestFailed": "Запрос к серверу не выполнен.",
@@ -245,7 +248,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Эта передача владения больше недоступна. Попросите владельца отправить её снова.",
   "error.remote.channelsUnsupported": "Обновите этот сервер на компьютере, чтобы использовать каналы.",
-  "error.remote.channelDeleteUnsupported": "Обновите этот сервер на компьютере, чтобы удалять каналы.",
   "error.remote.historyRefreshFailed": "Сообщение отправлено, но историю чата обновить не удалось.",
   "error.remote.taskHistoryRefreshFailed": "Задача изменена, но историю чата обновить не удалось.",
   "error.remote.serverNotLoaded": "Не удалось загрузить сервер. Повторите попытку.",

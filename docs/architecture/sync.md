@@ -77,7 +77,8 @@ row is the one from before the batch, also when the batch deletes it.
 that are not in the log window, for example the target of a quoted reply. The host sends them
 before the rows. The client keeps them in a side map (`SyncLog.references()`), not in `rows()`.
 A later row or delete with the same key changes or removes the entry, also when the row is older
-than the window. A reset, `sync-unavailable` or a failure clears the map.
+than the window. The client also puts each changed row that is older than the window in this map,
+because a reply in the same batch can refer to it. A reset, `sync-unavailable` or a failure clears the map.
 
 `SYNC_LIMITS` sets the bounds: 1,000 entries and 192 KiB in each chunk, 50,000 keys in a
 collection, 200 rows in a log window or page, 128 characters in a key, 1,024 characters in a log
@@ -145,6 +146,14 @@ interface SyncHostLog<Viewer> {
    (WebSocket close 1008, "Sync client is too slow"). A socket that sends a large response slowly
    but makes progress stays open. The client connects again and subscribes with its versions, so
    it gets only the diff. A barrier sends the held changes before its answer.
+
+The WebRTC host peer has its own queue of events for each phone, desktop or browser
+(`src/main/team-webrtc-host-peer.ts`). A `sync-*` frame goes before the live text (`conversation-delta`,
+`agent-task-conversation-delta`) that waits at the end of that queue, and stays behind all other events and
+earlier sync frames. So the text of other agents does not delay a barrier or a chat page on a slow link. A client can
+get text after a page that already has it, and skips it by its revision. Do not join waiting text events: a page
+read between two joined parts would show the first part two times. The `events` channel holds at most 64 KiB in the
+WebRTC buffer, because frames in that buffer cannot change their order.
 
 The host collections read the row key directly from the encoded wire row (`id`, `agentId` for
 `conversation-reads.v1`, `snapshot` for a snapshot) and check it with `isSyncKey`. The message logs
@@ -328,12 +337,12 @@ delete and the end of a stream, not for each streaming delta.
 A client rebuilds the HTTP page from a log, its meta collection and the log references, with the
 pure helpers in `packages/team-client/src/sync-pages.ts`:
 
-- `conversationPageFromSync(rows, meta, references, {olderCursor, newerCount})` gives the
+- `conversationPageFromSync(rows, meta, references, {olderCursor})` gives the
   `ConversationPage` of `GET /v1/agents/<id>/conversation-page` after the client HTTP adapter
   (`botId` becomes `agentId`). For the latest page, pass all rows of the handle and the handle
   `olderCursor()`. The page equals the HTTP page with `limit` equal to the number of rows, because
-  the window starts at a turn boundary. For an older page, pass the rows of that page and
-  `newerCount`, the number of rows after it.
+  the window starts at a turn boundary. For an older page, pass the rows of that page and a
+  meta with `messageCount` less the number of rows after it.
 - `channelPageFromSync(rows, meta, {olderCursor})` gives the latest `ChannelPage` of
   `POST /v1/channels/read`. It keeps the rows from `meta.olderCursor`.
 - Each helper returns `null` while the meta and the log do not agree (the two arrive in separate
@@ -382,7 +391,7 @@ does not subscribe to `conversation-meta.v1` or `channel-meta.v1`.
   as the meta collection of that viewer (`readState` is for the viewer).
 - The log gives the meta with its own `meta(viewer, param)` method, not in `latest` or `since`. The
   rows of a `shared: true` log stay shared by `teamSyncSharedKey`. The hub reads the meta for each
-  viewer after the rows and keys its per-flush cache by `teamSyncViewerKey`, so two members with
+  viewer after the rows and keys its per-flush cache by the `key` of `teamSyncViewer`, so two members with
   the same role, capabilities and hidden agents never get the `readState` of the other member. A log
   with `sharedMeta: true` (`channel-messages.v1`) shares the meta by `teamSyncSharedKey`, as
   `channel-meta.v1` does.
@@ -440,9 +449,8 @@ load, so the first load reads the synced handles and does not send the same HTTP
 ### Desktop with a joined server
 
 - Each desktop spec has the same `name` as the shared spec. Its decoder sends the row through the
-  desktop HTTP pipeline: `decodeRemoteResponseBody` with the HTTP method and path, then
-  `addRemoteWireExtensions`, then the decoder of the IPC read. Thus the synced value is the same as
-  the HTTP value.
+  desktop HTTP pipeline: `decodeRemoteBody` with the HTTP method and path, then the decoder of the
+  IPC read. Thus the synced value is the same as the HTTP value.
 - A global collection opens when the server is online and the host has the capability that its
   route needs. A change of these capabilities opens the collections again.
 - `agents.v1`, `channels.v1`, `hidden-agents.v1`, `notification-levels.v1` and
@@ -566,7 +574,7 @@ load, so the first load reads the synced handles and does not send the same HTTP
 2. Add the host reader. `read(viewer)` must apply the same visibility as the HTTP route; share the
    function. Return `null` when the viewer does not have the capability that the route needs.
    Encode the value with `sources.response(...)` and the HTTP method and path, so that the row is
-   the HTTP JSON. The per-flush cache key (`teamSyncViewerKey`) has the member, the role, the
+   the HTTP JSON. The per-flush cache key (the `key` of `teamSyncViewer`) has the member, the role, the
    protocol, all capabilities and the hidden agents, so viewers do not mix. Set `shared: true` only
    when the rows do not depend on the member: the hub then uses `teamSyncSharedKey` (the role, the
    protocol, the capabilities and the hidden agents), and members with the same view share one
@@ -683,7 +691,8 @@ frames in memory to a real `TeamWebRtcHostPeer`, with the end-to-end authenticat
 counts the sync `event-control` and `event` frames and the host HTTP calls. It checks the first
 channel sync, a live change, a drop and a reconnect that gets only the diff, a lost sync event frame
 that causes `event-reset` and a resubscribe, and the `agent-messages.v1` log before and after a
-reconnect. It does not run ICE, DTLS or Signal. The report is
+reconnect. It also breaks the link at each sign-in frame of the client, and checks that the client
+connects again with no Retry. It does not run ICE, DTLS or Signal. The report is
 `.openbot-build/remote-server-sync-webrtc-e2e/report.json`.
 
 `bun scripts/web-multi-host-sync-e2e.ts` runs the real web runtime and host pool against scripted

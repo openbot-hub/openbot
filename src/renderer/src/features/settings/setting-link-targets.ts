@@ -1,7 +1,7 @@
 import type { AppInfo, SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { AgentSettingLinkId } from "@openbot/ui/features/conversation/agent-setting-links";
-import { type SettingsTab, settingsTabShown } from "./settings-tabs";
+import { navItem, type SettingsTab, settingsRowShown, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
 
@@ -18,6 +18,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "general.agent-steps": { tab: "general", row: "settings.showAgentSteps.title" },
   "general.compact-message-actions": { tab: "general", row: "settings.compactMessageActions.title" },
   "general.external-links": { tab: "general", row: "settings.externalLinks.title" },
+  "general.analytics": { tab: "general", row: "settings.analytics.title" },
   "appearance.theme": { tab: "appearance", row: "settings.appearance.theme.title" },
   "appearance.language": { tab: "appearance", row: "settings.language.title" },
   "appearance.interface-size": { tab: "appearance", row: "settings.interfaceSize.title" },
@@ -33,11 +34,14 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "notifications.preview": { tab: "notifications", row: "settings.notificationPreview.title" },
   "notifications.task-sound": { tab: "notifications", row: "settings.taskSound.title" },
   "notifications.action-sounds": { tab: "notifications", row: "settings.soundFeedback.title" },
+  "keyboard.ask-screen": { tab: "keyboard", row: "agent.screenAsk.title" },
   "voice.dictation": { tab: "voice", row: "settings.voice.dictation.section" },
   "voice.dictation-language": { tab: "voice", row: "settings.voice.language.section" },
+  "voice.preferred-languages": { tab: "voice", row: "settings.voice.languages.title" },
   "voice.read-replies": { tab: "voice", row: "settings.voice.speech.readReplies.title" },
   "voice.speech-voice": { tab: "voice", row: "settings.voice.speech.voice.title" },
   "voice.speech-speed": { tab: "voice", row: "settings.voice.speech.speed.title" },
+  "voice.turn-pause": { tab: "voice", row: "settings.voice.pause.title" },
   "voice.talk-key": { tab: "voice", row: "settings.voice.talkKey.title" },
   "voice.codex-live": { tab: "voice", row: "settings.voice.speech.codexLive.title" },
   "voice.server": { tab: "voice", row: "settings.voice.server.section" },
@@ -50,6 +54,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "dock.show": { tab: "agent-dock", row: "settings.agentDock.show.title" },
   "dock.agents": { tab: "agent-dock", row: "settings.agentDock.agents.title" },
   "computer-use.permissions": { tab: "computer-use", row: "computerUse.permissions.title" },
+  "computer-use.browser-profiles": { tab: "computer-use", row: "computerUse.browserProfileAccess.title" },
   "updates.track": { tab: "updates", row: "settings.updates.earlyAccess.title" },
   "updates.auto-install": { tab: "updates", row: "settings.updates.autoInstall.title" },
 };
@@ -71,7 +76,10 @@ export function appSettingRowOpener(
 ): (settingId: AppSettingLinkId) => (() => void) | undefined {
   return (settingId) => {
     const current = surface();
+    if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
-    return settingsTabShown(target.tab, current) ? () => openRow(target.tab, target.row) : undefined;
+    const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
+    const rowShown = row === undefined || settingsRowShown(row, current.platform);
+    return settingsTabShown(target.tab, current) && rowShown ? () => openRow(target.tab, target.row) : undefined;
   };
 }

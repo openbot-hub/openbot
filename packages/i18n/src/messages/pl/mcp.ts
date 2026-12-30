@@ -25,11 +25,14 @@ export const messages = {
   "mcp.local.docs": "Instrukcja konfiguracji",
   "mcp.signIn.description":
     "Zaloguj się do konta {name}. OpenBot otrzyma narzędzia dostępne dla tego konta, ale nie hasło.",
+  "mcp.signIn.preparing": "Przygotowywanie logowania…",
   "mcp.signIn.waiting": "Oczekiwanie na przeglądarkę…",
   "mcp.signIn.continue": "Przejdź do {name}",
+  "mcp.signIn.connectAgain": "Połącz ponownie",
   "mcp.signIn.pageDescription": "Ta strona jest otwarta w przeglądarce na: {host}. Zaloguj się tutaj.",
   "mcp.signIn.copyHint": "Jeśli strona się nie wczytuje, skopiuj link i otwórz go w innej przeglądarce.",
   "mcp.signIn.copyLink": "Kopiuj link",
+  "mcp.signIn.otherDevice": "Zalogowano na innym urządzeniu?",
   "mcp.signIn.pasteHint":
     "Jeśli logujesz się na innym urządzeniu, skopiuj na końcu adres z jego przeglądarki i wklej go tutaj.",
   "mcp.test.connected": {
@@ -131,12 +134,6 @@ export const messages = {
     many: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minutach.",
     other: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minuty.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minucie.",
-    few: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    many: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    other: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minuty.",
-  },
   "mcp.panel.addSignInApp": "Dodaj aplikację logowania",
   "mcp.panel.appTitle": "Aplikacja logowania",
   "mcp.panel.appDescription":
@@ -174,6 +171,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Jeśli przeglądarka nie wróci do OpenBot, skopiuj wyświetlany adres i wklej go tutaj.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot nie może sam odebrać logowania z przeglądarki. Gdy skończysz, skopiuj wyświetlany adres i wklej go tutaj.",
+  "mcp.signIn.relayStepAllow": "Zaloguj się i zezwól na dostęp.",
+  "mcp.signIn.relayStepNotLoaded": "Ostatnia strona się nie wczyta. To prawidłowe.",
+  "mcp.signIn.relayStepCopy": "Kliknij pasek adresu i skopiuj cały adres.",
+  "mcp.signIn.relayStepPaste": "Wróć do OpenBot i wklej adres poniżej.",
   "mcp.signIn.relayAddress": "Adres z przeglądarki",
   "mcp.signIn.relaySend": "Wyślij",
   "mcp.panel.callbackUrlRelayed":

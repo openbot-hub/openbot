@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Brak połączenia z internetem",
   "composer.providerWait.offline": "{provider} nie może odpowiedzieć, dopóki ten komputer nie wróci do sieci.",
   "composer.providerWait.silent": "Czas bez aktualizacji od {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Brak odpowiedzi",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} od kilku minut nic nie przysyła. Ponowienie zatrzyma tę turę i wyśle twoją wiadomość jeszcze raz.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} od kilku minut nic nie przysyła. Nie można ponowić, bo agent mógł już wykonać część pracy. Poczekaj albo go zatrzymaj.",
+  "composer.providerWait.stop": "Zatrzymaj",
   "composer.notice.dismiss": "Zamknij błąd",
   "composer.signIn.title": "Wymagane logowanie",
   "composer.signIn.body": "Zaloguj się do {provider}, aby wysyłać wiadomości.",
@@ -77,6 +83,8 @@ export const messages = {
   "composer.voice.starting": "Uruchamianie nagrywania głosu",
   "composer.voice.requesting": "Prośba o dostęp do mikrofonu",
   "composer.voice.transcribing": "Transkrypcja promptu głosowego",
+  "composer.voice.transcribingPlaceholder": "Transkrypcja nagrania…",
+  "composer.voice.textAfterStop": "Tekst pojawi się tutaj po zatrzymaniu nagrywania.",
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól OpenBot używać mikrofonu w ustawieniach systemowych.",
@@ -95,6 +103,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Załącz ponownie {name}",
   "composer.placeholder.hostSetup": "Dokończ konfigurację dostawcy na hoście, aby zacząć",
   "composer.placeholder.connectHost": "Połącz się z hostem, aby zacząć",
+  "composer.placeholder.sendLater": "Napisz wiadomość. Zostanie wysłana, gdy {server} wróci",
   "composer.placeholder.hostSleeping": "Ten serwer śpi. Naciśnij klawisz lub kliknij, aby go wybudzić",
   "composer.placeholder.hostWaking": "Wybudzanie serwera…",
   "composer.placeholder.cliSetup": "Dokończ konfigurację CLI agenta, aby zacząć",
@@ -108,11 +117,13 @@ export const messages = {
     "Sugerowana wiadomość: {text}. Naciśnij Tab, aby jej użyć, lub Esc, aby ją usunąć.",
   "composer.add.label": "Dodaj do promptu",
   "composer.add.files": "Załącz pliki",
+  "composer.add.tooltip": "Załącz pliki i nie tylko",
   "composer.add.teach": "Naucz zadania",
   "composer.add.skill": "Użyj umiejętności",
   "composer.upload.cancel": "Anuluj przesyłanie",
   "composer.upload.uploading": "Przesyłanie {name}",
   "composer.upload.progress": "{sent} z {total}",
+  "composer.upload.stalled": "Brak postępu. Sprawdź połączenie.",
   "composer.upload.failed": "Nie udało się przesłać",
   "composer.upload.retry": "Ponów {name}",
   "composer.voice.progress": "Pobieranie modelu głosowego {progress}%",
@@ -122,8 +133,13 @@ export const messages = {
     "Nagrywanie zatrzymało się po osiągnięciu limitu 10 minut. Nagrana treść jest w wiadomości.",
   "composer.voice.microphoneStopped":
     "Mikrofon przestał działać. To, co zostało powiedziane do tej chwili, jest w wiadomości.",
+  "composer.voice.leftChat":
+    "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta. Nagrana treść jest w tamtej wiadomości.",
+  "composer.voice.stopped.limit": "Nagrywanie zatrzymało się po osiągnięciu limitu 10 minut.",
+  "composer.voice.stopped.microphone": "Mikrofon przestał działać.",
+  "composer.voice.stopped.left": "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta.",
   "composer.voice.languageNotice":
-    "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, użyj większego modelu ({size}). Tekst pojawi się wtedy po zatrzymaniu.",
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
@@ -157,6 +173,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Nie udało się przygotować modelu głosowego. Spróbuj ponownie.",
   "composer.voice.noSpeechRecorded": "Nie nagrano mowy.",
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
+  "composer.voice.otherLanguageOffer":
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}” nie przesłał dźwięku.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon nie przesłał dźwięku.",
@@ -166,6 +184,7 @@ export const messages = {
     "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Otwórz ustawienia dźwięku komputera i wybierz mikrofon jako urządzenie wejściowe.",
+  "composer.voice.dictationFailed": "Nie udało się rozpocząć dyktowania.",
   "composer.voice.readFailed": "Nie udało się przeczytać odpowiedzi na głos.",
   "composer.voice.languageUnsupported":
     "Nie udało się przeczytać odpowiedzi na głos. Ten język nie jest jeszcze dostępny.",

@@ -104,7 +104,8 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   openSignInPage?: { site: SignInPageSite; open: (url: string) => Promise<void>; otherDevice?: string };
   privateTemp?: ProviderTempOptions | undefined;
   launchProcess?: ProcessLaunch | undefined;
-  onSignInUrl?: (url: string) => void;
+  folder?: (() => string) | undefined;
+  onSignInUrl?: (page: URL, userCode: string | null) => void;
   refusal?: ((argv: readonly string[]) => () => Promise<string | null>) | undefined;
 }) {
   if (options.openSignInPage?.site === "google" && process.platform === "win32")
@@ -124,6 +125,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   const child = yield* Effect.acquireRelease(
     Effect.try({
       try: () => {
+        const cwd = options.folder?.() ?? process.cwd();
         return spawnWithProviderTemp(options.privateTemp, (tempEnv): StreamedProcess => {
           const childEnv = {
             ...env,
@@ -134,13 +136,13 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             return options.launchProcess({
               command: target.command,
               args: target.args,
-              cwd: process.cwd(),
+              cwd,
               env: childEnv,
               windowsVerbatimArguments: target.windowsVerbatimArguments,
             });
-          const launch = withParentDeathSignal(target.command, target.args, { env: childEnv });
+          const launch = withParentDeathSignal(target.command, target.args, { cwd, env: childEnv });
           const spawned = spawn(launch.command, launch.args, {
-            cwd: process.cwd(),
+            cwd,
             env: childEnv,
             windowsVerbatimArguments: target.windowsVerbatimArguments,
             stdio: ["pipe", "pipe", "pipe"],
@@ -329,7 +331,9 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             return signInFailed(sourceText("error.provider.codeLoginNoLink"));
           registerSecretValue(page.toString());
           registerSecretValue(attempt.attemptId);
-          options.onSignInUrl(page.toString());
+          const userCode = typeof attempt.userCode === "string" ? attempt.userCode : null;
+          if (userCode) registerSecretValue(userCode);
+          options.onSignInUrl(page, userCode);
           const params = { methodId: options.methodId, _meta: { action: "complete", attemptId: attempt.attemptId } };
           send({ id: 4, method: "authenticate", params });
         } else if (message.id === 4) {

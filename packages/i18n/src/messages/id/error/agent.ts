@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Argumen pencarian alat tidak valid. Gunakan skema yang ditetapkan dan nama lengkap asli alat.",
   "error.agent.mcpTaskToolsOff":
-    "Alat tidak dijalankan. Alat OpenBot nonaktif dalam tugas yang dikirim oleh server lain atau aplikasi. Hanya delegasi yang berjalan, jika akses pengirim mengizinkannya. Jangan mencoba alat OpenBot lain dalam tugas ini. Berikan jawaban Anda sebagai teks. Jika alat dari server yang mengirim tugas menerima file, Anda dapat mengirim file dengan alat itu.",
+    "Alat tidak dijalankan. Alat OpenBot nonaktif dalam tugas yang dikirim oleh server lain atau aplikasi. Hanya delegasi yang berjalan, jika akses pengirim mengizinkannya. Jangan mencoba alat OpenBot lain dalam tugas ini. Berikan jawaban Anda sebagai teks.",
   "error.agent.toolCallArgumentsNotObject":
     "Alat tidak dijalankan. Dalam tool_call, nilai arguments harus berupa objek JSON, bukan teks. Kirim ulang panggilan dengan objek sebagai nilai arguments.",
   "error.agent.toolCallDiscoveryTool":
@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.profileGenerationBusy": "Pembuatan profil sedang sibuk. Coba lagi sebentar lagi.",
   "error.agent.instructionsHiddenSecrets":
     "Instruksi berisi rahasia yang tidak dapat dilihat skrip. Ubah instruksi di pengaturan agen di OpenBot.",
+  "error.agent.routineHiddenText":
+    "Rutinitas ini memiliki bagian yang tidak dapat dilihat skrip, seperti alamat email atau kunci, dan perubahan ini akan menghapusnya. Kirim teks dengan nilai aslinya, atau ubah rutinitas di OpenBot.",
   "error.agent.instructionsChanged":
     "Agen mengubah file instruksi. Perubahan terakhir Anda tidak tersimpan. Ulangi perubahan itu.",
   "error.agent.initialMessageRequired": "Masukkan pesan awal.",
@@ -102,6 +104,8 @@ export const messages = {
     "Model “{model}” tidak mendukung tingkat upaya penalaran “{effort}”. Tingkat yang didukung: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” tidak memiliki pengaturan upaya penalaran sehingga tingkat upayanya tidak dapat diubah.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot belum membaca tingkat upaya penalaran model “{model}”. Atur model sekarang tanpa tingkat upaya, lalu atur lagi tingkat upayanya dalam beberapa menit.",
   "error.agent.providerNotConnected": "{provider} belum terhubung. Hubungkan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModelInSettings":
     "Tidak ada model yang tersedia di {provider} maupun di penyedia lain yang sudah Anda masuki. Masuk ke penyedia atau ubah penyedia bawaan di Pengaturan server → Penyedia.",
@@ -154,6 +158,8 @@ export const messages = {
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet, lalu kirim pesan untuk melanjutkan.",
   "error.agent.compactionConnectionLostAddress":
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet. Pastikan juga nilai {variable} di bagian Variabel dalam pengaturan {provider} adalah alamat API layanan model Anda, yang biasanya berakhiran /v1. Lalu kirim pesan.",
+  "error.agent.offlineRunsAgain":
+    "{provider} tidak dapat membalas karena komputer ini tidak memiliki koneksi internet. Pesan akan dijalankan lagi saat koneksi kembali.",
   "error.agent.compactionLoopStopped":
     "{provider} berkali-kali memadatkan konteks, tetapi konteks tetap terlalu penuh untuk melanjutkan. OpenBot menghentikan giliran ini. Pilih model dengan jendela konteks yang lebih besar. Jika Anda atau agen mengubah waktu pemadatan {provider}, batalkan perubahan itu.",
   "error.agent.compactionLoopFreshSession":
@@ -186,6 +192,12 @@ export const messages = {
     "Program lain masih menggunakan folder agen ini, misalnya program yang dimulai oleh agen. Tutup program itu atau mulai ulang komputer yang menjalankan agen ini, lalu hapus agen lagi.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Agen tidak dihapus, tetapi beberapa filenya mungkin sudah terhapus. Minta administrator komputer yang menjalankan agen ini untuk menghapus sisanya, lalu hapus agen lagi.",
+  "error.agent.deletedFolderHeld":
+    "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
+  "error.agent.deletedFolderRefused":
+    "Windows menolak penghapusan beberapa file agen yang sudah dihapus. Tutup program yang dimulai agen itu, atau mulai ulang komputernya, lalu OpenBot akan menghapus filenya secara otomatis. Jika masih ada file di folder Agents milik OpenBot, minta administrator menghapusnya.",
   "error.agent.deleteWhenFolderFree":
     "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",
@@ -225,6 +237,19 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
   "error.agent.backupModelsProviderPaused":
     "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: semuanya sedang mencapai batas atau baru saja gagal. Tambahkan satu dari penyedia lain di pengaturan agen.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: model cadangan tidak berfungsi di sini dengan izin Hanya ruang kerja. Tambahkan model cadangan dari Claude atau ChatGPT di pengaturan agen.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan masih dalam proses mulai. Coba lagi sebentar lagi.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: Anda perlu masuk ke penyedia model cadangan. Masuk dahulu, lalu coba lagi.",
+  "error.agent.backupNoteShort": "{detail}\n\nTidak ada model cadangan yang siap.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":
@@ -233,6 +258,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Panjang data melebihi {limit} karakter.",
   "error.agent.automationRateLimited":
     "Dalam satu jam terakhir, skrip lokal menjalankan rutinitas agen ini {limit} kali. Coba lagi nanti.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Hanya ruang kerja hanya tersedia di macOS untuk penyedia ini. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.workspaceOnlyMacOnly":
     "Untuk penyedia ini, izin Hanya ruang kerja hanya tersedia di macOS. Pilih Akses penuh di pengaturan agen.",
   "error.agent.lowMemory":
@@ -273,6 +300,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "File berhasil dibuat, tetapi OpenBot gagal menyimpannya di obrolan.",
   "error.agent.mcpServerDeclined": "Pengguna tidak mengizinkan perubahan server MCP ini. Tidak ada yang berubah.",
   "error.agent.mcpToolDeclined": "Pengguna tidak mengizinkan panggilan alat MCP ini. Alat tidak dijalankan.",
+  "error.agent.mcpServerNotForAgent":
+    "Aplikasi {name} tidak aktif untuk agen ini. Pengguna dapat memilih agen yang dapat menggunakannya di Marketplace > Aplikasi > {name} > Agen.",
   "error.agent.mcpServerNotSaved": "Server MCP tidak merespons sehingga tidak disimpan. {error}",
   "error.agent.mcpServerKeysMove":
     "Server MCP {name} menyimpan kunci untuk servernya saat ini. Minta pengguna mengubah alamat, perintah, argumen, atau metode koneksinya di Marketplace > Aplikasi > {name}.",
@@ -292,6 +321,8 @@ export const messages = {
     "Area tersebut tidak berada dalam satu layar. Gunakan titik desktop di dalam batas satu layar dari list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot tidak memiliki izin Perekaman Layar. Minta pengguna membuka Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar & Audio Sistem, mengaktifkan OpenBot, lalu menutup dan membuka kembali OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "Izinkan Perekaman Layar untuk OpenBot di Pengaturan Sistem. Lalu tutup dan buka kembali OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot belum memiliki izin Perekaman Layar sehingga tidak dapat menampilkan daftar jendela. Untuk mengambil tangkapan layar, panggil capture_screen dengan target screen. Pengguna menyetujui pengambilan gambar terlebih dahulu, lalu macOS dapat meminta izin tersebut.",
   "error.agent.screenCaptureEmptyWindows":
@@ -304,6 +335,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",
+  "error.agent.retryAfterWork":
+    "Agen sudah melakukan sebagian pekerjaan di giliran ini. Hentikan, lalu kirim ulang pesannya.",
+  "error.agent.retryWorksAgain": "Agen bekerja lagi. Pesan tidak dikirim ulang.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
+  "error.agent.subagentTimedOut": "Waktu subagen habis.",
+  "error.agent.subagentStartFailed": "Gagal memulai thread subagen.",
+  "error.agent.subagentDisconnected": "Penyedia subagen terputus.",
+  "error.agent.subagentFailed": "Subagen gagal.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -41,7 +41,7 @@ interface ExtensionEvents {
   agent_input_action: { kind: "prompt" | "approval"; decision: "answered" | "accept" | "decline"; result: Result };
   x_reply_action: { action: XReplyAction; attempts?: number; reached?: boolean };
   browser_sharing_action: { action: "site_removed" | "enabled" | "disabled" };
-  browser_sharing_ask: { kind: AskKind; choice: AskChoice | "timeout" };
+  browser_sharing_ask: { kind: AskKind; choice: AskChoice | "timeout" | "unshown" };
   analytics_preference_changed: { enabled: false };
 }
 
@@ -66,7 +66,7 @@ const EVENT_RULES: Rules = {
   agent_input_action: { kind: ["prompt", "approval"], decision: ["answered", "accept", "decline"], result: RESULTS },
   x_reply_action: { action: X_REPLY_ACTIONS, attempts: "count", reached: "boolean" },
   browser_sharing_action: { action: ["site_removed", "enabled", "disabled"] },
-  browser_sharing_ask: { kind: ASK_KINDS, choice: [...ASK_CHOICES, "timeout"] },
+  browser_sharing_ask: { kind: ASK_KINDS, choice: [...ASK_CHOICES, "timeout", "unshown"] },
   analytics_preference_changed: { enabled: "boolean" },
 };
 
@@ -101,11 +101,35 @@ function regionDefault(): boolean {
   return analyticsOnByDefault(languageRegion(navigator.language), Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
 
-export async function analyticsLinked(session: ExtensionSession | null): Promise<boolean> {
-  if (session?.user.analyticsEnabled === false) return false;
+interface AnalyticsChoice {
+  enabled: boolean;
+  at: number;
+  unsent: boolean;
+}
+
+async function accountChoice(accountId: string): Promise<AnalyticsChoice | null> {
   const choice = (await chrome.storage.local.get(CHOICE_KEY))[CHOICE_KEY];
-  if (session && isDynamicRecord(choice) && choice.accountId === session.user.id && isBoolean(choice.enabled))
-    return choice.enabled;
+  if (!isDynamicRecord(choice) || choice.accountId !== accountId || !isBoolean(choice.enabled)) return null;
+  const at = isNumber(choice.at) && Number.isSafeInteger(choice.at) ? choice.at : Date.now();
+  return { enabled: choice.enabled, at, unsent: choice.unsent === true };
+}
+
+export async function unsentAnalyticsChoice(accountId: string): Promise<{ enabled: boolean; at: number } | null> {
+  const choice = await accountChoice(accountId);
+  return choice?.unsent ? { enabled: choice.enabled, at: choice.at } : null;
+}
+
+export async function markAnalyticsChoiceSent(accountId: string, at: number): Promise<void> {
+  const choice = await accountChoice(accountId);
+  if (!choice?.unsent || choice.at !== at) return;
+  await chrome.storage.local.set({ [CHOICE_KEY]: { enabled: choice.enabled, at, accountId } });
+}
+
+export async function analyticsLinked(session: ExtensionSession | null): Promise<boolean> {
+  const choice = session ? await accountChoice(session.user.id) : null;
+  if (choice?.unsent) return choice.enabled;
+  if (session?.user.analyticsEnabled === false) return false;
+  if (choice) return choice.enabled;
   return session?.user.analyticsEnabled ?? regionDefault();
 }
 
@@ -197,7 +221,9 @@ export async function setAnalyticsLinked(enabled: boolean): Promise<void> {
   const session = await readSession();
   if (!enabled && ANALYTICS_URL && session && (await analyticsLinked(session)))
     send("analytics_preference_changed", { enabled: false }, session.user.id);
-  await chrome.storage.local.set({ [CHOICE_KEY]: { enabled, at: Date.now(), accountId: session?.user.id ?? null } });
+  await chrome.storage.local.set({
+    [CHOICE_KEY]: { enabled, at: Date.now(), accountId: session?.user.id ?? null, unsent: session !== null },
+  });
   if (!session) return;
   const updated = { ...session, user: { ...session.user, analyticsEnabled: enabled } };
   await saveSession(updated);

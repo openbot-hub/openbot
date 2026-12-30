@@ -7,7 +7,15 @@ interface OpenFilePickerOptions {
   types?: { accept?: Record<string, string | string[]> }[];
 }
 
-function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
+type PasskeyOptions = CredentialRequestOptions & CredentialCreationOptions;
+type PasskeyAnswer<Options> = (target: typeof globalThis, options: Options | undefined) => Promise<never> | null;
+
+function matchChromePageValues(
+  hostArch: string,
+  chromeVersion: string,
+  systemVersion: string,
+  promptRefusedMarker: string,
+): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
   const onMac = navigator.userAgent.includes("Macintosh");
@@ -42,6 +50,95 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     return shared ?? new WeakMap<object, string>();
   };
   const natives = sharedNatives();
+
+  const browserBrands = (full: boolean): { brand: string; version: string }[] => {
+    const majorVersion = Number.parseInt(chromeVersion, 10);
+    const greaseCharacters = [" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"] as const;
+    const greaseVersions = ["8", "99", "24"] as const;
+    const greaseVersion = greaseVersions[majorVersion % greaseVersions.length] ?? "8";
+    const greaseCharacter = greaseCharacters[majorVersion % greaseCharacters.length] ?? " ";
+    const nextGreaseCharacter = greaseCharacters[(majorVersion + 1) % greaseCharacters.length] ?? "(";
+    const grease = {
+      brand: `Not${greaseCharacter}A${nextGreaseCharacter}Brand`,
+      version: full ? `${greaseVersion}.0.0.0` : greaseVersion,
+    };
+    const chromium = { brand: "Chromium", version: full ? chromeVersion : `${majorVersion}` };
+    return majorVersion % 2 === 0 ? [grease, chromium] : [chromium, grease];
+  };
+
+  const installUserAgentData = (target: typeof globalThis): void => {
+    const prototype = target.Navigator.prototype;
+    if ("userAgentData" in prototype) return;
+    if (!target.isSecureContext) return;
+    const platform = onMac ? "macOS" : onWindows ? "Windows" : "Linux";
+    const numbers = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/u.exec(systemVersion);
+    const platformVersion =
+      onLinux || onWindows || !numbers ? "" : `${numbers[1]}.${numbers[2] ?? 0}.${numbers[3] ?? 0}`;
+    const highEntropy = {
+      architecture: hostArch === "arm64" ? "arm" : hostArch === "x64" ? "x86" : "",
+      bitness: hostArch === "arm64" || hostArch === "x64" ? "64" : "",
+      model: "",
+      platformVersion,
+      uaFullVersion: chromeVersion,
+      fullVersionList: browserBrands(true),
+      wow64: false,
+      formFactors: ["Desktop"],
+    };
+    type UserAgentDataValues = {
+      brands: { brand: string; version: string }[];
+      mobile: boolean;
+      platform: string;
+      architecture?: string;
+      bitness?: string;
+      model?: string;
+      platformVersion?: string;
+      uaFullVersion?: string;
+      fullVersionList?: { brand: string; version: string }[];
+      wow64?: boolean;
+      formFactors?: string[];
+    };
+    const lowEntropy = (): UserAgentDataValues => ({ brands: browserBrands(false), mobile: false, platform });
+    const getHighEntropyValues = nativeProxy(
+      target,
+      (hints: string[] = []) => {
+        const values = lowEntropy();
+        for (const hint of hints) {
+          if (hint === "architecture") values.architecture = highEntropy.architecture;
+          if (hint === "bitness") values.bitness = highEntropy.bitness;
+          if (hint === "model") values.model = highEntropy.model;
+          if (hint === "platformVersion") values.platformVersion = highEntropy.platformVersion;
+          if (hint === "uaFullVersion") values.uaFullVersion = highEntropy.uaFullVersion;
+          if (hint === "fullVersionList") values.fullVersionList = highEntropy.fullVersionList;
+          if (hint === "wow64") values.wow64 = highEntropy.wow64;
+          if (hint === "formFactors") values.formFactors = highEntropy.formFactors;
+        }
+        return target.Promise.resolve(values);
+      },
+      (method, self: unknown, args: [string[]?]) => method.apply(self, args),
+    );
+    const toJSON = nativeProxy(target, lowEntropy, (method, self: unknown) => method.call(self));
+    natives.set(getHighEntropyValues, "getHighEntropyValues");
+    natives.set(toJSON, "toJSON");
+    const userAgentDataPrototype = {};
+    Object.defineProperties(userAgentDataPrototype, {
+      getHighEntropyValues: { value: getHighEntropyValues, configurable: true },
+      toJSON: { value: toJSON, configurable: true },
+      [Symbol.toStringTag]: { value: "NavigatorUAData" },
+    });
+    const userAgentData = Object.create(userAgentDataPrototype);
+    Object.defineProperties(userAgentData, {
+      brands: { value: browserBrands(false), enumerable: true },
+      mobile: { value: false, enumerable: true },
+      platform: { value: platform, enumerable: true },
+    });
+    const getter = nativeProxy(
+      target,
+      () => userAgentData,
+      (method, self: unknown) => method.call(self),
+    );
+    natives.set(getter, "get userAgentData");
+    Object.defineProperty(prototype, "userAgentData", { configurable: true, enumerable: true, get: getter });
+  };
 
   const removeTrapFrame = (error: unknown): void => {
     try {
@@ -106,46 +203,109 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     Object.defineProperty(owner, key, { ...descriptor, get: wrapped });
   };
 
+  const passkeyWaitLimitMs = 30_000;
+  const passkeyRefusal =
+    "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
   const securityKeyTransports = new Set(["usb", "nfc", "ble", "smart-card"]);
+  const onlySecurityKeyCanAnswer = (publicKey: PublicKeyCredentialRequestOptions): boolean => {
+    const hints: unknown[] = "hints" in publicKey && Array.isArray(publicKey.hints) ? publicKey.hints : [];
+    if (hints.includes("security-key") && !hints.includes("client-device") && !hints.includes("hybrid")) return true;
+    const credentials = Array.from(publicKey.allowCredentials ?? []);
+    return (
+      credentials.length > 0 &&
+      credentials.every((credential) => {
+        const transports = Array.from(credential.transports ?? []);
+        return transports.length > 0 && transports.every((transport) => securityKeyTransports.has(transport));
+      })
+    );
+  };
   const opensPasskeyDialog = (options: CredentialRequestOptions | undefined): boolean => {
     try {
       const publicKey = options?.publicKey;
       if (!publicKey || options.mediation === "conditional" || options.signal?.aborted) return false;
-      if ("hints" in publicKey && Array.isArray(publicKey.hints) && publicKey.hints.includes("security-key")) {
-        return false;
-      }
-      return !Array.from(publicKey.allowCredentials ?? []).some((credential) => {
-        const transports = Array.from(credential.transports ?? []);
-        return transports.length === 0 || transports.some((transport) => securityKeyTransports.has(transport));
-      });
+      return !onlySecurityKeyCanAnswer(publicKey);
     } catch {
       return false;
     }
   };
 
-  const refusePasskeyDialogs = (target: typeof globalThis): void => {
+  const refusePasskeyRequest = (target: typeof globalThis): Promise<never> =>
+    target.Promise.reject(new target.DOMException(passkeyRefusal, "NotAllowedError"));
+
+  const refusePasskeyDialog: PasskeyAnswer<CredentialRequestOptions> = (target, options) =>
+    opensPasskeyDialog(options) ? refusePasskeyRequest(target) : null;
+
+  const refuseBackgroundPasskeyCreation: PasskeyAnswer<CredentialCreationOptions> = (target, options) => {
+    try {
+      if (!options?.publicKey || options.signal?.aborted) return null;
+      return "mediation" in options && options.mediation === "conditional" ? refusePasskeyRequest(target) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const holdPasskeyAutofill: PasskeyAnswer<CredentialRequestOptions> = (target, options) => {
+    try {
+      if (!options?.publicKey || options.mediation !== "conditional" || options.signal?.aborted) return null;
+      const { signal } = options;
+      return new target.Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const passkeyWaitLimiter = (target: typeof globalThis) => {
+    const { AbortController, AbortSignal, DOMException } = target;
+    const startTimer = target.setTimeout.bind(target);
+    const stopTimer = target.clearTimeout.bind(target);
+    return (options: PasskeyOptions | undefined): { options: PasskeyOptions; stop: () => void } | null => {
+      try {
+        if (!options?.publicKey || options.mediation === "conditional") return null;
+        const pageSignal = options.signal;
+        const limit = new AbortController();
+        const signal = pageSignal === undefined ? limit.signal : AbortSignal.any([pageSignal, limit.signal]);
+        const limited = new Proxy<PasskeyOptions>(
+          {},
+          { get: (_empty, key: keyof PasskeyOptions) => (key === "signal" ? signal : options[key]) },
+        );
+        const timer = startTimer(
+          () => limit.abort(new DOMException(passkeyRefusal, "NotAllowedError")),
+          passkeyWaitLimitMs,
+        );
+        return { options: limited, stop: () => stopTimer(timer) };
+      } catch {
+        return null;
+      }
+    };
+  };
+
+  const answerPasskeyRequests = (
+    target: typeof globalThis,
+    name: "get" | "create",
+    answer: PasskeyAnswer<PasskeyOptions>,
+  ): void => {
     if (!("CredentialsContainer" in target)) return;
     const prototype = target.CredentialsContainer.prototype;
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, "get");
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
     if (!descriptor || typeof descriptor.value !== "function") return;
-    const get = nativeProxy(target, prototype.get, (method, self: unknown, args: [CredentialRequestOptions?]) => {
-      if (self instanceof target.CredentialsContainer && opensPasskeyDialog(args[0])) {
-        return target.Promise.reject(
-          new target.DOMException(
-            "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
-            "NotAllowedError",
-          ),
-        );
-      }
+    const native: (options?: PasskeyOptions) => Promise<Credential | null> = descriptor.value;
+    const limitWait = passkeyWaitLimiter(target);
+    const answering = nativeProxy(target, native, (method, self: unknown, args: [PasskeyOptions?]) => {
+      const onContainer = self instanceof target.CredentialsContainer;
+      const answered = onContainer ? answer(target, args[0]) : null;
+      if (answered) return answered;
+      const limited = onContainer && !onWindows ? limitWait(args[0]) : null;
       try {
-        return method.apply(self, args);
+        return limited ? method.call(self, limited.options).finally(limited.stop) : method.apply(self, args);
       } catch (error) {
         removeTrapFrame(error);
         throw error;
       }
     });
-    natives.set(get, "get");
-    Object.defineProperty(prototype, "get", { ...descriptor, value: get });
+    natives.set(answering, name);
+    Object.defineProperty(prototype, name, { ...descriptor, value: answering });
   };
 
   const refusePrintDialogs = (target: typeof globalThis): void => {
@@ -334,15 +494,15 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     Object.defineProperty(target, "showOpenFilePicker", { ...descriptor, value: picker });
   };
 
-  const debugVendor = 0x9245; // WEBGL_debug_renderer_info.UNMASKED_VENDOR_WEBGL
-  const debugRenderer = 0x9246; // WEBGL_debug_renderer_info.UNMASKED_RENDERER_WEBGL
+  const unmaskedVendorWebgl = 0x9245;
+  const unmaskedRendererWebgl = 0x9246;
   const laptopGpu = {
-    [debugVendor]: "Google Inc. (Intel)",
-    [debugRenderer]: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)",
+    [unmaskedVendorWebgl]: "Google Inc. (Intel)",
+    [unmaskedRendererWebgl]: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)",
   };
   const armBoardGpu = {
-    [debugVendor]: "Google Inc. (Broadcom)",
-    [debugRenderer]: "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)",
+    [unmaskedVendorWebgl]: "Google Inc. (Broadcom)",
+    [unmaskedRendererWebgl]: "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)",
   };
   const hostGpu = hostArch === "arm64" ? armBoardGpu : laptopGpu;
   const replaceSoftwareGpuName = (target: typeof globalThis): void => {
@@ -359,8 +519,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
           throw error;
         }
         const name = args[0];
-        if (typeof value !== "string" || (name !== debugVendor && name !== debugRenderer)) return value;
-        const renderer = name === debugRenderer ? value : method.call(self, debugRenderer);
+        if (typeof value !== "string" || (name !== unmaskedVendorWebgl && name !== unmaskedRendererWebgl)) return value;
+        const renderer = name === unmaskedRendererWebgl ? value : method.call(self, unmaskedRendererWebgl);
         return typeof renderer === "string" && /SwiftShader/i.test(renderer) ? hostGpu[name] : value;
       });
       natives.set(getParameter, "getParameter");
@@ -435,6 +595,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   };
 
   const install = (target: typeof globalThis): void => {
+    installUserAgentData(target);
     const existing = "chrome" in target && typeof target.chrome === "object" ? target.chrome : null;
     if (existing && "loadTimes" in existing && typeof existing.loadTimes === "function") return;
 
@@ -455,7 +616,9 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     });
     natives.set(maskedToString, "toString");
     Object.defineProperty(functionPrototype, "toString", { value: maskedToString });
-    if (onMac || onLinux) refusePasskeyDialogs(target);
+    if (onMac || onLinux) answerPasskeyRequests(target, "get", refusePasskeyDialog);
+    if (onWindows) answerPasskeyRequests(target, "get", holdPasskeyAutofill);
+    answerPasskeyRequests(target, "create", refuseBackgroundPasskeyCreation);
     refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
@@ -509,4 +672,12 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   install(globalThis);
 }
 
-contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [process.arch, PAGE_PROMPT_REFUSED_MARKER] });
+contextBridge.executeInMainWorld({
+  func: matchChromePageValues,
+  args: [
+    process.arch,
+    process.versions?.chrome ?? "0.0.0.0",
+    typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "",
+    PAGE_PROMPT_REFUSED_MARKER,
+  ],
+});

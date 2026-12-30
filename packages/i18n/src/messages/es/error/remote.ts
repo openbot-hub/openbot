@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Hay demasiados flujos del host abiertos.",
   "error.remote.streamSocketFailed": "El socket del flujo del host falló.",
   "error.remote.signalRecoveryFailed": "La recuperación de Remote Signal falló.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este ordenador no pudo conectarse a tiempo al servicio de conexión de OpenBot. Comprueba su conexión a internet, la VPN o el proxy e inténtalo de nuevo.",
   "error.remote.signalTimeout": "Se agotó el tiempo de la conexión de Remote Signal.",
   "error.remote.serverConnectionReplaced": "Se reemplazó la conexión al servidor.",
   "error.remote.selectedServerOffline": "El servidor seleccionado está sin conexión.",
@@ -184,6 +186,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Espera a que termine el archivo adjunto actual.",
   "error.remote.attachmentChanged": "El archivo cambió o no está disponible. Selecciónalo de nuevo.",
   "error.remote.uploadTimeout": "Se agotó el tiempo de carga del archivo adjunto.",
+  "error.remote.uploadStopped": "La subida se detuvo. Revisa la conexión e inténtalo de nuevo.",
   "error.remote.hostSessionActive": "El host ya tiene una sesión remota activa.",
   "error.remote.tooManyConnections": "Hay demasiadas conexiones remotas activas.",
   "error.remote.serverRequestFailed": "La solicitud al servidor falló.",
@@ -245,7 +248,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Esta transferencia de propiedad ya no está disponible. Pide al propietario que la envíe de nuevo.",
   "error.remote.channelsUnsupported": "Actualiza este servidor de escritorio para usar canales.",
-  "error.remote.channelDeleteUnsupported": "Actualiza este servidor de escritorio para eliminar canales.",
   "error.remote.historyRefreshFailed": "El mensaje se envió, pero no se pudo actualizar el historial del chat.",
   "error.remote.taskHistoryRefreshFailed": "La tarea se cambió, pero no se pudo actualizar el historial del chat.",
   "error.remote.serverNotLoaded": "OpenBot no pudo cargar el servidor. Inténtalo de nuevo.",

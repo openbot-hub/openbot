@@ -21,11 +21,14 @@ export const messages = {
   "mcp.local.address": "ที่อยู่",
   "mcp.local.docs": "คู่มือการตั้งค่า",
   "mcp.signIn.description": "ลงชื่อเข้าใช้บัญชี {name} ของคุณ OpenBot จะได้รับเครื่องมือที่บัญชีนั้นเข้าถึงได้ โดยไม่ได้รับรหัสผ่าน",
+  "mcp.signIn.preparing": "กำลังเตรียมการลงชื่อเข้าใช้…",
   "mcp.signIn.waiting": "กำลังรอเบราว์เซอร์…",
   "mcp.signIn.continue": "ไปที่ {name}",
+  "mcp.signIn.connectAgain": "เชื่อมต่ออีกครั้ง",
   "mcp.signIn.pageDescription": "หน้านี้เปิดอยู่ในเบราว์เซอร์บน {host} ลงชื่อเข้าใช้ที่นี่",
   "mcp.signIn.copyHint": "หากหน้าไม่โหลด ให้คัดลอกลิงก์แล้วเปิดในเบราว์เซอร์อื่น",
   "mcp.signIn.copyLink": "คัดลอกลิงก์",
+  "mcp.signIn.otherDevice": "ลงชื่อเข้าใช้บนอุปกรณ์อื่นแล้วใช่ไหม",
   "mcp.signIn.pasteHint": "หากลงชื่อเข้าใช้บนอุปกรณ์อื่น ให้คัดลอกที่อยู่ที่เบราว์เซอร์ของอุปกรณ์นั้นแสดงในตอนท้าย แล้ววางที่นี่",
   "mcp.test.connected": { other: "เชื่อมต่อแล้ว · {count} เครื่องมือ" },
   "mcp.test.noTools": "เชื่อมต่อแล้ว แต่เซิร์ฟเวอร์ไม่มีเครื่องมือ ตรวจสอบว่าเปิดเครื่องมือใดไว้ในการตั้งค่าของบริการนั้น แล้วทดสอบอีกครั้ง",
@@ -109,7 +112,6 @@ export const messages = {
       "เซิร์ฟเวอร์ตอบกลับและมีเครื่องมือ {count} รายการ เซิร์ฟเวอร์ลงชื่อเข้าใช้ลงทะเบียน OpenBot เป็นแอปไม่ได้ หากต้องการลงชื่อเข้าใช้ ให้เพิ่มแอปลงชื่อเข้าใช้ในส่วนแอปลงชื่อเข้าใช้",
   },
   "mcp.panel.signInWaiting": { other: "ลงชื่อเข้าใช้ในเบราว์เซอร์ให้เสร็จ OpenBot จะหยุดรอหลังจาก {count} นาที" },
-  "mcp.panel.signInWaitingOn": { other: "กำลังเปิดหน้าลงชื่อเข้าใช้บน {host} OpenBot จะหยุดรอหลังจาก {count} นาที" },
   "mcp.panel.addSignInApp": "เพิ่มแอปลงชื่อเข้าใช้",
   "mcp.panel.appTitle": "แอปลงชื่อเข้าใช้",
   "mcp.panel.appDescription":
@@ -144,6 +146,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "หากเบราว์เซอร์ไม่กลับมาที่ OpenBot ให้คัดลอกที่อยู่ที่แสดงแล้ววางที่นี่",
   "mcp.signIn.relayPasteRequired":
     "OpenBot รับการลงชื่อเข้าใช้จากเบราว์เซอร์เองไม่ได้ เมื่อเสร็จแล้ว ให้คัดลอกที่อยู่ที่เบราว์เซอร์แสดงแล้ววางที่นี่",
+  "mcp.signIn.relayStepAllow": "ลงชื่อเข้าใช้และอนุญาตการเข้าถึง",
+  "mcp.signIn.relayStepNotLoaded": "หน้าสุดท้ายจะไม่โหลด ซึ่งถูกต้องแล้ว",
+  "mcp.signIn.relayStepCopy": "คลิกแถบที่อยู่และคัดลอกที่อยู่ทั้งหมด",
+  "mcp.signIn.relayStepPaste": "กลับมาที่ OpenBot แล้ววางที่อยู่ด้านล่าง",
   "mcp.signIn.relayAddress": "ที่อยู่ในเบราว์เซอร์",
   "mcp.signIn.relaySend": "ส่ง",
   "mcp.panel.callbackUrlRelayed":

@@ -37,6 +37,7 @@ export interface InboundFile {
   url: string;
   path?: string;
   note?: string;
+  voice?: true;
 }
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
@@ -46,18 +47,23 @@ const CLAUDE_FOLDER_FAILURE_KEYS: readonly string[] = [
   "error.provider.claudeFolderReadOnly",
 ];
 
+export const FREE_LIMIT_RESET_KEYS = [
+  "error.provider.opencodeFreeLimitResetMinutes",
+  "error.provider.opencodeFreeLimitResetHours",
+] as const;
+
 export function chatFailureReason(error: string | null | undefined): string | null {
   if (!error) return null;
   if (isFixedSourceText(error)) return matchingSourceKeys(error).some((key) => key.startsWith("error.")) ? error : null;
   const signInExpired = AGENT_PROVIDERS.some(
     (provider) => error === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
   );
-  if (signInExpired) return error;
+  if (signInExpired || FREE_LIMIT_RESET_KEYS.some((key) => sourceTextValues(error, key) !== null)) return error;
   if (matchingSourceKeys(error).some((key) => CLAUDE_FOLDER_FAILURE_KEYS.includes(key)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
   if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
-  return stallReason(error);
+  return contextOverflowReason(error) ?? stallReason(error);
 }
 
 function poolSignInProvider(error: string): string | null {
@@ -69,14 +75,23 @@ function poolSignInProvider(error: string): string | null {
 
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
+function isSafeProviderName(provider: string): boolean {
+  return !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
+}
+
+function contextOverflowReason(error: string): string | null {
+  const provider = sourceTextValues(error, "error.provider.customEndpointContextOverflow")?.provider;
+  if (provider === undefined) return null;
+  return isSafeProviderName(provider) ? error : sourceText("error.provider.contextOverflow");
+}
+
 function stallReason(error: string): string | null {
   const provider = (
-    sourceTextValues(error, "error.agent.turnStalled") ?? sourceTextValues(error, "error.agent.endpointUnreachable")
+    sourceTextValues(error, "error.agent.turnStalled") ??
+    sourceTextValues(error, "error.agent.endpointUnreachable") ??
+    sourceTextValues(error, "error.provider.serviceUnreachableTryAgain")
   )?.provider;
-  if (provider !== undefined) {
-    const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
-    return safe ? error : sourceText("status.messaging.stalled");
-  }
+  if (provider !== undefined) return isSafeProviderName(provider) ? error : sourceText("status.messaging.stalled");
   return sourceTextValues(error, "error.agent.stepStalled") === null ? null : sourceText("status.messaging.stalled");
 }
 
@@ -95,6 +110,7 @@ export interface InboundMessage {
   files: InboundFile[];
   authorRoleIds?: readonly string[] | null;
   replyTo?: InboundQuote | null;
+  quotedMessageId?: string;
 }
 
 interface InboundQuote {
@@ -104,6 +120,7 @@ interface InboundQuote {
   sentAt: string;
   messageId?: string;
   files?: InboundFile[];
+  ownPost?: boolean;
 }
 
 interface InboundActionBase {
@@ -118,7 +135,7 @@ export type InboundAction =
   | (InboundActionBase & { type: "approval"; decision: "accept" | "decline" })
   | (InboundActionBase & { type: "stop" });
 
-interface MessageButton {
+export interface MessageButton {
   action: "accept" | "decline" | "stop";
   label: string;
   token: string;
@@ -155,6 +172,8 @@ export interface ConnectionIdentity {
   missingScopes: string[];
 }
 
+export const OPENBOT_AUTHOR_NAME = "OpenBot";
+
 export interface ContextEntry {
   id: string;
   authorName: string;
@@ -188,6 +207,7 @@ export class MessagingAdapterError extends Schema.TaggedError<MessagingAdapterEr
 export interface MessagingAdapter {
   readonly platform: MessagingPlatform;
   readonly searchesHistory?: boolean;
+  fits(body: MessageBody): boolean;
   identify(): Effect.Effect<ConnectionIdentity, MessagingAdapterError>;
   post(target: MessageTarget, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;
   edit(target: MessageTarget, messageId: string, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;
@@ -221,7 +241,12 @@ export interface MessagingAdapter {
     target: MessageTarget,
     files: MessagingAnswerFile[],
   ): Effect.Effect<
-    { skipped: string[]; firstId: string | null; skipReasons?: readonly SkippedUpload[] },
+    {
+      skipped: string[];
+      firstId: string | null;
+      skipReasons?: readonly SkippedUpload[];
+      failures?: readonly MessagingAdapterError[];
+    },
     MessagingAdapterError
   >;
   postFileWithText?(
@@ -242,12 +267,16 @@ export interface MessagingAdapter {
     filter?: HistoryFilter,
   ): Effect.Effect<RecentMessages, MessagingAdapterError>;
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError>;
-  messageWithFiles?(messageId: string): Effect.Effect<ContextEntry | null, MessagingAdapterError>;
+  completeFiles?(files: readonly InboundFile[]): Effect.Effect<InboundFile[]>;
+  messageWithFiles?(
+    messageId: string,
+  ): Effect.Effect<(ContextEntry & { authorId: string }) | null, MessagingAdapterError>;
   authorName(userId: string): Effect.Effect<string, MessagingAdapterError>;
   placeName(platformChannelId: string): Effect.Effect<string, MessagingAdapterError>;
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError>;
   place?(placeId: string): Effect.Effect<MessagingPlace | null, MessagingAdapterError>;
   placeId?(placeId: string): string;
+  postPlaceId?(placeId: string): Effect.Effect<string>;
   directChat?(target: MessageTarget): { userId: string; threadKey: string } | null;
   roles?(): Effect.Effect<Array<{ id: string; name: string }>, MessagingAdapterError>;
   changePost?(placeId: string, change: PostChange): Effect.Effect<void, MessagingAdapterError>;
@@ -259,7 +288,7 @@ export interface MessagingAdapter {
 
 export interface TransportSink {
   state(state: MessagingConnectionState, detail?: { retryAt?: string; migratedTo?: string }): void;
-  message(message: InboundMessage): void;
+  message(message: InboundMessage, settled?: () => void): void;
   action(action: InboundAction): void;
   placeCreated?(platformChannelId: string): void;
   renamed?(workspaceName: string): void;
@@ -273,7 +302,7 @@ export interface MessagingTransport {
 }
 
 export type IngressDelivery = (
-  | { platform: "slack"; kind: "events" | "interactivity"; retryNum: number | null; body: Uint8Array }
+  | { platform: "slack"; kind: "events" | "interactivity"; body: Uint8Array }
   | { platform: "discord"; delivery: DiscordDelivery }
   | { platform: "telegram"; botId: string; body: Uint8Array; linked: boolean }
 ) & {
@@ -333,6 +362,18 @@ export class TelegramCallError extends Error {
   }
 }
 
+export const WhatsAppSentIds = Context.Reference<string[] | null>("openbot/WhatsAppSentIds", {
+  defaultValue: () => null,
+});
+
+export const WhatsAppMissedTags = Context.Reference<Set<string> | null>("openbot/WhatsAppMissedTags", {
+  defaultValue: () => null,
+});
+
+export const WhatsAppPostWaitsForConnection = Context.Reference<boolean>("openbot/WhatsAppPostWaitsForConnection", {
+  defaultValue: () => true,
+});
+
 export const WhatsAppPostNeedsConfirmation = Context.Reference<boolean>("openbot/WhatsAppPostNeedsConfirmation", {
   defaultValue: () => false,
 });
@@ -374,6 +415,15 @@ export class WhatsAppRefusedError extends Error {
     super(`WhatsApp refused the message: ${errorCode}`);
     this.name = "WhatsAppRefusedError";
     this.code = `whatsapp_${errorCode}`;
+  }
+}
+
+export class WhatsAppPostNotSent extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.name = "WhatsAppPostNotSent";
+    this.code = code;
   }
 }
 

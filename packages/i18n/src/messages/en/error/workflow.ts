@@ -18,6 +18,7 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.handoffFailed": "OpenBot could not send this step to its agent.",
   "error.workflow.agentStepEnded": "The agent's message for this step was removed before it answered.",
   "error.workflow.agentStepStopped": "The agent stopped before it answered this step. Run the step again.",
+  "error.workflow.questionClosed": "The question of this step closed before anyone answered it. Run the step again.",
   "error.workflow.conditionUnclear": "The model did not answer yes or no.",
   "error.workflow.answerInvalid":
     "The answer did not have the fields that this step asks for: {fields}. Run the step again.",
@@ -107,6 +108,10 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.emailRefused": "The mail server refused the email. Check the addresses and the size of the email.",
   "error.workflow.emailUncertain":
     "The email stopped on its way. It can be sent. Look in the Sent folder before you try again.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot did not send the email, because it contains a saved password or key. The email is in Drafts, with [redacted] in that place. Check the draft and send it from there.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot did not send the email, because it contains a saved password or key. OpenBot also could not save a draft. Remove the password or key from the workflow, then try again.",
   "error.workflow.emailDisabled":
     "Email is off on this server. An owner or admin can turn it on in the server settings.",
   "error.workflow.outputConnectionOff":
@@ -123,6 +128,8 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.githubRepositoryMissing": "Choose a repository for this output.",
   "error.workflow.githubItemMissing":
     "This output has no issue or pull request. Start the run from a GitHub event, or put the number in its input.",
+  "error.workflow.githubItemOtherRepository":
+    "The GitHub event is from {eventRepository}, but this output is set to {repository}. Set its repository to “Same as trigger”, or put the number in its input.",
   "error.workflow.githubPullRequestOnly": "This action works only on pull requests.",
   "error.workflow.githubTextMissing": "This output has no text to send. Connect a step that writes it.",
   "error.workflow.githubEventText":

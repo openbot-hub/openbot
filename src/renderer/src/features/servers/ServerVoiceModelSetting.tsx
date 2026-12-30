@@ -1,15 +1,20 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   type HostAdminDesktopApi,
   type HostVoiceModel,
   type HostVoiceModelAction,
   isLocalVoiceModelId,
   type LocalVoiceModelId,
+  modelLanguage,
   VOICE_MODELS,
+  type VoiceLanguage,
 } from "@openbot/contracts/ipc";
+import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import { ItemDescription, ItemGroup, SettingsSection } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { MeetModelCall } from "../settings/MeetModelSetting";
+import { VoiceLanguageRow } from "../settings/VoiceLanguageRow";
 import {
   type ModelChoice,
   type ModelDownload,
@@ -19,7 +24,7 @@ import {
 } from "../settings/VoiceModelRow";
 import { listenModel } from "../settings/voice-model-catalog";
 
-export type HostVoiceModelCalls = Pick<HostAdminDesktopApi, "getVoiceModel" | "changeVoiceModel">;
+export type HostVoiceModelCalls = Pick<HostAdminDesktopApi, "getVoiceModel" | "changeVoiceModel" | "setVoiceLanguage">;
 
 export interface ServerVoiceModelOptions {
   meetModelSettings?: MeetModelCall | undefined;
@@ -82,7 +87,7 @@ export function ServerVoiceModelSetting(
     }),
   );
   const choices = createMemo((): ModelChoice<LocalVoiceModelId>[] =>
-    localModels().map((model) => ({ id: model.id, name: model.name, place: "local" })),
+    localModels().map((model) => ({ id: model.id, name: model.name })),
   );
   const chosenModel = () => localModels().find((model) => model.id === selected());
   const note = () => {
@@ -91,7 +96,15 @@ export function ServerVoiceModelSetting(
   };
   const file = (): ModelFile | null => {
     const model = chosenModel();
-    return model ? { bytes: model.bytes, status: status(model.id) } : null;
+    if (!model) return null;
+    const language = snapshot()?.language;
+    const bytes =
+      model.id === "tinyasr"
+        ? tinyAsrBytesForLanguages(language && language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [], {
+            explicitLanguage: language,
+          })
+        : model.bytes;
+    return { bytes, status: status(model.id) };
   };
   const downloads = createMemo((): ModelDownload[] =>
     localModels().flatMap((model) => {
@@ -117,13 +130,33 @@ export function ServerVoiceModelSetting(
     },
   );
 
-  function change(action: HostVoiceModelAction, modelId: LocalVoiceModelId): void {
+  const languageModel = createMemo(() =>
+    VOICE_MODELS.find((model) => model.id === snapshot()?.modelId && model.supportsLanguage),
+  );
+  const shownLanguage = (): VoiceLanguage | null => {
+    const model = languageModel();
+    const language = snapshot()?.language;
+    return model && language ? modelLanguage(model, language) : null;
+  };
+
+  const languageDescription = () =>
+    t(
+      languageModel()?.languages && !languageModel()?.supportsAutomaticLanguage
+        ? "settings.voice.language.modelLanguages"
+        : "settings.voice.language.description",
+    );
+
+  function save(request: (serverId: string) => Promise<HostVoiceModel>): void {
     const serverId = props.serverId;
-    const request = ++writeGeneration;
+    const write = ++writeGeneration;
     void props.run("voice-model", async () => {
-      const next = await calls().changeVoiceModel({ action, modelId }, serverId);
-      if (request === writeGeneration && serverId === props.serverId) setSnapshot(next);
+      const next = await request(serverId);
+      if (write === writeGeneration && serverId === props.serverId) setSnapshot(next);
     });
+  }
+
+  function change(action: HostVoiceModelAction, modelId: LocalVoiceModelId): void {
+    save((serverId) => calls().changeVoiceModel({ action, modelId }, serverId));
   }
 
   return (
@@ -152,8 +185,18 @@ export function ServerVoiceModelSetting(
             }}
             disabled={props.disabled}
             mount={props.menuMount}
-            onServer
           />
+          <Show when={shownLanguage() !== null}>
+            <VoiceLanguageRow
+              value={shownLanguage()}
+              languages={languageModel()?.languages}
+              allowAutomatic={languageModel()?.supportsAutomaticLanguage}
+              description={languageDescription()}
+              disabled={props.disabled}
+              mount={props.menuMount}
+              onChoose={(language) => save((serverId) => calls().setVoiceLanguage({ language }, serverId))}
+            />
+          </Show>
         </Show>
       </ItemGroup>
       <ModelDownloadToasts

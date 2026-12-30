@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
 import { defineConfig, type Plugin, type UserConfig } from "vite";
 import { lazyLanguageCatalogs } from "../../packages/i18n/src/vite-plugin";
+import { assertApiFiles } from "../../scripts/cloudflare-api-packages";
 import { DEVELOPMENT_APNS_PATH, developmentApnsProxy } from "./dev-apns-proxy";
 import { developmentNetworkRequestAllowed } from "./dev-network-access";
 import { rendererPreviewAlias, rendererWebAlias } from "./renderer-preview-alias";
@@ -44,7 +45,6 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     optimizeDeps: {
       exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
     },
-    // in each copy, so the minifier moves `/*!` and `@license` comments to the end of each file.
     esbuild: { legalComments: "eof" },
     build: {
       ...(landing ? { outDir: "../landing/dist", emptyOutDir: true } : {}),
@@ -65,9 +65,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
     plugins: [
       developmentLanGuard(),
       developmentApnsProxy(),
+      configuredWorkerExportTypes(),
       cloudflare({
         ...(landing ? { configPath: "../landing/wrangler.jsonc" } : {}),
         viteEnvironment: { name: "ssr" },
+        ...(command === "serve" ? { auxiliaryWorkers: [{ configPath: "../site-router/wrangler.jsonc" }] } : {}),
         config(config) {
           if (account) {
             return {
@@ -77,6 +79,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
           }
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
+            config.durable_objects.bindings.push(
+              { name: "LIVE_SITES", class_name: "LiveSite", script_name: "openbot-site-router" },
+              { name: "LIVE_ROOMS", class_name: "LiveRoom", script_name: "openbot-site-router" },
+            );
+            return { vars: { ...config.vars, ...localRuntimeVars, LIVE_ENABLED: "true" } };
           }
           return { vars: { ...config.vars, ...localRuntimeVars } };
         },
@@ -107,7 +114,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       }),
       solidPlugin({ ssr: true }),
       tailwindcss({ optimize: false }),
-      !account && (await import("./content-images")).contentImages(),
+      account ? accountFiles() : (await import("./content-images")).contentImages(),
     ],
   };
 });
@@ -137,7 +144,47 @@ function developmentLanGuard(): Plugin {
   };
 }
 
-const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex"]);
+type WorkerExportTypes = Record<string, "DurableObject">;
+
+interface ConfiguredWorker {
+  durable_objects: { bindings: { class_name: string; script_name?: string }[] };
+}
+
+interface ExportTypeSource {
+  fetchWorkerExportTypes(miniflare: unknown, worker: ConfiguredWorker): Promise<WorkerExportTypes>;
+}
+
+function readsWorkerExportTypes<T extends object>(environment: T): environment is T & ExportTypeSource {
+  return "fetchWorkerExportTypes" in environment;
+}
+
+function configuredWorkerExportTypes(): Plugin {
+  return {
+    name: "openbot-configured-worker-export-types",
+    apply: "serve",
+    configureServer(server) {
+      const { ssr } = server.environments;
+      if (!ssr || !readsWorkerExportTypes(ssr)) return;
+      ssr.fetchWorkerExportTypes = async (_miniflare, worker) =>
+        Object.fromEntries(
+          worker.durable_objects.bindings
+            .filter((binding) => binding.script_name === undefined)
+            .map((binding) => [binding.class_name, "DurableObject" as const]),
+        );
+    },
+  };
+}
+
+function accountFiles(): Plugin {
+  return {
+    name: "openbot-account-files",
+    generateBundle() {
+      assertApiFiles("The account Worker", this.getModuleIds());
+    },
+  };
+}
+
+const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex", "katex/contrib/copy-tex"]);
 
 const BROWSER_ONLY_STUB = "\0openbot-browser-only-stub";
 

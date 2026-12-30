@@ -6,10 +6,13 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Eine GitHub-Prüfung für den letzten Commit ist fehlgeschlagen.",
   "status.agent.followUpsMeetingReason": "Mit {people}",
   "status.agent.mcpToolApproval": "App {app} verwenden: {tool}",
+  "status.agent.choiceLimit": { one: "Wähle nur {count} aus.", other: "Wähle höchstens {count} aus." },
   "status.agent.mcpConsentAllowOnce": "Einmal erlauben",
   "status.agent.mcpConsentAllowOnceDetail": "Diese Anfrage von {name} erlauben.",
   "status.agent.mcpConsentAllowAlways": "Immer erlauben",
   "status.agent.mcpConsentAllowAlwaysDetail": "Diesen Zugriff für künftige Anfragen von {name} merken.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Für dieses Tool nicht mehr fragen. Andere Tools von {name} können weiterhin fragen.",
   "status.agent.mcpConsentDecline": "Nicht erlauben",
   "status.agent.mcpConsentDeclineDetail": "Der Zugriff bleibt gesperrt.",
   "status.agent.claudeWriteOutside":
@@ -38,11 +41,62 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Übersprungen: Die letzte Ausführung wartet auf den Start des Anbieters",
   "status.agent.routineSkippedUsageLimit": "Übersprungen: Nutzungslimit erreicht",
+  "status.agent.routineSkippedTooLate": "Übersprungen: Der nächste Termin kam, bevor diese Ausführung starten konnte",
   "status.agent.routineSkippedNotRunning": "Übersprungen: OpenBot lief nicht",
+  "status.agent.routineSkippedFailures":
+    "Übersprungen: Die letzten Ausführungen sind fehlgeschlagen, daher führt OpenBot diese Routine seltener aus",
+  "status.agent.routinePausedNotice":
+    "OpenBot hat die Routine „{name}“ pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routinePausedAlert":
+    "OpenBot hat eine Routine pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routinePausedHold":
+    "OpenBot hat diese Routine pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routineSlowedHold":
+    "OpenBot führt diese Routine seltener aus, weil ihre letzten Ausführungen fehlgeschlagen sind.",
+  "status.agent.routineSlowedNext": "Nächste Ausführung: {time}.",
+  "status.agent.routineCauseSignIn": "Du musst dich beim KI-Anbieter erneut anmelden.",
+  "status.agent.routineCauseBilling": "Das Konto beim KI-Anbieter hat kein Guthaben oder keinen aktiven Tarif.",
+  "status.agent.routineCauseModel": "Das KI-Modell ist nicht verfügbar.",
+  "status.agent.routineCauseTemporary": "Der KI-Anbieter hat nicht geantwortet, oder sein Nutzungslimit war erreicht.",
+  "status.agent.routineCauseReported": "Der Agent hat gemeldet, dass er die Aufgabe nicht abschließen konnte.",
+  "status.agent.routineCauseOther": "Der Ausführungsverlauf zeigt den letzten Fehler.",
+  "status.agent.routineFixSignIn": "Melde dich an, dann startet OpenBot die Routine wieder.",
+  "status.agent.routineFixModel":
+    "Wähle einen anderen Anbieter oder ein anderes Modell, dann startet OpenBot die Routine wieder.",
+  "status.agent.routineFixOpen": "Öffne die Routine, behebe das Problem und schalte die Routine wieder ein.",
+  "status.agent.routineFixResume": "Schalte die Routine wieder ein, wenn der Anbieter funktioniert.",
+  "status.agent.routineActionSignIn": "Anmelden",
+  "status.agent.routineActionModel": "Modell ändern",
+  "status.agent.routineActionOpen": "Routine öffnen",
+  "status.agent.routineActionResume": "Wieder einschalten",
   "status.agent.modelSwitchedForError": "Anbieterfehler. Zu {model} gewechselt.",
+  "status.agent.modelSwitchedForErrorReason": "Nach einem Anbieterfehler zu {model} gewechselt: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Die Antwort des Modells war dreimal länger als sein Ausgabelimit.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Dieser Chat hat das Kontextfenster des Modells gefüllt, darum hatte das Modell keinen Platz mehr für eine Antwort.",
+  "status.agent.modelSwitchCauseStalled": "{provider} hat nicht mehr reagiert.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} hat die Verbindung verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini hat die Anfrage abgelehnt, weil ein Ratenlimit oder das Kontingent des Tarifs erreicht ist.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini hat die Anfrage abgelehnt, weil dein gespeicherter Gemini-API-Schlüssel ein Ratenlimit oder sein Kontingent erreicht hat.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google hatte für das vorherige Modell keine freie Kapazität.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini konnte das vorherige Modell nicht verwenden.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure":
+    "Der Gemini-Dienst von Google hat die Anfrage nicht abgeschlossen.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google hat die Gemini-Anmeldung für diese Anfrage nicht akzeptiert.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini hat den gespeicherten API-Schlüssel abgelehnt.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google muss dein Konto bestätigen, bevor Gemini antworten kann.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google lässt Gemini am Netzwerkstandort des Computers, auf dem dieser Agent läuft, nicht arbeiten.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Dein gespeicherter Gemini-API-Schlüssel hat kein Guthaben mehr. Zu {model} gewechselt. Der Schlüssel wird statt deines Google-Tarifs verwendet. Lade Guthaben für den Schlüssel auf oder entferne den Schlüssel in den Einstellungen, um deinen Google-Tarif zu verwenden. Wähle dann wieder {previous} aus.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google hat dieses Google-Konto für Gemini gesperrt. Zu {model} gewechselt. Hier kannst du Google bitten, das Konto wieder freizugeben: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Laut Google kann dein Konto {previous} nicht nutzen. Zu {model} gewechselt. Um es erneut zu versuchen, wähle es aus.",
   "status.agent.modelReturnedAfterError": "Nach dem Anbieterfehler zurück zu {model} gewechselt.",
@@ -67,6 +121,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Das Ergebnis erscheint im Kanal {channel}, und jedes Mitglied dieses Servers, das den Kanal liest, kann es sehen.",
   "status.agent.creditsHoldBalance": "Das kostet {credits} Credits, und das Guthaben beträgt {balance} Credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Das kostet {credits} Credits, und das Guthaben beträgt {balance} Credits. Kostenlose Credits ({free}) gelten nicht für {model}.",
   "status.agent.creditsHoldAgentsOff": "Agenten auf diesem Server können keine Credits verwenden.",
   "status.agent.screenCapturePermissionNext":
     "macOS kann dich danach bitten, OpenBot die Bildschirmaufnahme zu erlauben.",
@@ -105,6 +161,8 @@ export const messages = {
     "{agents} in das Browser-Profil {profile} verschieben. Sie erhalten seine Anmeldungen und Cookies. Ihre offenen Tabs werden geschlossen.",
   "status.agent.commitCoAuthorOff": "OpenBot nicht mehr als Mitautor in die Commits aller Agenten eintragen.",
   "status.agent.commitCoAuthorOn": "OpenBot wieder als Mitautor in die Commits aller Agenten eintragen.",
+  "status.agent.whatsappReadOnly":
+    "{place} auf der WhatsApp-Nummer {number} auf Nur lesen stellen. OpenBot liest weiter mit, postet und antwortet dort aber nicht mehr.",
   "status.agent.browserProfileNew":
     "Das neue Browser-Profil {profile} erstellen und {agents} dorthin verschieben. Es hat keine Anmeldungen. Ihre offenen Tabs werden geschlossen.",
   "status.agent.browserProfileShared":
@@ -165,6 +223,10 @@ export const messages = {
   "status.agent.browserActing": "Webseite wird bedient…",
   "status.agent.browserPaying": "Zahlung wird gesendet…",
   "status.agent.browserReviewing": "Webseite wird geprüft…",
+  "status.agent.sharedComputerWaiting":
+    "Warte auf {computer}. Wenn dort eine Anfrage erscheint, erlaube die Aktion dort.",
+  "status.agent.nextStepWaiting": "Warte vor dem nächsten Schritt…",
+  "status.agent.thinkingAgain": "Wird durchdacht…",
   "status.agent.memoriesSearching": "Erinnerungen werden durchsucht…",
   "status.agent.chatsSearching": "Frühere Chats werden durchsucht…",
   "status.agent.memoriesSearched": {
@@ -192,7 +254,15 @@ export const messages = {
   "status.agent.agentCoordinating": "Ich stimme mich mit einem anderen Agenten ab…",
   "status.agent.agentResponseReviewing": "Ich prüfe die Antwort des anderen Agenten…",
   "status.agent.commandRunningUnnamed": "Befehl wird ausgeführt…",
+  "status.agent.stepsRunning": {
+    one: "{count} Schritt wird ausgeführt…",
+    other: "{count} Schritte werden ausgeführt…",
+  },
   "status.agent.toolStepWorking": "Ich arbeite den nächsten Tool-Schritt ab…",
+  "status.agent.toolsFinding": "Passendes Tool wird gesucht…",
+  "status.agent.toolsReading": "Anleitung der Tools wird gelesen…",
+  "status.agent.toolUsing": "Tool „{tool}“ wird verwendet…",
+  "status.agent.appToolUsing": "„{tool}“ in {app} wird verwendet…",
   "status.agent.webSearching": "Suche im Web nach „{query}“…",
   "status.agent.urlFetching": "{host} wird geöffnet…",
   "status.agent.fileReading": "{name} wird gelesen…",
@@ -213,6 +283,8 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} hat diese Frage beantwortet.",
   "status.agent.uiBlockClosedByMessage": "Durch neue Nachricht geschlossen",
   "status.agent.emailClosedByMessage": "Die E-Mail wurde nicht gesendet. Durch neue Nachricht geschlossen.",
+  "status.agent.emailNotSent": "OpenBot hat diese E-Mail nicht gesendet. {reason}",
+  "status.agent.vaultPasswordNotSaved": "Passwort nicht im Vault gespeichert: {name}",
   "status.agent.apiKeyScope.label": "Speichern für",
   "status.agent.apiKeyScope.vault": "Alle Agenten (Vault)",
   "status.agent.apiKeyScope.agent": "Nur dieser Agent",
@@ -226,12 +298,26 @@ export const messages = {
   "status.agent.health.submit": "Senden",
   "status.agent.health.shared": "Gesundheitsdaten geteilt",
   "status.agent.health.saved": "In Apple Health gespeichert",
+  "status.agent.health.lateDenied": "In Apple Health nicht erlaubt: {entries}",
+  "status.agent.health.lateFailed": "Nicht in Apple Health gespeichert: {entries}",
+  "status.agent.health.lateTyped": "Ich habe eine Antwort in die Karte getippt. Frag mich in diesem Chat danach.",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",
   "status.agent.planContinues": "Der Plan hat offene Schritte. Der Agent macht weiter ({current} von {limit}).",
   "status.agent.planStopped":
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.turnStopped": "Der Agent hat aufgehört.",
+  "status.agent.turnStoppedVideo":
+    "Der Agent hat aufgehört, aber das gestartete Video läuft weiter. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedImage":
+    "Der Agent hat aufgehört, aber das gestartete Bild wird weiter erstellt. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedMedia":
+    "Der Agent hat aufgehört, aber die {files} gestarteten Videos und Bilder werden weiter erstellt. Sie kosten {credits} Credits und erscheinen in diesem Chat, wenn sie fertig sind.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Der Agent hat aufgehört. Ein gestartetes Video oder Bild wurde nicht erstellt und hat keine Credits gekostet.",
+  "status.agent.turnStoppedMediaMissing":
+    "Der Agent hat aufgehört. OpenBot konnte ein gestartetes Video oder Bild nicht abrufen. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} Ein weiteres gestartetes Video oder Bild hat OpenBot nicht erhalten.",
   "status.agent.restartStopped":
     "OpenBot wurde neu gestartet, bevor der Agent fertig war. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.restartContinues": "OpenBot wurde neu gestartet, bevor der Agent fertig war. Der Agent macht weiter.",
@@ -265,6 +351,13 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Nicht senden",
   "status.agent.gmailSend.sendAlways": "Senden, nicht mehr fragen",
   "status.agent.gmailSend.automaticTitle": "Diese E-Mail wird gesendet",
+  "status.agent.emailSend.signature": "Signatur",
+  "status.agent.emailSend.noSignature": "Keine. Dieses Postfach hat keine Standardsignatur.",
+  "status.agent.emailSend.signatureUnread": "Keine. OpenBot konnte die Signaturen nicht lesen.",
+  "status.agent.emailSend.original": "Ursprüngliche Nachricht",
+  "status.agent.emailSend.originalNewPeople":
+    "Nicht enthalten. Ein Empfänger kommt in der ursprünglichen E-Mail nicht vor.",
+  "status.agent.emailSend.originalTooLong": "Nicht enthalten. Dafür ist kein Platz.",
   "status.agent.questionLateSkipped": "Ich habe diese Frage übersprungen.",
   "status.agent.channelAssignedTo": "{name} zugewiesen.",
   "status.agent.channelContinuedWith": "{name} setzt die laufende Arbeit fort.",

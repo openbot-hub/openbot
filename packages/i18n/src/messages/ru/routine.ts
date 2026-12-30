@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "Еженедельно: {weekday}, {time}",
   "routine.summary.monthly": "{day}-го числа ежемесячно в {time}",
   "routine.summary.monthlySentence": "{day}-го числа ежемесячно, в {time}",
-  "routine.summary.intervalMinutes": "Раз в {amount} мин",
-  "routine.summary.intervalHours": "Раз в {amount} ч",
-  "routine.summary.intervalDays": "Раз в {amount} дн.",
+  "routine.summary.intervalMinutes": {
+    other: "Раз в {count} мин",
+  },
+  "routine.summary.intervalHours": {
+    other: "Раз в {count} ч",
+  },
+  "routine.summary.intervalDays": {
+    other: "Раз в {count} дн.",
+  },
   "routine.summary.advanced": "Сложное расписание",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "Один раз {date} в {time}",
@@ -141,6 +147,17 @@ export const messages = {
   },
   "routine.history.ranLate": "Запущено с опозданием в {time}",
   "routine.history.nothingNew": "Ничего нового",
+  "routine.history.linkedFailed": "Сбой агента {name}: {reason}",
+  "routine.history.linkedUnfinished": "Агент {name} не завершил работу.",
+  "routine.history.linkedNotStarted": "Агент {name} не начал работу",
+  "routine.history.linkedNotStartedMore": {
+    one: "Агент {name} и ещё {count} не начали работу",
+    few: "Агент {name} и ещё {count} не начали работу",
+    many: "Агент {name} и ещё {count} не начали работу",
+    other: "Агент {name} и ещё {count} не начали работу",
+  },
+  "routine.history.notStarted.noReport": "предыдущий агент завершил работу без отчёта",
+  "routine.history.notStarted.notFinished": "предыдущий агент не закончил работу",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Запросы вебхука загрузить не удалось.",
   "routine.card.running": {
@@ -198,15 +215,11 @@ export const messages = {
   "routine.card.timeZone": "По времени: {city}",
   "routine.card.saved": "Записано",
   "routine.card.saveFailed": "Расписание сохранить не удалось.",
-  "routine.card.deleted": "Эта регулярная задача была удалена.",
   "routine.card.created": "Создана регулярная задача",
   "routine.card.updated": "Обновлена регулярная задача",
   "routine.card.open": "Открыть регулярную задачу «{name}»",
 
   "routine.card.webhookCreated": "Создана регулярная задача с вебхуком",
-  "routine.card.webhookSecretNote": "Чтобы получить секрет подписи, создайте его заново. Агент не получает секрет.",
-  "routine.card.webhookSecretAgentNote":
-    "Чтобы получить секрет подписи, создайте его заново или передайте агенту {name}.",
   "routine.card.webhookUpdated": "Обновлена регулярная задача с вебхуком",
   "routine.card.webhookChanged": "Изменения не сохранены",
   "routine.card.webhookSaveFailed": "Не удалось сохранить события.",
@@ -270,6 +283,15 @@ export const messages = {
   "routine.calendar.upcoming": "Предстоящие запуски",
   "routine.calendar.upcomingEmpty": "Предстоящих запусков нет.",
   "routine.calendar.dayEmpty": "Запусков в этот день нет.",
+  "routine.calendar.dayOnlyRepeating": "В этот день работают только частые автозадачи.",
+  "routine.calendar.repeating": "Частые",
+  "routine.calendar.failedToday": {
+    one: "{count} с ошибкой сегодня",
+    few: "{count} с ошибкой сегодня",
+    many: "{count} с ошибкой сегодня",
+    other: "{count} с ошибкой сегодня",
+  },
+  "routine.calendar.less": "Свернуть",
   "routine.calendar.emptyLead": "Настройте один раз.",
   "routine.calendar.emptyTitle": "Утром всё {done}.",
   "routine.calendar.emptyDone": "готово",
@@ -314,6 +336,7 @@ export const messages = {
   "routine.settings.create": "Создать автозадачу",
   "routine.settings.loading": "Регулярные задачи загружаются…",
   "routine.settings.empty": "Регулярных задач ещё нет.",
+  "routine.settings.webhooksForAdmins": "Регулярные задачи с вебхуком видит только владелец сервера или администратор.",
   "routine.settings.paused": "На паузе",
 
   "routine.settings.pausedByRun": "Приостановлена запуском в {time}",
@@ -355,6 +378,8 @@ export const messages = {
     "Хост не в сети. Запросы к этому эндпоинту будут отклоняться, пока он не подключится.",
   "routine.webhook.hostRemoved":
     "Этот OpenBot удалён из вашего аккаунта, поэтому этот эндпоинт больше не работает. Подключите его снова, чтобы получить новый эндпоинт, и передайте его отправителю.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "routine.webhook.connectAgain": "Подключить снова",
   "routine.webhook.connectAgainFailed": "Не удалось снова подключить этот OpenBot. Попробуйте ещё раз.",
   "routine.webhook.events": "События",
@@ -378,14 +403,17 @@ export const messages = {
   "routine.webhook.addFilter": "Новый фильтр",
   "routine.webhook.removeFilter": "Удалить фильтр",
   "routine.webhook.secretTitle": "Секретный ключ подписи",
-  "routine.webhook.secretWarning": "Скопируйте этот секрет сейчас. Повторно он не отображается.",
-  "routine.webhook.secretHidden": "Скрыто",
+  "routine.webhook.newSecret": "Новый секрет",
+  "routine.webhook.moreSecretActions": "Другие способы задать секрет",
+  "routine.webhook.secretOnce": "Показан один раз",
+  "routine.webhook.secretKeyRule":
+    "Используйте весь текст, вместе с whsec_, как ключ HMAC. Библиотеки Standard Webhooks декодируют его сами.",
+  "routine.webhook.senderCannotSign": "Отправитель не может подписывать?",
   "routine.webhook.copySecret": "Копировать секрет",
   "routine.webhook.secretUrl": "URL с секретом",
   "routine.webhook.copySecretUrl": "Копировать URL с секретом",
   "routine.webhook.secretUrlHint":
     "Дайте этот URL отправителю, который не может создать подпись OpenBot, например Tally или Gumroad. Он принимает любое тело JSON или тело формы.",
-  "routine.webhook.regenerateSecret": "Заново создать секрет подписи",
   "routine.webhook.regenerateTitle": "Заново создать секрет подписи?",
   "routine.webhook.regenerateDescription":
     "Текущий секрет перестанет работать сразу. Запросы, подписанные им, отклоняются, пока отправитель не начнёт использовать новый секрет.",
@@ -398,6 +426,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Секрет отправителя",
   "routine.webhook.senderSecretConfirm": "Использовать",
   "routine.webhook.senderSecretFailed": "Не удалось сохранить секрет отправителя.",
+  "routine.webhook.verifyNotion": "Подтвердить вебхук Notion",
+  "routine.webhook.notionTitle": "Подтвердить вебхук Notion",
+  "routine.webhook.notionWaiting":
+    "Создайте подписку вебхука в Notion с адресом этой рутины. OpenBot ждёт здесь токен подтверждения от Notion.",
+  "routine.webhook.notionReady":
+    "Вставьте этот токен в Notion, чтобы завершить подтверждение. OpenBot сохранил его как секрет подписи.",
+  "routine.webhook.notionToken": "Токен подтверждения",
+  "routine.webhook.notionCopyToken": "Копировать токен подтверждения",
+  "routine.webhook.notionFailed": "Не удалось начать подтверждение вебхука Notion.",
+  "routine.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
+  "routine.webhook.notionRetry": "Повторить",
   "routine.webhook.giveSecret": "Передать секрет подписи агенту {name}",
   "routine.webhook.giveSecretTitle": "Передать новый секрет подписи агенту {name}?",
   "routine.webhook.giveSecretDescription":
@@ -418,6 +457,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Дождаться сброса и запустить",
   "routine.settings.limitPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy": "Если OpenBot был закрыт в запланированное время",
+  "routine.settings.missedPolicyBusy": "Если OpenBot был закрыт или занят в запланированное время",
   "routine.settings.missedPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy.runOnce": "Запустить один раз при открытии OpenBot",
   "routine.settings.runInThread": "Запускать в отдельной ветке",

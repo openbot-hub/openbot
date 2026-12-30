@@ -43,6 +43,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "แน่น",
   "settings.chatLineSpacing.regular": "ปกติ",
   "settings.chatLineSpacing.relaxed": "ห่าง",
+  "settings.chatWidth.title": "ความกว้างของแชท",
+  "settings.chatWidth.description": "พื้นที่ที่ข้อความใช้ในหน้าต่างกว้าง",
+  "settings.chatWidth.narrow": "แคบ",
+  "settings.chatWidth.default": "ค่าเริ่มต้น",
+  "settings.chatWidth.full": "เต็ม",
   "settings.motion.title": "การเคลื่อนไหว",
   "settings.backgroundBlur.title": "เบลอพื้นหลัง",
   "settings.backgroundBlur.description": "เบลอด้านหลังเมนูและกล่องโต้ตอบ จะปิดไว้ตั้งแต่แรกบนคอมพิวเตอร์ที่ไม่มี GPU",
@@ -86,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "บันทึกฉากหลังไม่สำเร็จ",
   "settings.chatBackdrop.removeFailed": "ลบฉากหลังไม่สำเร็จ",
   "settings.chatColor.title": "สีแชท",
-  "settings.chatColor.description": "แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย",
+  "settings.chatColor.description":
+    'แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย ถ้าเลือก "ไม่มี" บับเบิลของคุณอาจใช้สีของเอเจนต์',
   "settings.chatColor.yours": "สีแชทของคุณ",
   "settings.chatColor.agentLabel": "สีแชทของ {name}",
   "settings.chatColor.none": "ไม่มี",
@@ -105,7 +111,8 @@ export const messages = {
   "settings.chatColor.green": "เขียว",
   "settings.chatColor.blue": "น้ำเงิน",
   "settings.bubbleStyle.title": "บับเบิลของคุณ",
-  "settings.bubbleStyle.description": "ในแชทกับเอเจนต์ บับเบิลของคุณจะใช้สีของเอเจนต์ มีเพียงคุณที่เห็น",
+  "settings.bubbleStyle.description":
+    'ในแชทกับเอเจนต์ "ทึบ" และ "สีอ่อน" จะใช้สีแชทของคุณ ถ้าเลือก "ไม่มี" จะใช้สีของเอเจนต์ มีเพียงคุณที่เห็นสไตล์นี้',
   "settings.bubbleStyle.solid": "ทึบ",
   "settings.bubbleStyle.tint": "สีอ่อน",
   "settings.bubbleStyle.classic": "คลาสสิก",
@@ -121,6 +128,12 @@ export const messages = {
   "settings.showInDock.description": "เมื่อปิดไว้ ไอคอนใน Dock จะแสดงเฉพาะตอนที่หน้าต่าง OpenBot เปิดอยู่",
   "settings.keepAwake.title": "ไม่ให้คอมพิวเตอร์นี้เข้าสู่โหมดพัก",
   "settings.keepAwake.description": "งานประจำจะทำงานตรงเวลาขณะที่คอมพิวเตอร์เสียบไฟอยู่ หน้าจอยังคงปิดได้",
+  "settings.keepAwakeOffer.title": "ไม่ให้คอมพิวเตอร์นี้เข้าสู่โหมดพักขณะเสียบไฟอยู่ไหม",
+  "settings.keepAwakeOffer.body":
+    "โทรศัพท์ของคุณและสมาชิกจะเข้าถึงเอเจนต์ได้เฉพาะเมื่อคอมพิวเตอร์นี้ทำงานอยู่ หน้าจอยังคงปิดได้ เมื่อใช้แบตเตอรี่หรือปิดฝา คอมพิวเตอร์ยังอาจเข้าสู่โหมดพักได้",
+  "settings.keepAwakeOffer.accept": "ไม่ให้พัก",
+  "settings.keepAwakeOffer.decline": "ไม่ ขอบคุณ",
+  "settings.keepAwakeOffer.accepted": "คอมพิวเตอร์นี้จะไม่เข้าสู่โหมดพักขณะเสียบไฟอยู่ คุณเปลี่ยนได้ใน การตั้งค่า > การทำงานของแอป",
   "settings.keepAwakeOnBattery.title": "ใช้กับแบตเตอรี่ด้วย",
   "settings.keepAwakeOnBattery.description": "ไม่ให้คอมพิวเตอร์เข้าสู่โหมดพักขณะใช้แบตเตอรี่ด้วย แบตเตอรี่จะหมดเร็วขึ้น",
   "settings.restoreWorkspace.title": "กู้คืนเวิร์กสเปซล่าสุดเมื่อเปิดแอป",
@@ -167,7 +180,7 @@ export const messages = {
     "แสดง “แสดงความรู้สึก” “ตอบกลับ” และ “เพิ่มเติม” ข้างข้อความ และแสดงเวลาระหว่างข้อความ เมื่อปิดไว้ การดำเนินการทั้งหมดและเวลาจะแสดงใต้แต่ละข้อความ",
   "settings.busyMessage.title": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "settings.busyMessage.description":
-    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว",
+    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "settings.agentDefaults.title": "ค่าเริ่มต้น",
   "settings.agentDefaults.description": "เอเจนต์จะใช้ค่าเริ่มต้นเหล่านี้ เว้นแต่คุณเปลี่ยนสำหรับเอเจนต์นั้น",
   "settings.agentDefaults.value": "ค่าเริ่มต้น: {value}",
@@ -379,13 +392,17 @@ export const messages = {
     "แสดงโลโก้ OpenBot และคำทักทายเมื่อไม่มีสถานะที่ทำงานอยู่ บนจอที่มีรอยบาก เลื่อนตัวชี้ไปที่รอยบากเพื่อดู",
   "settings.notch.displays.title": "แสดงบนจอเพิ่มเติม",
   "settings.notch.displays.description": "แสดง Dynamic Island บนจอภายนอกที่เชื่อมต่อ",
+  "settings.notch.position.title": "ตำแหน่ง",
+  "settings.notch.position.description": "ลาก Island ไปวางไว้ที่ใดก็ได้บนหน้าจอ",
+  "settings.notch.position.reset": "รีเซ็ต",
   "settings.notch.haptics.title": "การตอบสนองแบบสัมผัส",
   "settings.notch.haptics.description": "ใช้แทร็คแพด Force Touch เพื่อยืนยันการโต้ตอบกับ Dynamic Island",
   "settings.notch.servers.title": "เซิร์ฟเวอร์",
   "settings.notch.servers.description": "เลือกเซิร์ฟเวอร์ที่แสดงรายการใน Island",
   "settings.notch.servers.later": "แสดงเซิร์ฟเวอร์ที่คุณเพิ่มภายหลัง",
   "settings.notch.size.title": "ขนาด",
-  "settings.notch.size.description": "บนจอที่มีรอยบาก Island จะไม่เล็กกว่ารอยบาก",
+  "settings.notch.size.description":
+    "บนจอที่มีรอยบาก Island จะไม่เล็กกว่ารอยบาก เมื่อตั้งความกว้างต่ำสุด Island จะอยู่ในรอยบากและแสดงสถานะเมื่อคุณเปิดเท่านั้น",
   "settings.notch.size.reset": "รีเซ็ตเป็นค่าเริ่มต้น",
   "settings.notch.size.width": "ความกว้าง",
   "settings.notch.size.height": "ความสูง",
@@ -421,6 +438,8 @@ export const messages = {
   "settings.agentDock.size.description": "ลากเพื่อเปลี่ยนขนาดของแท่นที่อยู่เหนือแอปอื่น ในหน้าต่างหลัก แท่นจะใช้ขนาดตามขนาดอินเทอร์เฟซ",
   "settings.agentDock.autoHide.title": "ซ่อนเมื่อไม่ได้ใช้",
   "settings.agentDock.autoHide.description": "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง ด้วยตัวเลือก “จอ” ปัจจุบัน แท่นจะซ่อนขณะที่หน้าต่าง OpenBot อยู่ด้านหน้า แม้จะปิดตัวเลือกนี้ไว้",
   "settings.agentDock.edgeStrip.title": "แสดงแถบที่ขอบ",
   "settings.agentDock.edgeStrip.description":
     "แถบบางๆ จะอยู่ตรงที่แท่นซ่อน เลื่อนตัวชี้เข้าใกล้เพื่อแสดงแท่น แถบสีจะไล่ขึ้นเมื่อเอเจนต์ถามบางอย่างกับคุณ",
@@ -445,8 +464,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "ปิด",
   "settings.tab.general.title": "ทั่วไป",
   "settings.tab.general.description": "เลือกวิธีการทำงานของแชทและสิ่งที่ OpenBot แชร์",
-  "settings.tab.agents.title": "เอเจนต์",
-  "settings.tab.agents.description": "เลือกสิ่งที่เอเจนต์บนคอมพิวเตอร์นี้ทำได้ เมื่อคุณไม่ได้ตั้งค่าไว้สำหรับเอเจนต์นั้น",
   "settings.tab.notifications.title": "การแจ้งเตือน",
   "settings.tab.notifications.description": "เลือกวิธีที่ OpenBot แจ้งเตือนคุณ",
   "settings.tab.voice.title": "เสียง",
@@ -455,6 +472,44 @@ export const messages = {
   "settings.tab.computerUse.title": "ควบคุมคอมพิวเตอร์",
   "settings.tab.computerUse.description":
     "ให้เอเจนต์ใน OpenBot ของคอมพิวเตอร์นี้มองเห็นและใช้แอปของคอมพิวเตอร์นี้ เอเจนต์บนเซิร์ฟเวอร์อื่นจะใช้คอมพิวเตอร์ของเซิร์ฟเวอร์นั้น",
+  "settings.tab.glide.description": "เลือกวิธีที่ Glide เริ่มทำงาน ตอบ และวางแผนบนคอมพิวเตอร์เครื่องนี้",
+  "settings.glide.permissions.title": "สิทธิ์",
+  "settings.glide.permissions.description": "Glide ใช้สิทธิ์เหล่านี้เพื่อดูหน้าจอ ใช้แอป และฟังเสียงของคุณ",
+  "settings.glide.microphone.title": "ไมโครโฟน",
+  "settings.glide.microphone.description": "ให้ Glide ฟังคำขอที่คุณพูด",
+  "settings.glide.start.title": "เมื่อ Glide เปิด",
+  "settings.glide.talkKey.title": "ปุ่มกดเพื่อพูด",
+  "settings.glide.talkKey.description":
+    "ในโหมดกดเพื่อพูด บน Mac และ Windows ให้กดปุ่มค้างไว้ได้ในทุกแอปขณะเปิด Glide หรือเมื่อหน้าต่าง Glide ทำงานอยู่บน Linux ปล่อยปุ่มเพื่อส่งคำขอ",
+  "settings.glide.start.input.title": "โหมดป้อนข้อมูล",
+  "settings.glide.start.input.description":
+    "ในโหมดพิมพ์ ไมโครโฟนจะปิดอยู่เสมอ ในโหมดกดเพื่อพูดบน Mac และ Windows ให้กดทางลัดของ Glide ค้างไว้ในแอปใดก็ได้เพื่อพูด",
+  "settings.glide.start.screen.title": "แชร์หน้าจอ",
+  "settings.glide.start.screen.description": "Glide ดูและใช้หน้าจอทันทีที่เปิด โดยไม่ถามทุกครั้ง",
+  "settings.glide.reply.title": "คำตอบบนหน้าจอ",
+  "settings.glide.replySize.title": "ขนาดข้อความ",
+  "settings.glide.replySize.description": "Glide ใช้ขนาดนี้เมื่อโมเดลไม่ได้เลือกขนาด",
+  "settings.glide.replySize.small": "เล็ก",
+  "settings.glide.replySize.medium": "กลาง",
+  "settings.glide.replySize.large": "ใหญ่",
+  "settings.glide.replySize.huge": "ใหญ่มาก",
+  "settings.glide.replyColor.title": "สีข้อความ",
+  "settings.glide.replyColor.description": "Glide ใช้สีนี้เมื่อโมเดลไม่ได้เลือกสี",
+  "settings.glide.replyColor.automatic": "อัตโนมัติ",
+  "settings.glide.replyColor.white": "ขาว",
+  "settings.glide.replyColor.yellow": "เหลือง",
+  "settings.glide.replyColor.blue": "น้ำเงิน",
+  "settings.glide.replyColor.green": "เขียว",
+  "settings.glide.replyColor.orange": "ส้ม",
+  "settings.glide.replyColor.pink": "ชมพู",
+  "settings.glide.speakReplies.title": "อ่านคำตอบออกเสียง",
+  "settings.glide.speakReplies.description": "อ่านคำตอบสั้นๆ ของ Glide ออกเสียงและหยุดทันทีเมื่อคุณเริ่มพูด",
+  "settings.glide.choice.title": "การตั้งค่าโมเดล",
+  "settings.glide.model.title": "โมเดล",
+  "settings.glide.model.description": "Glide ใช้โมเดลบนเซิร์ฟเวอร์ที่ใช้งานอยู่ คุณไม่จำเป็นต้องมีเอเจนต์แชต",
+  "settings.glide.model.automatic": "อัตโนมัติ",
+  "settings.glide.fastMode.title": "โหมดเร็ว",
+  "settings.glide.fastMode.description": "โมเดลตอบเร็วขึ้นและใช้ปริมาณการใช้งานของแพ็กเกจมากขึ้น",
   "settings.tab.profile.title": "โปรไฟล์",
   "settings.tab.profile.description": "จัดการวิธีที่คุณปรากฏใน OpenBot",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -484,8 +539,6 @@ export const messages = {
   "settings.preferences.loadFailed": "ไม่สามารถโหลดการตั้งค่าของคุณ",
   "settings.preferences.saveFailed": "ไม่สามารถบันทึกการตั้งค่านี้ ลองอีกครั้ง",
   "settings.agentSelect.placeholder": "เลือกเอเจนต์",
-  "settings.agentSelect.empty": "ไม่มีเอเจนต์ในเครื่อง",
-  "settings.agentSelect.label": "ติดตั้งไปที่",
   "settings.disconnect.action": "ยกเลิกการเชื่อมต่อ",
   "settings.disconnect.pending": "กำลังยกเลิกการเชื่อมต่อ…",
   "settings.mobileConnect.phones.title": "โทรศัพท์ของคุณ",
@@ -640,7 +693,8 @@ export const messages = {
     other: "คุณชำระเงินสำหรับ {count} แพ็กเกจ ยกเลิกแพ็กเกจในการเรียกเก็บเงิน และรอจนกว่าช่วงเวลาที่ชำระแล้วจะสิ้นสุด",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน นำผู้อื่นออก หรือโอนเซิร์ฟเวอร์ให้เจ้าของใหม่",
+    other:
+      "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน ในแต่ละเซิร์ฟเวอร์ ให้นำผู้อื่นออกใน การตั้งค่าเซิร์ฟเวอร์ > สมาชิก หากมี “โอนความเป็นเจ้าของ” แสดงอยู่ที่นั่น คุณโอนเซิร์ฟเวอร์นั้นให้เจ้าของใหม่แทนได้",
   },
   "settings.profile.deletion.openBilling": "เปิดการเรียกเก็บเงิน",
   "settings.profile.deletion.action": "ลบบัญชี",
@@ -726,7 +780,7 @@ export const messages = {
   "settings.updates.actionFailed": "ไม่สามารถอัปเดต OpenBot",
   "settings.updates.autoInstall.title": "ติดตั้งอัปเดตอัตโนมัติ",
   "settings.updates.autoInstall.description":
-    "OpenBot จะรีสตาร์ตเพื่อใช้อัปเดตที่ดาวน์โหลดแล้วเมื่อเอเจนต์ว่าง สมาชิกในเซิร์ฟเวอร์ของคุณจะถูกตัดการเชื่อมต่อชั่วครู่",
+    "OpenBot จะรีสตาร์ตเพื่อใช้อัปเดตที่ดาวน์โหลดแล้วเมื่อคุณไม่ได้อยู่ที่คอมพิวเตอร์และเอเจนต์ว่าง ระบบจะรอหากมีข้อความที่ยังไม่ได้บันทึก และจะไม่ขอรหัสผ่าน สมาชิกในเซิร์ฟเวอร์ของคุณจะถูกตัดการเชื่อมต่อชั่วครู่",
   "settings.updates.idleRestart.title": "รีสตาร์ต OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot จะรีสตาร์ตเมื่อไม่มีเอเจนต์ทำงาน งานประจำยังคงทำงานตามปกติจนถึงตอนนั้น",
@@ -753,9 +807,6 @@ export const messages = {
   "settings.hostedSites.deleting": "กำลังลบ…",
   "settings.hostedSites.loadFailed": "ไม่สามารถโหลดเว็บไซต์ที่โฮสต์",
   "settings.hostedSites.deleteFailed": "ไม่สามารถลบเว็บไซต์",
-  "settings.hostedSites.reloadFailed": "ไม่สามารถโหลดเว็บไซต์ที่โฮสต์ใหม่",
-  "settings.hostedServers.title": "เซิร์ฟเวอร์ของคุณ",
-  "settings.hostedServers.description": "แต่ละเซิร์ฟเวอร์มีเอเจนต์ ไฟล์ และงานประจำของตัวเอง",
   "settings.hostedServers.add": "เพิ่มเซิร์ฟเวอร์",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, หน่วยความจำ {memory} GB, พื้นที่จัดเก็บ {disk} GB",
   "settings.hostedServers.creating": "กำลังสร้าง…",
@@ -839,11 +890,14 @@ export const messages = {
   "settings.voice.language.description": "ภาษาที่คุณพูด “อัตโนมัติ” จะตรวจหาจากการบันทึกเสียง",
   "settings.voice.language.modelLanguages": "ภาษาที่คุณพูด โมเดลนี้รู้จักเฉพาะภาษาเหล่านี้และตรวจหาภาษาเองไม่ได้",
   "settings.voice.language.parakeetChoose":
-    "Parakeet ตรวจหาภาษาที่พูดเองได้ หากเขียนออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณที่นี่ จากนั้นการพิมพ์ด้วยเสียงจะใช้ Whisper large-v3 turbo ({size}) และข้อความจะแสดงหลังจากหยุดพูดเท่านั้น",
+    "Parakeet ตรวจหาภาษาที่พูดเองได้ หากเขียนออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณที่นี่ ภาษาอังกฤษใช้ Parakeet Unified EN ({englishSize}) ภาษาไทยใช้ TinyASR ({thaiSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.englishOnly": "Bark รู้จักเฉพาะภาษาอังกฤษ หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ ตัวเลือกอัตโนมัติใช้ Parakeet TDT ({automaticSize}) ภาษาไทยใช้ TinyASR ({thaiSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.automatic": "อัตโนมัติ",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot ตรวจจับบนคอมพิวเตอร์เครื่องนี้ว่าคุณพูดจบเมื่อใด และส่งข้อความได้ก่อนสิ้นสุดช่วงหยุดพูดที่กำหนดด้านล่าง",
   "settings.voice.pause.title": "หยุดชั่วครู่ก่อนส่ง",
   "settings.voice.pause.description":
     "ในบทสนทนาด้วยเสียง OpenBot จะส่งคำพูดของคุณเมื่อคุณหยุดพูดนานเท่านี้ เลือกช่วงหยุดที่นานขึ้นหากคุณพูดช้าหรือหยุดคิด เสียงสดของ Codex และ Gemini จะตรวจหาจุดจบเอง",
@@ -1033,8 +1087,11 @@ export const messages = {
   "settings.voice.model.results": "ผลลัพธ์",
   "settings.voice.model.noMatches": "ไม่มีโมเดลที่ตรงกับการค้นหา",
   "settings.voice.model.noSuggested": "ไม่มีโมเดลในที่นี้ที่รู้จักทุกภาษาของคุณดี",
+  "settings.voice.model.noneKnowsWell": "ยังไม่มีโมเดลในที่นี้ที่รู้จักภาษาเหล่านี้ดี: {languages}",
   "settings.voice.model.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
+  "settings.voice.model.tinyasr.description":
+    "เร็วที่สุด ดาวน์โหลดขนาดเล็กต่อภาษา รองรับ 65 ภาษา ตรวจจับภาษาที่พูดเองได้ หรือเลือกภาษาเองได้",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",
   "settings.voice.model.qwen.description": "ช้ากว่า 30 ภาษา รวมถึงภาษาจีนปนภาษาอังกฤษ ตรวจหาภาษาที่พูดเองได้",
   "settings.voice.model.senseVoice.description": "เร็ว จีน กวางตุ้ง ญี่ปุ่น เกาหลี และอังกฤษ",
@@ -1046,9 +1103,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open รู้จักเฉพาะภาษาไทย หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.languages.title": "ภาษาที่ต้องการ",
-  "settings.voice.languages.description": "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ",
+  "settings.voice.languages.tinyasrDescription":
+    "เลือกภาษาที่คุณพูด TinyASR จะติดตั้งภาษาอังกฤษและแพ็กขนาดเล็กสำหรับแต่ละภาษาที่เลือกที่นี่ และตรวจจับโดยอัตโนมัติ",
+  "settings.voice.languages.description":
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
-  "settings.voice.languages.dialogDescription": "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.search": "ค้นหาภาษา",
   "settings.voice.languages.chosen": "ภาษาของคุณ",
   "settings.voice.languages.all": "ทุกภาษา",
@@ -1162,6 +1223,12 @@ export const messages = {
     "ช่อง โฟลว์งานประจำ เวิร์กโฟลว์ และโฟลเดอร์ Shared ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ ตัวเชื่อมต่อ และประวัติแชทจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
   "settings.transfer.copy.notCopiedNoFiles":
     "ช่อง โฟลว์งานประจำ และเวิร์กโฟลว์ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ ตัวเชื่อมต่อ และประวัติแชทจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "ช่อง โฟลว์งานประจำ เวิร์กโฟลว์ และโฟลเดอร์ Shared ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "ช่อง โฟลว์งานประจำ และเวิร์กโฟลว์ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
+  "settings.transfer.copy.historyDescription":
+    "แชท เธรดย่อย และข้อความในช่อง พร้อมไฟล์ ข้อความในช่องจากเอเจนต์ที่ไม่ได้เลือกจะไม่ถูกคัดลอก การคัดลอกอาจใช้เวลานานขึ้น",
   "settings.transfer.copy.submit": { other: "คัดลอกเอเจนต์ {count} ตัว" },
   "settings.transfer.copy.duplicatesTitle": "คัดลอกเอเจนต์ที่ซ้ำกันไหม",
   "settings.transfer.copy.duplicatesDescription":

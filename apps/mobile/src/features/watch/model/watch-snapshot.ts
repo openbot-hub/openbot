@@ -15,7 +15,6 @@ import {
   type WatchAgent,
   type WatchChannel,
   type WatchFaces,
-  type WatchQuestion,
   type WatchSnapshot,
   type WatchWait,
   watchAgentsWithinLimit,
@@ -23,14 +22,17 @@ import {
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
+import { watchQuestion } from "@openbot/contracts/watch-question";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
+import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { Platform } from "react-native";
-import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
+import { approvalTitle } from "@/features/chat/model/approval-text";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { MobileConversation } from "@/features/workspace/model/conversation-store";
 import type { LiveWorkspaceState } from "@/features/workspace/model/live-workspace-store";
-import { approvalIsPartial, type PendingApproval } from "@/features/workspace/model/pending-approvals";
+import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { mobileSidebarItems } from "@/features/workspace/model/sidebar-layout";
 import type { MobileThreadWait } from "@/features/workspace/model/thread-waits";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -65,6 +67,7 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.done.stopped",
   "mobile.watch.done.onPhone",
   "mobile.watch.listen.reading",
+  "mobile.chat.liveVoice.speakFailed",
   "mobile.watch.reply.none",
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
@@ -102,6 +105,7 @@ const WEAR_OS_TEXT_KEYS = {
   "mobile.watch.approval.onPhone": "mobile.watch.android.approval.onPhone",
   "mobile.watch.question.onPhone": "mobile.watch.android.question.onPhone",
   "mobile.watch.question.private": "mobile.watch.android.question.private",
+  "mobile.chat.question.next": "mobile.watch.android.question.next",
   "mobile.watch.takeover.onPhone": "mobile.watch.android.takeover.onPhone",
   "mobile.watch.done.onPhone": "mobile.watch.android.done.onPhone",
   "mobile.watch.offline.title": "mobile.watch.android.offline.title",
@@ -197,7 +201,7 @@ function approvalWait(approval: PendingApproval, t: MobileText["t"], sourceText:
     body,
     where: approval.command && approval.cwd ? shortPath(approval.cwd) : null,
     why: watchText(approval.reason ? sourceText(approval.reason) : null),
-    whole: !approvalIsPartial(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
+    whole: !approvalIsCut(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
   };
 }
 
@@ -213,18 +217,14 @@ function questionWait(wait: MobileThreadWait, conversation: MobileConversation |
   if (secret) {
     return { kind: "phone", reason: "question", text: watchText(secret.question) ?? watchText(secret.header) };
   }
+  const limited = questions.find((question) => question.maxChoices !== undefined && question.maxChoices > 1);
+  if (limited) {
+    return { kind: "phone", reason: "question", text: watchText(limited.question) ?? watchText(limited.header) };
+  }
   return {
     kind: "question",
     requestId: String(wait.requestId),
-    questions: questions.slice(0, 10).map(
-      (question): WatchQuestion => ({
-        id: question.id,
-        header: watchText(question.header, 80) ?? "",
-        question: watchText(question.question) ?? question.header,
-        options: (question.options ?? []).map((option) => option.label).slice(0, 8),
-        multiSelect: question.multiSelect === true,
-      }),
-    ),
+    questions: questions.slice(0, 10).map(watchQuestion),
   };
 }
 
@@ -235,7 +235,7 @@ function lastReply(agentKey: string, messages: readonly ConversationMessage[] | 
     if (!message || (message.author !== "assistant" && message.author !== "agent")) continue;
     const text = cleanAgentMessageText(message.text);
     if (!text.trim()) continue;
-    const reply = latestWatchText(agentReplies, agentKey, text, watchAgentReply);
+    const reply = latestWatchText(agentReplies, agentKey, markdownPreviewSource(text), watchAgentReply);
     if (reply) return reply;
   }
   return null;
@@ -278,6 +278,7 @@ interface PlacedAgent {
   agent: MobileAgent;
   folder: string | null;
   position: number;
+  pinned: boolean;
 }
 
 interface PlacedChannel {
@@ -287,41 +288,69 @@ interface PlacedChannel {
   pinned: boolean;
 }
 
-function appOrder(
-  input: WatchSnapshotInput,
-  server: MobileServer,
-): { agents: PlacedAgent[]; channels: PlacedChannel[] } {
-  const hidden = new Set(input.hidden(server.id));
-  const hiddenChannels = new Set(input.hiddenChannels(server.id));
-  const visible = input.agents.filter((agent) => agent.serverId === server.id && !hidden.has(agent.id));
-  const open = input.channels(server.id).filter((channel) => !channel.archived && !hiddenChannels.has(channel.id));
+export interface ServerSidebarOrderInput {
+  serverId: string;
+  agents: readonly MobileAgent[];
+  channels?: readonly ChannelSummary[];
+  hidden: readonly string[];
+  hiddenChannels?: readonly string[];
+  pins: readonly SidebarPin[];
+  folderPins: readonly SidebarPin[];
+  layout: SidebarLayoutSnapshot | null;
+  t: MobileText["t"];
+}
+
+export function orderServerSidebarItems(input: ServerSidebarOrderInput): {
+  agents: PlacedAgent[];
+  channels: PlacedChannel[];
+} {
+  const hidden = new Set(input.hidden);
+  const hiddenChannels = new Set(input.hiddenChannels ?? []);
+  const visible = input.agents.filter((agent) => agent.serverId === input.serverId && !hidden.has(agent.id));
+  const open = (input.channels ?? []).filter((channel) => !channel.archived && !hiddenChannels.has(channel.id));
   const agentsById = new Map(visible.map((agent) => [agent.id, agent]));
   const channelsById = new Map(open.map((channel) => [channel.id, channel]));
   const agents: PlacedAgent[] = [];
   const channels: PlacedChannel[] = [];
   let position = 0;
-  for (const pin of input.pins(server.id)) {
+  for (const pin of input.pins) {
     const agent = pin.kind === "agent" ? agentsById.get(pin.id) : undefined;
     const channel = pin.kind === "channel" ? channelsById.get(pin.id) : undefined;
-    if (agent) agents.push({ agent, folder: null, position: position++ });
+    if (agent) agents.push({ agent, folder: null, position: position++, pinned: true });
     if (channel) channels.push({ channel, folder: null, position: position++, pinned: true });
   }
   const pinnedAgents = new Set(agents.map((item) => item.agent.id));
   const pinnedChannels = new Set(channels.map((item) => item.channel.id));
   let folder: string | null = null;
   for (const item of mobileSidebarItems(
-    input.layout(server.id),
+    input.layout,
     visible.filter((agent) => !pinnedAgents.has(agent.id)),
     open.filter((channel) => !pinnedChannels.has(channel.id)),
-    undefined,
-    input.text.t,
-    { folderPins: input.folderPins(server.id) },
+    input.t,
+    { folderPins: input.folderPins },
   )) {
     if (item.kind === "section") folder = item.name;
-    if (item.kind === "agent") agents.push({ agent: item.agent, folder, position: position++ });
+    if (item.kind === "agent") agents.push({ agent: item.agent, folder, position: position++, pinned: false });
     if (item.kind === "channel") channels.push({ channel: item.channel, folder, position: position++, pinned: false });
   }
   return { agents, channels };
+}
+
+function appOrder(
+  input: WatchSnapshotInput,
+  server: MobileServer,
+): { agents: PlacedAgent[]; channels: PlacedChannel[] } {
+  return orderServerSidebarItems({
+    serverId: server.id,
+    agents: input.agents,
+    channels: input.channels(server.id),
+    hidden: input.hidden(server.id),
+    hiddenChannels: input.hiddenChannels(server.id),
+    pins: input.pins(server.id),
+    folderPins: input.folderPins(server.id),
+    layout: input.layout(server.id),
+    t: input.text.t,
+  });
 }
 
 function watchChannel(
@@ -387,7 +416,7 @@ function latestWatchText(
 }
 
 function watchAgentReply(text: string): string | null {
-  return watchText(markdownPlainText(markdownPreviewSource(text)), WATCH_REPLY_LIMIT);
+  return watchText(markdownPlainText(text), WATCH_REPLY_LIMIT);
 }
 
 function watchAgentDetail(text: string): string | null {
@@ -396,12 +425,10 @@ function watchAgentDetail(text: string): string | null {
 
 export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   const { servers, live, text } = input;
-  const listed: WatchAgent[] = [];
+  const listed: (Pick<WatchAgent, "serverId" | "state"> & { agent: MobileAgent; describe: () => WatchAgent })[] = [];
   const channels: WatchChannel[] = [];
-  const sources = new Map<string, MobileAgent>();
   const unreadIds = new Set(live.unreadAgentIds);
   for (const server of servers) {
-    const pinned = new Set(input.pins(server.id).flatMap((pin) => (pin.kind === "agent" ? [pin.id] : [])));
     const approvals = live.approvalRequests[server.id] ?? [];
     const waits = live.threadWaitsByServer[server.id] ?? [];
     const activities = live.activityByServer[server.id] ?? {};
@@ -413,20 +440,19 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
     channels.push(
       ...watchChannelsWithinLimit(placed.channels.map((item) => watchChannel(input, server, agentsById, item))),
     );
-    for (const { agent, folder, position } of placed.agents) {
+    for (const { agent, folder, position, pinned } of placed.agents) {
       const conversation = input.conversation(agent.id);
       const activity = activities[agent.id];
       const wait = agentWait(agent, approvals, waits, conversation, text) ?? waitingActivity(activity);
       const state = stateOf(wait, activity, working.has(agent.id));
       const agentKey = `${server.id}/${agent.id}`;
-      sources.set(agentKey, agent);
-      listed.push({
+      const describe = (): WatchAgent => ({
         serverId: server.id,
         id: agent.id,
         name: agent.name,
         server: server.name,
         color: avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor),
-        pinned: pinned.has(agent.id),
+        pinned,
         ...(folder ? { folder } : {}),
         position,
         unread: unreadIds.has(agent.id) ? Math.max(1, live.unreadCounts[agent.id] ?? 1) : 0,
@@ -440,15 +466,16 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
         turnId: activity?.turnId ?? null,
         reply:
           lastReply(agentKey, conversation?.messages) ??
-          latestWatchText(agentReplyPreviews, agentKey, agent.preview, watchAgentReply),
+          latestWatchText(agentReplyPreviews, agentKey, markdownPreviewSource(agent.preview), watchAgentReply),
         wait,
       });
+      listed.push({ serverId: server.id, state, agent, describe });
     }
   }
-  const shown = watchAgentsWithinLimit(listed).map((item) => {
-    const agent = sources.get(`${item.serverId}/${item.id}`);
-    const avatar = agent ? input.avatar(agent) : undefined;
-    const faces = agent ? input.faces(agent) : undefined;
+  const shown = watchAgentsWithinLimit(listed).map(({ agent, describe }) => {
+    const item = describe();
+    const avatar = input.avatar(agent);
+    const faces = input.faces(agent);
     return avatar || faces ? { ...item, ...(avatar ? { avatar } : {}), ...(faces ? { faces } : {}) } : item;
   });
   const waiting = shown.filter((agent) => agent.state === "waiting").length;

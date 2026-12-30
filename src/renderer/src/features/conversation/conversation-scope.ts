@@ -12,16 +12,15 @@ import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
   type AttachmentImportEvent,
-  AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
   isCustomProviderHarness,
-  type LocalVoiceModelId,
   type McpSignInRelayPage,
-  multilingualVoiceModelId,
   type RetryTurnInput,
   relayableSignInLink,
   type UpdateAgentInput,
   type VoiceSettings,
+  voiceModelForSpokenLanguage,
+  type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
@@ -41,8 +40,14 @@ import {
   type ChatLengthHold,
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
+import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -67,8 +72,8 @@ import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../nati
 import { createScopeGuard } from "../../scope-lifetime";
 import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
-import { serverSupportsCapability } from "../servers/server-capabilities";
-import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
+import { serverConnectionBlocked, serverSupportsCapability } from "../servers/server-capabilities";
+import { announceVoiceSettings } from "../settings/voice-settings-channel";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import {
   claimDictatedSend,
@@ -76,18 +81,24 @@ import {
   followDictatedThreadReply,
   type ThreadReplyView,
 } from "../speech/speech-replies";
+import { createAnsweredPrompt } from "./answered-prompt";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { useConversationController } from "./conversation-controller-context";
-import { agentConversationKey, composerDraftKey, promptRequestKey, threadDraftKey } from "./conversation-keys";
+import {
+  agentConversationKey,
+  composerDraftKey,
+  promptRequestKey,
+  threadDraftKey,
+  typedPromptAnswersKey,
+} from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime, discardDraft } from "./conversation-runtime";
 import type {
   AgentSettingsRequest,
-  ComposerDraft,
   ConversationProps,
   ConversationTarget,
   RightPanelMode,
@@ -135,10 +146,14 @@ import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
 import type { VoiceChat } from "./stores/voice-session-store";
-import { createVoiceStore } from "./stores/voice-store";
+import { createVoiceStore, type KeptVoiceRecording } from "./stores/voice-store";
 import { sameList } from "./turn-steps";
-import { claimVoiceLanguageNotice } from "./voice-language-notice";
-import { voiceStopNoticeText } from "./voice-status";
+import {
+  forgetVoiceLanguageNotice,
+  markVoiceLanguageNoticeShown,
+  voiceLanguageNoticeShown,
+} from "./voice-language-notice";
+import { voiceStopText } from "./voice-status";
 
 const READER_INPUT_WINDOW_MS = 250;
 const READER_BOTTOM_MARGIN = 80;
@@ -170,10 +185,12 @@ function onlySentCopy(rows: readonly AgentMessage[], send: PendingSend): AgentMe
 }
 
 function newRowsAtEnd(
-  rows: readonly AgentMessage[],
+  shownRows: readonly AgentMessage[],
   drawnBefore: ReadonlyMap<VirtualItem["key"], number>,
   rowKeys: ReadonlyMap<string, string>,
 ): readonly AgentMessage[] {
+  const placedFiles = answersAbovePlacedFiles(shownRows);
+  const rows = placedFiles.size === 0 ? shownRows : shownRows.filter((row) => !placedFiles.has(row.id));
   for (let index = rows.length - 1; index >= Math.max(0, rows.length - NEW_ROWS_LIMIT); index -= 1) {
     const row = rows[index];
     if (!row) return [];
@@ -188,9 +205,13 @@ function isAnswer(row: AgentMessage): boolean {
   return row.author === "agent" && row.kind === "text" && row.itemType !== "commentary";
 }
 
-function answerStartOffset(element: HTMLDivElement, messageId: string): number | undefined {
+function answerRow(element: HTMLDivElement, messageId: string): HTMLElement | null {
   const marker = element.querySelector<HTMLElement>(`[data-chat-search-message="${CSS.escape(messageId)}"]`);
-  const row = marker?.closest<HTMLElement>(".virtual-chat-row") ?? marker;
+  return marker?.closest<HTMLElement>(".virtual-chat-row") ?? marker;
+}
+
+function answerStartOffset(element: HTMLDivElement, messageId: string): number | undefined {
+  const row = answerRow(element, messageId);
   if (!row) return undefined;
   const top = row.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
   return Math.max(0, top - ANSWER_START_GAP_PX);
@@ -202,6 +223,7 @@ const CHAT_PUSH_DURATION_MS = 280;
 const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
 const MEDIA_SETTLE_MS = 150;
+const HOLD_BUTTON = ".ui-block-hold";
 const MEDIA_LAYOUT_EVENTS = ["load", "error", "loadedmetadata"] as const;
 const SENT_MESSAGE_PIN_MS = 400;
 const SENT_MESSAGE_CHECK_DELAYS_MS = [3_000, 10_000] as const;
@@ -274,6 +296,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceLivePreview,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -357,22 +381,20 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     setComposerErrors((current) => (current[key] === error ? current : { ...current, [key]: error }));
   };
+  const composerErrorOf = (target: ConversationTarget) => untrack(composerErrors)[composerDraftKey(target)];
   const panels = createPanelsStore({
     props,
     rightPanels,
     setRightPanels,
     panels: sidePanels,
     setPanels: setSidePanels,
-    settingsProvider,
-    settingsModel,
-    settingsReasoning,
     setBrowserPipBounds,
     browserWindowOpen,
     setBrowserWindowOpen,
     setBrowserWindowBounds,
     sidebarFilePreview,
     setSidebarFilePreview,
-    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
+    composerErrorOf,
     setComposerError: setScopedComposerError,
     nextFilePreviewGeneration: () => {
       resources.filePreviewRequestGeneration += 1;
@@ -391,11 +413,11 @@ export function createConversationViewScope(props: ConversationProps) {
     openInstructionsSettings,
     agentSettingRowRequest,
     openAgentSettingRow,
+    invalidateFilePreviewGeneration,
     handleAgentSettingRowRequest,
     routineSettingsRequest,
     activeRightPanel,
     settingsOpen,
-    filesOpen,
     sideSplits,
     paneSplit,
     paneShown,
@@ -478,10 +500,10 @@ export function createConversationViewScope(props: ConversationProps) {
       const save = props.runtime
         ? props.runtime.saveSkillSuggestion?.(input)
         : conversationPort().agent.saveSkillSuggestion(input, props.server?.id);
-      const result = await save?.catch(() => null);
+      const result = await save;
       if (result?.saved === true) return "saved";
     }
-    return sendCardReplyNow(reply, target) ? "sent" : null;
+    return sendCardReplyNow(reply, target);
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
@@ -515,22 +537,19 @@ export function createConversationViewScope(props: ConversationProps) {
     currentTarget,
     currentEditingDeliveryId,
     currentDraft,
-    currentConversationError,
     currentComposerError,
     currentChatError,
-    unreferencedDraftAttachments,
     rowDraftAttachments,
     currentPastePreviews,
     composerHasContent,
     replyTarget,
     markMessageSeen,
+    savesQueuedEdit,
     updateCurrentDraft,
     clearSubmittedDraft,
     clearConversationError,
     replaceConversationError,
     setConversationError,
-    clearComposerError,
-    setComposerErrorForTarget,
     clearChatErrors,
   } = composer;
   const currentChatErrorReference = createMemo(() => {
@@ -567,23 +586,28 @@ export function createConversationViewScope(props: ConversationProps) {
     return retried && target && retried.key === composerDraftKey(target) ? retried : null;
   });
   const [retryingTurn, setRetryingTurn] = createSignal(false);
-  async function retryCurrentTurn(model?: AgentModelChoice): Promise<void> {
-    const target = currentTarget();
+  async function retryTurn(turnId: string, model?: AgentModelChoice): Promise<boolean> {
     const agentId = props.agent?.id;
-    const retry = currentChatErrorRetry();
     const call = retryTurnCall();
-    if (!target || !agentId || !retry || !call || retryingTurn()) return;
+    if (!agentId || !call || retryingTurn()) return false;
     setRetryingTurn(true);
     try {
-      await call({ agentId, turnId: retry.offer.turnId, ...(model ? { model } : {}) });
-      clearChatErrors(target);
-      setRetriedTurn({ key: composerDraftKey(target), model: model ?? null });
+      await call({ agentId, turnId, ...(model ? { model } : {}) });
+      return true;
     } catch (error) {
       const { t, errorMessage } = currentText();
       toast.error(errorMessage(error, t("chat.retry.failed")));
+      return false;
     } finally {
       setRetryingTurn(false);
     }
+  }
+  async function retryCurrentTurn(model?: AgentModelChoice): Promise<void> {
+    const target = currentTarget();
+    const retry = currentChatErrorRetry();
+    if (!target || !retry || !(await retryTurn(retry.offer.turnId, model))) return;
+    clearChatErrors(target);
+    setRetriedTurn({ key: composerDraftKey(target), model: model ?? null });
   }
   const dismissRetriedTurn = () => setRetriedTurn(null);
   let retriedTurnRunning = false;
@@ -604,8 +628,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const { importTargetAgents: attachmentImports } = resources;
   const attachmentBusy = (target = currentTarget()) =>
     target !== undefined && importingDrafts().has(composerDraftKey(target));
-  const uploadFailed = (target = currentTarget()) =>
-    target !== undefined && attachmentUploads.hasFailed(composerDraftKey(target));
+  const uploadFailed = () => {
+    const target = currentTarget();
+    return target !== undefined && attachmentUploads.hasFailed(composerDraftKey(target));
+  };
   const syncAttachmentImports = () =>
     setImportingDrafts(new Set(Array.from(attachmentImports.values(), composerDraftKey)));
   const currentUploads = createMemo(() => {
@@ -678,6 +704,7 @@ export function createConversationViewScope(props: ConversationProps) {
     presentedQueueDeliveries,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
   } = queue;
   const awaitingReplies = channel
@@ -708,6 +735,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const {
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     agentActivitySpaceReserved,
@@ -715,6 +743,7 @@ export function createConversationViewScope(props: ConversationProps) {
     agentActivity,
     runningTurnRuntime,
     providerSilentMinutes,
+    silentTurn,
     providerOffline,
   } = activity;
   createEffect(
@@ -736,6 +765,8 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const browser = createBrowserStore({
     props,
+    browserErrors: resources.browserErrors,
+    composerErrorOf,
     browserOpenRequests: resources.browserOpenRequests,
     browserAddress,
     setBrowserAddress,
@@ -769,7 +800,6 @@ export function createConversationViewScope(props: ConversationProps) {
     clearTakeoverPageFocus,
     canOpenBrowserTakeoverTab,
     localSignIn,
-    activeBrowserControl,
     actingBrowserControl,
     browserControlAgent,
     browserControlForTab,
@@ -916,8 +946,9 @@ export function createConversationViewScope(props: ConversationProps) {
     closeSidePanel();
   }
   function toggleTeammateThread(agentId: string, taskId: string) {
+    const hasChat = props.agents.some((agent) => agent.id === agentId);
     if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
-    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else if (!hasChat || teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
     else openTeammateThread({ agentId, taskId });
   }
   createEffect(
@@ -1067,9 +1098,10 @@ export function createConversationViewScope(props: ConversationProps) {
       .filter((send) => !send.queued || send.state === "failed" || (send.late && !queuedIds.has(send.clientMessageId)))
       .map(pendingSendMessage);
   });
-  const pendingSendsHeldByFailed = createMemo(
-    () => currentPendingSends().find(pendingSendHoldsQueue)?.state === "failed",
-  );
+  const pendingSendsHeldByFailed = createMemo(() => {
+    const state = currentPendingSends().find(pendingSendHoldsQueue)?.state;
+    return state === "failed" || state === "expired";
+  });
   const pendingSendWaits = () => currentPendingSends().some((send) => send.state !== "failed");
   const pendingSendFor = (messageId: string | undefined) =>
     messageId?.startsWith(PENDING_SEND_ID_PREFIX)
@@ -1181,10 +1213,18 @@ export function createConversationViewScope(props: ConversationProps) {
           .map((send) => `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}`),
       ),
   );
+  const answeredPrompt = createAnsweredPrompt({
+    prompt: () => props.prompt,
+    messages: () => props.messages,
+    chat: () => `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`,
+    turnRuns: (turnId) => props.activeTurnId === turnId || channel?.workingTurns().includes(turnId) === true,
+  });
   const scroll = createScrollStore({
     props,
+    questionTurnId: () => answeredPrompt.untilRecorded()?.turnId,
     drawLatestFirst: () => !chatSearchOpen(),
     keepsLoadedRows: () => composer.replyTarget() !== undefined || paneShown("transcript"),
+    covered: sideThreadOpen,
     markingRead,
     setMarkingRead,
     setComposerError: setScopedComposerError,
@@ -1221,6 +1261,7 @@ export function createConversationViewScope(props: ConversationProps) {
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
+    openFoldedReport,
     unreadBoundaryMessageId,
     updateScrollFade,
     updateVirtualScrollMargin,
@@ -1246,6 +1287,7 @@ export function createConversationViewScope(props: ConversationProps) {
     scrollElement: () => scrollElement,
     timelineIndexById,
     scrollToIndex: (index) => messageVirtualizer.scrollToIndex(index),
+    openFoldedReport,
     setStickToLatest,
   });
   const readingPlace = createReadingPlaceStore({
@@ -1288,7 +1330,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchTotal,
     setActiveChatSearchIndex,
   });
-  const { closeChatSearch, moveChatSearch, setChatSearchInputElement } = search;
+  const { closeChatSearch, moveChatSearch, remoteSearchFailed: chatSearchFailed, setChatSearchInputElement } = search;
   const [threadSearchOpen, setThreadSearchOpen] = createSignal(false);
   const [threadSearchQuery, setThreadSearchQuery] = createSignal("");
   const [threadSearchMatches, setThreadSearchMatches] = createSignal<ChatSearchMatch[]>([]);
@@ -1407,11 +1449,15 @@ export function createConversationViewScope(props: ConversationProps) {
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
     uploadFailed: (key) => attachmentUploads.hasFailed(key),
+    refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
   const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
+  const offerVoiceLanguageChoice = (target: ConversationTarget) => {
+    if (!resources.voiceLanguageDownloading && !voiceLanguageNoticeShown()) setVoiceLanguageChoice(target);
+  };
   const voice = createVoiceStore({
     props,
     resources,
@@ -1421,6 +1467,7 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceElapsedSeconds,
     setVoiceElapsedSeconds,
     setVoiceLiveTranscript,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     setVoiceLevels,
@@ -1433,17 +1480,8 @@ export function createConversationViewScope(props: ConversationProps) {
     replaceConversationError,
     setConversationError,
     viewIsMounted,
-    setVoiceStopNotice: (target, notice) =>
-      setVoiceStopNotice((current) =>
-        notice
-          ? { ...target, notice }
-          : current?.agentId === target.agentId && current.serverId === target.serverId
-            ? null
-            : current,
-      ),
-    offerVoiceLanguageChoice: (target) => {
-      if (claimVoiceLanguageNotice()) setVoiceLanguageChoice(target);
-    },
+    setVoiceStopNotice: (stop) => setVoiceStopNotice((current) => (stop?.saved && !current ? null : stop)),
+    offerVoiceLanguageChoice,
     hooks: {
       saveEdit: (...args) => actions.saveQueuedMessageEdit(...args),
       submit: (...args) => actions.submitMessage(...args),
@@ -1467,20 +1505,15 @@ export function createConversationViewScope(props: ConversationProps) {
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
-      reportError: (message, retry) =>
-        actionToast.error(
-          message,
-          retry
-            ? {
-                action: { label: currentText().t("common.tryAgain"), onClick: retry },
-                duration: Number.POSITIVE_INFINITY,
-              }
-            : undefined,
-        ),
-      reportStop: (notice) => toast.warning(voiceStopNoticeText(notice)),
+      reportError: (message, { retry, lasting }: { retry?: () => void; lasting?: boolean } = {}) =>
+        actionToast.error(message, {
+          ...(retry ? { action: { label: currentText().t("common.tryAgain"), onClick: retry } } : {}),
+          ...(retry || lasting ? { duration: Number.POSITIVE_INFINITY } : {}),
+        }),
     },
   });
   const { startVoiceRecording, stopVoiceRecording, stopVoiceRecordingAndSend, cancelVoiceRecording } = voice;
+  onCleanup(voice.stopRecordingOfLeftChat);
   const voiceDownloading = () => voicePhase() === "preparing" && voiceModelProgress() !== null;
   const branchThread = async (sourceTaskId: string | null, messageId: string) => {
     const onBranch = props.threads?.onBranch;
@@ -1544,7 +1577,7 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => ({ shown: threadDraftShown(voiceThreadKey()), recording: voicePhase() === "recording" }),
     ({ shown, recording }) => {
-      if (recording && !shown) stopVoiceRecording();
+      if (recording && !shown) voice.stopRecordingOfLeftChat();
     },
   );
   const voiceLiveText = () => {
@@ -1567,6 +1600,7 @@ export function createConversationViewScope(props: ConversationProps) {
       phase: owned ? voicePhase() : "idle",
       blocked: (!owned && voicePhase() !== "idle") || voiceConversationOpen(),
       liveText: threadVoiceLiveText(key),
+      livePreview: voiceLivePreview(),
       levels: voiceLevels(),
       elapsedSeconds: voiceElapsedSeconds(),
       modelProgress: voiceModelProgress(),
@@ -1576,57 +1610,92 @@ export function createConversationViewScope(props: ConversationProps) {
       onCancel: cancelVoiceRecording,
       onFinish: stopVoiceRecording,
       onSend: stopVoiceRecordingAndSend,
+      stopNotice: shownVoiceStopNotice(key),
+      onDismissStopNotice: () => {
+        dismissVoiceStopNotice();
+        if (key !== undefined) requestDraftFocus(key);
+      },
     };
   };
-  const shownVoiceStopNotice = () => {
-    const stopped = voiceStopNotice();
-    return stopped &&
-      stopped.agentId === conversationOwnerId(props) &&
-      stopped.serverId === (props.server?.id ?? "local")
-      ? stopped.notice
-      : null;
+  const voiceStopNoticeInPanel = () =>
+    activeRightPanel() === "thread" && (sidePanelMaximized() || narrowSidePanel()) && shownPanelThreadId() !== null;
+  const shownVoiceStopNotice = (key?: string) => {
+    const stop = voiceStopNotice();
+    if (!stop) return null;
+    const inPanel = key !== undefined && besideThreadOf(key) !== undefined;
+    const here =
+      stop.reason === "left"
+        ? inPanel === voiceStopNoticeInPanel() && (inPanel || key === threadComposer.openDraftKey())
+        : key === stop.threadKey &&
+          (key !== undefined ||
+            (stop.target.agentId === conversationOwnerId(props) &&
+              stop.target.serverId === (props.server?.id ?? "local")));
+    return here ? voiceStopText(stop) : null;
   };
   const dismissVoiceStopNotice = () => setVoiceStopNotice(null);
+  const stoppedDraftEmptied = () => {
+    const stop = voiceStopNotice();
+    if (!stop?.saved) return false;
+    const key = stop.threadKey ?? composerDraftKey(stop.target);
+    const draft = channelDrafts()[key] ?? agentDrafts()[key] ?? controller.threadDrafts()[key];
+    return !draft?.text.trim();
+  };
   const voiceLanguageNotice = () => {
     const offered = voiceLanguageChoice();
     return Boolean(
-      offered && offered.agentId === conversationOwnerId(props) && offered.serverId === (props.server?.id ?? "local"),
+      offered &&
+        offered.agentId === conversationOwnerId(props) &&
+        offered.serverId === (props.server?.id ?? "local") &&
+        !currentKeptRecording()?.otherLanguage,
     );
   };
   const dismissVoiceLanguageNotice = () => setVoiceLanguageChoice(null);
-  const otherVoiceLanguageModelId = (preferredLanguages: VoiceSettings["preferredLanguages"] = null) =>
-    multilingualVoiceModelId(
-      preferredLanguages ?? defaultPreferredLanguages([currentText().format.locale, ...navigator.languages]),
-    );
-  const chooseOtherVoiceLanguage = async () => {
+  const chooseOtherVoiceLanguage = async (language: WhisperLanguage) => {
     const target = voiceLanguageChoice();
     setVoiceLanguageChoice(null);
     if (!target) return;
     const voice = conversationRuntime(props).voice;
     const { t, errorMessage } = currentText();
-    let modelId: LocalVoiceModelId;
+    const inVoiceConversation = voiceConversationOpen();
+    if (inVoiceConversation) forgetVoiceLanguageNotice();
+    const modelId = voiceModelForSpokenLanguage(language);
+    let replaced: VoiceSettings;
     try {
-      const { preferredLanguages } = await voice.getSettings();
-      modelId = otherVoiceLanguageModelId(preferredLanguages);
-      await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+      replaced = await voice.getSettings();
+      const { preferredLanguages } = replaced;
+      if (!inVoiceConversation) await voice.setSettings({ modelId, language, preferredLanguages });
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
       return;
     }
+    let ready = false;
+    resources.voiceLanguageDownloading = true;
     try {
       const status = await voice.downloadModel({ modelId });
+      ready = status.phase === "ready";
       if (status.phase === "error")
         setConversationError(target, errorMessage(status.message, t("settings.voice.downloadFailed")));
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.downloadFailed")));
+    } finally {
+      resources.voiceLanguageDownloading = false;
+    }
+    if (!inVoiceConversation || !ready) return;
+    try {
+      const current = await voice.getSettings();
+      if (current.modelId === replaced.modelId && current.language === replaced.language) {
+        const { preferredLanguages } = current;
+        await voice.setSettings({ modelId, language, preferredLanguages });
+        announceVoiceSettings();
+      }
+      markVoiceLanguageNoticeShown();
+    } catch (error) {
+      setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
     }
   };
-  createEffect(
-    () => shownVoiceStopNotice() !== null && !currentDraft().text.trim(),
-    (emptied) => {
-      if (emptied) dismissVoiceStopNotice();
-    },
-  );
+  createEffect(stoppedDraftEmptied, (emptied) => {
+    if (emptied) dismissVoiceStopNotice();
+  });
   const [promptComposerAnswer, setPromptComposerAnswer] = createSignal<QuestionPromptComposerAnswer>();
   const registerPromptComposerAnswer = (answer: QuestionPromptComposerAnswer) => {
     setPromptComposerAnswer(() => answer);
@@ -1669,10 +1738,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const composerHasText = () => Boolean(currentDraft().text.trim() || voiceLiveText().trim());
   const [draftHeldPromptKey, setDraftHeldPromptKey] = createSignal<string | null>(null);
   let unsentPromptAnswer: { chat: string; key: string; text: string } | undefined;
-  const typedPromptAnswersKey = (promptKey: string) =>
-    JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
+  const openChatAnswersKey = (promptKey: string) =>
+    typedPromptAnswersKey(props.server?.id ?? "local", conversationOwnerId(props) ?? "", promptKey);
   const typedPromptAnswersOf = (promptKey: string | null) =>
-    promptKey === null ? undefined : controller.typedPromptAnswers[typedPromptAnswersKey(promptKey)];
+    promptKey === null ? undefined : controller.typedPromptAnswers[openChatAnswersKey(promptKey)];
   const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
@@ -1726,14 +1795,25 @@ export function createConversationViewScope(props: ConversationProps) {
     const key = draftHeldPromptKey();
     return key !== null && key === openPromptKey() ? undefined : promptComposerAnswer();
   };
+  const sendsLater = (): boolean => {
+    const server = props.server;
+    if (server?.kind !== "remote" || server.state === "online" || agentReady()) return false;
+    if (serverConnectionBlocked(server) || server.hostedIssue || !props.loaded) return false;
+    if (sideThreadOpen() || currentEditingDeliveryId() || actions.composerAnswersPrompt()) return false;
+    return channel ? channel.sendsLater?.() === true : Boolean(props.agent);
+  };
   const actions = createComposerActions({
     props,
     attachmentBusy,
     uploadFailed,
+    refuseUpload: attachmentUploads.refuse,
     syncAttachmentImports,
+    currentPastePreviews,
     setPastePreviews,
     attachmentImports,
     agentReady: () => agentReady() && !providerUpdateRequired(),
+    canSend: () => (agentReady() || sendsLater()) && !providerUpdateRequired(),
+    sendsLater,
     drafts,
     setDrafts,
     editingAgentId,
@@ -1750,6 +1830,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setEditingOriginalAttachmentIds,
     editingPendingSave,
     setEditingPendingSave,
+    savesQueuedEdit,
     persistQueueEdit: persistDrafts,
     submitting,
     setSubmitting,
@@ -1786,14 +1867,7 @@ export function createConversationViewScope(props: ConversationProps) {
       get submitRequest() {
         return resources.voiceSubmitRequest;
       },
-      set submitRequest(request:
-        | {
-            agentId: string;
-            serverId: string;
-            draft: ComposerDraft;
-            queuedEdit: { deliveryId: string; originalAttachmentIds: string[] } | undefined;
-          }
-        | undefined,) {
+      set submitRequest(request) {
         resources.voiceSubmitRequest = request;
       },
     },
@@ -1861,10 +1935,7 @@ export function createConversationViewScope(props: ConversationProps) {
     currentDraft,
     updateCurrentDraft,
     currentTarget,
-    editingAgentId,
-    editingServerId,
-    editingDeliveryId,
-    editingPendingSave,
+    savesQueuedEdit,
     setOpenReactionMessageId,
     setExpandedEmojiMessageId,
     copiedMessageId,
@@ -1910,6 +1981,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let lastMaxScrollTop = 0;
   let readerLeftLatest = false;
   let readerDragging = false;
+  let readerHoldsButton = false;
   let readerIntent: { up: boolean; at: number } | undefined;
   let lastTouchY: number | undefined;
   let currentUnreadCount = 0;
@@ -1946,6 +2018,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let browserVisibilityGeneration = 0;
   let stickToLatest = true;
   let lengthHold: ChatLengthHold | undefined;
+  let cardHold: WaitingCardHold | undefined;
   let turnRuns = false;
   let lastConversationIdentity: string | undefined;
   let lastLoaded: boolean | undefined;
@@ -1953,8 +2026,10 @@ export function createConversationViewScope(props: ConversationProps) {
   let chatGlideAfter = Number.POSITIVE_INFINITY;
   let sentMessagePinUntil = 0;
   let answerStartFrame: number | undefined;
+  let placeDrawnAnswer: (() => void) | undefined;
   let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
+    readingPlace.forget();
     setStickToLatest(true);
     stopChatGlides();
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;
@@ -1973,25 +2048,32 @@ export function createConversationViewScope(props: ConversationProps) {
     if (cardTop === undefined || element.scrollTop > cardTop + 1) return bottom;
     return Math.min(bottom, cardTop);
   }
-  function followConversationBottom(element: HTMLDivElement): void {
-    element.scrollTop = latestScrollTop(element);
+  function followConversationBottom(element: HTMLDivElement, target = latestScrollTop(element)): void {
+    if (element.scrollTop !== target) element.scrollTop = target;
     lengthHold?.noteScroll(stickToLatest);
     messageVirtualizer.noteOpeningScrollWrite();
+  }
+  function naturalStyle(): boolean {
+    return untrack(() => props.responseStyle === "natural");
   }
   function glideConversationBottom(element: HTMLDivElement): void {
     if (answerStartFrame !== undefined) return;
     keepChatLength();
+    const target = latestScrollTop(element);
     if (performance.now() < sentMessagePinUntil) {
       stopChatGlides();
-      followConversationBottom(element);
+      followConversationBottom(element, target);
       return;
     }
-    if (pushConversationBottom(element)) return;
     if (chatGlideFrame !== undefined && !followAtOnce()) return;
-    const distance = latestScrollTop(element) - element.scrollTop;
-    if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) {
+    if (cardHold?.rests() && statusInView(element)) return;
+    if (pushConversationBottom(element, target)) return;
+    const distance = target - element.scrollTop;
+    const glides = naturalStyle() && !followAtOnce() && !prefersReducedMotion();
+    if (!glides || distance <= 1 || distance > element.clientHeight) {
       stopChatGlides();
-      followConversationBottom(element);
+      followConversationBottom(element, target);
+      cardHold?.noteRest();
       return;
     }
     let last = performance.now();
@@ -1999,9 +2081,11 @@ export function createConversationViewScope(props: ConversationProps) {
       const elapsed = Math.min(CHAT_GLIDE_MAX_STEP_MS, Math.max(0, now - last));
       last = now;
       const current = element.scrollTop;
-      const left = latestScrollTop(element) - current;
+      const stepTarget = latestScrollTop(element);
+      const left = stepTarget - current;
       if (left <= 0.5) {
-        if (left > 0) followConversationBottom(element);
+        if (left > 0) followConversationBottom(element, stepTarget);
+        cardHold?.noteRest();
         chatGlideFrame = undefined;
         return;
       }
@@ -2009,7 +2093,7 @@ export function createConversationViewScope(props: ConversationProps) {
       element.scrollTop = current + Math.max(glide, Math.min(left, 1));
       lengthHold?.noteScroll(stickToLatest);
       if (element.scrollTop === current) {
-        followConversationBottom(element);
+        followConversationBottom(element, stepTarget);
         chatGlideFrame = undefined;
         return;
       }
@@ -2017,22 +2101,42 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     chatGlideFrame = requestAnimationFrame(step);
   }
+  function statusInView(element: HTMLDivElement): boolean {
+    const status = agentActivitySlot?.querySelector(".agent-activity-label") ?? agentActivitySlot;
+    return !status || status.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom;
+  }
   let chatPush: Animation | undefined;
-  function pushConversationBottom(element: HTMLDivElement): boolean {
-    const list = virtualRoot;
-    if (props.responseStyle !== "natural" || !list) return false;
+  function pushConversationBottom(element: HTMLDivElement, target?: number): boolean {
+    if (props.responseStyle !== "natural" || !virtualRoot) return false;
     if (!agentActivitySlot?.querySelector(".agent-activity-entry")) return false;
-    const distance = latestScrollTop(element) - element.scrollTop;
+    const resolvedTarget = target ?? latestScrollTop(element);
+    const distance = resolvedTarget - element.scrollTop;
     if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) return false;
-    stopChatGlides();
     const before = element.scrollTop;
-    followConversationBottom(element);
-    const moved = element.scrollTop - before;
-    if (moved <= 0) return true;
+    followConversationBottom(element, resolvedTarget);
+    slideRows(element.scrollTop - before);
+    cardHold?.noteRest();
+    return true;
+  }
+  const runningCard = createRunningCardWatch(() => virtualRoot);
+  let grownAboveCard = 0;
+  function noteRunningCard(): number {
+    const grown = runningCard.note();
+    grownAboveCard += grown;
+    return grown;
+  }
+  function slideRows(moved: number): void {
+    const list = virtualRoot;
+    if (moved <= 0 || !list) return;
+    noteRunningCard();
+    const cardMoved = Math.max(0, moved - grownAboveCard);
+    grownAboveCard = 0;
     list.dataset.pushing = "";
     let push: Animation | undefined;
     for (const row of list.children) {
-      push = row.animate([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], {
+      const from = row === runningCard.row() ? cardMoved : moved;
+      if (from === 0) continue;
+      push = row.animate([{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], {
         duration: CHAT_PUSH_DURATION_MS,
         easing: CHAT_PUSH_EASING,
         composite: "add",
@@ -2046,14 +2150,10 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     push?.finished.then(finish, finish);
     if (!push) finish();
-    return true;
   }
   function followAtOnce(): boolean {
     const now = performance.now();
     return now < chatGlideAfter || now < mediaSettleUntil;
-  }
-  function followJumps(element: HTMLDivElement): boolean {
-    return followAtOnce() || latestScrollTop(element) - element.scrollTop > element.clientHeight;
   }
   let mediaSettleUntil = 0;
   function mediaLoaded(): void {
@@ -2068,15 +2168,11 @@ export function createConversationViewScope(props: ConversationProps) {
     chatGlideAfter = performance.now() + CHAT_GLIDE_OPEN_DELAY_MS;
   }
   onCleanup(stopChatGlides);
+  onCleanup(() => lengthHold?.reset());
   let lastPanelAgentId: string | undefined;
   const [quoteRequest, setQuoteRequest] = createSignal<QuoteRequest | undefined>(undefined);
   let lastRuntimeSettingsSignature: string | undefined;
-  async function saveAgentPatch(
-    updates: Omit<UpdateAgentInput, "agentId">,
-    targetAgentId = props.agent?.id,
-  ): Promise<boolean> {
-    const agentId = targetAgentId;
-    if (!agentId) return false;
+  async function saveAgentPatch(updates: Omit<UpdateAgentInput, "agentId">, agentId: string): Promise<boolean> {
     await props.onUpdateAgent(agentId, updates);
     return true;
   }
@@ -2251,15 +2347,8 @@ export function createConversationViewScope(props: ConversationProps) {
         return true;
       }
       const { t, errorMessage } = currentText();
-      const message = errorMessage(event.message, t("composer.upload.failed"));
-      if (attachmentUploads.has(event.requestId)) {
-        importSounds.finished(event.requestId, "error");
-        attachmentUploads.fail(event.requestId, message);
-      } else {
-        importSounds.cancel(event.requestId);
-        importAgent.discardAttachmentImport?.(event.requestId);
-        actionToast.error(message);
-      }
+      importSounds.finished(event.requestId, "error");
+      attachmentUploads.fail(event.requestId, errorMessage(event.message, t("composer.upload.failed")));
       return true;
     };
     const settleImport = (event: AttachmentImportEvent) => {
@@ -2278,7 +2367,8 @@ export function createConversationViewScope(props: ConversationProps) {
           }
           importSounds.started(event.requestId);
           const target = threadRetry?.target ?? currentTarget();
-          if (target && event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files, key);
+          if (target)
+            attachmentUploads.start(event.requestId, target, event.files, { draftKey: key, refused: event.refused });
           return;
         }
         const target = retried?.target ?? currentTarget();
@@ -2287,7 +2377,7 @@ export function createConversationViewScope(props: ConversationProps) {
           finishReattach(target);
           clearConversationError(target);
           importSounds.started(event.requestId);
-          if (event.files.length > 0) attachmentUploads.start(event.requestId, target, event.files);
+          attachmentUploads.start(event.requestId, target, event.files, { refused: event.refused });
         }
         syncAttachmentImports();
         setScopedComposerError(null);
@@ -2300,16 +2390,11 @@ export function createConversationViewScope(props: ConversationProps) {
         if (target) {
           importSounds.finished(event.requestId, "error");
           const { t, errorMessage } = currentText();
-          const message = errorMessage(event.message, t("composer.upload.failed"));
-          if (attachmentUploads.get(event.requestId)) attachmentUploads.fail(event.requestId, message);
-          else
-            setConversationErrors((current) => ({
-              ...current,
-              [composerDraftKey(target)]: message,
-            }));
-        } else importSounds.cancel(event.requestId);
-        if (!attachmentUploads.get(event.requestId))
-          conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
+          attachmentUploads.fail(event.requestId, errorMessage(event.message, t("composer.upload.failed")));
+        } else {
+          importSounds.cancel(event.requestId);
+          importAgent.discardAttachmentImport?.(event.requestId);
+        }
       } else {
         const target = attachmentImports.get(event.requestId);
         if (target) {
@@ -2330,6 +2415,7 @@ export function createConversationViewScope(props: ConversationProps) {
       }
     };
     const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
+    attachmentUploads.restartStallWatches();
     resources.stopThreadImports?.();
     resources.stopThreadImports = undefined;
     resources.threadImportView = importView;
@@ -2358,8 +2444,8 @@ export function createConversationViewScope(props: ConversationProps) {
     keyboardWindow.addEventListener("pointerup", endReaderDrag);
     keyboardWindow.addEventListener("pointercancel", endReaderDrag);
     let viewportHeight = scrollElement?.clientHeight ?? 0;
-    scrollResizeObserver = new ResizeObserver(() => {
-      updateVirtualScrollMargin();
+    scrollResizeObserver = new ResizeObserver((entries) => {
+      if (entries.some((entry) => entry.target === scrollElement)) updateVirtualScrollMargin();
       keepChatLength();
       const viewportGrowth = scrollElement ? scrollElement.clientHeight - viewportHeight : 0;
       viewportHeight = scrollElement?.clientHeight ?? 0;
@@ -2368,13 +2454,18 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement !== undefined && scrollElement.scrollHeight - scrollElement.clientHeight > lastMaxScrollTop;
       const readerAbove = scrollElement !== undefined && readerAboveShrinkingContent(scrollElement);
       if (scrollElement && stickToLatest) {
-        if (!readerAbove) glideConversationBottom(scrollElement);
+        if (!readerAbove) {
+          placeDrawnAnswer?.();
+          glideConversationBottom(scrollElement);
+        }
       } else if (scrollElement && unreadOpening.holding) {
         if (unreadOpening.settled && contentGrew && props.activeTurnId) {
           setStickToLatest(true);
           glideConversationBottom(scrollElement);
         } else scrollToUnreadDivider(scrollElement);
       }
+      noteRunningCard();
+      grownAboveCard = 0;
       updateScrollFade();
       scheduleUnreadDividerVisibilityUpdate();
     });
@@ -2395,6 +2486,7 @@ export function createConversationViewScope(props: ConversationProps) {
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
+      if (resources.threadImportView === importView) attachmentUploads.pauseStallWatches();
       if (resources.threadImportView === importView && resources.threadImports.size > 0)
         resources.stopThreadImports = importAgent.onAttachmentImport((event) => {
           if (event.type === "completed" || event.type === "error") settleThreadImport(event);
@@ -2425,6 +2517,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }),
     ({ request, agentId, loaded }) => {
       if (!request || request.agentId !== agentId || !loaded || handledMessageFocusRequests.has(request)) return;
+      openFoldedReport(request.messageId);
       if (takeUnreadJump(request.messageId)) unreadJumpFocusRequests.add(request);
       const focus = (frame: number) =>
         requestAnimationFrame(() => {
@@ -2480,12 +2573,19 @@ export function createConversationViewScope(props: ConversationProps) {
   function quoteSelection(messageId: string, text: string) {
     const quoted = limitedQuoteText(text);
     const thread = previewSideThread(messageId);
+    if (!thread?.panel) revealMessageBox();
     if (thread) {
       const quote = serializeChatTagReference("quote", quoted, messageId);
       addToSideDraft(thread, (draft) => `${draft}${draft && !/\s$/u.test(draft) ? " " : ""}${quote} `);
       return;
     }
     setQuoteRequest((current) => ({ id: (current?.id ?? 0) + 1, messageId, text: quoted }));
+  }
+
+  function revealMessageBox() {
+    if (narrowSidePanel()) hideBrowserPanel();
+    else if (sidePanelMaximized()) setSidePanelMaximized(false);
+    flush();
   }
 
   function quotesShownPreview(quoteId: string): boolean {
@@ -2651,6 +2751,20 @@ export function createConversationViewScope(props: ConversationProps) {
     return true;
   }
 
+  let pendingMarginSync = false;
+  createEffect(
+    () => [props.hasOlder, props.loadingOlder, props.olderError, timelineMessages().length === 0] as const,
+    () => {
+      pendingMarginSync = true;
+      if (!scrollElement) return;
+      const frame = requestAnimationFrame(() => {
+        if (!pendingMarginSync) return;
+        pendingMarginSync = false;
+        updateVirtualScrollMargin();
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   createEffect(
     () => {
       const lastMessage = props.messages[props.messages.length - 1];
@@ -2675,25 +2789,36 @@ export function createConversationViewScope(props: ConversationProps) {
       if (conversationIdentity !== lastConversationIdentity) {
         if (lastConversationIdentity !== undefined) closeChatSearch(false);
         lastConversationIdentity = conversationIdentity;
+        pendingMarginSync = true;
         lengthHold?.reset();
         setStickToLatest(true);
         holdChatGlides();
       }
       if (loaded !== lastLoaded) {
         lastLoaded = loaded;
+        pendingMarginSync = true;
         holdChatGlides();
       }
       if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
       if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
       const followLatest = stickToLatest;
-      if (followLatest && unreadCount === 0 && scrollElement && followJumps(scrollElement)) {
-        updateVirtualScrollMargin();
-        followConversationBottom(scrollElement);
+      if (followLatest && unreadCount === 0 && scrollElement) {
+        const target = latestScrollTop(scrollElement);
+        if (followAtOnce() || target - scrollElement.scrollTop > scrollElement.clientHeight) {
+          if (pendingMarginSync) {
+            pendingMarginSync = false;
+            updateVirtualScrollMargin();
+          }
+          followConversationBottom(scrollElement, target);
+        }
       }
       latestScrollFrame = requestAnimationFrame(() => {
         latestScrollFrame = undefined;
         if (!scrollElement) return;
-        updateVirtualScrollMargin();
+        if (pendingMarginSync) {
+          pendingMarginSync = false;
+          updateVirtualScrollMargin();
+        }
         if (followLatest) glideConversationBottom(scrollElement);
         updateScrollFade(scrollElement);
         updateUnreadDividerVisibility();
@@ -2764,12 +2889,13 @@ export function createConversationViewScope(props: ConversationProps) {
       readerDragging || sentMessagePinUntil > revealedAt || (readerIntent?.at ?? 0) >= revealedAt;
     const place = (settle: boolean) => {
       if (answerStartFrame !== undefined) cancelAnimationFrame(answerStartFrame);
-      answerStartFrame = requestAnimationFrame(() => {
+      const placeAnswer = () => {
         keepChatLength();
         answerStartFrame = undefined;
+        placeDrawnAnswer = undefined;
         const element = scrollElement;
         if (!element) return;
-        const cardWaits = requiredInteractionScrollTop(element) !== undefined;
+        const cardWaits = requiredInteractionScrollTop(element) !== undefined || cardHold?.inView() === true;
         const start = readerMoved() || cardWaits ? undefined : answerStartOffset(element, messageId);
         if (settle) {
           if (!stickToLatest && start !== undefined) readingPlace.showAnswerStart(element, start);
@@ -2782,7 +2908,23 @@ export function createConversationViewScope(props: ConversationProps) {
         } else if (stickToLatest) glideConversationBottom(element);
         updateScrollFade(element);
         updateUnreadDividerVisibility();
-      });
+      };
+      const frame = requestAnimationFrame(placeAnswer);
+      answerStartFrame = frame;
+      placeDrawnAnswer = settle
+        ? undefined
+        : () => {
+            const row = scrollElement && answerRow(scrollElement, messageId);
+            if (!row) return;
+            placeDrawnAnswer = undefined;
+            const measuredRow = new ResizeObserver(() => {
+              measuredRow.disconnect();
+              if (answerStartFrame !== frame) return;
+              cancelAnimationFrame(frame);
+              placeAnswer();
+            });
+            measuredRow.observe(row);
+          };
     };
     place(false);
   }
@@ -2897,7 +3039,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const previousAgentId = lastPanelAgentId;
     lastPanelAgentId = agentId;
     clearRoutineSettingsRequest();
-    resources.filePreviewRequestGeneration += 1;
+    invalidateFilePreviewGeneration();
     const preview = untrack(sidebarFilePreview);
     if (preview && preview.ownerAgentId !== agentId) {
       setSidebarFilePreview(null);
@@ -3239,11 +3381,17 @@ export function createConversationViewScope(props: ConversationProps) {
     return target ? composerDraftKey(target) : null;
   });
 
-  const currentVoiceRetry = () => {
+  const currentKeptRecording = createMemo(() => {
     const target = currentTarget();
     const kept = target ? voice.keptRecordingFor(target) : null;
-    if (!kept || kept.message !== currentChatError()) return null;
-    return () => voice.retryKeptRecording(kept);
+    return kept && kept.message === currentChatError() ? kept : null;
+  });
+  createEffect(voiceLanguageNotice, (shown) => {
+    if (shown) markVoiceLanguageNoticeShown();
+  });
+  const chooseOtherLanguage = (kept: KeptVoiceRecording, language: WhisperLanguage) => {
+    dismissVoiceLanguageNotice();
+    return voice.chooseOtherLanguage(kept, language);
   };
 
   const setConversationPanelElement = (element: HTMLElement) => {
@@ -3259,6 +3407,10 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const setScrollElement = (element: HTMLDivElement) => {
     scrollElement = element;
+    cardHold = createWaitingCardHold(element, (target) => {
+      if (lengthHold) lengthHold.scrollForCard(target);
+      else element.scrollTop = target;
+    });
     scrollFades.adopt(element);
     updateVirtualScrollMargin();
   };
@@ -3297,18 +3449,41 @@ export function createConversationViewScope(props: ConversationProps) {
       updateScrollFade(scrollElement);
     } else unreadOpening.holding = false;
   }
+  const locationAsked = () => browserTabs().some((tab) => tab.permissionRequest !== undefined);
+  function waitsForUser(): boolean {
+    const waiting = answeredPrompt.untilRecorded() ?? props.approval ?? props.usageLimitAsk ?? props.browserTakeover;
+    return waiting !== undefined || locationAsked();
+  }
   function currentLengthHold(): ChatLengthHold | undefined {
     if (!scrollElement || !agentActivitySlot) return undefined;
-    if (lengthHold?.tail !== agentActivitySlot) lengthHold = createChatLengthHold(scrollElement, agentActivitySlot);
+    if (lengthHold?.tail !== agentActivitySlot) {
+      lengthHold?.reset();
+      lengthHold = createChatLengthHold(
+        scrollElement,
+        agentActivitySlot,
+        () => untrack(() => answeredPrompt.untilRecorded() !== undefined),
+        (keepsCard) => stickToLatest && !readerMovesUp() && !untrack(waitsForUser) && !(keepsCard && runningCard.row()),
+      );
+    }
     return lengthHold;
   }
   function keepChatLength(): void {
     const following = stickToLatest || answerStartFrame !== undefined;
-    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
+    currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce(), noteRunningCard());
+    const moved = cardHold?.keep(readerScrolls()) ?? 0;
+    if (following && props.responseStyle === "natural" && !followAtOnce() && !prefersReducedMotion()) slideRows(moved);
+  }
+  function readerDragsChat(): boolean {
+    return readerDragging && !readerHoldsButton;
   }
   function readerMovesUp(): boolean {
     const intent = readerIntent;
-    return readerDragging || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
+    return readerDragsChat() || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
+  }
+  function readerScrolls(): boolean {
+    return (
+      readerDragging || (readerIntent !== undefined && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS)
+    );
   }
   function contentHeight(element: HTMLDivElement): number {
     return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
@@ -3319,12 +3494,17 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   createEffect(
     () => messageVirtualizer.getTotalSize(),
-    () => {
+    (size, previousSize = size) => {
+      if (size > previousSize && !naturalStyle() && stickToLatest && scrollElement) {
+        glideConversationBottom(scrollElement);
+        return;
+      }
       keepChatLength();
     },
   );
-  function readerClick() {
-    lengthHold?.noteReaderAction();
+  function readerClick(event: MouseEvent) {
+    lengthHold?.noteReaderAction(event);
+    cardHold?.noteReaderAction(event);
   }
   createEffect(
     () => Boolean(props.activeTurnId) || (channel?.workers().length ?? 0) > 0,
@@ -3370,10 +3550,10 @@ export function createConversationViewScope(props: ConversationProps) {
     lastScrollTop = element.scrollTop;
     lastMaxScrollTop = element.scrollHeight - element.clientHeight;
     const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
-    if (moved < 0 && (readerDragging || intent?.up === true || readerScrolledUpInFrame(element))) {
+    if (moved < 0 && (readerDragsChat() || intent?.up === true || readerScrolledUpInFrame(element))) {
       leaveLatest();
       if (answerStop && readerAboveAnswer(element, answerStop.answerId)) answerStop = undefined;
-    } else if (moved > 0 && (readerDragging || intent?.up === false || readerReachedEndInFrame(element))) {
+    } else if (moved > 0 && (readerDragsChat() || intent?.up === false || readerReachedEndInFrame(element))) {
       readerLeftLatest = false;
       unreadOpening.holding = false;
     }
@@ -3383,6 +3563,7 @@ export function createConversationViewScope(props: ConversationProps) {
       answerStop = undefined;
     }
     lengthHold?.noteScroll(stickToLatest);
+    cardHold?.noteScroll();
     readingPlace.remember(element);
   };
   function noteReaderIntent(up: boolean) {
@@ -3415,8 +3596,10 @@ export function createConversationViewScope(props: ConversationProps) {
     lastTouchY = undefined;
   }
   function readerPointerDown(event: PointerEvent) {
+    lengthHold?.notePress();
     if (event.button === 0) {
       readerDragging = true;
+      readerHoldsButton = event.target instanceof Element && event.target.closest(HOLD_BUTTON) !== null;
       stopChatGlides();
     }
   }
@@ -3453,9 +3636,6 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   const setBrowserSurfaceElement = (element: HTMLDivElement | undefined) => {
     setBrowserSurface(element);
-  };
-  const setBrowserPaneSurfaceElement = (element: HTMLDivElement | undefined) => {
-    setBrowserPaneSurface(element);
   };
   const releaseBrowserPaneSurface = (element: HTMLDivElement | undefined) => {
     if (element && untrack(browserPaneSurface) === element) setBrowserPaneSurface(undefined);
@@ -3559,9 +3739,14 @@ export function createConversationViewScope(props: ConversationProps) {
       if (reply) followDictatedThreadReply(reply.thread, reply.view);
     },
   );
-  async function speakToThread(agentId: string, taskId: string, text: string): Promise<boolean> {
+  async function speakToThread(
+    agentId: string,
+    taskId: string,
+    speak: SideThread["onSpeak"],
+    text: string,
+  ): Promise<boolean> {
     const thread = threadSpeaker(agentId, taskId);
-    const messageId = await props.threads?.side.thread(taskId)?.onSpeak?.(text);
+    const messageId = await speak?.(text);
     if (!messageId) return false;
     claimDictatedSend(thread)?.(messageId);
     const view = untrack(() => threadReplyView(taskId));
@@ -3578,30 +3763,49 @@ export function createConversationViewScope(props: ConversationProps) {
     threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, words));
   }
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = ({ agentId, taskId }: VoiceChat, startMuted: boolean) =>
-    createVoiceConversation({
+  const startVoiceConversation = ({ agentId, taskId }: VoiceChat, startMuted: boolean) => {
+    const serverId = props.server?.id ?? "local";
+    const callAgent = () =>
+      props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
+    const speak = taskId === null ? undefined : untrack(() => props.threads?.side.thread(taskId)?.onSpeak);
+    const callProvider = () => {
+      const threads = props.threads;
+      const task =
+        taskId === null
+          ? undefined
+          : (threads?.side.thread(taskId)?.task ?? threads?.tasks.find((item) => item.id === taskId));
+      return task?.model?.provider ?? callAgent()?.provider;
+    };
+    return createVoiceConversation({
       agentId,
       taskId,
       startMuted,
-      serverId: props.server?.id ?? "local",
+      serverId,
       voice: conversationRuntime(props).voice,
       agent: conversationRuntime(props).agent,
       hearsAudio: () => {
         if (actions.composerAnswersPrompt()) return false;
-        const agent = props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
+        const agent = callAgent();
         return agent !== undefined && agentHearsAudio(agent, props.modelOptions);
       },
       submit: (draft, target, submittedSnapshot, voice) =>
         taskId === null
           ? actions.submitMessage(draft, target, submittedSnapshot, voice)
-          : speakToThread(agentId, taskId, draft.text),
+          : speakToThread(agentId, taskId, speak, draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
-      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
+      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, callProvider()),
       keepsRecording: !channel && taskId === null,
       inChannel: Boolean(channel),
-      agentName: () => (channel ? channel.voiceAgent() : props.agent)?.name,
+      agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
       end: () => controller.voiceSessions.stop({ agentId, taskId }),
+      keepWords: (words) => keepSpokenWords({ agentId, taskId }, serverId, words),
+      showFailure: (message) => {
+        if (taskId === null) setConversationError({ agentId, serverId }, message);
+        else actionToast.error(message);
+      },
+      offerLanguageChoice: taskId === null ? offerVoiceLanguageChoice : undefined,
     });
+  };
 
   return {
     sideThreadOpen,
@@ -3618,6 +3822,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadFocusRequest,
     besideFocusRequest,
     requestThreadFocus,
+    requestDraftFocus,
     branchThread,
     startNewThread,
     threadVoice,
@@ -3641,18 +3846,18 @@ export function createConversationViewScope(props: ConversationProps) {
     setAgentActivitySlotElement,
     setLiveAreaElement,
     setBrowserSurfaceElement,
-    setBrowserPaneSurfaceElement,
+    setBrowserPaneSurfaceElement: setBrowserPaneSurface,
     releaseBrowserPaneSurface,
     setChatSearchInputElement,
     setConversationPanelElement,
     setAttachmentPickerElement,
     setScrollElement,
+    followsLatest: () => stickToLatest,
     setStickToLatest,
     followReaderScroll,
     setUnreadMessagesDividerElement,
     unreadDividerArrives,
     setVirtualRootElement,
-    activeBrowserControl,
     actingBrowserControl,
     activeBrowserTab,
     allBrowserTabs,
@@ -3670,6 +3875,7 @@ export function createConversationViewScope(props: ConversationProps) {
     agentActivity,
     runningTurnRuntime,
     agentReady,
+    sendsLater,
     providerUpdateRequired,
     agentActivitySpaceReserved,
     activateBrowserTab,
@@ -3686,7 +3892,6 @@ export function createConversationViewScope(props: ConversationProps) {
     threadUploadFailed: (key: string | undefined) => key !== undefined && attachmentUploads.hasFailed(key),
     removeUpload,
     retryUpload,
-    browserAddress,
     browserSidebarOpen,
     browserExpandedOpen,
     browserControlAgent,
@@ -3696,6 +3901,7 @@ export function createConversationViewScope(props: ConversationProps) {
     chatSearchMatches,
     chatSearchOpen,
     chatSearchQuery,
+    chatSearchFailed,
     chatSearchTotal,
     closeBrowserTab,
     takeBrowserControl,
@@ -3713,7 +3919,6 @@ export function createConversationViewScope(props: ConversationProps) {
     closeChatSearch,
     clearNewMessages,
     closeShownSidePanelFile,
-    composerError: currentComposerError,
     currentComposerError,
     currentChatError,
     currentChatErrorReference,
@@ -3726,16 +3931,17 @@ export function createConversationViewScope(props: ConversationProps) {
     currentRetryModels,
     currentRetriedTurn,
     retryingTurn,
+    retryTurnCall,
     retryCurrentTurn,
+    retryTurn,
     dismissRetriedTurn,
     currentChatConversationKey,
-    currentVoiceRetry,
+    currentKeptRecording,
+    retryKeptRecording: voice.retryKeptRecording,
+    chooseOtherLanguage,
     dismissCurrentChatErrors,
     dismissAwaitingReplies,
     stopAwaitingReply,
-    clearComposerError,
-    setComposerErrorForTarget,
-    clearChatErrors,
     composerFocusRequest,
     composerHasContent,
     copiedMessageId,
@@ -3747,7 +3953,6 @@ export function createConversationViewScope(props: ConversationProps) {
     clearSubmittedDraft,
     currentDraft,
     currentTarget,
-    currentConversationError,
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
@@ -3758,7 +3963,6 @@ export function createConversationViewScope(props: ConversationProps) {
     editingPendingSave,
     expandedEmojiMessageId,
     scrollFades,
-    filesOpen,
     activeRightPanel,
     sideSplits,
     paneSplit,
@@ -3793,7 +3997,6 @@ export function createConversationViewScope(props: ConversationProps) {
     moveSidePanelFile,
     closeSidePanelFile,
     filePreviewOpen,
-    hideBrowserPanel,
     jumpToLatestMessage,
     jumpToUnreadMessages,
     markMessageSeen,
@@ -3853,6 +4056,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
     reactToMessage,
     withPendingReaction,
@@ -3865,9 +4069,11 @@ export function createConversationViewScope(props: ConversationProps) {
     answerBrowserHttpSignIn,
     removeAttachment,
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     providerSilentMinutes,
+    silentTurn,
     providerOffline,
     agentProviderName,
     reorderPresentedQueue,
@@ -3879,10 +4085,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setPageContext,
     setPreviewPageContext,
     skillSettingsRequest,
-    openSkillSettings,
     clearSkillSettingsRequest,
     instructionsSettingsRequest,
-    openInstructionsSettings,
     changeMarkerActions,
     agentSettingRowRequest,
     openAgentSettingRow,
@@ -3890,7 +4094,6 @@ export function createConversationViewScope(props: ConversationProps) {
     routineSettingsRequest,
     updateRuntimeSettings,
     scheduleUnreadDividerVisibilityUpdate,
-    screenOpen,
     pendingAccountPick,
     selectAndConfirmModel,
     selectAndConfirmReasoning,
@@ -3905,10 +4108,7 @@ export function createConversationViewScope(props: ConversationProps) {
     taggableThreads,
     openTaggedReference,
     setActiveRightPanel,
-    setBrowserAddress,
     setChatSearchQuery,
-    setComposerError: setScopedComposerError,
-    changeFastMode,
     fastMode,
     ultrafast,
     fastModeChange,
@@ -3924,11 +4124,15 @@ export function createConversationViewScope(props: ConversationProps) {
     setExpandedEmojiMessageId,
     setOpenReactionMessageId,
     setRequiredInteractionElement,
+    answeredPrompt,
+    locationAsked,
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers: controller.keepTypedPromptAnswers,
-    typedPromptAnswersKey,
+    openChatAnswersKey,
     typedPromptAnswersOf,
+    promptSubmissionOf: controller.promptSubmissionOf,
+    submitPromptAnswers: controller.submitPromptAnswers,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
     keepUnsavedKey,
@@ -3945,12 +4149,10 @@ export function createConversationViewScope(props: ConversationProps) {
     browserWindowShown,
     browserCanDetach,
     openBrowserWindow,
-    reattachBrowserWindow,
     showComposerActions,
     showScrollToLatest,
     startVoiceRecording,
     stopVoiceRecording,
-    stopVoiceRecordingAndSend,
     cancelVoiceRecording,
     voiceDownloading,
     submitComposer,
@@ -3960,7 +4162,6 @@ export function createConversationViewScope(props: ConversationProps) {
     composerAnswerStep,
     submitting,
     unreadDividerVisible,
-    unreferencedDraftAttachments,
     rowDraftAttachments,
     currentPastePreviews,
     updateCurrentDraft,
@@ -3973,9 +4174,9 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
-    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase,
     voiceThreadKey,
     voiceModelProgress,

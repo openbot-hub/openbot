@@ -1,4 +1,6 @@
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { describe, expect, it } from "vitest";
 import { chatFailureReason } from "./messaging-types";
 import { isOtherOpenBotPost } from "./whatsapp/whatsapp-loop-guard";
@@ -6,6 +8,7 @@ import { isOtherOpenBotPost } from "./whatsapp/whatsapp-loop-guard";
 const stalled = sourceText("status.messaging.stalled");
 const turnStalled = (provider: string) => sourceText("error.agent.turnStalled", { provider });
 const unreachable = (provider: string) => sourceText("error.agent.endpointUnreachable", { provider });
+const connectionLost = (provider: string) => sourceText("error.provider.serviceUnreachableTryAgain", { provider });
 const stepStalled = (detail: string) => sourceText("error.agent.stepStalled", { detail });
 
 describe("chatFailureReason for a stalled turn", () => {
@@ -13,6 +16,7 @@ describe("chatFailureReason for a stalled turn", () => {
     expect(chatFailureReason(turnStalled("My Lab"))).toBe(turnStalled("My Lab"));
     expect(chatFailureReason(turnStalled("Claude"))).toBe(turnStalled("Claude"));
     expect(chatFailureReason(unreachable("My Lab"))).toBe(unreachable("My Lab"));
+    expect(chatFailureReason(connectionLost("ChatGPT"))).toBe(connectionLost("ChatGPT"));
   });
 
   it("posts the fixed stall text when the model name is a path or holds a secret", () => {
@@ -24,6 +28,7 @@ describe("chatFailureReason for a stalled turn", () => {
     ]) {
       expect(chatFailureReason(turnStalled(provider))).toBe(stalled);
       expect(chatFailureReason(unreachable(provider))).toBe(stalled);
+      expect(chatFailureReason(connectionLost(provider))).toBe(stalled);
     }
   });
 
@@ -35,6 +40,24 @@ describe("chatFailureReason for a stalled turn", () => {
     expect(chatFailureReason("Claude Code failed: /home/ana/.claude/settings.json is not valid.")).toBeNull();
     expect(chatFailureReason(`${turnStalled("My Lab")} /home/ana`)).toBeNull();
     expect(chatFailureReason(stalled)).toBeNull();
+  });
+});
+
+describe("chatFailureReason for a chat that does not fit", () => {
+  const overflow = (provider: string) => sourceText("error.provider.customEndpointContextOverflow", { provider });
+  const withoutName = sourceText("error.provider.contextOverflow");
+
+  it("posts the advice, and names the provider only when the name is safe", () => {
+    expect(chatFailureReason(overflow("My Lab"))).toBe(overflow("My Lab"));
+    expect(chatFailureReason(withoutName)).toBe(withoutName);
+    for (const provider of ["/Users/ana/models/local", "C:\\models\\local", "lab sk-ant-api03-abcdefghijkl"])
+      expect(chatFailureReason(overflow(provider))).toBe(withoutName);
+  });
+
+  it("finds the post of another OpenBot in each language", () => {
+    for (const locale of TRANSLATED_LOCALES)
+      for (const text of [overflow("My Lab"), withoutName])
+        expect(isOtherOpenBotPost(localizeSourceText(text, locale)), locale).toBe(true);
   });
 });
 
@@ -52,10 +75,30 @@ describe("isOtherOpenBotPost for a stall post", () => {
   it("finds the stall posts of another OpenBot on the same number", () => {
     expect(isOtherOpenBotPost(turnStalled("My Lab"))).toBe(true);
     expect(isOtherOpenBotPost(unreachable("My Lab"))).toBe(true);
+    for (const locale of TRANSLATED_LOCALES)
+      expect(isOtherOpenBotPost(localizeSourceText(connectionLost("ChatGPT"), locale)), locale).toBe(true);
     expect(isOtherOpenBotPost(stalled)).toBe(true);
   });
 
   it("keeps a person's own message about a stall as a request", () => {
     expect(isOtherOpenBotPost("My Lab stopped responding again, can you check?")).toBe(false);
+  });
+});
+
+describe("the free OpenCode limit with a reset time", () => {
+  const minutes = (count: number) => sourceText("error.provider.opencodeFreeLimitResetMinutes", { count });
+  const hours = (count: number) => sourceText("error.provider.opencodeFreeLimitResetHours", { count });
+
+  it("posts the reset time, and no text that a provider adds", () => {
+    for (const text of [minutes(1), minutes(40), hours(2), hours(168)]) {
+      expect(chatFailureReason(text)).toBe(text);
+      expect(chatFailureReason(`${text} /home/ana`)).toBeNull();
+    }
+  });
+
+  it("finds the post of another OpenBot in each language", () => {
+    for (const locale of TRANSLATED_LOCALES)
+      for (const text of [minutes(1), minutes(2), minutes(5), minutes(21), minutes(40), hours(2), hours(3), hours(100)])
+        expect(isOtherOpenBotPost(localizeSourceText(text, locale)), `${locale}: ${text}`).toBe(true);
   });
 });

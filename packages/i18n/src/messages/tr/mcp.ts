@@ -25,11 +25,14 @@ export const messages = {
   "mcp.local.docs": "Kurulum rehberi",
   "mcp.signIn.description":
     "{name} hesabınızda oturum açın. OpenBot, o hesabın erişebildiği araçları alır; parola almaz.",
+  "mcp.signIn.preparing": "Oturum açma hazırlanıyor…",
   "mcp.signIn.waiting": "Tarayıcıdan yanıt bekleniyor…",
   "mcp.signIn.continue": "{name} hesabıyla sürdür",
+  "mcp.signIn.connectAgain": "Yeniden bağla",
   "mcp.signIn.pageDescription": "Bu sayfa {host} üzerindeki tarayıcıda açık. Burada oturum açın.",
   "mcp.signIn.copyHint": "Sayfa yüklenmezse bağlantıyı kopyalayıp başka bir tarayıcıda aç.",
   "mcp.signIn.copyLink": "Bağlantıyı kopyala",
+  "mcp.signIn.otherDevice": "Başka bir cihazda mı oturum açtınız?",
   "mcp.signIn.pasteHint":
     "Başka bir cihazda oturum açarsan, sonunda o tarayıcının gösterdiği adresi kopyalayıp buraya yapıştır.",
   "mcp.test.connected": {
@@ -124,10 +127,6 @@ export const messages = {
     one: "Oturum açmayı tarayıcınızda tamamlayın. OpenBot {count} dakika sonra beklemeyi bırakır.",
     other: "Oturum açmayı tarayıcınızda tamamlayın. OpenBot {count} dakika sonra beklemeyi bırakır.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Oturum açma sayfası {host} üzerinde açılıyor. OpenBot {count} dakika sonra beklemeyi bırakır.",
-    other: "Oturum açma sayfası {host} üzerinde açılıyor. OpenBot {count} dakika sonra beklemeyi bırakır.",
-  },
   "mcp.panel.addSignInApp": "Oturum açma uygulaması ekle",
   "mcp.panel.appTitle": "Oturum açma uygulaması",
   "mcp.panel.appDescription":
@@ -164,6 +163,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Tarayıcı OpenBot'a geri dönmezse gösterdiği adresi kopyalayıp buraya yapıştırın.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot oturum açmayı tarayıcıdan kendisi alamaz. Bitirdiğinizde tarayıcının gösterdiği adresi kopyalayıp buraya yapıştırın.",
+  "mcp.signIn.relayStepAllow": "Giriş yapın ve erişime izin verin.",
+  "mcp.signIn.relayStepNotLoaded": "Son sayfa yüklenmez. Bu doğrudur.",
+  "mcp.signIn.relayStepCopy": "Adres çubuğuna tıklayın ve adresin tamamını kopyalayın.",
+  "mcp.signIn.relayStepPaste": "OpenBot'a dönün ve adresi aşağıya yapıştırın.",
   "mcp.signIn.relayAddress": "Tarayıcı adresi",
   "mcp.signIn.relaySend": "Gönder",
   "mcp.panel.callbackUrlRelayed":

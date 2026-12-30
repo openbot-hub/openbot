@@ -25,11 +25,14 @@ export const messages = {
   "mcp.local.docs": "Panduan penyiapan",
   "mcp.signIn.description":
     "Masuk ke akun {name} Anda. OpenBot mendapatkan akses ke alat yang tersedia untuk akun tersebut tanpa menerima kata sandi Anda.",
+  "mcp.signIn.preparing": "Menyiapkan proses masuk…",
   "mcp.signIn.waiting": "Menunggu browser…",
   "mcp.signIn.continue": "Lanjutkan ke {name}",
+  "mcp.signIn.connectAgain": "Hubungkan kembali",
   "mcp.signIn.pageDescription": "Halaman ini terbuka di browser di {host}. Masuk di sini.",
   "mcp.signIn.copyHint": "Jika halaman tidak dimuat, salin tautan dan buka di browser lain.",
   "mcp.signIn.copyLink": "Salin tautan",
+  "mcp.signIn.otherDevice": "Masuk di perangkat lain?",
   "mcp.signIn.pasteHint":
     "Jika Anda masuk di perangkat lain, salin alamat yang ditampilkan browser setelah selesai, lalu tempel di sini.",
   "mcp.test.connected": { other: "Terhubung · {count} alat" },
@@ -119,9 +122,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     other: "Selesaikan proses masuk di browser Anda. OpenBot berhenti menunggu setelah {count} menit.",
   },
-  "mcp.panel.signInWaitingOn": {
-    other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
-  },
   "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",
   "mcp.panel.appDescription":
@@ -162,6 +162,10 @@ export const messages = {
     "Jika browser tidak kembali ke OpenBot, salin alamat yang ditampilkan dan tempel di sini.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot tidak dapat mengambil data masuk dari browser secara otomatis. Setelah selesai, salin alamat yang ditampilkan browser dan tempel di sini.",
+  "mcp.signIn.relayStepAllow": "Masuk dan izinkan akses.",
+  "mcp.signIn.relayStepNotLoaded": "Halaman terakhir tidak dimuat. Ini normal.",
+  "mcp.signIn.relayStepCopy": "Klik bilah alamat dan salin alamat lengkapnya.",
+  "mcp.signIn.relayStepPaste": "Kembali ke OpenBot dan tempel alamat di bawah.",
   "mcp.signIn.relayAddress": "Alamat browser",
   "mcp.signIn.relaySend": "Kirim",
   "mcp.panel.callbackUrlRelayed":

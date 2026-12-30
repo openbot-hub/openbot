@@ -1,5 +1,6 @@
 import type {
   ClientAgentSummary,
+  ConnectorId,
   GithubSkillSource,
   InstalledSkill,
   LibrarySkill,
@@ -12,12 +13,13 @@ import type {
   McpServerConfig,
   SkillCategory,
 } from "@openbot/contracts/ipc";
+import type { NotionWebhookVerificationState, VerifyNotionWebhookAction } from "@openbot/contracts/ipc-events";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
+import type { McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
-import type { ConnectorId } from "../connectors/connectors";
 import type {
   MarketplacePluginApp,
   MarketplacePluginDetail,
@@ -84,18 +86,7 @@ export type MarketplaceApp =
   | (AppBase & { kind: "x"; category: SkillCategory; agent: MarketplaceAgent | null; extensionUrl: string })
   | (AppBase & { kind: "custom"; server: McpServerConfig });
 
-export type AppSetup = "channel" | "vault" | "account" | "key" | "desktop" | "open" | "custom";
-
-const CONNECTOR_SETUP = {
-  slack: "channel",
-  discord: "channel",
-  telegram: "channel",
-  whatsapp: "channel",
-  onepassword: "vault",
-  bitwarden: "vault",
-  protonpass: "vault",
-  github: "account",
-} as const satisfies Record<ConnectorId, AppSetup>;
+export type AppSetup = "account" | "key" | "desktop" | "open";
 
 const FLOW_SETUP = {
   link: "account",
@@ -125,21 +116,6 @@ export function customServerStatus(
   return app.server.enabled ? "mcp.status.enabled" : "mcp.status.disabled";
 }
 
-export function appSetup(app: MarketplaceApp): AppSetup {
-  switch (app.kind) {
-    case "connector":
-      return CONNECTOR_SETUP[app.connector];
-    case "plugin": {
-      const [first] = app.plugin.apps;
-      return first ? pluginAppSetup(first) : "open";
-    }
-    case "custom":
-      return "custom";
-    case "x":
-      return "channel";
-  }
-}
-
 export interface MarketplaceConnector {
   readonly detail: ConnectorDetail;
   ready: () => boolean;
@@ -158,6 +134,34 @@ export interface MarketplaceMcpAccess {
   roles: () => readonly { id: string; name: string }[];
   busy: () => boolean;
   set: (changes: readonly McpAccessChange[]) => Promise<boolean>;
+}
+
+export type NotionWebhookEventChoice = "comments" | "tasks";
+
+export interface NotionWebhookRoutineSummary {
+  id: string;
+  agentId: string;
+  agentName: string;
+  name: string;
+  url: string | null;
+}
+
+export interface MarketplaceNotionConnect {
+  serverId: string;
+  mcp?: {
+    list: () => Promise<McpManagementState>;
+    create: (agentIds: readonly string[]) => Promise<McpManagementState>;
+    revoke: (name: string) => Promise<McpManagementState>;
+  };
+  webhook?: {
+    list: () => Promise<{ supported: boolean; routines: readonly NotionWebhookRoutineSummary[] }>;
+    create: (input: { agentId: string; event: NotionWebhookEventChoice }) => Promise<NotionWebhookRoutineSummary>;
+    verify: (
+      routine: NotionWebhookRoutineSummary,
+      action: VerifyNotionWebhookAction,
+    ) => Promise<NotionWebhookVerificationState>;
+    remove: (routine: NotionWebhookRoutineSummary) => Promise<void>;
+  };
 }
 
 export interface MarketplaceServerSlots {
@@ -224,6 +228,7 @@ export interface MarketplaceModel {
   disconnectApp: (app: Extract<MarketplaceApp, { kind: "plugin" }>) => void;
   removeServer: (id: string) => Promise<boolean>;
   mcpAccess?: MarketplaceMcpAccess | undefined;
+  notionConnect?: MarketplaceNotionConnect | undefined;
   servers?: MarketplaceServerSlots | undefined;
   runPrompt?: ((prompt: MarketplacePluginPrompt) => void) | undefined;
   copyLink: (slug: string) => void;

@@ -1,5 +1,5 @@
-const FIRST_CHECK_CHARACTERS = 16_000;
-const TAIL_CHARACTERS = 4 * FIRST_CHECK_CHARACTERS;
+const FIRST_CHECK_CHARACTERS = 4_000;
+const TAIL_CHARACTERS = 64_000;
 const REPEAT_WINDOW = 60;
 const MIN_REPEATS = 5;
 const DOMINANCE_RATIO = 0.5;
@@ -39,7 +39,6 @@ interface PeriodicRun {
 
 function isPeriodicRunDominated(text: string): boolean {
   const lastStart = text.length - REPEAT_WINDOW;
-  if (lastStart < 1) return false;
   const rejected: PeriodicRun[] = [];
   for (const start of anchorStarts(lastStart)) {
     const anchor = text.slice(start, start + REPEAT_WINDOW);

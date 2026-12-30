@@ -20,6 +20,7 @@ import {
 } from "./request-context";
 import {
   type AgentListing,
+  attachmentIds,
   conversationForCapabilities,
   markerExclusionsForCapabilities,
   memberSender,
@@ -30,7 +31,6 @@ import {
   readJson,
   readListedAgentBody,
   requireListedAgent,
-  stringArray,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
@@ -75,8 +75,10 @@ export async function routeAgentConversation(
           capabilities.has(FEEDBACK_CHECK_CAPABILITY) && url.searchParams.get("chat") === "1" ? "chat" : "background",
         ),
       );
-      const bytes = Buffer.byteLength(JSON.stringify(page));
-      if (bytes <= WEBRTC_FRAME_BODY_BUDGET) return json(200, page);
+      const encoded = context.jsonWithinBudget?.(200, page, WEBRTC_FRAME_BODY_BUDGET);
+      if (encoded && "outcome" in encoded) return encoded.outcome;
+      const bytes = encoded ? encoded.bytes : Buffer.byteLength(JSON.stringify(page));
+      if (!encoded && bytes <= WEBRTC_FRAME_BODY_BUDGET) return json(200, page);
       if (limit === 1) {
         const references = Object.entries(page.references);
         const cut = messageTextCut(
@@ -88,7 +90,10 @@ export async function routeAgentConversation(
           messages: page.messages.map(cut),
           references: Object.fromEntries(references.map(([id, message]) => [id, cut(message)])),
         };
-        if (Buffer.byteLength(JSON.stringify(fitted)) <= WEBRTC_FRAME_BODY_BUDGET) return json(200, fitted);
+        const fittedEncoded = context.jsonWithinBudget?.(200, fitted, WEBRTC_FRAME_BODY_BUDGET);
+        if (fittedEncoded && "outcome" in fittedEncoded) return fittedEncoded.outcome;
+        if (!fittedEncoded && Buffer.byteLength(JSON.stringify(fitted)) <= WEBRTC_FRAME_BODY_BUDGET)
+          return json(200, fitted);
         throw new HttpError(413, sourceText("error.team.conversationPageTooLarge"));
       }
     }
@@ -121,7 +126,7 @@ export async function routeAgentConversation(
       agentId,
       text: stringField(body, "text", true, INPUT_LIMITS.messageText),
       replyToMessageId: nullableString(body, "replyToMessageId"),
-      attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+      attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     });
   }
 

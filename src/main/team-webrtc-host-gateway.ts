@@ -30,10 +30,12 @@ const logger = createOpenBotLogger("team-webrtc-host");
 
 const SIGNAL_MOVE_AFTER_MS = 20_000;
 const SIGNAL_MOVE_LIMIT_MS = 10 * 60_000;
+const SIGNAL_MOVE_SPREAD_LIMIT_MS = 60_000;
 const SIGNAL_LOST_REPORT_AFTER_MS = 3 * 60_000;
 const SIGNAL_HOME_RETURN_CHECK_MS = 15 * 60_000;
 const SIGNAL_HOME_FOLLOW_DELAY_MS = 1_000;
-const SIGNAL_HEALTH_CHECK_MS = 60_000;
+const SIGNAL_HEALTH_CHECK_MS = 5 * 60_000;
+const SIGNAL_HEALTH_RETRY_MS = 30_000;
 const SIGNAL_HEALTH_FAILURE_LIMIT = 3;
 
 class HostSignal extends Context.Service<
@@ -84,7 +86,11 @@ class HostSignal extends Context.Service<
               Effect.timeoutOrElse({
                 duration: "30 seconds",
                 orElse: () =>
-                  Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.signalTimeout")) })),
+                  Effect.fail(
+                    new RemoteWorkflowError({
+                      cause: new Error(sourceText("error.remote.hostConnectionServiceTimeout")),
+                    }),
+                  ),
               }),
             );
           }),
@@ -118,6 +124,11 @@ class HostSignal extends Context.Service<
   }
 }
 
+function spreadSignalDelay(attempts: number): number {
+  const delay = Math.min(SIGNAL_MOVE_AFTER_MS * 2 ** attempts, SIGNAL_MOVE_LIMIT_MS);
+  return delay + Math.floor(Math.random() * Math.min(delay, SIGNAL_MOVE_SPREAD_LIMIT_MS));
+}
+
 export class TeamWebRtcHostGateway {
   readonly #options: TeamWebRtcHostGatewayOptions;
   readonly #bridge: TeamWebRtcBridge;
@@ -135,7 +146,7 @@ export class TeamWebRtcHostGateway {
   #signalHome: string | null = null;
   #signalHomeReturnTimer: ReturnType<typeof setInterval> | null = null;
   #signalHomeFollowTimer: ReturnType<typeof setTimeout> | null = null;
-  #signalHealthTimer: ReturnType<typeof setInterval> | null = null;
+  #signalHealthTimer: ReturnType<typeof setTimeout> | null = null;
   #signalHealthFailures = 0;
   #signalHealthyUrl: string | null = null;
   #signalHealthCheck: Fiber.Fiber<void> | null = null;
@@ -168,6 +179,8 @@ export class TeamWebRtcHostGateway {
       ),
     );
     this.#bridge.on("incoming", this.#onIncoming);
+    this.#bridge.on("path", this.#onPath);
+    this.#bridge.on("pathLost", this.#onPathLost);
     this.#bridge.on("disconnected", this.#onDisconnected);
     this.#bridge.on("error", this.#onError);
     this.#bridge.on("signalClosed", this.#onSignalClosed);
@@ -319,7 +332,7 @@ export class TeamWebRtcHostGateway {
   }
 
   #checkSignalHomeLater(): void {
-    const delay = Math.min(SIGNAL_MOVE_AFTER_MS * 2 ** this.#signalHomeChecks, SIGNAL_MOVE_LIMIT_MS);
+    const delay = spreadSignalDelay(this.#signalHomeChecks);
     this.#signalHomeChecks += 1;
     logger.info(`Host Signal home is not confirmed; the host checks it again in ${Math.round(delay / 1000)} s.`);
     this.scheduleSignalHomeFollow(delay);
@@ -362,14 +375,27 @@ export class TeamWebRtcHostGateway {
   #startSignalHealthCheck(): void {
     this.#stopSignalHealthCheck();
     if (!this.#options.signalUrlAnswers) return;
-    this.#signalHealthTimer = setInterval(
-      this.#checkSignalHealth,
-      this.#options.signalHealthCheckMs ?? SIGNAL_HEALTH_CHECK_MS,
-    );
+    this.#scheduleSignalHealthCheck();
+  }
+
+  #nextSignalHealthDelayMs(): number {
+    if (this.#options.signalHealthCheckMs !== undefined) return this.#options.signalHealthCheckMs;
+    if (this.#signalHealthFailures > 0) return SIGNAL_HEALTH_RETRY_MS;
+    const jitter = Math.round((Math.random() * 0.2 - 0.1) * SIGNAL_HEALTH_CHECK_MS);
+    return SIGNAL_HEALTH_CHECK_MS + jitter;
+  }
+
+  #scheduleSignalHealthCheck(): void {
+    if (this.#signalHealthTimer !== null) clearTimeout(this.#signalHealthTimer);
+    if (!this.#hostId || !this.#options.signalUrlAnswers) {
+      this.#signalHealthTimer = null;
+      return;
+    }
+    this.#signalHealthTimer = setTimeout(this.#checkSignalHealth, this.#nextSignalHealthDelayMs());
   }
 
   #stopSignalHealthCheck(): void {
-    if (this.#signalHealthTimer !== null) clearInterval(this.#signalHealthTimer);
+    if (this.#signalHealthTimer !== null) clearTimeout(this.#signalHealthTimer);
     this.#signalHealthTimer = null;
     this.#signalHealthCheck?.interruptUnsafe();
     this.#signalHealthCheck = null;
@@ -378,13 +404,13 @@ export class TeamWebRtcHostGateway {
   }
 
   readonly #checkSignalHealth = (): void => {
+    this.#signalHealthTimer = null;
     const hostId = this.#hostId;
     const signalUrl = this.#signalUrl;
     const answers = this.#options.signalUrlAnswers;
+    if (!hostId || !answers) return;
     if (
-      !hostId ||
       !signalUrl ||
-      !answers ||
       this.#signalHealthCheck ||
       this.#signalEnded ||
       !this.#signalHomed ||
@@ -393,14 +419,19 @@ export class TeamWebRtcHostGateway {
       this.#signalRecovery ||
       this.#signalMoveTimer !== null ||
       this.#signalGoAwayTimer !== null
-    )
+    ) {
+      this.#scheduleSignalHealthCheck();
       return;
+    }
     const fiber = this.#runtime.runFork(
       answers(signalUrl).pipe(Effect.map((answered) => this.#noteSignalHealth(hostId, signalUrl, answered))),
     );
     this.#signalHealthCheck = fiber;
     fiber.addObserver(() => {
-      if (this.#signalHealthCheck === fiber) this.#signalHealthCheck = null;
+      if (this.#signalHealthCheck === fiber) {
+        this.#signalHealthCheck = null;
+        this.#scheduleSignalHealthCheck();
+      }
     });
   };
 
@@ -436,6 +467,14 @@ export class TeamWebRtcHostGateway {
     return [...this.#peers.values()].some((peer) => peer.hasActiveTransfers());
   }
 
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return [...this.#peers.values()].some((peer) => peer.hasRequestRunningFor(milliseconds));
+  }
+
+  hasWebRtcDevices(): boolean {
+    return [...this.#peers.values()].some((peer) => peer.overWebRtc);
+  }
+
   readonly dispose = Effect.fn("HostGateway.dispose")(function* (this: TeamWebRtcHostGateway) {
     if (this.#disposal) return yield* Deferred.await(this.#disposal);
     const disposed = Deferred.makeUnsafe<void, RemoteWorkflowError>();
@@ -444,6 +483,8 @@ export class TeamWebRtcHostGateway {
       Effect.ensuring(
         Effect.gen({ self: this }, function* () {
           this.#bridge.off("incoming", this.#onIncoming);
+          this.#bridge.off("path", this.#onPath);
+          this.#bridge.off("pathLost", this.#onPathLost);
           this.#bridge.off("disconnected", this.#onDisconnected);
           this.#bridge.off("error", this.#onError);
           this.#bridge.off("signalClosed", this.#onSignalClosed);
@@ -492,6 +533,16 @@ export class TeamWebRtcHostGateway {
     const fiber = this.#runtime.runFork(peer.incoming(connection));
     this.#operations.add(fiber);
     fiber.addObserver(() => this.#operations.delete(fiber));
+  };
+
+  readonly #onPath = (peerId: string, _path: "p2p" | "relay", overWebSocket: boolean): void => {
+    const peer = this.#peers.get(peerId);
+    if (peer) peer.overWebRtc = !overWebSocket;
+  };
+
+  readonly #onPathLost = (peerId: string): void => {
+    const peer = this.#peers.get(peerId);
+    if (peer) peer.overWebRtc = false;
   };
 
   readonly #onDisconnected = (peerId: string): void => {
@@ -573,7 +624,7 @@ export class TeamWebRtcHostGateway {
     this.#options.onSignalLost?.(true);
   };
 
-  #scheduleSignalMove(): void {
+  #scheduleSignalMove(delay = spreadSignalDelay(this.#signalMoves)): void {
     if (
       this.#signalMoveTimer !== null ||
       !this.#hostId ||
@@ -582,11 +633,7 @@ export class TeamWebRtcHostGateway {
       !this.#options.renewSignal
     )
       return;
-    this.#signalMoveTimer = setTimeout(this.#moveSignal, this.#signalMoveDelay());
-  }
-
-  #signalMoveDelay(): number {
-    return Math.min(SIGNAL_MOVE_AFTER_MS * 2 ** this.#signalMoves, SIGNAL_MOVE_LIMIT_MS);
+    this.#signalMoveTimer = setTimeout(this.#moveSignal, delay);
   }
 
   #cancelSignalMove(): void {
@@ -619,10 +666,9 @@ export class TeamWebRtcHostGateway {
             }
             if (refused) return;
             this.#doubtSignalHome();
-            logger.warn(
-              `Host Signal move failed; the host tries again in ${Math.round(this.#signalMoveDelay() / 1000)} s.`,
-            );
-            this.#scheduleSignalMove();
+            const delay = spreadSignalDelay(this.#signalMoves);
+            logger.warn(`Host Signal move failed; the host tries again in ${Math.round(delay / 1000)} s.`);
+            this.#scheduleSignalMove(delay);
           }),
         ),
       ),
@@ -661,7 +707,14 @@ export class TeamWebRtcHostGateway {
         Effect.catch(({ cause }) =>
           Effect.sync(() => {
             if (this.#hostId !== hostId) return;
-            if (this.#noteRenewalRefused(cause)) return;
+            if (this.#noteRenewalRefused(cause)) {
+              if (this.#signalEnded)
+                this.#options.onSignalRecoveryFailure?.(
+                  cause instanceof Error ? cause : new Error(sourceText("error.remote.signalRecoveryFailed")),
+                  `move after ${reason} refused`,
+                );
+              return;
+            }
             logger.warn(`Host Signal move after ${reason} failed; the host keeps its Signal.`);
             this.#doubtSignalHome();
             this.#checkSignalHomeLater();

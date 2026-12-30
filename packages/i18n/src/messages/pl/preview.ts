@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Kopiuj tekst pliku",
   "preview.panel.openExternally": "Otwórz plik zewnętrznie",
   "preview.panel.download": "Pobierz plik",
-  "preview.panel.reveal": "Pokaż plik w Finderze",
+  "preview.panel.reveal": "Pokaż plik w folderze",
   "preview.panel.transfer.title": "Pobieranie z serwera",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "zostało {time}",
@@ -19,12 +19,18 @@ export const messages = {
   "preview.folder.empty": "Ten folder jest pusty.",
   "preview.folder.truncated": "Wyświetlono tylko początkowe elementy, maksymalnie {limit}.",
   "preview.truncated": "Podgląd ucięty po {limit} znakach.",
+  "preview.withoutColors": "Bez kolorów, ponieważ plik lub jeden z jego wierszy jest bardzo długi.",
   "preview.unavailable": "Podgląd niedostępny.",
   "preview.unsupported.title": "Podgląd niedostępny",
   "preview.unsupported.description": "Ten typ pliku można otworzyć w domyślnej aplikacji.",
   "preview.unsupported.openExternally": "Otwórz zewnętrznie",
+  "preview.blankPage.description":
+    "Ta strona potrzebuje plików lub funkcji przeglądarki, których nie ma w podglądzie. Poproś agenta o wersję, która działa tutaj.",
   "preview.tooLarge.title": "Plik jest za duży na podgląd",
   "preview.tooLarge.description": "Podgląd działa do 100 MB. Możesz otworzyć ten plik w domyślnej aplikacji.",
+  "preview.tooLarge.pageDescription":
+    "Strony HTML są tu widoczne do {megabytes} MB. Otwórz plik poza OpenBot, aby go zobaczyć.",
+  "preview.opening": "Otwieranie {name}…",
   "preview.spreadsheet.readFailed": "Nie udało się odczytać tego arkusza kalkulacyjnego.",
   "preview.spreadsheet.tooLarge":
     "Ten arkusz kalkulacyjny jest za duży na podgląd. Otwórz lub pobierz plik, aby zobaczyć całość.",

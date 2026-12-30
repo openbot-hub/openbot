@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ChatMessage } from "@/features/chat/model/chat-messages";
+import { answersAbovePlacedFiles, type ChatMessage } from "@/features/chat/model/chat-messages";
 
 const ENTRANCE_FRESH_MS = 3000;
 
@@ -30,13 +30,33 @@ function nextArrivals(
 ): ArrivalSnapshot {
   if (snapshot.agentId === agentId && snapshot.enabled === enabled && snapshot.messages === messages) return snapshot;
   const sameAgent = snapshot.agentId === agentId;
+  if (enabled && snapshot.enabled && sameAgent && messages.length === snapshot.messages.length) {
+    const previous = snapshot.messages;
+    let sameIdsWithoutCompletion = true;
+    for (let index = 0; index < messages.length; index += 1) {
+      const old = previous[index];
+      const message = messages[index];
+      if (old === message) continue;
+      if (
+        !old ||
+        !message ||
+        old.id !== message.id ||
+        (old.kind === "message" && old.streaming && message.kind === "message" && message.status === "completed")
+      ) {
+        sameIdsWithoutCompletion = false;
+        break;
+      }
+    }
+    if (sameIdsWithoutCompletion) return { ...snapshot, messages };
+  }
   const arriving = new Set<string>();
   if (enabled && snapshot.enabled && sameAgent) {
     const previous = snapshot.messages;
     let byId: Map<string, ChatMessage> | undefined;
     const previousThinking = previous.findLast((item) => item.kind === "thinking");
     const newestStep = previousThinking?.kind === "thinking" ? previousThinking.steps.at(-1)?.id : undefined;
-    const previousTail = previous.at(-1)?.id;
+    const placedFiles = answersAbovePlacedFiles(messages);
+    const previousTail = previous.findLast((item) => !placedFiles.has(item.id))?.id;
     const tailIndex = !previousTail
       ? -1
       : messages[previous.length - 1]?.id === previousTail

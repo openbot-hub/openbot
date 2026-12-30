@@ -1,8 +1,16 @@
-import type { BrowserDockNote, LocalBrowserSecretResponse, QueueDelivery, QueueHold } from "@openbot/contracts/ipc";
+import type {
+  AgentDockSecretVault,
+  BrowserDockIsland,
+  BrowserDockNote,
+  LocalBrowserSecretResponse,
+  QueueDelivery,
+  QueueHold,
+  QueueWait,
+} from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { ArrowUp, Button, ChevronDown, ChevronUp, X } from "@openbot/ui";
 import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import type { BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
 import { StopIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
@@ -12,7 +20,7 @@ import { useText } from "@openbot/ui/text";
 import { mix, prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
-import { type BrowserIslandContent, BrowserIslandFace, browserIslandKey } from "./BrowserIsland";
+import { BrowserIslandFace, browserIslandKey } from "./BrowserIsland";
 import {
   ISLAND_DURATION_MS,
   ISLAND_EASING,
@@ -29,8 +37,6 @@ import {
   textRect,
 } from "./dock-motion";
 
-export type { BrowserIslandContent } from "./BrowserIsland";
-
 const REPLY_CLOSE_MS = 6000;
 
 const SEND_MORPH_WINDOW_MS = 1500;
@@ -42,17 +48,17 @@ const REVEAL_STAGGER_MS = 40;
 
 type DockPhase = "open" | "hiding" | "hidden" | "showing";
 
-function needsAnswer(island: BrowserIslandContent | null | undefined): boolean {
+function needsAnswer(island: BrowserDockIsland | null | undefined): boolean {
   if (!island) return false;
   if (island.kind === "reply") return Boolean(island.question);
   return island.kind === "secret" || island.kind === "prompt" || island.kind === "approval";
 }
 
-function asksForPage(island: BrowserIslandContent | null | undefined): boolean {
+function asksForPage(island: BrowserDockIsland | null | undefined): boolean {
   return island?.kind === "activity" && island.control === "request";
 }
 
-function userHoldsPage(island: BrowserIslandContent | null | undefined): boolean {
+function userHoldsPage(island: BrowserDockIsland | null | undefined): boolean {
   return island?.kind === "activity" && (island.control === "request" || island.control === "user");
 }
 
@@ -66,14 +72,16 @@ export interface BrowserDockProps {
   skills?: ComposerSkill[] | undefined;
   mcpServers?: ComposerMcpServer[] | undefined;
   value: string;
+  draftSaved?: boolean | undefined;
   focusRequest?: number | undefined;
   sendShortcut?: SendShortcut | undefined;
   working: boolean;
   deliveries: QueueDelivery[];
   hold?: QueueHold | null | undefined;
+  queueWait?: QueueWait | null | undefined;
   editingDeliveryId?: string | null | undefined;
   canSteer: boolean;
-  island: BrowserIslandContent | null;
+  island: BrowserDockIsland | null;
   handoffPending?: boolean | undefined;
   onValueChange: (value: string) => void;
   onSend: (text: string) => void;
@@ -85,11 +93,12 @@ export interface BrowserDockProps {
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
   onHandoff?: (() => void) | undefined;
-  vault?: BrowserSecretVault | undefined;
+  vault?: AgentDockSecretVault | undefined;
   onRespondSecret: (input: LocalBrowserSecretResponse) => Promise<void>;
   onAnswerPrompt: (requestId: string | number, answers: Record<string, string[]>) => Promise<boolean>;
   onRespondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onDismissReply: (id: string) => void;
   onOpenChat?: (() => void) | undefined;
   onSelectAgent: (agentId: string) => void;
@@ -150,7 +159,7 @@ interface PendingSend {
 
 export function BrowserDock(props: BrowserDockProps) {
   const { t } = useText();
-  const [shown, setShown] = createSignal<BrowserIslandContent | null>(untrack(() => props.island));
+  const [shown, setShown] = createSignal<BrowserDockIsland | null>(untrack(() => props.island));
   let dock: HTMLDivElement | undefined;
   let form: HTMLFormElement | undefined;
   let status: HTMLSpanElement | undefined;
@@ -419,7 +428,7 @@ export function BrowserDock(props: BrowserDockProps) {
     return current;
   }
 
-  function changeIsland(next: BrowserIslandContent | null) {
+  function changeIsland(next: BrowserDockIsland | null) {
     const current = island?.isConnected ? island : undefined;
     const before = current && snapshotIsland(current);
     settleIsland?.();
@@ -627,6 +636,7 @@ export function BrowserDock(props: BrowserDockProps) {
               onAnswerPrompt={props.onAnswerPrompt}
               onRespondApproval={props.onRespondApproval}
               media={props.media}
+              wholeApproval={props.wholeApproval}
               onDismissReply={props.onDismissReply}
               onOpenChat={props.onOpenChat}
               onSelectAgent={props.onSelectAgent}
@@ -651,6 +661,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 variant="floating"
                 deliveries={queueRows()}
                 hold={props.hold}
+                wait={props.queueWait}
                 agents={props.agents}
                 skills={props.skills}
                 editingDeliveryId={props.editingDeliveryId}
@@ -698,6 +709,7 @@ export function BrowserDock(props: BrowserDockProps) {
               skills={props.skills}
               mcpServers={props.mcpServers}
               value={props.value}
+              draftSaved={props.draftSaved}
               focusRequest={props.focusRequest}
               placeholder={placeholder()}
               ariaLabel={t("browser.dock.messageTo", { name: props.agent.name })}

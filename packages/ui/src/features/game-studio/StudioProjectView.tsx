@@ -1,5 +1,6 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
-import type { AgentApproval, AgentEvent, AttachmentSummary, ConversationSubagent } from "@openbot/contracts/ipc";
+import type { AgentApproval, AgentEvent, AttachmentSummary } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -13,9 +14,13 @@ import { formatUsageReset } from "../account/account-usage-view";
 import { type AgentDockChatVoice, isDockMessage } from "../agent-dock/AgentDockChat";
 import type { AttachmentMediaSource } from "../conversation/AttachmentCards";
 import { UsageLimitAskCard, type UsageLimitAskCardProps } from "../conversation/BackupModels";
+import { ChatRunDock, createChatRunDock } from "../conversation/ChatRunDock";
 import { ApprovalCard } from "../conversation/ConversationPrompts";
+import { answersAbovePlacedFiles } from "../conversation/file-rows";
+import { createHeldApproval } from "../conversation/held-approval";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
+import { SubagentGroup } from "../conversation/Subagents";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import {
@@ -25,7 +30,7 @@ import {
   type StudioFileControls,
   StudioSentFiles,
 } from "./StudioFiles";
-import { StudioHelpers } from "./StudioHelpers";
+import { StudioRequest } from "./StudioRequest";
 import { CHANGE_IDEAS, STARTERS, UNFINISHED_IDEA } from "./starters";
 
 type ProjectPrompt = Extract<AgentEvent, { type: "prompt" }>;
@@ -40,11 +45,23 @@ export type StudioStep = keyof typeof STEP_TEXT;
 
 export type StudioChatSize = { width?: number; height?: number };
 
+function plainName(title: string): string {
+  const name = title.replaceAll("_", " ").trim();
+  return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+}
+
+function studioRow(message: AgentMessage): AgentMessage[] {
+  if (message.kind !== "subagents") return isDockMessage(message) ? [message] : [];
+  if (!message.subagents?.length) return [];
+  return [{ ...message, subagents: message.subagents.map((item) => ({ ...item, title: plainName(item.title) })) }];
+}
+
 export function StudioProjectView(props: {
   id: string;
   name: string;
   player: JSX.Element;
   history?: JSX.Element;
+  historyOpen: boolean;
   active: boolean;
   previewOpen: boolean;
   chatSize: StudioChatSize | undefined;
@@ -61,7 +78,6 @@ export function StudioProjectView(props: {
   hasOlder: boolean;
   loadingOlder: boolean;
   working: boolean;
-  helpers: readonly ConversationSubagent[];
   limit?: { resetsAt: number | null; ask?: UsageLimitAskCardProps | undefined } | undefined;
   step: StudioStep;
   canStop: boolean;
@@ -75,9 +91,13 @@ export function StudioProjectView(props: {
   prompt?: ProjectPrompt | undefined;
   approval?: AgentApproval | undefined;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onAnswer: (question: ProjectPrompt, answers: Record<string, string[]>) => Promise<boolean>;
   onApprove: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   onChange: (value: string) => void;
+  ownIdeas?: readonly string[] | undefined;
+  pointed?: string | undefined;
+  onForgetPointed?: (() => void) | undefined;
   onIdea: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
@@ -87,9 +107,15 @@ export function StudioProjectView(props: {
 }) {
   const { t, format } = useText();
   const messages = createMemo(() => props.messages.filter(isDockMessage));
+  const rows = createMemo(() => props.messages.flatMap(studioRow));
   const waiting = () => props.approval || props.prompt;
   const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
-  const approvalKey = () => props.approval && `${props.approval.turnId}:${props.approval.requestId}`;
+  const answeredApproval = createHeldApproval<AgentApproval>(() => props.id);
+  const shownApproval = () => props.approval ?? answeredApproval.held() ?? undefined;
+  const approvalKey = () => {
+    const approval = shownApproval();
+    return approval && `${approval.turnId}:${approval.requestId}`;
+  };
   const busy = () => props.working || props.disabled || !!waiting();
   const voiceBusy = () => props.voice && props.voice.phase !== "idle";
   const cannotSend = () => props.disabled || props.sending;
@@ -102,6 +128,7 @@ export function StudioProjectView(props: {
     props.loaded &&
     !busy() &&
     !props.draft &&
+    !props.pointed &&
     !hasStudioFiles(props.files) &&
     !voiceBusy() &&
     (untouched() || messages().length > 0);
@@ -113,6 +140,8 @@ export function StudioProjectView(props: {
     if (props.hasGame === undefined) return [];
     if (unfinished()) return [t(UNFINISHED_IDEA)];
     const asked = new Set(messages().flatMap((message) => (message.author === "you" ? [message.body.trim()] : [])));
+    const fresh = props.ownIdeas?.filter((idea) => !asked.has(idea)) ?? [];
+    if (fresh.length) return fresh;
     const own = props.starter ? STARTERS[props.starter].changes : [];
     return [...own, ...CHANGE_IDEAS].map((idea) => t(idea)).filter((idea) => !asked.has(idea));
   });
@@ -121,6 +150,10 @@ export function StudioProjectView(props: {
     return reset ? t("app.gameStudio.limitReset", { reset }) : t("app.gameStudio.limit");
   };
   const lastMessageId = () => messages().at(-1)?.id;
+  const newestMessage = createMemo(() => {
+    const placedFiles = answersAbovePlacedFiles(messages());
+    return messages().findLast((message) => !placedFiles.has(message.id));
+  });
   const [hintHiddenAt, setHintHiddenAt] = createSignal<string | null | undefined>(null);
   const hint = () => {
     if (!showIdeas() || unfinished() || hintHiddenAt() === lastMessageId()) return null;
@@ -164,6 +197,11 @@ export function StudioProjectView(props: {
     return Math.max(min, Math.min(max, props.chatSize?.[dimension] ?? initial));
   };
   let log: HTMLDivElement | undefined;
+  const runDock = createChatRunDock({ rows, scrollElement: () => log });
+  const revealCard = () => {
+    follow = false;
+    return undefined;
+  };
   let follow = true;
   let logWidth = 0;
   let logHeight = 0;
@@ -187,8 +225,9 @@ export function StudioProjectView(props: {
   });
   createEffect(
     () => [
-      messages().at(-1)?.id,
-      messages().at(-1)?.body,
+      rows().at(-1)?.id,
+      newestMessage()?.id,
+      newestMessage()?.body,
       props.unsaved,
       props.working,
       props.approval?.requestId,
@@ -237,9 +276,12 @@ export function StudioProjectView(props: {
         onDragLeave={drop.onDragLeave}
         onDrop={drop.onDrop}
         data-stacked={limits().dimension === "height" ? "" : undefined}
+        data-preview-closed={props.previewOpen ? undefined : ""}
+        data-history-open={props.historyOpen ? "" : undefined}
         style={{ "--studio-chat-size": `${chatSize()}px` }}
       >
         <div id={`studio-chat-${props.id}`} class="studio-discussion">
+          <ChatRunDock dock={runDock} onReveal={revealCard} />
           <div
             class="studio-log"
             role="log"
@@ -247,6 +289,7 @@ export function StudioProjectView(props: {
             tabindex={0}
             ref={log}
             onScroll={(event) => {
+              runDock.update();
               const el = event.currentTarget;
               const scrolledUp = el.scrollTop < lastTop;
               lastTop = el.scrollTop;
@@ -277,33 +320,44 @@ export function StudioProjectView(props: {
                 </BubbleContent>
               </Bubble>
             </Show>
-            <For each={messages()} keyed={(message) => message.id}>
+            <For each={rows()} keyed={(message) => message.id}>
               {(message) => (
-                <Bubble
-                  class="studio-message"
-                  align={message().author === "you" ? "end" : "start"}
-                  variant={message().author === "you" ? "secondary" : "muted"}
-                  data-error={message().kind === "error" ? "" : undefined}
+                <Show
+                  when={message().subagents}
+                  fallback={
+                    <Bubble
+                      class="studio-message"
+                      align={message().author === "you" ? "end" : "start"}
+                      variant={message().author === "you" ? "secondary" : "muted"}
+                      data-error={message().kind === "error" ? "" : undefined}
+                    >
+                      <BubbleContent>
+                        <StudioSentFiles files={message().attachments ?? []} media={props.attachmentMedia} />
+                        <Show when={message().body.trim()}>
+                          <Show when={message().author === "agent"} fallback={<StudioRequest body={message().body} />}>
+                            <div class="message-markdown">
+                              <MarkdownMessageText
+                                body={message().body}
+                                agentReply
+                                streaming={!!message().streaming}
+                                imagesAsLinks
+                                agents={[]}
+                                onSelectAgent={() => undefined}
+                                onOpenLink={props.onOpenLink}
+                              />
+                            </div>
+                          </Show>
+                        </Show>
+                      </BubbleContent>
+                    </Bubble>
+                  }
                 >
-                  <BubbleContent>
-                    <StudioSentFiles files={message().attachments ?? []} media={props.attachmentMedia} />
-                    <Show when={message().body.trim()}>
-                      <Show when={message().author === "agent"} fallback={<span>{message().body}</span>}>
-                        <div class="message-markdown">
-                          <MarkdownMessageText
-                            body={message().body}
-                            agentReply
-                            streaming={!!message().streaming}
-                            imagesAsLinks
-                            agents={[]}
-                            onSelectAgent={() => undefined}
-                            onOpenLink={props.onOpenLink}
-                          />
-                        </div>
-                      </Show>
-                    </Show>
-                  </BubbleContent>
-                </Bubble>
+                  {(subagents) => (
+                    <article class="studio-subagents" aria-live="off" data-chat-search-message={message().id}>
+                      <SubagentGroup subagents={subagents()} startFolded />
+                    </article>
+                  )}
+                </Show>
               )}
             </For>
             <For each={props.unsaved} keyed={false}>
@@ -312,7 +366,7 @@ export function StudioProjectView(props: {
                   <BubbleContent>
                     <StudioSentFiles files={request().files} media={props.attachmentMedia} />
                     <Show when={request().text}>
-                      <span>{request().text}</span>
+                      <StudioRequest body={request().text} />
                     </Show>
                   </BubbleContent>
                 </Bubble>
@@ -331,7 +385,6 @@ export function StudioProjectView(props: {
                 <BubbleContent>
                   <TypingDots class="studio-working-dots" />
                   <span role="status">{t(STEP_TEXT[props.step])}</span>
-                  <StudioHelpers helpers={props.helpers} />
                 </BubbleContent>
               </Bubble>
             </Show>
@@ -351,6 +404,7 @@ export function StudioProjectView(props: {
                   {(prompt) => (
                     <QuestionPromptBubble
                       questions={prompt().questions}
+                      ignoresEarlyClicks
                       onSubmit={(answers) => props.onAnswer(prompt(), answers)}
                       onOpenLink={props.onOpenLink}
                     />
@@ -360,13 +414,15 @@ export function StudioProjectView(props: {
             </Show>
             <Show when={approvalKey()} keyed>
               {(_key) => (
-                <Show when={props.approval}>
+                <Show when={shownApproval()}>
                   {(approval) => (
                     <ApprovalCard
                       approval={approval()}
                       onApprove={() => props.onApprove(approval(), "accept")}
                       onReject={() => props.onApprove(approval(), "decline")}
                       media={props.media}
+                      wholeApproval={props.wholeApproval}
+                      onHold={answeredApproval.hold(approval())}
                     />
                   )}
                 </Show>
@@ -394,6 +450,8 @@ export function StudioProjectView(props: {
             placeholder={placeholder()}
             suggestion={hint()}
             onDismissSuggestion={() => setHintHiddenAt(lastMessageId())}
+            pointed={props.pointed}
+            onForgetPointed={props.onForgetPointed}
             focusRequest={props.focusRequest}
             sendShortcut={props.sendShortcut}
             modelLocked={busy()}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { parseChatChart } from "@openbot/contracts/chat-chart";
 import {
@@ -14,6 +14,7 @@ import {
   withRefreshedDashboardCard,
 } from "@openbot/contracts/ipc";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -29,10 +30,11 @@ import { marked, type Tokens } from "marked";
 import { z } from "zod";
 import { dashboardPageToolSchema, runDashboardPageTool } from "../src/backend/agent/dashboard-page-tools";
 import { dashboardToolSchema, runDashboardTool } from "../src/backend/agent/dashboard-tools";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { DASHBOARD_PAGES_FILE, DashboardPagesStore } from "../src/backend/dashboard-pages-store";
 import { DashboardRefresher, dashboardCommandEnvironment, runShellCommand } from "../src/backend/dashboard-refresher";
 import { DASHBOARD_FILE, DashboardStore } from "../src/backend/dashboard-store";
+import { SKILL_OWNERSHIP_MARKER } from "../src/backend/home-skills";
 import { publishedDashboardPage } from "../src/main/dashboard-page-static";
 import { DashboardPagesService } from "../src/main/dashboard-pages-service";
 import { DashboardService } from "../src/main/dashboard-service";
@@ -40,6 +42,7 @@ import { listManagedSkillsForChat, managedSkillsAt } from "../src/main/managed-s
 import { HttpError } from "../src/main/team-api/http-error";
 import { requestCapabilities, requestProtocol } from "../src/main/team-api/request-helpers";
 import { routeDashboard } from "../src/main/team-api/route-dashboard";
+import { agentSummary } from "./channel-service-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "chart-generation-e2e");
@@ -47,23 +50,13 @@ const SKILL = "openbot-charts";
 const DATE = "2026-04-04T00:00:00.000Z";
 
 async function installSkill(workspacePath: string) {
-  const agent: AgentSummary = {
+  const agent = agentSummary({
     id: "agent-charts",
     name: "Charts",
-    title: "",
-    description: "",
-    notifications: false,
     provider: "claude",
     model: "claude-sonnet-5-5",
-    reasoningEffort: "medium",
-    threadId: null,
     workspacePath,
-    preview: "",
-    updatedAt: null,
-    avatarSeed: "agent-charts",
-    avatarHue: null,
-    avatarUrl: null,
-  };
+  });
   const root = join(ROOT, "resources", "managed-skills");
   const source = await readFile(join(root, SKILL, "SKILL.md"), "utf8");
   const services = managedSkillsAt(root);
@@ -78,7 +71,7 @@ async function installSkill(workspacePath: string) {
     const skills = await Effect.runPromise(listManagedSkillsForChat({ ...agent, provider }));
     assert.ok(skills.some((skill) => skill.slug === SKILL && skill.enabled && skill.origin === "managed"));
   }
-  const prompt = developerInstructions(agent, workspacePath, [], workspacePath, DEFAULT_AGENT_DEFAULTS, {
+  const prompt = developerInstructionParts(agent, workspacePath, [], workspacePath, DEFAULT_AGENT_DEFAULTS, {
     agentCursorDrawn: true,
     sideThread: false,
     passwordVault: false,
@@ -87,9 +80,49 @@ async function installSkill(workspacePath: string) {
     teammatesInTurns: true,
     sectionTeammates: null,
     homeSkills: [],
-  });
+  }).instructions;
   assert.ok(prompt.includes(SKILL));
   return { agent, prompt, source };
+}
+
+async function keepManagedSkillsSafe(agent: AgentSummary, source: string) {
+  const workspacePath = join(agent.workspacePath, "skill-safety");
+  await mkdir(workspacePath);
+  const sync = () =>
+    Effect.runPromise(
+      Effect.forEach(
+        managedSkillsAt(join(ROOT, "resources", "managed-skills")),
+        (service) => service.syncAll([{ ...agent, workspacePath }]),
+        { concurrency: "unbounded", discard: true },
+      ),
+    );
+  const [agentsFile, claudeFile] = MANAGED_SKILL_FOLDERS.map((folder) =>
+    join(workspacePath, folder, SKILL, "SKILL.md"),
+  );
+  assert.ok(agentsFile && claudeFile);
+  await sync();
+  const installed = await stat(agentsFile);
+  await sync();
+  const unchanged = await stat(agentsFile);
+  assert.deepEqual([unchanged.ino, unchanged.ctimeMs], [installed.ino, installed.ctimeMs]);
+  await writeFile(agentsFile, source.replace("name:", "nAme:"));
+  await utimes(agentsFile, installed.atime, installed.mtime);
+  assert.equal((await stat(agentsFile)).size, installed.size);
+  await sync();
+  assert.equal(await readFile(agentsFile, "utf8"), source);
+  const outside = join(workspacePath, "outside.md");
+  await rename(claudeFile, outside);
+  await symlink(outside, claudeFile);
+  await sync();
+  assert.ok((await lstat(claudeFile)).isSymbolicLink());
+  await rm(join(dirname(agentsFile), SKILL_OWNERSHIP_MARKER));
+  await writeFile(agentsFile, "A skill of the user.");
+  await sync();
+  assert.equal(await readFile(agentsFile, "utf8"), "A skill of the user.");
+  await rm(agentsFile);
+  await sync();
+  assert.equal(await readFile(agentsFile, "utf8"), source);
+  return { unchanged: true, sameSizeEdit: "restored", symlink: "kept", userSkill: "kept", removed: "restored" };
 }
 
 function blocks(markdown: string, language: string) {
@@ -131,7 +164,7 @@ async function dashboardRequest(
         token: "local",
         sessionId: "local",
         sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => undefined,
         agentLevel: () => (refresh?.access === "chat" ? "chat" : "view"),
         json: (status, data) => {
@@ -334,6 +367,7 @@ async function refreshTogether(workspace: string, agentId: string) {
 
 async function run(workspace: string) {
   const { agent, source, prompt } = await installSkill(workspace);
+  const managedSkillSafety = await keepManagedSkillsSafe(agent, source);
   const examples = blocks(source, "chart");
   const first = blocks(prompt, "chart");
   assert.ok(first.some((chart) => parseChatChart(chart)?.target));
@@ -364,7 +398,7 @@ async function run(workspace: string) {
     const spec = parseChatChart(chart);
     assert.ok(spec, chart);
     plots.push(spec.plot?.kind ?? spec.type);
-    await call({ action: "add", title: spec.title, chart, refresh: await fileRefresh(chart) });
+    await call({ action: "add", title: spec.title || spec.type, chart, refresh: await fileRefresh(chart) });
   }
   for (const expected of ["composed", "boxplot", "waterfall", "band", "lollipop"]) assert.ok(plots.includes(expected));
   const cards = blocks(source, "json");
@@ -454,6 +488,19 @@ async function run(workspace: string) {
   assert.equal(withRefreshedDashboardCard(refreshed, sales, sales), refreshed);
   await call({ action: "remove", cardId: "card-1" });
   assert.ok(!service.snapshot().cards.some(({ id }) => id === "card-1"));
+  const buttons = [
+    { label: "Explain", message: "Explain this number.", place: "side", primary: true },
+    { label: "Compare", message: "Compare it with last year.", place: "top" },
+  ];
+  await call({ action: "update", cardId: revenue.id, buttons });
+  const joinedButtons = async (...extra: string[]) =>
+    (await joinedDashboard(service, agent.id, [...CARD_CAPABILITIES, ...extra])).cards.find(
+      ({ id }) => id === revenue.id,
+    )?.buttons;
+  assert.deepEqual(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), buttons);
+  assert.equal(await joinedButtons(), undefined);
+  await call({ action: "update", cardId: revenue.id, buttons: [] });
+  assert.equal(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), undefined);
   await call({ action: "update", cardId: revenue.id, refresh: null });
   const refresh = await refreshCard(service, agent.id, revenue.id, workspace);
   await Effect.runPromise(refresher.dispose());
@@ -463,6 +510,7 @@ async function run(workspace: string) {
   const concurrent = await refreshTogether(workspace, agent.id);
   const report = {
     skill: SKILL,
+    managedSkillSafety,
     providers: AGENT_PROVIDERS.length,
     promptExamples: first.length,
     skillExamples: examples.length,
@@ -472,6 +520,7 @@ async function run(workspace: string) {
     sparklinePoints: revenue.body.trend?.length,
     sparklineSize: [revenue.cols, revenue.rows],
     previousNumberFormats: 2,
+    joinedButtons: buttons.length,
     staticReload: { title: latest.title, untouchedCards: preserved.length },
     refresh,
     concurrent,

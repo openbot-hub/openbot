@@ -8,19 +8,6 @@ import {
 import { type AppTextKey, type AppTranslate, matchingSourceKeys, sourceTextValues } from "@openbot/i18n";
 import { currentText } from "@openbot/ui/text";
 
-export type {
-  McpServerConfig,
-  McpSignInState,
-  McpTestResult,
-} from "@openbot/contracts/ipc";
-export {
-  hasMcpCredentialHeader,
-  isMcpHeaderName,
-  mcpConfigErrors,
-  mcpConfigIsValid,
-  normalizeMcpConfig,
-} from "@openbot/contracts/ipc";
-
 export type McpStatusVariant = "success-light" | "destructive-light" | "warning-light" | "secondary";
 
 export type McpFailureKind =
@@ -38,6 +25,7 @@ const FAILURE_KINDS: Partial<Record<string, McpFailureKind>> = {
   "error.backend.mcpSignInRequired": "sign-in",
   "error.backend.mcpSignInOnHost": "sign-in",
   "error.backend.mcpSignInTimedOut": "sign-in",
+  "error.backend.mcpSignInReturnTaken": "sign-in",
   "error.backend.mcpSignInRefused": "sign-in",
   "error.mcp.signInOnHost": "sign-in",
   "error.backend.mcpSignInAppNeeded": "sign-in-app",
@@ -60,10 +48,13 @@ const FAILURE_KINDS: Partial<Record<string, McpFailureKind>> = {
   "error.backend.mcpServerExitedWithCode": "startup",
   "error.backend.mcpServerExitedSilentlyWithCode": "startup",
   "error.backend.mcpServerDownloadFailed": "startup",
+  "error.backend.mcpServerDownloadUnfinished": "startup",
+  "error.backend.mcpServerCaFileUnusable": "startup",
   "error.backend.mcpCommandNotFound": "startup",
   "error.backend.mcpPaperDesktopMissing": "startup",
   "error.backend.mcpRemoteBridge": "startup",
   "error.backend.mcpServerUnreachable": "unreachable",
+  "error.backend.mcpServerUnreachableAt": "unreachable",
   "error.backend.mcpServerBlocksNetwork": "unreachable",
   "error.backend.mcpServerCertificateUntrusted": "unreachable",
 };
@@ -125,24 +116,23 @@ export function isMcpSignInCancelled(sourceText: string): boolean {
 export type McpTestState =
   | { status: "testing" }
   | { status: "signing-in" }
-  | { status: "passed"; toolCount: number }
+  | { status: "passed"; toolCount: number; note?: string }
   | { status: "failed"; error: string; kind: McpFailureKind; address?: string; keyOnly?: true };
 
 export function mcpSignInRecord(states: readonly McpSignInState[]): Record<string, McpSignInState> {
   return Object.fromEntries(states.map((state) => [state.mcpServerId, state]));
 }
 
-export function mcpTestMessage(test: McpTestState, t: AppTranslate, hostName?: string | undefined): string {
+export function mcpTestMessage(test: McpTestState, t: AppTranslate): string {
   if (test.status === "testing") return t("common.connecting");
-  if (test.status === "signing-in") {
-    const count = MCP_SIGN_IN_TIMEOUT_MS / 60_000;
-    return hostName
-      ? t("mcp.panel.signInWaitingOn", { count, host: hostName })
-      : t("mcp.panel.signInWaiting", { count });
-  }
+  if (test.status === "signing-in") return t("mcp.panel.signInWaiting", { count: MCP_SIGN_IN_TIMEOUT_MS / 60_000 });
   if (test.status === "failed") return test.error;
   if (listsNoTools(test)) return t("mcp.test.noTools");
   return t("mcp.test.connected", { count: test.toolCount });
+}
+
+export function mcpTestNote(test: McpTestState | undefined): string | undefined {
+  return test?.status === "passed" ? test.note : undefined;
 }
 
 export function listsNoTools(test: McpTestState | undefined): boolean {

@@ -136,6 +136,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Trop de flux de l’hôte sont ouverts.",
   "error.remote.streamSocketFailed": "Le socket de flux de l’hôte a échoué.",
   "error.remote.signalRecoveryFailed": "La récupération de Remote Signal a échoué.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Cet ordinateur n’a pas pu se connecter à temps au service de connexion d’OpenBot. Vérifiez sa connexion Internet, le VPN ou le proxy, puis réessayez.",
   "error.remote.signalTimeout": "La connexion à Remote Signal a expiré.",
   "error.remote.serverConnectionReplaced": "La connexion au serveur a été remplacée.",
   "error.remote.selectedServerOffline": "Le serveur sélectionné est hors ligne.",
@@ -185,6 +187,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Attendez la fin de l’envoi de la pièce jointe en cours.",
   "error.remote.attachmentChanged": "Le fichier a changé ou n’est pas disponible. Sélectionnez-le à nouveau.",
   "error.remote.uploadTimeout": "L’envoi de la pièce jointe a expiré.",
+  "error.remote.uploadStopped": "L’envoi s’est arrêté. Vérifiez la connexion, puis réessayez.",
   "error.remote.hostSessionActive": "L’hôte a déjà une session distante active.",
   "error.remote.tooManyConnections": "Trop de connexions distantes actives.",
   "error.remote.serverRequestFailed": "La requête au serveur a échoué.",
@@ -246,7 +249,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Ce transfert de propriété n'est plus disponible. Demandez au propriétaire de l'envoyer à nouveau.",
   "error.remote.channelsUnsupported": "Mettez à jour ce serveur de bureau pour utiliser les canaux.",
-  "error.remote.channelDeleteUnsupported": "Mettez à jour ce serveur de bureau pour supprimer des canaux.",
   "error.remote.historyRefreshFailed":
     "Le message a été envoyé, mais l’historique de la discussion n’a pas pu être actualisé.",
   "error.remote.taskHistoryRefreshFailed":

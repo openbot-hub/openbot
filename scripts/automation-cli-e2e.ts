@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentModelOption,
   DEFAULT_AGENT_DEFAULTS,
@@ -52,7 +54,9 @@ const outcomes = new Map([
   ["forever", "timeout"],
   ["behind a question", "blocked"],
   ["restart", "reconnect"],
+  ["continue later", "continued"],
 ]);
+const announcedNextStep = "Next, I will run the tests.";
 
 function waitingTurn(agentId: string, text: string, id: string) {
   const scenario = outcomes.get(text);
@@ -64,6 +68,8 @@ function waitingTurn(agentId: string, text: string, id: string) {
     if (count === 1 || scenario === "blocked") return { ...common, status: "queued" };
     if (count === 2 && scenario === "reconnect") restarted = restart();
     if (count === 2 || scenario === "question" || scenario === "timeout") return { ...common, status: "running" };
+    if (scenario === "continued")
+      return { ...common, status: "completed", earlierTurnIds: [`first-${id}`, `announces-${id}`] };
     return scenario === "error"
       ? { ...common, error: "The provider stopped.", status: "failed" }
       : { ...common, status: "completed" };
@@ -71,6 +77,7 @@ function waitingTurn(agentId: string, text: string, id: string) {
   return { read, attention: scenario === "blocked" || scenario === "question" ? agentId : null };
 }
 
+let adaAvatarHue: 0 | 30 | null = 30;
 const agents = [
   {
     id: "agent-ada",
@@ -79,6 +86,11 @@ const agents = [
     provider: "claude",
     model: "claude-sonnet-5-5",
     reasoningEffort: "high",
+    avatarSeed: "agent-ada",
+    get avatarHue() {
+      return adaAvatarHue;
+    },
+    avatarUrl: null,
   },
   {
     id: "agent-bo",
@@ -87,6 +99,9 @@ const agents = [
     provider: "claude",
     model: "claude-sonnet-5-5",
     reasoningEffort: "high",
+    avatarSeed: "agent-bo",
+    avatarHue: null,
+    avatarUrl: null,
   },
   {
     id: "agent-cy",
@@ -96,8 +111,17 @@ const agents = [
     model: "gpt-6.2-astra",
     reasoningEffort: "high",
     providerAccountId: "a1111111111111111",
+    avatarSeed: "agent-cy:flat:0",
+    avatarHue: 215,
+    avatarUrl: null,
   },
 ] as const;
+const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const avatarRenders: { agentId: string; size: number; state: string; frames: number }[] = [];
+let avatarFallback = false;
+function fakeAvatarPng(agentId: string, size: number, state = "idle", frames = 1): Buffer {
+  return Buffer.concat([PNG_HEADER, Buffer.from(`${agentId}:${size}:${state}:${frames}`, "utf8")]);
+}
 function model(
   provider: AgentModelOption["provider"],
   id: string,
@@ -122,13 +146,19 @@ const instructions = new Map<string, string>([["agent-ada", "# Ada\nBe brief."]]
 let busy = false;
 let approvalCommand: string | null = null;
 let openQuestion: { detached?: true } | null = null;
+let activity: ReturnType<AutomationServerOptions["agentActivity"]> = new Map();
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 let turnedOff: ReadonlySet<string> | undefined;
 let atLimit = false;
 
 const options: AutomationServerOptions = {
   root,
+  serverName: () => null,
   listAgents: () => agents,
+  renderAvatar: async (agent, { size, state, frames }) => {
+    avatarRenders.push({ agentId: agent.id, size, state, frames });
+    return { bytes: fakeAvatarPng(agent.id, size, state, frames), fallback: avatarFallback };
+  },
   agentDefaults: () => ({ ...DEFAULT_AGENT_DEFAULTS, automationRunsPerHour }),
   agentModels: (choice) =>
     choice.provider === "codex" && choice.providerAccountId === "a1111111111111111"
@@ -205,11 +235,17 @@ const options: AutomationServerOptions = {
     };
     return Effect.succeed(agent);
   },
-  runRoutine: () =>
+  runRoutine: ({ waitId }) =>
     Effect.succeed(
       atLimit
         ? { id: "run-skipped", deliveryId: null, status: "cancelled", error: SKIPPED_AT_LIMIT }
-        : { id: "run-queued", deliveryId: "delivery-of-run", status: "queued", error: null },
+        : {
+            id: "run-queued",
+            deliveryId: "delivery-of-run",
+            status: "queued",
+            error: null,
+            ...(waitId ? { waitMatched: false, ...(waitId === "near" ? { wokenWaitId: "wait-1" } : {}) } : {}),
+          },
     ),
   sendMessage: ({ agentId, text }) => {
     const failure = sendFailures.get(text);
@@ -221,6 +257,7 @@ const options: AutomationServerOptions = {
       messageId: `message-${key}`,
     });
   },
+  agentActivity: () => activity,
   getLocalAttention: (agentId) => {
     const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
@@ -264,7 +301,7 @@ const options: AutomationServerOptions = {
         )
       : Effect.void,
   delivery: (id) => deliveries.get(id)?.read() ?? null,
-  turnAnswer: (_, turn) => `Answer of ${turn}`,
+  turnAnswer: (_, turn) => (turn.startsWith("announces-") ? announcedNextStep : `Answer of ${turn}`),
   updateAgent: (change) => {
     if (busy) return Effect.fail({ cause: new AgentSettingsRefused("Wait until the agent is idle.") });
     if (change.providerAccountId === "a0000000000000000") return Effect.fail({ cause: new Error("disk full") });
@@ -302,8 +339,35 @@ const checks: { name: string; passed: boolean; detail: object | null }[] = [];
 const outputs: string[] = [];
 const parsed = (result: Execution) => JSON.parse(result.stdout);
 
-function cli(args: string[], input = "", directory = root): Promise<Execution> {
+function cliBinary(args: string[], directory = root): Promise<{ code: number; stdout: Buffer; stderr: string }> {
   const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      "node",
+      [executable, ...args],
+      { encoding: "buffer", timeout: 30000, env },
+      (cause, stdout, stderr) => {
+        if (cause && typeof cause.code !== "number") {
+          reject(cause);
+          return;
+        }
+        resolve({
+          code: typeof cause?.code === "number" ? cause.code : 0,
+          stdout,
+          stderr: stderr.toString("utf8"),
+        });
+      },
+    );
+    child.stdin?.end();
+  });
+}
+
+function cli(args: string[], input = "", directory = root): Promise<Execution> {
+  return cliIn({ OPENBOT_AUTOMATION_DIR: directory }, args, input);
+}
+
+function cliIn(environment: Record<string, string>, args: string[], input = ""): Promise<Execution> {
+  const env = { ...process.env, ...environment };
   return new Promise((resolve, reject) => {
     const child = execFile(
       "node",
@@ -355,6 +419,104 @@ async function interruptedReply(): Promise<void> {
   }
 }
 
+async function serversOnThisComputer(): Promise<void> {
+  const home = mkdtempSync(join(root, "home-"));
+  const settings = process.platform === "darwin" ? join(home, "Library", "Application Support") : home;
+  const data = join(settings, "OpenBot");
+  const folder = (id: string) => join(data, "local-servers", id, "automation");
+  const environment = { OPENBOT_AUTOMATION_DIR: "", HOME: home, XDG_CONFIG_HOME: home, APPDATA: home };
+  const run = (...args: string[]) => cliIn(environment, args);
+  const ada = "agent-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sent: string[] = [];
+  let reads = 0;
+  let restartedAdded: Promise<void> | null = null;
+  const studioOptions: AutomationServerOptions = {
+    ...options,
+    root: folder("11111111-1111-4111-8111-111111111111"),
+    serverName: () => "Studio ż",
+    listAgents: () => [
+      { ...agents[0], id: "agent-dee", name: "Dee" },
+      { ...agents[0], id: ada, name: "Ada" },
+    ],
+    sendMessage: (input) => {
+      sent.push(input.agentId);
+      return options.sendMessage(input);
+    },
+    delivery: (id) => {
+      reads++;
+      if (reads === 2) {
+        const old = studio;
+        studio = new AutomationServer(studioOptions);
+        restartedAdded = Effect.runPromise(Effect.andThen(old.stop(), studio.sync()));
+      }
+      return options.delivery(id);
+    },
+  };
+  let studio = new AutomationServer(studioOptions);
+  const first = new AutomationServer({ ...options, root: join(data, "automation"), serverName: () => "First" });
+  const add = (name: string, passed: boolean, result: Execution) =>
+    checks.push({ name, passed, detail: { code: result.code } });
+  try {
+    const none = await run("list");
+    add("With no server, the error names both folders", none.code === 5 && none.stderr.includes("local-servers"), none);
+    await Effect.runPromise(studio.sync());
+    const only = await run("list");
+    add(
+      "Find the agents of an added server with no variable set",
+      only.code === 0 && only.stdout === `agent-dee\tDee\tStudio ż\n${ada}\tAda\tStudio ż\n`,
+      only,
+    );
+    await Effect.runPromise(first.sync());
+    const dead = folder("22222222-2222-4222-8222-222222222222");
+    mkdirSync(dead, { recursive: true });
+    writeFileSync(join(dead, "url"), "http://127.0.0.1:9");
+    writeFileSync(join(dead, "token"), "old");
+    const both = await run("list", "--json");
+    const listed = parsed(both).agents.map((agent: { id: string; server?: string }) => [agent.id, agent.server]);
+    add(
+      "List all servers, and warn about one that does not answer",
+      both.code === 0 &&
+        both.stderr.includes("Some agents can be missing. OpenBot does not answer") &&
+        isDeepStrictEqual(listed, [
+          ["agent-ada", undefined],
+          ["agent-cy", undefined],
+          ["agent-dee", "Studio ż"],
+          [ada, "Studio ż"],
+        ]),
+      both,
+    );
+    const byName = await run("run", "Ada", "hello");
+    add("A name of the first server stays on the first server", byName.code === 0 && sent.length === 0, byName);
+    const byId = await run("run", ada, "hello");
+    add("An ID reaches the added server", byId.code === 0 && isDeepStrictEqual(sent, [ada]), byId);
+    const unsure = await run("run", "Dee", "hello");
+    add(
+      "A name on an added server needs the ID while another server does not answer",
+      unsure.code === 5 && sent.length === 1 && unsure.stderr.includes("Use the agent ID."),
+      unsure,
+    );
+    rmSync(dead, { recursive: true });
+    const waited = await run("run", "Dee", "hello", "--json", "--wait");
+    await restartedAdded;
+    add(
+      "A wait continues on the same added server after it restarts",
+      waited.code === 0 && restartedAdded !== null && parsed(waited).status === "completed" && sent[1] === "agent-dee",
+      waited,
+    );
+    await Effect.runPromise(first.stop());
+    writeFileSync(join(data, "automation", "url"), "http://127.0.0.1:9");
+    writeFileSync(join(data, "automation", "token"), "old");
+    const silent = await run("run", "Ada", "hello");
+    add(
+      "A name does not move to an added server when the first server does not answer",
+      silent.code === 5 && sent.length === 2 && silent.stderr.includes("does not answer"),
+      silent,
+    );
+  } finally {
+    await Effect.runPromise(Effect.andThen(first.stop(), studio.stop()));
+  }
+}
+
 async function check(
   name: string,
   command: string[],
@@ -374,14 +536,20 @@ async function check(
   checks.push({ name, detail, passed: code === exit && accepts(result) });
 }
 
-function jsonCase(name: string, args: string[], exit: number, expected: Record<string, string>, input?: string) {
+function jsonCase(
+  name: string,
+  args: string[],
+  exit: number,
+  expected: Record<string, string | string[]>,
+  input?: string,
+) {
   return check(
     name,
     [...args, "--json"],
     exit,
     (result) => {
       const value = parsed(result);
-      return Object.entries(expected).every(([key, text]) => value[key] === text);
+      return Object.entries(expected).every(([key, wanted]) => isDeepStrictEqual(value[key], wanted));
     },
     input,
   );
@@ -393,6 +561,7 @@ async function postSettings(
   return post(`/v1/agents/${agentId}/settings`, body);
 }
 interface RawRequest {
+  waitId?: string;
   answers?: Record<string, string[]>;
   name?: string;
   description?: string;
@@ -402,6 +571,9 @@ interface RawRequest {
   expected?: string;
   reasoningEffort?: UpdateAgentInput["reasoningEffort"];
   provider?: UpdateAgentInput["provider"];
+  instruction?: string;
+  schedule?: Routine["trigger"]["schedule"];
+  clientMessageId?: string;
 }
 
 function connectionValue(file: "url" | "token") {
@@ -434,6 +606,256 @@ try {
     const { ok, agents: rows } = parsed(output);
     return ok === true && rows.length === 2 && rows[0].name === "Ada" && rows[1].name === "Cy";
   });
+  const turnStartedAt = "2026-12-26T09:00:00.000Z";
+  const statusCase = (
+    name: string,
+    expected: { status: string; turnStartedAt: string | null; queuedMessages: number },
+  ) =>
+    check(name, ["list", "--json"], 0, (run) => {
+      const { status, turnStartedAt, queuedMessages } = parsed(run).agents[0];
+      return isDeepStrictEqual({ status, turnStartedAt, queuedMessages }, expected);
+    });
+  await statusCase("The list shows an idle agent as ready", {
+    status: "ready",
+    turnStartedAt: null,
+    queuedMessages: 0,
+  });
+  activity = new Map([["agent-ada", { working: false, turnStartedAt: null, queuedMessages: 2 }]]);
+  await statusCase("The list shows an agent with only waiting messages as queued", {
+    status: "queued",
+    turnStartedAt: null,
+    queuedMessages: 2,
+  });
+  activity = new Map([["agent-ada", { working: true, turnStartedAt: Date.parse(turnStartedAt), queuedMessages: 1 }]]);
+  await statusCase("The list shows a working agent with its start time and queue", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = { detached: true };
+  await statusCase("A question that the agent went on without does not hide its work", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = {};
+  await statusCase("The list shows an agent that waits for an answer as needs-person", {
+    status: "needs-person",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = null;
+  await check(
+    "Another command does not repeat the status from before it",
+    ["run", "Ada", "status", "--json"],
+    0,
+    (run) => {
+      const { agent, status } = parsed(run);
+      return (
+        agent.id === "agent-ada" &&
+        !("status" in agent) &&
+        !("turnStartedAt" in agent) &&
+        !("avatarVersion" in agent) &&
+        status === "queued"
+      );
+    },
+  );
+  {
+    const listBefore = parsed(await cli(["list", "--json"]));
+    const adaVersionBefore: string = listBefore.agents[0].avatarVersion;
+    const baseUrl = connectionValue("url");
+    const bearer = connectionValue("token");
+    const authHeaders = { authorization: `Bearer ${bearer}` };
+    const defaultReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, { headers: authHeaders });
+    const defaultBytes = Buffer.from(await defaultReply.arrayBuffer());
+    const defaultEtag = defaultReply.headers.get("etag");
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar returns a PNG with ETag and default size 256",
+      passed:
+        defaultReply.status === 200 &&
+        defaultReply.headers.get("content-type") === "image/png" &&
+        defaultReply.headers.get("x-content-type-options") === "nosniff" &&
+        defaultEtag === `"${adaVersionBefore}-256"` &&
+        defaultBytes.equals(fakeAvatarPng("agent-ada", 256)),
+      detail: {
+        status: defaultReply.status,
+        contentType: defaultReply.headers.get("content-type"),
+        etag: defaultEtag,
+        bytes: defaultBytes.length,
+      },
+    });
+    const rendersBefore304 = avatarRenders.length;
+    const notModified = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, {
+      headers: { ...authHeaders, "if-none-match": defaultEtag ?? "" },
+    });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar honors If-None-Match without re-rendering",
+      passed: notModified.status === 304 && avatarRenders.length === rendersBefore304,
+      detail: { status: notModified.status, rendersBefore304, rendersAfter: avatarRenders.length },
+    });
+    avatarFallback = true;
+    const fallbackReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=64`, { headers: authHeaders });
+    avatarFallback = false;
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar omits ETag and sets no-store on fallback render",
+      passed:
+        fallbackReply.status === 200 &&
+        fallbackReply.headers.get("etag") === null &&
+        fallbackReply.headers.get("cache-control") === "no-store",
+      detail: {
+        status: fallbackReply.status,
+        etag: fallbackReply.headers.get("etag"),
+        cacheControl: fallbackReply.headers.get("cache-control"),
+      },
+    });
+    const sizedReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144`, { headers: authHeaders });
+    const sizedBytes = Buffer.from(await sizedReply.arrayBuffer());
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar supports ?size=144",
+      passed:
+        sizedReply.status === 200 &&
+        sizedReply.headers.get("etag") === `"${adaVersionBefore}-144"` &&
+        sizedReply.headers.get("x-avatar-frames") === "1" &&
+        sizedReply.headers.get("x-avatar-fps") === "0" &&
+        sizedBytes.equals(fakeAvatarPng("agent-ada", 144)),
+      detail: { status: sizedReply.status, etag: sizedReply.headers.get("etag") },
+    });
+    const spriteReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144&state=working&frames=12`, {
+      headers: authHeaders,
+    });
+    const spriteBytes = Buffer.from(await spriteReply.arrayBuffer());
+    const readyAlias = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144&state=ready`, {
+      headers: authHeaders,
+    });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar supports state and multi-frame sprite sheets",
+      passed:
+        spriteReply.status === 200 &&
+        spriteReply.headers.get("etag") === `"${adaVersionBefore}-144-working-12"` &&
+        spriteReply.headers.get("x-avatar-frames") === "12" &&
+        spriteReply.headers.get("x-avatar-fps") === "8" &&
+        spriteBytes.equals(fakeAvatarPng("agent-ada", 144, "working", 12)) &&
+        readyAlias.status === 200 &&
+        readyAlias.headers.get("etag") === `"${adaVersionBefore}-144"`,
+      detail: {
+        spriteStatus: spriteReply.status,
+        spriteEtag: spriteReply.headers.get("etag"),
+        spriteFps: spriteReply.headers.get("x-avatar-fps"),
+        readyEtag: readyAlias.headers.get("etag"),
+      },
+    });
+    const badQueries = await Promise.all(
+      [
+        "size=10",
+        "size=513",
+        "size=abc",
+        "size=144.5",
+        "state=bogus",
+        "frames=0",
+        "frames=17",
+        "size=512&frames=9",
+      ].map(async (query) => {
+        const reply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?${query}`, { headers: authHeaders });
+        return reply.status;
+      }),
+    );
+    const wrongMethod = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, {
+      method: "POST",
+      headers: authHeaders,
+    });
+    const disabledAgent = await fetch(`${baseUrl}/v1/agents/agent-bo/avatar`, { headers: authHeaders });
+    const missingAgent = await fetch(`${baseUrl}/v1/agents/agent-missing/avatar`, { headers: authHeaders });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar rejects invalid queries, wrong methods and disallowed agents",
+      passed:
+        badQueries.every((status) => status === 400) &&
+        wrongMethod.status === 405 &&
+        disabledAgent.status === 403 &&
+        missingAgent.status === 404,
+      detail: {
+        badQueries,
+        wrongMethod: wrongMethod.status,
+        disabledAgent: disabledAgent.status,
+        missingAgent: missingAgent.status,
+      },
+    });
+    const savedAvatarPath = join(root, "ada-avatar.png");
+    await check(
+      "agent avatar saves a PNG sprite sheet with --out, --size, --state and --frames",
+      [
+        "agent",
+        "avatar",
+        "Ada",
+        "--out",
+        savedAvatarPath,
+        "--size",
+        "96",
+        "--state",
+        "working",
+        "--frames",
+        "6",
+        "--json",
+      ],
+      0,
+      (run) => {
+        const value = parsed(run);
+        const written = readFileSync(savedAvatarPath);
+        return (
+          value.ok === true &&
+          value.mimeType === "image/png" &&
+          value.size === 96 &&
+          value.state === "working" &&
+          value.frames === 6 &&
+          value.fps === 4 &&
+          value.avatarVersion === adaVersionBefore &&
+          written.equals(fakeAvatarPng("agent-ada", 96, "working", 6))
+        );
+      },
+    );
+    const rawStdout = await cliBinary(["agent", "avatar", "Ada", "--out", "-", "--size", "72"]);
+    checks.push({
+      name: "agent avatar writes raw PNG bytes to stdout with --out -",
+      passed: rawStdout.code === 0 && rawStdout.stdout.equals(fakeAvatarPng("agent-ada", 72)),
+      detail: { code: rawStdout.code, bytes: rawStdout.stdout.length },
+    });
+    await check(
+      "agent avatar returns pngBase64 with --json and no --out",
+      ["agent", "avatar", "Ada", "--size", "128", "--json"],
+      0,
+      (run) => {
+        const value = parsed(run);
+        return (
+          value.ok === true &&
+          value.size === 128 &&
+          value.avatarVersion === adaVersionBefore &&
+          Buffer.from(value.pngBase64, "base64").equals(fakeAvatarPng("agent-ada", 128))
+        );
+      },
+    );
+    await check(
+      "agent avatar refuses missing --out without --json and --out - with --json",
+      ["agent", "avatar", "Ada"],
+      2,
+      (run) => run.stderr.includes("--out"),
+    );
+    await check(
+      "agent avatar refuses --out - with --json",
+      ["agent", "avatar", "Ada", "--out", "-", "--json"],
+      2,
+      (run) => parsed(run).ok === false,
+    );
+    adaAvatarHue = 0;
+    const listAfter = parsed(await cli(["list", "--json"]));
+    adaAvatarHue = 30;
+    checks.push({
+      name: "avatarVersion changes when the agent avatar changes",
+      passed:
+        typeof listAfter.agents[0].avatarVersion === "string" && listAfter.agents[0].avatarVersion !== adaVersionBefore,
+      detail: { before: adaVersionBefore, after: listAfter.agents[0].avatarVersion },
+    });
+  }
+  activity = new Map();
+  deliveries.clear();
   const answer = (index: number) => `Answer of turn-delivery-${index}`;
   await jsonCase("Queue a message by name", ["run", "ada", "first"], 0, { deliveryId: "delivery-1", status: "queued" });
   await check(
@@ -461,6 +883,18 @@ try {
     ({ stdout }) => stdout.includes("Timed out"),
   );
   await jsonCase("Read a finished request again", ["status", "Ada", "delivery-2"], 0, { answer: answer(2) });
+  await jsonCase("A continued task also gives its earlier answers", ["run", "Ada", "continue later", "--wait"], 0, {
+    answer: `Answer of turn-delivery-${deliveries.size + 1}`,
+    earlierAnswers: [`Answer of first-delivery-${deliveries.size + 1}`],
+    status: "completed",
+  });
+  const continued = deliveries.size;
+  await check(
+    "The text of a continued task shows the earlier answer first",
+    ["status", "Ada", `delivery-${continued}`],
+    0,
+    ({ stdout }) => stdout.trim() === `Answer of first-delivery-${continued}\n\n${answer(continued)}`,
+  );
   await check(
     "a task queued behind a question exits 3",
     ["run", "Ada", "behind a question", "--wait", "--json"],
@@ -834,6 +1268,150 @@ try {
       return routines.get("routine-1")?.active === false;
     },
   );
+  await check(
+    "routine update resumes a routine",
+    ["routine", "update", "Ada", "routine-1", "--resume"],
+    0,
+    () => routines.get("routine-1")?.active === true,
+  );
+  await check(
+    "routine update accepts --paused",
+    ["routine", "update", "Ada", "routine-1", "--paused", "--name", "Plan"],
+    0,
+    () => routines.get("routine-1")?.active === false,
+  );
+  await check(
+    "routine create accepts --pause",
+    [
+      "routine",
+      "create",
+      "Ada",
+      "Later",
+      "--instruction",
+      "Wait",
+      "--schedule",
+      '{"kind":"daily","time":"09:00"}',
+      "--pause",
+      "--json",
+    ],
+    0,
+    (run) => {
+      const { id, active } = parsed(run).routine;
+      routines.delete(id);
+      return active === false;
+    },
+  );
+  const keyFormat = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+  const addressText = "Mail the plan to ops@example.com and be short";
+  const secretText = `Sign in with ${instructionsSecret} and ${keyFormat} first`;
+  const wordText = "Replace each name with [redacted] and be short";
+  const mixedText = `Write [redacted] for names, sign in with ${instructionsSecret} and be short`;
+  const hiddenTextError = sourceText("error.agent.routineHiddenText");
+  const storeRoutine = (id: string, name: string, instruction: string) => {
+    const routine = routines.get("routine-1");
+    assert(routine);
+    routines.set(id, { ...routine, id, name, instruction });
+  };
+  storeRoutine("address", "Mail bo@example.com", addressText);
+  storeRoutine("secret", "Secret", secretText);
+  storeRoutine("word", "Word", wordText);
+  storeRoutine("mixed", "Mixed", mixedText);
+  const listed = await cli(["routine", "list", "Ada", "--json"]);
+  outputs.push(listed.stdout, listed.stderr);
+  const readRoutines: (Routine & { hiddenFields?: string[] })[] = parsed(listed).routines;
+  const readRoutine = (id: string) => {
+    const routine = readRoutines.find((entry) => entry.id === id);
+    assert(routine);
+    return routine;
+  };
+  checks.push({
+    name: "routine list hides email addresses, saved secrets and known keys, and names the hidden fields",
+    passed:
+      !["example.com", instructionsSecret, keyFormat].some((value) => listed.stdout.includes(value)) &&
+      isDeepStrictEqual(
+        readRoutines.map(({ id, hiddenFields }) => [id, hiddenFields]),
+        [
+          ["routine-1", undefined],
+          ["address", ["name", "instruction"]],
+          ["secret", ["instruction"]],
+          ["word", undefined],
+          ["mixed", ["instruction"]],
+        ],
+      ),
+    detail: { readRoutines },
+  });
+  await check("routine list marks only the routines with hidden text", ["routine", "list", "Ada"], 0, (run) =>
+    isDeepStrictEqual(run.stdout.trim().split("\n"), [
+      "routine-1\tpaused\tPlan",
+      "address\tpaused\tMail [redacted-email]\thas hidden text",
+      "secret\tpaused\tSecret\thas hidden text",
+      "word\tpaused\tWord",
+      "mixed\tpaused\tMixed\thas hidden text",
+    ]),
+  );
+  for (const [id, stored] of [
+    ["address", addressText],
+    ["secret", secretText],
+    ["mixed", mixedText],
+  ] as const) {
+    await check(
+      `routine update refuses the masked text of the ${id} routine`,
+      [
+        "routine",
+        "update",
+        "Ada",
+        id,
+        "--instruction",
+        readRoutine(id).instruction.replace("first", "now"),
+        "--resume",
+      ],
+      1,
+      (run) =>
+        run.stderr.includes(hiddenTextError) &&
+        routines.get(id)?.instruction === stored &&
+        routines.get(id)?.active === false,
+    );
+  }
+  await check(
+    "routine update refuses a masked text that also has a new address",
+    ["routine", "update", "Ada", "address", "--instruction", `${readRoutine("address").instruction}, cy@example.com`],
+    1,
+    () => routines.get("address")?.instruction === addressText,
+  );
+  await check(
+    "routine update refuses a masked name",
+    ["routine", "update", "Ada", "address", "--name", `${readRoutine("address").name} daily`],
+    1,
+    (run) => run.stderr.includes(hiddenTextError) && routines.get("address")?.name === "Mail bo@example.com",
+  );
+  await check(
+    "routine update without the text keeps the hidden values",
+    ["routine", "update", "Ada", "address", "--resume", "--schedule", '{"kind":"daily","time":"10:00"}'],
+    0,
+    () => routines.get("address")?.active === true && routines.get("address")?.instruction === addressText,
+  );
+  for (const [id, text] of [
+    ["address", addressText.replace("short", "brief")],
+    ["word", readRoutine("word").instruction.replace("short", "brief")],
+    ["mixed", mixedText.replace("short", "brief")],
+    ["secret", "Ask for the key first"],
+  ] as const) {
+    await check(
+      `routine update saves a text that keeps or removes the real values of the ${id} routine`,
+      ["routine", "update", "Ada", id, "--instruction", text],
+      0,
+      () => routines.get(id)?.instruction === text,
+    );
+  }
+  for (const id of ["address", "secret", "word", "mixed"]) routines.delete(id);
+  instructions.set("agent-ada", mixedText);
+  const mixedShown: string = parsed(await cli(["agent", "instructions", "Ada", "--json"])).instructions.text;
+  const mixedOverwrite = await post("/v1/agents/agent-ada/instructions", { text: mixedShown });
+  checks.push({
+    name: "an instructions save with a mask is refused also when the file has the word itself",
+    passed: mixedOverwrite === 409 && instructions.get("agent-ada") === mixedText,
+    detail: { mixedOverwrite },
+  });
   const runPath = "/v1/agents/agent-ada/routines/routine-1/run";
   atLimit = true;
   const skippedRun = await postForText(runPath, {});
@@ -854,6 +1432,18 @@ try {
       queuedRun.text === JSON.stringify({ runId: "run-queued", deliveryId: "delivery-of-run" }),
     detail: queuedRun,
   });
+  const nearRun = await postForText(runPath, { waitId: "near" });
+  const unknownRun = await postForText(runPath, { waitId: "unknown" });
+  const queued = { runId: "run-queued", deliveryId: "delivery-of-run", waitMatched: false };
+  checks.push({
+    name: "a routine run that names a wrong wait says so (#45304)",
+    passed:
+      nearRun.status === 202 &&
+      nearRun.text === JSON.stringify({ ...queued, wokenWaitId: "wait-1" }) &&
+      unknownRun.status === 202 &&
+      unknownRun.text === JSON.stringify(queued),
+    detail: { nearRun, unknownRun },
+  });
   await check(
     "routine delete removes the routine",
     ["routine", "delete", "Ada", "routine-1"],
@@ -862,6 +1452,70 @@ try {
   );
   await check("routine delete of an unknown routine exits 1", ["routine", "delete", "Ada", "routine-1"], 1, (run) => {
     return run.stderr.includes("no longer exists");
+  });
+  automationRunsPerHour = 30;
+  const longestText = "\u0001".repeat(INPUT_LIMITS.routineInstruction);
+  const daily = { kind: "daily", time: "09:00" } as const;
+  const longRoutine = await post("/v1/agents/agent-ada/routines", {
+    name: "Long",
+    instruction: longestText,
+    schedule: daily,
+  });
+  checks.push({
+    name: "routine create saves the longest instruction when each character is escaped",
+    passed: longRoutine === 201 && routines.get("routine-1")?.instruction === longestText,
+    detail: { longRoutine },
+  });
+  const changedText = "x".repeat(INPUT_LIMITS.routineInstruction);
+  const longUpdate = await post("/v1/agents/agent-ada/routines/routine-1", { instruction: changedText });
+  checks.push({
+    name: "routine update saves the longest instruction",
+    passed: longUpdate === 200 && routines.get("routine-1")?.instruction === changedText,
+    detail: { longUpdate },
+  });
+  const overLength = await post("/v1/agents/agent-ada/routines/routine-1", { instruction: `${changedText}x` });
+  const overBody = await postForText("/v1/agents/agent-ada/routines/routine-1", {
+    instruction: "x".repeat(1024 * 1024),
+  });
+  checks.push({
+    name: "routine update refuses a longer instruction and names the limit of the body",
+    passed:
+      overLength === 400 &&
+      overBody.status === 413 &&
+      overBody.text.includes("1024 KiB") &&
+      routines.get("routine-1")?.instruction === changedText,
+    detail: { overLength, overBody },
+  });
+  const messagesBefore = deliveries.size;
+  const longMessage = await post("/v1/agents/agent-ada/messages", { text: longestText, clientMessageId: "long-text" });
+  checks.push({
+    name: "a message of the longest length is accepted",
+    passed: longMessage === 202 && deliveries.size === messagesBefore + 1,
+    detail: { longMessage },
+  });
+  const longTeammate = await post("/v1/agents/agent-ada/agents", {
+    name: "Long",
+    description: "Reads a long task",
+    initialMessage: longestText,
+  });
+  checks.push({
+    name: "agent create accepts a first message of the longest length",
+    passed: longTeammate === 201 && teammates.at(-1)?.initialMessage === longestText,
+    detail: { longTeammate },
+  });
+  const longAnswer = await post("/v1/agents/agent-ada/prompts/open-question/answer", {
+    answers: { "question-0": [longestText] },
+  });
+  checks.push({
+    name: "an answer of the longest length is accepted",
+    passed: longAnswer === 200,
+    detail: { longAnswer },
+  });
+  const longProfile = await postForText("/v1/agents/agent-ada/profile", { description: "x".repeat(40_000) });
+  checks.push({
+    name: "a route without a long text keeps its limit and names it",
+    passed: longProfile.status === 413 && longProfile.text.includes("32 KiB"),
+    detail: longProfile,
   });
   busy = true;
   await cliError(
@@ -879,8 +1533,15 @@ try {
   busy = false;
   await Effect.runPromise(server.stop());
   await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
+  await serversOnThisComputer();
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
+  );
+  await check(
+    "agent avatar validates options before connecting when the app is stopped",
+    ["agent", "avatar", "Ada", "--size", "10", "--json"],
+    2,
+    (run) => parsed(run).ok === false && parsed(run).error.includes("--size"),
   );
   const exposed = [token, newToken].some((credential) => outputs.some((line) => line.includes(credential)));
   checks.push({ name: "Keep both credentials out of all responses", detail: null, passed: !exposed });

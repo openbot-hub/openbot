@@ -128,6 +128,8 @@ export const messages = {
   "error.remote.tooManyStreams": "열려 있는 호스트 스트림이 너무 많아요.",
   "error.remote.streamSocketFailed": "호스트 스트림 소켓에 실패했어요.",
   "error.remote.signalRecoveryFailed": "원격 Signal 복구에 실패했어요.",
+  "error.remote.hostConnectionServiceTimeout":
+    "이 컴퓨터가 제시간에 OpenBot 연결 서비스에 연결하지 못했어요. 인터넷 연결, VPN 또는 프록시를 확인한 다음 다시 시도하세요.",
   "error.remote.signalTimeout": "원격 Signal 연결 시간이 초과되었어요.",
   "error.remote.serverConnectionReplaced": "서버 연결이 교체되었어요.",
   "error.remote.selectedServerOffline": "선택한 서버가 오프라인이에요.",
@@ -177,6 +179,7 @@ export const messages = {
   "error.remote.attachmentBusy": "현재 첨부 파일이 끝날 때까지 기다려 주세요.",
   "error.remote.attachmentChanged": "파일이 변경되었거나 사용할 수 없어요. 다시 선택해 주세요.",
   "error.remote.uploadTimeout": "첨부 파일 업로드 시간이 초과되었어요.",
+  "error.remote.uploadStopped": "업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",
   "error.remote.hostSessionActive": "호스트에 이미 활성 원격 세션이 있어요.",
   "error.remote.tooManyConnections": "활성 원격 연결이 너무 많아요.",
   "error.remote.serverRequestFailed": "서버 요청에 실패했어요.",
@@ -238,7 +241,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "이 소유권 이전은 더 이상 사용할 수 없어요. 소유자에게 다시 보내 달라고 요청하세요.",
   "error.remote.channelsUnsupported": "채널을 사용하려면 이 데스크톱 서버를 업데이트해 주세요.",
-  "error.remote.channelDeleteUnsupported": "채널을 삭제하려면 이 데스크톱 서버를 업데이트해 주세요.",
   "error.remote.historyRefreshFailed": "메시지를 보냈지만 채팅 기록을 새로 고칠 수 없었어요.",
   "error.remote.taskHistoryRefreshFailed": "작업을 변경했지만 채팅 기록을 새로 고칠 수 없었어요.",
   "error.remote.serverNotLoaded": "OpenBot이 서버를 불러오지 못했어요. 다시 시도하세요.",

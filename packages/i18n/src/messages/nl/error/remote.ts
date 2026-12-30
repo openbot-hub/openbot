@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Er zijn te veel streams van de host open.",
   "error.remote.streamSocketFailed": "De streamsocket van de host is mislukt.",
   "error.remote.signalRecoveryFailed": "Herstel van Remote Signal is mislukt.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Deze computer kon niet op tijd verbinding maken met de verbindingsdienst van OpenBot. Controleer de internetverbinding, vpn of proxy en probeer het opnieuw.",
   "error.remote.signalTimeout": "De verbinding met Remote Signal duurde te lang.",
   "error.remote.serverConnectionReplaced": "De serververbinding is vervangen.",
   "error.remote.selectedServerOffline": "De gekozen server is offline.",
@@ -185,6 +187,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Wacht tot de huidige bijlage klaar is.",
   "error.remote.attachmentChanged": "Het bestand is gewijzigd of niet beschikbaar. Selecteer het opnieuw.",
   "error.remote.uploadTimeout": "Het uploaden van de bijlage duurde te lang.",
+  "error.remote.uploadStopped": "Het uploaden is gestopt. Controleer de verbinding en probeer het opnieuw.",
   "error.remote.hostSessionActive": "De host heeft al een actieve externe sessie.",
   "error.remote.tooManyConnections": "Te veel actieve externe verbindingen.",
   "error.remote.serverRequestFailed": "Het verzoek aan de server is mislukt.",
@@ -246,7 +249,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Deze eigendomsoverdracht is niet meer beschikbaar. Vraag de eigenaar om hem opnieuw te sturen.",
   "error.remote.channelsUnsupported": "Werk deze desktopserver bij om kanalen te gebruiken.",
-  "error.remote.channelDeleteUnsupported": "Werk deze desktopserver bij om kanalen te verwijderen.",
   "error.remote.historyRefreshFailed": "Het bericht is verstuurd, maar de chatgeschiedenis kon niet worden vernieuwd.",
   "error.remote.taskHistoryRefreshFailed": "De taak is gewijzigd, maar de chatgeschiedenis kon niet worden vernieuwd.",
   "error.remote.serverNotLoaded": "OpenBot kon de server niet laden. Probeer het opnieuw.",

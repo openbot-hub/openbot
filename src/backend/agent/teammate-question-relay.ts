@@ -8,7 +8,7 @@ import type { DynamicToolCallParams, RequestId } from "../protocol";
 import type { AttentionRegistry, TeammateQuestion } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { toolStep, toToolOperationFailed } from "./tool-operation";
 
 export const ANSWER_TEAMMATE_QUESTION_TOOL = "answer_teammate_question";
@@ -70,6 +70,14 @@ export class TeammateQuestionRelay {
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#hooks = options.hooks;
+  }
+
+  asksRequester(requestId: RequestId): boolean {
+    const question = this.#attention.teammateQuestion(requestId);
+    return (
+      question !== null &&
+      this.#waitingRequests(question).some((messageId) => this.#mailbox.requestSenderAgentId(messageId) !== null)
+    );
   }
 
   readonly opened = Effect.fn("TeammateQuestionRelay.opened")(function* (
@@ -229,7 +237,7 @@ export class TeammateQuestionRelay {
         Effect.ensuring(Effect.sync(() => this.#enqueueing.delete(enqueueing))),
       );
     const deliveryIds = receipt.deliveries.map((delivery) => delivery.id);
-    const askerSnapshot = this.#conversation.snapshotToUpdate(question.agentId);
+    const askerSnapshot = this.#conversation.snapshot(question.agentId);
     if (askerSnapshot) {
       this.#mailboxSync.syncMailboxMessages(askerSnapshot);
       this.#conversation.emitConversation(askerSnapshot);

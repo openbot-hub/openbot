@@ -1,7 +1,8 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
 import { homeSkillRoot } from "../home-skills";
 import { getRecord, getString, isRecord } from "../protocol";
@@ -15,28 +16,36 @@ export interface SkillLoad {
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const PLUGIN_SKILL_NAME = /^(?=.{1,128}$)[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const OPENBOT_SKILL_PLUGINS = /^(?:openbot|agents):/u;
-const SKILL_PATH = /^(?:.*[\\/])?skills[\\/]([^\\/]+)[\\/]SKILL\.md$/u;
+const OPENCODE_1_LOADED_SKILL = "Loaded skill: ";
+const SKILL_PATH = /^(?:.*[\\/])?skills[\\/]+([^\\/]+)[\\/]+SKILL\.md$/u;
 const SKILL_FILE_IN_COMMAND =
-  /(?<![^\s'"`;|&<>()=])(?:[^\s'"`;|&<>()]*[\\/])?skills[\\/]([^\\/\s'"`;|&<>()]+)[\\/]SKILL\.md(?![\w.])/gu;
-const READ_COMMAND = /(?:^|[\s;&|('"])(?:cat|sed|head|tail|nl|bat|less|more|awk|type|Get-Content|gc)\s/u;
+  /(?<![^\s'"`;|&<>()=])(?:[^\s'"`;|&<>()]*[\\/])?skills[\\/]+([^\\/\s'"`;|&<>()]+)[\\/]+SKILL\.md(?![\w.])/gu;
+const READ_COMMAND = /(?:^|[\s;&|('"])(?:cat|sed|head|tail|nl|bat|less|more|awk|type|[Gg]et-[Cc]ontent|gc|GC)\s/u;
 const SED_IN_PLACE = /(?:^|[\s;&|('"])sed\s(?:.*\s)?-(?:[A-Za-z]*i|-in-place)/u;
 export const COMMAND_SEPARATOR = /&&|\|\||[;|\n]/u;
 const BYTES_PER_TOKEN = 4;
+const HOME_PREFIX = /^~[\\/]/u;
 
 export function skillLoads(item: unknown, filePaths: readonly unknown[]): SkillLoad[] {
   if (!isRecord(item)) return [];
   const status = getString(item, "status");
   if (status === "failed" || status === "declined") return [];
   const name = item.type === "toolCall" ? getString(item, "name") : null;
-  if (name === "Skill") {
-    const skill = (getString(item, "skill") ?? "").replace(OPENBOT_SKILL_PLUGINS, "");
-    return SKILL_NAME.test(skill) || PLUGIN_SKILL_NAME.test(skill) ? [{ skill, path: null }] : [];
-  }
+  const called =
+    name === "Skill"
+      ? { skill: (getString(item, "skill") ?? "").replace(OPENBOT_SKILL_PLUGINS, ""), path: null }
+      : openCodeSkillCall(item, name);
+  if (called) return SKILL_NAME.test(called.skill) || PLUGIN_SKILL_NAME.test(called.skill) ? [called] : [];
   const loads = new Map<string, SkillLoad>();
   const add = (skill: string, path: string) => {
     if (SKILL_NAME.test(skill) && !loads.has(skill)) loads.set(skill, { skill, path });
   };
-  if (item.type === "commandExecution" || name === "Bash" || getString(item, "toolKind") === "execute") {
+  if (
+    item.type === "commandExecution" ||
+    name === "Bash" ||
+    name === "PowerShell" ||
+    getString(item, "toolKind") === "execute"
+  ) {
     for (const command of shownFileCommands(shellCommand(item) ?? ""))
       for (const match of command.matchAll(SKILL_FILE_IN_COMMAND)) add(match[1] ?? "", match[0]);
   } else if (name === "Read" || (item.type === "toolCall" && getString(item, "toolKind") === "read")) {
@@ -48,6 +57,17 @@ export function skillLoads(item: unknown, filePaths: readonly unknown[]): SkillL
     }
   }
   return [...loads.values()];
+}
+
+function openCodeSkillCall(item: DynamicRecord, name: string | null): SkillLoad | null {
+  const input = getRecord(item, "arguments");
+  const id = name === "skill" ? getString(input, "id") : null;
+  if (id !== null) {
+    const directory = getString(getRecord(getRecord(item, "result"), "metadata"), "directory");
+    return { skill: id, path: directory === null ? null : join(directory, "SKILL.md") };
+  }
+  const skill = getString(input, "name");
+  return skill !== null && name === `${OPENCODE_1_LOADED_SKILL}${skill}` ? { skill, path: null } : null;
 }
 
 export function shownFileCommands(line: string): string[] {
@@ -81,7 +101,7 @@ export const skillLoadTokens = Effect.fn("SkillLoads.tokens")(function* (load: S
 
 function skillFileCandidates(load: SkillLoad, place: SkillLoadPlace): string[] {
   if (load.path !== null) {
-    const path = load.path.startsWith("~/") ? join(homedir(), load.path.slice(2)) : load.path;
+    const path = normalize(HOME_PREFIX.test(load.path) ? join(homedir(), load.path.slice(2)) : load.path);
     if (isAbsolute(path)) return [path];
     const base = place.cwd ?? place.workspace;
     return base ? [join(base, path)] : [];

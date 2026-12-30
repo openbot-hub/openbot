@@ -11,9 +11,9 @@ import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-ev
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
-import { Dispatcher, getGlobalDispatcher } from "undici";
+import { Agent } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
@@ -21,6 +21,7 @@ import {
   answerRewriter,
   approvalRefusalRewriter,
   googleServer,
+  heldCallAnswerMs,
   withoutElicitation,
 } from "./mcp-approval-filter";
 import {
@@ -44,9 +45,25 @@ import {
   withWithheldNote,
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
+import { type IdleLimit, isNoAnswerInTime, NoAnswerInTime, unansweredResponse, withIdleLimit } from "./mcp-idle-limit";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
-import { withResourceLinksAsText } from "./mcp-resource-links";
+import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
+import {
+  asksForToolsList,
+  boundedAnswerRewriter,
+  chainRewriters,
+  firstToolsListIds,
+  hasFirstToolsListId,
+  MAX_PENDING_MCP_RESULT_BYTES,
+  McpResultPages,
+  pageReadRequest,
+  tooLargeMcpResult,
+  toolCallOverflowTarget,
+  withBoundedTools,
+} from "./mcp-result-pages";
+import { withResultAsText } from "./mcp-result-text";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
+import { withoutHeaderLimit } from "./without-header-limit";
 
 const logger = createOpenBotLogger("mcp-oauth-proxy");
 
@@ -57,17 +74,13 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
-const REFUSED_BODY_EDGE_BYTES = 4 * 1024;
-const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
+const CALL_IDLE_MS = 5 * 60_000;
+const withoutTimeLimits = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
 const SIGN_IN_NEEDED_CODE = -32001;
 const INTERNAL_ERROR_CODE = -32603;
-const REQUEST_TOO_LARGE_CODE = -32000;
-const LEADING_REQUEST_ID =
-  /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")/u;
-const TRAILING_REQUEST_ID = /,\s*"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")\s*\}\s*$/u;
 const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
 
@@ -115,22 +128,22 @@ export interface McpOAuthProxyOptions {
   signInAsked?: (route: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
-  resourceLinksAsText?: (agentKey: string) => boolean;
+  resultsAsText?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
   toolCallLimitMs?: (agentKey: string) => number;
+  callIdleMs?: number;
   client?: McpOAuthProxyClient;
 }
 
 export interface McpApprovalPrompt {
   origin: McpCallOrigin;
   serverName: string;
-  serverUrl: string;
   tool: string;
   message: string;
   requestedSchema: DynamicRecord;
 }
 
-type McpApprovalHandler = (
+export type McpApprovalHandler = (
   agentKey: string,
   prompt: McpApprovalPrompt,
   signal: AbortSignal,
@@ -162,6 +175,7 @@ export class McpOAuthProxy {
   #secret: string | null = null;
   readonly #failedStarts = new Map<string, boolean>();
   readonly #attempts = new Map<string, number>();
+  readonly #pages = new McpResultPages();
   #bufferedBytes = 0;
 
   constructor(options: McpOAuthProxyOptions) {
@@ -203,6 +217,7 @@ export class McpOAuthProxy {
     this.#secret = null;
     this.#failedStarts.clear();
     this.#attempts.clear();
+    this.#pages.clearAll();
     if (!server) return;
     yield* Effect.callback<void>((resume) => {
       server.close(() => resume(Effect.void));
@@ -299,7 +314,7 @@ export class McpOAuthProxy {
     const reservation = { bytes: 0 };
     yield* Effect.gen({ self: this }, function* () {
       const read = method === "POST" ? yield* this.#readBody(request, reservation) : { body: null, reservation };
-      if ("reason" in read) return refuseLargeRequest(response, read);
+      if ("reason" in read) return refuseLargeRequest(response, read.id, refusalMessage(read.reason));
       const initialize = read.body !== null && initializeRequest(read.body, request) !== null;
       const start = { answered: false };
       const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
@@ -350,14 +365,12 @@ export class McpOAuthProxy {
       let refused = Number.isSafeInteger(declared) ? fits(declared) : null;
       const chunks: Buffer[] = [];
       let size = 0;
-      let head = Buffer.alloc(0);
-      let tail = Buffer.alloc(0);
+      const edges = new RequestEdges();
       for await (const chunk of request) {
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         size += buffer.length;
         if (size > MAX_DISCARDED_BODY_BYTES) break;
-        if (head.length < REFUSED_BODY_EDGE_BYTES)
-          head = Buffer.concat([head, buffer.subarray(0, REFUSED_BODY_EDGE_BYTES - head.length)]);
+        edges.addHead(buffer);
         refused ??= fits(size);
         if (refused === null) {
           chunks.push(buffer);
@@ -365,11 +378,11 @@ export class McpOAuthProxy {
         }
         chunks.length = 0;
         this.#release(reservation);
-        tail = lastBytes(tail, buffer);
+        edges.addTail(buffer);
       }
       if (refused === null) return { body: Buffer.concat(chunks), reservation };
       logger.warn("The sign-in proxy refused an MCP request because of its size.", { bytes: size, reason: refused });
-      return { reason: refused, id: refusedRequestId(head, tail) };
+      return { reason: refused, id: edges.requestId() };
     });
   });
 
@@ -390,6 +403,18 @@ export class McpOAuthProxy {
         ? sourceText("error.backend.mcpSignInRequired")
         : sourceText("error.backend.mcpOAuthSignInNeeded");
       return refuseRequests(response, method, held.body, message);
+    }
+    const scope = agentKey ? `${route}/${agentKey}` : null;
+    if (scope !== null && method === "POST") {
+      const pageRead = pageReadRequest(held.body);
+      if (pageRead) {
+        this.#sent(held);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({ jsonrpc: "2.0", id: pageRead.id, result: this.#pages.read(pageRead.cursor, scope) }),
+        );
+        return;
+      }
     }
     const client = this.#options.client;
     if (client)
@@ -421,10 +446,10 @@ export class McpOAuthProxy {
       held.body,
       controller,
     ).pipe(Effect.tapError(giveBack));
-    const givesLinksAsText =
-      this.#takesLinksAsText(agentKey) && (method === "GET" || toolCallNames(held.body).length > 0);
+    const givesResultAsText =
+      this.#takesResultsAsText(agentKey) && (method === "GET" || toolCallNames(held.body).length > 0);
     const upstream =
-      givesLinksAsText && received instanceof Response ? rewrittenAnswer(received, withResourceLinksAsText) : received;
+      givesResultAsText && received instanceof Response ? rewrittenAnswer(received, withResultAsText) : received;
     if (upstream instanceof Response && upstream.status === 429 && target.meter && tools.length > 0) {
       yield* target.meter.give(tools);
       yield* discard(upstream);
@@ -476,20 +501,45 @@ export class McpOAuthProxy {
     }
     const refusedCallId =
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
+    const listsTools = scope !== null && method === "POST" && asksForToolsList(held.body);
+    const firstToolsPages = listsTools ? firstToolsListIds(held.body) : null;
+    const callsTool = scope !== null && (method === "GET" || toolCallNames(held.body).length > 0);
+    const overflow = callsTool ? toolCallOverflowTarget(held.body) : null;
     if (call) held.body = null;
     else this.#sent(held);
-    if (refusedCallId !== null) {
-      const approval =
-        call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
-      const rewriter = explainsRefusals
-        ? approvalRefusalRewriter(
+    const approval =
+      call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
+    const refusalRewriter = explainsRefusals
+      ? approvalRefusalRewriter(
+          upstream.headers.get("content-type"),
+          target.url,
+          sourceText("error.backend.mcpApprovalUnavailable"),
+        )
+      : null;
+    const resultRewriter =
+      scope !== null && (listsTools || callsTool)
+        ? boundedAnswerRewriter(
             upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
+            (message) => {
+              const listed = listsTools
+                ? withBoundedTools(message, firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages))
+                : message;
+              return callsTool ? this.#pages.boundMessage(listed, scope) : listed;
+            },
+            overflow,
           )
         : null;
-      return yield* this.#relayRefusedCall(upstream, refusedCallId, response, controller, approval, rewriter);
-    }
+    const rewriter = chainRewriters(refusalRewriter, resultRewriter);
+    if (refusedCallId !== null)
+      return yield* this.#relayRefusedCall(
+        upstream,
+        refusedCallId,
+        response,
+        controller,
+        approval,
+        refusalRewriter,
+        scope,
+      );
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
     start.answered = upstream.ok;
@@ -498,27 +548,9 @@ export class McpOAuthProxy {
       return;
     }
     const stream = upstream.body;
-    if (call && agentKey && upstream.ok) {
-      const approval: ApprovalContext = {
-        call,
-        origin: callOrigin(call),
-        agentKey,
-        target,
-        token,
-        controller,
-        startedAt,
-      };
-      return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval);
-    }
-    const rewriter =
-      explainsRefusals && upstream.ok
-        ? approvalRefusalRewriter(
-            upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
-          )
-        : null;
-    yield* mcpCall(() => pipeBody(stream, response, controller.signal, rewriter));
+    if (approval && upstream.ok)
+      return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval, scope);
+    yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : resultRewriter));
   });
 
   readonly #relayRefusedCall = Effect.fn("McpOAuthProxy.relayRefusedCall")(function* (
@@ -529,6 +561,7 @@ export class McpOAuthProxy {
     controller: AbortController,
     approval: ApprovalContext | null,
     rewriter: ApprovalRefusalRewriter | null,
+    scope: string | null,
   ): Effect.fn.Return<void, McpOperationError> {
     const headers = forwardedHeaders(upstream);
     const stream = upstream.body;
@@ -548,6 +581,12 @@ export class McpOAuthProxy {
     }
     const body = Buffer.concat(chunks);
     if (bytes > MAX_ANSWER_BYTES) {
+      if (scope !== null && id !== null) {
+        yield* mcpCall(() => reader.cancel()).pipe(Effect.catch(() => Effect.void));
+        response.writeHead(200, { ...headers, "content-type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id, result: tooLargeMcpResult(true) }));
+        return;
+      }
       response.writeHead(upstream.status, headers);
       yield* mcpCall(() => writeOut(response, body, controller.signal));
       return yield* mcpCall(() => pipeBody(stream, response, controller.signal, null, reader));
@@ -567,8 +606,10 @@ export class McpOAuthProxy {
       status: upstream.status,
     });
     const resolved = approval ? yield* this.#approved(approval, answer) : null;
+    const final = resolved ?? answer;
+    const bounded = scope !== null ? this.#pages.boundMessage(final, scope) : final;
     response.writeHead(200, { ...headers, "content-type": "application/json" });
-    response.end(JSON.stringify(resolved ?? answer));
+    response.end(JSON.stringify(bounded));
   });
 
   readonly #forward = Effect.fn("McpOAuthProxy.forward")(function* (
@@ -580,17 +621,46 @@ export class McpOAuthProxy {
     controller: AbortController,
     token = target.token,
   ): Effect.fn.Return<{ answer: Response | UpstreamRefusal; token: string }, McpOperationError> {
-    const first = yield* send(target, token, requestHeaders, method, body, controller);
-    const withheldMessage = target.meter && toolCallNames(body).length > 0 ? target.meter.withheldMessage : null;
+    const { batch, requests } = jsonRpcRequests(body);
+    const limit = this.#idleLimit(batch, requests);
+    const sendWith = (bearer: string) =>
+      send(target, bearer, requestHeaders, method, body, controller, limit.idleMs).pipe(
+        Effect.map((answer) => withIdleLimit(answer, limit)),
+        Effect.catch((error) =>
+          limit.ids.length > 0 && isNoAnswerInTime(error.cause)
+            ? Effect.sync(() => unansweredResponse(limit))
+            : Effect.fail(error),
+        ),
+      );
+    const first = yield* sendWith(token);
+    const withheldMessage =
+      target.meter && requests.some(({ tool }) => tool !== null) ? target.meter.withheldMessage : null;
     if (first.status !== 401) return { answer: withheldAnswer(first, withheldMessage), token };
     yield* discard(first);
     const renewed = yield* this.#options.refresh(target.url, token);
     if (!renewed) return { answer: { challengeError: challengeError(first), renewed: false }, token };
-    const second = yield* send(target, renewed, requestHeaders, method, body, controller);
+    const second = yield* sendWith(renewed);
     if (second.status !== 401) return { answer: withheldAnswer(second, withheldMessage), token: renewed };
     yield* discard(second);
     return { answer: { challengeError: challengeError(second), renewed: true }, token: renewed };
   });
+
+  #idleLimit(batch: boolean, requests: readonly JsonRpcRequest[]): IdleLimit {
+    const idleMs = this.#options.callIdleMs ?? CALL_IDLE_MS;
+    const limited = requests.every(({ tool }) => tool !== null) ? requests : [];
+    return {
+      ids: limited.flatMap(({ id }) => (id === null ? [] : [id])),
+      batch,
+      idleMs,
+      unanswered: (open) => {
+        logger.warn("The MCP server did not answer a call in time.", { idleMs, calls: open.size });
+        return callMessages(
+          limited.filter(({ id }) => id !== null && open.has(id)),
+          sourceText("error.backend.mcpCallNoAnswer", { seconds: Math.round(idleMs / 1000) }),
+        );
+      },
+    };
+  }
 
   readonly #relayToolCall = Effect.fn("McpOAuthProxy.relayToolCall")(function* (
     this: McpOAuthProxy,
@@ -598,6 +668,7 @@ export class McpOAuthProxy {
     contentType: string | null,
     response: ServerResponse,
     approval: ApprovalContext,
+    scope: string | null,
   ): Effect.fn.Return<void, McpOperationError> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -616,6 +687,11 @@ export class McpOAuthProxy {
             bytes += value.byteLength;
           }
           if (bytes > MAX_ANSWER_BYTES) {
+            if (scope !== null && approval.call.id !== null) {
+              yield* write(JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() }));
+              response.end();
+              return;
+            }
             yield* write(Buffer.concat(chunks));
             yield* mcpCall(() => pipeBody(stream, response, approval.controller.signal, null, reader));
             return;
@@ -624,27 +700,51 @@ export class McpOAuthProxy {
           const body = Buffer.concat(chunks);
           const answer = answerFor(body.toString("utf8"), contentType, approval.call.id);
           const resolved = answer ? yield* this.#approved(approval, answer) : null;
-          yield* write(resolved ? JSON.stringify(resolved) : body);
+          const final = resolved ?? answer;
+          const bounded = final && scope !== null ? this.#pages.boundMessage(final, scope) : final;
+          yield* write(bounded ? JSON.stringify(bounded) : body);
           response.end();
           return;
         }
         pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        if (scope !== null && Buffer.byteLength(pending) > MAX_PENDING_MCP_RESULT_BYTES && !EVENT_END.test(pending)) {
+          yield* write(
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() })}\n\n`,
+          );
+          response.end();
+          return;
+        }
+        const handleEvent = (event: string, separator: string) =>
+          Effect.gen({ self: this }, function* () {
+            const payload = eventPayload(event);
+            const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
+            const resolved = answer ? yield* this.#approved(approval, answer) : null;
+            if (resolved) {
+              const bounded = scope !== null ? this.#pages.boundMessage(resolved, scope) : resolved;
+              yield* write(`event: message\ndata: ${JSON.stringify(bounded)}\n\n`);
+              response.end();
+              return true;
+            }
+            if (answer && scope !== null) {
+              const bounded = this.#pages.boundMessage(answer, scope);
+              if (bounded !== answer) {
+                yield* write(`event: message\ndata: ${JSON.stringify(bounded)}${separator || "\n\n"}`);
+                return false;
+              }
+            }
+            yield* write((scope !== null ? redactPostText(event) : event) + separator);
+            return false;
+          });
         for (let match = EVENT_END.exec(pending); match; match = EVENT_END.exec(pending)) {
           const event = pending.slice(0, match.index);
           const separator = match[0];
           pending = pending.slice(match.index + separator.length);
-          const payload = eventPayload(event);
-          const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
-          const resolved = answer ? yield* this.#approved(approval, answer) : null;
-          if (resolved) {
-            yield* write(`event: message\ndata: ${JSON.stringify(resolved)}\n\n`);
-            response.end();
-            return;
-          }
-          yield* write(event + separator);
+          if (yield* handleEvent(event, separator)) return;
         }
         if (done) {
-          yield* write(pending);
+          if (pending.length > 0) {
+            if (yield* handleEvent(pending, "")) return;
+          }
           response.end();
           return;
         }
@@ -686,7 +786,7 @@ export class McpOAuthProxy {
     if (!need) return null;
     if (need.kind !== "withheld") return yield* this.#approve(approval, need);
     const limit = this.#options.toolCallLimitMs?.(agentKey) ?? 0;
-    const answerWithin = Math.min(WITHHELD_ANSWER_MS, limit - Math.min(LIMIT_MARGIN_MS, limit / 6));
+    const answerWithin = Math.min(WITHHELD_ANSWER_MS, heldCallAnswerMs(limit));
     const left = startedAt + answerWithin - Date.now();
     const approved =
       left <= 0
@@ -723,7 +823,6 @@ export class McpOAuthProxy {
           {
             origin: approval.origin,
             serverName: target.name?.trim() || new URL(target.url).hostname,
-            serverUrl: target.url,
             tool: call.name,
             message: form.message,
             requestedSchema: form.requestedSchema,
@@ -785,11 +884,11 @@ export class McpOAuthProxy {
     const message = answerFor(text, answer.headers.get("content-type"), call.id);
     if (!answer.ok && !message)
       logger.warn("An MCP server refused the approval call of the sign-in proxy.", { status: answer.status });
-    return message && this.#takesLinksAsText(agentKey) ? withResourceLinksAsText(message) : message;
+    return message && this.#takesResultsAsText(agentKey) ? withResultAsText(message) : message;
   });
 
-  #takesLinksAsText(agentKey: string | null): boolean {
-    return agentKey !== null && this.#options.resourceLinksAsText?.(agentKey) === true;
+  #takesResultsAsText(agentKey: string | null): boolean {
+    return agentKey !== null && this.#options.resultsAsText?.(agentKey) === true;
   }
 }
 
@@ -804,7 +903,6 @@ interface ApprovalContext {
 }
 
 const WITHHELD_ANSWER_MS = 165_000;
-const LIMIT_MARGIN_MS = 15_000;
 
 function withheldAnswer(answer: Response, message: string | null): Response {
   if (message === null) return answer;
@@ -912,11 +1010,11 @@ function withClientInfo(
   return Buffer.from(JSON.stringify({ ...parsed, params }));
 }
 
-function allowedHost(host: string | undefined, port: number): boolean {
+export function allowedHost(host: string | undefined, port: number): boolean {
   return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 }
 
-function authorized(request: IncomingMessage, bearer: string): boolean {
+export function authorized(request: IncomingMessage, bearer: string): boolean {
   const header = request.headers.authorization;
   if (!header?.startsWith("Bearer ")) return false;
   const candidate = Buffer.from(header.slice("Bearer ".length));
@@ -924,7 +1022,7 @@ function authorized(request: IncomingMessage, bearer: string): boolean {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-function refuse(response: ServerResponse, status: number): void {
+export function refuse(response: ServerResponse, status: number): void {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify({ error: "forbidden" }));
 }
@@ -936,43 +1034,14 @@ interface HeldBody {
 
 interface BodyRefusal {
   reason: "too-large" | "busy";
-  id: JsonRpcId | undefined;
+  id: string | number | undefined;
 }
 
-function refuseLargeRequest(response: ServerResponse, refusal: BodyRefusal): void {
-  const message =
-    refusal.reason === "too-large"
-      ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
-      : sourceText("error.backend.mcpOAuthProxyBusy");
-  response.writeHead(refusal.id === undefined ? 413 : 200, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify({ jsonrpc: "2.0", id: refusal.id ?? null, error: { code: REQUEST_TOO_LARGE_CODE, message } }),
-  );
+function refusalMessage(reason: BodyRefusal["reason"]): string {
+  return reason === "too-large"
+    ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
+    : sourceText("error.backend.mcpOAuthProxyBusy");
 }
-
-function lastBytes(tail: Buffer<ArrayBuffer>, buffer: Buffer): Buffer<ArrayBuffer> {
-  if (buffer.length >= REFUSED_BODY_EDGE_BYTES) return Buffer.from(buffer.subarray(-REFUSED_BODY_EDGE_BYTES));
-  return Buffer.concat([tail, buffer]).subarray(-REFUSED_BODY_EDGE_BYTES);
-}
-
-function refusedRequestId(head: Buffer, tail: Buffer): JsonRpcId | undefined {
-  const match = LEADING_REQUEST_ID.exec(head.toString("utf8")) ?? TRAILING_REQUEST_ID.exec(tail.toString("utf8"));
-  if (!match?.[1]) return undefined;
-  try {
-    const id = JSON.parse(match[1]);
-    return isString(id) || typeof id === "number" ? id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-class WithoutHeaderLimit extends Dispatcher {
-  override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
-    return getGlobalDispatcher().dispatch({ ...options, headersTimeout: 0 }, handler);
-  }
-}
-
-const withoutHeaderLimit = new WithoutHeaderLimit();
 
 const send = Effect.fn("McpOAuthProxy.send")(function* (
   target: McpOAuthProxyTarget,
@@ -981,6 +1050,7 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
   method: string,
   body: Buffer<ArrayBuffer> | null,
   controller: AbortController,
+  idleMs: number,
 ): Effect.fn.Return<Response, McpOperationError> {
   const headers = yield* mcpSync(() => upstreamHeaders(target, token, requestHeaders));
   if (isOutlookMcpUrl(target.url)) {
@@ -991,37 +1061,63 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
       signal: controller.signal,
     });
   }
-  const origin = new URL(target.url).origin;
-  let url = new URL(target.url);
+  return yield* sendToMcpServer(target.url, headers, method, body, controller, idleMs);
+});
+
+export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function* (
+  address: string,
+  headers: Headers,
+  method: string,
+  body: Buffer<ArrayBuffer> | null,
+  controller: AbortController,
+  idleMs = CALL_IDLE_MS,
+  followCrossOriginRedirects = false,
+): Effect.fn.Return<Response, McpOperationError> {
+  const origin = new URL(address).origin;
+  let url = new URL(address);
   url.hash = "";
+  let currentHeaders = headers;
   for (let hop = 0; ; hop += 1) {
     const answer = yield* upstreamFetch(
       url,
       {
         method,
-        headers,
+        headers: currentHeaders,
         ...(body ? { body } : {}),
         ...(body && body.length > UNCOUNTED_BODY_BYTES ? { dispatcher: withoutHeaderLimit } : {}),
+        ...(idleMs > CALL_IDLE_MS ? { dispatcher: withoutTimeLimits } : {}),
         redirect: "manual",
       },
       controller,
-      method === "POST" ? postHeaderTimeout(body) : OTHER_HEADER_TIMEOUT_MS,
+      method === "POST" ? postHeaderTimeout(body, idleMs) : OTHER_HEADER_TIMEOUT_MS,
     );
     if (answer.status < 300 || answer.status >= 400) return answer;
     yield* discard(answer);
     const location = answer.headers.get("location");
+    const preservesMethod = answer.status === 307 || answer.status === 308;
+    const allowsGetRedirect =
+      followCrossOriginRedirects && method === "GET" && (answer.status === 301 || answer.status === 302);
     const next =
-      location && (answer.status === 307 || answer.status === 308) && URL.canParse(location, url)
-        ? new URL(location, url)
-        : null;
-    if (!next || next.origin !== origin || hop >= MAX_REDIRECTS)
+      location && (preservesMethod || allowsGetRedirect) && URL.canParse(location, url) ? new URL(location, url) : null;
+    const httpProtocol = next !== null && (next.protocol === "http:" || next.protocol === "https:");
+    const downgradesTls = next !== null && url.protocol === "https:" && next.protocol === "http:";
+    const allowedTarget =
+      next !== null && httpProtocol && !downgradesTls && (next.origin === origin || followCrossOriginRedirects);
+    if (!allowedTarget || hop >= MAX_REDIRECTS)
       return yield* new McpOperationError({ cause: new Error("The MCP server redirected to another address.") });
+    if (next.origin !== url.origin) {
+      const stripped = new Headers(currentHeaders);
+      stripped.delete("authorization");
+      stripped.delete("cookie");
+      stripped.delete("proxy-authorization");
+      currentHeaders = stripped;
+    }
     url = next;
   }
 });
 
-function postHeaderTimeout(body: Buffer | null): number {
-  return POST_HEADER_TIMEOUT_MS + Math.ceil((body?.length ?? 0) / MIN_UPLOAD_BYTES_PER_SECOND) * 1000;
+function postHeaderTimeout(body: Buffer | null, idleMs: number): number {
+  return idleMs + Math.ceil((body?.length ?? 0) / MIN_UPLOAD_BYTES_PER_SECOND) * 1000;
 }
 
 function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHeaders: IncomingHttpHeaders): Headers {
@@ -1029,6 +1125,12 @@ function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHead
   for (const { key, value } of target.headers) {
     if (key.trim().toLowerCase() !== "authorization") headers.set(key.trim(), value);
   }
+  copyMcpRequestHeaders(headers, requestHeaders);
+  headers.set("authorization", `Bearer ${token}`);
+  return headers;
+}
+
+export function copyMcpRequestHeaders(headers: Headers, requestHeaders: IncomingHttpHeaders): void {
   for (const [name, value] of Object.entries(requestHeaders)) {
     if (
       isString(value) &&
@@ -1036,8 +1138,6 @@ function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHead
     )
       headers.set(name, value);
   }
-  headers.set("authorization", `Bearer ${token}`);
-  return headers;
 }
 
 function upstreamFetch(
@@ -1047,7 +1147,10 @@ function upstreamFetch(
   timeoutMs: number,
 ): Effect.Effect<Response, McpOperationError> {
   return mcpCall(async () => {
-    const timer = setTimeout(() => controller.abort(new Error("The MCP server did not answer in time.")), timeoutMs);
+    const timer = setTimeout(
+      () => controller.abort(new NoAnswerInTime("The MCP server did not answer in time.")),
+      timeoutMs,
+    );
     try {
       return await fetch(url, { ...init, signal: controller.signal });
     } catch (error) {
@@ -1078,7 +1181,7 @@ function discard(answer: Response): Effect.Effect<void> {
   return mcpCall(() => answer.body?.cancel()).pipe(Effect.catch(() => Effect.void));
 }
 
-async function pipeBody(
+export async function pipeBody(
   body: ReadableStream<Uint8Array>,
   response: ServerResponse,
   signal: AbortSignal,
@@ -1134,22 +1237,22 @@ function refuseRequests(response: ServerResponse, method: string, body: Buffer |
 
 function answerRequests(response: ServerResponse, body: Buffer | null, message: string): void {
   const { batch, requests } = jsonRpcRequests(body);
-  writeJsonRpc(
-    response,
-    batch,
-    requests.map(({ id, tool, stateless }) =>
-      tool === null
-        ? { jsonrpc: "2.0", id, error: { code: INTERNAL_ERROR_CODE, message } }
-        : {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: message }],
-              isError: true,
-              ...(stateless ? { resultType: "complete" } : {}),
-            },
+  writeJsonRpc(response, batch, callMessages(requests, message));
+}
+
+function callMessages(requests: readonly JsonRpcRequest[], message: string): DynamicRecord[] {
+  return requests.map(({ id, tool, stateless }) =>
+    tool === null
+      ? { jsonrpc: "2.0", id, error: { code: INTERNAL_ERROR_CODE, message } }
+      : {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: message }],
+            isError: true,
+            ...(stateless ? { resultType: "complete" } : {}),
           },
-    ),
+        },
   );
 }
 
@@ -1206,7 +1309,7 @@ function singleToolCallId(body: Buffer | null): JsonRpcId {
   return request && request.tool !== null ? request.id : null;
 }
 
-function forwardedHeaders(upstream: Response): Record<string, string> {
+export function forwardedHeaders(upstream: Response): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const name of FORWARDED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);

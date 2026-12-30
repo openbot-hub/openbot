@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Argumentos de descoberta de ferramentas inválidos. Use o esquema declarado e um nome de ferramenta qualificado original.",
   "error.agent.mcpTaskToolsOff":
-    "A ferramenta não foi executada. As ferramentas do OpenBot estão desativadas em uma tarefa que outro servidor ou um app enviou. Só a delegação funciona, quando o acesso do remetente permite. Não tente outras ferramentas do OpenBot nesta tarefa. Dê sua resposta como texto. Se uma ferramenta do servidor que enviou a tarefa aceitar arquivos, você pode enviar arquivos com ela.",
+    "A ferramenta não foi executada. As ferramentas do OpenBot estão desativadas em uma tarefa que outro servidor ou um app enviou. Só a delegação funciona, quando o acesso do remetente permite. Não tente outras ferramentas do OpenBot nesta tarefa. Dê sua resposta como texto.",
   "error.agent.toolCallArgumentsNotObject":
     "A ferramenta não foi executada. Em tool_call, arguments deve ser um objeto JSON, não texto. Envie a chamada de novo com arguments como objeto.",
   "error.agent.toolCallDiscoveryTool":
@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Não foi possível ler o arquivo de instruções.",
   "error.agent.instructionsSaveFailed": "Não foi possível salvar o arquivo de instruções.",
   "error.agent.profileGenerationBusy": "A geração de perfil já está em andamento. Tente novamente em instantes.",
+  "error.agent.routineHiddenText":
+    "Esta rotina tem partes que os scripts não conseguem ver, como endereços de e-mail ou chaves, e a alteração as apagaria. Envie o texto com os valores reais ou altere a rotina no OpenBot.",
   "error.agent.instructionsChanged":
     "O agente alterou o arquivo de instruções. Sua última alteração não foi salva. Faça-a novamente.",
   "error.agent.initialMessageRequired": "A mensagem inicial é obrigatória.",
@@ -99,6 +101,8 @@ export const messages = {
     "O modelo “{model}” não oferece suporte ao esforço de raciocínio “{effort}”. Esforços compatíveis: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     'O modelo "{model}" não tem configuração de esforço de raciocínio, então não é possível alterá-lo.',
+  "error.agent.reasoningEffortsPending":
+    'O OpenBot ainda não leu os níveis de esforço de raciocínio do modelo "{model}". Defina agora o modelo sem esforço e defina o esforço novamente em alguns minutos.',
   "error.agent.providerNotConnected":
     "{provider} não está conectado. Conecte-o em Configurações do servidor → Provedores.",
   "error.agent.noStartingModelInSettings":
@@ -152,6 +156,8 @@ export const messages = {
     "A conexão parou enquanto o agente compactava o contexto, então a tarefa parou. Verifique sua conexão com a internet e envie uma mensagem para continuar.",
   "error.agent.compactionConnectionLostAddress":
     "A conexão parou enquanto o agente compactava o contexto, então a tarefa parou. Verifique sua conexão com a internet e se {variable}, em Variáveis nas configurações de {provider}, é o endereço da API do seu serviço de modelos (muitas vezes termina em /v1). Depois, envie uma mensagem.",
+  "error.agent.offlineRunsAgain":
+    "{provider} não conseguiu responder porque este computador está sem conexão com a internet. A mensagem será executada de novo quando a conexão voltar.",
   "error.agent.compactionLoopStopped":
     "{provider} compactou o contexto várias vezes, e em cada vez ele continuou cheio demais para continuar, então o OpenBot parou este turno. Escolha um modelo com uma janela de contexto maior. Se você ou o agente mudaram quando o {provider} compacta, desfaça essa mudança.",
   "error.agent.compactionLoopFreshSession":
@@ -184,6 +190,12 @@ export const messages = {
     "Outro programa ainda usa a pasta deste agente, por exemplo um programa que o agente iniciou. Feche esse programa ou reinicie o computador em que este agente roda e exclua o agente novamente.",
   "error.agent.deleteFolderNoPermission":
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
+  "error.agent.deleteFolderPartlyRefused":
+    "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. O agente não foi excluído, mas alguns dos seus arquivos talvez já tenham sido removidos. Peça ao administrador do computador em que este agente roda para remover o restante e exclua o agente novamente.",
+  "error.agent.deletedFolderHeld":
+    "Outro programa ainda usa a pasta de um agente excluído. Feche esse programa e o OpenBot removerá a pasta automaticamente.",
+  "error.agent.deletedFolderRefused":
+    "O Windows recusou a remoção de alguns arquivos de um agente excluído. Feche os programas que o agente iniciou ou reinicie o computador dele, e o OpenBot removerá os arquivos automaticamente. Se restarem arquivos na pasta Agents do OpenBot, peça ao administrador para removê-los.",
   "error.agent.deleteWhenFolderFree":
     "Outro trabalho no OpenBot ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar. Se o OpenBot fechar ou reiniciar antes disso, exclua este agente de novo.",
   "error.agent.duplicationBusy": "Este agente já está em duplicação.",
@@ -222,6 +234,19 @@ export const messages = {
     "Nenhum modelo reserva pode assumir: no Windows e no Linux, os modelos reserva deste agente não funcionam com Espaço de trabalho. Mude Permissões para Acesso completo nas configurações do agente, adicione um modelo reserva do Claude ou do ChatGPT, ou espere o limite ser renovado.",
   "error.agent.backupModelsProviderPaused":
     "Nenhum modelo reserva pode assumir agora: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente. Quando ele iniciar, envie sua mensagem de novo. Se não iniciar, atualize os provedores ou aguarde a redefinição.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNenhum modelo reserva assumiu: cada um está no limite ou falhou há pouco. Adicione um de outro provedor nas configurações do agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNenhum modelo reserva assumiu: um modelo reserva não funciona aqui com Espaço de trabalho. Adicione um modelo reserva do Claude ou do ChatGPT nas configurações do agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva ainda estava iniciando. Tente novamente em instantes.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNenhum modelo reserva assumiu: você precisa entrar no provedor de um modelo reserva. Entre e tente novamente.",
+  "error.agent.backupNoteShort": "{detail}\n\nNenhum modelo reserva estava pronto.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
   "error.agent.localScriptsRateLimited":
@@ -230,6 +255,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "O payload tem mais de {limit} caracteres.",
   "error.agent.automationRateLimited":
     "Scripts locais executaram as rotinas deste agente {limit} vezes na última hora. Tente de novo mais tarde.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Com este provedor, “Apenas o espaço de trabalho” só está disponível no macOS. Escolha “Perguntar antes” ou “Acesso total” nas configurações do agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Somente o espaço de trabalho só está disponível para este provedor no macOS. Escolha Acesso completo nas configurações do agente.",
   "error.agent.lowMemory":
@@ -269,6 +296,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "O arquivo foi criado, mas o OpenBot não conseguiu salvá-lo no chat.",
   "error.agent.mcpToolDeclined":
     "O usuário não permitiu esta chamada da ferramenta MCP. A ferramenta não foi executada.",
+  "error.agent.mcpServerNotForAgent":
+    "O app {name} não está ativado para este agente. O usuário pode escolher os agentes que podem usá-lo em Loja, Apps, {name}, Agentes.",
   "error.agent.screenCaptureWindowMissing":
     "Essa janela não está aberta agora. Chame list_capture_sources para obter os ids atuais das janelas.",
   "error.agent.screenCaptureDisplayMissing":
@@ -277,6 +306,8 @@ export const messages = {
     "A região não está dentro de um único monitor. Use pontos da área de trabalho dentro dos limites de um monitor de list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "O OpenBot não tem a permissão de Gravação de Tela. Peça ao usuário para abrir Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema, ativar o OpenBot e depois sair e abrir o OpenBot de novo.",
+  "error.agent.screenPermissionForUser":
+    "Nos Ajustes do Sistema, permita que o OpenBot grave a tela. Depois, encerre o OpenBot e abra-o novamente.",
   "error.agent.screenCaptureListPermission":
     "O OpenBot ainda não tem a permissão de Gravação de Tela, então não pode listar as janelas. Para capturar uma tela, chame capture_screen com target screen. O usuário aprova a captura primeiro, e depois o macOS pode pedir a permissão a ele.",
   "error.agent.screenCaptureEmptyWindows":
@@ -289,6 +320,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",
+  "error.agent.retryAfterWork": "O agente já fez parte do trabalho neste turno. Pare-o e envie a mensagem novamente.",
+  "error.agent.retryWorksAgain": "O agente voltou a trabalhar. A mensagem não foi enviada novamente.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
+  "error.agent.subagentTimedOut": "O tempo limite do subagente esgotou.",
+  "error.agent.subagentStartFailed": "Não foi possível iniciar o tópico do subagente.",
+  "error.agent.subagentDisconnected": "O provedor do subagente foi desconectado.",
+  "error.agent.subagentFailed": "O subagente falhou.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -33,6 +33,16 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.send": "Send",
   "mobile.emailCompose.envelopeTo": "To {name}",
   "mobile.emailCompose.envelopeNoSubject": "No subject",
+  "mobile.emailCompose.senderReplaced": "Sent from {address}",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail did not use {alias}. In Gmail, check that it is added and verified in Settings > Accounts > Send mail as.",
+  "mobile.emailCompose.notInSent": "Not saved in Sent",
+  "mobile.emailCompose.notInSentHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. A copy is in Archive.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. Its last saved draft is in Archive.",
   "mobile.emailCompose.failed": "The email could not be sent.",
   "mobile.emailCompose.saving": "Saving…",
   "mobile.emailCompose.saved": "Draft saved",
@@ -59,10 +69,6 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.templateMine": "My templates",
   "mobile.emailCompose.templateDesigns": "Designs",
   "mobile.emailCompose.templateManage": "Manage templates…",
-  "mobile.emailCompose.design.banner": "Banner",
-  "mobile.emailCompose.design.card": "Card",
-  "mobile.emailCompose.design.letter": "Letter",
-  "mobile.emailCompose.design.editorial": "Editorial",
   "mobile.emailCompose.signature": "Signature",
   "mobile.emailCompose.signatureNone": "No signature",
   "mobile.emailCompose.signatureMine": "My signatures",
@@ -107,5 +113,5 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.unavailable": "Connect to this server to write email.",
   "mobile.emailCompose.noAccount": "Connect an email account on this server to write email.",
   "mobile.emailCompose.notEditable":
-    "You cannot change this draft on the phone, because it has attachments or is too long.",
+    "You cannot change this draft on the phone, because it has formatting or attachments, or is too long. Change it in the email app where you wrote it.",
 });

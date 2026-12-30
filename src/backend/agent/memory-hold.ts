@@ -6,6 +6,7 @@ export interface MemoryHoldHooks {
   scheduleAll(): void;
   retryWaiting(): void;
   releaseIdleThreads(): Effect.Effect<void, ProviderClientOperationError>;
+  releaseExtraIdleThreads(): Effect.Effect<void, ProviderClientOperationError>;
   releaseQuietBackgroundThreads(): Effect.Effect<void, ProviderClientOperationError>;
   releaseIdleBrowserTabs(): Effect.Effect<void>;
   emitError(code: string, error: unknown, agentId?: string): void;
@@ -24,7 +25,8 @@ export class MemoryHold {
   readonly #chosenTurnLimit: () => number | "unlimited" | null;
   readonly #hooks: MemoryHoldHooks;
   #scope = Scope.makeUnsafe();
-  readonly #told = new Set<string>();
+  readonly #held = new Set<string>();
+  readonly #warned = new Set<string>();
   #releaseFailed = false;
   #releasing = false;
   #criticalReleased = false;
@@ -61,18 +63,27 @@ export class MemoryHold {
     this.#scope = Scope.makeUnsafe();
   }).bind(this);
 
-  mayDrain(_agentId: string): boolean {
+  mayDrain(): boolean {
     return (this.#memory?.level() ?? "ok") === "ok";
   }
 
-  held(agentId: string): void {
-    if (this.#told.has(agentId)) return;
-    this.#told.add(agentId);
+  held(agentId: string, warns: boolean): void {
+    this.#held.add(agentId);
+    if (!warns || this.#warned.has(agentId)) return;
+    this.#warned.add(agentId);
     this.#hooks.emitError("host_memory_low", new Error(lowMemoryWaitText(this.#memory)), agentId);
   }
 
-  reserveTurn(): () => void {
-    return this.#memory?.reserveTurn() ?? (() => {});
+  turnStarted(agentId: string): void {
+    this.#warned.delete(agentId);
+  }
+
+  reserveTurn(turnEnded: () => boolean): () => void {
+    return this.#memory?.reserveTurn(turnEnded) ?? (() => {});
+  }
+
+  turnLimitChosen(): boolean {
+    return typeof this.#chosenTurnLimit() === "number";
   }
 
   turnLimit(): number | null {
@@ -89,9 +100,9 @@ export class MemoryHold {
     if (!this.#releasing && level !== "ok") {
       this.#releasing = true;
       const releases = [this.#hooks.releaseQuietBackgroundThreads()];
-      if (critical || this.#told.size > 0) {
+      if (critical || this.#held.size > 0) {
         releases.push(this.#hooks.releaseIdleThreads(), this.#hooks.releaseIdleBrowserTabs());
-      }
+      } else releases.push(this.#hooks.releaseExtraIdleThreads());
       if (critical) this.#criticalReleased = true;
       yield* Effect.forEach(
         releases,
@@ -109,8 +120,9 @@ export class MemoryHold {
       ).pipe(Effect.ensuring(Effect.sync(() => (this.#releasing = false))));
     }
     if (level === "ok") this.#releaseFailed = false;
-    if (level === "ok" && this.#told.size > 0) {
-      this.#told.clear();
+    if (level === "ok" && this.#held.size > 0) {
+      this.#held.clear();
+      this.#warned.clear();
       this.#hooks.scheduleAll();
     }
   });
