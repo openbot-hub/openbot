@@ -77,6 +77,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.files.total": "{name} uses {size}",
   "mobile.agent.files.chatsBySize": "Chats by size",
   "mobile.agent.files.fileCount": { one: "{count} file", other: "{count} files" },
+  "mobile.agent.files.fileCountMore": { one: "{count}+ file", other: "{count}+ files" },
   "mobile.agent.files.messageCount": { one: "{count} message", other: "{count} messages" },
   "mobile.agent.files.files": "Files",
   "mobile.agent.files.empty": "Files you send to {name} and files it makes show here.",

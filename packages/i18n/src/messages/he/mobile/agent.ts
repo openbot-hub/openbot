@@ -78,6 +78,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} משתמש ב-{size}",
   "mobile.agent.files.chatsBySize": "צ'אטים לפי גודל",
   "mobile.agent.files.fileCount": { one: "קובץ אחד", two: "שני קבצים", other: "{count} קבצים" },
+  "mobile.agent.files.fileCountMore": { one: "{count}+ קבצים", two: "{count}+ קבצים", other: "{count}+ קבצים" },
   "mobile.agent.files.messageCount": { one: "הודעה אחת", two: "שתי הודעות", other: "{count} הודעות" },
   "mobile.agent.files.files": "קבצים",
   "mobile.agent.files.empty": "קבצים ששולחים אל {name} וקבצים שהוא יוצר מופיעים כאן.",

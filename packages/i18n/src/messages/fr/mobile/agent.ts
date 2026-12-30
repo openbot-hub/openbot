@@ -79,6 +79,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} utilise {size}",
   "mobile.agent.files.chatsBySize": "Discussions par taille",
   "mobile.agent.files.fileCount": { one: "{count} fichier", other: "{count} fichiers" },
+  "mobile.agent.files.fileCountMore": { one: "{count}+ fichier", other: "{count}+ fichiers" },
   "mobile.agent.files.messageCount": { one: "{count} message", other: "{count} messages" },
   "mobile.agent.files.files": "Fichiers",
   "mobile.agent.files.empty": "Les fichiers que vous envoyez à {name} et ceux qu’il crée s’affichent ici.",

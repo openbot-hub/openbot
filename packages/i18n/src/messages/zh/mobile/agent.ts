@@ -80,6 +80,9 @@ export const messages = {
   "mobile.agent.files.fileCount": {
     other: "共 {count} 个文件",
   },
+  "mobile.agent.files.fileCountMore": {
+    other: "共 {count}+ 个文件",
+  },
   "mobile.agent.files.messageCount": {
     other: "共 {count} 条消息",
   },

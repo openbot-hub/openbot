@@ -85,6 +85,14 @@ export const messages = {
     many: "{count} ملفًا",
     other: "{count} ملف",
   },
+  "mobile.agent.files.fileCountMore": {
+    zero: "{count}+ ملف",
+    one: "{count}+ ملف",
+    two: "{count}+ ملف",
+    few: "{count}+ ملفات",
+    many: "{count}+ ملفًا",
+    other: "{count}+ ملف",
+  },
   "mobile.agent.files.messageCount": {
     zero: "لا رسائل",
     one: "رسالة واحدة",

@@ -78,6 +78,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} menggunakan {size}",
   "mobile.agent.files.chatsBySize": "Obrolan menurut ukuran",
   "mobile.agent.files.fileCount": { other: "{count} file" },
+  "mobile.agent.files.fileCountMore": { other: "{count}+ file" },
   "mobile.agent.files.messageCount": { other: "{count} pesan" },
   "mobile.agent.files.files": "File",
   "mobile.agent.files.empty": "File yang Anda kirim ke {name} dan file buatannya muncul di sini.",

@@ -79,6 +79,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} {size} joy egallagan",
   "mobile.agent.files.chatsBySize": "Hajmi boʻyicha chatlar",
   "mobile.agent.files.fileCount": { one: "{count} ta fayl", other: "{count} ta fayl" },
+  "mobile.agent.files.fileCountMore": { one: "{count}+ ta fayl", other: "{count}+ ta fayl" },
   "mobile.agent.files.messageCount": { one: "{count} ta xabar", other: "{count} ta xabar" },
   "mobile.agent.files.files": "Fayllar",
   "mobile.agent.files.empty": "{name} agentiga yuborgan va u yaratgan fayllar shu yerda koʻrinadi.",

@@ -81,6 +81,10 @@ export const messages = {
     one: "{count} adet dosya",
     other: "{count} adet dosya",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ adet dosya",
+    other: "{count}+ adet dosya",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} adet mesaj",
     other: "{count} adet mesaj",

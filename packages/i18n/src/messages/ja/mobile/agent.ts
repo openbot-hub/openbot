@@ -79,6 +79,7 @@ export const messages = {
   "mobile.agent.files.total": "{name} の使用量: {size}",
   "mobile.agent.files.chatsBySize": "サイズ別のチャット",
   "mobile.agent.files.fileCount": { other: "{count} 個のファイル" },
+  "mobile.agent.files.fileCountMore": { other: "{count}+ 個のファイル" },
   "mobile.agent.files.messageCount": { other: "{count} 件のメッセージ" },
   "mobile.agent.files.files": "ファイル",
   "mobile.agent.files.empty": "{name} に送ったファイルと {name} が作ったファイルがここに表示されます。",

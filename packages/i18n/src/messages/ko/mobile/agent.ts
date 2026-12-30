@@ -78,6 +78,7 @@ export const messages = {
   "mobile.agent.files.total": "{name}이(가) {size} 사용 중",
   "mobile.agent.files.chatsBySize": "크기별 채팅",
   "mobile.agent.files.fileCount": { other: "파일 {count}개" },
+  "mobile.agent.files.fileCountMore": { other: "파일 {count}+개" },
   "mobile.agent.files.messageCount": { other: "메시지 {count}개" },
   "mobile.agent.files.files": "파일",
   "mobile.agent.files.empty": "{name}에게 보낸 파일과 {name}이(가) 만든 파일이 여기에 표시돼요.",
