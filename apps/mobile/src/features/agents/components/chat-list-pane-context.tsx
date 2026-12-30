@@ -108,7 +108,7 @@ export function useChatListPane(): ChatListPane | null {
   return use(ChatListPaneContext);
 }
 
-export function useIsSelectedChat(chatId: string): boolean {
+function useIsSelectedChat(chatId: string): boolean {
   const pane = use(ChatListPaneContext);
   const subscribe = useCallback(
     (listener: () => void) => (pane ? pane.subscribeSelected(chatId, listener) : noop),

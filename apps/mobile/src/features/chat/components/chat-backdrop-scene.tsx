@@ -27,10 +27,7 @@ let lastTime = STILL_TIME;
 
 const EMPTY = createPicture(() => undefined);
 
-export function backdropGridSize(
-  layoutWidth: number,
-  layoutHeight: number,
-): { width: number; height: number; cell: number } {
+function backdropGridSize(layoutWidth: number, layoutHeight: number): { width: number; height: number; cell: number } {
   const clampedWidth = Math.max(0, layoutWidth);
   const clampedHeight = Math.max(0, layoutHeight);
   const largeViewport = Math.min(clampedWidth, clampedHeight) >= LARGE_VIEWPORT_MIN_SIDE;

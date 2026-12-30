@@ -37,6 +37,7 @@ import {
   AccessibilityInfo,
   Dimensions,
   type GestureResponderEvent,
+  Keyboard,
   Pressable,
   type ScaledSize,
   type StyleProp,
@@ -46,6 +47,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   Extrapolation,
@@ -160,6 +162,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { EASE_OUT } from "@/shared/lib/motion-values";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -340,7 +343,8 @@ const REPLY_APPEAR = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMoti
 const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 
 const stableViewportHeightListeners = new Set<() => void>();
-let stableViewportHeightSubscription: ReturnType<typeof Dimensions.addEventListener> | null = null;
+let stableViewportHeightSubscriptions: { remove: () => void }[] = [];
+let stableViewportKeyboardVisible = false;
 let stableViewportHeightState = {
   height: Dimensions.get("window").height,
   width: Dimensions.get("window").width,
@@ -350,7 +354,9 @@ let stableViewportHeightState = {
 function syncStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): boolean {
   const layoutChanged =
     window.width !== stableViewportHeightState.width || screen.height !== stableViewportHeightState.screenHeight;
-  const nextHeight = layoutChanged ? window.height : Math.max(stableViewportHeightState.height, window.height);
+  const keyboardHolding = isAndroid && (stableViewportKeyboardVisible || Keyboard.isVisible());
+  const nextHeight =
+    !layoutChanged && keyboardHolding ? Math.max(stableViewportHeightState.height, window.height) : window.height;
   if (
     nextHeight === stableViewportHeightState.height &&
     window.width === stableViewportHeightState.width &&
@@ -362,29 +368,50 @@ function syncStableViewportHeight(window: { width: number; height: number }, scr
   return heightChanged;
 }
 
+function notifyStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): void {
+  if (!syncStableViewportHeight(window, screen)) return;
+  for (const notify of stableViewportHeightListeners) notify();
+}
+
 function subscribeStableViewportHeight(listener: () => void): () => void {
   if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
     syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
-    stableViewportHeightSubscription = Dimensions.addEventListener(
-      "change",
-      ({ window, screen }: { window: ScaledSize; screen: ScaledSize }) => {
-        if (!syncStableViewportHeight(window, screen)) return;
-        for (const notify of stableViewportHeightListeners) notify();
-      },
-    );
+    const subscriptions: { remove: () => void }[] = [
+      Dimensions.addEventListener("change", ({ window, screen }: { window: ScaledSize; screen: ScaledSize }) => {
+        notifyStableViewportHeight(window, screen);
+      }),
+    ];
+    if (isAndroid) {
+      subscriptions.push(
+        KeyboardEvents.addListener("keyboardWillShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidHide", () => {
+          stableViewportKeyboardVisible = false;
+          notifyStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+        }),
+      );
+    }
+    stableViewportHeightSubscriptions = subscriptions;
   }
   stableViewportHeightListeners.add(listener);
   return () => {
     stableViewportHeightListeners.delete(listener);
     if (stableViewportHeightListeners.size === 0) {
-      stableViewportHeightSubscription?.remove();
-      stableViewportHeightSubscription = null;
+      for (const subscription of stableViewportHeightSubscriptions) subscription.remove();
+      stableViewportHeightSubscriptions = [];
+      stableViewportKeyboardVisible = false;
     }
   };
 }
 
 function getStableViewportHeight(): number {
   if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
     syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
   }
   return stableViewportHeightState.height;
