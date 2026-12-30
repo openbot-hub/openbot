@@ -573,6 +573,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Faqat oʻqish",
   "connector.whatsapp.senderMentions": "Faqat eslatmalar",
   "connector.whatsapp.senderEveryMessage": "Har bir xabar",
+  "connector.whatsapp.everyMessageDetail":
+    "Agent har bir xabarni oʻqiydi va soʻrovlarga javob beradi. Salomlashish, minnatdorchilik va odamlar orasidagi suhbatlarga javob berilmaydi. Har doim javob olish uchun raqamni eslatib oʻting.",
   "connector.whatsapp.addContact": "Kontakt qoʻshish",
   "connector.whatsapp.addGroup": "Guruh qoʻshish",
   "connector.whatsapp.contactTitle": "Kontakt qoʻshish",

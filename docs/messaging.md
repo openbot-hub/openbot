@@ -240,6 +240,7 @@ this change deletes the agent with the last number, and the dialog says so.
 - A direct chat is one conversation. In a group, a mention of the number starts a conversation, and
   a reply to a message of it continues it without a mention. Other messages of the group start nothing.
   When you set the group to **Every message**, each message goes to the agent, also with no mention.
+  The agent answers requests and test messages. Greetings, thanks and chat between people get no answer.
 - The same rules apply to messages that you send in the group from the linked number. To give work in a
   group, reply to a message that OpenBot posted there, or set the group to **Every message**. In a
   **Mentions only** group, your reply to another person starts nothing.

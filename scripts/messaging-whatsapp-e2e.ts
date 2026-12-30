@@ -3894,6 +3894,27 @@ async function run() {
             ?.text ?? "";
         assert.ok(prompt.includes("Every message of this group reaches you"), "The prompt does not say why it came.");
         assert.ok(prompt.includes("NO_REPLY"), "The prompt does not let the agent stay quiet.");
+        assert.ok(prompt.includes("(test, are you there?) is a request"), "A test message gets no answer (#46167).");
+        const groupPlace = async () => {
+          const listed = await runCauseEffect(
+            agents.messaging.outboundTool(
+              "agent-whatsapp-e2e",
+              { threadId: "thread-whatsapp-e2e", turnId: "turn-whatsapp-e2e" },
+              "messaging_list_places",
+              { connection: id },
+              () => Effect.succeed([]),
+            ),
+          );
+          const value = JSON.parse(listed.contentItems[0]?.text ?? "{}");
+          assert.ok(isDynamicRecord(value) && Array.isArray(value.places), "The places were not listed.");
+          const place = value.places.find((entry) => isDynamicRecord(entry) && entry.id === GROUP);
+          return { everyMessage: place?.everyMessage, explained: String(value.note).includes("this is not a fault") };
+        };
+        assert.deepEqual(
+          await groupPlace(),
+          { everyMessage: true, explained: true },
+          "An agent cannot see why a message in the group got no answer (#46167).",
+        );
         const toGroup = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
         assert.deepEqual(toGroup, [], "OpenBot reacted or posted in the group before an answer.");
         const stopChatter = message({
@@ -3935,6 +3956,11 @@ async function run() {
 
         await runCauseEffect(messaging.setWhatsAppSenderReadOnly(OWNER, GROUP, true));
         assert.equal(group()?.everyMessage, false, "A read-only group still answers every message.");
+        assert.deepEqual(
+          await groupPlace(),
+          { everyMessage: undefined, explained: false },
+          "A read-only group is listed as an every message group.",
+        );
         await runCauseEffect(messaging.setWhatsAppSenderReadOnly(OWNER, GROUP, false));
         await runCauseEffect(messaging.setWhatsAppGroupEveryMessage(OWNER, GROUP, true));
         await runCauseEffect(messaging.setWhatsAppGroupEveryMessage(OWNER, GROUP, false));

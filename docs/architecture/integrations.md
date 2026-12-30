@@ -1030,7 +1030,10 @@ member: `fromOwner` stays false, so the limits for private data and approvals do
 
 In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status
-reactions there, so the group does not see 👀 on each message. The optional capability
+reactions there, so the group does not see 👀 on each message. A message that checks if the agent works,
+such as “test”, is a request and gets one short answer; greetings, thanks and chat between people get
+none (#46167). The WhatsApp page says this on the row of the group, and `messaging_list_places` marks the
+group with `everyMessage` and a note, so an agent can explain the silence. The optional capability
 `whatsapp-every-message-v1`
 ([`whatsapp-every-message-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-every-message-v1.ts),
 host route [`route-whatsapp-every-message.ts`](../../src/main/team-api/route-whatsapp-every-message.ts))

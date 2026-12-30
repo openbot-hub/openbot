@@ -1600,7 +1600,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Har bir xabarga javob berish",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Faqat eslatmalarga javob berish",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Har bir xabar: agent ushbu guruhdagi har bir xabarni oʻqiydi va faqat xabar unga qaratilgan boʻlgandagina javob beradi.",
+    "Har bir xabar: agent ushbu guruhdagi har bir xabarni oʻqiydi va soʻrovlarga javob beradi. Salomlashish, minnatdorchilik va odamlar orasidagi suhbatlarga javob berilmaydi. Har doim javob olish uchun raqamni eslatib oʻting.",
   "mobile.server.connectors.whatsapp.addContact": "Kontakt qoʻshish",
   "mobile.server.connectors.whatsapp.addGroup": "Guruh qoʻshish",
   "mobile.server.connectors.whatsapp.contactTitle": "Kontakt qoʻshish",

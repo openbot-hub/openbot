@@ -109,7 +109,7 @@ export function messagingPromptText(input: MessagingPromptInput): string {
     );
   if (input.everyMessage && !input.mentioned)
     lines.push(
-      `Every message of this group reaches you. Reply only if you can help with a request; otherwise (chatter/greetings/thanks) answer only ${QUIET_ANSWER}.`,
+      `Every message of this group reaches you, also without a mention. Reply only if you can help with a request; a message that checks if you or OpenBot work here (test, are you there?) is a request: answer it in one short line. Otherwise (chatter, thanks, a greeting such as hello, or a message to another person) answer only ${QUIET_ANSWER}.`,
     );
   if (input.mentioned)
     lines.push(
