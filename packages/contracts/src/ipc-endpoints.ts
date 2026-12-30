@@ -1906,6 +1906,7 @@ export const IPC_ENDPOINTS = {
   },
   localServers: {
     recoveryAvailable: request<undefined, boolean>()("local-servers:recovery-available"),
+    leftDefault: request<undefined, boolean>()("local-servers:left-default"),
     restoreDefault: request<undefined, void>()("local-servers:restore-default"),
     discardDefault: request<undefined, void>()("local-servers:discard-default"),
     create: request<string, ServerSummary>()("local-servers:create"),

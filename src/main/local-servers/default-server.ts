@@ -35,7 +35,17 @@ type Deletion = typeof deletion.Type;
 const decode = Schema.decodeUnknownSync(deletion);
 
 export interface DefaultServerOwner {
-  team: Pick<TeamStore, "getIdentity" | "assertDefaultServerOwner" | "withDefaultServerDeletion">;
+  team: Pick<
+    TeamStore,
+    | "getIdentity"
+    | "assertDefaultServerOwner"
+    | "withDefaultServerDeletion"
+    | "sharedWithAnotherAccount"
+    | "leftHost"
+    | "leaveSharedHost"
+    | "leftHostRemoved"
+    | "rejoinSharedHost"
+  >;
   user: () => CentralAuthUser;
   agents: () => readonly Pick<AgentSummary, "id" | "workspacePath">[];
   busy: () => boolean;

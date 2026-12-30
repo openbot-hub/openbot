@@ -150,6 +150,8 @@ export const messages = {
     "OpenBot detiene el servidor y mueve sus agentes, chats y archivos a la papelera.",
   "server.local.deleteDefaultDescription":
     "OpenBot se reinicia. Conserva la base de datos, los chats y las carpetas de los agentes durante 30 días y luego los mueve a la papelera del sistema. Los archivos compartidos, las descargas y los demás servidores se conservan.",
+  "server.local.deleteSharedDescription":
+    "OpenBot se reinicia y quita este servidor de tu cuenta. Otra cuenta de este ordenador todavía lo usa, así que los agentes, los chats y los archivos se conservan en este ordenador.",
   "server.local.pairingHost": "Mobile Connect usa {name}.",
   "server.local.pairingUnavailable":
     "Selecciona un servidor de tu propiedad para vincular un teléfono o inicia sesión en el teléfono.",
@@ -158,6 +160,10 @@ export const messages = {
   "server.local.restore": "Restaurar servidor",
   "server.local.restoreDescription":
     "OpenBot restaurará los archivos locales y se reiniciará. Quizás tengas que volver a invitar a los miembros.",
+  "server.local.leftDescription":
+    "Otra cuenta de este ordenador todavía usa los agentes, los chats y los archivos de este servidor. Puedes volver a añadir el servidor a tu cuenta.",
+  "server.local.rejoinDescription":
+    "OpenBot volverá a mostrar este servidor en tu cuenta y se reiniciará. Quizás tengas que volver a invitar a los miembros.",
   "server.local.discard": "Mover a la papelera",
   "server.local.discardDescription":
     "OpenBot moverá los archivos a la papelera del sistema ahora. Ya no podrás restaurar este servidor en OpenBot.",

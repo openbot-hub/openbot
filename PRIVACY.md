@@ -18,6 +18,9 @@ if a file conflict prevents recovery. If you start a restore, OpenBot keeps the 
 finish the restore or move them to the Trash. The system controls when
 it empties the Trash.
 
+When another account on this computer also uses that server, the deletion only removes the server from
+your account. The files stay on this computer for the other account.
+
 The optional browser client at `/app` connects to the computer that runs OpenBot. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
 account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;

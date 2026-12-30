@@ -136,10 +136,16 @@ interface StoredKeyRotation {
   handover: HostKeyHandover;
 }
 
+export interface LeftHost {
+  accountId: string;
+  serverId: string | null;
+}
+
 interface StoredTeamFile {
   version: 2;
   activeAccountId: string | null;
   hosts: StoredTeam[];
+  leftHosts?: LeftHost[];
   legacyImport?: { fingerprint: string; record: StoredTeam };
   replacedHosts?: StoredTeam[];
 }
@@ -292,7 +298,7 @@ export class TeamStore {
           this.#file.hosts[index] = reconcileHost(baseline, mine, legacy.record);
         } else if (mine) {
           this.#file.replacedHosts = [legacy.record];
-        } else {
+        } else if (!this.leftHost(ownerAccountId(legacy.record))) {
           this.#file.hosts.push(legacy.record);
         }
         this.#file.legacyImport = { fingerprint: legacy.fingerprint, record: structuredClone(legacy.record) };
@@ -320,15 +326,16 @@ export class TeamStore {
         return owner !== undefined && !owner.accountId && !owner.email;
       });
       const rollback = structuredClone(this.#file);
-      this.#state =
-        hosts.find((host) => ownerAccountId(host) === user.id) ??
-        hosts.find((host) => {
-          const owner = hostOwner(host);
-          if (!owner || owner.accountId) return false;
-          return owner.email ? normalizeEmail(owner.email) === email : false;
-        }) ??
-        unbound ??
-        null;
+      this.#state = this.leftHost(user.id)
+        ? null
+        : (hosts.find((host) => ownerAccountId(host) === user.id) ??
+          hosts.find((host) => {
+            const owner = hostOwner(host);
+            if (!owner || owner.accountId) return false;
+            return owner.email ? normalizeEmail(owner.email) === email : false;
+          }) ??
+          unbound ??
+          null);
       this.#file.activeAccountId = user.id;
       if (this.#state && this.#state === unbound) {
         const owner = hostOwner(this.#state);
@@ -440,10 +447,70 @@ export class TeamStore {
     (operation) => this.#queueWrite(operation),
   ).bind(this);
 
+  get sharedWithAnotherAccount(): boolean {
+    return this.#file.hosts.some((host) => host !== this.#state);
+  }
+
+  leftHost(accountId: string | null): LeftHost | null {
+    return this.#file.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
+
+  readonly leaveSharedHost = Effect.fn("TeamStore.leaveSharedHost")(
+    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      const state = this.#state;
+      yield* remoteDecode(() => {
+        const own = this.#hostFor(user.id, normalizeEmail(user.email)) ?? null;
+        if (own !== state || this.#file.activeAccountId !== user.id || !this.sharedWithAnotherAccount)
+          throw new TeamStoreError(sourceText("error.team.serverNotActive"));
+        if (state) this.assertOwnerAccount(user);
+      });
+      const previous = this.#file;
+      this.#file = { ...previous, hosts: previous.hosts.filter((host) => host !== state) };
+      this.#state = null;
+      this.#bumpAuthRevision();
+      yield* this.#saveLeftHost(user.id, { accountId: user.id, serverId: state?.serverId ?? null }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            this.#file = previous;
+            this.#state = state;
+            this.#bumpAuthRevision();
+          }),
+        ),
+      );
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly leftHostRemoved = Effect.fn("TeamStore.leftHostRemoved")(
+    function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      if (this.leftHost(accountId)) yield* this.#saveLeftHost(accountId, { accountId, serverId: null });
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly rejoinSharedHost = Effect.fn("TeamStore.rejoinSharedHost")(
+    function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      yield* this.#saveLeftHost(accountId, null);
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly #saveLeftHost = Effect.fn("TeamStore.saveLeftHost")(function* (
+    this: TeamStore,
+    accountId: string,
+    left: LeftHost | null,
+  ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+    const previous = this.#file.leftHosts ?? [];
+    this.#file.leftHosts = [...previous.filter((entry) => entry.accountId !== accountId), ...(left ? [left] : [])];
+    yield* this.#persistFileEffect().pipe(Effect.tapError(() => Effect.sync(() => (this.#file.leftHosts = previous))));
+  });
+
   assertDefaultServerOwner(user: CentralAuthUser): void {
     if (this.#unreadableFile || this.#readOnly) throw new TeamStoreError(sourceText("error.team.serverFileUnreadable"));
-    if (this.#file.hosts.some((host) => host !== this.#state))
-      throw new TeamStoreError(sourceText("error.remote.localServerShared"));
+    if (this.sharedWithAnotherAccount) throw new TeamStoreError(sourceText("error.remote.localServerShared"));
     if (this.#state) this.assertOwnerAccount(user);
   }
 
@@ -1975,6 +2042,7 @@ function isStoredTeamFile(value: unknown): value is StoredTeamFile {
     (value.activeAccountId === null || isString(value.activeAccountId)) &&
     Array.isArray(value.hosts) &&
     value.hosts.every((host) => isStoredTeam(host)) &&
+    (value.leftHosts === undefined || (Array.isArray(value.leftHosts) && value.leftHosts.every(isLeftHost))) &&
     (value.legacyImport === undefined ||
       (isDynamicRecord(value.legacyImport) &&
         isString(value.legacyImport.fingerprint) &&
@@ -1982,6 +2050,10 @@ function isStoredTeamFile(value: unknown): value is StoredTeamFile {
     (value.replacedHosts === undefined ||
       (Array.isArray(value.replacedHosts) && value.replacedHosts.every((host) => isStoredTeam(host))))
   );
+}
+
+function isLeftHost(value: unknown): value is LeftHost {
+  return isDynamicRecord(value) && isString(value.accountId) && (value.serverId === null || isString(value.serverId));
 }
 
 function isStoredTeam(value: unknown): value is StoredTeam {

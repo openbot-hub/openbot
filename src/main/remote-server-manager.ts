@@ -273,7 +273,7 @@ import {
 import { decodeInvitePreview, decodeJoinResult, decodeTeamPresenceSnapshot } from "./remote-team-decoding";
 import { RemoteTeamDirectory } from "./remote-team-directory";
 import { RemoteViewerProxy } from "./remote-viewer-proxy";
-import { fingerprint } from "./team-store";
+import { fingerprint, type LeftHost } from "./team-store";
 import {
   TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
   type TeamWebRtcClientTransport,
@@ -327,6 +327,8 @@ interface CentralAccountSession {
 
 interface RemoteServerManagerOptions {
   defaultServerDeleted?: boolean;
+  leftHost?: (accountId: string | null) => LeftHost | null;
+  localServerShared?: () => boolean;
   removedLocalHostId?: string | null;
   allowLocalDevelopmentInvites?: boolean;
   selfHostedApiOrigin?: string | undefined;
@@ -448,6 +450,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #workflowSpotSends = new Map<string, WorkflowSpotControl | null>();
   readonly #getLocalHostId: () => string | null;
   readonly #removedLocalHostId: string | null;
+  readonly #localServerShared: () => boolean;
   readonly #isOwnerSignedOutHere: (serverId: string) => boolean;
   #localMemberLimit: Pick<ServerSummary, "memberLimit" | "licenseRaisesMemberLimit"> = {};
   #keyChangedAt = new Map<string, number>();
@@ -495,7 +498,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     options: RemoteServerManagerOptions = {},
   ) {
     super();
-    this.#store = new RemoteServerStore({ path, cipher, defaultServerDeleted: options.defaultServerDeleted ?? false });
+    this.#store = new RemoteServerStore({
+      path,
+      cipher,
+      defaultServerDeleted: options.defaultServerDeleted ?? false,
+      leftHost: options.leftHost,
+    });
+    this.#localServerShared = options.localServerShared ?? (() => false);
     this.#pictures = new RemotePictureCache(join(dirname(path), REMOTE_PICTURES_DIRECTORY));
     this.#appVersion = options.appVersion ?? null;
     this.#connections = new RemoteServerConnections({
@@ -1056,7 +1065,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       (serverId) => this.#thisComputerServers.has(serverId),
       (serverId) => this.#keyChangedAt.get(serverId),
     )
-      .filter((server) => !this.#store.defaultServerDeleted || server.kind !== "local")
+      .filter((server) => !this.#store.localServerGone || server.kind !== "local")
       .map((server) => {
         const mute = this.#store.muteState(server.id);
         const hidden = this.#accountHidden.get(server.id);
@@ -1066,6 +1075,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           ...(issue && this.#stoppedByOwnerSignOut(server.id, issue)
             ? { issue: { ...issue, message: sourceText("error.remote.ownerSignedOutHere") } }
             : {}),
+          ...(server.kind === "local" && this.#localServerShared() ? { sharedWithAnotherAccount: true as const } : {}),
           ...(server.active && this.mobileConnectHost() ? { mobileConnectAvailable: true as const } : {}),
           notificationsMuted: mute.muted,
           notificationsMutedUntil: mute.mutedUntil,
@@ -1074,6 +1084,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           ...(hidden === undefined ? {} : { hidden }),
         };
       });
+  }
+
+  get localServerGone(): boolean {
+    return this.#store.localServerGone;
   }
 
   accountServerIds(): string[] | null {
@@ -1509,7 +1523,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   readonly #selectEffect = Effect.fn("RemoteManager.select")(function* (this: RemoteServerManager, serverId: string) {
-    if (serverId === LOCAL_SERVER_ID ? this.#store.defaultServerDeleted : !this.#store.has(serverId))
+    if (serverId === LOCAL_SERVER_ID ? this.#store.localServerGone : !this.#store.has(serverId))
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
     const previousSelection = this.#store.selection;
     const selectionRevision = this.#store.setActiveServerId(serverId);
@@ -3598,7 +3612,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ) {
     this.openSignedInAccount();
     const accountId = this.#store.accountId;
-    const hosts = (yield* transport.listHosts()).filter((host) => host.hostId !== this.#removedLocalHostId);
+    const hosts = (yield* transport.listHosts()).filter(
+      (host) => host.hostId !== this.#removedLocalHostId && host.hostId !== this.#store.leftHost?.serverId,
+    );
     if (this.#store.accountId !== accountId) return;
     const email = yield* remoteDecode(() => this.#centralAccount.getEmail());
     const localHostId = this.#getLocalHostId();

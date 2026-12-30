@@ -1140,7 +1140,7 @@ async function registerIpcHandlers(
   const getDialogParent = () =>
     windows.getSecondaryWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
-  setLocalServerAvailable(() => !localServers?.defaultServerDeleted);
+  setLocalServerAvailable(() => !remoteServers?.localServerGone);
   registerIpcGroups({
     ...appIpcHandlers({
       service,
@@ -1263,8 +1263,7 @@ async function registerIpcHandlers(
       savedAccounts,
       humanCheck,
       host,
-      selectedMobileHost: () =>
-        remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
+      selectedMobileHost: () => remoteServers.mobileConnectHost() ?? (remoteServers.localServerGone ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
     ...skillIpcHandlers({ skills, pluginCatalog }),

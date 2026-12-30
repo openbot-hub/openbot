@@ -151,6 +151,8 @@ export const messages = {
     "OpenBot sunucuyu durdurur ve ajanlarını, sohbetlerini ve dosyalarını çöp kutusuna taşır.",
   "server.local.deleteDefaultDescription":
     "OpenBot yeniden başlar. Veritabanını, sohbetleri ve ajan klasörlerini 30 gün saklar, ardından sistemin çöp kutusuna taşır. Paylaşılan dosyalar, indirilenler ve diğer sunucular yerinde kalır.",
+  "server.local.deleteSharedDescription":
+    "OpenBot yeniden başlar ve bu sunucuyu hesabınızdan kaldırır. Bu bilgisayardaki başka bir hesap sunucuyu hâlâ kullanıyor, bu yüzden ajanlar, sohbetler ve dosyalar bu bilgisayarda kalır.",
   "server.local.pairingHost": "Mobile Connect, {name} sunucusunu kullanır.",
   "server.local.pairingUnavailable":
     "Telefon eşlemek için sahibi olduğunuz bir sunucuyu seçin veya telefonunuzdan oturum açın.",
@@ -159,6 +161,10 @@ export const messages = {
   "server.local.restore": "Geri yükle",
   "server.local.restoreDescription":
     "OpenBot yerel dosyaları geri yükler ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
+  "server.local.leftDescription":
+    "Bu bilgisayardaki başka bir hesap bu sunucunun ajanlarını, sohbetlerini ve dosyalarını hâlâ kullanıyor. Sunucuyu hesabınıza yeniden ekleyebilirsiniz.",
+  "server.local.rejoinDescription":
+    "OpenBot bu sunucuyu hesabınızda yeniden gösterir ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
   "server.local.discard": "Çöpe taşı",
   "server.local.discardDescription":
     "OpenBot dosyaları şimdi sistemin çöp kutusuna taşıyacak. Bu sunucuyu artık OpenBot üzerinden geri yükleyemezsiniz.",

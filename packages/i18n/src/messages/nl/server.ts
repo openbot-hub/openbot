@@ -141,6 +141,8 @@ export const messages = {
     "OpenBot stopt de server en verplaatst de agents, chats en bestanden ervan naar de prullenbak.",
   "server.local.deleteDefaultDescription":
     "OpenBot start opnieuw op. Na 30 dagen verplaatst OpenBot de database, chats en agentmappen naar de prullenbak van het systeem. Gedeelde bestanden, downloads en andere servers blijven staan.",
+  "server.local.deleteSharedDescription":
+    "OpenBot start opnieuw op en verwijdert deze server uit je account. Een ander account op deze computer gebruikt de server nog, dus de agents, chats en bestanden blijven op deze computer staan.",
   "server.local.pairingHost": "Mobile Connect gebruikt {name}.",
   "server.local.pairingUnavailable":
     "Selecteer een eigen server om een telefoon te koppelen of meld je aan op je telefoon.",
@@ -149,6 +151,10 @@ export const messages = {
   "server.local.restore": "Server herstellen",
   "server.local.restoreDescription":
     "OpenBot herstelt de lokale bestanden en start opnieuw op. Mogelijk moet je leden opnieuw uitnodigen.",
+  "server.local.leftDescription":
+    "Een ander account op deze computer gebruikt de agents, chats en bestanden van deze server nog. Je kunt de server weer aan je account toevoegen.",
+  "server.local.rejoinDescription":
+    "OpenBot toont deze server weer in je account en start opnieuw op. Mogelijk moet je leden opnieuw uitnodigen.",
   "server.local.discard": "Naar prullenbak",
   "server.local.discardDescription":
     "OpenBot verplaatst de bestanden nu naar de prullenbak van het systeem. Je kunt deze server daarna niet meer herstellen in OpenBot.",

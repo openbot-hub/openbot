@@ -103,6 +103,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;

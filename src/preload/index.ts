@@ -1575,6 +1575,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   localServers: bridgeGroup(IPC_ENDPOINTS.localServers, {
     recoveryAvailable: decodeServerRecoveryAvailable,
+    leftDefault: decodeServerRecoveryAvailable,
     restoreDefault: decodeVoid,
     discardDefault: decodeVoid,
     create: decodeServer,
