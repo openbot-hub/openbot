@@ -1,3 +1,5 @@
+import { notifyAfterMotion } from "../../../shared/lib/motion-hold";
+
 type Listener = () => void;
 
 function recordKey(serverId: string, agentId: string): string {
@@ -77,14 +79,14 @@ export class AgentRecordStore<Agent extends { id: string; serverId: string; upda
       (previousAll.length !== agents.length || agents.some((agent, index) => previousAll[index] !== agent));
     for (const key of changed) {
       const listeners = this.#listeners.get(key);
-      if (listeners) for (const listener of [...listeners]) listener();
+      if (listeners) for (const listener of [...listeners]) notifyAfterMotion(listener);
     }
     if (updatedAtChanged) {
       this.#updatedAtRevision += 1;
-      for (const listener of [...this.#updatedAtListeners]) listener();
+      for (const listener of [...this.#updatedAtListeners]) notifyAfterMotion(listener);
     }
     if (changed.length > 0 || orderChanged) {
-      for (const listener of [...this.#allListeners]) listener();
+      for (const listener of [...this.#allListeners]) notifyAfterMotion(listener);
     }
   }
 }
