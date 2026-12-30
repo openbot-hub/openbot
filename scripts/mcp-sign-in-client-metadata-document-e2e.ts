@@ -620,7 +620,7 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
   }
 
   const ignored: HostMetadataCase[] = [];
-  for (const [name, metadata, issuerPath] of [
+  for (const [name, metadata, issuerPath = ""] of [
     ["host-metadata-other-issuer", (_issuer: string, other: string) => ({ issuer: other })],
     [
       "host-metadata-other-token-address",
