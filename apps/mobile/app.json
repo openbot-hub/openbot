@@ -70,6 +70,7 @@
       "./plugins/with-android-optional-features",
       "./plugins/with-android-window-display-metrics",
       "./plugins/with-android-large-screen-rotation",
+      "./plugins/with-android-launch-profile",
       "./plugins/with-wear-app",
       "expo-router",
       "expo-video",
