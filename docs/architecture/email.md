@@ -625,11 +625,12 @@ their client sees.
   words. When text follows the page, the page must also close each element that the clients or
   `htmlToText` remove with its content, such as a button, a video or a head (`hidesTextAfter`).
   Without this rule, the text after the page is hidden. The host then reads the message as an HTML
-  mail: `text` has the words of the page, and the text after the page stays as written. When the
+  mail: `text` has the words of the page and the words and lines of the text after it. When the
   `text/html` part of each `multipart/alternative` has words, the host uses the HTML of the message
-  instead, also when the page is not closed. A sentence or a piece of code that is not a full page
-  does not change. The list preview uses the same rule on the first 16 KB. A draft keeps its text,
-  because the composer edits it.
+  instead, also when the page is not closed. When a later part has HTML of its own, only `text`
+  changes, and `html` stays the HTML of the message, so that its links and pictures stay. A sentence
+  or a piece of code that is not a full page does not change. The list preview uses the same rule on
+  the first 16 KB. A draft keeps its text, because the composer edits it.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
   each link that is not `http`, `https` or `mailto`. The text and pictures in a form stay. An `img` with

@@ -8,9 +8,10 @@ import { createServer, type TLSSocket } from "node:tls";
 import type { EmailMessageRef } from "@openbot/contracts/ipc";
 import { Effect, Result } from "effect";
 import { moveMessages } from "../src/main/email/email-apply";
+import { BoundedCache } from "../src/main/email/email-cache";
 import { listFolders } from "../src/main/email/email-folders";
 import { closeImap, connectImap, failureContext, imapSession } from "../src/main/email/email-imap";
-import { readArrivalMessage } from "../src/main/email/email-read";
+import { readArrivalMessage, readThread } from "../src/main/email/email-read";
 import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/email-move-e2e");
@@ -261,6 +262,27 @@ async function readText(body: BodyPart, flags = ""): Promise<string | null> {
   );
 }
 
+async function readHtml(body: BodyPart): Promise<string> {
+  mail.reset({ INBOX: [1] });
+  mail.messages.set(1, { flags: "", body });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const client = yield* connectImap({ account, password: "move-password" }, false);
+      const session = imapSession(client, failureContext(account));
+      const { reads } = yield* readThread(
+        (_folder, use) => use(session),
+        account,
+        [{ folderPath: "INBOX", uid: 1 }],
+        { sent: null, drafts: null, readsDrafts: false },
+        new BoundedCache(10),
+        { listedIds: null, empty: () => true, confirmNoReply: false, optionalReplies: null },
+      );
+      yield* closeImap(client);
+      return reads[0]?.message.html ?? "";
+    }),
+  );
+}
+
 const steps: E2eStep[] = [];
 const step = makeStep(steps, { deadlineMs: 20_000 });
 let passed = false;
@@ -354,6 +376,15 @@ try {
     );
     const list = await readText(mixed(plainPart(page), htmlPart("<p>Shop list</p>")));
     assert.deepEqual(list?.split(/\n+/u), [words, "Shop list"]);
+    const link = '<a href="https://shop.test/list">Shop list</a>';
+    for (const next of [htmlPart(link), alternative(plainPart("Shop list"), htmlPart(link))]) {
+      assert.ok((await readHtml(mixed(plainPart(page), next))).includes(link));
+      assert.match(
+        String(await readText(mixed(plainPart(page), next))),
+        /^Your parcel arrives on Friday\.\n+.*Shop list$/u,
+      );
+    }
+    assert.ok(!(await readHtml(mixed(plainPart(page), plainPart(footer)))).includes("&lt;p&gt;"));
     assert.equal(await readText(alternative(plainPart(other), htmlPart(page))), words);
     assert.equal(await readText(alternative(plainPart(page), empty)), words);
     assert.equal(await readText(mixed(alternative(plainPart(page), empty), plainPart(footer))), withFooter);

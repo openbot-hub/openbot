@@ -162,7 +162,9 @@ const readableBody = Effect.fn("EmailRead.readableBody")(function* (
     if (saysAll) return { text: "", html: sent.html };
   }
   const page = htmlOfPlainPage(sent.text);
-  return page === null ? sent : { text: "", html: page };
+  if (page === null) return sent;
+  const hasOtherHtml = sections.slice(1).some(({ html }) => html.length > 0);
+  return hasOtherHtml ? { text: htmlToText(page), html: sent.html } : { text: "", html: page };
 });
 
 const parseFull = Effect.fn("EmailRead.full")(function* (
