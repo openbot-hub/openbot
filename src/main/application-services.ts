@@ -675,7 +675,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
-import { holdShortcut, watchKeyDown, watchTalkKey } from "./shortcut-key-state";
+import { holdShortcut, watchAnyNonModifierKeyDown, watchKeyDown, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -6659,12 +6659,9 @@ export async function createApplicationServices({
         screen,
         watchTalkKey,
         watchKeyDown,
+        watchAnyNonModifierKeyDown,
         isGlideActive: () => screenAsk?.glideRendererId !== undefined,
         getMainWindow: windows.getMainWindow,
-        presentMainWindow: () => {
-          const window = windows.getMainWindow();
-          if (window) showMainWindow(window);
-        },
         createWindow: (bounds) => createWisperWindow(bounds, language.translate),
         loadWindow: loadWisperRenderer,
         pasteText: (input) =>

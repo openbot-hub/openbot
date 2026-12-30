@@ -1,4 +1,5 @@
 import {
+  type GlobalShortcutStatus,
   IPC_ENDPOINTS,
   isGlobalShortcutKey,
   WISPER_OVERLAY_BOUNDS,
@@ -12,12 +13,12 @@ import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
 import { type RendererIpcWindow, sendToRenderer } from "./renderer-ipc";
 import type { ShortcutHold } from "./shortcut-key-state";
-import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const logger = createOpenBotLogger("wisper");
 
 const POLL_INTERVAL_MS = 15;
 const DEBOUNCE_TICKS = 1;
+const SOLO_MODIFIER_DEBOUNCE_TICKS = 12;
 const HOLD_LIMIT_MS = 120_000;
 const DISMISS_FALLBACK_MS = 2_000;
 
@@ -42,9 +43,9 @@ export interface WisperOptions extends DesktopShortcutOptions {
   };
   watchTalkKey: (talkKey: WisperConfiguration["talkKey"], excludeCode?: string | null) => ShortcutHold | null;
   watchKeyDown: (code: string) => ShortcutHold | null;
+  watchAnyNonModifierKeyDown: () => ShortcutHold | null;
   isGlideActive: () => boolean;
   getMainWindow: () => WisperMainWindow | null;
-  presentMainWindow: () => void;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
   pasteText: (input: { text: string; pressEnter: boolean; keepInClipboard: boolean }) => Promise<WisperPasteResult>;
@@ -80,8 +81,10 @@ export class WisperController {
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #holdWatcher: ShortcutHold | null = null;
   #escapeWatcher: ShortcutHold | null = null;
+  #anyNonModifierWatcher: ShortcutHold | null = null;
   #downTicks = 0;
   #keyActive = false;
+  #pendingToggle = false;
   #waitForRelease = false;
   #recording = false;
   #activeId = 0;
@@ -100,30 +103,34 @@ export class WisperController {
     return this.#window && !this.#window.isDestroyed() ? this.#window.webContents.id : undefined;
   }
 
-  configure(config: WisperConfiguration | null): boolean {
-    if (this.#destroyed || !this.#options.available) return false;
+  configure(config: WisperConfiguration | null): GlobalShortcutStatus {
+    if (this.#destroyed || !this.#options.available) return "unavailable";
     if (!config) {
       this.#config = null;
       this.#activeId = 0;
       this.#pasteableId = 0;
       this.#stopWatching();
       this.#destroyWindow();
-      return true;
+      return "off";
     }
 
     const mainWindow = this.#options.getMainWindow();
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (!mainWindow || mainWindow.isDestroyed()) return "unavailable";
     this.#followMainWindow(mainWindow);
 
     const prev = this.#config;
     this.#config = config;
+    const status = this.#restartWatching();
+    if (status !== "on") {
+      this.#destroyWindow();
+      return status;
+    }
     this.#ensureWindow();
-    this.#restartWatching();
 
     if (this.#windowReady) {
       this.#syncOverlayConfig(prev?.idleBehavior !== config.idleBehavior);
     }
-    return true;
+    return status;
   }
 
   overlayReady(): void {
@@ -165,18 +172,6 @@ export class WisperController {
     }
   }
 
-  openSettings(): void {
-    const window = this.#options.getMainWindow();
-    if (
-      window &&
-      !window.isDestroyed() &&
-      isTrustedRendererUrl(window.webContents.getURL()) &&
-      sendToRenderer(window, IPC_ENDPOINTS.wisper.openSettingsEvent)
-    ) {
-      this.#options.presentMainWindow();
-    }
-  }
-
   setSuspended(suspended: boolean): void {
     if (this.#destroyed || this.#shortcutSuspended === suspended) return;
     this.#shortcutSuspended = suspended;
@@ -200,8 +195,8 @@ export class WisperController {
   resume(reason: "lock" | "sleep"): void {
     this.#suspended.delete(reason);
     if (!this.#suspended.size && this.#config) {
-      this.#restartWatching();
-      if (this.#windowReady) {
+      const status = this.#restartWatching();
+      if (status === "on" && this.#windowReady) {
         this.#sendEvent({ kind: "suspend", suspended: false });
         this.#syncOverlayConfig(true);
       }
@@ -301,28 +296,34 @@ export class WisperController {
     }
     this.#holdWatcher = null;
     this.#escapeWatcher = null;
+    this.#anyNonModifierWatcher = null;
     this.#downTicks = 0;
     this.#keyActive = false;
+    this.#pendingToggle = false;
     this.#waitForRelease = false;
     this.#shortcut.configure(null);
   }
 
-  #restartWatching(): void {
+  #restartWatching(): GlobalShortcutStatus {
     this.#stopWatching();
-    if (this.#destroyed || !this.#config || this.#shortcutSuspended || this.#suspended.size > 0) return;
+    if (this.#destroyed || !this.#config) return "off";
+    if (this.#shortcutSuspended || this.#suspended.size > 0) return "on";
 
     const watcher = this.#options.watchTalkKey(this.#config.talkKey, null);
     if (watcher) {
       this.#holdWatcher = watcher;
       this.#escapeWatcher = this.#options.watchKeyDown("Escape");
+      this.#anyNonModifierWatcher =
+        this.#config.talkKey.code === null ? this.#options.watchAnyNonModifierKeyDown() : null;
       this.#waitForRelease = watcher();
       this.#pollTimer = setInterval(() => this.#pollKey(), POLL_INTERVAL_MS);
-      return;
+      return "on";
     }
 
     if (isGlobalShortcutKey(this.#config.talkKey)) {
-      this.#shortcut.configure(this.#config.talkKey);
+      return this.#shortcut.configure(this.#config.talkKey);
     }
+    return "taken";
   }
 
   #onFallbackShortcut(): void {
@@ -339,15 +340,20 @@ export class WisperController {
       return;
     }
 
+    const modifierOnly = config.talkKey.code === null;
+    const otherKeyDown = modifierOnly && (this.#anyNonModifierWatcher?.() ?? false);
+
     if (this.#recording) {
-      if (this.#escapeWatcher?.()) {
+      if (this.#escapeWatcher?.() || (modifierOnly && config.mode === "hold" && otherKeyDown)) {
         this.#cancelSession();
         this.#waitForRelease = true;
+        this.#pendingToggle = false;
         return;
       }
       if (Date.now() - this.#startedAt >= HOLD_LIMIT_MS) {
         this.#stopSession();
         this.#waitForRelease = true;
+        this.#pendingToggle = false;
         return;
       }
     }
@@ -356,6 +362,7 @@ export class WisperController {
       if (this.#recording) this.#cancelSession();
       this.#downTicks = 0;
       this.#keyActive = false;
+      this.#pendingToggle = false;
       return;
     }
 
@@ -363,11 +370,26 @@ export class WisperController {
     if (this.#waitForRelease) {
       if (!down) this.#waitForRelease = false;
       this.#downTicks = 0;
+      this.#pendingToggle = false;
+      return;
+    }
+
+    if (modifierOnly && otherKeyDown) {
+      if (down || this.#pendingToggle) {
+        this.#waitForRelease = down;
+        this.#downTicks = 0;
+        this.#pendingToggle = false;
+      }
       return;
     }
 
     if (down) {
-      if (!this.#keyActive && ++this.#downTicks >= DEBOUNCE_TICKS) {
+      if (modifierOnly && config.mode === "toggle") {
+        this.#pendingToggle = true;
+        return;
+      }
+      const requiredTicks = modifierOnly ? SOLO_MODIFIER_DEBOUNCE_TICKS : DEBOUNCE_TICKS;
+      if (!this.#keyActive && ++this.#downTicks >= requiredTicks) {
         this.#keyActive = true;
         if (config.mode === "hold") {
           this.#startSession();
@@ -381,6 +403,12 @@ export class WisperController {
     }
 
     this.#downTicks = 0;
+    if (this.#pendingToggle) {
+      this.#pendingToggle = false;
+      if (this.#recording) this.#stopSession();
+      else this.#startSession();
+      return;
+    }
     if (this.#keyActive) {
       this.#keyActive = false;
       if (config.mode === "hold" && this.#recording) {

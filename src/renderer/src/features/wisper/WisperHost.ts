@@ -1,16 +1,21 @@
+import type { GlobalShortcutStatus } from "@openbot/contracts/ipc";
 import { createEffect, createSignal, onSettled } from "solid-js";
 import { usePlatform } from "../../platform";
 import { useVoiceTalkKey } from "../conversation/voice-talk-key";
 import { wisperPort } from "./wisper-port";
 import { wisperPreferences, wisperRecordingTalkKey } from "./wisper-preference";
 
-const [wisperAvailable, setWisperAvailable] = createSignal(true);
+const [wisperStatus, setWisperStatus] = createSignal<GlobalShortcutStatus>("off");
 
 export function isWisperAvailable(): boolean {
-  return wisperAvailable();
+  return wisperStatus() !== "unavailable";
 }
 
-export function WisperHost(props: { onOpenSettings: () => void }) {
+export function wisperShortcutStatus(): GlobalShortcutStatus {
+  return wisperStatus();
+}
+
+export function WisperHost() {
   if (!window.openbot?.wisper) return null;
   const port = wisperPort().wisper;
   const platform = usePlatform();
@@ -38,20 +43,18 @@ export function WisperHost(props: { onOpenSettings: () => void }) {
       const request = ++generation;
       void port
         .configure(config)
-        .then((available) => {
-          if (request === generation) setWisperAvailable(available);
+        .then((status) => {
+          if (request === generation) setWisperStatus(status);
         })
         .catch(() => {
-          if (request === generation) setWisperAvailable(false);
+          if (request === generation) setWisperStatus("unavailable");
         });
     },
   );
 
   onSettled(() => {
-    const unsubscribe = port.onOpenSettingsEvent(() => props.onOpenSettings());
     return () => {
       generation++;
-      unsubscribe();
       void port.configure(null).catch(() => undefined);
     };
   });

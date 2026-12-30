@@ -37,11 +37,16 @@ const BARREL_ROLL_PATTERN = /\bdo a barrel roll\b/i;
 const HEARTBEAT_PATTERN = /\bheartbeat\b/i;
 const MATRIX_PATTERN = /\bmatrix\b/i;
 
+interface RecordedAudio {
+  samples: Float32Array;
+  liveSamples: number;
+}
+
 interface WarmMicController {
   warm: () => Promise<void>;
   beginCapture: () => number;
   startRecording: (captureId: number) => Promise<boolean>;
-  stopRecording: (captureId: number, keepWarmAfter: boolean) => Promise<Float32Array>;
+  stopRecording: (captureId: number, keepWarmAfter: boolean) => Promise<RecordedAudio>;
   cancelRecording: (captureId: number, keepWarmAfter: boolean) => void;
   readSample: () => WisperBarSampler;
   release: () => void;
@@ -68,6 +73,7 @@ function createWarmMic(): WarmMicController {
   let recording = false;
   const recordedChunks: Float32Array[] = [];
   let recordedSamples = 0;
+  let liveRecordedSamples = 0;
   let flushResolve: (() => void) | undefined;
   let mediaRecorder: MediaRecorder | null = null;
   const fallbackBlobs: Blob[] = [];
@@ -113,7 +119,7 @@ function createWarmMic(): WarmMicController {
     if (warmPromise) return warmPromise;
     release();
     const generation = openGeneration;
-    warmPromise = (async () => {
+    const opening = (async () => {
       const nextStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
@@ -171,6 +177,7 @@ function createWarmMic(): WarmMicController {
                     const kept = data.length <= remaining ? data : data.subarray(0, remaining);
                     recordedChunks.push(kept);
                     recordedSamples += kept.length;
+                    liveRecordedSamples += kept.length;
                   } else {
                     writePreRoll(data);
                   }
@@ -195,16 +202,18 @@ function createWarmMic(): WarmMicController {
         usingWorklet = false;
       }
     })();
+    warmPromise = opening;
 
     try {
-      await warmPromise;
+      await opening;
     } finally {
-      warmPromise = null;
+      if (warmPromise === opening) warmPromise = null;
     }
   }
 
   function release(): void {
     openGeneration += 1;
+    warmPromise = null;
     recording = false;
     flushResolve?.();
     flushResolve = undefined;
@@ -217,6 +226,7 @@ function createWarmMic(): WarmMicController {
     fallbackBlobs.length = 0;
     recordedChunks.length = 0;
     recordedSamples = 0;
+    liveRecordedSamples = 0;
     preRollCursor = 0;
     preRollLength = 0;
     preRoll.fill(0);
@@ -245,7 +255,7 @@ function createWarmMic(): WarmMicController {
     await ensureOpen();
   }
 
-  function beginCapture(): number {
+  function beginCapture() {
     activeCaptureId += 1;
     recording = false;
     flushResolve?.();
@@ -259,6 +269,7 @@ function createWarmMic(): WarmMicController {
     fallbackBlobs.length = 0;
     recordedChunks.length = 0;
     recordedSamples = 0;
+    liveRecordedSamples = 0;
     return activeCaptureId;
   }
 
@@ -268,6 +279,7 @@ function createWarmMic(): WarmMicController {
     if (captureId !== activeCaptureId) return false;
     recordedChunks.length = 0;
     recordedSamples = 0;
+    liveRecordedSamples = 0;
     fallbackBlobs.length = 0;
 
     if (usingWorklet) {
@@ -293,15 +305,16 @@ function createWarmMic(): WarmMicController {
     return false;
   }
 
-  async function stopRecording(captureId: number, keepWarmAfter: boolean): Promise<Float32Array> {
-    if (captureId !== activeCaptureId) return new Float32Array(0);
+  async function stopRecording(captureId: number, keepWarmAfter: boolean): Promise<RecordedAudio> {
+    const empty: RecordedAudio = { samples: new Float32Array(0), liveSamples: 0 };
+    if (captureId !== activeCaptureId) return empty;
     if (!recording && (!mediaRecorder || mediaRecorder.state === "inactive")) {
       activeCaptureId += 1;
       if (!keepWarmAfter) release();
-      return new Float32Array(0);
+      return empty;
     }
     if (warmPromise) await warmPromise.catch(() => undefined);
-    if (captureId !== activeCaptureId) return new Float32Array(0);
+    if (captureId !== activeCaptureId) return empty;
 
     if (usingWorklet && processor && recording) {
       const active = processor;
@@ -323,7 +336,7 @@ function createWarmMic(): WarmMicController {
           resolve();
         }
       });
-      if (captureId !== activeCaptureId) return new Float32Array(0);
+      if (captureId !== activeCaptureId) return empty;
       recording = false;
       const merged = new Float32Array(recordedSamples);
       let offset = 0;
@@ -331,10 +344,12 @@ function createWarmMic(): WarmMicController {
         merged.set(chunk, offset);
         offset += chunk.length;
       }
+      const liveSamples = liveRecordedSamples;
       recordedChunks.length = 0;
       recordedSamples = 0;
+      liveRecordedSamples = 0;
       if (!keepWarmAfter) release();
-      return merged;
+      return { samples: merged, liveSamples };
     }
 
     if (mediaRecorder && mediaRecorder.state !== "inactive") {
@@ -343,19 +358,20 @@ function createWarmMic(): WarmMicController {
         recorder.onstop = () => resolve();
         recorder.stop();
       });
-      if (captureId !== activeCaptureId) return new Float32Array(0);
+      if (captureId !== activeCaptureId) return empty;
       mediaRecorder = null;
       recording = false;
       const blobs = fallbackBlobs.slice();
       fallbackBlobs.length = 0;
       if (!keepWarmAfter) release();
-      if (blobs.length === 0) return new Float32Array(0);
-      return recordingToSamples(new Blob(blobs, { type: recorder.mimeType || "audio/webm" }));
+      if (blobs.length === 0) return empty;
+      const samples = await recordingToSamples(new Blob(blobs, { type: recorder.mimeType || "audio/webm" }));
+      return { samples, liveSamples: samples.length };
     }
 
     recording = false;
     if (!keepWarmAfter) release();
-    return new Float32Array(0);
+    return empty;
   }
 
   function cancelRecording(captureId: number, keepWarmAfter: boolean): void {
@@ -366,6 +382,7 @@ function createWarmMic(): WarmMicController {
     flushResolve = undefined;
     recordedChunks.length = 0;
     recordedSamples = 0;
+    liveRecordedSamples = 0;
     if (mediaRecorder && mediaRecorder.state !== "inactive") {
       try {
         mediaRecorder.stop();
@@ -587,7 +604,12 @@ export function WisperSurface() {
 
       try {
         const started = await mic.startRecording(captureId);
-        if (!started || currentId !== event.id || finishedId === event.id) return;
+        if (currentId !== event.id || finishedId === event.id) return;
+        if (!started) {
+          glideSync.set(false);
+          showBriefError(event.id, t("settings.wisper.error.microphone"));
+          return;
+        }
       } catch (cause) {
         if (currentId !== event.id || finishedId === event.id) return;
         glideSync.set(false);
@@ -610,14 +632,14 @@ export function WisperSurface() {
       setPhase("transcribing");
 
       try {
-        const samples = await mic.stopRecording(captureId, keepMicWarm && !suspended);
+        const { samples, liveSamples } = await mic.stopRecording(captureId, keepMicWarm && !suspended);
         if (id !== currentId) return;
-        if (samples.length < VOICE_AUDIO_LIMITS.sampleRate * 0.15 || samplesAreSilent(samples)) {
+        if (liveSamples < VOICE_AUDIO_LIMITS.sampleRate * 0.15 || samplesAreSilent(samples)) {
           settleToIdle(id);
           return;
         }
         const wav = samplesToWav(samples);
-        const result = await port.voice.transcribe({ audio: wav });
+        const result = await port.voice.transcribe({ audio: wav, clearSpeechOnly: true });
         if (id !== currentId) return;
         const text = result.text.trim();
         if (!text) {

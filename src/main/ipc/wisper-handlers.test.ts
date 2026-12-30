@@ -16,11 +16,10 @@ vi.mock("electron", () => ({
 function register() {
   const controller = {
     overlayRendererId: 2,
-    configure: vi.fn(() => true),
+    configure: vi.fn((config) => (config ? ("on" as const) : ("off" as const))),
     overlayReady: vi.fn(),
     paste: vi.fn(async () => ({ ok: true as const })),
     dismissed: vi.fn(),
-    openSettings: vi.fn(),
   };
   const { wisper } = wisperIpcHandlers({
     wisper: controller,
@@ -62,28 +61,25 @@ describe("wisper IPC", () => {
       expect(() => call("configure", event, validConfig)).toThrow();
     }
     expect(controller.configure).not.toHaveBeenCalled();
-    expect(call("configure", main, validConfig)).toBe(true);
-    expect(call("configure", main, null)).toBe(true);
+    expect(call("configure", main, validConfig)).toBe("on");
+    expect(call("configure", main, null)).toBe("off");
     expect(controller.configure.mock.calls).toEqual([[validConfig], [null]]);
   });
 
-  it("only lets the overlay window invoke paste, overlayReady, dismissed, and openSettings", async () => {
+  it("only lets the overlay window invoke paste, overlayReady, and dismissed", async () => {
     const { call, controller } = register();
     for (const event of [main, { ...overlay, senderFrame: { ...overlayFrame } }, { ...overlay, senderFrame: null }]) {
       expect(() => call("overlayReady", event, undefined)).toThrow();
       expect(() => call("paste", event, { id: 1, text: "hello" })).toThrow();
       expect(() => call("dismissed", event, 1)).toThrow();
-      expect(() => call("openSettings", event, undefined)).toThrow();
     }
     expect(controller.paste).not.toHaveBeenCalled();
     call("overlayReady", overlay, undefined);
     await expect(call("paste", overlay, { id: 1, text: "hello" })).resolves.toEqual({ ok: true });
     call("dismissed", overlay, 1);
-    call("openSettings", overlay, undefined);
     expect(controller.overlayReady).toHaveBeenCalledTimes(1);
     expect(controller.paste).toHaveBeenCalledWith({ id: 1, text: "hello" });
     expect(controller.dismissed).toHaveBeenCalledWith(1);
-    expect(controller.openSettings).toHaveBeenCalledTimes(1);
   });
 
   it("rejects malformed payloads", () => {

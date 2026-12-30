@@ -36,6 +36,7 @@ import {
   SettingsSection,
   SwitchField,
 } from "@openbot/ui";
+import { type TalkKeyBinding, type TalkKeySymbol, talkKeyParts } from "@openbot/ui/features/conversation/talk-key";
 import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
@@ -45,8 +46,14 @@ import { MacPermissionRow, PermissionRow } from "../computer-use/ComputerUseSetu
 import { computerUsePort } from "../computer-use/computer-use-port";
 import { defaultScopeTalkKey, setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
 import { screenAskPort } from "../screen-ask/screen-ask-port";
+import { wisperShortcutStatus } from "../wisper/WisperHost";
 import { type WisperDoneStyle, WisperPill, type WisperPillHandle, type WisperPillPhase } from "../wisper/WisperPill";
-import { changeWisperPreferences, setWisperRecordingTalkKey, wisperPreferences } from "../wisper/wisper-preference";
+import {
+  changeWisperPreferences,
+  setWisperRecordingTalkKey,
+  wisperPreferences,
+  wisperRecordingTalkKey,
+} from "../wisper/wisper-preference";
 import type { SettingsVoiceStore } from "./settings-voice-store";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { type ModelState, VoiceModelSheet } from "./VoiceModelPicker";
@@ -382,6 +389,23 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
   );
 }
 
+const TALK_KEY_SYMBOLS: Record<TalkKeySymbol, string> = {
+  ctrl: "⌃",
+  alt: "⌥",
+  shift: "⇧",
+  meta: "⌘",
+  enter: "↩",
+};
+
+function formatTalkKey(binding: TalkKeyBinding, translate: (key: AppTextKey) => string): string {
+  const separator = binding.platform === "darwin" ? "" : "+";
+  return talkKeyParts(binding)
+    .map((part) =>
+      "symbol" in part ? TALK_KEY_SYMBOLS[part.symbol] : "text" in part ? translate(part.text) : part.cap,
+    )
+    .join(separator);
+}
+
 export function SettingsWisperTab(props: {
   platform: AppInfo["platform"] | undefined;
   store: SettingsVoiceStore;
@@ -391,6 +415,10 @@ export function SettingsWisperTab(props: {
   const preferences = wisperPreferences;
   const mac = () => props.platform === "darwin";
   const talkKey = useVoiceTalkKey(() => props.platform, "wisper");
+  const talkKeyError = () =>
+    preferences().enabled && !wisperRecordingTalkKey() && wisperShortcutStatus() === "taken"
+      ? t("agent.screenAsk.taken", { shortcut: formatTalkKey(talkKey(), t) })
+      : undefined;
 
   return (
     <>
@@ -412,6 +440,7 @@ export function SettingsWisperTab(props: {
               <TalkKeyRecorder
                 binding={talkKey()}
                 defaultKey={defaultScopeTalkKey(talkKey().platform, "wisper")}
+                error={talkKeyError()}
                 onChange={(key) => setVoiceTalkKey(key, talkKey().platform, "wisper")}
                 onRecordingChange={setWisperRecordingTalkKey}
               />

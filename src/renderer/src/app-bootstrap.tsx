@@ -99,7 +99,7 @@ export function AppBootstrap() {
       <SelectionSpeechHost
         onOpenSettings={() => openAppSettingRow("read-aloud", "settings.shortcuts.command.readSelection")}
       />
-      <WisperHost onOpenSettings={() => openAppSettingRow("wisper", "settings.wisper.enable.title")} />
+      <WisperHost />
     </Show>
   );
 }

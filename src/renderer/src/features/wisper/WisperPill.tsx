@@ -6,7 +6,7 @@ import { createEffect, onSettled } from "solid-js";
 export type WisperPillPhase = "idle" | "recording" | "transcribing" | "done" | "error";
 export type WisperDoneStyle = "normal" | "fast" | "heartbeat" | "matrix";
 
-export const WISPER_BAR_COUNT = 21;
+const WISPER_BAR_COUNT = 21;
 
 const HISTORY_COUNT = WISPER_BAR_COUNT + 1;
 const PUSH_INTERVAL_S = 0.06;

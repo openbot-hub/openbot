@@ -22,6 +22,10 @@ const WIN_VK_CONTROL = 0x11;
 const WIN_VK_V = 0x56;
 const WIN_VK_RETURN = 0x0d;
 const WIN_KEYEVENTF_KEYUP = 0x0002;
+const WIN_NON_CTRL_MODIFIER_VKS = [0xa4, 0xa5, 0x12, 0xa0, 0xa1, 0x10, 0x5b, 0x5c] as const;
+const WIN_ALL_MODIFIER_VKS = [0xa2, 0xa3, 0x11, ...WIN_NON_CTRL_MODIFIER_VKS] as const;
+const WIN_MODIFIER_WAIT_MS = 250;
+const WIN_MODIFIER_POLL_MS = 15;
 
 const ENTER_DELAY_MS = 35;
 const RESTORE_DELAY_MS = 350;
@@ -39,6 +43,7 @@ interface MacKeyPoster {
 }
 
 interface WindowsKeyPoster {
+  anyModifierDown(): boolean;
   postPaste(): void;
   postEnter(): void;
 }
@@ -91,18 +96,30 @@ function getWindowsKeyPoster(): WindowsKeyPoster {
   if (windowsPoster) return windowsPoster;
   const koffi: typeof Koffi = requireModule("koffi");
   const user32 = koffi.load("user32.dll");
+  const keyState = user32.func("int16_t __stdcall GetAsyncKeyState(int key)");
   const keybdEvent = user32.func(
     "void __stdcall keybd_event(uint8_t bVk, uint8_t bScan, uint32_t dwFlags, uintptr_t dwExtraInfo)",
   );
+  const isDown = (vk: number) => Number(keyState(vk)) < 0;
+  const releaseModifiers = (vks: readonly number[]) => {
+    for (const vk of vks) {
+      if (isDown(vk)) keybdEvent(vk, 0, WIN_KEYEVENTF_KEYUP, 0);
+    }
+  };
 
   windowsPoster = {
+    anyModifierDown() {
+      return WIN_ALL_MODIFIER_VKS.some(isDown);
+    },
     postPaste() {
+      releaseModifiers(WIN_NON_CTRL_MODIFIER_VKS);
       keybdEvent(WIN_VK_CONTROL, 0, 0, 0);
       keybdEvent(WIN_VK_V, 0, 0, 0);
       keybdEvent(WIN_VK_V, 0, WIN_KEYEVENTF_KEYUP, 0);
       keybdEvent(WIN_VK_CONTROL, 0, WIN_KEYEVENTF_KEYUP, 0);
     },
     postEnter() {
+      releaseModifiers(WIN_ALL_MODIFIER_VKS);
       keybdEvent(WIN_VK_RETURN, 0, 0, 0);
       keybdEvent(WIN_VK_RETURN, 0, WIN_KEYEVENTF_KEYUP, 0);
     },
@@ -190,6 +207,10 @@ export async function pasteIntoActiveApp({
       }
     } else if (process.platform === "win32") {
       const poster = getWindowsKeyPoster();
+      const deadline = Date.now() + WIN_MODIFIER_WAIT_MS;
+      while (poster.anyModifierDown() && Date.now() < deadline) {
+        await wait(WIN_MODIFIER_POLL_MS);
+      }
       poster.postPaste();
       if (pressEnter) {
         await wait(ENTER_DELAY_MS);

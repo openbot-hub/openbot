@@ -10,10 +10,7 @@ import type { WisperController } from "../wisper";
 import { authorizedHandler, type IpcGroupHandlers } from "./define-ipc-group";
 
 interface WisperIpcDependencies {
-  wisper: Pick<
-    WisperController,
-    "configure" | "overlayRendererId" | "overlayReady" | "paste" | "dismissed" | "openSettings"
-  >;
+  wisper: Pick<WisperController, "configure" | "overlayRendererId" | "overlayReady" | "paste" | "dismissed">;
   mainRendererIds: () => ReadonlySet<number>;
 }
 
@@ -61,11 +58,6 @@ export function wisperIpcHandlers({
       ),
       paste: authorizedHandler(fromOverlay, parsePasteInput, (_event, input) => wisper.paste(input)),
       dismissed: authorizedHandler(fromOverlay, parseSessionId, (_event, id) => wisper.dismissed(id)),
-      openSettings: authorizedHandler(
-        fromOverlay,
-        () => undefined,
-        () => wisper.openSettings(),
-      ),
     },
   };
 }

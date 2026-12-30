@@ -1935,13 +1935,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       finish: async () => undefined,
     },
     wisper: {
-      configure: async () => true,
+      configure: async (config) => (config ? "on" : "off"),
       overlayReady: async () => undefined,
       onState: () => () => undefined,
       paste: async ({ text }) => (text.trim() ? { ok: true } : { ok: false, reason: "empty" }),
       dismissed: async () => undefined,
-      openSettings: async () => undefined,
-      onOpenSettingsEvent: () => () => undefined,
     },
     screenAsk: {
       configure: async () => ({ askScreen: "unavailable", screenMode: "unavailable" }),

@@ -46,11 +46,8 @@ export const DEFAULT_WISPER_PREFERENCES: WisperPreferences = {
   keepInClipboard: false,
 };
 
-export function isWisperPreferences(value: unknown): value is WisperPreferences {
+function hasCommonWisperOptions(value: DynamicRecord): boolean {
   return (
-    isDynamicRecord(value) &&
-    Object.keys(value).length === 8 &&
-    isBoolean(value.enabled) &&
     isOneOf(WISPER_MODES, value.mode) &&
     isOneOf(WISPER_OVERLAY_STYLES, value.overlayStyle) &&
     isOneOf(WISPER_IDLE_BEHAVIORS, value.idleBehavior) &&
@@ -61,29 +58,25 @@ export function isWisperPreferences(value: unknown): value is WisperPreferences 
   );
 }
 
-export interface WisperConfiguration {
-  talkKey: GlideTalkKey;
-  mode: WisperMode;
-  overlayStyle: WisperOverlayStyle;
-  idleBehavior: WisperIdleBehavior;
-  doneHoldMs: WisperDoneHoldMs;
-  keepMicWarm: boolean;
-  pressEnter: boolean;
-  keepInClipboard: boolean;
+export function isWisperPreferences(value: unknown): value is WisperPreferences {
+  return (
+    isDynamicRecord(value) &&
+    Object.keys(value).length === 8 &&
+    isBoolean(value.enabled) &&
+    hasCommonWisperOptions(value)
+  );
 }
+
+export type WisperConfiguration = Omit<WisperPreferences, "enabled"> & {
+  talkKey: GlideTalkKey;
+};
 
 export function isWisperConfiguration(value: unknown): value is WisperConfiguration {
   return (
     isDynamicRecord(value) &&
     Object.keys(value).length === 8 &&
     isGlideTalkKey(value.talkKey) &&
-    isOneOf(WISPER_MODES, value.mode) &&
-    isOneOf(WISPER_OVERLAY_STYLES, value.overlayStyle) &&
-    isOneOf(WISPER_IDLE_BEHAVIORS, value.idleBehavior) &&
-    isOneOf(WISPER_DONE_HOLD_MS, value.doneHoldMs) &&
-    isBoolean(value.keepMicWarm) &&
-    isBoolean(value.pressEnter) &&
-    isBoolean(value.keepInClipboard)
+    hasCommonWisperOptions(value)
   );
 }
 

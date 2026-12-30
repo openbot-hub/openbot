@@ -1273,13 +1273,11 @@ export const IPC_ENDPOINTS = {
     finish: request<SelectionSpeechResult, void>()("selection-speech:finish"),
   },
   wisper: {
-    configure: request<WisperConfiguration | null, boolean>()("wisper:configure"),
+    configure: request<WisperConfiguration | null, GlobalShortcutStatus>()("wisper:configure"),
     overlayReady: request<undefined, void>()("wisper:overlay-ready"),
     state: event<WisperStateEvent>()("wisper:state"),
     paste: request<WisperPasteInput, WisperPasteResult>()("wisper:paste"),
     dismissed: request<number, void>()("wisper:dismissed"),
-    openSettings: request<undefined, void>()("wisper:open-settings"),
-    openSettingsEvent: event<undefined>()("wisper:open-settings-event"),
   },
   screenAsk: {
     configure: request<ScreenAskConfiguration | null, ScreenShortcutStatuses>()("screen-ask:configure"),

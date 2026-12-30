@@ -6,11 +6,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
 
-export function decodeWisperAvailable(value: unknown): boolean {
-  if (typeof value === "boolean") return value;
-  throw new Error("Invalid wisper availability.");
-}
-
 export const decodeWisperStateEvent: (value: unknown) => WisperStateEvent = guardedDecoder(
   isWisperStateEvent,
   "wisper state event",
