@@ -755,7 +755,7 @@ function readSteerAnswers(messages: readonly ConversationMessage[], agent: Speec
     if (!message.always && Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) return false;
     const sent = messages.find((entry) => entry.id === message.messageId);
     if (!sent?.turnId) return true;
-    if (!sent.steered) return false;
+    if (!joinedRunningTurn(messages, sent)) return false;
     send.turnId = sent.turnId;
     const answer = steerAnswer(messages, sent, sent.turnId);
     if (!answer) return true;
@@ -768,6 +768,15 @@ function readSteerAnswers(messages: readonly ConversationMessage[], agent: Speec
   });
   if (left.length > 0) dictatedSends.set(key, left);
   else dictatedSends.delete(key);
+}
+
+function joinedRunningTurn(messages: readonly ConversationMessage[], sent: ConversationMessage): boolean {
+  if (sent.steered) return true;
+  const inputs = messages.filter(
+    ({ turnId, author }) => turnId === sent.turnId && (author === "user" || author === "agent"),
+  );
+  const startedAt = inputs.find((input) => input.turnStartedAt)?.turnStartedAt ?? inputs[0]?.createdAt;
+  return startedAt !== undefined && sent.createdAt > startedAt;
 }
 
 function steerAnswer(
@@ -821,7 +830,7 @@ async function readSteerAnswer(
 
 function joinedAt(messages: readonly ConversationMessage[], message: DictatedMessage): string {
   const sent = messages.find((entry) => entry.id === message.messageId);
-  if (sent) return sent.steered ? sent.createdAt : "";
+  if (sent) return joinedRunningTurn(messages, sent) ? sent.createdAt : "";
   return message.turnId === message.startedTurnId ? "" : new Date(message.dictatedAt).toISOString();
 }
 
