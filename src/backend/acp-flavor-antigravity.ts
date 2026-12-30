@@ -7,6 +7,7 @@ import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
 import {
   ACP_WORK_HOLD_MAX_MS,
+  type AcpChatProcess,
   type AcpFlavor,
   ANTIGRAVITY_GOAL_MARKERS,
   antigravityModelRefused,
@@ -431,14 +432,15 @@ function mayServeOtherChats(log: string, sessionId: string): boolean {
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
-  sharesProcess: boolean,
+  chatProcess: AcpChatProcess | null,
   { since = Date.now() - GEMINI_LOG_RECENT_MS, chatFailed = true } = {},
 ): string | null {
   const prompt = `${GEMINI_PROMPT_LOG}${sessionId}`;
-  for (const log of antigravityRecentLogs(argv, since)) {
+  if (chatProcess && chatProcess.pid === null) return null;
+  for (const log of antigravityRecentLogs(argv, since, chatProcess ? `-${chatProcess.pid}.log` : undefined)) {
     const at = log.lastIndexOf(prompt);
     if (at < 0) continue;
-    if (!sharesProcess || !mayServeOtherChats(log, sessionId)) {
+    if (!chatProcess?.shared || !mayServeOtherChats(log, sessionId)) {
       const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
       return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
     }
@@ -457,7 +459,7 @@ function antigravityRefusedMcpTools(
   text: string,
   argv: readonly string[],
   sessionId: string,
-  sharesProcess: boolean,
+  chatProcess: AcpChatProcess | null,
 ): string[] {
   const answered = namedRefusedMcpTools(text);
   if (answered.length > 0) return answered;
@@ -467,7 +469,7 @@ function antigravityRefusedMcpTools(
   const schemas = join(home, appData, "mcp");
   const google = googleRefusedMcpTools(text, schemas);
   if (google.length > 0 || !GEMINI_TERMINATED_ANSWER.test(text)) return google;
-  const log = antigravityLastPromptLog(argv, sessionId, sharesProcess);
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess);
   if (log === null) return [];
   const named = namedRefusedMcpTools(log);
   return named.length > 0 ? named : googleRefusedMcpTools(log, schemas);
@@ -477,10 +479,10 @@ function antigravityLoggedFailure(
   text: string,
   argv: readonly string[],
   sessionId: string,
-  sharesProcess: boolean,
+  chatProcess: AcpChatProcess | null,
 ): string | null {
   if (!GEMINI_TERMINATED_ANSWER.test(text)) return null;
-  const causes = antigravityLastPromptLog(argv, sessionId, sharesProcess)?.match(
+  const causes = antigravityLastPromptLog(argv, sessionId, chatProcess)?.match(
     new RegExp(GEMINI_EXECUTOR_ERROR.source, "gu"),
   );
   return causes?.at(-1)?.trim() ?? null;
@@ -492,9 +494,9 @@ function antigravitySilentFailure(
   argv: readonly string[],
   sessionId: string,
   since: number,
-  sharesProcess: boolean,
+  chatProcess: AcpChatProcess | null,
 ): string | null {
-  const log = antigravityLastPromptLog(argv, sessionId, sharesProcess, { since, chatFailed: false });
+  const log = antigravityLastPromptLog(argv, sessionId, chatProcess, { since, chatFailed: false });
   return log?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
 }
 

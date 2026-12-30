@@ -76,7 +76,7 @@ serveFakeAcpAgent(
       const text = promptText(request);
       logEntry({ event: "prompt", pid: process.pid, sessionId, text });
       if (text.includes("fail")) {
-        writeFailuresOfTwoChats(sessionId);
+        if (!text.includes("unlogged")) writeFailuresOfTwoChats(sessionId);
         peer.say(sessionId, "\n⚠ Agent execution terminated due to error.\n");
         peer.reply(request, { stopReason: "end_turn" });
         return;

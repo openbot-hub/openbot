@@ -235,10 +235,27 @@ async function refusedSignIn(): Promise<void> {
 }
 
 async function sharedLog(): Promise<void> {
-  const agent = await open("shared-log");
-  const { error, status } = await runTurn(agent.client, await agent.chat(), { ...TURN, text: "fail" });
-  assert.equal(status, "failed");
-  assert.equal(error, sourceText("error.provider.antigravityTurnStopped"), "A chat shows no failure of another chat.");
+  const added = await mcpServer("added", 0);
+  let offered: McpServerConfig[] = [];
+  const agent = await open("shared-log", { context: { mcpServers: () => offered } });
+  const thread = await agent.chat();
+  const generic = sourceText("error.provider.antigravityTurnStopped");
+  const shared = await runTurn(agent.client, thread, { ...TURN, text: "fail" });
+  assert.equal(shared.status, "failed");
+  assert.equal(shared.error, generic, "A chat shows no failure of another chat.");
+  const sharedProcess = await agent.processOf(thread);
+  offered = [added];
+  const turn = await beginTurn(agent.client, thread, "wait");
+  await waitForProvider("the prompt", async () => (await agent.entries("prompt")).length === 2);
+  await stopTurn(agent.client, thread, turn);
+  const own = await runTurn(agent.client, thread, { ...TURN, text: "fail unlogged" });
+  assert.notEqual(
+    await agent.processOf(thread),
+    sharedProcess,
+    "The new MCP server moves the chat to its own process.",
+  );
+  assert.equal(own.status, "failed");
+  assert.equal(own.error, generic, "A moved chat does not read the log of the shared process.");
 }
 
 async function mcpServers(): Promise<void> {

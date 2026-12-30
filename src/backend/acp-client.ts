@@ -66,6 +66,7 @@ import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from
 import {
   ACP_WORK_HOLD_MAX_MS,
   type AcpAgentRetryCause,
+  type AcpChatProcess,
   type AcpCompactionNotice,
   type AcpConnectionFailure,
   type AcpContextUse,
@@ -3183,8 +3184,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.options.sharesSessionProcess === true && this.#closesSessions && this.#supportsSessionResume;
   }
 
-  #inSharedProcess(thread: AcpThread): boolean {
-    return thread.transport === null && this.#sharesSessionProcess;
+  #chatProcess(thread: AcpThread): AcpChatProcess | null {
+    if (!this.#sharesSessionProcess) return null;
+    return { pid: (thread.transport ?? this.#transport).pid, shared: thread.transport === null };
   }
 
   #mcpServersNeedOwnProcess(cwd: string, usable: readonly UsableMcpServer[], given: readonly AcpMcpServer[]): boolean {
@@ -5192,7 +5194,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (failureAt !== null) {
           const answer = failure || turn.text.trim();
           const logged =
-            sdkHarness.loggedFailure?.(answer, this.options.argv, thread.id, this.#inSharedProcess(thread)) ?? null;
+            sdkHarness.loggedFailure?.(answer, this.options.argv, thread.id, this.#chatProcess(thread)) ?? null;
           if (logged) this.emit("diagnostic", this.#redact(logged));
           const detail = logged ?? answer;
           turn.text = failure ? turn.text.slice(0, failureAt) : "";
@@ -6416,7 +6418,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     for (const [server, turnId] of thread.leftOutMcpServers) if (turnId !== turn.id) refusable.push(server);
     if (refusable.length === 0 || !harness?.refusedMcpTools) return undefined;
     const names = [...refusable.map((entry) => entry.name), ...this.#ownMcpServerNames(thread.cwd)];
-    for (const tool of harness.refusedMcpTools(text, this.options.argv, thread.id, this.#inSharedProcess(thread))) {
+    for (const tool of harness.refusedMcpTools(text, this.options.argv, thread.id, this.#chatProcess(thread))) {
       const name = names
         .filter((candidate) => tool.startsWith(`mcp_${candidate}_`))
         .sort((a, b) => b.length - a.length)[0];
@@ -8009,7 +8011,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const sdkHarness = this.#flavor.sdkHarness;
     const logged =
-      sdkHarness?.silentFailure?.(this.options.argv, thread.id, turn.startedAt, this.#inSharedProcess(thread)) ?? null;
+      sdkHarness?.silentFailure?.(this.options.argv, thread.id, turn.startedAt, this.#chatProcess(thread)) ?? null;
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
     if (logged) this.emit("diagnostic", this.#redact(logged));
     const accountDisabled = logged !== null && sdkHarness?.accountDisabled?.test(logged) === true;
