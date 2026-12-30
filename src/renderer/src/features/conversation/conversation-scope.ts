@@ -3925,7 +3925,7 @@ export function createConversationViewScope(props: ConversationProps) {
       keepsRecording: !channel && taskId === null,
       inChannel: Boolean(channel),
       agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
-      end: () => controller.voiceSessions.stop({ agentId, taskId }),
+      end: () => endVoiceChat(chat),
       keepWords: (words) => keepSpokenWords(chat, serverId, words),
       showFailure: (message) => {
         if (taskId === null) setConversationError({ agentId, serverId }, message);
