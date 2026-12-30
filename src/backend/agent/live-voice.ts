@@ -184,7 +184,7 @@ class LiveVoiceFailed extends Schema.TaggedError<LiveVoiceFailed>()("LiveVoiceFa
   cause: Schema.Defect(),
 }) {}
 
-const shownReason = (redacted: string) => redacted.replace(UNSCANNED_PART, "").trim();
+const withoutUnscanned = (redacted: string) => redacted.replace(UNSCANNED_PART, "").trim();
 const liveStep = <A>(run: () => A) => Effect.try({ try: run, catch: (cause) => new LiveVoiceFailed({ cause }) });
 const liveFailure = (text: string) => new LiveVoiceFailed({ cause: new Error(text) });
 const toLiveVoiceFailed = Effect.mapError(
@@ -1016,9 +1016,7 @@ export class LiveVoice {
     const loggedReason = sourceTextValues(message, "error.voice.live.failed")?.reason;
     if (loggedReason === undefined)
       logger.warn("Codex could not start live voice.", { reason: this.#logReason(message) });
-    const reason = Array.from(loggedReason ?? shownReason(this.#hooks.redact(message)))
-      .slice(0, START_REASON_LIMIT)
-      .join("");
+    const reason = this.#shownReason(loggedReason ?? message, START_REASON_LIMIT);
     return liveFailure(
       reason
         ? sourceText("error.voice.live.startFailed", { reason })
@@ -1031,7 +1029,7 @@ export class LiveVoice {
     const text = this.#plainText(message, session.agentId) ?? this.#connectionLost(message);
     if (text) return text;
     logger.warn("Codex ended live voice with an error.", { reason: this.#logReason(message) });
-    const reason = shownReason(this.#hooks.redact(message)).slice(0, REASON_LIMIT);
+    const reason = this.#shownReason(message, REASON_LIMIT);
     if (reason) return sourceText("error.voice.live.failed", { reason });
     return sourceText(
       Deferred.isDoneUnsafe(session.answer) ? "error.voice.live.disconnected" : "error.voice.live.startFailedNoReason",
@@ -1042,6 +1040,13 @@ export class LiveVoice {
     if (cause instanceof Error && !cause.message && cause.cause !== undefined)
       return this.#causeReason({ cause: cause.cause });
     return this.#logReason(cause instanceof Error ? cause.message : String(cause));
+  }
+
+  #shownReason(message: string, limit: number): string {
+    const cut = Array.from(withoutUnscanned(this.#hooks.redact(message)))
+      .slice(0, limit)
+      .join("");
+    return withoutUnscanned(this.#hooks.redact(cut));
   }
 
   #logReason(message: string): string {

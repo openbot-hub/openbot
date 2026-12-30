@@ -315,6 +315,8 @@ const START_REFUSED = sourceText("error.voice.live.refused");
 const CALL_UNAVAILABLE = sourceText("error.voice.live.unavailable");
 const NO_REASON = sourceText("error.voice.live.startFailedNoReason");
 const CUT_JSON = '{"error":{"message":"private-value';
+const longJson = (length: number) =>
+  `unexpected status 500 Internal Server Error: ${JSON.stringify({ error: { message: "word ".repeat(length / 5) } })}`;
 const startFailed = (reason: string) => sourceText("error.voice.live.startFailed", { reason });
 const CLOUDFLARE_REGION =
   "Access blocked by Cloudflare. This usually happens when connecting from a restricted region (status 403 Forbidden)";
@@ -341,6 +343,8 @@ const START_ERRORS = [
   { message: "unexpected status 404 Not Found: realtime websocket handshake failed", shown: CALL_UNAVAILABLE },
   { message: CUT_JSON, shown: NO_REASON },
   { message: `The call failed: ${CUT_JSON}`, shown: startFailed("The call failed") },
+  { message: longJson(300), shown: startFailed("unexpected status 500 Internal Server Error") },
+  { message: longJson(1_500), shown: startFailed("unexpected status 500 Internal Server Error") },
 ] as const;
 
 async function startAgain() {
@@ -1651,6 +1655,7 @@ try {
   for (const { message, shown } of START_ERRORS) {
     const text = await startErrorText(message);
     assert.equal(text, shown);
+    assert.doesNotMatch(redactText(text), /redacted-unscanned/u);
     startErrors.push({ message, text });
   }
 
@@ -1668,6 +1673,10 @@ try {
   assert.equal(
     await endedText(`The call failed: ${CUT_JSON}`),
     sourceText("error.voice.live.failed", { reason: "The call failed" }),
+  );
+  assert.equal(
+    await endedText(longJson(1_500)),
+    sourceText("error.voice.live.failed", { reason: "unexpected status 500 Internal Server Error" }),
   );
   await endedText(SECRET_REASON);
   signedOut = true;
