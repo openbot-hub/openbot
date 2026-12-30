@@ -532,7 +532,14 @@ import type { HostSharedInstructions } from "./ipc-host-shared-instructions";
 import type { HostSignalHomeSettings } from "./ipc-host-signal-home";
 import type { HostTimezoneSettings } from "./ipc-host-timezone";
 import type { HostTurnLimits, HostTurnLimitsInput } from "./ipc-host-turn-limits";
-import type { DeleteHostedSiteInput, HostedSiteList } from "./ipc-hosted-sites";
+import type {
+  BuyHostedSiteSlotsInput,
+  DeleteHostedSiteInput,
+  HostedSiteList,
+  HostedSiteSlotPurchaseResult,
+  HostedSiteSummary,
+  SetHostedSiteLiveBudgetInput,
+} from "./ipc-hosted-sites";
 import type {
   ApplyInstanceTransferInput,
   CopyInstanceAgentsInput,
@@ -932,6 +939,14 @@ import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { StudioAppInput, StudioAppResult } from "./studio-apps";
+import type {
+  StudioExploreHostInput,
+  StudioExploreHostResult,
+  StudioExploreListInput,
+  StudioExploreListResult,
+  StudioExploreRecordRemixInput,
+  StudioExploreRecordRemixResult,
+} from "./studio-explore";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { BrowserSiteDataClear } from "./team-protocol/browser-site-data-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
@@ -1189,6 +1204,11 @@ export const IPC_ENDPOINTS = {
     history: scopedRequest<StudioHistoryInput, StudioHistoryResult>()("game-studio:history"),
     share: scopedRequest<StudioShareInput, StudioShareResult>()("game-studio:share"),
     app: scopedRequest<StudioAppInput, StudioAppResult>()("game-studio:app"),
+    exploreList: request<StudioExploreListInput, StudioExploreListResult>()("game-studio:explore-list"),
+    exploreRecordRemix: request<StudioExploreRecordRemixInput, StudioExploreRecordRemixResult>()(
+      "game-studio:explore-record-remix",
+    ),
+    exploreHost: scopedRequest<StudioExploreHostInput, StudioExploreHostResult>()("game-studio:explore-host"),
     capture: request<StudioCaptureArea, Uint8Array>()("game-studio:capture"),
     engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
     build: request<{ agentId: string }, void>()("game-studio:build"),
@@ -1858,6 +1878,12 @@ export const IPC_ENDPOINTS = {
   hostedSites: {
     list: scopedQuery<HostedSiteList, "required">()("hosted-sites:list"),
     delete: scopedRequest<DeleteHostedSiteInput, void, "required">()("hosted-sites:delete"),
+    setLiveCreditCap: scopedRequest<SetHostedSiteLiveBudgetInput, HostedSiteSummary, "required">()(
+      "hosted-sites:set-live-budget",
+    ),
+    buySiteSlots: scopedRequest<BuyHostedSiteSlotsInput, HostedSiteSlotPurchaseResult, "required">()(
+      "hosted-sites:buy-slots",
+    ),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),

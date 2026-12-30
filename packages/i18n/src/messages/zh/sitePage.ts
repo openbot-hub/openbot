@@ -144,6 +144,9 @@ export const messages = {
     "在应用中打开“积分”，即可为自己或服务器购买积分包。每位拥有许可证的人每月可获得 {amount} 积分。未使用的许可证积分每月到期。",
   "sitePage.credits.googleAppsBody":
     "通过 OpenBot 登录 Google 时，每台服务器上的 Gmail、Google 日历和 Google 云端硬盘每月共享 {free} 次免费调用。超出后，每 1 积分可调用 {perCredit} 次。在 Gmail 中，每次搜索邮件会话或获取草稿列表均计为 {search} 次调用。",
+  "sitePage.credits.hosting": "应用托管与实时数据",
+  "sitePage.credits.hostingBody":
+    "已发布的网站和应用永久在线，静态页面不消耗点数。实时功能（多人联机、问卷、排行榜与共享状态）每个账号每月包含少量免费额度。超出后可按应用开启点数并设置月度上限：1 点数约等于 50 分钟多人联机或 2,000 次保存与回答。额外站点名额每个 {slotCredits} 点数。",
   "sitePage.credits.unavailable": "暂时无法显示模型价格。",
   "sitePage.credits.search": "搜索模型或开发商",
   "sitePage.credits.categories": "模型类型",

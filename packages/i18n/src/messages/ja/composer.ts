@@ -91,7 +91,8 @@ export const messages = {
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で OpenBot にマイクの使用を許可してください。",
-  "composer.voice.noMicrophone": "使用できるマイクがありません。",
+  "composer.voice.noMicrophone":
+    "OpenBot はマイクを見つけられませんでした。マイクを接続し、サウンド設定で選んでください。他のアプリで使える場合は、セキュリティソフトで OpenBot を許可してから、もう一度お試しください。",
   "composer.voice.startFailed": "OpenBot は音声の録音を開始できませんでした。",
   "composer.voice.microphoneUnavailable":
     "OpenBot はマイクを開けませんでした。マイクを使用している他のアプリを閉じ、マイクが接続され、システム設定で許可されていることを確認してから、もう一度お試しください。",
@@ -143,6 +144,12 @@ export const messages = {
   "composer.voice.languageNotice.action": "別の言語を話す",
   "composer.voice.liveLanguageNotice":
     "ライブ音声が違う言語で書き取った場合は、話す言語を選んでください。次の通話から、その言語として聞き取ります。",
+  "composer.voice.gptLiveNotice":
+    "この音声会話はこのコンピューターの音声を使っています。GPT ライブ音声は、ChatGPT のサインインでリアルタイムに会話できます。その場合、音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT ライブ音声はオフです。サーバーの ChatGPT のサインインでリアルタイムに会話します。音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.action": "GPT ライブ音声を使う",
+  "composer.voice.gptLiveNotice.saved": "GPT ライブ音声をオンにしました。次の音声会話から使われます。",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
   "composer.send.message": "メッセージを送信",

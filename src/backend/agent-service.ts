@@ -260,6 +260,7 @@ import { OUTLOOK_MAIL_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
+import type { StudioExploreHostInput, StudioExploreHostResult } from "@openbot/contracts/studio-explore";
 import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import type { AttentionQueueItem } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { browserPermissionRequests } from "@openbot/contracts/team-protocol/browser-permissions-v1";
@@ -8409,6 +8410,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (input.kind === "share" && this.#studioBusy(agent.id))
       return Effect.succeed({ kind: "refused", problem: "busy" });
     return this.#studioShare.request(input, agent);
+  }
+
+  studioExplore(input: StudioExploreHostInput): Effect.Effect<StudioExploreHostResult, { readonly cause: unknown }> {
+    const agent = this.#store.get(input.agentId);
+    if (!agent || !isStudioProject(agent) || !this.#studioShare) return Effect.succeed({ kind: "unavailable" });
+    if (input.kind === "publish" && this.#studioBusy(agent.id))
+      return Effect.succeed({ kind: "refused", problem: "busy" });
+    return this.#studioShare.explore(input, agent);
   }
 
   studioApp(

@@ -830,17 +830,16 @@ On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of 
 **Share with friends** publishes the app with the hosted sites of the account service
 (`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the app name and a random
 part, and search engines are told not to list it. Anyone who has the link can open it. The limits, the
-report page and the operator block are those of a hosted site. The link works for 30 days, or for one
-year when the account has a paid plan at that time. The account service sets the date
-(`siteLifetime`). **Update** publishes the app again and starts a new period. **Stop sharing** deletes the site.
+report page and the operator block are those of a hosted site. The link has no end date. **Update**
+publishes the app again at the same address. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page, with the files that are embedded in it, for a known key format or a saved secret, and
 refuses to share when it finds one. For a Godot game it also checks the text files of the project. A plain password that is not saved in OpenBot is not found.
 The host keeps the site and a hash of the published page of each shared app in `openbot-shared-games-v1.json`,
 so the dialog can say that friends still see an older version. A server move does not copy this file.
-**Make this a new server** clears it: the old links belong to the old server, and they stop at their
-end date.
+**Make this a new server** clears it: the old links belong to the old server, and they work until
+the owner deletes the sites.
 
 A shared Godot game loads the engine from `/_openbot/game-engine/<version>/` on its own host name.
 The site router reads these files from the site bucket. `bun run sites:engine` uploads them; see
@@ -899,8 +898,12 @@ room with up to 4 players sends each change at once. A larger room sends one fra
 
 Each live call has a price (`LIVE_COST` in `apps/site-router/src/live-budget.ts`), which is not lower than
 the Cloudflare price of its requests, rows and awake time. `LiveSite` pays from a small purse, and gets
-more from one `LiveBudget` object that counts the spending of the app, of the account that shares it and
-of all apps. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
+more from one `LiveBudget` object that counts the spending of the account that shares it and of all apps.
+Each account has a free allowance of $0.01 each month for all its apps. After that, `LiveBudget` buys credits
+(1 credit is $0.01 of live usage) from `POST /v1/internal/live-credits` of the account service, up to the monthly
+credit limit of the site (`liveCreditCap` in the route manifest, 0 by default). It saves each purchase with its
+request ID before it asks. When the answer is lost, it asks again with the same ID, and the account service
+charges a request ID one time. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
 room that is open at that moment closes at its next report, not more than 5 minutes later. A page that only follows shared values stops in 10
 minutes or less. The owner can still
 read the answers. **Stop sharing** does not reset the count. When `LiveBudget` does not answer, live calls stop
@@ -923,7 +926,7 @@ marks the link as stopped, and tries again each 30 minutes. A new link of the sa
 answers are saved. The owner calls work without the site: `LiveSite` compares the key itself. The server
 refuses a wrong owner key with 401. The host then handles the link as one with no live data of its own, so
 a stop always ends. `LiveSite` also looks at its site each day. It deletes its data when the site is gone, or
-7 days after the end date of the link.
+7 days after the end date of a site that still has one.
 
 The agent reads this data with `openbot.app_visitor_data`. The text comes from strangers, so the tool
 result says that it is data and not instructions. The tool can reset shared values and scores only for a

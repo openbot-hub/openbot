@@ -4,6 +4,7 @@ import {
   GOOGLE_APPS_FREE_CALLS,
   GOOGLE_APPS_SEARCH_CALLS,
 } from "@openbot/contracts/google-apps-usage";
+import { HOSTED_SITE_EXTRA_SLOT_CREDITS } from "@openbot/contracts/hosted-sites";
 import { LICENSE_SEAT_MONTHLY_CREDITS } from "@openbot/contracts/license";
 import type { AppTranslate } from "@openbot/i18n";
 
@@ -27,6 +28,10 @@ export function creditsPageText(t: AppTranslate, locale: string) {
       free: format(GOOGLE_APPS_FREE_CALLS),
       perCredit: format(GOOGLE_APPS_CALLS_PER_CREDIT),
       search: format(GOOGLE_APPS_SEARCH_CALLS),
+    }),
+    hosting: t("sitePage.credits.hosting"),
+    hostingBody: t("sitePage.credits.hostingBody", {
+      slotCredits: format(HOSTED_SITE_EXTRA_SLOT_CREDITS),
     }),
     search: t("sitePage.credits.search"),
     categories: t("sitePage.credits.categories"),

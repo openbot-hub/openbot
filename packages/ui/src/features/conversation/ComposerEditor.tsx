@@ -33,6 +33,7 @@ import type {
   ComposerThreadMessageMatch,
 } from "../../data";
 import { useText } from "../../text";
+import { liveTextParts } from "../../voice-segments";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { PluginIcon } from "../marketplace/PluginIcon";
 import { AnchoredTooltip } from "./AnchoredTooltip";
@@ -714,8 +715,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
 
-  const dictationWords = createMemo(() => props.dictation?.text.trim().split(/\s+/u).filter(Boolean) ?? []);
-  const dictating = () => dictationWords().length > 0;
+  const dictationWords = createMemo(() => liveTextParts(props.dictation?.text ?? ""));
+  const dictating = createMemo(() => dictationWords().length > 0);
   let dictationView: HTMLDivElement | undefined;
   let dictationDraft: HTMLDivElement | undefined;
   createEffect(
@@ -1411,7 +1412,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       : undefined
                   }
                 >
-                  {index() === 0 ? word : ` ${word}`}
+                  {word}
                 </span>
               )}
             </For>

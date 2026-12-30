@@ -1790,7 +1790,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} / {limit}" },
   "mobile.server.sites.usage": { other: "{used} / {count} サイト" },
   "mobile.server.sites.expiryNote":
-    "サイトは公開から 30 日後に期限切れになります。サイトの公開や更新はエージェントに依頼してください。",
+    "サイトは削除するまで公開されます。サイトの公開や更新はエージェントに依頼してください。",
   "mobile.server.sites.empty": "このサーバーには公開サイトがまだありません。エージェントに公開を依頼してください。",
   "mobile.server.sites.loading": "サイトを読み込んでいます…",
   "mobile.server.sites.loadFailed": "公開サイトを読み込めませんでした。",

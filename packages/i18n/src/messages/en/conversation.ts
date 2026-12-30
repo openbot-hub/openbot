@@ -179,7 +179,7 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.talkMode.push": "Push to talk",
   "conversation.voice.holdToTalk": "Hold to talk",
   "conversation.voice.downloading": "Getting ready {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live voice cannot start",
+  "conversation.voice.liveCodexMissing.title": "GPT live voice cannot start",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is not downloaded on the computer that runs this agent. This conversation uses the OpenBot voice.",
   "conversation.voice.spaceKey": "Space",

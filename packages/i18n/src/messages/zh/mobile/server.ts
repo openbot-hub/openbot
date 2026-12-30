@@ -1687,7 +1687,7 @@ export const messages = {
   "mobile.server.sites.usage": {
     other: "已用 {used} / {count} 个站点",
   },
-  "mobile.server.sites.expiryNote": "站点在发布 30 天后到期。请让助手发布或更新站点。",
+  "mobile.server.sites.expiryNote": "站点会一直在线，直到你将其删除。请让助手发布或更新站点。",
   "mobile.server.sites.empty": "此服务器还没有托管站点。请让助手发布一个。",
   "mobile.server.sites.loading": "网站加载中…",
   "mobile.server.sites.loadFailed": "托管网站加载失败。",

@@ -100,6 +100,11 @@ export interface VoiceLanguageOffer extends ConversationTarget {
   saveLive?: SaveLiveLanguage;
 }
 
+export interface GptLiveVoiceOffer extends ConversationTarget {
+  startsCall: boolean;
+  serverSignIn: boolean;
+}
+
 export interface VoiceLiveTranscript extends ConversationTarget {
   text: string;
   threadKey?: string | undefined;

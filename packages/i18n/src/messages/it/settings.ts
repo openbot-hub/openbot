@@ -801,6 +801,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "I tuoi accessi su tutti i computer e telefoni",
   "settings.profile.deletion.dialog.deletedServers":
     "Il collegamento dei tuoi server a OpenBot, le tue iscrizioni e i tuoi inviti aperti",
+  "settings.profile.deletion.dialog.deletedSites": "I tuoi siti web e le tue app in “Esplora”",
   "settings.profile.deletion.dialog.kept": "Conservato",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenti, chat e file sui tuoi computer e server. Non li hanno mai lasciati.",
@@ -878,17 +879,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Tutti i membri del server con l’accesso effettuato possono richiedere un aggiornamento quando questo computer è inattivo. Proprietari e amministratori possono anche forzare un riavvio.",
   "settings.hostedSites.title": "Siti online",
+  "settings.hostedSites.edits": "Nuove modifiche",
+  "settings.hostedSites.paused": "In pausa",
+  "settings.hostedSites.manage": "Gestisci",
+  "settings.hostedSites.manageLabel": "Gestisci {title}",
+  "settings.hostedSites.delete": "Elimina sito",
   "settings.hostedSites.unavailable": "L’hosting dei siti non è disponibile.",
   "settings.hostedSites.usage": {
     one: "{used} su {count} sito",
     many: "{used} su {count} di siti",
     other: "{used} su {count} siti",
   },
-  "settings.hostedSites.expiryNote":
-    "I siti scadono dopo 30 giorni dalla pubblicazione. Chiedi a un agente di pubblicare o aggiornare un sito.",
   "settings.hostedSites.empty": "Questo server non ha ancora siti ospitati. Chiedi a un agente di pubblicarne uno.",
-  "settings.hostedSites.expires": "Scadenza: {date}",
-  "settings.hostedSites.expiryUnavailable": "Scadenza non nota",
+  "settings.hostedSites.limitSaveFailed": "Impossibile salvare il limite.",
+  "settings.hostedSites.slotBuyFailed": "Impossibile aggiungere uno spazio per sito.",
   "settings.hostedSites.blocked": "Bloccato",
   "settings.hostedSites.unlinked": "Senza collegamento a un server",
   "settings.hostedSites.openLabel": "Vai a {hostname}",
@@ -998,7 +1002,7 @@ export const messages = {
     "OpenBot rileva su questo computer quando finisci di parlare. Può inviare le tue parole prima che termini la pausa indicata sotto.",
   "settings.voice.pause.title": "Pausa prima dell’invio",
   "settings.voice.pause.description":
-    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di Codex e Gemini trova la fine da sola.",
+    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di GPT e Gemini trova la fine da sola.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizzata",
   "settings.voice.pause.range": "Inserisci un valore da {min} a {max} secondi.",
@@ -1023,11 +1027,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Leggi le risposte ad alta voce",
   "settings.voice.speech.readReplies.description":
     "Quando detti un messaggio, la risposta viene letta ad alta voce. Detta di nuovo per fermarla.",
-  "settings.voice.speech.codexLive.title": "Voce dal vivo di Codex",
+  "settings.voice.speech.codexLive.title": "Voce dal vivo di GPT",
   "settings.voice.speech.codexLive.description":
-    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con il tuo accesso a Codex. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
+    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con il tuo accesso a ChatGPT. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con l'accesso a Codex del server. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
+    "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con l'accesso a ChatGPT del server. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
   "settings.voice.geminiLive.title": "Voce dal vivo di Gemini",
   "settings.voice.geminiLive.description":
     "Le conversazioni vocali con qualsiasi agente usano Gemini 4 Live con la tua chiave API di Gemini. La tua voce, le tue richieste e le risposte dell'agente vanno a Google.",
@@ -1165,11 +1169,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Scegli le lingue che parli. TinyASR installa l’inglese e un piccolo pacchetto per ogni lingua qui e le rileva automaticamente.",
   "settings.voice.languages.description":
-    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
-  "settings.voice.languages.liveDescription": "La voce dal vivo di Codex si aspetta di sentire queste lingue.",
+    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti. Anche la voce dal vivo di GPT si aspetta di sentire queste lingue.",
+  "settings.voice.languages.liveDescription": "La voce dal vivo di GPT si aspetta di sentire queste lingue.",
   "settings.voice.languages.edit": "Modifica lingue preferite",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
+    "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue. Anche la voce dal vivo di GPT si aspetta di sentire queste lingue.",
   "settings.voice.languages.search": "Cerca lingue",
   "settings.voice.languages.chosen": "Le tue lingue",
   "settings.voice.languages.all": "Tutte le lingue",

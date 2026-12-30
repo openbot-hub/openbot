@@ -156,6 +156,9 @@ export const messages = {
     "Open Credits in de app om een pakket voor jezelf of voor een server te kopen. Elke persoon met een licentie krijgt elke maand {amount} credits. Ongebruikte licentiecredits vervallen elke maand.",
   "sitePage.credits.googleAppsBody":
     "Als je via OpenBot bij Google inlogt, delen Gmail, Google Agenda en Google Drive elke maand {free} gratis aanroepen per server. Daarna krijg je voor 1 credit {perCredit} aanroepen. In Gmail telt elke zoekopdracht naar gesprekken of elk verzoek om de lijst met concepten als {search} aanroepen.",
+  "sitePage.credits.hosting": "App-hosting en live gegevens",
+  "sitePage.credits.hostingBody":
+    "Gepubliceerde websites en apps blijven zonder vervaldatum online en gebruiken geen credits voor statische pagina’s. Live functies (multiplayer, enquêtes, ranglijsten en gedeelde status) bevatten een kleine maandelijkse startlimiet per account. Daarna schakel je credits per app in met een maandlimiet: 1 credit dekt ongeveer 50 minuten multiplayer of 2.000 antwoorden en opslagacties. Extra siteplekken kosten {slotCredits} credits per stuk.",
   "sitePage.credits.unavailable": "De modelprijzen zijn tijdelijk niet beschikbaar.",
   "sitePage.credits.search": "Zoek modellen of aanbieders",
   "sitePage.credits.categories": "Modeltypen",

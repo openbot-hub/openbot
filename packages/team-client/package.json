@@ -63,6 +63,7 @@
     "./vault-csv-parts": "./src/vault-csv-parts.ts",
     "./vault-import-fit": "./src/vault-import-fit.ts",
     "./marketplace-catalog": "./src/marketplace-catalog.ts",
+    "./studio-explore-catalog": "./src/studio-explore-catalog.ts",
     "./hosted-server-wake": "./src/hosted-server-wake.ts",
     "./focus-use": "./src/focus-use.ts",
     "./meet-transcript": "./src/meet-transcript.ts",
