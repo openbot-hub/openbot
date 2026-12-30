@@ -331,6 +331,7 @@ export interface AcpFlavor {
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResultsAsText?: true;
+  cancelsMcpForms?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;

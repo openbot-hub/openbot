@@ -1916,7 +1916,8 @@ export class OpenBotToolRouter {
     if (this.#attention.takeOwnerCardHandOver(request.id)) return hiddenMcpToolWaitingResult();
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const relayed =
-      client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments) ?? Effect.succeed(null);
+      client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments, startedAt) ??
+      Effect.succeed(null);
     const outcome = yield* Effect.result(
       relayed.pipe(
         Effect.flatMap((answer) =>

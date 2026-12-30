@@ -165,6 +165,7 @@ export interface AgentClient {
     config: McpServerConfig,
     tool: string,
     args: McpToolArguments,
+    startedAt?: number,
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;

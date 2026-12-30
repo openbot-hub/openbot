@@ -173,6 +173,7 @@ import {
   LocalMcpBridge,
   type LocalMcpSession,
 } from "./local-mcp-bridge";
+import type { McpApprovalHandler } from "./mcp-oauth-proxy";
 import { isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
 import {
   type AcpMcpServer,
@@ -199,6 +200,7 @@ import {
   withoutPeerMcpServersParam,
 } from "./mcp-provider-shapes";
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
+import type { StdioMcpForms } from "./mcp-stdio-forms";
 import {
   type RelayedMcpToolOutcome,
   type StdioMcpLaunch,
@@ -1133,6 +1135,7 @@ export interface AcpProviderOptions {
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
   mcpReconnect?: McpReconnectSource | undefined;
+  mcpApproval?: McpApprovalHandler | undefined;
   mcpAddresses?: McpAddressLease | undefined;
   authenticate?(
     connection: ClientSideConnection,
@@ -1914,8 +1917,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     config: McpServerConfig,
     tool: string,
     args: McpToolArguments,
+    startedAt?: number,
   ): Effect.Effect<RelayedMcpToolOutcome | null> {
-    return this.#relayFor(externalThreadId, config)?.callTool(tool, args) ?? Effect.succeed(null);
+    return this.#relayFor(externalThreadId, config)?.callTool(tool, args, startedAt) ?? Effect.succeed(null);
   }
 
   relaysMcpServer(externalThreadId: string, config: McpServerConfig): boolean {
@@ -3466,7 +3470,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               this.#sessionMcpRefusedBy !== null && this.#sessionMcpRefusedBy === this.#initialization;
             let given = handoff.servers;
             if (stdioRelay === "all" || stdioRelay === "non-computer-use" || stdioRelay === "working-directory") {
-              const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd, stdioRelay)));
+              const relayed = providerResult(
+                yield* Effect.result(
+                  this.#relayStdioMcpServers(given, cwd, stdioRelay, (name) =>
+                    this.#mcpForms(name, agentId, () => threadRef),
+                  ),
+                ),
+              );
               given = relayed.servers;
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
@@ -3980,11 +3990,32 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return { servers: filtered, close };
   });
 
+  #mcpForms(
+    serverName: string,
+    agentId: string | null | undefined,
+    threadOf: () => AcpThread | null,
+  ): StdioMcpForms | undefined {
+    const ask = this.options.mcpApproval;
+    const callLimitMs = this.#flavor.mcpToolCallLimitMs;
+    if (!this.#flavor.cancelsMcpForms || !ask || !agentId || callLimitMs === undefined) return undefined;
+    return {
+      limitMs: callLimitMs - MCP_TOOL_CALL_ANSWER_MARGIN_MS,
+      ask: (form, signal) => {
+        const thread = threadOf();
+        const turn = thread?.activeTurn;
+        if (!thread || !turn) return Effect.succeed(null);
+        const prompt = { ...form, serverName, origin: { itemId: null, threadId: thread.id } };
+        return this.#waitForUser(turn, ask(agentId, prompt, AbortSignal.any([signal, turn.stop.signal])));
+      },
+    };
+  }
+
   readonly #relayStdioMcpServers = Effect.fn("AcpAgentClient.relayStdioMcpServers")(function* (
     this: AcpAgentClient,
     servers: readonly AcpMcpServer[],
     cwd: string,
     stdioRelay: AcpStdioRelay,
+    formsOf?: (serverName: string) => StdioMcpForms | undefined,
   ) {
     const used: UsedRelay<StdioMcpRelay>[] = [];
     const release = ({ key, entry, generation }: UsedRelay<StdioMcpRelay>) =>
@@ -4038,6 +4069,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               launchProcess: this.options.launchProcess,
               resultsAsText: server.name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : this.#flavor.mcpResultsAsText,
               advertisePageTool: server.name === COMPUTER_USE_MCP_SERVER_NAME ? undefined : true,
+              forms: formsOf?.(server.name),
               onStartAbandoned: () =>
                 this.#reportFailedMcpServer(
                   cwd,

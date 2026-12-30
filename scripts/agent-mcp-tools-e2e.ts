@@ -41,9 +41,11 @@ import {
   namesMissingTool,
 } from "../src/backend/agent/missing-chat-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpFormAnswer } from "../src/backend/mcp-approval-relay";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
+import type { StdioMcpForms } from "../src/backend/mcp-stdio-forms";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -280,7 +282,7 @@ const answers = {
 const receive = (message) => {
   if (!message.method) {
     const id = elicited.get(message.id);
-    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result.action }] } });
+    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result?.action ?? message.error.message }] } });
     return;
   }
   log({ method: message.method, name: message.params?.name });
@@ -290,9 +292,10 @@ const receive = (message) => {
   }
   if (message.id === undefined) return;
   if (message.params?.name === "ask") {
-    elicited.set("ask", message.id);
+    const form = "ask-" + message.id;
+    elicited.set(form, message.id);
     const requestedSchema = { type: "object", properties: {} };
-    return send({ id: "ask", method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
+    return send({ id: form, method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
   }
   if (message.params?.name === "exit") process.exit(4);
   if (message.params?.name === "login") {
@@ -361,7 +364,13 @@ async function lateServer(folder: string, name: string) {
       .map((line) => JSON.parse(line));
   const pids = () => events().flatMap(({ pid, started }) => (started ? [pid] : []));
   const session = async (
-    options: { secret?: string; roots?: boolean; lateStartLimitMs?: number; args?: string[] } = {},
+    options: {
+      secret?: string;
+      roots?: boolean;
+      lateStartLimitMs?: number;
+      args?: string[];
+      forms?: StdioMcpForms;
+    } = {},
   ) => {
     const relay = await runCauseEffect(
       startStdioMcpRelay({
@@ -375,6 +384,7 @@ async function lateServer(folder: string, name: string) {
         },
         cwd: folder,
         ...(options.lateStartLimitMs ? { lateStartLimitMs: options.lateStartLimitMs } : {}),
+        ...(options.forms ? { forms: options.forms } : {}),
       }),
     );
     const client = new Client(
@@ -616,6 +626,63 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   return { failures, alwaysStarted };
 }
 
+async function checkServerForms(folder: string): Promise<string[]> {
+  const asked: string[] = [];
+  let answer: McpFormAnswer | null | "wait" = { action: "accept", content: {} };
+  const forms = (limitMs: number): StdioMcpForms => ({
+    limitMs,
+    ask: ({ tool, message }, signal) => {
+      asked.push(`${tool}: ${message}`);
+      if (answer !== "wait") return Effect.succeed(answer);
+      return Effect.callback((resume) => {
+        const close = () => resume(Effect.succeed({ action: "cancel", content: null }));
+        if (signal.aborted) close();
+        else signal.addEventListener("abort", close, { once: true });
+      });
+    },
+  });
+  const closed = sourceText("error.backend.mcpApprovalClosed");
+  const nobody = sourceText("error.backend.mcpApprovalNobodyAnswers");
+  const server = await lateServer(folder, "forms");
+  const session = await server.session({ forms: forms(60_000) });
+  const direct = async () => JSON.stringify(await session.client.callTool({ name: "ask", arguments: {} }));
+  const hidden = async (startedAt?: number) =>
+    JSON.stringify(await runCauseEffect(session.relay.callTool("ask", {}, startedAt)));
+  for (const call of [direct, hidden]) {
+    answer = { action: "accept", content: {} };
+    assert.match(await call(), /"text":"accept"/u, "OpenBot answers the server, not the client");
+    answer = { action: "decline", content: null };
+    assert.match(await call(), /"text":"decline"/u);
+    answer = null;
+    const refused = await call();
+    assert.ok(refused.includes(nobody), "a form that nobody can answer ends at once");
+    assert.equal(refused.split(nobody).length, 2, "the agent reads the reason one time");
+  }
+  const shown = asked.length;
+  assert.deepEqual([...new Set(asked)], ["ask: Continue?"]);
+  const late = await hidden(Date.now() - 61_000);
+  assert.ok(late.includes('"text":"cancel"') && late.includes(closed), "the limit counts from the start of the call");
+  assert.equal(asked.length, shown, "a call that is over its limit shows no form");
+
+  answer = "wait";
+  const stopped = new AbortController();
+  const left = session.client.callTool({ name: "ask", arguments: {} }, undefined, { signal: stopped.signal });
+  await waitUntil("the form is open", () => asked.length === shown + 1);
+  assert.match(await hidden(), /cannot tell which call/u, "two open calls get no form");
+  stopped.abort();
+  await assert.rejects(left);
+  answer = { action: "accept", content: {} };
+  assert.match(await direct(), /"text":"accept"/u, "a stopped call does not block the next form");
+  await session.stop();
+
+  answer = "wait";
+  const short = await server.session({ forms: forms(500) });
+  const expired = JSON.stringify(await short.client.callTool({ name: "ask", arguments: {} }));
+  assert.ok(expired.includes('"text":"cancel"') && expired.includes(closed), "an open form closes at the limit");
+  await short.stop();
+  return asked;
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
 const database = new OpenBotDatabase(root);
 const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
@@ -645,6 +712,7 @@ const report: {
     codexHeaders: Array<string | null>;
   };
   lateStdioStart?: LateStdioStartReport;
+  serverForms?: string[];
 } = {
   passed: false,
   calls,
@@ -1693,6 +1761,7 @@ try {
   }
 
   report.lateStdioStart = await checkLateStdioStart(root);
+  report.serverForms = await checkServerForms(root);
 
   const everything = JSON.stringify(calls.map(({ result, approvals }) => ({ result, approvals })));
   assert.ok(!everything.includes(URL_SECRET), "the address query reached the agent");

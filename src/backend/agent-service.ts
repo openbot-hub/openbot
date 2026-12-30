@@ -660,6 +660,7 @@ import {
 } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
+import type { McpApprovalHandler } from "./mcp-oauth-proxy";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -1358,20 +1359,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mcpServersChanged: () => this.#emit({ type: "mcp-servers-changed" }),
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
         mcpToolCallLimitMs: (agentId) => this.#turn.mcpToolCallLimitMs(agentId),
-        mcpApproval: (agentId, prompt, signal) => {
-          const turn = this.#turn.turnForMcpTool(agentId, prompt.tool, prompt.origin);
-          return turn
-            ? this.#attention.awaitMcpApproval(
-                {
-                  ...turn,
-                  serverName: prompt.serverName,
-                  message: prompt.message,
-                  requestedSchema: prompt.requestedSchema,
-                },
-                signal,
-              )
-            : Effect.succeed(null);
-        },
+        mcpApproval: (agentId, prompt, signal) => this.#askMcpApproval(agentId, prompt, signal),
       },
     });
     this.#mediaCatalog = new WorkflowMediaCatalogCache({
@@ -2228,6 +2216,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpReconnect: (mcpServerId) => this.#mcp.reconnects(mcpServerId),
+        mcpApproval: (agentId, prompt, signal) => this.#askMcpApproval(agentId, prompt, signal),
         openCodeHost: this.#openCodeHost,
       },
       mcpHandoff: this.#mcp.handoffLog(),
@@ -5164,6 +5153,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   removeMcpSignInApp(input: McpSignInAppInput): Effect.Effect<McpSignInAppState, AgentLifecycleFailed> {
     return this.#mcp.removeSignInApp(input).pipe(toLifecycleFailed("removeMcpSignInApp"));
+  }
+
+  #askMcpApproval(...[agentId, prompt, signal]: Parameters<McpApprovalHandler>): ReturnType<McpApprovalHandler> {
+    const { serverName, message, requestedSchema, tool, origin } = prompt;
+    const turn = this.#turn.turnForMcpTool(agentId, tool, origin);
+    return turn
+      ? this.#attention.awaitMcpApproval({ ...turn, serverName, message, requestedSchema }, signal)
+      : Effect.succeed(null);
   }
 
   enabledMcpServers(agentId?: string | null): McpServerConfig[] {

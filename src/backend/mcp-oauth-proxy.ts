@@ -136,13 +136,12 @@ export interface McpOAuthProxyOptions {
 export interface McpApprovalPrompt {
   origin: McpCallOrigin;
   serverName: string;
-  serverUrl: string;
   tool: string;
   message: string;
   requestedSchema: DynamicRecord;
 }
 
-type McpApprovalHandler = (
+export type McpApprovalHandler = (
   agentKey: string,
   prompt: McpApprovalPrompt,
   signal: AbortSignal,
@@ -822,7 +821,6 @@ export class McpOAuthProxy {
           {
             origin: approval.origin,
             serverName: target.name?.trim() || new URL(target.url).hostname,
-            serverUrl: target.url,
             tool: call.name,
             message: form.message,
             requestedSchema: form.requestedSchema,

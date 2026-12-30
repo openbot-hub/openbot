@@ -1,0 +1,128 @@
+import {
+  CancelledNotificationSchema,
+  ErrorCode,
+  isJSONRPCNotification,
+  isJSONRPCRequest,
+  isJSONRPCResultResponse,
+  type JSONRPCErrorResponse,
+  type JSONRPCMessage,
+  type JSONRPCRequest,
+  type JSONRPCResultResponse,
+  type RequestId,
+} from "@modelcontextprotocol/sdk/types.js";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
+import type { McpFormAnswer } from "./mcp-approval-relay";
+
+export interface McpServerForm {
+  tool: string;
+  message: string;
+  requestedSchema: DynamicRecord;
+}
+
+export interface StdioMcpForms {
+  limitMs: number;
+  ask: (form: McpServerForm, signal: AbortSignal) => Effect.Effect<McpFormAnswer | null>;
+}
+
+interface OpenCall {
+  readonly tool: string;
+  readonly startedAt: number;
+  readonly ended: AbortController;
+  note: string | null;
+}
+
+const SEVERAL_CALLS_TEXT =
+  "This app asks for the user's approval while it runs several calls, so OpenBot cannot tell which call the approval is for. OpenBot did not approve it. Call the tools of this app one at a time.";
+
+export class StdioMcpCalls {
+  readonly #calls = new Map<RequestId, OpenCall>();
+  readonly #forms = new Map<RequestId, AbortController>();
+
+  start(request: JSONRPCRequest, startedAt = Date.now()): void {
+    const name = request.params?.name;
+    this.#calls.set(request.id, {
+      tool: isString(name) ? name : "",
+      startedAt,
+      ended: new AbortController(),
+      note: null,
+    });
+  }
+
+  cancel(id: RequestId): void {
+    this.#calls.get(id)?.ended.abort();
+  }
+
+  finish(id: RequestId): { note: string | null } | null {
+    const call = this.#calls.get(id);
+    if (!call) return null;
+    this.#calls.delete(id);
+    call.ended.abort();
+    return call;
+  }
+
+  finishAll(): void {
+    for (const id of [...this.#calls.keys()]) this.finish(id);
+  }
+
+  withdrawsForm(message: JSONRPCMessage): boolean {
+    if (!isJSONRPCNotification(message) || message.method !== "notifications/cancelled") return false;
+    const cancelled = CancelledNotificationSchema.safeParse(message);
+    const id = cancelled.success ? cancelled.data.params.requestId : undefined;
+    const form = id === undefined ? undefined : this.#forms.get(id);
+    if (id === undefined || !form) return false;
+    this.#forms.delete(id);
+    form.abort();
+    return true;
+  }
+
+  readonly answerForm = Effect.fn("StdioMcpCalls.answerForm")(function* (
+    this: StdioMcpCalls,
+    request: JSONRPCRequest,
+    forms: StdioMcpForms,
+  ): Effect.fn.Return<JSONRPCResultResponse | JSONRPCErrorResponse | null> {
+    const open = [...this.#calls.values()].filter(({ ended }) => !ended.signal.aborted);
+    const [call] = open;
+    const refuse = (message: string): JSONRPCErrorResponse => {
+      for (const asking of open) asking.note = message;
+      return { jsonrpc: "2.0", id: request.id, error: { code: ErrorCode.InvalidRequest, message } };
+    };
+    if (open.length > 1) return refuse(SEVERAL_CALLS_TEXT);
+    const { mode, message, requestedSchema } = request.params ?? {};
+    if (!call || (mode !== undefined && mode !== "form") || !isDynamicRecord(requestedSchema))
+      return refuse(sourceText("error.backend.mcpApprovalUnavailable"));
+    const closed = new AbortController();
+    this.#forms.set(request.id, closed);
+    const leftMs = call.startedAt + forms.limitMs - Date.now();
+    const timer = setTimeout(() => closed.abort(), Math.max(leftMs, 0));
+    const answer: McpFormAnswer | null =
+      leftMs <= 0
+        ? { action: "cancel", content: null }
+        : yield* forms.ask(
+            { tool: call.tool, message: isString(message) ? message : "", requestedSchema },
+            AbortSignal.any([closed.signal, call.ended.signal]),
+          );
+    clearTimeout(timer);
+    if (!this.#forms.delete(request.id)) return null;
+    if (!answer) return refuse(sourceText("error.backend.mcpApprovalNobodyAnswers"));
+    const { action, content } = answer;
+    call.note = action === "cancel" ? sourceText("error.backend.mcpApprovalClosed") : null;
+    return {
+      jsonrpc: "2.0",
+      id: request.id,
+      result: action === "accept" ? { action, content: content ?? {} } : { action },
+    };
+  });
+}
+
+export function asksForForm(message: JSONRPCMessage): message is JSONRPCRequest {
+  return isJSONRPCRequest(message) && message.method === "elicitation/create";
+}
+
+export function withFormNote<Message extends JSONRPCMessage>(message: Message, note: string | null): Message {
+  if (note === null || !isJSONRPCResultResponse(message) || !Array.isArray(message.result.content)) return message;
+  const content: unknown[] = message.result.content;
+  if (content.some((part) => isDynamicRecord(part) && isString(part.text) && part.text.includes(note))) return message;
+  return { ...message, result: { ...message.result, content: [...content, { type: "text", text: note }] } };
+}

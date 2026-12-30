@@ -112,7 +112,7 @@ import { kimiSavedSignInCheck, kimiSavedSignInVersion } from "./kimi-sign-in-che
 import { kimiTurnFailure } from "./kimi-turn-failure";
 import { readKimiUsage } from "./kimi-usage";
 import type { McpOAuthAuthority } from "./mcp-oauth-provider";
-import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
+import type { McpApprovalHandler, McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type {
   McpDropReporter,
   McpEndpointSource,
@@ -609,6 +609,7 @@ export interface ProviderClientContext {
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
   readonly mcpEndpoint?: McpEndpointSource;
   readonly mcpReconnect?: McpReconnectSource;
+  readonly mcpApproval?: McpApprovalHandler;
   readonly openCodeHost?: OpenCodeHost;
   readonly mcpOAuth?: McpOAuthAuthority;
   readonly mcpOAuthProxySettings?: McpOAuthProxySettingsStore;
@@ -1430,6 +1431,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...acpAgentOptions(context),
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
+        mcpApproval: context.mcpApproval,
         argv: [
           ...antigravityArgv({ ...process.env, ...context.accountEnvironment }),
           ...antigravityCommandHooks(cli.version, context.agentRuntimeDirectory),
