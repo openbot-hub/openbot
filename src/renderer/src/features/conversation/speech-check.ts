@@ -9,8 +9,10 @@ const BUSY_ANSWERS = 30;
 const TAIL_CHECK_AFTER_MS = 320;
 const WORD_FADE_MS = 120;
 const SOFT_SPEECH_LIMIT = 3;
+const SPEECH_NOTICED_MS = 320;
+const NO_SPEECH_CERTAIN_MS = 640;
 
-export function createSpeechCheck(tap: VoiceTap, detect: (pcm: Uint8Array) => Promise<boolean | null>) {
+export function createSpeechCheck(tap: Pick<VoiceTap, "latest">, detect: (pcm: Uint8Array) => Promise<boolean | null>) {
   let asking: symbol | undefined;
   let speaking = false;
   let missing = 0;
@@ -19,6 +21,8 @@ export function createSpeechCheck(tap: VoiceTap, detect: (pcm: Uint8Array) => Pr
   let heard = false;
   let softSpeech = false;
   let softSpeechCount = 0;
+  let noSpeechSince: number | undefined;
+  let noSpeechMs = 0;
 
   function detectIn(milliseconds: number, answer: (speech: boolean | null) => void): void {
     if (asking) return;
@@ -43,13 +47,23 @@ export function createSpeechCheck(tap: VoiceTap, detect: (pcm: Uint8Array) => Pr
 
   function ask(): void {
     softSpeechCount = 0;
+    const askedAt = performance.now();
     detectIn(SPEECH_CHECK_WINDOW_MS, (speech) => {
       speaking = speech === true;
       missing = speech === null ? missing + 1 : 0;
       noiseAnswers = speech === false ? noiseAnswers + 1 : 0;
       if (speech) heard = true;
       if (speech !== null) answered = true;
+      if (speech === false) {
+        noSpeechSince ??= askedAt - SPEECH_CHECK_WINDOW_MS;
+        noSpeechMs = askedAt - noSpeechSince - SPEECH_NOTICED_MS;
+      } else if (speech || missing >= MISSING_ANSWERS) forgetNoSpeech();
     });
+  }
+
+  function forgetNoSpeech(): void {
+    noSpeechSince = undefined;
+    noSpeechMs = 0;
   }
 
   function continuesSoftly(quietMs: number): boolean {
@@ -76,6 +90,7 @@ export function createSpeechCheck(tap: VoiceTap, detect: (pcm: Uint8Array) => Pr
     unavailable: () => missing >= (answered ? BUSY_ANSWERS : MISSING_ANSWERS),
     noise: () => noiseAnswers >= (heard ? NOISE_ANSWERS_AFTER_SPEECH : NOISE_ANSWERS),
     heard: () => heard,
+    noSpeechFor: () => (heard && noSpeechMs >= NO_SPEECH_CERTAIN_MS ? noSpeechMs : 0),
     reset() {
       asking = undefined;
       speaking = false;
@@ -84,6 +99,7 @@ export function createSpeechCheck(tap: VoiceTap, detect: (pcm: Uint8Array) => Pr
       heard = false;
       softSpeech = false;
       softSpeechCount = 0;
+      forgetNoSpeech();
     },
   };
 }

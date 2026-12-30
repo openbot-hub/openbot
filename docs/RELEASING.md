@@ -884,7 +884,9 @@ npm packages) is part of the macOS, Windows and Linux applications, in `voice/ru
 also holds the pinned Silero VAD v5 speech detector (`silero_vad_v5.onnx`, 2.3 MB, MIT, notice in
 `NOTICE`), which `scripts/prepare-voice.ts` downloads and checks. Before a Whisper model (local or
 Groq) transcribes a recording, the transcription host runs the detector, and a recording with no
-speech gives an empty text and is not uploaded. When the file is missing, transcription works as
+speech gives an empty text and is not uploaded. In a voice conversation with Open microphone, the host first
+runs the detector with a stricter value on the recording at a normal level, for every dictation service. A
+recording with no clear speech, such as a cough, is not transcribed and not sent. When the file is missing, transcription works as
 before. Each Linux AppImage carries the voice and remote desktop runtimes of its architecture. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
 artifact. OpenBot downloads its four pinned files on first voice use, checks the size and SHA-256 of
 each, and keeps the verified files in `runtimes/parakeet-tdt-0.6b-v3-int8` in the user data directory

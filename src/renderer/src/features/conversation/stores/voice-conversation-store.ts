@@ -41,7 +41,7 @@ import type { ConversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationTarget } from "../conversation-types";
 import { createSmartTurn, SMART_TURN_MINIMUM_PAUSE_MS } from "../smart-turn";
 import { createSpeechCheck, SPEECH_CHECK_WINDOW_MS } from "../speech-check";
-import { createInterruptionCheck, type InterruptionCheck } from "../voice-interruption-check";
+import { createInterruptionCheck, type InterruptionCheck, normalizeInto } from "../voice-interruption-check";
 import {
   microphoneName,
   notUnderstoodError,
@@ -75,6 +75,15 @@ const SILENT_MICROPHONE_MS = 8_000;
 const SILENT_HOLD_MICROPHONE_MS = 1_500;
 const RECORDING_TYPE = "audio/webm;codecs=opus";
 const RECORDING_BITS_PER_SECOND = 32_000;
+
+function atSpeechLevel(tap: VoiceTap): Pick<VoiceTap, "latest"> {
+  return {
+    latest(milliseconds) {
+      const samples = tap.latest(milliseconds);
+      return normalizeInto(samples, samples);
+    },
+  };
+}
 
 function createRecorder(stream: MediaStream): MediaRecorder {
   return MediaRecorder.isTypeSupported(RECORDING_TYPE)
@@ -865,7 +874,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         try {
           current.tap = createVoiceTap(current.context, source);
           if (smartTurnEnabled) current.smartTurn = createSmartTurn(current.tap, speechPort().voice.predictTurnEnd);
-          if (quick) current.speechCheck = createSpeechCheck(current.tap, speechPort().voice.detectSpeech);
+          current.speechCheck = createSpeechCheck(
+            quick ? current.tap : atSpeechLevel(current.tap),
+            speechPort().voice.detectSpeech,
+          );
         } catch {
           smartTurnEnabled = false;
         }
@@ -931,9 +943,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         } else restartWhenQuiet();
         const replying = step === "waiting" && reading() !== null;
         const interruption = replying && !talk.push() ? current.interruption : undefined;
-        const speechCheck = talk.push() ? undefined : current.speechCheck;
+        const speechCheck = talk.push() || !(quick || current.spoke) ? undefined : current.speechCheck;
+        const noSpeechFor = quick ? 0 : (speechCheck?.noSpeechFor() ?? 0);
         const loud = loudness >= (replying ? REPLY_SPEECH_LOUDNESS : SPEECH_LOUDNESS);
-        const noise = loud && current.spoke && speechCheck?.noise() === true;
+        const noise = loud && current.spoke && (quick ? speechCheck?.noise() === true : noSpeechFor > 0);
         if (loud) {
           current.sound ??= { at: performance.now() - LEVEL_INTERVAL_MS, enough: false };
           speechCheck?.ask();
@@ -942,7 +955,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             delete current.sound;
             speechCheck?.reset();
           } else speechCheck?.ask();
-        }
+        } else if (!quick) speechCheck?.ask();
         if (loud && !noise) {
           current.smartTurn?.resume();
           delete current.early;
@@ -951,9 +964,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
           if (current.utterance?.ended && loudFor >= speechStartMs) current.utterance.ended = false;
         } else {
           loudFor = 0;
-          quietFor = Math.max(quietFor + LEVEL_INTERVAL_MS, noise ? SPEECH_CHECK_WINDOW_MS : 0);
+          if (noise && !quick) quietFor = noSpeechFor;
+          else quietFor = Math.max(quietFor + LEVEL_INTERVAL_MS, noise ? SPEECH_CHECK_WINDOW_MS : 0);
           interruption?.keepWarm();
-          if (current.spoke && !noise && speechCheck?.continuesSoftly(quietFor)) {
+          if (quick && current.spoke && !noise && speechCheck?.continuesSoftly(quietFor)) {
             current.smartTurn?.resume();
             delete current.early;
             quietFor = 0;
@@ -1045,7 +1059,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     if (!audio) return undefined;
     const heard = needsHeardRecording() ? heardRecordingWav(audio.slice()) : Promise.resolve(undefined);
     const text = deps.voice
-      .transcribe({ audio })
+      .transcribe({ audio, ...clearSpeechOnly(true) })
       .then((result) => result.text.trim())
       .finally(() => audio.fill(0));
     text.catch(() => undefined);
@@ -1057,7 +1071,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     heldAt = undefined;
     if (WORD.test(state.heard)) return;
     const recorder = current.recorder;
-    const check = transcribe(new Blob(current.chunks, { type: recorder.mimeType }))
+    const check = transcribe(new Blob(current.chunks, { type: recorder.mimeType }), true)
       .then((text) => {
         if (!held || turn !== current || current.recorder !== recorder || !current.spoke || step !== "listening")
           return;
@@ -1209,7 +1223,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             if (!current.interrupted && needsHeardRecording() && !earlyHeard)
               heard = heardRecordingWav(wavAudio.slice());
             if (deps.screenCommand && (own !== generation || disposed)) return;
-            text = (await deps.voice.transcribe({ audio: wavAudio })).text.trim();
+            text = (await deps.voice.transcribe({ audio: wavAudio, ...clearSpeechOnly(!fromHold) })).text.trim();
           }
         }
       } catch (error) {
@@ -1472,11 +1486,15 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     if (id && !deps.screenCommand) void deps.agent.discardDraftAttachment(id, deps.serverId).catch(() => {});
   }
 
-  async function transcribe(recording: Blob, own = generation): Promise<string> {
+  function clearSpeechOnly(openMicrophone: boolean): { clearSpeechOnly?: true } {
+    return openMicrophone && !deps.screenCommand ? { clearSpeechOnly: true } : {};
+  }
+
+  async function transcribe(recording: Blob, openMicrophone = false, own = generation): Promise<string> {
     const audio = await recordingToWav(recording);
     try {
       if (deps.screenCommand && (own !== generation || disposed)) return "";
-      return (await deps.voice.transcribe({ audio })).text.trim();
+      return (await deps.voice.transcribe({ audio, ...clearSpeechOnly(openMicrophone) })).text.trim();
     } finally {
       audio.fill(0);
     }
