@@ -13,7 +13,7 @@ export const messages = {
   "composer.providerWait.silent": "{provider} {duration} dan beri yangilanish yubormadi.",
   "composer.providerWait.noAnswerTitle": "Hali javob yoʻq",
   "composer.providerWait.noAnswerRetry":
-    "{provider} bir necha daqiqa davomida hech narsa yubormadi. Qayta urinish ushbu navbatni toʻxtatadi va xabaringizni qayta yuboradi.",
+    "{provider} bir necha daqiqa davomida hech narsa yubormadi. Qayta urinish joriy bosqichni toʻxtatadi va xabaringizni qayta yuboradi.",
   "composer.providerWait.noAnswerWorked":
     "{provider} bir necha daqiqa davomida hech narsa yubormadi. Qayta urinish mumkin emas, chunki agent allaqachon biror ish qilgan boʻlishi mumkin. Kuting yoki uni toʻxtating.",
   "composer.providerWait.stop": "Toʻxtatish",

@@ -638,9 +638,9 @@ export const messages = {
   "chat.compaction.cacheExpiryCompleted": "Soʻrov keshi tugashidan oldin kontekst ixchamlandi",
   "chat.compaction.tokens": "{before} → {after} token",
   "chat.compaction.continues": "Navbatdagi xabarlar davom etadi.",
-  "chat.reference.kind.tab": "Brauzer yorligʻi",
+  "chat.reference.kind.tab": "Brauzer varagʻi",
   "chat.reference.kind.thread": "Tarmoq",
-  "chat.reference.open.tab": "{name} brauzer yorligʻini koʻrsatish",
+  "chat.reference.open.tab": "{name} brauzer varagʻini koʻrsatish",
   "chat.reference.open.thread": "{name} tarmogʻini ochish",
   "chat.feedbackSent.title": "Fikr-mulohazangiz uchun rahmat 🙏",
   "chat.feedbackSent.body":

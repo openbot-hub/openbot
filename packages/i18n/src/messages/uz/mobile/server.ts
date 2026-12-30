@@ -636,7 +636,7 @@ export const messages = {
   "mobile.server.members.revokeTitle": "Taklifnoma bekor qilinsinmi?",
   "mobile.server.members.revokeFailedTitle": "Taklifnomani bekor qilib boʻlmadi",
   "mobile.server.members.revokeBody": "Bu taklifnoma endi ishlamaydi.",
-  "mobile.server.members.revoke": "Bekor qilish",
+  "mobile.server.members.revoke": "Huquqni bekor qilish",
   "mobile.server.route.settings": "Server sozlamalari",
   "mobile.server.route.invite": "Odamlar taklif qilish",
   "mobile.server.route.member": "Aʼzo",
@@ -644,7 +644,7 @@ export const messages = {
   "mobile.server.route.personality": "Agent xarakteri",
   "mobile.server.route.agents": "Agentlar",
   "mobile.server.route.voiceModel": "Nutqni tanish",
-  "mobile.server.settings.storage": "Xotira",
+  "mobile.server.settings.storage": "Saqlash joyi",
   "mobile.server.storage.group.workspaces": "Agent ish maydonlari",
   "mobile.server.storage.group.shared": "Umumiy jild",
   "mobile.server.storage.group.files": "Chat fayllari",
@@ -1813,7 +1813,7 @@ export const messages = {
   "mobile.server.providers.promptSuggestionsHint":
     "Agent javob bergandan soʻng, xabar yozish maydoni keyingi xabar taklifini koʻrsatishi mumkin. Har bir taklif qoʻshimcha bitta qisqa model soʻrovidan foydalanadi.",
   "mobile.server.providers.promptSuggestionsLoadFailed": "Ushbu serverning taklif sozlamasini yuklab boʻlmadi.",
-  "mobile.server.providers.compactWindow": "Chatlarni ixchamlash chegarasi",
+  "mobile.server.providers.compactWindow": "Chatlarni ixchamlashtirish chegarasi",
   "mobile.server.providers.compactWindowHint":
     "Chat ushbu hajmga yetganda Claude Code chatning eski bosqichlarini umumlashtiradi. Pastroq qiymat bosqichlarni tez va arzon qiladi. Yuqoriroq qiymat koʻproq tafsilotni saqlaydi. Kichikroq oynali model oʻz chegarasida ixchamlaydi.",
   "mobile.server.providers.compactWindowOpenBotHint":
@@ -1821,7 +1821,7 @@ export const messages = {
   "mobile.server.providers.compactWindowDefault": "Claude Code standarti",
   "mobile.server.providers.compactWindowModelLimit": "Model chegarasi",
   "mobile.server.providers.compactWindowTokens": "{size} token",
-  "mobile.server.providers.compactWindowLoadFailed": "Ushbu serverning ixchamlash hajmini yuklab boʻlmadi.",
+  "mobile.server.providers.compactWindowLoadFailed": "Ushbu serverning ixchamlashtirish hajmini yuklab boʻlmadi.",
   "mobile.server.environment.row": "Oʻzgaruvchilar",
   "mobile.server.environment.title": "Muhit",
   "mobile.server.environment.hint":
@@ -2114,11 +2114,11 @@ export const messages = {
   "mobile.server.mcp.variableKey": "{position}-oʻzgaruvchi nomi",
   "mobile.server.mcp.variableValue": "{position}-oʻzgaruvchi qiymati",
   "mobile.server.mcp.removeVariable": "{position}-oʻzgaruvchini oʻchirish",
-  "mobile.server.mcp.passthrough": "Muhit oʻzgaruvchilarini oʻtkazish",
+  "mobile.server.mcp.passthrough": "Muhit oʻzgaruvchilarini uzatish",
   "mobile.server.mcp.passthroughHint": "MCP serveri har bir oʻzgaruvchi qiymatini {server} dan oladi.",
   "mobile.server.mcp.addPassthrough": "Oʻzgaruvchi qoʻshish",
-  "mobile.server.mcp.passthroughVariable": "{position}-oʻtkaziladigan oʻzgaruvchi",
-  "mobile.server.mcp.removePassthrough": "{position}-oʻtkaziladigan oʻzgaruvchini oʻchirish",
+  "mobile.server.mcp.passthroughVariable": "{position}-uzatiladigan oʻzgaruvchi",
+  "mobile.server.mcp.removePassthrough": "{position}-uzatiladigan oʻzgaruvchini oʻchirish",
   "mobile.server.mcp.workingDirectory": "Ishchi jild",
   "mobile.server.mcp.workingDirectoryHint":
     "Ixtiyoriy. Ushbu MCP serverini barcha provayderlarga berish uchun boʻsh qoldiring.",
@@ -2294,7 +2294,7 @@ export const messages = {
   "mobile.server.update.waitingFor": "Kutilmoqda: {reasons}.",
   "mobile.server.update.disabledTitle": "Masofaviy yangilanishlar oʻchiq",
   "mobile.server.update.disabledDescription":
-    "{name} foydalanuvchisi server aʼzolari tomonidan yangilashni oʻchirib qoʻygan. Ulardan OpenBot ni yangilashni yoki oʻsha kompyuterda Sozlamalar > Yangilanishlar boʻlimini ochib “Server aʼzolariga yangilashga ruxsat berish” funksiyasini yoqishni soʻrang.",
+    "{name} foydalanuvchisi server aʼzolari tomonidan yangilashni oʻchirib qoʻygan. Ulardan OpenBot ni yangilashni yoki oʻsha kompyuterda Sozlamalar > Yangilanishlar boʻlimini ochib “Server aʼzolaridan yangilanishlarga ruxsat berish” funksiyasini yoqishni soʻrang.",
   "mobile.server.update.managedTitle": "Yangilanishlarni Host Manager boshqaradi",
   "mobile.server.update.managedDescription":
     "OpenBot Host Manager {name} ni yangilaydi. Xost administratoriga murojaat qiling.",
@@ -2428,7 +2428,7 @@ export const messages = {
   "mobile.server.audit.empty": "Hali oʻzgarishlar yoʻq.",
   "mobile.server.audit.noMatch": "Mos oʻzgarish topilmadi.",
   "mobile.server.audit.unknownActor": "Nomaʼlum aʼzo",
-  "mobile.server.audit.to": "ga",
+  "mobile.server.audit.to": "→",
   "mobile.server.audit.memberJoined": "{member} {role} sifatida qoʻshildi",
   "mobile.server.audit.memberLeft": "{member} serverdan chiqdi",
   "mobile.server.audit.memberRemoved": "{member} serverdan oʻchirildi",

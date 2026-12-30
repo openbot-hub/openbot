@@ -379,6 +379,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
@@ -1540,6 +1541,7 @@ export function createHostRequestActions({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
             noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
+            noticeLanguageUz: has(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
           })),
         ),
       );
@@ -1594,7 +1596,13 @@ export function createHostRequestActions({
     setWhatsAppFailureNotices: async (input, serverId) =>
       runTeamRequest(
         whatsappConnectorSetFailureNotices(
-          capabilityApi(serverId, WHATSAPP_FAILURE_NOTICES_CAPABILITY, "mobile.server.connectors.unsupported"),
+          capabilityApi(
+            serverId,
+            input.failureNotices.language === "uz"
+              ? WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY
+              : WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+            "mobile.server.connectors.unsupported",
+          ),
           input,
         ),
       ),

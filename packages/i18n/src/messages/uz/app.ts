@@ -392,7 +392,7 @@ export const messages = {
     other: "{count} mos sozlama.",
   },
   "app.standingApproval.description":
-    "{name} Toʻliq ruxsat rejimiga oʻtadi. U qayta soʻramasdan buyruqlar va vositalarni ishga tushiradi, fayllarni oʻzgartiradi, saytlarni nashr qiladi hamda oʻzi ishlayotgan kompyuterda fayl tizimi va tarmoq ruxsatini kengaytiradi. Buni agentning Ruxsatlar sozlamalarida oʻzgartirishingiz mumkin.",
+    "{name} Toʻliq kirish rejimiga oʻtadi. U qayta soʻramasdan buyruqlar va vositalarni ishga tushiradi, fayllarni oʻzgartiradi, saytlarni nashr qiladi hamda oʻzi ishlayotgan kompyuterda fayl tizimi va tarmoq ruxsatini kengaytiradi. Buni agentning Ruxsatlar sozlamalarida oʻzgartirishingiz mumkin.",
   "app.standingApproval.descriptionUnnamed":
-    "Ushbu agent Toʻliq ruxsat rejimiga oʻtadi. U qayta soʻramasdan buyruqlar va vositalarni ishga tushiradi, fayllarni oʻzgartiradi, saytlarni nashr qiladi hamda oʻzi ishlayotgan kompyuterda fayl tizimi va tarmoq ruxsatini kengaytiradi. Buni agentning Ruxsatlar sozlamalarida oʻzgartirishingiz mumkin.",
+    "Ushbu agent Toʻliq kirish rejimiga oʻtadi. U qayta soʻramasdan buyruqlar va vositalarni ishga tushiradi, fayllarni oʻzgartiradi, saytlarni nashr qiladi hamda oʻzi ishlayotgan kompyuterda fayl tizimi va tarmoq ruxsatini kengaytiradi. Buni agentning Ruxsatlar sozlamalarida oʻzgartirishingiz mumkin.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -265,7 +265,7 @@ export const messages = {
   "conversation.tasks.panel.label": "{title} tarmogʻi",
   "conversation.tasks.panel.openInChat": "Chatda ochish",
   "conversation.tasks.panel.resize": "Tarmoq paneli oʻlchamini oʻzgartirish",
-  "conversation.tasks.section.needsYou": "Siz keraksiz",
+  "conversation.tasks.section.needsYou": "Sizni kutmoqda",
   "conversation.tasks.section.waiting": "Kutilmoqda",
   "conversation.tasks.section.working": "Ishlamoqda",
   "conversation.tasks.showAll": { one: "Barchasini koʻrsatish ({count})", other: "Barchasini koʻrsatish ({count})" },

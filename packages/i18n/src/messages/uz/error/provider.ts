@@ -317,11 +317,11 @@ export const messages = {
   "error.provider.customEndpointKeyMissing":
     "“{provider}” yakuniy nuqtasiga API kaliti kerak. Kalitni Server sozlamalari → Provayderlar boʻlimida qoʻshing, soʻng qayta urinib koʻring.",
   "error.provider.customEndpointEffortRefused":
-    "“{provider}” yakuniy nuqtasi ushbu modelning fikrlash darajasini rad etdi. Server sozlamalari → Provayderlar boʻlimida “{provider}” ni tahrirlang. Darajalar ostida faqat ushbu model qabul qiladigan darajalarni qoldiring yoki Fikrlashsiz bandini tanlang. Soʻng qayta urinib koʻring.",
+    "“{provider}” yakuniy nuqtasi ushbu modelning fikrlash darajasini rad etdi. Server sozlamalari → Provayderlar boʻlimida “{provider}” ni tahrirlang. Mulohaza darajalari ostida faqat ushbu model qabul qiladigan darajalarni qoldiring yoki Mulohazasiz bandini tanlang. Soʻng qayta urinib koʻring.",
   "error.provider.customEndpointThinkingLimit":
     "Bu model fikrlashi uchun {tokens} tokendan katta chiqish limitini talab qiladi. Server sozlamalari → Provayderlar boʻlimida “{provider}” ni tahrirlang va ushbu model uchun Kontekst oynasi hamda kattaroq Maksimal chiqish qiymatini belgilang. Yoki pastroq daraja yo boshqa model tanlang.",
   "error.provider.customEndpointEffortNeeded":
-    "Bu modelga quyidagi fikrlash darajalaridan biri kerak: {levels}. Server sozlamalari → Provayderlar boʻlimida “{provider}” ni tahrirlang. Darajalar ostida faqat shu darajalarni tanlang. Soʻng qayta urinib koʻring.",
+    "Bu modelga quyidagi fikrlash darajalaridan biri kerak: {levels}. Server sozlamalari → Provayderlar boʻlimida “{provider}” ni tahrirlang. Mulohaza darajalari ostida faqat shu darajalarni tanlang. Soʻng qayta urinib koʻring.",
   "error.provider.customEndpointNotFound":
     "OpenBot “{provider}” yakuniy nuqtasi manzili boʻlgan {host} ni topa olmadi. Server sozlamalari → Provayderlar boʻlimida uning Asosiy URL manzilini tekshiring. Agar manzil toʻgʻri boʻlsa, OpenBot ishlayotgan kompyuterning tarmoq aloqasini tekshiring. Soʻng qayta urinib koʻring.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -642,7 +642,7 @@ export const messages = {
   "error.provider.claudeContextFull":
     "Ushbu chat Claude uchun juda uzun boʻlib qoldi. OpenBot chat tarixi bilan yangi Claude Code seansini boshladi. Qayta urinib koʻring.",
   "error.provider.claudeCompactionStopped":
-    "Claude ushbu chatni ixchamlashda davom etdi, ammo u baribir juda toʻlib qoldi. Keyingi xabaringiz bu yerda yangi Claude seansini boshlaydi. Agent tafsilotlarni unutishi mumkin, shuning uchun muhim narsalarni takrorlang. Agar bu yana yuz bersa va model imkon bersa, Server sozlamalari → Provayderlar boʻlimida kattaroq “Chatlarni ixchamlash chegarasi” oʻlchamini tanlang.",
+    "Claude ushbu chatni ixchamlashda davom etdi, ammo u baribir juda toʻlib qoldi. Keyingi xabaringiz bu yerda yangi Claude seansini boshlaydi. Agent tafsilotlarni unutishi mumkin, shuning uchun muhim narsalarni takrorlang. Agar bu yana yuz bersa va model imkon bersa, Server sozlamalari → Provayderlar boʻlimida kattaroq “Chatlarni ixchamlashtirish chegarasi” oʻlchamini tanlang.",
   "error.provider.codexContextFull":
     "Ushbu chat {provider} uchun juda uzun boʻlib qoldi. OpenBot soʻnggi chat tarixi bilan yangi {provider} seansini boshladi. Xabaringizni qayta yuboring. Agar bu xabar yana chiqsa, agent sozlamalarini oching va yangi chat boshlang.",
   "error.provider.codexContextRestarted":

@@ -1089,6 +1089,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -22627,13 +22628,17 @@ try {
     const { list, update } = WHATSAPP_FAILURE_NOTICES_ROUTES;
     const v10 = { capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const admin = { ...v10, token: adaToken };
+    const adminUz = {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY],
+    };
     const notices = { privateGroups: true, language: "pt" };
     const input = { workspaceId: WHATSAPP_NUMBER, failureNotices: notices };
     const listCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(list);
     const updateCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(update);
     assert(listCodec && updateCodec);
-    const read = async () => {
-      const reply = await call("POST", list, { ...admin, json: {} });
+    const read = async (caller = admin) => {
+      const reply = await call("POST", list, { ...caller, json: {} });
       assert.equal(reply.status, 200);
       return decodeHostWhatsAppFailureNotices(listCodec.response(reply.status, reply.body));
     };
@@ -22648,6 +22653,8 @@ try {
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -22670,16 +22677,25 @@ try {
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageUz"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
+    const uzWithoutCapability = await call("POST", update, {
+      ...admin,
+      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "uz" } }),
+    });
+    assert.equal(uzWithoutCapability.status, 400);
     for (const language of ["id", "uz", "system"]) {
+      const caller = language === "uz" ? adminUz : admin;
       const changeLanguage = await call("POST", update, {
-        ...admin,
+        ...caller,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
       });
       assert.equal(changeLanguage.status, 200);
-      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+      assert.deepEqual((await read(caller)).numbers[0]?.failureNotices, { ...notices, language });
+      if (language === "uz")
+        assert.deepEqual((await read(admin)).numbers[0]?.failureNotices, { ...notices, language: "system" });
     }
     const restored = await call("POST", update, {
       ...admin,

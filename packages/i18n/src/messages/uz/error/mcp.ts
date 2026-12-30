@@ -10,13 +10,13 @@ export const messages = {
   "error.mcp.linkCheckFailed": "OpenBot server hisoblarini tekshira olmadi. Keyinroq qayta urinib koʻring.",
   "error.mcp.linkUnavailable": "Bu server boshqa serverlar bilan bogʻlana olmaydi. Avval uni hisobingizda nashr eting.",
   "error.mcp.linkUnpublished":
-    "{name} boshqa serverlar bilan bogʻlana olmaydi. Shu server kompyuterida Server sozlamalari > Aʼzolar boʻlimini oching va Ushbu serverni nashr etish parametrini yoqing.",
+    "{name} boshqa serverlar bilan bogʻlana olmaydi. Shu server kompyuterida Server sozlamalari > Aʼzolar boʻlimini oching va “Bu serverni nashr qilish” parametrini yoqing.",
   "error.mcp.linkCallNotSent":
-    "Chaqiruv bajarilmadi, chunki ushbu server bogʻlangan serverga ulana olmadi. Qayta urinish xavfsiz. Agar bu davom etsa, boshqa server onlayn ekanligini va “Server havolalari” boʻlimida hali ham bogʻlangan holda koʻrinayotganini tekshiring.",
+    "Chaqiruv bajarilmadi, chunki ushbu server bogʻlangan serverga ulana olmadi. Qayta urinish xavfsiz. Agar bu davom etsa, boshqa server onlayn ekanligini va “Server bogʻlanishlari” boʻlimida hali ham bogʻlangan holda koʻrinayotganini tekshiring.",
   "error.mcp.linkCallUnconfirmed":
     "Bogʻlangan serverdan javob kelmadi. Amal bajarilgan boʻlishi mumkin. Avval uning natijasini tekshiring. Agar u bajarilmagan boʻlsa, chaqiruvni xuddi shu requestId bilan takrorlang.",
   "error.mcp.linkCallUnlinked":
-    "Chaqiruv bajarilmadi, chunki boshqa server endi ushbu server bilan bogʻlanmagan. Foydalanuvchi bogʻlanishni “Server havolalari” boʻlimida qayta yoqishi mumkin.",
+    "Chaqiruv bajarilmadi, chunki boshqa server endi ushbu server bilan bogʻlanmagan. Foydalanuvchi bogʻlanishni “Server bogʻlanishlari” boʻlimida qayta yoqishi mumkin.",
   "error.mcp.linkDataTooLarge":
     "Soʻrov yoki uning javobi server bogʻlanishi uchun juda katta. Bir chaqiruvda kamroq maʼlumot yuboring yoki oʻqing. Agar chaqiruv oʻzgarish kiritsa, avval uning natijasini tekshiring.",
   "error.mcp.redirectByName": "Ushbu manzilga nom orqali ulanib boʻlmaydi.",

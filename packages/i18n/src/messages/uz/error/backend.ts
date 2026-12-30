@@ -52,15 +52,15 @@ export const messages = {
   "error.backend.moonlightWebNotReady": "Moonlight Web tayyor boʻlmadi.",
   "error.backend.channelDeleteUnsupported": "Ushbu server kanalni oʻchirishni qoʻllab-quvvatlamaydi.",
   "error.backend.browserNavigateUnsupported":
-    "Ushbu masofaviy xost mavjud yorliqda manzil satri orqali oʻtishni qoʻllab-quvvatlamaydi.",
+    "Ushbu masofaviy xost mavjud varaqda manzil satri orqali oʻtishni qoʻllab-quvvatlamaydi.",
   "error.backend.browserUserControlBusy":
-    "Ushbu brauzer yorligʻi maxfiy maʼlumotni kutmoqda. Avval maxfiy maʼlumot soʻroviga javob bering.",
+    "Ushbu brauzer varagʻi maxfiy maʼlumotni kutmoqda. Avval maxfiy maʼlumot soʻroviga javob bering.",
   "error.backend.browserTeachBusy":
-    "Ushbu brauzer yorligʻini boshqa kishi boshqarmoqda. U tugatgach qayta urinib koʻring.",
-  "error.backend.browserTeachUnavailable": "Ushbu brauzer yorligʻida vazifani oʻrgana oladigan agent yoʻq.",
+    "Ushbu brauzer varagʻini boshqa kishi boshqarmoqda. U tugatgach qayta urinib koʻring.",
+  "error.backend.browserTeachUnavailable": "Ushbu brauzer varagʻida vazifani oʻrgana oladigan agent yoʻq.",
   "error.backend.browserTeachUnsupported": "Ushbu masofaviy xost vazifani yozib olishni qoʻllab-quvvatlamaydi.",
   "error.backend.browserUserControlUnsupported":
-    "Ushbu masofaviy xost brauzer yorligʻi boshqaruvini olishni qoʻllab-quvvatlamaydi.",
+    "Ushbu masofaviy xost brauzer varagʻi boshqaruvini olishni qoʻllab-quvvatlamaydi.",
   "error.backend.browserSignInUnsupported": "Ushbu masofaviy xost ushbu kompyuterdan kirishni qabul qila olmaydi.",
   "error.backend.browserSignInOpenFailed": "OpenBot kirish oynasini ocha olmadi.",
   "error.backend.browserSignInLoadFailed":
@@ -71,19 +71,18 @@ export const messages = {
   "error.backend.browserStopUnsupported": "Ushbu masofaviy xost sahifa yuklanishini toʻxtata olmaydi.",
   "error.backend.browserSiteDataUnsupported": "Ushbu masofaviy xost sayt maʼlumotlarini tozalay olmaydi.",
   "error.backend.browserSiteDataUnavailable":
-    "Ushbu yorliqda veb-sayt ochilmagan, shuning uchun tozalash uchun sayt maʼlumotlari yoʻq.",
+    "Ushbu varaqda veb-sayt ochilmagan, shuning uchun tozalash uchun sayt maʼlumotlari yoʻq.",
   "error.backend.browserSiteDataMoved":
-    "Ushbu yorliqda endi boshqa sayt ochiq, shuning uchun hech narsa tozalanmadi. Yorliq menyusini qayta oching.",
+    "Ushbu varaqda endi boshqa sayt ochiq, shuning uchun hech narsa tozalanmadi. Varaq menyusini qayta oching.",
   "error.backend.browserLocationFailed": "Sahifa uchun joylashuvni belgilab boʻlmadi.",
   "error.backend.browserPermissionsUnsupported": "Ushbu masofaviy xost joylashuv soʻrovlariga javob bera olmaydi.",
   "error.backend.browserLocationRequired": "Soʻrovga ruxsat berish uchun qurilma joylashuvini yuboring.",
   "error.backend.browserHttpSignInInactive":
     "Ushbu sayt endi kirishni soʻramayapti. Qayta urinish uchun sahifani yangilang.",
   "error.backend.browserHttpSignInUnsupported": "Ushbu masofaviy xost saytga kirishni qabul qila olmaydi.",
-  "error.backend.browserElementNotesUnavailable":
-    "Sahifa elementlaridagi izohlar ushbu yorliq yoki xostda mavjud emas.",
+  "error.backend.browserElementNotesUnavailable": "Sahifa elementlaridagi izohlar ushbu varaq yoki xostda mavjud emas.",
   "error.backend.browserElementNotesLimit":
-    "Ushbu yorliqda koʻpi bilan {limit} izoh boʻlishi mumkin. Koʻproq qoʻshish uchun izohlarni yuboring yoki oʻchiring.",
+    "Ushbu varaqda koʻpi bilan {limit} izoh boʻlishi mumkin. Koʻproq qoʻshish uchun izohlarni yuboring yoki oʻchiring.",
   "error.backend.sharedDataLocalOnly": "Ulashilgan maʼlumotlar ushbu agentlar ishlayotgan kompyuterda boshqariladi.",
   "error.backend.browserUrlProtocol": "Faqat HTTP(S) brauzer URLʼlariga ruxsat beriladi.",
   "error.backend.sunshineNotReady": "Sunshine tayyor boʻlmadi.",
@@ -92,15 +91,15 @@ export const messages = {
   "error.backend.contextCompactionIneffective":
     "Ixchamlash ushbu chatni kichraytirmayapti: ikki marta ixchamlashdan keyin ham u model kontekst oynasining {percent}% qismini egallab turibdi, shuning uchun OpenBot uni ixchamlashni toʻxtatdi. Oynaning katta qismini vositalar va koʻrsatmalar egallamoqda. Ushbu agentga kerak boʻlmagan MCP serverlari yoki kompyuter boshqaruvini oʻchiring, yoxud kattaroq oynaga ega modelni tanlang. Soʻng yangi chat boshlang.",
   "error.backend.contextCompactionStopped":
-    "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Har bir urinish butun chatni modelga yuboradi va tarif chegarangizdan foydalanadi. Qayta urinish uchun “Hozir ixchamlash” bandini tanlang yoki yangi chat boshlang.",
+    "Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Har bir urinish butun chatni modelga yuboradi va tarif chegarangizdan foydalanadi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
   "error.backend.contextCompactionRetrying":
     "Provayder ushbu chatni ixchamlay olmadi va qayta urinmoqda. Ushbu chatdagi yangi xabarlar ixchamlash tugaguncha kutadi. Agar u tez orada tugamasa, OpenBot uni toʻxtatadi va xabarlaringizni yuboradi.",
   "error.backend.contextCompactionFailed":
     "Ushbu chatni ixchamlash bajarilmadi. Chat oʻzgarmadi. Kutayotgan xabarlar hozir agentga yuboriladi.",
   "error.backend.contextCompactionRefused":
-    "{provider} ushbu chatni ixchamlashni rad etdi. Chat oʻzgarmadi. Kutayotgan xabarlar hozir agentga yuboriladi. Qayta urinish uchun “Hozir ixchamlash” bandini tanlang yoki yangi chat boshlang.",
+    "{provider} ushbu chatni ixchamlashni rad etdi. Chat oʻzgarmadi. Kutayotgan xabarlar hozir agentga yuboriladi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
   "error.backend.contextCompactionRefusedStopped":
-    "{provider} ushbu chatni ixchamlashni rad etdi. Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Qayta urinish uchun “Hozir ixchamlash” bandini tanlang yoki yangi chat boshlang.",
+    "{provider} ushbu chatni ixchamlashni rad etdi. Ushbu chatni ixchamlash ketma-ket ikki marta bajarilmadi, shuning uchun OpenBot uni avtomatik ixchamlashni toʻxtatdi. Qayta urinish uchun “Hozir ixchamlashtirish” bandini tanlang yoki yangi chat boshlang.",
   "error.backend.contextCompactionCancelled":
     "Pi kengaytmasi ushbu ixchamlashni bekor qildi, shuning uchun chat oʻzgarmadi. Kengaytma chatni oʻzi kichraytirishi mumkin. OpenBot uni ixchamlashi uchun kengaytma sozlamalarini oʻzgartiring yoki uni oʻchiring.",
   "error.backend.contextCompactionTimedOut":
@@ -467,7 +466,7 @@ export const messages = {
   "error.backend.mcpServerExitedWithCode":
     "Server javob berishdan oldin {code} chiqish kodi bilan toʻxtadi. U yozdi: {detail}",
   "error.backend.mcpServerExitedSilentlyWithCode":
-    "Server javob berishdan oldin {code} chiqish kodi bilan toʻxtadi va xato matnini yozmadi. OpenBot uni terminalga qaraganda kamroq muhit oʻzgaruvchilari bilan va terminal jildidan tashqarida ishga tushiradi. Agar unga API kaliti kabi oʻzgaruvchi kerak boʻlsa, oʻzgaruvchi nomini Muhit oʻzgaruvchisini oʻtkazish ostiga qoʻshing: shunda server qiymatni OpenBot ishlayotgan kompyuterdan oladi. Agar u jilddan fayllarni oʻqisa, Ishchi jild sifatida oʻsha jildni belgilang: shunda bu serverni faqat Claude va Codex agentlari oladi.",
+    "Server javob berishdan oldin {code} chiqish kodi bilan toʻxtadi va xato matnini yozmadi. OpenBot uni terminalga qaraganda kamroq muhit oʻzgaruvchilari bilan va terminal jildidan tashqarida ishga tushiradi. Agar unga API kaliti kabi oʻzgaruvchi kerak boʻlsa, oʻzgaruvchi nomini Muhit oʻzgaruvchilarini uzatish ostiga qoʻshing: shunda server qiymatni OpenBot ishlayotgan kompyuterdan oladi. Agar u jilddan fayllarni oʻqisa, Ishchi jild sifatida oʻsha jildni belgilang: shunda bu serverni faqat Claude va Codex agentlari oladi.",
   "error.backend.mcpServerDownloadFailed":
     "Yuklab olish bajarilmagani sababli server ishga tushmadi. Internet ulanishini tekshiring, soʻng qayta urinib koʻring.",
   "error.backend.mcpServerDownloadUnfinished":
@@ -541,7 +540,7 @@ export const messages = {
   "error.backend.mcpAppNeedsAccess":
     "Agentda ChatGPTʼdagi {name} uchun zarur kirish huquqi yoʻq. ChatGPTʼda {name}ʼni ulang, soʻng agentdan qayta soʻrang.",
   "error.backend.mcpAppAutoReview":
-    "Ushbu ChatGPT ilovasi agentda “Avval soʻrash” yoki “Toʻliq kirish” yoqilganida ishlamaydi. Ilova Codexʼning avtomatik tasdiqlash tekshiruvini talab qiladi, OpenBot esa uni hali qoʻllab-quvvatlamaydi. Agent sozlamalarida Kirish uchun “Faqat ish maydoni” ni sinab koʻrishingiz, soʻng agentdan qayta soʻrashingiz mumkin.",
+    "Ushbu ChatGPT ilovasi agentda “Avval soʻrash” yoki “Toʻliq kirish” yoqilganida ishlamaydi. Ilova Codexʼning avtomatik tasdiqlash tekshiruvini talab qiladi, OpenBot esa uni hali qoʻllab-quvvatlamaydi. Agent sozlamalarida Kirish huquqi uchun “Faqat ish maydoni” ni sinab koʻrishingiz, soʻng agentdan qayta soʻrashingiz mumkin.",
   "error.backend.codexAutoReviewRequired":
     "Tashkilotingizning Codex siyosati avtomatik tekshiruvni talab qiladi. Codex ushbu agent harakatlarini tasdiqlaydi yoki rad etadi, shuning uchun OpenBot avval sizdan soʻramaydi.",
   "error.backend.mcpServerSignInPage":
@@ -699,13 +698,13 @@ export const messages = {
   "error.backend.secureAuthUnavailable": "Xavfsiz autentifikatsiya mavjud emas.",
   "error.backend.browserUrlRequired": "Brauzer URL manzili talab qilinadi.",
   "error.backend.browserUrlTooLong": "Brauzer URL manzili juda uzun.",
-  "error.backend.browserTabLimit": "Brauzerda koʻpi bilan {limit} ochiq yorliq boʻlishi mumkin.",
+  "error.backend.browserTabLimit": "Brauzerda koʻpi bilan {limit} ochiq varaq boʻlishi mumkin.",
   "error.backend.browserProfileMissing":
     "Ushbu agentning brauzer profili endi mavjud emas. Agent sozlamalarida boshqa profilni tanlang.",
   "error.backend.browserProfileNotFound": "Ushbu brauzer profili endi mavjud emas.",
   "error.backend.browserProfileNameTaken": "Bunday nomli brauzer profili allaqachon mavjud.",
   "error.backend.browserSessionInUse":
-    "Biror yorliq hali ham ushbu brauzer seansidan foydalanmoqda. Qayta urinib koʻring.",
+    "Biror varaq hali ham ushbu brauzer seansidan foydalanmoqda. Qayta urinib koʻring.",
   "error.backend.browserProfileLimit": "Sizda koʻpi bilan {limit} brauzer profili boʻlishi mumkin.",
   "error.backend.browserProxyNotFound": "Ushbu proksi endi mavjud emas.",
   "error.backend.browserProxyAddressInvalid":
@@ -737,15 +736,15 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "Ushbu saytning xavfsizlik sertifikatiga ishonch yoʻq, shuning uchun sahifa ochilmadi.",
   "error.backend.browserPageKeptOpen":
-    "Ushbu sahifa ochiq qoldi: unda saqlanmagan oʻzgarishlar bor. Ularni saqlang yoki voz kechish uchun yorliqni yoping.",
+    "Ushbu sahifa ochiq qoldi: unda saqlanmagan oʻzgarishlar bor. Ularni saqlang yoki voz kechish uchun varaqni yoping.",
   "error.backend.browserLowMemory":
-    "Ushbu serverda xotira kam, shuning uchun brauzer boshqa yorliq ocha olmaydi. Biror yorliqni yoping yoki boshqa agentlar tugashini kuting.",
+    "Ushbu serverda xotira kam, shuning uchun brauzer boshqa varaq ocha olmaydi. Biror varaqni yoping yoki boshqa agentlar tugashini kuting.",
   "error.backend.browserLowMemoryComputer":
-    "Ushbu kompyuterda xotira kam, shuning uchun brauzer boshqa yorliq ocha olmaydi. Biror yorliqni yoping yoki boshqa agentlar tugashini kuting.",
+    "Ushbu kompyuterda xotira kam, shuning uchun brauzer boshqa varaq ocha olmaydi. Biror varaqni yoping yoki boshqa agentlar tugashini kuting.",
   "error.backend.browserNoMemory":
-    "Ushbu serverda xotira deyarli tugadi, shuning uchun brauzer hozir yorliq ocha olmaydi. Boshqa agentlar tugashini kuting, soʻng qayta urinib koʻring.",
+    "Ushbu serverda xotira deyarli tugadi, shuning uchun brauzer hozir varaq ocha olmaydi. Boshqa agentlar tugashini kuting, soʻng qayta urinib koʻring.",
   "error.backend.browserNoMemoryComputer":
-    "Ushbu kompyuterda xotira deyarli tugadi, shuning uchun brauzer hozir yorliq ocha olmaydi. Boshqa agentlar tugashini kuting, soʻng qayta urinib koʻring.",
+    "Ushbu kompyuterda xotira deyarli tugadi, shuning uchun brauzer hozir varaq ocha olmaydi. Boshqa agentlar tugashini kuting, soʻng qayta urinib koʻring.",
   "error.backend.browserProcessLimit":
     "Brauzer ushbu sahifani ishga tushira olmadi, ehtimol ushbu server {limit} jarayon va oqim chegarasiga yetgan. Server egasidan ushbu chegarani, masalan konteyner jarayonlari chegarasini oshirishni va soʻng OpenBotʼni qayta ishga tushirishni soʻrang. {detail}",
   "error.backend.browserOpenFailed": "{url} manzilini ochib boʻlmadi: {reason}",
@@ -756,9 +755,9 @@ export const messages = {
   "error.backend.popupUnsupportedAddress":
     "Ushbu qalqib chiquvchi oyna qoʻllab-quvvatlanmaydigan manzildan foydalanadi. Sahifadagi HTTP yoki HTTPS kirish variantidan foydalaning.",
   "error.backend.popupTabLimit":
-    "Brauzer yorliqlari chegarasiga yetildi. Biror yorliqni yoping, soʻng sahifadan qayta urinib koʻring.",
+    "Brauzer varaqlari chegarasiga yetildi. Biror varaqni yoping, soʻng sahifadan qayta urinib koʻring.",
   "error.backend.popupLoadFailed": "Qalqib chiquvchi oyna yuklanmadi. Asl sahifadan kirishni qayta urinib koʻring.",
-  "error.backend.browserTabNotFound": "Brauzer yorligʻi topilmadi.",
+  "error.backend.browserTabNotFound": "Brauzer varagʻi topilmadi.",
   "error.backend.authActive": "Autentifikatsiya allaqachon faol.",
   "error.backend.authWebPageRequired": "Xavfsiz autentifikatsiya HTTP yoki HTTPS talab qiladi.",
   "error.backend.authDigitsRange": "Autentifikatsiya kodlari 4–12 raqamdan iborat boʻlishi kerak.",

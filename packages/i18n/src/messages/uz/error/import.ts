@@ -97,19 +97,19 @@ export const messages = {
   "error.import.hermesLinkNotSaved":
     "{name}: OpenBot bu profildan qaysi agent kelganini saqlay olmadi, shuning uchun keyingi import uni yangi agent sifatida qoʻshadi.",
   "error.import.transferRemoteTooLarge":
-    "Qoʻshilgan server uchun koʻchirish fayli 100 MB dan kichik boʻlishi kerak. Ish maydoni fayllarini oʻchiring yoki kamroq agent eksport qiling.",
+    "Qoʻshilgan server uchun koʻchirish fayli 100 MB dan kichik boʻlishi kerak. Eksportda “Ish maydoni fayllari” bandini tanlamang yoki kamroq agent eksport qiling.",
   "error.import.transferNotFile": "Bu fayl OpenBot koʻchirish fayli emas.",
   "error.import.transferNewer":
     "Bu fayl OpenBot ning yangiroq versiyasida yaratilgan. OpenBot ni yangilang va qayta urinib koʻring.",
   "error.import.transferEmpty": "Faylda agentlar va sozlamalar yoʻq.",
   "error.import.transferTooLarge":
-    "Koʻchirish fayli 2 GB va 50 000 fayldan kam boʻlishi kerak. Ish maydoni fayllarini oʻchiring yoki kamroq agent eksport qiling.",
+    "Koʻchirish fayli 2 GB va 50 000 fayldan kam boʻlishi kerak. Eksportda “Ish maydoni fayllari” bandini tanlamang yoki kamroq agent eksport qiling.",
   "error.import.transferOverLimit":
-    "Koʻchirish fayli 64 GB va 500 000 fayldan kam boʻlishi kerak. Ish maydoni fayllarini oʻchiring yoki kamroq agent eksport qiling.",
+    "Koʻchirish fayli 64 GB va 500 000 fayldan kam boʻlishi kerak. Eksportda “Ish maydoni fayllari” bandini tanlamang yoki kamroq agent eksport qiling.",
   "error.import.transferHostUpdate":
     "Bu server 2 GB va 50 000 fayldan kam koʻchirish fayllarini qabul qiladi. Kattaroq fayl yuborish uchun serverni yangilang.",
   "error.import.transferCopyHistoryUnavailable":
-    "Bu serverlardan biri chat tarixini nusxalay olmaydi. Unda OpenBot ni yangilang yoki “Chat tarixi” ni oʻchiring.",
+    "Bu serverlardan biri chat tarixini nusxalay olmaydi. Unda OpenBot ni yangilang yoki eksportda “Chat tarixi” bandini tanlamang.",
   "error.import.transferMessagesHostUpdate":
     "Bu serverda chat va kanal xabarlarini import qila olmaydigan eski OpenBot versiyasi ishlamoqda. Ularni saqlash uchun bu faylni import qilishdan oldin serverni yangilang.",
   "error.import.transferAgentInvalid": "Fayldagi {number}-agent yaroqsiz, shuning uchun oʻtkazib yuborildi.",

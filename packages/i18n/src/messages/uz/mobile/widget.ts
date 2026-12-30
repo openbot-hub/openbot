@@ -29,8 +29,8 @@ export const messages = {
   "mobile.widget.signedOut.title": "OpenBot hisobiga kiring",
   "mobile.widget.signedOut.detail": "Agentlaringizni bu yerda koʻrish uchun tizimga kiring.",
   "mobile.widget.actions.ask": "{name} agentidan soʻrash",
-  "mobile.widget.actions.choose.title": "Tezkor amallar uchun agent tanlang",
-  "mobile.widget.actions.choose.detail": "Uni OpenBot Sozlamalar > Vidjetlar va tezkor amallar boʻlimida tanlang.",
+  "mobile.widget.actions.choose.title": "Yorliqlar uchun agent tanlang",
+  "mobile.widget.actions.choose.detail": "Uni OpenBot Sozlamalar > Vidjetlar va yorliqlar boʻlimida tanlang.",
   "mobile.widget.actions.camera": "Suratga olish",
   "mobile.widget.actions.photos": "Rasmlar qoʻshish",
   "mobile.widget.actions.dictate": "Aytib yozish",
@@ -46,7 +46,7 @@ export const messages = {
   "mobile.widget.gallery.customChoice": "Koʻrsatiladigan vidjetni tanlang.",
   "mobile.widget.gallery.ask": "Agentingizdan soʻrang",
   "mobile.widget.gallery.askDetail":
-    "Sozlamalar > Tezkor amallar boʻlimida tanlangan agentdan soʻrang, rasm qoʻshing, aytib yozing yoki ovozli suhbat boshlang.",
+    "Sozlamalar > Yorliqlar boʻlimida tanlangan agentdan soʻrang, rasm qoʻshing, aytib yozing yoki ovozli suhbat boshlang.",
   "mobile.widget.custom.unsupported":
     "Bu serverda Asosiy ekran vidjetlari yoʻq. Ulardan foydalanish uchun serverni yangilang.",
   "mobile.widget.custom.trend": "Trend: {values}",

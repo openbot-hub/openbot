@@ -31,12 +31,12 @@ export const messages = {
     "Ushbu koʻnikmada mahalliy oʻzgarishlar bor. Ularni oʻchirish uchun olib tashlashni tasdiqlang.",
   "error.skill.notFound": "Koʻnikma topilmadi.",
   "error.skill.folderSkillToggle":
-    "OpenBot bu koʻnikmani oʻrnatmagan, shuning uchun uni yoqib yoki oʻchira olmaydi. Uni {location} ichida tahrirlang yoki oʻchiring.",
+    "OpenBot bu koʻnikmani oʻrnatmagan, shuning uchun uni yoqib yoki oʻchirib qoʻya olmaydi. Uni {location} ichida tahrirlang yoki oʻchiring.",
   "error.skill.disableModified":
-    "Ushbu koʻnikmada mahalliy oʻzgarishlar bor. Uni oʻchirishdan oldin ikkala provayder nusxasini saqlang yoki muvofiqlashtiring.",
+    "Ushbu koʻnikmada mahalliy oʻzgarishlar bor. Uni oʻchirib qoʻyishdan oldin ikkala provayder nusxasini saqlang yoki muvofiqlashtiring.",
   "error.skill.disableDifferentChanges":
-    "Bu koʻnikma ikki xil usulda oʻzgartirilgan. Agentdan faqat bitta versiyani saqlab qolishni soʻrang, soʻngra koʻnikmani qayta oʻchiring.",
-  "error.skill.disableNeedsRepair": "Oʻchirishdan oldin ushbu koʻnikmani tiklash kerak.",
+    "Bu koʻnikma ikki xil usulda oʻzgartirilgan. Agentdan faqat bitta versiyani saqlab qolishni soʻrang, soʻngra koʻnikmani qayta oʻchirib qoʻying.",
+  "error.skill.disableNeedsRepair": "Oʻchirib qoʻyishdan oldin ushbu koʻnikmani tiklash kerak.",
   "error.skill.enableNeedsRepair": "Yoqishdan oldin ushbu koʻnikmani tiklash kerak.",
   "error.skill.providerFolderOccupied":
     "Ushbu koʻnikmaning provayder jildi band. Yoqishdan oldin uning fayllarini koʻchiring yoki muvofiqlashtiring.",

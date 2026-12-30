@@ -590,7 +590,7 @@ export const messages = {
   "mobile.settings.voice.pause.title": "Yuborishdan oldingi pauza",
   "mobile.settings.voice.pause.label": "Gapirishni toʻxtatgandan keyin kutish",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
-  "mobile.settings.voice.interruptions.title": "Gapirib boʻlish",
+  "mobile.settings.voice.interruptions.title": "Gapirib toʻxtatish",
   "mobile.settings.voice.conversation": "Suhbat",
   "mobile.settings.voice.languages.title": "Afzal tillar",
   "mobile.settings.voice.languages.search": "Tillarni qidirish",
