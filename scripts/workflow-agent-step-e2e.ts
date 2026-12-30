@@ -134,6 +134,9 @@ const approvalGraph = (agentId: string): WorkflowGraph => ({
     { id: "open", kind: "agent", at: { x: 900, y: 600 }, fields: { agentId, task: "Do the other work." } },
     { id: "joined", kind: "condition", at: { x: 600, y: 1200 }, fields: { rule: "Is it a plan?" } },
     { id: "partly", kind: "agent", at: { x: 900, y: 1200 }, fields: { agentId, task: "Do the partly approved work." } },
+    { id: "unused", kind: "approval", at: { x: 900, y: 1350 }, fields: { question: "Publish the other?" } },
+    { id: "rejoin", kind: "condition", at: { x: 1200, y: 1350 }, fields: { rule: "Is it a plan?" } },
+    { id: "after", kind: "agent", at: { x: 1500, y: 1350 }, fields: { agentId, task: "Do the rejoined work." } },
     { id: "blank", kind: "prompt", at: { x: 0, y: 1500 }, fields: { text: "" } },
     { id: "go", kind: "approval", at: { x: 300, y: 1500 }, fields: { question: "Continue?" } },
     { id: "next", kind: "agent", at: { x: 900, y: 1500 }, fields: { agentId, task: "Do the next work." } },
@@ -149,6 +152,10 @@ const approvalGraph = (agentId: string): WorkflowGraph => ({
     { id: "gate>joined", from: "gate", to: "joined", type: "text" },
     { id: "notes>joined", from: "notes", to: "joined", type: "text" },
     { id: "joined>partly", from: "joined", to: "partly", type: "text", branch: "yes" },
+    { id: "check>unused", from: "check", to: "unused", type: "text", branch: "no" },
+    { id: "gate>rejoin", from: "gate", to: "rejoin", type: "text" },
+    { id: "unused>rejoin", from: "unused", to: "rejoin", type: "text" },
+    { id: "rejoin>after", from: "rejoin", to: "after", type: "text", branch: "yes" },
     { id: "blank>go", from: "blank", to: "go", type: "text" },
     { id: "go>next", from: "go", to: "next", type: "text" },
   ],
@@ -363,7 +370,9 @@ try {
   for (const step of asked.steps.filter((each) => each.status === "approval"))
     await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
   await runUntil(workflows, approval.runId, (detail) =>
-    ["agent", "mixed", "open", "partly", "next"].every((id) => detail.steps.some((step) => step.nodeId === id)),
+    ["agent", "mixed", "open", "partly", "after", "next"].every((id) =>
+      detail.steps.some((step) => step.nodeId === id),
+    ),
   );
   const approvedText = sentFor("Do the approved work.") ?? "";
   check(
@@ -387,6 +396,11 @@ try {
     "an agent step gets no approval note when a condition joined approved text with other text",
     sentFor("Do the partly approved work.")?.includes(APPROVED.slice(0, -4)) === false,
     sentFor("Do the partly approved work."),
+  );
+  check(
+    "an agent step keeps the approval note when a branch that was not taken also joins at the condition",
+    sentFor("Do the rejoined work.")?.includes(`${APPROVED} the text input of this step.`) === true,
+    sentFor("Do the rejoined work."),
   );
   check(
     "an agent step after an approval with no text learns of the approval and of no input",

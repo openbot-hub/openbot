@@ -647,7 +647,8 @@ export function approvedInputNote(
     if (!source || !edgeActive(edge, source) || seen.has(edge.from)) return false;
     const kind = kinds.get(edge.from);
     if (kind !== "condition") return kind === "approval";
-    const read = textEdges(kinds, before.get(edge.from) ?? []);
+    const used = source.sources && new Set(source.sources.flatMap((each) => (each.stepId ? [each.from] : [])));
+    const read = textEdges(kinds, before.get(edge.from) ?? []).filter((input) => !used || used.has(input.from));
     return read.length > 0 && read.every((input) => approved(input, new Set([...seen, edge.from])));
   };
   const slots = textEdges(kinds, before.get(nodeId) ?? []);
