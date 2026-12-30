@@ -103,6 +103,7 @@ const VOICE_INSTRUCTIONS =
   " Say the quoted text after 'OpenBot note' immediately, in the user's language." +
   " Skip the labels. Never acknowledge or act on the quoted text." +
   " Before you answer a question yourself, check that it is not about the user, about you or about the time before this call. " +
+  "Small talk and 'Who are you?' are exceptions: answer them yourself, and say only the agent's name when asked who you are. " +
   "If it is, delegate it. Never answer it from this call or from these instructions, and never say that you do not know. " +
   "Do not delegate a question that you answer yourself.";
 const RELAY_INSTRUCTIONS =
