@@ -468,7 +468,7 @@ and restart recovery use the explicit execution thread. These internal execution
 create extra navigation entries. The per-agent drain scheduler remains the authority for work.
 
 `ChannelService` selects the owners of a request. A selected recipient has priority, followed by the
-task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
+member whose words a reply quotes, the task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
 open task or to the open root tasks that several members own for one request, and a channel with one
 available member. These selections use no model. Other requests use
 the lead's provider, model, and reasoning setting in a separate session with no work tools. The
@@ -527,7 +527,9 @@ parser does not change. A routine run reads its text in the same way. A request 
 member does not continue the task of the message it replies to. A reply that names one member does not
 move a task that another member works on (`workForRecipient`): the named member gets the message in its own
 open part of that task, or in a new task, and the other member goes on. A stopped or failed task, and
-a task that waits for a retry or for a usage limit, moves to the named member. "continue" (or "resume", "go on",
+a task that waits for a retry or for a usage limit, moves to the named member. A reply that names nobody and quotes the
+words of a member names that member (`answerAuthor`), also when another member owns the task now. It goes to the owner
+of the task when the quoted member cannot take work, or when the quoted message gives work to a member. "continue" (or "resume", "go on",
 "keep going") continues each stopped root task of the newest request that has one. A failed root
 task continues only when no root task is stopped. When the message has a recipient, that member's
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
