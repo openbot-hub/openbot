@@ -7632,6 +7632,13 @@ export class TurnLifecycle {
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
         putLine(snapshot.messages, signInFailureNotice(turnId, provider, failure));
+      const signInWorks =
+        ownLane &&
+        outcome === "completed" &&
+        !this.#handledCommandTurns.has(turnId) &&
+        !this.#hooks.signInMissing(agentId) &&
+        !this.#hooks.runsOnBackup(agentId, model);
+      if (signInWorks && provider !== undefined) this.#removeSignInNotices(agentId, turnId, provider, snapshot);
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
@@ -8263,6 +8270,31 @@ export class TurnLifecycle {
       this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
     }
   }, Effect.uninterruptible);
+
+  #removeSignInNotices(
+    agentId: string,
+    turnId: string,
+    provider: AgentProviderId,
+    snapshot: ConversationSnapshot,
+  ): void {
+    const { threadId } = snapshot;
+    if (!threadId) return;
+    const removed = this.#store.database
+      .readConversationMessagesOfItemType(agentId, threadId, `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`)
+      .map(({ id }) => id);
+    if (removed.length === 0) return;
+    const revision = this.#store.database.persistConversationChanges({
+      agentId,
+      threadId,
+      activeTurnId: snapshot.activeTurnId,
+      changedMessages: [],
+      removedMessageIds: removed,
+      eventType: "conversation.sign-in-notices-removed",
+      detail: { turnId, messageIds: removed },
+    });
+    snapshot.messages = snapshot.messages.filter(({ id }) => !removed.includes(id));
+    snapshot.revision = Math.max(snapshot.revision, revision);
+  }
 
   readonly #requeueTurn = Effect.fn("TurnLifecycle.requeueTurn")(function* (
     this: TurnLifecycle,
