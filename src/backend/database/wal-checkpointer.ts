@@ -10,8 +10,12 @@ const CLOSING = 2;
 const CLOSED = 3;
 const STATE_SLOT = 0;
 const HANDLE_SLOT = 1;
-const MAX_COMMITS_PER_CHECKPOINT = 16;
+const INITIAL_COMMITS_PER_CHECKPOINT = 4;
+const MAX_COMMITS_PER_CHECKPOINT = 128;
+const GAP_SCALING_COMMITS = 16;
+const MAX_COMMITS_GROWTH_FACTOR = 4;
 const SHORTEST_CHECKPOINT_GAP_MS = 1000;
+const IDLE_CHECKPOINT_DELAY_MS = 8_000;
 const LONGEST_CLOSE_WAIT_MS = 5000;
 const WORKER_IDLE_CLOSE_MS = 20_000;
 const WORKER_BUSY_TIMEOUT_MS = 100;
@@ -134,11 +138,12 @@ export class WalCheckpointer {
   #worker: Worker | null = null;
   #commits = 0;
   #commitsSinceCheckpoint = 0;
-  #commitsPerCheckpoint = 1;
+  #commitsPerCheckpoint = INITIAL_COMMITS_PER_CHECKPOINT;
   #lastLogFrames = 0;
   #lastCheckpointedFrames = 0;
   #lastRequestAt = Number.NEGATIVE_INFINITY;
   #followUpTimer: ReturnType<typeof setTimeout> | null = null;
+  #idleTimer: ReturnType<typeof setTimeout> | null = null;
   #stallTimer: ReturnType<typeof setTimeout> | null = null;
   #requested = false;
   #backstop = false;
@@ -152,7 +157,11 @@ export class WalCheckpointer {
   noteCommit(): void {
     this.#commits += 1;
     this.#commitsSinceCheckpoint += 1;
-    if (this.#stopped || this.#requested || this.#commits < this.#commitsPerCheckpoint) return;
+    if (this.#stopped || this.#requested) return;
+    if (this.#commits < this.#commitsPerCheckpoint) {
+      this.#scheduleIdleCheckpoint();
+      return;
+    }
     const now = performance.now();
     const gap = this.#checkpointGapMs();
     if (now - this.#lastRequestAt < gap) {
@@ -164,6 +173,7 @@ export class WalCheckpointer {
 
   close(): void {
     this.#clearFollowUpTimer();
+    this.#clearIdleTimer();
     this.#clearStallTimer();
     const worker = this.#worker;
     this.#worker = null;
@@ -174,13 +184,21 @@ export class WalCheckpointer {
   }
 
   #checkpointGapMs(): number {
-    return (SHORTEST_CHECKPOINT_GAP_MS * this.#commitsPerCheckpoint) / MAX_COMMITS_PER_CHECKPOINT;
+    return (
+      (SHORTEST_CHECKPOINT_GAP_MS * Math.min(this.#commitsPerCheckpoint, GAP_SCALING_COMMITS)) / GAP_SCALING_COMMITS
+    );
   }
 
   #clearFollowUpTimer(): void {
     if (this.#followUpTimer === null) return;
     clearTimeout(this.#followUpTimer);
     this.#followUpTimer = null;
+  }
+
+  #clearIdleTimer(): void {
+    if (this.#idleTimer === null) return;
+    clearTimeout(this.#idleTimer);
+    this.#idleTimer = null;
   }
 
   #clearStallTimer(): void {
@@ -191,6 +209,7 @@ export class WalCheckpointer {
 
   #dispatchCheckpoint(now: number): void {
     this.#clearFollowUpTimer();
+    this.#clearIdleTimer();
     this.#clearStallTimer();
     this.#commits = 0;
     this.#lastRequestAt = now;
@@ -212,6 +231,7 @@ export class WalCheckpointer {
   #scheduleFollowUp(): void {
     if (this.#stopped || this.#requested || this.#followUpTimer !== null || this.#commits < this.#commitsPerCheckpoint)
       return;
+    this.#clearIdleTimer();
     const now = performance.now();
     const remaining = this.#checkpointGapMs() - (now - this.#lastRequestAt);
     if (remaining <= 0) {
@@ -225,6 +245,25 @@ export class WalCheckpointer {
       }
     }, remaining);
     this.#followUpTimer.unref?.();
+  }
+
+  #scheduleIdleCheckpoint(): void {
+    if (
+      this.#stopped ||
+      this.#requested ||
+      this.#commits === 0 ||
+      this.#followUpTimer !== null ||
+      this.#idleTimer !== null
+    ) {
+      return;
+    }
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = null;
+      if (!this.#stopped && !this.#requested && this.#commits > 0) {
+        this.#dispatchCheckpoint(performance.now());
+      }
+    }, IDLE_CHECKPOINT_DELAY_MS);
+    this.#idleTimer.unref?.();
   }
 
   #ensureWorker(): Worker {
@@ -256,7 +295,10 @@ export class WalCheckpointer {
       );
     }
     this.#setBackstop(succeeded);
-    if (succeeded) this.#scheduleFollowUp();
+    if (succeeded) {
+      this.#scheduleFollowUp();
+      this.#scheduleIdleCheckpoint();
+    }
   }
 
   #adaptToFrames(frames: number, checkpointed: number): void {
@@ -266,16 +308,19 @@ export class WalCheckpointer {
     this.#lastCheckpointedFrames = checkpointed;
     const commitsSince = Math.max(1, this.#commitsSinceCheckpoint);
     this.#commitsSinceCheckpoint = 0;
-    if (frames - checkpointed >= WORKER_CHECKPOINT_FRAMES) {
+    const uncheckpointedFrames = Math.max(0, frames - checkpointed);
+    if (uncheckpointedFrames >= WORKER_CHECKPOINT_FRAMES) {
       this.#commitsPerCheckpoint = 1;
       return;
     }
+    const remainingFrames = WORKER_CHECKPOINT_FRAMES - uncheckpointedFrames;
     const framesPerCommit = addedFrames / commitsSince;
-    const target =
-      framesPerCommit > 0 ? Math.floor(WORKER_CHECKPOINT_FRAMES / framesPerCommit) : MAX_COMMITS_PER_CHECKPOINT;
+    const target = framesPerCommit > 0 ? Math.floor(remainingFrames / framesPerCommit) : MAX_COMMITS_PER_CHECKPOINT;
     const bounded = Math.max(1, Math.min(MAX_COMMITS_PER_CHECKPOINT, target));
     this.#commitsPerCheckpoint =
-      bounded > this.#commitsPerCheckpoint ? Math.min(bounded, this.#commitsPerCheckpoint * 2) : bounded;
+      bounded > this.#commitsPerCheckpoint
+        ? Math.min(bounded, this.#commitsPerCheckpoint * MAX_COMMITS_GROWTH_FACTOR)
+        : bounded;
   }
 
   #fail(error: unknown): void {
@@ -285,6 +330,7 @@ export class WalCheckpointer {
       toLogValue(error),
     );
     this.#clearFollowUpTimer();
+    this.#clearIdleTimer();
     this.#clearStallTimer();
     this.#stopped = true;
     this.#requested = false;
