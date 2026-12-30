@@ -71,48 +71,74 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   const [fileChooser, setFileChooser] = createSignal<BrowserLiveViewFileChooser | null>(null);
   let pendingFrame: Promise<void> | undefined;
   let queuedFrame: LiveViewFrame | undefined;
+  let supersededSequences: number[] = [];
   let stream = 0;
   const owner = {};
   let latestStart = 0;
   const ownsLiveView = () => liveViewOwners.get(runtime) === owner;
 
-  const abandonStream = () => {
+  const send = (input: BrowserLiveViewInput) => {
+    if (!ownsLiveView()) return;
+    void runtime.sendLiveViewInput(input).catch(() => undefined);
+  };
+
+  const ackFrame = (sequence: number, forStream: number) => {
+    if (forStream !== stream || !ownsLiveView()) return;
+    send({ type: "ack", sequence });
+  };
+
+  const flushSupersededAcks = (forStream: number) => {
+    if (supersededSequences.length === 0) return;
+    const pending = supersededSequences;
+    supersededSequences = [];
+    for (const sequence of pending) ackFrame(sequence, forStream);
+  };
+
+  const resetStream = () => {
     stream += 1;
     pendingFrame = undefined;
     queuedFrame = undefined;
+    supersededSequences = [];
+  };
+
+  const abandonStream = () => {
+    resetStream();
     setFrame(undefined);
     setDialog(null);
     setFileChooser(null);
   };
 
-  const draw = async (next: LiveViewFrame) => {
+  const draw = async (next: LiveViewFrame, drawnFor: number) => {
+    if (drawnFor !== stream) return;
     const element = canvas();
     const context = element?.getContext("2d");
     if (!element || !context) return;
-    const drawnFor = stream;
     const bitmap = await createImageBitmap(new Blob([frameBytes(next.image)], { type: "image/jpeg" }));
-    if (drawnFor !== stream) {
+    try {
+      if (drawnFor !== stream) return;
+      if (element.width !== bitmap.width || element.height !== bitmap.height) {
+        element.width = bitmap.width;
+        element.height = bitmap.height;
+      }
+      context.drawImage(bitmap, 0, 0);
+      setFrame({ sequence: next.sequence, width: next.width, height: next.height });
+    } finally {
       bitmap.close();
-      return;
     }
-    if (element.width !== bitmap.width || element.height !== bitmap.height) {
-      element.width = bitmap.width;
-      element.height = bitmap.height;
-    }
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    setFrame({ sequence: next.sequence, width: next.width, height: next.height });
   };
 
-  const decode = (next: LiveViewFrame) => {
-    const drawing: Promise<void> = draw(next)
+  const decode = (next: LiveViewFrame, drawnFor: number) => {
+    const drawing: Promise<void> = draw(next, drawnFor)
       .catch(() => undefined)
       .finally(() => {
-        if (pendingFrame !== drawing) return;
+        ackFrame(next.sequence, drawnFor);
+        if (drawnFor !== stream || pendingFrame !== drawing) return;
         pendingFrame = undefined;
+        flushSupersededAcks(drawnFor);
+        if (drawnFor !== stream) return;
         const queued = queuedFrame;
         queuedFrame = undefined;
-        if (queued) decode(queued);
+        if (queued) decode(queued, drawnFor);
       });
     pendingFrame = drawing;
   };
@@ -153,10 +179,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     if (!state.live) setState(() => ({ live: true, message: "", reference: null }));
     if (liveTabId() !== event.tabId) setLiveTabId(event.tabId);
     if (pendingFrame) {
+      if (queuedFrame) supersededSequences.push(queuedFrame.sequence);
       queuedFrame = event;
       return;
     }
-    decode(event);
+    decode(event, stream);
   });
   onCleanup(stopListening);
 
@@ -196,6 +223,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
         pausedTabId = document.hidden ? tabId : undefined;
         settleCopy(null);
         latestStart += 1;
+        resetStream();
         if (!ownsLiveView()) return;
         liveViewOwners.delete(runtime);
         void runtime.stopLiveView().catch(() => undefined);
@@ -209,11 +237,6 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       if (drawn) onFrameSize?.({ width: drawn.width, height: drawn.height });
     },
   );
-
-  const send = (input: BrowserLiveViewInput) => {
-    if (!ownsLiveView()) return;
-    void runtime.sendLiveViewInput(input).catch(() => undefined);
-  };
 
   const answerDialog = (accept: boolean) => {
     const open = dialog();
@@ -259,14 +282,6 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     void uploadFiles(id, files);
     return true;
   };
-
-  createEffect(
-    () => frame(),
-    (drawn) => {
-      if (!drawn) return;
-      send({ type: "ack", sequence: drawn.sequence });
-    },
-  );
 
   const point = (event: MouseEvent): { x: number; y: number; sequence: number } | null => {
     const bounds = canvas()?.getBoundingClientRect();

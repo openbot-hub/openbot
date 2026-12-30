@@ -60,6 +60,7 @@ const QUEUE_LASTS_MS = 400;
 const HELD_FRAME_DEADLINE_MS = 1_000;
 const MAX_UNACKNOWLEDGED_FRAMES = 120;
 const MAX_REMEMBERED_FRAMES = 4096;
+const RETAINED_DRAWN_FRAMES = 16;
 const MAX_ACK_MESSAGE_BYTES = 128;
 const MAX_DIALOG_ANSWER_BYTES = 256;
 
@@ -71,9 +72,32 @@ interface SentFrame {
   bytes: number;
 }
 
+function hasValidFrameSize(
+  frame: { width: number; height: number } | null | undefined,
+): frame is { width: number; height: number } {
+  return (
+    frame !== null &&
+    frame !== undefined &&
+    Number.isFinite(frame.width) &&
+    Number.isFinite(frame.height) &&
+    frame.width > 0 &&
+    frame.height > 0
+  );
+}
+
 function forgetFramesBefore(sizes: Map<number, SentFrame>, drawn: number): void {
+  let beforeDrawn = 0;
   for (const sequence of sizes.keys()) {
-    if (sequence < drawn) sizes.delete(sequence);
+    if (sequence < drawn) beforeDrawn += 1;
+  }
+  let toDelete = beforeDrawn - RETAINED_DRAWN_FRAMES;
+  if (toDelete <= 0) return;
+  for (const sequence of sizes.keys()) {
+    if (sequence < drawn) {
+      sizes.delete(sequence);
+      toDelete -= 1;
+      if (toDelete <= 0) return;
+    }
   }
 }
 
@@ -422,7 +446,7 @@ export class BrowserViewGateway {
         session.input.withPermits(1)(
           Effect.suspend(() => {
             session.waiting -= 1;
-            return this.#handleInput(session, data);
+            return this.#handleInput(session, client, data);
           }).pipe(Effect.ensuring(this.#sendHeldPointer(session, false))),
         ),
       );
@@ -489,6 +513,7 @@ export class BrowserViewGateway {
   readonly #handleInput = Effect.fn("BrowserViewGateway.handleInput")(function* (
     this: BrowserViewGateway,
     session: ManagedViewSession,
+    client: Ws.WebSocket,
     data: Ws.RawData,
   ): Effect.fn.Return<void, RemoteWorkflowError, BrowserViewPort> {
     let decodeDone = false;
@@ -498,18 +523,17 @@ export class BrowserViewGateway {
       this.#finishInputDecode(session);
     };
     return yield* Effect.gen({ self: this }, function* () {
-      if (!session.socket) return;
+      if (session.socket !== client) return;
       if (rawDataSize(data) > MAX_INPUT_MESSAGE_BYTES) return;
 
       const attempt1 = yield* remoteDecode(() => decodeBrowserViewInput(rawDataText(data))).pipe(Effect.result);
       if (Result.isFailure(attempt1)) {
-        session.socket?.close(1008, "Invalid browser view input.");
+        client.close(1008, "Invalid browser view input.");
         return;
       }
       const input = attempt1.success;
       if (input.type === "ack") {
-        if (!session.frameSizes.has(input.sequence)) return;
-        forgetFramesBefore(session.frameSizes, input.sequence);
+        this.#recordFrameAck(session, client, input.sequence);
         return;
       }
       if (input.type === "dialog") return;
@@ -518,15 +542,14 @@ export class BrowserViewGateway {
         return;
       }
       if (session.dialog) {
-        if (input.type === "copy" && session.socket.readyState === webSockets.WebSocket.OPEN)
-          session.socket.send(encodeBrowserViewCopied({ type: "copied", text: "" }));
+        if (input.type === "copy" && client.readyState === webSockets.WebSocket.OPEN)
+          client.send(encodeBrowserViewCopied({ type: "copied", text: "" }));
         return;
       }
       this.#options.onInput?.();
       if (isBrowserViewUserAction(input)) session.lastActionAt = Date.now();
       if (input.type === "copy") {
         finishDecode();
-        const client = session.socket;
         const browser = yield* BrowserViewPort;
         const text = yield* browser
           .copy(session.tabId, BROWSER_VIEW_MAX_CLIPBOARD_TEXT)
@@ -538,9 +561,13 @@ export class BrowserViewGateway {
       let dispatched: ViewInput = input;
       if (input.type === "pointer") {
         const { sequence, ...pointer } = input;
-        const frame = sequence === undefined ? session.lastFrame : session.frameSizes.get(sequence);
-        if (!frame) return;
-        if (sequence !== undefined) forgetFramesBefore(session.frameSizes, sequence);
+        const knownFrame = sequence === undefined ? undefined : session.frameSizes.get(sequence);
+        const frame = knownFrame ?? session.lastFrame;
+        if (!hasValidFrameSize(frame)) return;
+        if (sequence !== undefined && session.rememberFrames && knownFrame && sequence > session.drawnSequence) {
+          session.drawnSequence = sequence;
+          this.#releaseHeldFrame(session, client, false);
+        }
         dispatched = { ...pointer, x: pointer.x * frame.width, y: pointer.y * frame.height };
       }
       finishDecode();
@@ -556,15 +583,12 @@ export class BrowserViewGateway {
       }
       yield* this.#sendHeldPointer(session, true);
       const browser = yield* BrowserViewPort;
-      const client = session.socket;
-      const onContextMenu =
-        session.reportContextMenu && client
-          ? (menu: BrowserViewContextMenu) => this.#send(session, client, { type: "context-menu", ...menu })
-          : undefined;
-      const onFileChooser =
-        session.reportFileChooser && client
-          ? (chooser: BrowserViewFileChooser | null) => this.#reportFileChooser(session, client, chooser)
-          : undefined;
+      const onContextMenu = session.reportContextMenu
+        ? (menu: BrowserViewContextMenu) => this.#send(session, client, { type: "context-menu", ...menu })
+        : undefined;
+      const onFileChooser = session.reportFileChooser
+        ? (chooser: BrowserViewFileChooser | null) => this.#reportFileChooser(session, client, chooser)
+        : undefined;
       yield* browser
         .input(session.tabId, dispatched, onContextMenu, session.reportDialog, onFileChooser)
         .pipe(Effect.catch(() => Effect.void));
@@ -657,10 +681,15 @@ export class BrowserViewGateway {
       return false;
     }
     if (input.type !== "ack") return false;
-    if (!session.rememberFrames) return true;
-    const frame = session.frameSizes.get(input.sequence);
-    if (!frame) return true;
-    if (input.sequence > session.drawnSequence) {
+    this.#recordFrameAck(session, client, input.sequence);
+    return true;
+  }
+
+  #recordFrameAck(session: ManagedViewSession, client: Ws.WebSocket, sequence: number): void {
+    if (!session.rememberFrames) return;
+    const frame = session.frameSizes.get(sequence);
+    if (!frame) return;
+    if (sequence > session.drawnSequence) {
       const now = performance.now();
       const delay = now - frame.sentAt;
       if (frame.sentAlone) {
@@ -687,11 +716,12 @@ export class BrowserViewGateway {
         session.limitBytesUntil = now + RETRY_FULL_WINDOW_MS;
       else if (queued || (slow && now - session.unqueuedAckAt >= RETRY_FULL_WINDOW_MS))
         session.sendNextFrameAlone ||= framesInFlight(session).bytes > SLOW_VIEW_WINDOW_BYTES;
-      session.drawnSequence = input.sequence;
+      session.drawnSequence = sequence;
       this.#releaseHeldFrame(session, client, false);
     }
-    if (session.undecodedInputs === 0) forgetFramesBefore(session.frameSizes, input.sequence);
-    return true;
+    if (session.undecodedInputs === 0 && session.drawnSequence > 0) {
+      forgetFramesBefore(session.frameSizes, session.drawnSequence);
+    }
   }
 
   #answerDialog(session: ManagedViewSession, data: Ws.RawData): boolean {
