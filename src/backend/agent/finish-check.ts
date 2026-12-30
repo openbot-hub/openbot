@@ -58,6 +58,7 @@ const SHOWN_FILES = 20;
 const SCRIPTS_SHOWN = 3;
 const SCRIPT_CHARACTERS = 600;
 const SCRIPT_REDACTION_LIMIT = 64_000;
+const LONGEST_SECRET = 8_192;
 const SHOWN_MESSAGES = 3;
 
 export const FinishCheckResult = Schema.Struct({
@@ -666,7 +667,11 @@ function scriptText(text: string, redact: (text: string) => string): string | nu
   const [start = "", ...rest] = text.split(CODEX_CUT);
   if (start.length > SCRIPT_REDACTION_LIMIT) return null;
   const safe = oneLine(tagSafe(redact(start)));
-  const shown = `${startAndEnd(safe, SCRIPT_CHARACTERS, SCRIPT_MIDDLE_LEFT_OUT)}${rest.length > 0 ? SCRIPT_REST_LEFT_OUT : ""}`;
+  if (rest.length > 0 && safe.length < SCRIPT_CHARACTERS + LONGEST_SECRET) return null;
+  const shown =
+    rest.length > 0
+      ? `${safe.slice(0, SCRIPT_CHARACTERS)}${SCRIPT_REST_LEFT_OUT}`
+      : startAndEnd(safe, SCRIPT_CHARACTERS, SCRIPT_MIDDLE_LEFT_OUT);
   return shown.includes(UNSCANNED_TEXT) ? null : shown;
 }
 
