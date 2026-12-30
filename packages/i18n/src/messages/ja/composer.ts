@@ -141,6 +141,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "音声入力は既定で英語と選択した言語をインストールします。別の言語を選ぶと65言語から小さなパック（{size}）を追加でき、その他の言語ではより大きなモデルに切り替えられます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
+  "composer.voice.gptLiveNotice":
+    "この音声会話はこのコンピューターの音声を使っています。GPT ライブ音声は、ChatGPT のサインインでリアルタイムに会話できます。その場合、音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT ライブ音声はオフです。サーバーの ChatGPT のサインインでリアルタイムに会話します。音声、依頼、エージェントの返信は OpenAI に送られます。",
+  "composer.voice.gptLiveNotice.action": "GPT ライブ音声を使う",
+  "composer.voice.gptLiveNotice.saved": "GPT ライブ音声をオンにしました。次の音声会話から使われます。",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
   "composer.send.message": "メッセージを送信",

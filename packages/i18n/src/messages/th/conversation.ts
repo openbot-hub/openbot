@@ -179,7 +179,7 @@ export const messages = {
   "conversation.voice.talkMode.push": "กดเพื่อพูด",
   "conversation.voice.holdToTalk": "กดค้างเพื่อพูด",
   "conversation.voice.downloading": "กำลังเตรียมพร้อม {progress}%",
-  "conversation.voice.liveCodexMissing.title": "เริ่มเสียงสดของ Codex ไม่ได้",
+  "conversation.voice.liveCodexMissing.title": "เริ่มเสียงสดของ GPT ไม่ได้",
   "conversation.voice.liveCodexMissing.description":
     "ยังไม่ได้ดาวน์โหลด ChatGPT บนคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ บทสนทนานี้ใช้เสียงของ OpenBot",
   "conversation.voice.spaceKey": "Space",

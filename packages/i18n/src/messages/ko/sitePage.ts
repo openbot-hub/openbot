@@ -151,6 +151,9 @@ export const messages = {
     "앱에서 크레딧을 열어 개인용 또는 서버용 팩을 구매하세요. 매월 라이선스가 있는 사람마다 크레딧 {amount}개를 받습니다. 사용하지 않은 라이선스 크레딧은 매월 만료됩니다.",
   "sitePage.credits.googleAppsBody":
     "OpenBot을 통해 Google에 로그인하면 서버당 매월 Gmail, Google Calendar, Google Drive를 합쳐 {free}회까지 무료로 호출할 수 있습니다. 그 이후에는 크레딧 1개로 {perCredit}회 호출할 수 있습니다. Gmail에서 대화목록을 검색하거나 임시보관 메일 목록을 요청하면 각각 호출 {search}회로 계산합니다.",
+  "sitePage.credits.hosting": "앱 호스팅 및 실시간 데이터",
+  "sitePage.credits.hostingBody":
+    "게시된 웹사이트와 앱은 만료 없이 온라인으로 유지되며 정적 페이지는 크레딧을 사용하지 않습니다. 실시간 기능(멀티플레이어, 설문, 리더보드, 공유 상태)에는 계정당 매월 소량의 기본 제공량이 포함됩니다. 그 이후에는 앱별로 월 한도를 설정해 크레딧을 켤 수 있으며, 1크레딧으로 약 50분의 멀티플레이어 또는 2,000건의 저장·응답을 이용할 수 있습니다. 추가 사이트 슬롯은 개당 {slotCredits}크레딧입니다.",
   "sitePage.credits.unavailable": "현재 모델 요금을 표시할 수 없습니다.",
   "sitePage.credits.search": "모델 또는 개발사 검색",
   "sitePage.credits.categories": "모델 유형",

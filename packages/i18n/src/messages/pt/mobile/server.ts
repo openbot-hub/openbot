@@ -1838,7 +1838,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} de {limit}", other: "{count} de {limit}" },
   "mobile.server.sites.usage": { one: "{used} de {count} site", other: "{used} de {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Os sites expiram 30 dias após a publicação. Peça a um agente para publicar ou atualizar um site.",
+    "Os sites ficam no ar até você excluí-los. Peça a um agente para publicar ou atualizar um site.",
   "mobile.server.sites.empty": "Este servidor ainda não tem um site hospedado. Peça a um agente para publicar um.",
   "mobile.server.sites.loading": "Carregando sites…",
   "mobile.server.sites.loadFailed": "Não foi possível carregar os sites hospedados.",

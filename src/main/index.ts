@@ -1185,6 +1185,7 @@ async function registerIpcHandlers(
     }),
     ...gameStudioIpcHandlers({
       service,
+      centralAuth,
       engineStatus: gameStudio.engineStatus,
       saveApp: gameStudio.saveApp,
       exportWeb: gameStudio.exportWeb,

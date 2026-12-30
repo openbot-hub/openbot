@@ -193,7 +193,7 @@ export const messages = {
   "conversation.voice.talkMode.push": "Нажми и говори",
   "conversation.voice.holdToTalk": "Удерживайте и говорите",
   "conversation.voice.downloading": "Подготовка {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос Codex",
+  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT не скачан на компьютер, на котором работает этот агент. В этом разговоре используется голос OpenBot.",
   "conversation.voice.spaceKey": "Пробел",

@@ -282,6 +282,8 @@ import {
   decodeHostedServerLatency,
   decodeHostedServerList,
   decodeHostedSiteList,
+  decodeHostedSiteSlotPurchaseResult,
+  decodeHostedSiteSummary,
   decodeHumanCheckPassed,
   decodeInstalledFonts,
   decodeLicenseReminderClaim,
@@ -447,6 +449,9 @@ import {
   decodeSaveGameApp,
   decodeStudioApp,
   decodeStudioCapture,
+  decodeStudioExploreHost,
+  decodeStudioExploreList,
+  decodeStudioExploreRecordRemix,
   decodeStudioHistory,
   decodeStudioShare,
 } from "./game-studio-decoding";
@@ -1138,6 +1143,9 @@ const openbotApi: OpenBotDesktopApi = {
     history: decodeStudioHistory,
     share: decodeStudioShare,
     app: decodeStudioApp,
+    exploreList: decodeStudioExploreList,
+    exploreRecordRemix: decodeStudioExploreRecordRemix,
+    exploreHost: decodeStudioExploreHost,
     capture: decodeStudioCapture,
     engine: decodeGameEngineStatus,
     build: decodeVoid,
@@ -1428,6 +1436,8 @@ const openbotApi: OpenBotDesktopApi = {
   hostedSites: bridgeGroup(IPC_ENDPOINTS.hostedSites, {
     list: decodeHostedSiteList,
     delete: decodeVoid,
+    setLiveCreditCap: decodeHostedSiteSummary,
+    buySiteSlots: decodeHostedSiteSlotPurchaseResult,
   }),
   githubConnector: bridgeGroup(IPC_ENDPOINTS.githubConnector, {
     status: decodeGitHubConnectorStatus,

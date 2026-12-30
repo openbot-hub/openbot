@@ -828,6 +828,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Twoje logowania na wszystkich komputerach i telefonach",
   "settings.profile.deletion.dialog.deletedServers":
     "Połączenie Twoich serwerów z OpenBot, Twoje członkostwa i otwarte zaproszenia",
+  "settings.profile.deletion.dialog.deletedSites": "Twoje strony i aplikacje w sekcji „Odkrywaj”",
   "settings.profile.deletion.dialog.kept": "Zachowane",
   "settings.profile.deletion.dialog.keptLocal":
     "Agenci, czaty i pliki na Twoich komputerach i serwerach. Nigdy ich nie opuściły.",
@@ -906,6 +907,11 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Wszyscy zalogowani członkowie serwera mogą poprosić o aktualizację, gdy ten komputer jest bezczynny. Właściciele i administratorzy mogą też wymusić ponowne uruchomienie.",
   "settings.hostedSites.title": "Opublikowane witryny",
+  "settings.hostedSites.edits": "Nowe zmiany",
+  "settings.hostedSites.paused": "Wstrzymana",
+  "settings.hostedSites.manage": "Zarządzaj",
+  "settings.hostedSites.manageLabel": "Zarządzaj: {title}",
+  "settings.hostedSites.delete": "Usuń stronę",
   "settings.hostedSites.unavailable": "Hosting witryn jest niedostępny.",
   "settings.hostedSites.usage": {
     one: "{used} z {count} witryny",
@@ -913,11 +919,9 @@ export const messages = {
     many: "{used} z {count} witryn",
     other: "{used} z {count} witryny",
   },
-  "settings.hostedSites.expiryNote":
-    "Witryny wygasają 30 dni po publikacji. Poproś agenta o opublikowanie lub aktualizację witryny.",
   "settings.hostedSites.empty": "Ten serwer nie ma jeszcze hostowanej witryny. Poproś agenta o jej opublikowanie.",
-  "settings.hostedSites.expires": "Wygasa {date}",
-  "settings.hostedSites.expiryUnavailable": "Data wygaśnięcia niedostępna",
+  "settings.hostedSites.limitSaveFailed": "Nie udało się zapisać limitu.",
+  "settings.hostedSites.slotBuyFailed": "Nie udało się dodać miejsca na stronę.",
   "settings.hostedSites.blocked": "Zablokowana",
   "settings.hostedSites.unlinked": "Niepowiązana z serwerem",
   "settings.hostedSites.openLabel": "Otwórz {hostname}",
@@ -1034,7 +1038,7 @@ export const messages = {
     "OpenBot wykrywa na tym komputerze, kiedy kończysz mówić. Może wysłać Twoje słowa przed końcem przerwy ustawionej poniżej.",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
-    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex i Gemini sam rozpoznaje koniec.",
+    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo GPT i Gemini sam rozpoznaje koniec.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Własna",
   "settings.voice.pause.range": "Wpisz czas od {min} do {max} sekund.",
@@ -1059,11 +1063,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Czytaj odpowiedzi na głos",
   "settings.voice.speech.readReplies.description":
     "Gdy dyktujesz wiadomość, odpowiedź jest czytana na głos. Aby ją zatrzymać, zacznij dyktować ponownie.",
-  "settings.voice.speech.codexLive.title": "Głos na żywo Codex",
+  "settings.voice.speech.codexLive.title": "Głos na żywo GPT",
   "settings.voice.speech.codexLive.description":
-    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z Twoim logowaniem Codex. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z logowaniem Codex serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+    "Rozmowy głosowe z każdym agentem używają głosu na żywo OpenAI z logowaniem ChatGPT serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
   "settings.voice.geminiLive.title": "Głos na żywo Gemini",
   "settings.voice.geminiLive.description":
     "Rozmowy głosowe z każdym agentem używają Gemini 4 Live z Twoim kluczem API Gemini. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do Google.",
@@ -1201,10 +1205,10 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Wybierz języki, w których mówisz. TinyASR instaluje angielski i mały pakiet dla każdego języka stąd oraz rozpoznaje je automatycznie.",
   "settings.voice.languages.description":
-    "Modele, które dobrze znają te języki, są na górze, jako sugerowane. Głos na żywo Codex też spodziewa się tych języków.",
+    "Modele, które dobrze znają te języki, są na górze, jako sugerowane. Głos na żywo GPT też spodziewa się tych języków.",
   "settings.voice.languages.edit": "Edytuj preferowane języki",
   "settings.voice.languages.dialogDescription":
-    "OpenBot sugeruje modele mowy, które najlepiej znają te języki. Głos na żywo Codex też spodziewa się tych języków.",
+    "OpenBot sugeruje modele mowy, które najlepiej znają te języki. Głos na żywo GPT też spodziewa się tych języków.",
   "settings.voice.languages.search": "Szukaj języków",
   "settings.voice.languages.chosen": "Twoje języki",
   "settings.voice.languages.all": "Wszystkie języki",

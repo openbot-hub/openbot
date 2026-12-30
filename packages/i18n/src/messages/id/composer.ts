@@ -141,6 +141,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
+  "composer.voice.gptLiveNotice":
+    "Percakapan suara ini menggunakan suara komputer ini. Suara langsung GPT dapat berbicara dengan Anda secara langsung melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen kemudian dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Suara langsung GPT nonaktif. Fitur ini berbicara dengan Anda secara langsung melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gunakan suara langsung GPT",
+  "composer.voice.gptLiveNotice.saved": "Suara langsung GPT aktif. Fitur ini dimulai pada percakapan suara berikutnya.",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
   "composer.send.message": "Kirim pesan",

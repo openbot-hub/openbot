@@ -154,6 +154,9 @@ export const messages = {
     "Apri Crediti nell’app per acquistare un pacchetto per te o per un server. Ogni mese, ogni persona con una licenza riceve {amount} crediti. I crediti della licenza non utilizzati scadono ogni mese.",
   "sitePage.credits.googleAppsBody":
     "Con l’accesso a Google tramite OpenBot, Gmail, Google Calendar e Google Drive condividono {free} chiamate gratuite per server al mese. Poi 1 credito copre {perCredit} chiamate. In Gmail, ogni ricerca di conversazioni o richiesta dell’elenco delle bozze conta come {search} chiamate.",
+  "sitePage.credits.hosting": "Hosting di app e dati live",
+  "sitePage.credits.hostingBody":
+    "I siti web e le app pubblicate restano online senza scadenza e non consumano crediti per le pagine statiche. Le funzioni live (multigiocatore, sondaggi, classifiche e stato condiviso) includono una piccola quota mensile iniziale per account. In seguito, attiva i crediti per app con un tetto mensile: 1 credito copre circa 50 minuti di multigiocatore o 2.000 salvataggi e risposte. Ogni slot sito aggiuntivo costa {slotCredits} crediti.",
   "sitePage.credits.unavailable": "I prezzi dei modelli non sono al momento disponibili.",
   "sitePage.credits.search": "Cerca modelli o fornitori",
   "sitePage.credits.categories": "Tipi di modello",

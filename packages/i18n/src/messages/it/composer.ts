@@ -143,6 +143,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Seleziona un’altra lingua per installare il suo piccolo pacchetto ({size}) tra 65 lingue, oppure passa a un modello più grande per altre lingue.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",
+  "composer.voice.gptLiveNotice":
+    "Questa conversazione vocale usa la voce di questo computer. La voce dal vivo di GPT può parlare con te in tempo reale con il tuo accesso a ChatGPT. La tua voce, le tue richieste e le risposte dell'agente vanno allora a OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "La voce dal vivo di GPT è disattivata. Parla con te in tempo reale con l'accesso a ChatGPT del server. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Usa la voce dal vivo di GPT",
+  "composer.voice.gptLiveNotice.saved": "La voce dal vivo di GPT è attiva. Parte dalla prossima conversazione vocale.",
   "composer.send.saveQueued": "Salva il messaggio in coda",
   "composer.send.voice": "Invia il messaggio vocale",
   "composer.send.message": "Invia il messaggio",

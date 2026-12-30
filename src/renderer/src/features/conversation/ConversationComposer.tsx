@@ -191,6 +191,9 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voiceLivePreview,
@@ -200,6 +203,7 @@ export function ConversationComposer() {
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
+    offersGptLiveCall,
     voiceConversationOpen,
     mainVoiceConversationOpen,
     toggleVoiceConversation,
@@ -260,11 +264,13 @@ export function ConversationComposer() {
     };
   };
   const callVoice = (): ComposerSendVoice | undefined => {
-    if (!(props.agent || channel) || !voiceConversationAvailable() || voicePhase() === "recording") return undefined;
+    if (!(props.agent || channel) || voicePhase() === "recording") return undefined;
+    if (!voiceConversationAvailable() && !offersGptLiveCall()) return undefined;
     return mainVoiceConversationOpen() ? "end" : "start";
   };
   const callBlocked = () =>
     callVoice() === "start" && (!agentReady() || Boolean(providerUpdateRequired()) || sharedVoicePhase() !== "idle");
+  const gptLiveCallBlocked = () => callVoice() !== "start" || callBlocked();
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
   const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
   const composerAttachmentRow = () =>
@@ -1000,6 +1006,28 @@ export function ConversationComposer() {
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={gptLiveVoiceNotice()}>
+            {(offer) => (
+              <ComposerNotice
+                tone="info"
+                body={t(offer().serverSignIn ? "composer.voice.gptLiveNotice.server" : "composer.voice.gptLiveNotice")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={offer().startsCall && gptLiveCallBlocked()}
+                    onClick={() => void turnOnGptLiveVoice()}
+                  >
+                    {t("composer.voice.gptLiveNotice.action")}
+                  </Button>
+                }
+                onDismiss={() => {
+                  dismissGptLiveVoiceNotice();
                   setComposerFocusRequest((current) => current + 1);
                 }}
               />

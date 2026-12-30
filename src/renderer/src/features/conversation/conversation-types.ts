@@ -95,6 +95,11 @@ export interface ConversationTarget {
   serverId: string;
 }
 
+export interface GptLiveVoiceOffer extends ConversationTarget {
+  startsCall: boolean;
+  serverSignIn: boolean;
+}
+
 export interface VoiceLiveTranscript extends ConversationTarget {
   text: string;
   threadKey?: string | undefined;

@@ -142,6 +142,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. 65 dil arasından küçük paketini ({size}) yüklemek için başka bir dil seçin veya diğer diller için daha büyük bir modele geçin.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
+  "composer.voice.gptLiveNotice":
+    "Bu sesli konuşma bu bilgisayarın sesini kullanıyor. GPT canlı ses, ChatGPT oturumunla seninle gerçek zamanlı konuşabilir. Bu durumda sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT canlı ses kapalı. Sunucunun ChatGPT oturumuyla seninle gerçek zamanlı konuşur. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+  "composer.voice.gptLiveNotice.action": "GPT canlı sesi kullan",
+  "composer.voice.gptLiveNotice.saved": "GPT canlı ses açık. Bir sonraki sesli konuşmanda başlar.",
   "composer.send.saveQueued": "Sıradaki mesajı kaydet",
   "composer.send.voice": "Sesli mesajı gönder",
   "composer.send.message": "Mesajı gönder",

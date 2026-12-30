@@ -169,6 +169,7 @@ import { Route as V1FeedbackWithdrawRouteImport } from './routes/v1/feedback/wit
 import { Route as V1GithubInstallationTokensRouteImport } from './routes/v1/github/installation-tokens'
 import { Route as V1GithubPublicRepositoriesRouteImport } from './routes/v1/github/public-repositories'
 import { Route as V1GoogleAppsCreditsRouteImport } from './routes/v1/google-apps/credits'
+import { Route as V1InternalLiveCreditsRouteImport } from './routes/v1/internal/live-credits'
 import { Route as V1MeActivityRouteImport } from './routes/v1/me/activity'
 import { Route as V1MeAnalyticsRouteImport } from './routes/v1/me/analytics'
 import { Route as V1MeAvatarRouteImport } from './routes/v1/me/avatar'
@@ -193,6 +194,7 @@ import { Route as V1PluginsCatalogRouteImport } from './routes/v1/plugins/catalo
 import { Route as V1SitesIndexRouteImport } from './routes/v1/sites/index'
 import { Route as V1SitesSiteIdRouteImport } from './routes/v1/sites/$siteId'
 import { Route as V1SitesReportsRouteImport } from './routes/v1/sites/reports'
+import { Route as V1SitesSlotsRouteImport } from './routes/v1/sites/slots'
 import { Route as V1SkillsIndexRouteImport } from './routes/v1/skills/index'
 import { Route as V1SkillsSkillIdRouteImport } from './routes/v1/skills/$skillId'
 import { Route as V1SkillsMineRouteImport } from './routes/v1/skills/mine'
@@ -251,6 +253,8 @@ import { Route as V1MediaJobsIndexRouteImport } from './routes/v1/media/jobs/ind
 import { Route as V1MobileAuthCompanyExchangeRouteImport } from './routes/v1/mobile-auth/company/exchange'
 import { Route as V1MobileAuthDevicesSessionIdRouteImport } from './routes/v1/mobile-auth/devices/$sessionId'
 import { Route as V1MobileAuthEmailVerifyRouteImport } from './routes/v1/mobile-auth/email/verify'
+import { Route as V1SitesSiteIdLiveBudgetRouteImport } from './routes/v1/sites/$siteId/live-budget'
+import { Route as V1SitesAdminLimitsRouteImport } from './routes/v1/sites/admin/limits'
 import { Route as V1SkillsSkillIdCardRouteImport } from './routes/v1/skills/$skillId/card'
 import { Route as V1SkillsSkillIdContentRouteImport } from './routes/v1/skills/$skillId/content'
 import { Route as V1SkillsSkillIdIconRouteImport } from './routes/v1/skills/$skillId/icon'
@@ -299,6 +303,8 @@ import { Route as V1SkillsAdminCardsVersionIdRouteImport } from './routes/v1/ski
 import { Route as V1SkillsAdminFeaturedSkillIdRouteImport } from './routes/v1/skills/admin/featured/$skillId'
 import { Route as V1SkillsAdminSubmissionsVersionIdRouteImport } from './routes/v1/skills/admin/submissions/$versionId'
 import { Route as V1SkillsAdminVerifiedSkillIdRouteImport } from './routes/v1/skills/admin/verified/$skillId'
+import { Route as V1StudioExploreAppsIndexRouteImport } from './routes/v1/studio/explore/apps/index'
+import { Route as V1StudioExploreAppsAppIdRouteImport } from './routes/v1/studio/explore/apps/$appId'
 import { Route as V2HostingServersServerIdIndexRouteImport } from './routes/v2/hosting/servers/$serverId/index'
 import { Route as V2HostingServersServerIdActivityRouteImport } from './routes/v2/hosting/servers/$serverId/activity'
 import { Route as V2HostingServersServerIdCheckoutRouteImport } from './routes/v2/hosting/servers/$serverId/checkout'
@@ -348,6 +354,8 @@ import { Route as V1MarketplaceAgentsAdminSubmissionsVersionIdRouteImport } from
 import { Route as V1MarketplaceAgentsAdminVerifiedAgentIdRouteImport } from './routes/v1/marketplace/agents/admin/verified/$agentId'
 import { Route as V1MediaJobsJobIdOutputsIndexRouteImport } from './routes/v1/media/jobs/$jobId/outputs/$index'
 import { Route as V1SkillsSkillIdVersionsVersionIdContentRouteImport } from './routes/v1/skills/$skillId/versions/$versionId/content'
+import { Route as V1StudioExploreAppsAppIdCoverRouteImport } from './routes/v1/studio/explore/apps/$appId/cover'
+import { Route as V1StudioExploreAppsAppIdRemixRouteImport } from './routes/v1/studio/explore/apps/$appId/remix'
 import { Route as V2RemoteHostsHostIdCompanySignInIndexRouteImport } from './routes/v2/remote/hosts/$hostId/company-sign-in/index'
 import { Route as V2RemoteHostsHostIdCompanySignInScimTokenRouteImport } from './routes/v2/remote/hosts/$hostId/company-sign-in/scim-token'
 import { Route as V2RemoteHostsHostIdCompanySignInTestRouteImport } from './routes/v2/remote/hosts/$hostId/company-sign-in/test'
@@ -1158,6 +1166,11 @@ const V1GoogleAppsCreditsRoute = V1GoogleAppsCreditsRouteImport.update({
   path: '/v1/google-apps/credits',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V1InternalLiveCreditsRoute = V1InternalLiveCreditsRouteImport.update({
+  id: '/v1/internal/live-credits',
+  path: '/v1/internal/live-credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const V1MeActivityRoute = V1MeActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
@@ -1276,6 +1289,11 @@ const V1SitesSiteIdRoute = V1SitesSiteIdRouteImport.update({
 const V1SitesReportsRoute = V1SitesReportsRouteImport.update({
   id: '/v1/sites/reports',
   path: '/v1/sites/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1SitesSlotsRoute = V1SitesSlotsRouteImport.update({
+  id: '/v1/sites/slots',
+  path: '/v1/sites/slots',
   getParentRoute: () => rootRouteImport,
 } as any)
 const V1SkillsIndexRoute = V1SkillsIndexRouteImport.update({
@@ -1575,6 +1593,16 @@ const V1MobileAuthEmailVerifyRoute = V1MobileAuthEmailVerifyRouteImport.update({
   path: '/v1/mobile-auth/email/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V1SitesSiteIdLiveBudgetRoute = V1SitesSiteIdLiveBudgetRouteImport.update({
+  id: '/live-budget',
+  path: '/live-budget',
+  getParentRoute: () => V1SitesSiteIdRoute,
+} as any)
+const V1SitesAdminLimitsRoute = V1SitesAdminLimitsRouteImport.update({
+  id: '/v1/sites/admin/limits',
+  path: '/v1/sites/admin/limits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const V1SkillsSkillIdCardRoute = V1SkillsSkillIdCardRouteImport.update({
   id: '/card',
   path: '/card',
@@ -1839,6 +1867,18 @@ const V1SkillsAdminVerifiedSkillIdRoute =
   V1SkillsAdminVerifiedSkillIdRouteImport.update({
     id: '/v1/skills/admin/verified/$skillId',
     path: '/v1/skills/admin/verified/$skillId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const V1StudioExploreAppsIndexRoute =
+  V1StudioExploreAppsIndexRouteImport.update({
+    id: '/v1/studio/explore/apps/',
+    path: '/v1/studio/explore/apps/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const V1StudioExploreAppsAppIdRoute =
+  V1StudioExploreAppsAppIdRouteImport.update({
+    id: '/v1/studio/explore/apps/$appId',
+    path: '/v1/studio/explore/apps/$appId',
     getParentRoute: () => rootRouteImport,
   } as any)
 const V2HostingServersServerIdIndexRoute =
@@ -2134,6 +2174,18 @@ const V1SkillsSkillIdVersionsVersionIdContentRoute =
     path: '/content',
     getParentRoute: () => V1SkillsSkillIdVersionsVersionIdRoute,
   } as any)
+const V1StudioExploreAppsAppIdCoverRoute =
+  V1StudioExploreAppsAppIdCoverRouteImport.update({
+    id: '/cover',
+    path: '/cover',
+    getParentRoute: () => V1StudioExploreAppsAppIdRoute,
+  } as any)
+const V1StudioExploreAppsAppIdRemixRoute =
+  V1StudioExploreAppsAppIdRemixRouteImport.update({
+    id: '/remix',
+    path: '/remix',
+    getParentRoute: () => V1StudioExploreAppsAppIdRoute,
+  } as any)
 const V2RemoteHostsHostIdCompanySignInIndexRoute =
   V2RemoteHostsHostIdCompanySignInIndexRouteImport.update({
     id: '/v2/remote/hosts/$hostId/company-sign-in/',
@@ -2320,6 +2372,7 @@ export interface FileRoutesByFullPath {
   '/v1/github/installation-tokens': typeof V1GithubInstallationTokensRoute
   '/v1/github/public-repositories': typeof V1GithubPublicRepositoriesRoute
   '/v1/google-apps/credits': typeof V1GoogleAppsCreditsRoute
+  '/v1/internal/live-credits': typeof V1InternalLiveCreditsRoute
   '/v1/me/activity': typeof V1MeActivityRoute
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
@@ -2341,8 +2394,9 @@ export interface FileRoutesByFullPath {
   '/v1/mobile/features': typeof V1MobileFeaturesRoute
   '/v1/near/$': typeof V1NearSplatRoute
   '/v1/plugins/catalog': typeof V1PluginsCatalogRoute
-  '/v1/sites/$siteId': typeof V1SitesSiteIdRoute
+  '/v1/sites/$siteId': typeof V1SitesSiteIdRouteWithChildren
   '/v1/sites/reports': typeof V1SitesReportsRoute
+  '/v1/sites/slots': typeof V1SitesSlotsRoute
   '/v1/skills/$skillId': typeof V1SkillsSkillIdRouteWithChildren
   '/v1/skills/mine': typeof V1SkillsMineRoute
   '/v1/stripe/webhook': typeof V1StripeWebhookRoute
@@ -2397,6 +2451,8 @@ export interface FileRoutesByFullPath {
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
   '/v1/mobile-auth/email/verify': typeof V1MobileAuthEmailVerifyRoute
+  '/v1/sites/$siteId/live-budget': typeof V1SitesSiteIdLiveBudgetRoute
+  '/v1/sites/admin/limits': typeof V1SitesAdminLimitsRoute
   '/v1/skills/$skillId/card': typeof V1SkillsSkillIdCardRoute
   '/v1/skills/$skillId/content': typeof V1SkillsSkillIdContentRoute
   '/v1/skills/$skillId/icon': typeof V1SkillsSkillIdIconRoute
@@ -2450,6 +2506,7 @@ export interface FileRoutesByFullPath {
   '/v1/skills/admin/featured/$skillId': typeof V1SkillsAdminFeaturedSkillIdRoute
   '/v1/skills/admin/submissions/$versionId': typeof V1SkillsAdminSubmissionsVersionIdRoute
   '/v1/skills/admin/verified/$skillId': typeof V1SkillsAdminVerifiedSkillIdRoute
+  '/v1/studio/explore/apps/$appId': typeof V1StudioExploreAppsAppIdRouteWithChildren
   '/v2/hosting/servers/$serverId/activity': typeof V2HostingServersServerIdActivityRoute
   '/v2/hosting/servers/$serverId/checkout': typeof V2HostingServersServerIdCheckoutRoute
   '/v2/hosting/servers/$serverId/lifecycle': typeof V2HostingServersServerIdLifecycleRoute
@@ -2492,6 +2549,7 @@ export interface FileRoutesByFullPath {
   '/v2/remote/watch/sessions/$watchSessionId': typeof V2RemoteWatchSessionsWatchSessionIdRoute
   '/v1/me/billing/plan/': typeof V1MeBillingPlanIndexRoute
   '/v1/media/jobs/$jobId/': typeof V1MediaJobsJobIdIndexRoute
+  '/v1/studio/explore/apps/': typeof V1StudioExploreAppsIndexRoute
   '/v2/hosting/servers/$serverId/': typeof V2HostingServersServerIdIndexRoute
   '/v2/remote/hosts/$hostId/': typeof V2RemoteHostsHostIdIndexRoute
   '/v2/remote/watch/sessions/': typeof V2RemoteWatchSessionsIndexRoute
@@ -2501,6 +2559,8 @@ export interface FileRoutesByFullPath {
   '/v1/marketplace/agents/admin/verified/$agentId': typeof V1MarketplaceAgentsAdminVerifiedAgentIdRoute
   '/v1/media/jobs/$jobId/outputs/$index': typeof V1MediaJobsJobIdOutputsIndexRoute
   '/v1/skills/$skillId/versions/$versionId/content': typeof V1SkillsSkillIdVersionsVersionIdContentRoute
+  '/v1/studio/explore/apps/$appId/cover': typeof V1StudioExploreAppsAppIdCoverRoute
+  '/v1/studio/explore/apps/$appId/remix': typeof V1StudioExploreAppsAppIdRemixRoute
   '/v2/remote/hosts/$hostId/company-sign-in/scim-token': typeof V2RemoteHostsHostIdCompanySignInScimTokenRoute
   '/v2/remote/hosts/$hostId/company-sign-in/test': typeof V2RemoteHostsHostIdCompanySignInTestRoute
   '/v2/remote/hosts/$hostId/members/$membershipId': typeof V2RemoteHostsHostIdMembersMembershipIdRoute
@@ -2662,6 +2722,7 @@ export interface FileRoutesByTo {
   '/v1/github/installation-tokens': typeof V1GithubInstallationTokensRoute
   '/v1/github/public-repositories': typeof V1GithubPublicRepositoriesRoute
   '/v1/google-apps/credits': typeof V1GoogleAppsCreditsRoute
+  '/v1/internal/live-credits': typeof V1InternalLiveCreditsRoute
   '/v1/me/activity': typeof V1MeActivityRoute
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
@@ -2683,8 +2744,9 @@ export interface FileRoutesByTo {
   '/v1/mobile/features': typeof V1MobileFeaturesRoute
   '/v1/near/$': typeof V1NearSplatRoute
   '/v1/plugins/catalog': typeof V1PluginsCatalogRoute
-  '/v1/sites/$siteId': typeof V1SitesSiteIdRoute
+  '/v1/sites/$siteId': typeof V1SitesSiteIdRouteWithChildren
   '/v1/sites/reports': typeof V1SitesReportsRoute
+  '/v1/sites/slots': typeof V1SitesSlotsRoute
   '/v1/skills/$skillId': typeof V1SkillsSkillIdRouteWithChildren
   '/v1/skills/mine': typeof V1SkillsMineRoute
   '/v1/stripe/webhook': typeof V1StripeWebhookRoute
@@ -2739,6 +2801,8 @@ export interface FileRoutesByTo {
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
   '/v1/mobile-auth/email/verify': typeof V1MobileAuthEmailVerifyRoute
+  '/v1/sites/$siteId/live-budget': typeof V1SitesSiteIdLiveBudgetRoute
+  '/v1/sites/admin/limits': typeof V1SitesAdminLimitsRoute
   '/v1/skills/$skillId/card': typeof V1SkillsSkillIdCardRoute
   '/v1/skills/$skillId/content': typeof V1SkillsSkillIdContentRoute
   '/v1/skills/$skillId/icon': typeof V1SkillsSkillIdIconRoute
@@ -2792,6 +2856,7 @@ export interface FileRoutesByTo {
   '/v1/skills/admin/featured/$skillId': typeof V1SkillsAdminFeaturedSkillIdRoute
   '/v1/skills/admin/submissions/$versionId': typeof V1SkillsAdminSubmissionsVersionIdRoute
   '/v1/skills/admin/verified/$skillId': typeof V1SkillsAdminVerifiedSkillIdRoute
+  '/v1/studio/explore/apps/$appId': typeof V1StudioExploreAppsAppIdRouteWithChildren
   '/v2/hosting/servers/$serverId/activity': typeof V2HostingServersServerIdActivityRoute
   '/v2/hosting/servers/$serverId/checkout': typeof V2HostingServersServerIdCheckoutRoute
   '/v2/hosting/servers/$serverId/lifecycle': typeof V2HostingServersServerIdLifecycleRoute
@@ -2834,6 +2899,7 @@ export interface FileRoutesByTo {
   '/v2/remote/watch/sessions/$watchSessionId': typeof V2RemoteWatchSessionsWatchSessionIdRoute
   '/v1/me/billing/plan': typeof V1MeBillingPlanIndexRoute
   '/v1/media/jobs/$jobId': typeof V1MediaJobsJobIdIndexRoute
+  '/v1/studio/explore/apps': typeof V1StudioExploreAppsIndexRoute
   '/v2/hosting/servers/$serverId': typeof V2HostingServersServerIdIndexRoute
   '/v2/remote/hosts/$hostId': typeof V2RemoteHostsHostIdIndexRoute
   '/v2/remote/watch/sessions': typeof V2RemoteWatchSessionsIndexRoute
@@ -2843,6 +2909,8 @@ export interface FileRoutesByTo {
   '/v1/marketplace/agents/admin/verified/$agentId': typeof V1MarketplaceAgentsAdminVerifiedAgentIdRoute
   '/v1/media/jobs/$jobId/outputs/$index': typeof V1MediaJobsJobIdOutputsIndexRoute
   '/v1/skills/$skillId/versions/$versionId/content': typeof V1SkillsSkillIdVersionsVersionIdContentRoute
+  '/v1/studio/explore/apps/$appId/cover': typeof V1StudioExploreAppsAppIdCoverRoute
+  '/v1/studio/explore/apps/$appId/remix': typeof V1StudioExploreAppsAppIdRemixRoute
   '/v2/remote/hosts/$hostId/company-sign-in/scim-token': typeof V2RemoteHostsHostIdCompanySignInScimTokenRoute
   '/v2/remote/hosts/$hostId/company-sign-in/test': typeof V2RemoteHostsHostIdCompanySignInTestRoute
   '/v2/remote/hosts/$hostId/members/$membershipId': typeof V2RemoteHostsHostIdMembersMembershipIdRoute
@@ -3009,6 +3077,7 @@ export interface FileRoutesById {
   '/v1/github/installation-tokens': typeof V1GithubInstallationTokensRoute
   '/v1/github/public-repositories': typeof V1GithubPublicRepositoriesRoute
   '/v1/google-apps/credits': typeof V1GoogleAppsCreditsRoute
+  '/v1/internal/live-credits': typeof V1InternalLiveCreditsRoute
   '/v1/me/activity': typeof V1MeActivityRoute
   '/v1/me/analytics': typeof V1MeAnalyticsRoute
   '/v1/me/avatar': typeof V1MeAvatarRoute
@@ -3030,8 +3099,9 @@ export interface FileRoutesById {
   '/v1/mobile/features': typeof V1MobileFeaturesRoute
   '/v1/near/$': typeof V1NearSplatRoute
   '/v1/plugins/catalog': typeof V1PluginsCatalogRoute
-  '/v1/sites/$siteId': typeof V1SitesSiteIdRoute
+  '/v1/sites/$siteId': typeof V1SitesSiteIdRouteWithChildren
   '/v1/sites/reports': typeof V1SitesReportsRoute
+  '/v1/sites/slots': typeof V1SitesSlotsRoute
   '/v1/skills/$skillId': typeof V1SkillsSkillIdRouteWithChildren
   '/v1/skills/mine': typeof V1SkillsMineRoute
   '/v1/stripe/webhook': typeof V1StripeWebhookRoute
@@ -3086,6 +3156,8 @@ export interface FileRoutesById {
   '/v1/mobile-auth/company/exchange': typeof V1MobileAuthCompanyExchangeRoute
   '/v1/mobile-auth/devices/$sessionId': typeof V1MobileAuthDevicesSessionIdRoute
   '/v1/mobile-auth/email/verify': typeof V1MobileAuthEmailVerifyRoute
+  '/v1/sites/$siteId/live-budget': typeof V1SitesSiteIdLiveBudgetRoute
+  '/v1/sites/admin/limits': typeof V1SitesAdminLimitsRoute
   '/v1/skills/$skillId/card': typeof V1SkillsSkillIdCardRoute
   '/v1/skills/$skillId/content': typeof V1SkillsSkillIdContentRoute
   '/v1/skills/$skillId/icon': typeof V1SkillsSkillIdIconRoute
@@ -3139,6 +3211,7 @@ export interface FileRoutesById {
   '/v1/skills/admin/featured/$skillId': typeof V1SkillsAdminFeaturedSkillIdRoute
   '/v1/skills/admin/submissions/$versionId': typeof V1SkillsAdminSubmissionsVersionIdRoute
   '/v1/skills/admin/verified/$skillId': typeof V1SkillsAdminVerifiedSkillIdRoute
+  '/v1/studio/explore/apps/$appId': typeof V1StudioExploreAppsAppIdRouteWithChildren
   '/v2/hosting/servers/$serverId/activity': typeof V2HostingServersServerIdActivityRoute
   '/v2/hosting/servers/$serverId/checkout': typeof V2HostingServersServerIdCheckoutRoute
   '/v2/hosting/servers/$serverId/lifecycle': typeof V2HostingServersServerIdLifecycleRoute
@@ -3181,6 +3254,7 @@ export interface FileRoutesById {
   '/v2/remote/watch/sessions/$watchSessionId': typeof V2RemoteWatchSessionsWatchSessionIdRoute
   '/v1/me/billing/plan/': typeof V1MeBillingPlanIndexRoute
   '/v1/media/jobs/$jobId/': typeof V1MediaJobsJobIdIndexRoute
+  '/v1/studio/explore/apps/': typeof V1StudioExploreAppsIndexRoute
   '/v2/hosting/servers/$serverId/': typeof V2HostingServersServerIdIndexRoute
   '/v2/remote/hosts/$hostId/': typeof V2RemoteHostsHostIdIndexRoute
   '/v2/remote/watch/sessions/': typeof V2RemoteWatchSessionsIndexRoute
@@ -3190,6 +3264,8 @@ export interface FileRoutesById {
   '/v1/marketplace/agents/admin/verified/$agentId': typeof V1MarketplaceAgentsAdminVerifiedAgentIdRoute
   '/v1/media/jobs/$jobId/outputs/$index': typeof V1MediaJobsJobIdOutputsIndexRoute
   '/v1/skills/$skillId/versions/$versionId/content': typeof V1SkillsSkillIdVersionsVersionIdContentRoute
+  '/v1/studio/explore/apps/$appId/cover': typeof V1StudioExploreAppsAppIdCoverRoute
+  '/v1/studio/explore/apps/$appId/remix': typeof V1StudioExploreAppsAppIdRemixRoute
   '/v2/remote/hosts/$hostId/company-sign-in/scim-token': typeof V2RemoteHostsHostIdCompanySignInScimTokenRoute
   '/v2/remote/hosts/$hostId/company-sign-in/test': typeof V2RemoteHostsHostIdCompanySignInTestRoute
   '/v2/remote/hosts/$hostId/members/$membershipId': typeof V2RemoteHostsHostIdMembersMembershipIdRoute
@@ -3353,6 +3429,7 @@ export interface FileRouteTypes {
     | '/v1/github/installation-tokens'
     | '/v1/github/public-repositories'
     | '/v1/google-apps/credits'
+    | '/v1/internal/live-credits'
     | '/v1/me/activity'
     | '/v1/me/analytics'
     | '/v1/me/avatar'
@@ -3376,6 +3453,7 @@ export interface FileRouteTypes {
     | '/v1/plugins/catalog'
     | '/v1/sites/$siteId'
     | '/v1/sites/reports'
+    | '/v1/sites/slots'
     | '/v1/skills/$skillId'
     | '/v1/skills/mine'
     | '/v1/stripe/webhook'
@@ -3430,6 +3508,8 @@ export interface FileRouteTypes {
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
     | '/v1/mobile-auth/email/verify'
+    | '/v1/sites/$siteId/live-budget'
+    | '/v1/sites/admin/limits'
     | '/v1/skills/$skillId/card'
     | '/v1/skills/$skillId/content'
     | '/v1/skills/$skillId/icon'
@@ -3483,6 +3563,7 @@ export interface FileRouteTypes {
     | '/v1/skills/admin/featured/$skillId'
     | '/v1/skills/admin/submissions/$versionId'
     | '/v1/skills/admin/verified/$skillId'
+    | '/v1/studio/explore/apps/$appId'
     | '/v2/hosting/servers/$serverId/activity'
     | '/v2/hosting/servers/$serverId/checkout'
     | '/v2/hosting/servers/$serverId/lifecycle'
@@ -3525,6 +3606,7 @@ export interface FileRouteTypes {
     | '/v2/remote/watch/sessions/$watchSessionId'
     | '/v1/me/billing/plan/'
     | '/v1/media/jobs/$jobId/'
+    | '/v1/studio/explore/apps/'
     | '/v2/hosting/servers/$serverId/'
     | '/v2/remote/hosts/$hostId/'
     | '/v2/remote/watch/sessions/'
@@ -3534,6 +3616,8 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/admin/verified/$agentId'
     | '/v1/media/jobs/$jobId/outputs/$index'
     | '/v1/skills/$skillId/versions/$versionId/content'
+    | '/v1/studio/explore/apps/$appId/cover'
+    | '/v1/studio/explore/apps/$appId/remix'
     | '/v2/remote/hosts/$hostId/company-sign-in/scim-token'
     | '/v2/remote/hosts/$hostId/company-sign-in/test'
     | '/v2/remote/hosts/$hostId/members/$membershipId'
@@ -3695,6 +3779,7 @@ export interface FileRouteTypes {
     | '/v1/github/installation-tokens'
     | '/v1/github/public-repositories'
     | '/v1/google-apps/credits'
+    | '/v1/internal/live-credits'
     | '/v1/me/activity'
     | '/v1/me/analytics'
     | '/v1/me/avatar'
@@ -3718,6 +3803,7 @@ export interface FileRouteTypes {
     | '/v1/plugins/catalog'
     | '/v1/sites/$siteId'
     | '/v1/sites/reports'
+    | '/v1/sites/slots'
     | '/v1/skills/$skillId'
     | '/v1/skills/mine'
     | '/v1/stripe/webhook'
@@ -3772,6 +3858,8 @@ export interface FileRouteTypes {
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
     | '/v1/mobile-auth/email/verify'
+    | '/v1/sites/$siteId/live-budget'
+    | '/v1/sites/admin/limits'
     | '/v1/skills/$skillId/card'
     | '/v1/skills/$skillId/content'
     | '/v1/skills/$skillId/icon'
@@ -3825,6 +3913,7 @@ export interface FileRouteTypes {
     | '/v1/skills/admin/featured/$skillId'
     | '/v1/skills/admin/submissions/$versionId'
     | '/v1/skills/admin/verified/$skillId'
+    | '/v1/studio/explore/apps/$appId'
     | '/v2/hosting/servers/$serverId/activity'
     | '/v2/hosting/servers/$serverId/checkout'
     | '/v2/hosting/servers/$serverId/lifecycle'
@@ -3867,6 +3956,7 @@ export interface FileRouteTypes {
     | '/v2/remote/watch/sessions/$watchSessionId'
     | '/v1/me/billing/plan'
     | '/v1/media/jobs/$jobId'
+    | '/v1/studio/explore/apps'
     | '/v2/hosting/servers/$serverId'
     | '/v2/remote/hosts/$hostId'
     | '/v2/remote/watch/sessions'
@@ -3876,6 +3966,8 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/admin/verified/$agentId'
     | '/v1/media/jobs/$jobId/outputs/$index'
     | '/v1/skills/$skillId/versions/$versionId/content'
+    | '/v1/studio/explore/apps/$appId/cover'
+    | '/v1/studio/explore/apps/$appId/remix'
     | '/v2/remote/hosts/$hostId/company-sign-in/scim-token'
     | '/v2/remote/hosts/$hostId/company-sign-in/test'
     | '/v2/remote/hosts/$hostId/members/$membershipId'
@@ -4041,6 +4133,7 @@ export interface FileRouteTypes {
     | '/v1/github/installation-tokens'
     | '/v1/github/public-repositories'
     | '/v1/google-apps/credits'
+    | '/v1/internal/live-credits'
     | '/v1/me/activity'
     | '/v1/me/analytics'
     | '/v1/me/avatar'
@@ -4064,6 +4157,7 @@ export interface FileRouteTypes {
     | '/v1/plugins/catalog'
     | '/v1/sites/$siteId'
     | '/v1/sites/reports'
+    | '/v1/sites/slots'
     | '/v1/skills/$skillId'
     | '/v1/skills/mine'
     | '/v1/stripe/webhook'
@@ -4118,6 +4212,8 @@ export interface FileRouteTypes {
     | '/v1/mobile-auth/company/exchange'
     | '/v1/mobile-auth/devices/$sessionId'
     | '/v1/mobile-auth/email/verify'
+    | '/v1/sites/$siteId/live-budget'
+    | '/v1/sites/admin/limits'
     | '/v1/skills/$skillId/card'
     | '/v1/skills/$skillId/content'
     | '/v1/skills/$skillId/icon'
@@ -4171,6 +4267,7 @@ export interface FileRouteTypes {
     | '/v1/skills/admin/featured/$skillId'
     | '/v1/skills/admin/submissions/$versionId'
     | '/v1/skills/admin/verified/$skillId'
+    | '/v1/studio/explore/apps/$appId'
     | '/v2/hosting/servers/$serverId/activity'
     | '/v2/hosting/servers/$serverId/checkout'
     | '/v2/hosting/servers/$serverId/lifecycle'
@@ -4213,6 +4310,7 @@ export interface FileRouteTypes {
     | '/v2/remote/watch/sessions/$watchSessionId'
     | '/v1/me/billing/plan/'
     | '/v1/media/jobs/$jobId/'
+    | '/v1/studio/explore/apps/'
     | '/v2/hosting/servers/$serverId/'
     | '/v2/remote/hosts/$hostId/'
     | '/v2/remote/watch/sessions/'
@@ -4222,6 +4320,8 @@ export interface FileRouteTypes {
     | '/v1/marketplace/agents/admin/verified/$agentId'
     | '/v1/media/jobs/$jobId/outputs/$index'
     | '/v1/skills/$skillId/versions/$versionId/content'
+    | '/v1/studio/explore/apps/$appId/cover'
+    | '/v1/studio/explore/apps/$appId/remix'
     | '/v2/remote/hosts/$hostId/company-sign-in/scim-token'
     | '/v2/remote/hosts/$hostId/company-sign-in/test'
     | '/v2/remote/hosts/$hostId/members/$membershipId'
@@ -4317,6 +4417,7 @@ export interface RootRouteChildren {
   V1GithubInstallationTokensRoute: typeof V1GithubInstallationTokensRoute
   V1GithubPublicRepositoriesRoute: typeof V1GithubPublicRepositoriesRoute
   V1GoogleAppsCreditsRoute: typeof V1GoogleAppsCreditsRoute
+  V1InternalLiveCreditsRoute: typeof V1InternalLiveCreditsRoute
   V1MediaBalanceRoute: typeof V1MediaBalanceRoute
   V1MediaModelsRoute: typeof V1MediaModelsRoute
   V1MobileAuthDevicesRoute: typeof V1MobileAuthDevicesRouteWithChildren
@@ -4328,8 +4429,9 @@ export interface RootRouteChildren {
   V1MobileFeaturesRoute: typeof V1MobileFeaturesRoute
   V1NearSplatRoute: typeof V1NearSplatRoute
   V1PluginsCatalogRoute: typeof V1PluginsCatalogRoute
-  V1SitesSiteIdRoute: typeof V1SitesSiteIdRoute
+  V1SitesSiteIdRoute: typeof V1SitesSiteIdRouteWithChildren
   V1SitesReportsRoute: typeof V1SitesReportsRoute
+  V1SitesSlotsRoute: typeof V1SitesSlotsRoute
   V1SkillsSkillIdRoute: typeof V1SkillsSkillIdRouteWithChildren
   V1SkillsMineRoute: typeof V1SkillsMineRoute
   V1StripeWebhookRoute: typeof V1StripeWebhookRoute
@@ -4366,6 +4468,7 @@ export interface RootRouteChildren {
   V1MarketplaceAgentsMineRoute: typeof V1MarketplaceAgentsMineRoute
   V1MobileAuthCompanyExchangeRoute: typeof V1MobileAuthCompanyExchangeRoute
   V1MobileAuthEmailVerifyRoute: typeof V1MobileAuthEmailVerifyRoute
+  V1SitesAdminLimitsRoute: typeof V1SitesAdminLimitsRoute
   V1SkillsAdminSubmissionsRoute: typeof V1SkillsAdminSubmissionsRouteWithChildren
   V1SkillsSlugSlugRoute: typeof V1SkillsSlugSlugRoute
   V2HostingBoatWebhookRoute: typeof V2HostingBoatWebhookRoute
@@ -4404,6 +4507,7 @@ export interface RootRouteChildren {
   V1SkillsAdminCardsVersionIdRoute: typeof V1SkillsAdminCardsVersionIdRoute
   V1SkillsAdminFeaturedSkillIdRoute: typeof V1SkillsAdminFeaturedSkillIdRoute
   V1SkillsAdminVerifiedSkillIdRoute: typeof V1SkillsAdminVerifiedSkillIdRoute
+  V1StudioExploreAppsAppIdRoute: typeof V1StudioExploreAppsAppIdRouteWithChildren
   V2HostingServersServerIdActivityRoute: typeof V2HostingServersServerIdActivityRoute
   V2HostingServersServerIdCheckoutRoute: typeof V2HostingServersServerIdCheckoutRoute
   V2HostingServersServerIdLifecycleRoute: typeof V2HostingServersServerIdLifecycleRoute
@@ -4445,6 +4549,7 @@ export interface RootRouteChildren {
   V2RemoteSessionsSessionIdTicketRoute: typeof V2RemoteSessionsSessionIdTicketRoute
   V2RemoteWatchSessionsWatchSessionIdRoute: typeof V2RemoteWatchSessionsWatchSessionIdRoute
   V1MediaJobsJobIdIndexRoute: typeof V1MediaJobsJobIdIndexRoute
+  V1StudioExploreAppsIndexRoute: typeof V1StudioExploreAppsIndexRoute
   V2HostingServersServerIdIndexRoute: typeof V2HostingServersServerIdIndexRoute
   V2RemoteHostsHostIdIndexRoute: typeof V2RemoteHostsHostIdIndexRoute
   V2RemoteWatchSessionsIndexRoute: typeof V2RemoteWatchSessionsIndexRoute
@@ -5581,6 +5686,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1GoogleAppsCreditsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v1/internal/live-credits': {
+      id: '/v1/internal/live-credits'
+      path: '/v1/internal/live-credits'
+      fullPath: '/v1/internal/live-credits'
+      preLoaderRoute: typeof V1InternalLiveCreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/v1/me/activity': {
       id: '/v1/me/activity'
       path: '/activity'
@@ -5747,6 +5859,13 @@ declare module '@tanstack/solid-router' {
       path: '/v1/sites/reports'
       fullPath: '/v1/sites/reports'
       preLoaderRoute: typeof V1SitesReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/sites/slots': {
+      id: '/v1/sites/slots'
+      path: '/v1/sites/slots'
+      fullPath: '/v1/sites/slots'
+      preLoaderRoute: typeof V1SitesSlotsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v1/skills/': {
@@ -6155,6 +6274,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1MobileAuthEmailVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v1/sites/$siteId/live-budget': {
+      id: '/v1/sites/$siteId/live-budget'
+      path: '/live-budget'
+      fullPath: '/v1/sites/$siteId/live-budget'
+      preLoaderRoute: typeof V1SitesSiteIdLiveBudgetRouteImport
+      parentRoute: typeof V1SitesSiteIdRoute
+    }
+    '/v1/sites/admin/limits': {
+      id: '/v1/sites/admin/limits'
+      path: '/v1/sites/admin/limits'
+      fullPath: '/v1/sites/admin/limits'
+      preLoaderRoute: typeof V1SitesAdminLimitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/v1/skills/$skillId/card': {
       id: '/v1/skills/$skillId/card'
       path: '/card'
@@ -6489,6 +6622,20 @@ declare module '@tanstack/solid-router' {
       path: '/v1/skills/admin/verified/$skillId'
       fullPath: '/v1/skills/admin/verified/$skillId'
       preLoaderRoute: typeof V1SkillsAdminVerifiedSkillIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/studio/explore/apps/': {
+      id: '/v1/studio/explore/apps/'
+      path: '/v1/studio/explore/apps'
+      fullPath: '/v1/studio/explore/apps/'
+      preLoaderRoute: typeof V1StudioExploreAppsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/studio/explore/apps/$appId': {
+      id: '/v1/studio/explore/apps/$appId'
+      path: '/v1/studio/explore/apps/$appId'
+      fullPath: '/v1/studio/explore/apps/$appId'
+      preLoaderRoute: typeof V1StudioExploreAppsAppIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v2/hosting/servers/$serverId/': {
@@ -6834,6 +6981,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof V1SkillsSkillIdVersionsVersionIdContentRouteImport
       parentRoute: typeof V1SkillsSkillIdVersionsVersionIdRoute
     }
+    '/v1/studio/explore/apps/$appId/cover': {
+      id: '/v1/studio/explore/apps/$appId/cover'
+      path: '/cover'
+      fullPath: '/v1/studio/explore/apps/$appId/cover'
+      preLoaderRoute: typeof V1StudioExploreAppsAppIdCoverRouteImport
+      parentRoute: typeof V1StudioExploreAppsAppIdRoute
+    }
+    '/v1/studio/explore/apps/$appId/remix': {
+      id: '/v1/studio/explore/apps/$appId/remix'
+      path: '/remix'
+      fullPath: '/v1/studio/explore/apps/$appId/remix'
+      preLoaderRoute: typeof V1StudioExploreAppsAppIdRemixRouteImport
+      parentRoute: typeof V1StudioExploreAppsAppIdRoute
+    }
     '/v2/remote/hosts/$hostId/company-sign-in/': {
       id: '/v2/remote/hosts/$hostId/company-sign-in/'
       path: '/v2/remote/hosts/$hostId/company-sign-in'
@@ -7156,6 +7317,18 @@ const V1MobileAuthDevicesRouteChildren: V1MobileAuthDevicesRouteChildren = {
 const V1MobileAuthDevicesRouteWithChildren =
   V1MobileAuthDevicesRoute._addFileChildren(V1MobileAuthDevicesRouteChildren)
 
+interface V1SitesSiteIdRouteChildren {
+  V1SitesSiteIdLiveBudgetRoute: typeof V1SitesSiteIdLiveBudgetRoute
+}
+
+const V1SitesSiteIdRouteChildren: V1SitesSiteIdRouteChildren = {
+  V1SitesSiteIdLiveBudgetRoute: V1SitesSiteIdLiveBudgetRoute,
+}
+
+const V1SitesSiteIdRouteWithChildren = V1SitesSiteIdRoute._addFileChildren(
+  V1SitesSiteIdRouteChildren,
+)
+
 interface V1SkillsSkillIdVersionsVersionIdRouteChildren {
   V1SkillsSkillIdVersionsVersionIdContentRoute: typeof V1SkillsSkillIdVersionsVersionIdContentRoute
 }
@@ -7243,6 +7416,22 @@ const V1MarketplaceAgentsAdminSubmissionsRouteChildren: V1MarketplaceAgentsAdmin
 const V1MarketplaceAgentsAdminSubmissionsRouteWithChildren =
   V1MarketplaceAgentsAdminSubmissionsRoute._addFileChildren(
     V1MarketplaceAgentsAdminSubmissionsRouteChildren,
+  )
+
+interface V1StudioExploreAppsAppIdRouteChildren {
+  V1StudioExploreAppsAppIdCoverRoute: typeof V1StudioExploreAppsAppIdCoverRoute
+  V1StudioExploreAppsAppIdRemixRoute: typeof V1StudioExploreAppsAppIdRemixRoute
+}
+
+const V1StudioExploreAppsAppIdRouteChildren: V1StudioExploreAppsAppIdRouteChildren =
+  {
+    V1StudioExploreAppsAppIdCoverRoute: V1StudioExploreAppsAppIdCoverRoute,
+    V1StudioExploreAppsAppIdRemixRoute: V1StudioExploreAppsAppIdRemixRoute,
+  }
+
+const V1StudioExploreAppsAppIdRouteWithChildren =
+  V1StudioExploreAppsAppIdRoute._addFileChildren(
+    V1StudioExploreAppsAppIdRouteChildren,
   )
 
 const rootRouteChildren: RootRouteChildren = {
@@ -7335,6 +7524,7 @@ const rootRouteChildren: RootRouteChildren = {
   V1GithubInstallationTokensRoute: V1GithubInstallationTokensRoute,
   V1GithubPublicRepositoriesRoute: V1GithubPublicRepositoriesRoute,
   V1GoogleAppsCreditsRoute: V1GoogleAppsCreditsRoute,
+  V1InternalLiveCreditsRoute: V1InternalLiveCreditsRoute,
   V1MediaBalanceRoute: V1MediaBalanceRoute,
   V1MediaModelsRoute: V1MediaModelsRoute,
   V1MobileAuthDevicesRoute: V1MobileAuthDevicesRouteWithChildren,
@@ -7346,8 +7536,9 @@ const rootRouteChildren: RootRouteChildren = {
   V1MobileFeaturesRoute: V1MobileFeaturesRoute,
   V1NearSplatRoute: V1NearSplatRoute,
   V1PluginsCatalogRoute: V1PluginsCatalogRoute,
-  V1SitesSiteIdRoute: V1SitesSiteIdRoute,
+  V1SitesSiteIdRoute: V1SitesSiteIdRouteWithChildren,
   V1SitesReportsRoute: V1SitesReportsRoute,
+  V1SitesSlotsRoute: V1SitesSlotsRoute,
   V1SkillsSkillIdRoute: V1SkillsSkillIdRouteWithChildren,
   V1SkillsMineRoute: V1SkillsMineRoute,
   V1StripeWebhookRoute: V1StripeWebhookRoute,
@@ -7384,6 +7575,7 @@ const rootRouteChildren: RootRouteChildren = {
   V1MarketplaceAgentsMineRoute: V1MarketplaceAgentsMineRoute,
   V1MobileAuthCompanyExchangeRoute: V1MobileAuthCompanyExchangeRoute,
   V1MobileAuthEmailVerifyRoute: V1MobileAuthEmailVerifyRoute,
+  V1SitesAdminLimitsRoute: V1SitesAdminLimitsRoute,
   V1SkillsAdminSubmissionsRoute: V1SkillsAdminSubmissionsRouteWithChildren,
   V1SkillsSlugSlugRoute: V1SkillsSlugSlugRoute,
   V2HostingBoatWebhookRoute: V2HostingBoatWebhookRoute,
@@ -7425,6 +7617,7 @@ const rootRouteChildren: RootRouteChildren = {
   V1SkillsAdminCardsVersionIdRoute: V1SkillsAdminCardsVersionIdRoute,
   V1SkillsAdminFeaturedSkillIdRoute: V1SkillsAdminFeaturedSkillIdRoute,
   V1SkillsAdminVerifiedSkillIdRoute: V1SkillsAdminVerifiedSkillIdRoute,
+  V1StudioExploreAppsAppIdRoute: V1StudioExploreAppsAppIdRouteWithChildren,
   V2HostingServersServerIdActivityRoute: V2HostingServersServerIdActivityRoute,
   V2HostingServersServerIdCheckoutRoute: V2HostingServersServerIdCheckoutRoute,
   V2HostingServersServerIdLifecycleRoute:
@@ -7477,6 +7670,7 @@ const rootRouteChildren: RootRouteChildren = {
   V2RemoteWatchSessionsWatchSessionIdRoute:
     V2RemoteWatchSessionsWatchSessionIdRoute,
   V1MediaJobsJobIdIndexRoute: V1MediaJobsJobIdIndexRoute,
+  V1StudioExploreAppsIndexRoute: V1StudioExploreAppsIndexRoute,
   V2HostingServersServerIdIndexRoute: V2HostingServersServerIdIndexRoute,
   V2RemoteHostsHostIdIndexRoute: V2RemoteHostsHostIdIndexRoute,
   V2RemoteWatchSessionsIndexRoute: V2RemoteWatchSessionsIndexRoute,

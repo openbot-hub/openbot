@@ -184,7 +184,7 @@ export const messages = {
   "conversation.voice.talkMode.push": "Druk om te praten",
   "conversation.voice.holdToTalk": "Houd ingedrukt om te praten",
   "conversation.voice.downloading": "Voorbereiden {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live spraak kan niet starten",
+  "conversation.voice.liveCodexMissing.title": "GPT live spraak kan niet starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is niet gedownload op de computer waarop deze agent draait. Dit gesprek gebruikt de stem van OpenBot.",
   "conversation.voice.spaceKey": "Spatiebalk",

@@ -1689,7 +1689,7 @@ export const messages = {
   "mobile.server.sites.usage": {
     other: "已用 {used} / {count} 個站點",
   },
-  "mobile.server.sites.expiryNote": "站點在發布 30 天后到期。請讓助手發布或更新站點。",
+  "mobile.server.sites.expiryNote": "站點會一直線上，直到你將其刪除。請讓助手發布或更新站點。",
   "mobile.server.sites.empty": "此伺服器還沒有託管站點。請讓助手發布一個。",
   "mobile.server.sites.loading": "網站載入中…",
   "mobile.server.sites.loadFailed": "託管網站載入失敗。",
