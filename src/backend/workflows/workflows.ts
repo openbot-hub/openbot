@@ -2986,6 +2986,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),
+                    ...(node.kind === "condition" ? { sources: failed.sources } : {}),
                   },
                   now(),
                 ),

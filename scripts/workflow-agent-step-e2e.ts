@@ -162,6 +162,26 @@ const approvalGraph = (agentId: string): WorkflowGraph => ({
   strokes: [],
 });
 
+const READY_RULE = "Is the draft ready?";
+const readyReplies = ["no", null, "yes"];
+const approvalLoopGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    { id: "plan", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Publish the plan." } },
+    { id: "gate", kind: "approval", at: { x: 300, y: 0 }, fields: { question: "Publish it?" } },
+    { id: "ready", kind: "condition", at: { x: 600, y: 0 }, fields: { rule: READY_RULE } },
+    { id: "rewrite", kind: "llm", at: { x: 900, y: 300 }, fields: { prompt: "Rewrite the draft." } },
+    { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the rewritten work." } },
+  ],
+  edges: [
+    { id: "plan>gate", from: "plan", to: "gate", type: "text" },
+    { id: "gate>ready", from: "gate", to: "ready", type: "text" },
+    { id: "ready>rewrite", from: "ready", to: "rewrite", type: "text", branch: "no" },
+    { id: "rewrite>ready", from: "rewrite", to: "ready", type: "text" },
+    { id: "ready>agent", from: "ready", to: "agent", type: "text", branch: "yes" },
+  ],
+  strokes: [],
+});
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-step-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
@@ -201,9 +221,13 @@ async function open() {
           report.stopped.push({ agentId, deliveryId });
         }),
       generateText: (request) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           report.modelRequests.push({ prompt: request.prompt, images: request.images });
-          return request.prompt.startsWith("You judge one condition") ? "yes" : "Seen";
+          if (request.prompt.includes(READY_RULE)) {
+            const reply = readyReplies.shift();
+            return reply ? Effect.succeed(reply) : Effect.fail({ message: "The model did not answer." });
+          }
+          return Effect.succeed(request.prompt.startsWith("You judge one condition") ? "yes" : "Seen");
         }),
       generateMedia: () => Effect.succeed(GENERATED_FILE),
       filePath: (attachmentId) => Effect.succeed(attachmentId === DELETED_FILE ? null : storedPath(attachmentId)),
@@ -411,6 +435,27 @@ try {
     "an agent step with no approval before it gets no approval note",
     sentFor("Do the other work.")?.includes(APPROVED) === false,
     sentFor("Do the other work."),
+  );
+
+  const loop = await startRun(workflows, "Rewrite", "agent-loop", approvalLoopGraph("agent-loop"));
+  const loopAsked = await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "gate" && step.status === "approval"),
+  );
+  const loopGate = loopAsked.steps.find((step) => step.nodeId === "gate");
+  assert.ok(loopGate);
+  await runCauseEffect(workflows.decide({ stepId: loopGate.id, approved: true }));
+  const loopFailed = await runUntil(workflows, loop.runId, (detail) => detail.run.status === "failed");
+  const failedCondition = loopFailed.steps.find((step) => step.nodeId === "ready" && step.status === "failed");
+  assert.ok(failedCondition);
+  await runCauseEffect(workflows.retryStep({ stepId: failedCondition.id, requestId: crypto.randomUUID() }));
+  await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "agent" && step.status === "running"),
+  );
+  const rewritten = sentFor("Do the rewritten work.");
+  check(
+    "a retried condition that also read an unapproved answer gives the next agent no approval note",
+    rewritten?.includes("Seen") === true && !rewritten.includes("A person clicked Approve"),
+    rewritten,
   );
 
   const threaded = await startRun(
