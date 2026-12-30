@@ -142,7 +142,7 @@ async function run(): Promise<void> {
         .readConversation(agent.id, threadId)
         .messages.map((message) => message.text)
         .filter((text) => text.startsWith("Answer "));
-    const start = async (label: string): Promise<Start> => {
+    const start = async (label: string, routineThread = false): Promise<Start> => {
       const began = performance.now();
       const result = await Effect.runPromise(
         importProviderHistory({
@@ -158,10 +158,11 @@ async function run(): Promise<void> {
           agentId: agent.id,
           publicThreadId: threadId,
           cwd: "/tmp/resume-project",
-          findDelivery: (id) => (id === "marker-test-run" ? testRunDelivery(agent.id, id) : null),
+          findDelivery: (id) => (id.startsWith("marker-test-run") ? testRunDelivery(agent.id, id) : null),
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
           quietRoutineDelivery: () => false,
+          routineThread,
         }),
       );
       const entry = {
@@ -289,8 +290,10 @@ async function run(): Promise<void> {
     answersTo("marker-mention", "What does it mean?", `${marker} means that I have nothing to add.`);
     answersTo("marker-test-run", "Check the build.", marker);
     answersTo("marker-last", "Good night.", "Good night.");
-    for (const label of ["answers that are only the marker", "resume after the marker"]) {
-      await start(label);
+    for (const label of ["answers that are only the marker", "resume after the marker", "a routine's own thread"]) {
+      const routineThread = label === "a routine's own thread";
+      if (routineThread) answersTo("marker-test-run-thread", "Check the build.", marker);
+      await start(label, routineThread);
       const shown = database
         .readConversation(agent.id, threadId)
         .messages.filter((row) => row.author === "assistant" && row.text.includes(marker))
@@ -301,7 +304,7 @@ async function run(): Promise<void> {
           ["marker-mention-answer-0", `${marker} means that I have nothing to add.`],
           ["marker-test-run-answer-0", marker],
         ],
-        "only an answer that names the marker and a Test run of a routine show it (#45267)",
+        "only an answer that names the marker and a Test run in the main chat show it (#45267)",
       );
     }
   } finally {

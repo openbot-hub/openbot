@@ -111,7 +111,7 @@ interface FakeTurn {
   background?: string;
   subagent?: string;
   later?: string;
-  wakes?: string[];
+  wakes?: (string | string[])[];
   commands?: string[];
   folder?: string;
   searches?: string[];
@@ -265,7 +265,7 @@ const wakeAfterJob = (turn, index) => {
   if (index === script.wakes.length - 1) write({ method: "openbot/background-work", params: { threadId, running: false } });
   const turnId = "turn-" + process.pid + "-" + (++turns);
   write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [turn.turnId] } });
-  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.wakes[index], phase: "final_answer" } } });
+  [script.wakes[index]].flat().forEach((text, part) => write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId + (part ? "-" + part : ""), text, phase: "final_answer" } } }));
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
   wakeAfterJob(turn, index + 1);
 };
@@ -2698,7 +2698,17 @@ try {
     async () => {
       const lead = await createAgent("Markerlead");
       const worker = await createAgent("Markerworker");
-      const work = messageTo(worker.id, plan({ steps: [], answer: "[[no-update]]", commands: ["ls"] }));
+      const release = join(root, "marker-worker-background");
+      const work = messageTo(
+        worker.id,
+        plan({
+          steps: [],
+          answer: "[[no-update]]",
+          commands: ["ls"],
+          background: release,
+          wakes: [["The build passed.", "[[no-update]]"]],
+        }),
+      );
       const asked = await send(
         lead.id,
         `Ask for the check. ${plan({ steps: [], answer: "I asked the worker.", calls: [work] })}`,
@@ -2708,6 +2718,9 @@ try {
         chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
       await waitFor("the note", () => received().length === 1 && queuesEnded(lead.id, worker.id));
       assert.ok(received()[0]?.text.includes("ended with no written result"), received()[0]?.text);
+      await writeFile(`${release}-0`, "");
+      await waitFor("the later result", () => received().length === 2 && queuesEnded(lead.id, worker.id));
+      assert.equal(received()[1]?.text, "The build passed.", "A marker after a report does not hide the report.");
       for (const { id } of [lead, worker]) assert.ok(chatMessages(id).every(({ text }) => text !== "[[no-update]]"));
       return { note: received()[0]?.text.split("\n")[0] };
     },

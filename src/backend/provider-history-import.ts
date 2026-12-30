@@ -102,6 +102,7 @@ export interface ProviderHistoryImportInput {
   quietRoutineDelivery(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
+  routineThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
   skippableTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
@@ -623,7 +624,9 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
 function keepsMarker(input: ProviderHistoryImportInput, item: ThreadItem): boolean {
   if (item.type !== "userMessage" || typeof item.clientId !== "string") return false;
   const context = input.findDelivery(item.clientId);
-  return context?.delivery.sender.kind === "routine" || context?.channelId !== undefined;
+  return (
+    (context?.delivery.sender.kind === "routine" && input.routineThread !== true) || context?.channelId !== undefined
+  );
 }
 
 function withoutAnswer(hidden: (text: string) => boolean) {

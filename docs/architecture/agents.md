@@ -392,9 +392,9 @@ restoring the hidden turn.
 
 A completed turn that no routine started, such as an answer to a person or a turn that ended background
 work started, also omits an answer that is only the marker, when the turn ends (`dropNoUpdateAnswers`)
-and in the history import (`keepsMarker`, #45267). A channel turn keeps it in the thread of the agent,
-and the channel does not post it. OpenBot does not send the marker to a teammate as a result: it handles
-the answer as no text (`writtenResult`).
+and in the history import (`keepsMarker`, #45267). A Test run in the main chat keeps it. A channel turn
+keeps it in the thread of the agent, and the channel does not post it. OpenBot does not send the marker to
+a teammate as a result: it sends the last other answer of the turn, or handles the turn as no text.
 
 ## Routine check scripts
 
