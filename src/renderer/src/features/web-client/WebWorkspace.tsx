@@ -3605,7 +3605,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const activity = sidebarActivity();
     const next = computeSidebarAgentStates({
       ...activity,
-      threadRoutineRuns: threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns),
+      threadRoutineRuns:
+        workspace.state.status === "online"
+          ? threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns)
+          : {},
       ...withSideThreadAttention(activity, agentThreads()?.tasks, activity.agentIds, threadWaits()),
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
