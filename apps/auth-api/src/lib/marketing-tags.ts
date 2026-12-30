@@ -2,12 +2,12 @@ import type { CookieConsentChoice } from "./cookie-consent";
 import { OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_DOWNLOAD_LINKS } from "./landing-links";
 import { isMobileDevice } from "./mobile-apps";
 
-export const GOOGLE_TAG_ID = "G-61VG1C233D";
+const GOOGLE_TAG_ID = "G-61VG1C233D";
 export const GOOGLE_TAG_SRC = `https://www.googletagmanager.com/gtm.js?id=${GOOGLE_TAG_ID}`;
 export const META_PIXEL_ID = "4638944886379248";
 export const META_PIXEL_SRC = "https://connect.facebook.net/en_US/fbevents.js";
 
-export type DesktopDownloadOs = "mac" | "windows" | "linux";
+type DesktopDownloadOs = "mac" | "windows" | "linux";
 
 type FbqCommand =
   | ["init", string]
@@ -86,13 +86,13 @@ export function isPublicMarketingPath(pathname: string): boolean {
   return true;
 }
 
-export function isMarketingTagsHost(hostname: string, isProd = import.meta.env.PROD): boolean {
+function isMarketingTagsHost(hostname: string, isProd = import.meta.env.PROD): boolean {
   if (!isProd) return false;
   const host = hostname.toLowerCase();
   return host === "openbot.run" || host === "www.openbot.run" || host.endsWith(".workers.dev");
 }
 
-export function desktopDownloadOsFromHref(href: string, origin?: string): DesktopDownloadOs | undefined {
+function desktopDownloadOsFromHref(href: string, origin?: string): DesktopDownloadOs | undefined {
   const direct = DESKTOP_DOWNLOAD_OS_BY_HREF.get(href);
   if (direct) return direct;
   if (!origin) return undefined;
@@ -161,7 +161,7 @@ function ensureFbq(win: Window, doc: Document): FbqFunction {
   return fbq;
 }
 
-export class MarketingTagController {
+class MarketingTagController {
   #googleLoaded = false;
   #metaInitialized = false;
   #marketingActive = false;
@@ -176,17 +176,6 @@ export class MarketingTagController {
     enabled = isMarketingTagsHost(win.location.hostname),
   ): void {
     this.#syncGoogle(win, doc, consent, enabled);
-    this.#syncMeta(win, doc, consent, pageKey, enabled);
-  }
-
-  trackPageView(
-    win: Window,
-    doc: Document,
-    consent: CookieConsentChoice,
-    pageKey: string,
-    enabled = isMarketingTagsHost(win.location.hostname),
-  ): void {
-    if (!enabled || !consent.marketing) return;
     this.#syncMeta(win, doc, consent, pageKey, enabled);
   }
 

@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { cookieValue } from "./request-locale-headers";
 
-export const CONSENT_COOKIE_NAME = "openbot_consent";
+const CONSENT_COOKIE_NAME = "openbot_consent";
 const CONSENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 180;
 
 export interface CookieConsentChoice {
@@ -25,7 +25,7 @@ const [cookiePreferencesOpen, setCookiePreferencesOpen] = createSignal(false);
 
 export { consentReady, consentState, cookiePreferencesOpen };
 
-export function parseConsentCookie(cookieHeader: string): CookieConsentChoice | null {
+function parseConsentCookie(cookieHeader: string): CookieConsentChoice | null {
   const raw = cookieValue(cookieHeader, CONSENT_COOKIE_NAME);
   if (!raw) return null;
   const params = new URLSearchParams(raw);
@@ -39,11 +39,11 @@ export function parseConsentCookie(cookieHeader: string): CookieConsentChoice | 
   };
 }
 
-export function serializeConsentCookie(choice: CookieConsentChoice): string {
+function serializeConsentCookie(choice: CookieConsentChoice): string {
   return `v=1&analytics=${choice.analytics ? "1" : "0"}&marketing=${choice.marketing ? "1" : "0"}`;
 }
 
-export function writeConsentCookie(doc: Document, choice: CookieConsentChoice, secure: boolean): void {
+function writeConsentCookie(doc: Document, choice: CookieConsentChoice, secure: boolean): void {
   try {
     const suffix = secure ? "; Secure" : "";
     doc.cookie = `${CONSENT_COOKIE_NAME}=${serializeConsentCookie(choice)}; Path=/; Max-Age=${CONSENT_COOKIE_MAX_AGE}; SameSite=Lax${suffix}`;
@@ -61,7 +61,7 @@ export function hydrateCookieConsent(doc: Document): CookieConsentState {
   return next;
 }
 
-export function applyCookieConsent(choice: CookieConsentChoice): CookieConsentState {
+function applyCookieConsent(choice: CookieConsentChoice): CookieConsentState {
   if (typeof document !== "undefined") {
     writeConsentCookie(document, choice, typeof window !== "undefined" && window.location.protocol === "https:");
   }
@@ -88,11 +88,5 @@ export function openCookiePreferences(): void {
 }
 
 export function closeCookiePreferences(): void {
-  setCookiePreferencesOpen(false);
-}
-
-export function resetCookieConsentForTest(): void {
-  setConsentState(DEFAULT_CONSENT);
-  setConsentReady(false);
   setCookiePreferencesOpen(false);
 }
