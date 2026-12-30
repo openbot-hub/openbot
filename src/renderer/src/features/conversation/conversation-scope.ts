@@ -217,6 +217,7 @@ const CHAT_GLIDE_TIME_CONSTANT_MS = 70;
 const CHAT_GLIDE_MAX_STEP_MS = 34;
 const CHAT_PUSH_DURATION_MS = 280;
 const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
+const RUNNING_SUBAGENTS = '.subagents-group[data-kind="subagents"][data-running]';
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
 const MEDIA_SETTLE_MS = 150;
 const HOLD_BUTTON = ".ui-block-hold";
@@ -2110,13 +2111,35 @@ export function createConversationViewScope(props: ConversationProps) {
     cardHold?.noteRest();
     return true;
   }
+  let runningCard: { element: HTMLElement; row: Element; top: number } | undefined;
+  function noteRunningCard(): void {
+    const row = virtualRoot?.lastElementChild;
+    const element = row?.querySelector<HTMLElement>(RUNNING_SUBAGENTS);
+    if (!element || !(row instanceof HTMLElement)) {
+      runningCard = undefined;
+      return;
+    }
+    let top = new DOMMatrixReadOnly(row.style.transform).m42;
+    let node: Element | null = element;
+    while (node instanceof HTMLElement && node !== virtualRoot) {
+      top += node.offsetTop;
+      node = node.offsetParent;
+    }
+    runningCard = { element, row, top };
+  }
   function slideRows(moved: number): void {
     const list = virtualRoot;
     if (moved <= 0 || !list) return;
+    const before = runningCard;
+    noteRunningCard();
+    const grownAboveCard = runningCard && runningCard.element === before?.element ? runningCard.top - before.top : 0;
+    const cardMoved = Math.max(0, moved - Math.max(0, grownAboveCard));
     list.dataset.pushing = "";
     let push: Animation | undefined;
     for (const row of list.children) {
-      push = row.animate([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], {
+      const from = row === runningCard?.row ? cardMoved : moved;
+      if (from === 0) continue;
+      push = row.animate([{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], {
         duration: CHAT_PUSH_DURATION_MS,
         easing: CHAT_PUSH_EASING,
         composite: "add",
@@ -2444,6 +2467,7 @@ export function createConversationViewScope(props: ConversationProps) {
           glideConversationBottom(scrollElement);
         } else scrollToUnreadDivider(scrollElement);
       }
+      noteRunningCard();
       updateScrollFade();
       scheduleUnreadDividerVisibilityUpdate();
     });

@@ -1119,6 +1119,76 @@ async function checkThreadReader(page: Page): Promise<void> {
   }
 }
 
+async function checkRunningSubagents(page: Page, length: number): Promise<void> {
+  await openStory(page, CHAT);
+  const turnId = `subagents-${length}`;
+  const loaded = chatHistory(length);
+  const notesOf = (count: number) => Array.from({ length: count }, (_, index) => `${paragraph} ${index}`);
+  const card = (count: number) => ({
+    id: `${turnId}:subagents`,
+    turnId,
+    author: "agent",
+    kind: "subagents",
+    time: "10:01",
+    body: "Subagents",
+    subagents: Array.from({ length: count }, (_, index) => ({
+      id: `subagent-${index}`,
+      title: `Check part ${index + 1}`,
+      agentType: null,
+      prompt: null,
+      status: "running",
+      startedAt: "2026-08-19T10:00:00.000Z",
+      endedAt: null,
+      steps: [],
+      error: null,
+    })),
+  });
+  const show = async (notes: string[], subagents: number, answer: string | null = null) => {
+    const working = chatMessages(turnId, { steps: 2, notes, answer: null }, loaded);
+    const reply = answer === null ? [] : answerMessages(turnId, answered(2, answer));
+    await updateStoryArgs(page, CHAT, {
+      activeTurnId: turnId,
+      responseStyle: "natural",
+      unreadCount: 0,
+      messages: [...working, card(subagents), ...reply.map((message) => ({ ...message, streaming: false }))],
+    });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  const running = page.locator(".subagents-group[data-running]");
+  const cardAnchor = ":is(.subagents-group[data-running])";
+  const noteAnchor = ":is(.virtual-chat-row:has(+ .virtual-chat-row [data-running]) [data-chat-search-message])";
+  do {
+    await show(notesOf(1), 2);
+  } while ((await running.count()) === 0);
+  await scrollToLatest(page);
+  await roomCloses(page);
+  await record(page, cardAnchor);
+  for (const count of [2, 3, 4]) await show(notesOf(count), 2);
+  const samples = await recorded(page);
+  const tops = samples.flatMap(({ top }) => (top === null ? [] : [top]));
+  check(
+    `${length} messages: the running subagents card stays in place when the agent writes`,
+    tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 1,
+    { tops: [...new Set(tops)], frames: tops.length },
+  );
+  const cardTop = async () => Math.round((await running.boundingBox())?.y ?? 0);
+  const noteTop = async () => Math.round((await page.locator(noteAnchor).boundingBox())?.y ?? 0);
+  const gap = (await cardTop()) - (await noteTop());
+  const distances: number[] = [];
+  for (const answer of [null, paragraph]) {
+    await record(page, cardAnchor);
+    await show(notesOf(4), 4, answer);
+    const card = await recorded(page);
+    distances.push(movedDown(card));
+    distances.push(Math.abs((await cardTop()) - (await noteTop()) - gap));
+  }
+  check(
+    `${length} messages: the running subagents card goes up with the text when it grows or an answer comes below it`,
+    distances.every((distance) => distance <= 1),
+    { distances },
+  );
+}
+
 const threadTurn = "thread-turn";
 const threadMessage = <Fields>(id: string, author: string, text: string, fields: Fields) => ({
   id,
@@ -1304,6 +1374,9 @@ try {
     checkOldThreadCard,
     checkThreadQuestion,
     checkThreadReader,
+    ...[history.length - 1, longHistory.length - 1].map(
+      (length) => (page: Page) => checkRunningSubagents(page, length),
+    ),
     checkThreadCards,
     checkThreadDiagram,
     ...CLOSED_STEPS.map((view) => (page: Page) => checkClosedSteps(page, view)),
@@ -1320,7 +1393,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 58 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 62 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });
