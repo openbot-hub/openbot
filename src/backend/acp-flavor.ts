@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type LoadSessionResponse,
   type NewSessionRequest,
@@ -85,6 +86,7 @@ export interface AcpCustomEndpoint {
   readonly hasCredentials: boolean;
   readonly stallMs?: number;
   readonly contextWindow?: number;
+  readonly hosted?: boolean;
   readonly answers?: Effect.Effect<boolean>;
 }
 
@@ -117,6 +119,11 @@ export interface AcpMcpServerFailure {
 interface AcpTaskTurns {
   readonly startsTask: (toolCallId: string, input: unknown) => boolean;
   readonly toolCallKey: (toolCallId: string) => string;
+}
+
+export interface AcpChatProcess {
+  readonly pid: number | null;
+  readonly shared: boolean;
 }
 
 export interface AcpFlavor {
@@ -243,9 +250,24 @@ export interface AcpFlavor {
     accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
-    refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
-    loggedFailure?(text: string, argv: readonly string[], sessionId: string): string | null;
-    silentFailure?(argv: readonly string[], sessionId: string, since: number): string | null;
+    refusedMcpTools?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string[];
+    loggedFailure?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
+    silentFailure?(
+      argv: readonly string[],
+      sessionId: string,
+      since: number,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
     sessionLost?: RegExp;
   };
   cancelLocallyThenResume?: true;
@@ -256,6 +278,7 @@ export interface AcpFlavor {
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
   backgroundCallsStayOpen?: true;
+  subagentToolCallId?: RegExp;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -308,11 +331,13 @@ export interface AcpFlavor {
   mcpConnectsOneByOnePerUrl?: { acrossFoldersBefore: string };
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
-  mcpListLimit?: { ms: number; since: string };
+  refusedStart?: { refused(error: unknown, answer: string): boolean; loadedServers(notice: string): string[] | null };
+  mcpListLimit?: { ms: number; since: string; confirmsSince: string };
   openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
+  mcpStartupRefusal?(text: string, names: readonly string[]): string | null;
   mcpStartupWait?: { ms: number; ready(method: string, params: DynamicRecord): string | null };
   sessionMcpList?: AcpSessionMcpList;
   mcpServerName?(name: string): string;
@@ -326,6 +351,7 @@ export interface AcpFlavor {
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResultsAsText?: true;
+  cancelsMcpForms?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -550,7 +576,23 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   turnFailure: grokTurnFailure,
   failureCause: (error) => (grokModelRefusal(error) ? "content_blocked" : null),
   planLimit: isGrokUsageLimit,
+  refusedRequest: isGrokRefusedRequest,
 };
+
+const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+
+function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.http_status === 400 &&
+    message === detail &&
+    classifyFailure(detail) === "invalid_request" &&
+    !GROK_KEY_REFUSAL.test(detail) &&
+    !isGrokUsageLimit(error) &&
+    !isSpentBalanceDiagnostic(detail)
+  );
+}
 
 function isGrokUsageLimit(error: unknown): boolean {
   const text = errorText(error);
@@ -718,6 +760,14 @@ function hermesNotReadyAtStart(error: unknown): boolean {
   return hermesGatewayNotReady(error) || hermesOutcomeUnknown(error);
 }
 
+function hermesStartFailure(error: RequestError): string | null {
+  const reason = /^Gateway inaccessible: (\w+)/iu.exec(hermesInternalDetail(error) ?? "")?.[1];
+  if (!reason) return null;
+  return reason === "service_disabled" && process.platform === "win32"
+    ? sourceText("error.provider.hermesBackgroundTaskOff")
+    : sourceText("error.provider.hermesBackgroundServiceUnavailable");
+}
+
 function hermesRefusal(error: unknown): boolean {
   return hermesInternalDetail(error) === "invalid_params";
 }
@@ -752,6 +802,22 @@ const hermesReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answe
 function hermesAdmittedTurnFailed(error: unknown): error is { data: DynamicRecord } {
   return isRecord(error) && isRecord(error.data) && error.data.details === "admitted_turn_failed";
 }
+
+const HERMES_REFUSED_START_NOTICE = /^\s*⚠[^\n]*\n?[^\n]*\/retry\b[^\n]*\/new\b[^\n]*(?:\n\n[^\n]+)?\s*$/u;
+
+const HERMES_LOADED_SERVERS = /^Editor MCP tools changed \(servers: ([^)\n]*)\)/u;
+
+function hermesFailedWithoutReason(error: unknown, answer: string): boolean {
+  if (!hermesAdmittedTurnFailed(error) || typeof error.data.failure_reason === "string") return false;
+  const { cause, detail } = hermesFailureReport(error.data, answer);
+  return cause === null && detail === null;
+}
+
+const HERMES_REFUSED_START: NonNullable<AcpFlavor["refusedStart"]> = {
+  refused: (error, answer) =>
+    hermesFailedWithoutReason(error, answer) && (answer.trim() === "" || HERMES_REFUSED_START_NOTICE.test(answer)),
+  loadedServers: (notice) => HERMES_LOADED_SERVERS.exec(notice)?.[1]?.split(", ") ?? null,
+};
 
 function hermesFailureCause(error: unknown, answer: string): CauseCode | null {
   if (error instanceof RequestError && hermesModelUnresolved(error)) return "not_found";
@@ -834,6 +900,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
@@ -847,6 +914,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
   mcpListedBeforeOpenReply: true,
   openWaitEnded: hermesOpenWaitEnded,
+  refusedStart: HERMES_REFUSED_START,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
   failureReport: HERMES_FAILURE_SUMMARY,
@@ -1259,6 +1327,28 @@ const WSL_CUSTOM_ACP_FLAVOR: AcpFlavor = {
   openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreachedWsl", { provider }),
 };
 
+const DSH_MCP_STARTUP_REFUSAL =
+  /\bmcp-client\(([A-Za-z0-9_-]{1,32})\): initial connection or tool synchronization failed\b/u;
+const DSH_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/u;
+
+function dshServerName(name: string): string {
+  if (DSH_SERVER_NAME.test(name)) return name;
+  const slug =
+    name
+      .normalize("NFKD")
+      .replace(/[^A-Za-z0-9_-]+/gu, "_")
+      .replace(/^_+|_+$/gu, "")
+      .slice(0, 20) || "server";
+  const digest = createHash("sha256").update(name).digest("hex").slice(0, 8);
+  return `${slug}_${digest}`.slice(0, 32);
+}
+
+function dshMcpStartupRefusal(text: string, names: readonly string[]): string | null {
+  const refused = DSH_MCP_STARTUP_REFUSAL.exec(text)?.[1];
+  if (refused === undefined) return null;
+  return names.find((name) => dshServerName(name) === refused) ?? null;
+}
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
   wsl: WSL_CUSTOM_ACP_FLAVOR,
@@ -1296,6 +1386,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     quietAnswerMarker: true,
   },
   droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
+  dsh: { ...GENERIC_CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
   "kiro-cli": KIRO_CLI_FLAVOR,
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
 };

@@ -80,8 +80,7 @@ export function silentMicrophoneText(microphone: string): string {
   return `${silent} ${t(SILENT_MICROPHONE_HELP_TEXT[currentDevicePlatform()])}`;
 }
 
-export async function noSpeechText(recording: Blob, microphone: string): Promise<string> {
-  return (await isDigitallySilent(recording))
-    ? silentMicrophoneText(microphone)
-    : currentText().t("composer.voice.noSpeechDetected");
+export async function noSpeechText(recording: Blob | boolean, microphone: string): Promise<string> {
+  const silent = typeof recording === "boolean" ? recording : await isDigitallySilent(recording);
+  return silent ? silentMicrophoneText(microphone) : currentText().t("composer.voice.noSpeechDetected");
 }

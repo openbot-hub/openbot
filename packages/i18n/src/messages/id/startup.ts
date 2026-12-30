@@ -55,7 +55,10 @@ export const messages = {
   "startup.recoveryQuit": "Keluar",
   "startup.recoveryDiagnosticsSaved": "File diagnostik disimpan.",
   "startup.recoveryActionFailed": "OpenBot gagal melakukan tindakan ini.",
-  "startup.databaseCheckTitle": "Memeriksa basis data",
-  "startup.databaseCheckBody":
-    "OpenBot memeriksa data Anda sebelum dibuka. Untuk basis data besar, proses ini dapat memakan waktu beberapa menit.",
+  "startup.databaseTitle": "Menyiapkan data Anda",
+  "startup.databaseBody": "OpenBot akan terbuka sendiri setelah selesai.",
+  "startup.databaseReading": "Membaca data Anda",
+  "startup.databaseReadAmount": "{read} dari {total}",
+  "startup.databaseUpdating": "Memperbarui data Anda untuk versi ini",
+  "startup.databaseChecking": "Memeriksa kerusakan pada data Anda",
 } as const satisfies PartialTranslation<typeof source>;

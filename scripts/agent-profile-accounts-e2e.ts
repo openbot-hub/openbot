@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
 import {
   joinSharedLoginRows,
   planLimitRows,
@@ -38,6 +39,7 @@ type ProfileToolArgs = z.input<typeof updateProfileToolSchema> &
   z.input<typeof listModelsToolSchema> &
   Pick<z.input<typeof updateAgentsToolSchema>, "agentIds">;
 
+const PROFILE_SECRET = "Zq9vault77x";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-profile-accounts-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
@@ -198,11 +200,14 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    turnedOffInUse?: { models: string[]; reason: string };
     accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
+  id?: string;
   model?: string;
   name?: string;
+  description?: string;
   providerAccountId?: string;
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
@@ -867,9 +872,27 @@ try {
   pass(
     "list_models lists a model that an agent uses as a backup model",
     codexModels(listedInUse)?.models?.some((model) => model.id === OTHER_MODEL) === true &&
-      codexModels(listedInUse)?.omittedModels === 4,
+      codexModels(listedInUse)?.omittedModels === 4 &&
+      codexModels(listedInUse)?.turnedOffInUse === undefined,
     listedInUse.text,
   );
+  turnedOff = new Set([OTHER_MODEL, "gpt-6-extra-9"]);
+  for (const query of [undefined, "gpt-6"]) {
+    const call = await callTool("list a turned-off model in use", coordinator.id, "list_models", {
+      provider: "codex",
+      ...(query ? { query } : {}),
+    });
+    const row = codexModels(call);
+    pass(
+      `list_models ${query ? "with a query " : ""}says that a model in use is turned off and where an admin turns it on`,
+      row?.models?.some((model) => model.id === OTHER_MODEL) === true &&
+        row.turnedOffInUse?.models.join(",") === OTHER_MODEL &&
+        row.turnedOffInUse.reason.includes("Server settings > Providers > ChatGPT > Models.") &&
+        row.turnedOffModels?.models.join(",") === "gpt-6-extra-9",
+      call.text,
+    );
+  }
+  turnedOff = new Set();
   const searched = await callTool("search models", coordinator.id, "list_models", { query: "extra 9" });
   pass(
     "A list_models query searches all models",
@@ -900,6 +923,45 @@ try {
       read.body.usageLimitReturn === null,
     read.text,
   );
+
+  registerSecretValue(PROFILE_SECRET);
+  const words = "- tokens.md: color, type, spacing\nMail nora@example.com";
+  const described = await callTool("set description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: `${words}\n${PROFILE_SECRET}`,
+  });
+  const readWords = await callTool("read description", coordinator.id, "read_agent", { agentId: worker.id });
+  pass(
+    "read_agent keeps the words of a description and masks a saved secret",
+    described.success && readWords.body?.description === `${words}\n[redacted]` && readWords.body.id === worker.id,
+    readWords.text,
+  );
+  const maskSaved = await callTool("save the mask", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    description: `${readWords.body?.description} More.`,
+  });
+  pass(
+    "update_profile refuses a mask that would replace the secret, and changes nothing",
+    !maskSaved.success &&
+      maskSaved.text.includes("would save [redacted] over it") &&
+      storedAgent(worker.id).description === `${words}\n${PROFILE_SECRET}` &&
+      storedAgent(worker.id).name === "Worker",
+    maskSaved.text,
+  );
+  const wordsSaved = await callTool("save the words", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: words,
+  });
+  pass(
+    "update_profile saves the words that read_agent returned",
+    wordsSaved.success && storedAgent(worker.id).description === words,
+    wordsSaved.text,
+  );
+  await callTool("restore description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: "Worker",
+  });
 
   const unknownAccount = await callTool("unknown account", coordinator.id, "update_profile", {
     agentId: worker.id,

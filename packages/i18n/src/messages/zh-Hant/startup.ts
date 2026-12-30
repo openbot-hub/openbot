@@ -52,6 +52,10 @@ export const messages = {
   "startup.recoveryQuit": "退出",
   "startup.recoveryDiagnosticsSaved": "診斷檔案已儲存。",
   "startup.recoveryActionFailed": "OpenBot 無法執行此操作。",
-  "startup.databaseCheckTitle": "正在檢查資料庫",
-  "startup.databaseCheckBody": "OpenBot 會在開啟前檢查你的資料。資料庫較大時，這可能需要幾分鐘。",
+  "startup.databaseTitle": "正在準備你的資料",
+  "startup.databaseBody": "完成後 OpenBot 會自動開啟。",
+  "startup.databaseReading": "正在讀取你的資料",
+  "startup.databaseReadAmount": "{read}，共 {total}",
+  "startup.databaseUpdating": "正在為此版本更新你的資料",
+  "startup.databaseChecking": "正在檢查你的資料是否損壞",
 } as const satisfies PartialTranslation<typeof source>;

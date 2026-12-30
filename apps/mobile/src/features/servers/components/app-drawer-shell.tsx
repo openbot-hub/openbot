@@ -49,6 +49,7 @@ import {
 import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { PANEL_SPRING } from "@/shared/lib/motion-values";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
@@ -64,9 +65,8 @@ interface AppDrawerContextValue {
 const AppDrawerContext = createContext<AppDrawerContextValue | null>(null);
 const DRAWER_SURFACE_MIN_RADIUS = 34;
 const DRAWER_SURFACE_ROUNDING_PROGRESS = 0.15;
-const NAVIGATE_AT_PROGRESS = 0.05;
+const NAVIGATE_AT_PROGRESS = 0.5;
 const DRAWER_SURFACE_ELEVATION = 16;
-const DRAWER_SPRING = { mass: 1, stiffness: 440, damping: 42, energyThreshold: 1e-5, overshootClamping: true } as const;
 const PAGE_TOUCH_PROGRESS = 0.02;
 const DRAWER_CONTENT_SCALE = 0.97;
 const DRAWER_CONTENT_FADE = { start: 0.12, end: 0.76 } as const;
@@ -107,7 +107,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const reducedMotion = useReducedMotion();
   const drawerSpring = useMemo(
     () => ({
-      ...DRAWER_SPRING,
+      ...PANEL_SPRING,
       reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
     }),
     [reducedMotion],
@@ -127,14 +127,16 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
   const drawerOpenOnUI = useSharedValue(false);
   const drawerClosing = useSharedValue(false);
+  const closingForPage = useSharedValue(false);
   const moveDrawer = useCallback(
     (open: boolean, finish: (finished?: boolean) => void, velocity = 0) => {
       "worklet";
       drawerClosing.set(!open);
+      closingForPage.set(false);
       if (open) drawerOpenOnUI.set(true);
       drawerProgress.set(withSpring(open ? 1 : 0, { ...drawerSpring, velocity }, finish));
     },
-    [drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
+    [closingForPage, drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
   );
   useAnimatedReaction(
     () => drawerClosing.get() && drawerProgress.get() <= PAGE_TOUCH_PROGRESS,
@@ -407,12 +409,24 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         navigate(href);
         return;
       }
+      if (drawerClosing.get() && closingForPage.get()) return;
       pendingHref.current = href;
       navigatePending.set(true);
       triggerDrawerHaptic();
       moveDrawer(false, finishClosingAndNavigate);
+      closingForPage.set(true);
     },
-    [closeDrawer, drawerOpenOnUI, finishClosingAndNavigate, moveDrawer, navigate, navigatePending, reducedMotion],
+    [
+      closeDrawer,
+      closingForPage,
+      drawerClosing,
+      drawerOpenOnUI,
+      finishClosingAndNavigate,
+      moveDrawer,
+      navigate,
+      navigatePending,
+      reducedMotion,
+    ],
   );
 
   const selectServerAndClose = useCallback(

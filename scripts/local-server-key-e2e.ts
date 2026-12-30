@@ -249,6 +249,7 @@ async function check() {
       apiOrigin: "https://example.invalid",
       requestAuthorized: unused,
       downloadAuthorized: unused,
+      createServerClaim: unused,
       handOver: (handover) =>
         Effect.gen(function* () {
           if (mode === "refuse") return "refused" as const;

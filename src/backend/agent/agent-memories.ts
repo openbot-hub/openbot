@@ -146,27 +146,31 @@ export class AgentMemories {
 
   setInclusions(input: SetAgentMemoryInclusionInput): AgentMemorySelectionState {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     const result = this.#memories.setInclusions(input.agentId, input.changes, "user");
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
     return result;
   }
 
   initializeSelection(agentId: string): void {
     this.#conversation.requireKnownAgent(agentId);
+    const before = this.#essentialState(agentId);
     this.#memories.initializeSelection(agentId);
-    this.stateChanged(agentId);
+    this.stateChanged(agentId, this.#essentialState(agentId) !== before);
   }
 
   restoreSelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void {
     this.#conversation.requireKnownAgent(agentId);
+    const before = this.#essentialState(agentId);
     this.#memories.restoreSelection(agentId, selections);
-    this.stateChanged(agentId);
+    this.stateChanged(agentId, this.#essentialState(agentId) !== before);
   }
 
   create(input: CreateAgentMemoryInput): AgentMemory {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     const memory = this.#memories.createManual(input.agentId, input.text);
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
     return memory;
   }
 
@@ -178,23 +182,26 @@ export class AgentMemories {
   allowSecurityChecks(agentId: string, hostname: string): void {
     const site = normalizeMemorySite(hostname);
     if (!site) return;
+    const before = this.#essentialState(agentId);
     this.#memories.createManual(agentId, securityCheckMemoryText(site), site);
-    this.stateChanged(agentId);
+    this.stateChanged(agentId, this.#essentialState(agentId) !== before);
   }
 
   update(input: UpdateAgentMemoryInput): AgentMemory {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     const memory = this.#memories.updateManual(input.agentId, input.memoryId, input.text);
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
     return memory;
   }
 
   delete(input: DeleteAgentMemoryInput): void {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     if (!this.#memories.delete(input.agentId, input.memoryId)) {
       throw new Error(sourceText("error.backend.memoryGone"));
     }
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
   }
 
   listArchived(agentId: string): ArchivedAgentMemory[] {
@@ -204,21 +211,24 @@ export class AgentMemories {
 
   importArchived(agentId: string, texts: readonly string[]): void {
     this.#conversation.requireKnownAgent(agentId);
+    const before = this.#essentialState(agentId);
     const created = this.#memories.withMemoryTransaction(
       () => texts.filter((text) => this.#memories.createArchived(agentId, text) !== null).length,
     );
-    if (created > 0) this.stateChanged(agentId);
+    if (created > 0) this.stateChanged(agentId, this.#essentialState(agentId) !== before);
   }
 
   archive(input: AgentMemoryArchiveInput): void {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     if (!this.#memories.archive(input.agentId, input.memoryId))
       throw new AgentMemorySelectionError({ code: "missing", message: sourceText("error.backend.memoryGone") });
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
   }
 
   restore(input: AgentMemoryArchiveInput): void {
     this.#conversation.requireKnownAgent(input.agentId);
+    const before = this.#essentialState(input.agentId);
     const outcome = this.#memories.restore(input.agentId, input.memoryId);
     if (outcome === "missing")
       throw new AgentMemorySelectionError({ code: "missing", message: sourceText("error.backend.memoryGone") });
@@ -227,13 +237,14 @@ export class AgentMemories {
         code: "full",
         message: sourceText("error.backend.agentMemoryArchiveFull", { limit: this.#memories.limit() }),
       });
-    this.stateChanged(input.agentId);
+    this.stateChanged(input.agentId, this.#essentialState(input.agentId) !== before);
   }
 
   clear(agentId: string): void {
     this.#conversation.requireKnownAgent(agentId);
+    const before = this.#essentialState(agentId);
     this.#epochs.set(agentId, this.#epoch(agentId) + 1);
-    if (this.#memories.clear(agentId) > 0) this.stateChanged(agentId);
+    if (this.#memories.clear(agentId) > 0) this.stateChanged(agentId, this.#essentialState(agentId) !== before);
   }
 
   duplicate(sourceAgentId: string, targetAgentId: string): void {
@@ -277,12 +288,14 @@ export class AgentMemories {
         this.#memories.get(agentId, memoryId)?.updatedAt === entry.memory.updatedAt
       );
     };
+    const beforeArchive = this.#essentialState(agentId);
     const archived = operations.filter(
       (operation) =>
         operation.type === "archive" &&
         reviewed(operation.memoryId) &&
         this.#memories.archive(agentId, operation.memoryId),
     ).length;
+    const afterArchive = this.#essentialState(agentId);
     const ordered = [
       ...operations.filter((operation) => operation.type === "forget"),
       ...operations.filter((operation) => operation.type === "update"),
@@ -321,7 +334,7 @@ export class AgentMemories {
       );
     });
     const changes = this.finishTurn(turnId, "completed").get(agentId) ?? [];
-    if (archived > 0) this.stateChanged(agentId);
+    if (archived > 0) this.stateChanged(agentId, afterArchive !== beforeArchive);
     return changes;
   }
 
@@ -603,6 +616,7 @@ export class AgentMemories {
 
     this.#committing = pending;
     const affectedAgents = new Set<string>();
+    const beforeEssential = new Map<string, string>();
     const createdMemories = new Set<string>();
     const ownRevisions = new Map<string, Map<number, number>>();
     const revisionAfterOwnChanges = (agentId: string, memoryId: string, revision: number): number => {
@@ -613,6 +627,8 @@ export class AgentMemories {
     };
     for (const mutation of pending) {
       if (mutation.epoch !== this.#epoch(mutation.agentId)) continue;
+      if (!beforeEssential.has(mutation.agentId))
+        beforeEssential.set(mutation.agentId, this.#essentialState(mutation.agentId));
       const before = this.#storedState(mutation.agentId);
       const previousSelections = this.#memories.listSelections(mutation.agentId);
       const previousMemory =
@@ -692,7 +708,8 @@ export class AgentMemories {
       addChanges(changes, mutation.agentId, this.#committedChanges(mutation, previousMemory, previousIds));
     }
     this.#committing = [];
-    for (const agentId of affectedAgents) this.stateChanged(agentId);
+    for (const agentId of affectedAgents)
+      this.stateChanged(agentId, this.#essentialState(agentId) !== beforeEssential.get(agentId));
     return changes;
   }
 
@@ -851,9 +868,15 @@ export class AgentMemories {
     this.#references.clear();
   }
 
-  stateChanged(agentId: string): void {
+  #essentialState(agentId: string): string {
+    return JSON.stringify(
+      this.essentialFor(agentId).map(({ id, text, origin, site }) => ({ id, text, origin, site: site ?? null })),
+    );
+  }
+
+  stateChanged(agentId: string, unloadThreads = true): void {
     const agent = this.#conversation.requireKnownAgent(agentId);
-    this.#conversation.unloadAgentThreads(agent.id);
+    if (unloadThreads) this.#conversation.unloadAgentThreads(agent.id);
     this.#emit({ type: "memories-changed", agentId });
   }
 

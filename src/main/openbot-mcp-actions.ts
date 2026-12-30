@@ -380,7 +380,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
           { agentId, text, replyToMessageId: replyToMessageId ?? null, clientMessageId: key },
           sender,
           undefined,
-          false,
+          null,
           false,
         );
         return { messageId: receipt.messageId, deliveries: receipt.deliveries };
@@ -525,7 +525,14 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   );
 
   const models = (entry: AgentSummary) =>
-    agents.agentModels(entry).filter((model) => model.provider === entry.provider && !model.workspaceOnlyUnavailable);
+    agents
+      .agentModels(entry)
+      .filter(
+        (model) =>
+          model.provider === entry.provider &&
+          !model.workspaceOnlyUnavailable &&
+          (model.listing !== "kept" || model.id === entry.model),
+      );
   register(
     "agents",
     "list_agent_models",
@@ -818,9 +825,9 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     ({ agentId, cardId, cols, rows }) =>
       Effect.gen(function* () {
         if (!resources.has(cardId)) return yield* mcpFailure("not_found");
-        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ card }) => {
+        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ cards }) => {
           requireAgent(agentId);
-          check(card.agentId === agentId);
+          check(cards?.card.agentId === agentId);
         });
         return { cardId, revision: updated.revision };
       }),

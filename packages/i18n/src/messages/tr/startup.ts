@@ -56,7 +56,10 @@ export const messages = {
   "startup.recoveryQuit": "Çık",
   "startup.recoveryDiagnosticsSaved": "Tanılama dosyası kaydedildi.",
   "startup.recoveryActionFailed": "OpenBot bu işlemi yapamadı.",
-  "startup.databaseCheckTitle": "Veritabanı denetleniyor",
-  "startup.databaseCheckBody":
-    "OpenBot açılmadan önce verilerinizi denetliyor. Büyük bir veritabanında bu birkaç dakika sürebilir.",
+  "startup.databaseTitle": "Verileriniz hazırlanıyor",
+  "startup.databaseBody": "Bu bitince OpenBot kendiliğinden açılır.",
+  "startup.databaseReading": "Verileriniz okunuyor",
+  "startup.databaseReadAmount": "{read} / {total}",
+  "startup.databaseUpdating": "Verileriniz bu sürüm için güncelleniyor",
+  "startup.databaseChecking": "Verilerinizde hasar olup olmadığı denetleniyor",
 } as const satisfies PartialTranslation<typeof source>;

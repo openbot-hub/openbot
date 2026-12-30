@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "모든 잔액 보기",
   "mobile.settings.credits.onServers": { other: "서버 {amount}개에 크레딧이 있습니다" },
   "mobile.settings.credits.yours": "개인 계정",
+  "mobile.settings.credits.activity.license": "라이선스 크레딧",
+  "mobile.settings.credits.activity.licenseExpired": "라이선스 크레딧 종료",
   "mobile.settings.credits.move.serverHas": { other: "{name}에 크레딧 {amount}개가 있습니다" },
   "mobile.settings.credits.move.from": "보내는 곳",
   "mobile.settings.credits.move.to": "받는 곳",
@@ -533,10 +535,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "같은 25개 유럽 언어에서 Parakeet v3보다 오류가 적습니다.",
   "mobile.settings.voice.models.description.zipformerThai": "태국어 전용. 작고 빠름.",
   "mobile.settings.voice.models.description.lomasubOpen": "태국어 전용. Zipformer Thai보다 오류가 적음.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 감지하거나 직접 지정할 수 있습니다.",
   "mobile.settings.voice.models.description.senseVoice": "중국어, 광둥어, 일본어, 한국어, 영어. 빠름.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90개 이상의 언어. 음성을 ElevenLabs로 보냅니다.",
   "mobile.settings.voice.models.description.serverListen": "Whisper 같은 내 음성 서버에서 실행됩니다.",
@@ -778,6 +783,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "차 마이크로 목소리를 녹음할 때까지 {car} 음성 대화는 꺼져 있어요. 차 마이크는 휴대폰과 다르게 목소리를 듣기 때문에 OpenBot은 차용 녹음을 따로 보관해요.",
   "mobile.settings.voice.carPlay.connect":
-    "차 마이크로 녹음하려면 이 휴대폰을 {car}에 연결하세요. 차가 주차된 상태에서 하세요.",
+    "이 휴대폰을 {car}에 연결하고 차 화면에서 OpenBot을 여세요. 그런 다음 차를 주차한 채 이 화면에서 차 마이크로 녹음하세요.",
   "mobile.settings.voice.carPlay.deleteBody": "차에서 목소리를 다시 녹음할 때까지 {car} 음성 대화는 꺼져 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

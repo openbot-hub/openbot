@@ -2,8 +2,9 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Keyboard } from "react-native";
-import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import { ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { speechNative } from "@/features/voice/model/speech-native";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { type DictationPhase, noWordsNotice } from "../model/voice-dictation";
 import { modelCaptureAvailable, showNotice } from "./use-model-dictation";
 import { useVoiceDictation } from "./use-voice-dictation";
@@ -26,7 +27,6 @@ export function showNoWordsNotice(): boolean {
   return true;
 }
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const PRESENCE_MS = 220;
 
 export function useComposerDictation({

@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
+  "mobile.server.incomingMcp.action.apps": "ใช้แอปที่เชื่อมต่อของเอเจนต์",
+  "mobile.server.incomingMcp.short.apps": "แอป",
   "mobile.server.drawer.local": "ในเครื่อง",
   "mobile.server.remoteDesktop.title": "ควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.unlockPrompt": "ปลดล็อกเพื่อควบคุมคอมพิวเตอร์",
@@ -342,6 +344,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "เลิกทำ",
   "mobile.server.threads.reopen": "กู้คืน",
   "mobile.server.threads.queued": "ข้อความที่รออยู่ในเธรดนี้",
+  "mobile.server.threads.queuedCount": { other: "{count} ข้อความรออยู่" },
   "mobile.server.threads.failedTitle": "เธรดไม่สำเร็จ",
   "mobile.server.threads.failedBody": "ผู้ให้บริการไม่ได้ระบุเหตุผล ส่งข้อความเพื่อลองอีกครั้ง",
   "mobile.server.threads.messagePlaceholder": "ส่งข้อความถึงเธรด",
@@ -430,6 +433,13 @@ export const messages = {
   "mobile.server.members.linkHint": "แชร์ลิงก์แบบใช้ครั้งเดียวเพื่อเชิญผู้อื่นเข้าเซิร์ฟเวอร์นี้",
   "mobile.server.members.updateFailed": "ไม่สามารถอัปเดตสมาชิกนี้ได้ ลองอีกครั้ง",
   "mobile.server.members.limitCount": { other: "สมาชิก {count} จาก {limit} คน" },
+  "mobile.server.members.licensed": "ไลเซนส์ OpenBot",
+  "mobile.server.organization.access": "เซิร์ฟเวอร์นี้เป็นของ {name} เฉพาะคนที่มีไลเซนส์เท่านั้นที่เข้าร่วมได้",
+  "mobile.server.organization.emailHint": "มีเพียงเจ้าของหรือผู้ดูแลขององค์กรเท่านั้นที่เชิญคนที่ไม่มีไลเซนส์ได้ โดยจะได้รับไลเซนส์ที่ยังว่าง",
+  "mobile.server.organization.linkHint": "เฉพาะคนที่มีไลเซนส์อยู่แล้วเท่านั้นที่เข้าร่วมด้วยลิงก์ได้ หากต้องการให้ไลเซนส์แก่ใคร ให้เชิญทางอีเมล",
+  "mobile.server.organization.guest": "ผู้เยี่ยมชม",
+  "mobile.server.organization.noLicense": "ไม่มีไลเซนส์",
+  "mobile.server.members.licensedCredits": { other: "{amount} เครดิตต่อเดือน" },
   "mobile.server.members.loadFailedTitle": "โหลดสมาชิกไม่ได้",
   "mobile.server.members.empty": "ไม่มีสมาชิก",
   "mobile.server.members.loading": "กำลังโหลดสมาชิก…",
@@ -777,7 +787,8 @@ export const messages = {
   "mobile.server.vault.loading": "กำลังโหลดห้องนิรภัย…",
   "mobile.server.vault.loadFailed": "ไม่สามารถอ่านห้องนิรภัยของเซิร์ฟเวอร์นี้ได้",
   "mobile.server.vault.statusUnavailable": "{host} ไม่มีที่เก็บข้อมูลลับ ห้องนิรภัยจึงบันทึกรายการไม่ได้",
-  "mobile.server.vault.statusUnreadable": "ไฟล์ห้องนิรภัยบน {host} อ่านไม่ได้ รีเซ็ตห้องนิรภัยใน OpenBot บน {host}",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot บน {host} อ่านไฟล์ห้องนิรภัยไม่ได้ บน {host} ให้ปลดล็อกพวงกุญแจของระบบ แล้วออกจาก OpenBot และเปิดใหม่ รีเซ็ตห้องนิรภัยที่นั่นเฉพาะเมื่อวิธีนี้ไม่ได้ผล",
   "mobile.server.vault.description":
     "เอเจนต์บน {host} ใช้รายการเหล่านี้เพื่อลงชื่อเข้าใช้ ชำระเงิน และกรอกแบบฟอร์ม รหัสผ่าน หมายเลขบัตร และรหัสความปลอดภัยจะอยู่บน {host} โทรศัพท์นี้แสดงข้อมูลเหล่านี้ไม่ได้",
   "mobile.server.vault.logins": "ข้อมูลเข้าสู่ระบบ",

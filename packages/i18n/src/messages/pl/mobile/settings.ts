@@ -54,6 +54,8 @@ export const messages = {
     other: "Kredyty na {amount} serwera",
   },
   "mobile.settings.credits.yours": "Konto osobiste",
+  "mobile.settings.credits.activity.license": "Kredyty z licencji",
+  "mobile.settings.credits.activity.licenseExpired": "Kredyty z licencji wygasły",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} ma {amount} kredyt",
     few: "{name} ma {amount} kredyty",
@@ -584,10 +586,13 @@ export const messages = {
     "Mniej błędów niż Parakeet v3, w tych samych 25 językach europejskich.",
   "mobile.settings.voice.models.description.zipformerThai": "Tylko tajski. Mały i szybki.",
   "mobile.settings.voice.models.description.lomasubOpen": "Tylko tajski. Mniej błędów niż Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 języków, mały plik na każdy język. Rozpoznaje język mowy albo możesz go ustawić.",
   "mobile.settings.voice.models.description.senseVoice": "Chiński, kantoński, japoński, koreański i angielski. Szybki.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Ponad 90 języków. Wysyła Twoją mowę do ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen":
@@ -840,7 +845,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Rozmowy głosowe w {car} są wyłączone, dopóki nie nagrasz swojego głosu mikrofonem auta. Mikrofon auta słyszy Twój głos inaczej niż telefon, więc OpenBot trzyma osobne nagranie dla auta.",
   "mobile.settings.voice.carPlay.connect":
-    "Połącz ten telefon z {car}, aby nagrać mikrofonem auta. Zrób to, gdy auto stoi.",
+    "Połącz ten telefon z {car} i otwórz OpenBot na ekranie auta. Potem nagraj tutaj głos mikrofonem auta, gdy auto stoi.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Rozmowy głosowe w {car} będą wyłączone, dopóki znów nie nagrasz głosu w aucie.",
 } as const satisfies PartialTranslation<typeof source>;

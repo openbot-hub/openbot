@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
+  "mobile.server.incomingMcp.action.apps": "Ajanların bağlı uygulamalarını kullan",
+  "mobile.server.incomingMcp.short.apps": "Uygulamalar",
   "mobile.server.drawer.local": "Bu cihazda",
   "mobile.server.remoteDesktop.title": "Bilgisayarı kontrol et",
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
@@ -364,6 +366,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Geri al",
   "mobile.server.threads.reopen": "Geri yükle",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
+  "mobile.server.threads.queuedCount": { one: "{count} mesaj bekliyor", other: "{count} mesaj bekliyor" },
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",
   "mobile.server.threads.messagePlaceholder": "Diziye mesaj",
@@ -462,6 +465,15 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{limit} üyenin {count} tanesi",
   },
+  "mobile.server.members.licensed": "OpenBot lisansı",
+  "mobile.server.organization.access": "Bu sunucu {name} kuruluşuna ait. Yalnızca lisansı olan kişiler katılabilir.",
+  "mobile.server.organization.emailHint":
+    "Lisansı olmayan bir kişiyi yalnızca kuruluşun sahibi veya bir admini davet edebilir. Boş bir lisans alır.",
+  "mobile.server.organization.linkHint":
+    "Bağlantıyla yalnızca zaten lisansı olan kişiler katılabilir. Birine lisans vermek için onu e-posta ile davet edin.",
+  "mobile.server.organization.guest": "Konuk",
+  "mobile.server.organization.noLicense": "Lisans yok",
+  "mobile.server.members.licensedCredits": { one: "Ayda {amount} kredi", other: "Ayda {amount} kredi" },
   "mobile.server.members.loadFailedTitle": "Üyeler yüklenemedi",
   "mobile.server.members.empty": "Hiç üye yok.",
   "mobile.server.members.loading": "Üyeler getiriliyor…",
@@ -839,6 +851,8 @@ export const messages = {
     "“Otomatik”, sunucuyu çalıştıran bilgisayarın proxy ayarlarını kullanır. Bir değişiklik profilin açık sekmelerini kapatır.",
   "mobile.server.browserProxies.shareHint":
     "Bilgisayarınızı kullanmak için onu OpenBot masaüstü uygulamasında paylaşın.",
+  "mobile.server.vault.statusUnreadable":
+    "{host} üzerindeki OpenBot, Vault dosyasını okuyamıyor. {host} üzerinde sistem anahtarlığının kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Oradaki Vault'u yalnızca bu işe yaramazsa sıfırlayın.",
   "mobile.server.vault.importFailedTitle": "Parolalar içe aktarılamadı",
   "mobile.server.vault.payWithoutAsking": "Sormadan öde",
   "mobile.server.vault.cardLimitPayment": "Ödeme başına limit (USD)",

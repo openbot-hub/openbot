@@ -379,6 +379,7 @@ import {
   decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
+  decodeNotionWebhookVerificationState,
   decodeSaveEventRoutineResult,
   decodeWebhookDomainSettings,
   decodeWebhookSecret,
@@ -391,9 +392,11 @@ import {
   type ListEventActivityInput,
   type ListEventRoutineRunsInput,
   type ListEventRoutinesInput,
+  type NotionWebhookVerificationState,
   type SaveEventRoutineInput,
   type SaveEventRoutineResult,
   type SetWebhookSecretInput,
+  type VerifyNotionWebhookInput,
   type WebhookDomainSettings,
   type WebhookSecret,
   type WebhookTestResult,
@@ -587,6 +590,7 @@ import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WEBHOOK_AGENT_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WEBHOOK_SENDER_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-tests-v1";
 import { WHATSAPP_AGENT_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
@@ -939,6 +943,15 @@ export function setEventRoutineSecret(
   input: SetWebhookSecretInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", WEBHOOK_SENDER_SECRET_ROUTES.set, ignoreResponse, eventBody(input)));
+}
+
+export function verifyNotionEventRoutineWebhook(
+  request: TeamApiRequest,
+  input: VerifyNotionWebhookInput,
+): Effect.Effect<NotionWebhookVerificationState, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", WEBHOOK_NOTION_ROUTES.verify, decodeNotionWebhookVerificationState, eventBody(input)),
+  );
 }
 
 export function giveEventRoutineSecretToAgent(

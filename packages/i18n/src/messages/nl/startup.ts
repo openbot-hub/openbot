@@ -56,7 +56,10 @@ export const messages = {
   "startup.recoveryQuit": "Stoppen",
   "startup.recoveryDiagnosticsSaved": "Het diagnosebestand is opgeslagen.",
   "startup.recoveryActionFailed": "OpenBot kon deze actie niet uitvoeren.",
-  "startup.databaseCheckTitle": "Database controleren",
-  "startup.databaseCheckBody":
-    "OpenBot controleert je gegevens voordat het opent. Bij een grote database kan dit een paar minuten duren.",
+  "startup.databaseTitle": "Je gegevens worden voorbereid",
+  "startup.databaseBody": "OpenBot opent vanzelf als dit klaar is.",
+  "startup.databaseReading": "Je gegevens worden gelezen",
+  "startup.databaseReadAmount": "{read} van {total}",
+  "startup.databaseUpdating": "Je gegevens worden bijgewerkt voor deze versie",
+  "startup.databaseChecking": "Je gegevens worden op schade gecontroleerd",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,5 +1,6 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { AgentApproval, AgentEvent, AttachmentSummary } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -90,6 +91,7 @@ export function StudioProjectView(props: {
   prompt?: ProjectPrompt | undefined;
   approval?: AgentApproval | undefined;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onAnswer: (question: ProjectPrompt, answers: Record<string, string[]>) => Promise<boolean>;
   onApprove: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   onChange: (value: string) => void;
@@ -419,6 +421,7 @@ export function StudioProjectView(props: {
                       onApprove={() => props.onApprove(approval(), "accept")}
                       onReject={() => props.onApprove(approval(), "decline")}
                       media={props.media}
+                      wholeApproval={props.wholeApproval}
                       onHold={answeredApproval.hold(approval())}
                     />
                   )}

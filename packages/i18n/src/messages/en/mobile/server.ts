@@ -94,6 +94,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.action.tasks": "Send tasks and read replies",
   "mobile.server.incomingMcp.action.control": "Stop, close and reopen tasks",
   "mobile.server.incomingMcp.action.files": "Task files",
+  "mobile.server.incomingMcp.action.apps": "Use agents' connected apps",
   "mobile.server.incomingMcp.action.publish": "Publish named tools",
   "mobile.server.incomingMcp.action.delegate": "Delegate work to one more server",
   "mobile.server.incomingMcp.action.routines": "Routines",
@@ -109,6 +110,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.action.crm": "CRM",
   "mobile.server.incomingMcp.short.tasks": "Tasks",
   "mobile.server.incomingMcp.short.control": "Task control",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.incomingMcp.short.publish": "Named tools",
   "mobile.server.incomingMcp.short.delegate": "Delegate",
   "mobile.server.incomingMcp.short.admin": "Administration",
@@ -461,6 +463,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
+  "mobile.server.threads.queuedCount": { one: "{count} message waiting", other: "{count} messages waiting" },
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
   "mobile.server.threads.messagePlaceholder": "Message the thread",
@@ -556,6 +559,15 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.linkHint": "Share a one-time link to invite someone to this server.",
   "mobile.server.members.updateFailed": "Could not update this member. Try again.",
   "mobile.server.members.limitCount": { other: "{count} of {limit} members" },
+  "mobile.server.members.licensed": "OpenBot license",
+  "mobile.server.organization.access": "This server belongs to {name}. Only people with a license can join.",
+  "mobile.server.organization.emailHint":
+    "Only the owner or an admin of the organization can invite a person with no license. They get an unused license.",
+  "mobile.server.organization.linkHint":
+    "Only people who already have a license can join with a link. To give a person a license, invite them by email.",
+  "mobile.server.organization.guest": "Guest",
+  "mobile.server.organization.noLicense": "No license",
+  "mobile.server.members.licensedCredits": { one: "{amount} credit a month", other: "{amount} credits a month" },
   "mobile.server.members.loadFailedTitle": "Could not load the members",
   "mobile.server.members.empty": "No members.",
   "mobile.server.members.loading": "Loading members…",
@@ -928,7 +940,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.loadFailed": "Could not read the Vault of this server.",
   "mobile.server.vault.statusUnavailable": "{host} has no secret storage, so its Vault cannot save items.",
   "mobile.server.vault.statusUnreadable":
-    "The Vault file on {host} is unreadable. Reset the Vault in OpenBot on {host}.",
+    "OpenBot on {host} cannot read the Vault file. On {host}, unlock the system keychain or keyring, then quit OpenBot and open it again. Reset the Vault there only if that does not help.",
   "mobile.server.vault.description":
     "Agents on {host} use these items to sign in, pay and fill in forms. Passwords, card numbers and security codes stay on {host}. This phone cannot show them.",
   "mobile.server.vault.logins": "Logins",

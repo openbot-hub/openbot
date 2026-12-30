@@ -320,7 +320,7 @@ export class QueueControls {
     }
     const liveSnapshot = () => this.#conversation.ensureSnapshot(agent.id, publicThreadId);
     yield* this.#mailbox.markSteering(input.deliveryId, turnId).pipe(toQueueOperationFailed);
-    this.#mailboxSync.emitQueue(agent.id);
+    this.#mailboxSync.emitQueueOrRetry(agent.id);
     const provider = agent.provider;
     const note = steerNoteFor(provider, context.delivery.sender, context.delivery.text);
     const turnDeliveries = this.#mailbox
@@ -350,12 +350,24 @@ export class QueueControls {
         publicThreadId !== null &&
         this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId, context.delivery.messageId)
       );
+    const turnHasUserMessage = turnDeliveries.some(({ delivery }) => delivery.sender.kind === "user");
+    const sender = this.#mailbox.senderMember(context.delivery.messageId);
+    const turnHasSenderMessage = turnDeliveries.some(
+      ({ delivery }) =>
+        delivery.sender.kind === "user" && this.#mailbox.senderMember(delivery.messageId)?.id === sender?.id,
+    );
     const forgottenWaits =
+      !turnHasUserMessage &&
       context.delivery.sender.kind === "user" &&
       !isSlashCommand(context.delivery.text) &&
       this.#mailbox.messagingOrigin(input.deliveryId) === null
         ? this.#routines.forgottenWaits(agent.id, this.#mailbox.taskIdForDelivery(input.deliveryId))
         : [];
+    const personInMcpTask = personWritesInMcpTask(this.#mailbox, context.delivery)
+      ? (yield* this.#hooks.mcpTaskAppsAllowed(agent, publicThreadId))
+        ? ("apps" as const)
+        : true
+      : false;
     yield* client
       .request(
         "turn/steer",
@@ -401,6 +413,10 @@ export class QueueControls {
                 context.delivery.sender.kind === "routine"
                   ? this.#routines.endTimeForDelivery(input.deliveryId)
                   : undefined,
+              checkScriptResult:
+                context.delivery.sender.kind === "routine"
+                  ? this.#routines.checkScriptResultForDelivery(input.deliveryId)
+                  : null,
               answeredRoutine: this.#drain.answeredRoutine(context.delivery),
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
@@ -411,18 +427,15 @@ export class QueueControls {
               personAnswers: this.#hooks.personAnswers(context.delivery),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
-              personInMcpTask: personWritesInMcpTask(this.#mailbox, context.delivery),
+              personInMcpTask,
               spoken: this.#hooks.spoken(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
-              appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [
-                ...this.#mailbox.findDeliveriesByTurn(agent.id, turnId),
-                context,
-              ]),
+              appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [...turnDeliveries, context]),
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
               provider: agent.provider,
-              sharedComputers: this.#hooks.sharedComputers(this.#mailbox.senderMember(context.delivery.messageId)?.id),
-              sender: this.#mailbox.senderMember(context.delivery.messageId),
-              senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(context.delivery.messageId)?.id),
+              ...(turnHasSenderMessage ? {} : { sharedComputers: this.#hooks.sharedComputers(sender?.id) }),
+              sender,
+              senderRole: this.#hooks.senderRole(sender?.id),
               closedQuestions: this.#hooks.closedQuestions(input.deliveryId),
               answeredWorkflowStep: this.#routines.answeredWorkflowStep(input.deliveryId),
               chatGuidance: !routineTurn && publicThreadId === agent.threadId ? this.#hooks.chatGuidance : undefined,
@@ -458,7 +471,7 @@ export class QueueControls {
       yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
       yield* this.#drain.withdrawLimitWaitNotes(input.deliveryId, agent.id);
     }
-    yield* queueStep(() => {
+    this.#mailboxSync.refreshOrRetry(() => {
       const current = liveSnapshot();
       if (
         joinedTurn &&
@@ -469,7 +482,7 @@ export class QueueControls {
         this.#mailboxSync.syncDeliveryMessage(current, input.deliveryId);
       }
       this.#mailboxSync.syncMailboxMessages(current);
-      this.#mailboxSync.emitQueue(agent.id);
+      this.#mailboxSync.emitQueueOrRetry(agent.id);
       if (joinedTurn)
         this.#conversation.emitConversation(current, "queue.message-steered", { deliveryId: input.deliveryId });
       else this.#conversation.emitConversation(current);

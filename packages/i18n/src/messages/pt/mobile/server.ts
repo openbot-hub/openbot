@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
+  "mobile.server.incomingMcp.action.apps": "Usar apps conectados dos agentes",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar computador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloqueie para controlar o computador",
@@ -361,6 +363,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Desfazer",
   "mobile.server.threads.reopen": "Restaurar",
   "mobile.server.threads.queued": "Mensagens em espera neste tópico",
+  "mobile.server.threads.queuedCount": { one: "{count} mensagem em espera", other: "{count} mensagens em espera" },
   "mobile.server.threads.failedTitle": "O tópico falhou",
   "mobile.server.threads.failedBody": "O provedor não deu um motivo. Envie uma mensagem para tentar de novo.",
   "mobile.server.threads.messagePlaceholder": "Mensagem para o tópico",
@@ -462,6 +465,15 @@ export const messages = {
     one: "{count} de {limit} membros",
     other: "{count} de {limit} membros",
   },
+  "mobile.server.members.licensed": "Licença do OpenBot",
+  "mobile.server.organization.access": "Este servidor pertence a {name}. Só pessoas com licença podem entrar.",
+  "mobile.server.organization.emailHint":
+    "Apenas o proprietário ou um admin da organização pode convidar uma pessoa sem licença. Ela recebe uma licença livre.",
+  "mobile.server.organization.linkHint":
+    "Com um link, só podem entrar pessoas que já têm licença. Para dar uma licença a uma pessoa, convide-a por e-mail.",
+  "mobile.server.organization.guest": "Convidado",
+  "mobile.server.organization.noLicense": "Sem licença",
+  "mobile.server.members.licensedCredits": { one: "{amount} crédito por mês", other: "{amount} créditos por mês" },
   "mobile.server.members.loadFailedTitle": "Não foi possível carregar os membros",
   "mobile.server.members.empty": "Sem membros.",
   "mobile.server.members.loading": "Carregando os membros…",
@@ -852,6 +864,8 @@ export const messages = {
     "“Automático” usa as configurações de proxy do computador que executa o servidor. Uma alteração fecha as abas abertas do perfil.",
   "mobile.server.browserProxies.shareHint":
     "Para usar seu computador, compartilhe-o no app do OpenBot para computador.",
+  "mobile.server.vault.statusUnreadable":
+    "O OpenBot em {host} não consegue ler o arquivo do Vault. Em {host}, desbloqueie o chaveiro do sistema, depois encerre o OpenBot e abra-o de novo. Redefina o Vault lá só se isso não ajudar.",
   "mobile.server.vault.importFailedTitle": "Não foi possível importar as senhas",
   "mobile.server.vault.payWithoutAsking": "Pagar sem perguntar",
   "mobile.server.vault.cardLimitPayment": "Limite por pagamento (USD)",

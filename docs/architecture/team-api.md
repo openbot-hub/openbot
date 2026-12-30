@@ -272,7 +272,26 @@ Reply references travel with each page. A page with no overlap replaces the cach
 reconnect cannot leave an invisible gap. Older-page responses do not advance the live revision.
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
-the complete history remains in the host database. Connection recovery prioritizes observed chats.
+the complete history remains in the host database. Connection recovery prioritizes observed chats: the
+open chat is read before the agent list and the other data of the server.
+
+The store keeps two revisions for a chat: the one that a complete page confirmed, and the one of the live
+text. It refuses a page only when it is older than the last complete page, and applies the live text that is
+newer than the page again on top of it. Revisions come from one sequence of the host and have gaps, so a missing
+revision does not show a lost message. After a reconnect, only the page revision counts until a new page arrives.
+A read of the newest page ends with its first page; later changes start at most one read each 250 ms.
+
+A chat with many unread messages opens in a window around the first unread message (`detached`). The newest page
+stays ready behind it, so the arrow to the newest message shows it with no request. When the reader comes
+within two screens of the end, `loadNewer` reads the next messages with the released `around` anchor on the last
+message, until the window joins the newest page. Until the window arrives, the screen shows the saved rows only
+when they contain the last read message; other rows would be replaced and the chat would jump. The preload of
+an unread chat also reads this window.
+
+A page read from the sync log waits at most 1.5 seconds for the `sync-barrier` answer after a write, then it uses
+HTTP. A POST that only reads must be in `READ_ONLY_POSTS` (`sync/write-scopes.ts`), or each use makes the next
+chat read wait.
+
 After recovery, the phone also reads the newest page of saved chats that changed
 (`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
 on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
@@ -323,6 +342,10 @@ joined server use it for Mark unread. After it, the open chat does not read itse
 opens again. The chat shows a NEW line above the first unread message. The line keeps the message
 that the host had as first unread when the chat opened, because the open chat then reads itself.
 Mobile external links enter through Expo Router's `+native-intent` and the links feature.
+iOS and Android keep the link that opened the app when only the JavaScript restarts. `reloadAppOnce`
+clears Expo's copy before the restart, so the app does not open that link again. On Android the router
+reads the launch intent instead, so `+native-intent` ignores a launch link when Expo's copy is empty.
+A share is the exception: `expo-sharing` writes its link after Expo saves its copy.
 Invitation and Mobile Connect tokens stay in a bounded memory store; navigation carries only a
 local request ID. Invitations wait through sign-in and show a verified host preview before an
 explicit join. Mobile Connect links require confirmation and cannot replace a signed-in account.
@@ -494,7 +517,9 @@ Each child peer has 11 minutes for this (`CLIENT_RECONFIRM_MS` in `team-webrtc.t
 client reconnect grace of Signal and 1 minute more. The time counts only while the host has a ready
 Signal socket, so a Signal outage does not close healthy peers. Signal confirms a client at once when
 the client socket is connected and Signal maps it to the resumed host socket. A client that is away
-from Signal is confirmed when it comes back. Host frames use their own Signal rate key
+from Signal is confirmed when it comes back. A `peer-ready` with `resumed: true` does not prove that the
+client still has its old WebRTC connection. When its offer has another DTLS fingerprint, the host
+closes the child peer and makes a new one, and the client signs in again. Host frames use their own Signal rate key
 (`host:<hostId>`, 10 times the per-user limit), so the traffic of an owner's client cannot close the
 host socket. Older hosts ignore `sessions-ended`.
 
@@ -741,7 +766,10 @@ on, as the `approval` event carries it. A runtime snapshot cuts each text of an 
 characters and sets `truncated`, so a client that did not get the event (a phone that connects
 later, a desktop after a restart) reads the whole copy here before it offers Allow. Each client keeps
 the whole copy when the next snapshot comes (`keepWholeApprovals` in
-`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only.
+`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only. The desktop, the web
+client and the Chrome extension follow these reads with `createWholeApprovalReads`
+(`packages/team-client/src/whole-approval-reads.ts`): the card says that the read runs, that it failed
+(with Try again), or that the host is too old.
 `src/main/team-api/route-pending-approval.ts` owns the authorization: a hidden or missing agent gets
 404, a member needs `chat` on the agent (else 403), and a request that no longer waits, or a request of
 another agent, gets 409.

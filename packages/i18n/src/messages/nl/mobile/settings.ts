@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servers hebben credits",
   },
   "mobile.settings.credits.yours": "Persoonlijk account",
+  "mobile.settings.credits.activity.license": "Licentiecredits",
+  "mobile.settings.credits.activity.licenseExpired": "Licentiecredits verlopen",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} heeft {amount} credit",
     other: "{name} heeft {amount} credits",
@@ -494,10 +496,13 @@ export const messages = {
     "Minder fouten dan Parakeet v3, in dezelfde 25 Europese talen.",
   "mobile.settings.voice.models.description.zipformerThai": "Alleen Thai. Klein en snel.",
   "mobile.settings.voice.models.description.lomasubOpen": "Alleen Thai. Minder fouten dan Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 talen met een kleine download per taal. Herkent de gesproken taal, of je kunt er een kiezen.",
   "mobile.settings.voice.models.description.senseVoice": "Chinees, Kantonees, Japans, Koreaans en Engels. Snel.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Meer dan 90 talen. Stuurt je spraak naar ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Draait op je eigen spraakserver, zoals Whisper.",
@@ -703,7 +708,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Spraakgesprekken in {car} blijven uit tot je je stem opneemt met de automicrofoon. Die microfoon hoort je stem anders dan de telefoon, dus OpenBot bewaart een aparte opname voor de auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbind deze telefoon met {car} om op te nemen met de automicrofoon. Doe dit als de auto stilstaat.",
+    "Verbind deze telefoon met {car} en open OpenBot op het autoscherm. Neem daarna hier op met de automicrofoon terwijl de auto stilstaat.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Spraakgesprekken in {car} blijven uit tot je je stem opnieuw opneemt in de auto.",
 } as const satisfies PartialTranslation<typeof source>;

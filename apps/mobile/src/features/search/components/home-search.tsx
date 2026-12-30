@@ -64,6 +64,7 @@ import { GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-ca
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion, useTransitionMode } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
@@ -97,7 +98,6 @@ function openSearchedChat(pane: ReturnType<typeof useChatListPane>, agent: Mobil
 
 export const HOME_SEARCH_HEIGHT = GLASS_CAPSULE_HEIGHT;
 const KEYBOARD_GAP = 8;
-const CSS_EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const EASE_SMOOTH = Easing.bezier(0.32, 0.72, 0, 1);
 const CSS_EASE_SMOOTH = cubicBezier(0.32, 0.72, 0, 1);
 const OPEN = { duration: 340, easing: EASE_SMOOTH };
@@ -110,7 +110,7 @@ const RESULT_STAGGER = 40;
 const PRESS_SCALE = {
   transitionProperty: "transform",
   transitionDuration: 120,
-  transitionTimingFunction: CSS_EASE_OUT,
+  transitionTimingFunction: EASE_OUT_CSS,
 } as const;
 
 const closeButtonGrow: EntryExitAnimationFunction = () => {

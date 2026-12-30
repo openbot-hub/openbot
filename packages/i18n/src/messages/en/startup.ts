@@ -55,7 +55,10 @@ export const messages = defineMessages("startup", {
   "startup.recoveryQuit": "Quit",
   "startup.recoveryDiagnosticsSaved": "The diagnostics file is saved.",
   "startup.recoveryActionFailed": "OpenBot could not do this action.",
-  "startup.databaseCheckTitle": "Checking the database",
-  "startup.databaseCheckBody":
-    "OpenBot checks your data before it opens. With a large database, this can take a few minutes.",
+  "startup.databaseTitle": "Getting your data ready",
+  "startup.databaseBody": "OpenBot opens by itself when this is done.",
+  "startup.databaseReading": "Reading your data",
+  "startup.databaseReadAmount": "{read} of {total}",
+  "startup.databaseUpdating": "Updating your data for this version",
+  "startup.databaseChecking": "Checking your data for damage",
 });

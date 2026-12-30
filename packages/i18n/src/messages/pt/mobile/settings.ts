@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servidores têm créditos",
   },
   "mobile.settings.credits.yours": "Conta pessoal",
+  "mobile.settings.credits.activity.license": "Créditos da licença",
+  "mobile.settings.credits.activity.licenseExpired": "Créditos da licença expirados",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} tem {amount} crédito",
     other: "{name} tem {amount} créditos",
@@ -561,10 +563,13 @@ export const messages = {
     "Menos erros que o Parakeet v3, nos mesmos 25 idiomas europeus.",
   "mobile.settings.voice.models.description.zipformerThai": "Só tailandês. Pequeno e rápido.",
   "mobile.settings.voice.models.description.lomasubOpen": "Só tailandês. Menos erros que o Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 idiomas com um download pequeno por idioma. Detecta o idioma falado, ou você pode escolher um.",
   "mobile.settings.voice.models.description.senseVoice": "Chinês, cantonês, japonês, coreano e inglês. Rápido.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Mais de 90 idiomas. Envia sua fala para a ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Roda no seu próprio servidor de voz, como o Whisper.",
@@ -809,7 +814,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "As conversas por voz no {car} ficam desativadas até você gravar sua voz com o microfone do carro. Esse microfone ouve sua voz de um jeito diferente do telefone, então o OpenBot guarda uma gravação separada para o carro.",
   "mobile.settings.voice.carPlay.connect":
-    "Conecte este telefone ao {car} para gravar com o microfone do carro. Faça isso com o carro parado.",
+    "Conecte este telefone ao {car} e abra o OpenBot na tela do carro. Depois, grave aqui com o microfone do carro, com o carro parado.",
   "mobile.settings.voice.carPlay.deleteBody":
     "As conversas por voz no {car} ficam desativadas até você gravar sua voz no carro de novo.",
 } as const satisfies PartialTranslation<typeof source>;

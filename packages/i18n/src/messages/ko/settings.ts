@@ -456,6 +456,8 @@ export const messages = {
     "드래그하여 다른 앱 위에 표시되는 독의 크기를 바꿉니다. 기본 창에서는 독이 인터페이스 크기를 따릅니다.",
   "settings.agentDock.autoHide.title": "사용하지 않을 때 숨기기",
   "settings.agentDock.autoHide.description": "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다. 현재 ‘디스플레이’ 설정에서는 이 옵션이 꺼져 있어도 OpenBot 창이 앞에 있는 동안 독이 숨겨집니다.",
   "settings.agentDock.edgeStrip.title": "가장자리에 띠 표시",
   "settings.agentDock.edgeStrip.description":
     "독이 숨은 자리에 얇은 띠가 남습니다. 포인터를 가까이 가져가면 독이 나타납니다. 에이전트가 질문하면 띠에 색 물결이 올라갑니다.",
@@ -489,6 +491,46 @@ export const messages = {
   "settings.tab.computerUse.title": "컴퓨터 제어",
   "settings.tab.computerUse.description":
     "이 컴퓨터의 OpenBot 에이전트가 이 컴퓨터의 앱을 보고 조작하도록 허용해요. 다른 서버의 에이전트는 그 서버의 컴퓨터를 사용해요.",
+  "settings.tab.glide.description": "이 컴퓨터에서 Glide가 시작하고 답하고 계획하는 방식을 선택하세요.",
+  "settings.glide.permissions.title": "권한",
+  "settings.glide.permissions.description": "Glide는 이 권한으로 화면을 보고, 앱을 사용하고, 사용자의 말을 듣습니다.",
+  "settings.glide.microphone.title": "마이크",
+  "settings.glide.microphone.description": "Glide가 음성 요청을 들을 수 있습니다.",
+  "settings.glide.start.title": "Glide가 열릴 때",
+  "settings.glide.talkKey.title": "누르고 말하기 키",
+  "settings.glide.talkKey.description":
+    "눌러서 말하기 모드에서는 Mac과 Windows에서 Glide가 열려 있으면 어느 앱에서나, Linux에서는 Glide 창이 활성화된 상태에서 키를 길게 누르세요. 키를 놓으면 요청을 보냅니다.",
+  "settings.glide.start.input.title": "입력 모드",
+  "settings.glide.start.input.description":
+    "텍스트 입력 모드에서는 마이크가 꺼져 있습니다. Mac과 Windows의 눌러서 말하기 모드에서는 어느 앱에서나 Glide 단축키를 길게 누르고 말하세요.",
+  "settings.glide.start.screen.title": "화면 공유",
+  "settings.glide.start.screen.description": "Glide가 열리자마자 화면을 보고 사용합니다. 매번 묻지 않습니다.",
+  "settings.glide.voice.title": "음성 인식",
+  "settings.glide.voice.description": "Glide는 음성 설정의 음성 모델과 언어를 사용합니다.",
+  "settings.glide.reply.title": "화면의 답변",
+  "settings.glide.replySize.title": "글자 크기",
+  "settings.glide.replySize.description": "모델이 크기를 고르지 않을 때 이 크기를 사용합니다.",
+  "settings.glide.replySize.small": "작게",
+  "settings.glide.replySize.medium": "보통",
+  "settings.glide.replySize.large": "크게",
+  "settings.glide.replySize.huge": "아주 크게",
+  "settings.glide.replyColor.title": "글자 색",
+  "settings.glide.replyColor.description": "모델이 색을 고르지 않을 때 이 색을 사용합니다.",
+  "settings.glide.replyColor.automatic": "자동",
+  "settings.glide.replyColor.white": "흰색",
+  "settings.glide.replyColor.yellow": "노란색",
+  "settings.glide.replyColor.blue": "파란색",
+  "settings.glide.replyColor.green": "초록색",
+  "settings.glide.replyColor.orange": "주황색",
+  "settings.glide.replyColor.pink": "분홍색",
+  "settings.glide.speakReplies.title": "답변 읽어주기",
+  "settings.glide.speakReplies.description": "Glide의 짧은 답변을 소리 내어 읽고 말을 시작하면 바로 멈춥니다.",
+  "settings.glide.choice.title": "모델 설정",
+  "settings.glide.model.title": "모델",
+  "settings.glide.model.description": "Glide는 활성 서버의 모델을 사용합니다. 채팅 에이전트가 필요하지 않습니다.",
+  "settings.glide.model.automatic": "자동",
+  "settings.glide.fastMode.title": "빠른 모드",
+  "settings.glide.fastMode.description": "모델이 더 빨리 답하고 요금제 사용량을 더 많이 씁니다.",
   "settings.tab.profile.title": "프로필",
   "settings.tab.profile.description": "OpenBot에서 내가 표시되는 방식을 관리해요.",
   "settings.tab.mobileConnect.title": "모바일 연결",
@@ -880,12 +922,15 @@ export const messages = {
   "settings.voice.language.description": "말하는 언어예요. 자동을 선택하면 녹음에서 언어를 찾아내요.",
   "settings.voice.language.modelLanguages": "말하는 언어예요. 이 모델은 이 언어들만 알고, 언어를 스스로 찾지 않아요.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet는 말하는 언어를 스스로 찾아내요. 다른 언어로 적힌다면 여기에서 언어를 선택해 주세요. 영어는 Parakeet Unified EN({englishSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
+    "Parakeet는 말하는 언어를 스스로 찾아내요. 다른 언어로 적힌다면 여기에서 언어를 선택해 주세요. 영어는 Parakeet Unified EN({englishSize})을 사용해요. 태국어는 TinyASR({thaiSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
   "settings.voice.language.englishOnly":
     "Bark는 영어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified는 영어만 인식해요. 자동을 선택하면 Parakeet TDT({automaticSize})를 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
+    "Parakeet Unified는 영어만 인식해요. 자동을 선택하면 Parakeet TDT({automaticSize})를 사용해요. 태국어는 TinyASR({thaiSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
   "settings.voice.language.automatic": "자동",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "이 컴퓨터에서 말이 끝나는 시점을 감지합니다. 아래 대기 시간이 지나기 전에 말을 전송할 수 있습니다.",
   "settings.voice.pause.title": "보내기 전 멈춤",
   "settings.voice.pause.description":
     "음성 대화에서 이 시간 동안 말하지 않으면 OpenBot이 말을 보냅니다. 천천히 말하거나 생각하려고 멈춘다면 더 긴 멈춤을 선택하세요. GPT 및 Gemini 라이브 음성은 끝을 스스로 찾습니다.",
@@ -1035,6 +1080,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "아직 이 언어를 잘 아는 모델이 여기에 없어요: {languages}",
   "settings.voice.model.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
+  "settings.voice.model.tinyasr.description":
+    "가장 빠릅니다. 65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 자동으로 감지하거나 직접 지정할 수 있습니다.",
   "settings.voice.model.parakeetUltra.description":
     "같은 25개 유럽 언어에서 Parakeet TDT보다 오류가 적어요. 말하는 언어를 스스로 찾아내요.",
   "settings.voice.model.qwen.description":
@@ -1049,6 +1096,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open는 태국어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.languages.title": "선호 언어",
+  "settings.voice.languages.tinyasrDescription":
+    "사용하는 언어를 선택하세요. TinyASR은 영어와 여기에 추가한 각 언어의 작은 팩을 설치하고 자동으로 감지합니다.",
   "settings.voice.languages.description":
     "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. GPT 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
@@ -1168,6 +1217,12 @@ export const messages = {
     "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
   "settings.transfer.copy.notCopiedNoFiles":
     "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.historyDescription":
+    "채팅, 사이드 스레드, 채널 메시지와 그 파일이에요. 선택하지 않은 에이전트의 채널 메시지는 복사되지 않아요. 복사 시간이 더 걸릴 수 있어요.",
   "settings.transfer.copy.submit": { other: "에이전트 {count}개 복사" },
   "settings.transfer.copy.duplicatesTitle": "중복된 에이전트를 복사할까요?",
   "settings.transfer.copy.duplicatesDescription":

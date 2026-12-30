@@ -39,6 +39,10 @@ export const messages = {
   "error.skill.lockInvalid": "ระเบียนสกิลที่ติดตั้งไม่ถูกต้อง จึงไม่มีการเปลี่ยนแปลง",
   "error.skill.recordDamaged": "ระเบียนการติดตั้งของสกิลนี้เสียหาย ซ่อมแซมสกิลหรือนำออก",
   "error.skill.installPathSymlink": "พาธการติดตั้งสกิลต้องไม่มีลิงก์สัญลักษณ์",
+  "error.skill.installPathLinked":
+    "OpenBot เปลี่ยนสกิลนี้ไม่ได้ เพราะ {path} ในโฟลเดอร์ของเอเจนต์เป็นลิงก์ หากไม่จำเป็นต้องใช้ลิงก์นี้ ให้แทนที่ด้วยสำเนาของไฟล์ที่ลิงก์ชี้ไป แล้วลองอีกครั้ง",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot เปลี่ยนสกิลนี้ไม่ได้ เพราะโฟลเดอร์ของเอเจนต์เป็นลิงก์ที่ไม่ได้เปิดโฟลเดอร์ใด กู้คืนโฟลเดอร์ที่ลิงก์ชี้ไป แล้วลองอีกครั้ง",
   "error.skill.duplicateSlug": "มีสกิลสองรายการชื่อ “{slug}” เปลี่ยนชื่อรายการหนึ่งก่อนเผยแพร่",
   "error.skill.publishNeedsRepair": "{name} มีการเปลี่ยนแปลงในเครื่องหรือต้องซ่อมแซมก่อนเผยแพร่",
   "error.skill.publishUntracked": "{name} ติดตั้งก่อนมีการติดตามเวอร์ชันที่แน่นอน อัปเดตหรือซ่อมแซมก่อนเผยแพร่",
@@ -50,6 +54,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md มีขนาดใหญ่กว่า 64 KB ทำให้สั้นลงก่อนเผยแพร่",
   "error.skill.localNoRevisions": "สกิลในเครื่องไม่มีฉบับแก้ไขที่เผยแพร่",
   "error.skill.localNotFound": "ไม่มีสกิลในเครื่องนี้ ตรวจสอบ ID ในรายการสกิลในเครื่อง",
+  "error.skill.localIdNear":
+    "ไม่มีสกิลในเครื่องที่มี ID {id} สกิล {name} มี ID {nearId} ซึ่งเกือบเหมือนกัน หากหมายถึงสกิลนั้น ให้ลองอีกครั้งด้วย ID ของสกิลนั้น",
   "error.skill.localRevisionNotFound": "สกิลในเครื่องนี้ไม่มีฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest}",
   "error.skill.localRevisionDamaged":
     "ฉบับแก้ไข {revision} ของสกิลนี้เสียหาย บันทึกสกิลอีกครั้งจากโฟลเดอร์ของสกิล หากไม่สำเร็จ ให้คัดลอกโฟลเดอร์ของสกิล ถอนการติดตั้งสกิล แล้วสร้างใหม่จากสำเนา",

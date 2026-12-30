@@ -1,9 +1,18 @@
 import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { Children, createContext, memo, type PropsWithChildren, useContext, useMemo, useState } from "react";
+import {
+  Children,
+  createContext,
+  memo,
+  type PropsWithChildren,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import { View } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useAgentChatPreview } from "@/features/agents/components/agent-chat-preview";
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
 import { type AgentListRevealState, AgentListRowReveal } from "@/features/agents/components/agent-list-reveal";
@@ -30,12 +39,12 @@ import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { fitTallScript } from "@/shared/lib/tall-script";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const PINNED_LAYOUT = LinearTransition.duration(240).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const PINNED_ENTER = FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const PINNED_EXIT = FadeOut.duration(140).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
@@ -141,6 +150,15 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
   const openHref = agentOpenHref(agent, openThreadTaskId);
   const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
 
+  const handleOpen = useCallback(() => {
+    agentChatPreview.onPress?.();
+    prefetchChat();
+  }, [agentChatPreview.onPress, prefetchChat]);
+  const handlePressOut = useCallback(() => {
+    agentChatPreview.onPressOut?.();
+    holdMenu.onPressOut();
+  }, [agentChatPreview.onPressOut, holdMenu.onPressOut]);
+
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openPinnedWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.openPinned", { name: agent.name });
@@ -152,10 +170,10 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
       accessibilityRole="button"
       className="w-full items-center gap-2 px-1"
       onPressIn={openThreadTaskId ? undefined : agentChatPreview.onPressIn}
-      onOpen={prefetchChat}
+      onOpen={handleOpen}
       delayLongPress={longPressDelay}
       onLongPress={holdMenu.onLongPress}
-      onPressOut={holdMenu.onPressOut}
+      onPressOut={handlePressOut}
       style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
     >
       <View style={{ width: PINNED_AVATAR_SIZE, height: PINNED_AVATAR_SIZE }}>

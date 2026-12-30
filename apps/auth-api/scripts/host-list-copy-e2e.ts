@@ -162,6 +162,16 @@ class Probe {
     return { status: response.status, retryAfter: response.headers.get("retry-after"), text, body: JSON.parse(text) };
   }
 
+  async browserList(userId: UserId): Promise<Listed> {
+    const response = await this.worker.fetch("http://probe.test/api/browser/v2/remote/hosts", {
+      headers: { Cookie: `__Host-openbot-web=${sessionToken(userId)}` },
+    });
+    const text = await response.text();
+    if (!response.headers.get("content-type")?.includes("json"))
+      throw new Error(`Browser list failed with ${response.status}: ${text.slice(0, 2_000)}`);
+    return { status: response.status, retryAfter: response.headers.get("retry-after"), text, body: JSON.parse(text) };
+  }
+
   async queries(userId: UserId): Promise<Queries> {
     const result = await this.call({ op: "queries", userId });
     const main = result.main ?? [];
@@ -227,6 +237,22 @@ async function onMode(offBody: string): Promise<void> {
       isDeepStrictEqual(order, { reads: 2, joined: true, original: true, recent: true, cached: true, repeated: true }),
       order,
     );
+    const walletBookmarks = await probe.mutate({ op: "server-wallet-bookmarks", user: authUser("alice") });
+    check(
+      "server wallet copy checks both main and host bookmarks and keeps primary reads for legacy main-only bookmarks on separate HOST_DB",
+      isDeepStrictEqual(walletBookmarks, {
+        emptyCovered: true,
+        emptyNewerMain: true,
+        emptyNewerHost: true,
+        walletReads: 2,
+        mainFirstEmpty: true,
+        mainCachedEmpty: true,
+        mainNewerRefreshed: true,
+        legacyHostSession: "first-primary",
+        legacyShowsWrites: true,
+      }),
+      walletBookmarks,
+    );
     const first = await probe.list("alice");
     const firstQueries = await probe.queries("alice");
     check("the list answers", first.status === 200, { status: first.status });
@@ -244,6 +270,16 @@ async function onMode(offBody: string): Promise<void> {
       "repeated lists make 0 host-list D1 queries",
       repeated.every((entry) => entry.list === 0 && entry.object === 0),
       repeated,
+    );
+    const browserListed = await probe.browserList("alice");
+    const browserQueries = await probe.queries("alice");
+    check(
+      "browser GET /api/browser/v2/remote/hosts reuses AccountLive HostListCopy with 0 host-list D1 queries",
+      browserListed.status === 200 &&
+        browserListed.text === first.text &&
+        browserQueries.list === 0 &&
+        browserQueries.object === 0,
+      { status: browserListed.status, browserQueries },
     );
     report.on = {
       first: firstQueries,

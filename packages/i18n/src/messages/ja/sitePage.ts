@@ -150,7 +150,7 @@ export const messages = {
     "ギフトのアイコンが目印です。ウェルカムクレジットだけでリクエストの全額を支払える場合に使えます。購入したクレジットとの併用やサーバーへの移動はできません。",
   "sitePage.credits.license": "パックとライセンス",
   "sitePage.credits.licenseBody":
-    "アプリの「クレジット」で、自分用またはサーバー用のパックを購入できます。毎月、Starter には {starter} クレジット、Team には {people} 人分で {team} クレジットが付きます。Team は 1 人追加するごとに {extra} クレジット増えます。ライセンスの未使用クレジットは毎月失効します。",
+    "アプリの「クレジット」で、自分用またはサーバー用のパックを購入できます。毎月、ライセンスを持つ人それぞれに {amount} クレジットが付きます。ライセンスの未使用クレジットは毎月失効します。",
   "sitePage.credits.googleAppsBody":
     "OpenBot 経由で Google にログインすると、サーバーごとに Gmail、Google カレンダー、Google ドライブを合わせて月 {free} 回まで無料で呼び出せます。超過分は 1 クレジットで {perCredit} 回呼び出せます。Gmail のスレッド検索と下書き一覧の取得は、それぞれ 1 回につき {search} 回分の呼び出しとして数えます。",
   "sitePage.credits.unavailable": "現在、モデルの料金を表示できません。",
