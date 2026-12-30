@@ -134,6 +134,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.liveLanguageNotice":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
   "composer.voice.gptLiveNotice":
     "تستخدم هذه المحادثة الصوتية صوت هذا الحاسوب. يمكن لصوت GPT المباشر التحدث معك في الوقت الفعلي بتسجيل دخولك إلى ChatGPT. يُرسَل حينها صوتك وطلباتك وردود الوكيل إلى OpenAI.",
   "composer.voice.gptLiveNotice.server":

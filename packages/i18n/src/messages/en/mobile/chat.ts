@@ -310,6 +310,10 @@ export const messages = defineMessages("mobile.chat", {
     "The speaker did not start. Close other apps that play or change the sound of this phone, then try again. If this does not help, restart the phone.",
   "mobile.chat.liveVoice.voiceNotReady": "Choose a reply voice in Settings > Voice.",
   "mobile.chat.liveVoice.voiceMissingTitle": "The reply voice is not ready",
+  "mobile.chat.liveVoice.languageTitle": "Wrong language?",
+  "mobile.chat.liveVoice.languageBody":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
+  "mobile.chat.liveVoice.languageAction": "Choose language",
   "mobile.chat.liveVoice.voiceModelMissing":
     "To start a voice conversation, download the voice model in Settings > Voice.",
   "mobile.chat.liveVoice.languageUnsupported":

@@ -1134,6 +1134,7 @@ export const messages = {
     "Konuştuğunuz dilleri seçin. TinyASR İngilizce ve buradaki her dil için küçük bir paket yükler ve bunları otomatik algılar.",
   "settings.voice.languages.description":
     "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. GPT canlı ses de bu dilleri duymayı bekler.",
+  "settings.voice.languages.liveDescription": "GPT canlı ses bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
   "settings.voice.languages.dialogDescription":
     "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. GPT canlı ses de bu dilleri duymayı bekler.",

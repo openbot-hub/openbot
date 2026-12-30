@@ -288,6 +288,10 @@ export const messages = {
     "הרמקול לא הופעל. יש לסגור אפליקציות אחרות שמשמיעות או משנות את הצליל של הטלפון הזה, ולנסות שוב. אם זה לא עוזר, יש להפעיל מחדש את הטלפון.",
   "mobile.chat.liveVoice.voiceNotReady": "יש לבחור קול תשובה בהגדרות > קול.",
   "mobile.chat.liveVoice.voiceMissingTitle": "קול התשובה לא מוכן",
+  "mobile.chat.liveVoice.languageTitle": "שפה לא נכונה?",
+  "mobile.chat.liveVoice.languageBody":
+    "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
+  "mobile.chat.liveVoice.languageAction": "בחירת שפה",
   "mobile.chat.liveVoice.voiceModelMissing": "כדי להתחיל שיחה קולית, יש להוריד את מודל הקול בהגדרות > קול.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 לא יכול לקרוא את השפה הזו. יש לבחור קול תשובה אחר בהגדרות > קול.",

@@ -383,6 +383,10 @@ export const messages = {
     "لم يبدأ تشغيل مكبر الصوت. أغلق التطبيقات الأخرى التي تشغّل صوت هذا الهاتف أو تغيّره، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.liveVoice.voiceNotReady": "اختر صوت الرد في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.voiceMissingTitle": "صوت الرد غير جاهز",
+  "mobile.chat.liveVoice.languageTitle": "لغة خاطئة؟",
+  "mobile.chat.liveVoice.languageBody":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
+  "mobile.chat.liveVoice.languageAction": "اختيار اللغة",
   "mobile.chat.liveVoice.voiceModelMissing": "لبدء محادثة صوتية، نزّل نموذج الصوت من الإعدادات > الصوت.",
   "mobile.chat.liveVoice.languageUnsupported":
     "لا يستطيع Supertonic 3 قراءة هذه اللغة. اختر صوت رد آخر في الإعدادات > الصوت.",

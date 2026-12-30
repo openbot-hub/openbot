@@ -136,6 +136,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어를 선택하면 65개 언어 중 작은 팩({size})을 설치하며, 그 외 언어는 더 큰 모델로 전환합니다.",
   "composer.voice.languageNotice.action": "다른 언어로 말해요",
+  "composer.voice.liveLanguageNotice":
+    "라이브 음성이 말을 다른 언어로 적었다면 사용하는 언어를 선택해 주세요. 다음 통화부터 그 언어를 예상하고 들어요.",
   "composer.voice.gptLiveNotice":
     "이 음성 대화는 이 컴퓨터의 음성을 사용해요. GPT 라이브 음성은 ChatGPT 로그인으로 실시간으로 대화할 수 있어요. 이때 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
   "composer.voice.gptLiveNotice.server":

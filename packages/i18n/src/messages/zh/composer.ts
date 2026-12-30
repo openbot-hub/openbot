@@ -129,6 +129,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "听写默认安装英语和您选择的语言。选择其他语言可从 65 种语言中安装小型语言包（{size}），其他语言则切换到更大的模型。",
   "composer.voice.languageNotice.action": "我说其他语言",
+  "composer.voice.liveLanguageNotice":
+    "如果实时语音把你的话写成了错误的语言，请选择你说的语言。下次通话会按这种语言来听。",
   "composer.voice.gptLiveNotice":
     "这次语音对话使用本机的声音。GPT 实时语音可以通过你的 ChatGPT 登录与你实时对话。这时你的语音、你的请求和智能体的回复会发送给 OpenAI。",
   "composer.voice.gptLiveNotice.server":

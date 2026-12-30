@@ -136,6 +136,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.languageNotice":
     "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
+  "composer.voice.liveLanguageNotice":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
   "composer.voice.gptLiveNotice":
     "This voice conversation uses the voice of this computer. GPT live voice can talk with you in real time with your ChatGPT sign-in. Your voice, your requests and the agent's replies then go to OpenAI.",
   "composer.voice.gptLiveNotice.server":

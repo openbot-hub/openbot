@@ -144,6 +144,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dicteren installeert standaard Engels en je gekozen taal. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
+  "composer.voice.liveLanguageNotice":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
   "composer.voice.gptLiveNotice":
     "Dit spraakgesprek gebruikt de stem van deze computer. GPT live spraak kan in realtime met je praten met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan dan naar OpenAI.",
   "composer.voice.gptLiveNotice.server":

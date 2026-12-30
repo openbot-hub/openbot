@@ -289,6 +289,10 @@ export const messages = {
     "Der Lautsprecher ist nicht gestartet. Schließe andere Apps, die Ton auf diesem Telefon abspielen oder verändern, und versuche es erneut. Wenn das nicht hilft, starte das Telefon neu.",
   "mobile.chat.liveVoice.voiceNotReady": "Wähle eine Antwortstimme unter Einstellungen > Stimme.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Die Antwortstimme ist nicht bereit",
+  "mobile.chat.liveVoice.languageTitle": "Falsche Sprache?",
+  "mobile.chat.liveVoice.languageBody":
+    "Wenn die Live-Sprache deine Worte in der falschen Sprache geschrieben hat, wähle die Sprache, die du sprichst. Dein nächster Anruf rechnet dann damit.",
+  "mobile.chat.liveVoice.languageAction": "Sprache wählen",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Um ein Sprachgespräch zu starten, lade das Sprachmodell unter Einstellungen > Stimme herunter.",
   "mobile.chat.liveVoice.languageUnsupported":

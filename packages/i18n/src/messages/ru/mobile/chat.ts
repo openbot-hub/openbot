@@ -358,6 +358,10 @@ export const messages = {
     "Динамик не запустился. Закройте другие приложения, которые воспроизводят или меняют звук этого телефона, и попробуйте ещё раз. Если это не поможет, перезагрузите телефон.",
   "mobile.chat.liveVoice.voiceNotReady": "Выберите голос ответов в Настройки > Голос.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Голос ответов не готов",
+  "mobile.chat.liveVoice.languageTitle": "Не тот язык?",
+  "mobile.chat.liveVoice.languageBody":
+    "Если живой голос записал ваши слова не на том языке, выберите язык, на котором вы говорите. Следующий звонок будет его ожидать.",
+  "mobile.chat.liveVoice.languageAction": "Выбрать язык",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Чтобы начать голосовой разговор, скачайте голосовую модель в Настройки > Голос.",
   "mobile.chat.liveVoice.languageUnsupported":

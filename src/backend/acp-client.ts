@@ -761,6 +761,9 @@ interface AcpTurn {
   steeredReplyId: string | null;
   replyStreaming: boolean;
   steerCut: "none" | "pending" | "closed";
+  modelResponseId: string | null;
+  modelResponseEnded: boolean;
+  steered: boolean;
   readonly heldReplies: ThreadItem[];
   messageChunks: number;
   lastChunkAt: number | null;
@@ -4933,6 +4936,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       steeredReplyId: null,
       replyStreaming: false,
       steerCut: "none",
+      modelResponseId: null,
+      modelResponseEnded: false,
+      steered: false,
       heldReplies: [],
       messageChunks: 0,
       lastChunkAt: null,
@@ -5725,6 +5731,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     if (openReplyId !== null && openReplyId === openReplyMessageId(turn)) turn.steeredReplyId = openReplyId;
     if (messageId !== null) turn.unreadSteers.set(messageId, true);
+    turn.steered = true;
   });
 
   readonly #steerByPrompt = Effect.fn("AcpAgentClient.steerByPrompt")(function* (
@@ -6854,6 +6861,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           },
         });
     }
+    this.#closeSteeredResponse(thread, turn, notification);
     if (turn.retrying && !SESSION_STATE_UPDATES.has(update.sessionUpdate)) {
       const recovered =
         turn.retrying === "model"
@@ -7499,6 +7507,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.messages.push(item);
     turn.heldReplies.push(item);
     this.#endMessage(turn);
+  }
+
+  #closeSteeredResponse(thread: AcpThread, turn: AcpTurn, notification: SessionNotification): void {
+    if (!STEER_READ_UPDATES.has(notification.update.sessionUpdate)) return;
+    const responseId = this.#flavor.modelResponseId?.(notification) ?? null;
+    if (responseId === null || responseId === turn.modelResponseId) return;
+    const continuesCutResponse = Boolean(turn.retrying) && !turn.modelResponseEnded;
+    turn.modelResponseId = responseId;
+    turn.modelResponseEnded = false;
+    if (!turn.steered || continuesCutResponse) return;
+    this.#closeReplyBeforeSteer(thread, turn);
+    this.#settleHeldReplies(thread, turn, "commentary");
   }
 
   #closeReplyBeforeSteer(thread: AcpThread, turn: AcpTurn): void {
@@ -8882,6 +8902,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const compaction = this.#flavor.compactionNotice?.(method, params);
     if (compaction) {
       this.#agentCompaction(compaction);
+      return;
+    }
+    const endedResponse = this.#flavor.modelResponseEnd?.(method, params);
+    if (endedResponse) {
+      const turn = this.#threads.get(endedResponse)?.activeTurn;
+      if (turn) turn.modelResponseEnded = true;
       return;
     }
     const retry = this.#flavor.retryNotice?.(method, params);

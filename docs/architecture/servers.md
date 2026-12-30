@@ -747,14 +747,19 @@ most 9 language codes, the most used language first. Without a hint, OpenAI gues
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
 phone send the dictation language, if the user chose one and the speech model uses it, and then the
 preferred languages of Settings → Voice. If the user saved no preferred languages, they send all app
-and system languages. The web client sends the app and browser languages. The host adds one sentence
+and system languages. The web client sends the languages that the user chose in it, or else the app and
+browser languages. The host adds one sentence
 with the language names to the voice instructions (`spoken-languages.ts`), because Codex has no
 language field and OpenAI ends a call that has one. The user can still speak a different language.
 
 A list without the spoken language makes very short speech worse than no list. Thus the client sends
 an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
 the default of most computers and does not show what the user speaks. In that case Preferred languages
-shows Automatic, and the user can choose English there to send it. Gemini live voice gets no list.
+shows Automatic, and the user can choose English there to send it. After the first call with an empty
+list in which the user spoke, the client asks once for the spoken language (#41690): a notice above the
+message box, or an alert on the phone. The desktop and the phone save the choice in the preferred
+languages, the web client in the browser. A host without the capability gives no question. Gemini live
+voice gets no list.
 `gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
 only for an empty list, and no test with a real call shows the effect of the codes.
 

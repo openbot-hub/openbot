@@ -277,6 +277,10 @@ export const messages = {
     "扬声器没有启动。请关闭正在播放或更改此手机声音的其他应用，然后重试。如果仍然无效，请重启手机。",
   "mobile.chat.liveVoice.voiceNotReady": "请在“设置 > 语音”中选择回复语音。",
   "mobile.chat.liveVoice.voiceMissingTitle": "回复语音尚未就绪",
+  "mobile.chat.liveVoice.languageTitle": "语言不对？",
+  "mobile.chat.liveVoice.languageBody":
+    "如果实时语音把你的话写成了错误的语言，请选择你说的语言。下次通话会按这种语言来听。",
+  "mobile.chat.liveVoice.languageAction": "选择语言",
   "mobile.chat.liveVoice.voiceModelMissing": "要开始语音对话，请在“设置 > 语音”中下载语音模型。",
   "mobile.chat.liveVoice.languageUnsupported": "Supertonic 3 无法朗读这种语言。请在“设置 > 语音”中选择其他回复语音。",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs 不接受此 API 密钥。",

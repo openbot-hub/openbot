@@ -119,6 +119,7 @@ import { checkRestoredAttachments, isMissingAttachmentUpload } from "./restored-
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
+import type { SaveLiveLanguage } from "./stores/codex-live-conversation-store";
 import { createComposerActions } from "./stores/composer-actions";
 import {
   conversationOwnerId,
@@ -152,6 +153,8 @@ import { createVoiceStore, type KeptVoiceRecording } from "./stores/voice-store"
 import { sameList } from "./turn-steps";
 import {
   forgetVoiceLanguageNotice,
+  liveVoiceLanguageNoticeShown,
+  markLiveVoiceLanguageNoticeShown,
   markVoiceLanguageNoticeShown,
   voiceLanguageNoticeShown,
 } from "./voice-language-notice";
@@ -1462,6 +1465,9 @@ export function createConversationViewScope(props: ConversationProps) {
   const offerVoiceLanguageChoice = (target: ConversationTarget) => {
     if (!resources.voiceLanguageDownloading && !voiceLanguageNoticeShown()) setVoiceLanguageChoice(target);
   };
+  const offerLiveVoiceLanguageChoice = (target: ConversationTarget, saveLive: SaveLiveLanguage) => {
+    if (!liveVoiceLanguageNoticeShown()) setVoiceLanguageChoice({ ...target, saveLive });
+  };
   const voice = createVoiceStore({
     props,
     resources,
@@ -1644,14 +1650,16 @@ export function createConversationViewScope(props: ConversationProps) {
     const draft = channelDrafts()[key] ?? agentDrafts()[key] ?? controller.threadDrafts()[key];
     return !draft?.text.trim();
   };
-  const voiceLanguageNotice = () => {
+  const voiceLanguageNotice = (): "dictation" | "live" | null => {
     const offered = voiceLanguageChoice();
-    return Boolean(
-      offered &&
-        offered.agentId === conversationOwnerId(props) &&
-        offered.serverId === (props.server?.id ?? "local") &&
-        !currentKeptRecording()?.otherLanguage,
-    );
+    if (
+      !offered ||
+      offered.agentId !== conversationOwnerId(props) ||
+      offered.serverId !== (props.server?.id ?? "local") ||
+      currentKeptRecording()?.otherLanguage
+    )
+      return null;
+    return offered.saveLive ? "live" : "dictation";
   };
   const dismissVoiceLanguageNotice = () => setVoiceLanguageChoice(null);
   const gptLiveVoiceNotice = () => {
@@ -1685,8 +1693,14 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = voiceLanguageChoice();
     setVoiceLanguageChoice(null);
     if (!target) return;
-    const voice = conversationRuntime(props).voice;
     const { t, errorMessage } = currentText();
+    if (target.saveLive) {
+      await target.saveLive(language).catch((error: unknown) => {
+        setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
+      });
+      return;
+    }
+    const voice = conversationRuntime(props).voice;
     const inVoiceConversation = voiceConversationOpen();
     if (inVoiceConversation) forgetVoiceLanguageNotice();
     const modelId = voiceModelForSpokenLanguage(language);
@@ -3418,7 +3432,8 @@ export function createConversationViewScope(props: ConversationProps) {
     return kept && kept.message === currentChatError() ? kept : null;
   });
   createEffect(voiceLanguageNotice, (shown) => {
-    if (shown) markVoiceLanguageNoticeShown();
+    if (shown === "live") markLiveVoiceLanguageNoticeShown();
+    else if (shown) markVoiceLanguageNoticeShown();
   });
   const chooseOtherLanguage = (kept: KeptVoiceRecording, language: WhisperLanguage) => {
     dismissVoiceLanguageNotice();
@@ -3883,6 +3898,7 @@ export function createConversationViewScope(props: ConversationProps) {
     toggleVoiceConversation,
     endVoiceConversation,
     startVoiceConversation,
+    offerLiveVoiceLanguageChoice,
     keepSpokenWords,
     sideQuestionAvailable,
     sideQuestion,
