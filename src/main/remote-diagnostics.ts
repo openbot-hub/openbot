@@ -210,7 +210,7 @@ export const flushRemoteDiagnosticLog = Effect.fn("RemoteDesktop.flushDiagnostic
   clearSinkTimer(sink);
   startDrain(sink);
   yield* Deferred.await(waiter);
-}, Effect.uninterruptible);
+});
 
 export const flushAllRemoteDiagnosticLogs = Effect.fn("RemoteDesktop.flushAllDiagnosticLogs")(function* () {
   const waiters: Array<Deferred.Deferred<void>> = [];
@@ -225,7 +225,7 @@ export const flushAllRemoteDiagnosticLogs = Effect.fn("RemoteDesktop.flushAllDia
   if (waiters.length > 0) {
     yield* Effect.forEach(waiters, Deferred.await, { concurrency: "unbounded" });
   }
-}, Effect.uninterruptible);
+});
 
 export const appendRemoteDiagnosticLog = Effect.fn("RemoteDesktop.appendDiagnosticLog")(function* (
   directory: string,
