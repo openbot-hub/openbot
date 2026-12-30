@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot odatdagidan uzoqroq yuklanmoqda",
   "webClient.slowLoad.body": "Internet aloqangizni tekshiring, soʻng sahifani qayta yuklang.",
   "webClient.slowLoad.reload": "Sahifani qayta yuklash",
+  "webClient.oldBrowser.title": "Bu brauzer OpenBot uchun juda eski",
+  "webClient.oldBrowser.body":
+    "Brauzeringizni yoki qurilmangizni yangilang, soʻng bu sahifani qayta oching. Agar yangilanish boʻlmasa, OpenBot dan yangiroq qurilmada foydalaning.",
   "webClient.login.failed": "Kirib boʻlmadi.",
   "webClient.login.requestFailed": "Hisob soʻrovi bajarilmadi.",
   "webClient.login.sessionFailed": "Bu seansni tekshirib boʻlmadi.",

@@ -30,6 +30,7 @@ export const messages = {
   "email.place.drafts": "Qoralamalar",
   "email.place.sent": "Yuborilgan",
   "email.place.archive": "Arxiv",
+  "email.place.junk": "Spam",
   "email.place.folder": "Jild",
   "email.place.tag": "Teg",
   "email.scope.label": "{place}, {scope}",

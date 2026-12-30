@@ -572,6 +572,8 @@ export const messages = {
     "Cursor kirish maʼlumotlaringiz bilan serveriga ulana olmadi. Internet aloqangizni tekshiring, soʻng Cursorga qayta kiring.",
   "error.provider.copilotAccountRefused":
     "GitHub ushbu hisobga Copilot CLI dan foydalanishga ruxsat bermaydi. Qayta kirish yordam bermaydi. GitHub tashkilotingiz maʼmuridan Copilot CLI siyosatini yoqishini soʻrang yoki Copilot tarifingizni tekshiring.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor ushbu buyruq uchun natija qaytarmadi. U bajarilmagan boʻlishi mumkin.",
   "error.provider.cursorNoModels":
     "Cursor oʻz modellar roʻyxatini yubormadi. Cursorga qayta kirish uchun Ulashni tanlang. Agar bu xabar qolsa, Cursor tarifingiz modellarni oʻz ichiga olishini tekshiring.",
   "error.provider.geminiNoModels":

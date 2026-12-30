@@ -822,6 +822,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} ga yozish",
   "mobile.settings.shortcuts.card.messagePrompt": "{name} ga xabar",
   "mobile.settings.shortcuts.card.talk": "{name} bilan gaplashish",
+  "mobile.settings.shortcuts.card.dictate": "{name} ga aytib yozish",
   "mobile.settings.shortcuts.changeAgent": "Agentni oʻzgartirish",
   "mobile.settings.shortcuts.chooseAgent": "Yorliqlar foydalanadigan agentni tanlang.",
   "mobile.settings.shortcuts.unavailable": "Agent mavjud emas",
@@ -830,6 +831,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Agent bilan gaplashish",
   "mobile.settings.shortcuts.talk.detail": "{name} bilan ovozli suhbat boshlaydi",
   "mobile.settings.shortcuts.talk.detailAny": "Ovozli suhbat boshlaydi",
+  "mobile.settings.shortcuts.dictate.title": "Agentga aytib yozish",
+  "mobile.settings.shortcuts.dictate.detail": "{name} uchun xabar yozib oladi. Yuborish uchun yana bosing.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Xabar yozib oladi. Yuborish uchun yana bosing.",
   "mobile.settings.shortcuts.message.title": "Xabar yuborish",
   "mobile.settings.shortcuts.message.detail": "Ilovani ochmasdan {name} ga yuboradi",
   "mobile.settings.shortcuts.message.detailAny": "Ilovani ochmasdan xabar yuboradi",
@@ -840,6 +844,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Ovoz va xabar tugmalari bilan barcha agentlar",
   "mobile.settings.shortcuts.talk.description":
     "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz bilan ovozli suhbat boshlaydi.",
+  "mobile.settings.shortcuts.dictate.description":
+    "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlangan agent uchun xabar yozib oladi. Toʻxtatish va yuborish uchun uni qayta ishga tushiring.",
   "mobile.settings.shortcuts.message.description":
     "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingizga xabar yuboradi. Ilova ochilmaydi.",
   "mobile.settings.shortcuts.open.description":
@@ -863,6 +869,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Chatni ochish",
   "mobile.settings.shortcuts.voice.failed": "OpenBot ovozli suhbatni boshlay olmadi.",
   "mobile.settings.shortcuts.voice.noVoice": "OpenBot Sozlamalar > Ovoz boʻlimida ovozli suhbatni sozlang.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot aytib yozishni boshlay olmadi.",
+  "mobile.settings.shortcuts.dictate.inCall": "Avval ovozli suhbatni tugating, soʻng aytib yozing.",
   "mobile.settings.invite.title": "Doʻstlarni taklif qilish",
   "mobile.settings.invite.heading": "Bitta chipta. Bitta doʻst.",
   "mobile.settings.invite.subtitle": "Taklifingizni ulashish uchun chiziq boʻylab yirtib oling.",

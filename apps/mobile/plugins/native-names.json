@@ -622,7 +622,9 @@
         "Open Agent": "Agentni ochish",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz chatini ochadi.",
         "Talk to Agent": "Agent bilan gaplashish",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz bilan ovozli suhbat boshlaydi."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz bilan ovozli suhbat boshlaydi.",
+        "Dictate to Agent": "Agentga aytib yozish",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlangan agent uchun xabar yozib oladi. Toʻxtatish va yuborish uchun uni qayta ishga tushiring."
       }
     }
   },

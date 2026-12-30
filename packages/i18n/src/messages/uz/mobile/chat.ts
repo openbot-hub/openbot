@@ -48,6 +48,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Boshqa ilova nutqni tanishdan foydalanmoqda. Qayta urinib koʻring.",
   "mobile.chat.dictation.failed": "Nutqni tanib boʻlmadi. Qayta urinib koʻring.",
   "mobile.chat.dictation.noWords": "Hech qanday soʻz tanilmadi. Qayta urinib koʻring.",
+  "mobile.chat.dictation.cancel": "Aytib yozishni bekor qilish",
+  "mobile.chat.dictation.phase.sending": "Yuborilmoqda",
+  "mobile.chat.dictation.phase.waiting": "Yuborish kutilmoqda",
+  "mobile.chat.dictation.phase.failed": "Yuborilmadi",
+  "mobile.chat.dictation.phase.kept": "Qoralama sifatida saqlandi",
+  "mobile.chat.dictation.phase.empty": "Hech qanday soʻz tanilmadi",
   "mobile.chat.dictation.modelLoadFailed":
     "Nutq modelini yuklab boʻlmadi. Uni oʻchiring va Sozlamalar > Ovoz boʻlimidan qayta yuklab oling.",
   "mobile.chat.dictation.elevenLabsPermission":
