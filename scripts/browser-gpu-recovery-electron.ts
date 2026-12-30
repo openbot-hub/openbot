@@ -32,8 +32,18 @@ function gpuPid(): number {
   return gpu.pid;
 }
 
-const draws = (window: BrowserWindow) =>
-  Promise.race([window.webContents.capturePage().then(() => true), delay(1_500, false)]);
+async function draws(window: BrowserWindow): Promise<boolean> {
+  const deadline = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    const picture = window.webContents.capturePage().then(
+      () => true,
+      () => false,
+    );
+    if (await Promise.race([picture, delay(1_500, false)])) return true;
+    await delay(50);
+  }
+  return false;
+}
 
 async function gpuRestarted(previous: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
