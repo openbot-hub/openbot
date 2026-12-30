@@ -309,7 +309,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (
       this.#shuttingDown ||
       !this.#autoInstallEnabled?.() ||
-      this.#isAutoInstallSuppressed() ||
+      this.#autoInstallSuppressed ||
       this.#preferences.get().modelId !== "tinyasr" ||
       !this.#hasRuntimeFor("tinyasr")
     )
@@ -792,10 +792,6 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #hasRuntimeFor(modelId: LocalVoiceModelId): boolean {
     return modelId === "tinyasr" ? existsSync(this.#tinyAsrLibraryPath) : existsSync(this.#addonPath);
-  }
-
-  #isAutoInstallSuppressed(): boolean {
-    return this.#autoInstallSuppressed;
   }
 
   #suppressAutoInstall(): Effect.Effect<void> {

@@ -147,22 +147,26 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
         );
         if (Result.isFailure(downloaded) && this.#cancelled) {
           this.#setStatus({ phase: "missing", progress: null, message: null });
-        } else if (Result.isFailure(downloaded) && this.#backgroundOnly) {
-          const cause = downloaded.failure.cause;
-          const stopped = cause instanceof Error && cause.name === "AbortError";
-          const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn("Could not download the tinyasr model in the background.", reason);
-          this.#setStatus({ phase: "missing", progress: null, message: null });
         } else if (Result.isFailure(downloaded)) {
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
           const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn("Could not download the tinyasr model.", reason);
-          this.#setStatus({
-            phase: "error",
-            progress: null,
-            message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
-          });
+          if (!stopped)
+            logger.warn(
+              this.#backgroundOnly
+                ? "Could not download the tinyasr model in the background."
+                : "Could not download the tinyasr model.",
+              reason,
+            );
+          this.#setStatus(
+            this.#backgroundOnly
+              ? { phase: "missing", progress: null, message: null }
+              : {
+                  phase: "error",
+                  progress: null,
+                  message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
+                },
+          );
         }
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),
