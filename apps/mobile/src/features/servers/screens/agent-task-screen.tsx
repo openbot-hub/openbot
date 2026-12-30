@@ -672,7 +672,7 @@ function AgentTaskChat({
     return () => clearTimeout(timer);
   }, [awaitingTurn]);
 
-  async function send(value: string): Promise<boolean> {
+  async function send(value: string, keepFocus: boolean): Promise<boolean> {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
     if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return false;
@@ -686,7 +686,7 @@ function AgentTaskChat({
     setDraft("");
     setSendError(null);
     setSelectingMessageId(null);
-    Keyboard.dismiss();
+    if (!keepFocus) Keyboard.dismiss();
     void haptics.impact();
     if (answersQuestion && files.length === 0) {
       return questionForm.answerText(mentionDraft(text).text);
