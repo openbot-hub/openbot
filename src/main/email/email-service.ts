@@ -1735,7 +1735,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       ? withSession(accountId, (session) => markAnswered(session, replyTo)).pipe(Effect.ignore)
       : Effect.void;
     const markDraftOriginal =
-      reply && !replyTo ? markOriginalAnswered(accountId, reply.inReplyTo).pipe(Effect.ignore) : Effect.void;
+      reply && !replyTo ? markOriginalAnswered(accountId, reply.inReplyTo).pipe(Effect.ignore) : null;
     const draftKey = draft ? listedKey({ accountId, folderPath: draft.folderPath }, draft.uid) : null;
     const dropDraft = draft
       ? withSession(accountId, (session) =>
@@ -1799,7 +1799,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       const kept = Result.isSuccess(yield* Effect.result(saveBeforeQuit));
       yield* markReplied;
       if (kept) yield* dropDraft;
-      yield* markDraftOriginal;
+      if (markDraftOriginal) yield* markDraftOriginal;
     });
     const finish = Effect.gen(function* () {
       if (!saved) {
@@ -1818,7 +1818,10 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (outcome === "failed") yield* warnMissingCopy;
       }
       if (saved && mailInUse(accountId)) yield* dropDraft;
-      if (mailInUse(accountId)) yield* markDraftOriginal;
+      if (markDraftOriginal && mailInUse(accountId)) {
+        yield* showChanges;
+        yield* markDraftOriginal;
+      }
     });
     yield* Effect.forkIn(
       finish.pipe(
