@@ -468,7 +468,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} dari {total}",
   "billing.credits.explainer.pages": "Halaman",
   "billing.credits.explainer.mediaTitle": "Kredit untuk membuat media",
-  "billing.credits.explainer.mediaText": "Agen menggunakan kredit saat membuat gambar, video, atau suara.",
+  "billing.credits.explainer.mediaText": "Agen menggunakan kredit saat membuat gambar atau video.",
   "billing.credits.explainer.chatTitle": "Obrolan tetap gratis",
   "billing.credits.explainer.chatText":
     "Obrolan menggunakan penyedia AI Anda sendiri. Berbicara dengan agen tidak menggunakan kredit.",

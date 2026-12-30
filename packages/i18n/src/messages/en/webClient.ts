@@ -63,6 +63,8 @@ export const messages = defineMessages("webClient", {
   "webClient.voice.notUnderstood":
     "OpenBot could not understand this recording. Speak again. If this keeps happening, an owner or an admin of this server can choose another model in Server settings → Agents → Speech recognition.",
   "webClient.voice.liveTimedOut": "GPT live voice did not start in time. Check the internet connection and try again.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI could not start live voice. The cause can be the ChatGPT account of this server or a problem at OpenAI. Try again later, or use a different ChatGPT account on this server.",
   "webClient.settings.preferences.title": "Preferences",
   "webClient.settings.preferences.description": "Choose the language and sounds of OpenBot in this browser.",
   "webClient.error.checkConversation": "Check the conversation before sending again.",

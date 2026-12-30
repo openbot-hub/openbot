@@ -425,7 +425,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} من {total}",
   "billing.credits.explainer.pages": "الصفحات",
   "billing.credits.explainer.mediaTitle": "الأرصدة تدفع ثمن الوسائط",
-  "billing.credits.explainer.mediaText": "عندما ينشئ الوكيل صورة أو فيديو أو صوتًا، فإنه يستخدم الأرصدة.",
+  "billing.credits.explainer.mediaText": "عندما ينشئ الوكيل صورة أو فيديو، فإنه يستخدم الأرصدة.",
   "billing.credits.explainer.chatTitle": "الدردشات تبقى مجانية",
   "billing.credits.explainer.chatText":
     "تستخدم الدردشات مزوّد الذكاء الاصطناعي الخاص بك. التحدث مع وكلائك لا يستهلك أرصدة.",

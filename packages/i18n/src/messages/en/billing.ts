@@ -480,7 +480,7 @@ export const messages = defineMessages("billing", {
   "billing.credits.explainer.page": "{page} of {total}",
   "billing.credits.explainer.pages": "Pages",
   "billing.credits.explainer.mediaTitle": "Credits pay for media",
-  "billing.credits.explainer.mediaText": "When an agent makes a picture, a video or a voice, it uses credits.",
+  "billing.credits.explainer.mediaText": "When an agent makes a picture or a video, it uses credits.",
   "billing.credits.explainer.chatTitle": "Chats stay free",
   "billing.credits.explainer.chatText": "Chats use your own AI provider. Talking to your agents does not use credits.",
   "billing.credits.explainer.chatFree": "0 credits",

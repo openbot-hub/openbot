@@ -42,12 +42,14 @@ export const messages = {
   "error.voice.live.disconnected": "即時語音已斷開。",
   "error.voice.live.connectionLost": "即時語音連線已中斷。取消麥克風靜音以重新開始。",
   "error.voice.live.startFailed": "無法啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。原因：{reason}",
+  "error.voice.live.startFailedNoReason": "無法啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.hostFailed":
     "伺服器無法啟動即時語音。如果伺服器使用的是舊版 OpenBot，請讓所有者更新那台電腦上的 OpenBot，然後重試。或者在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.signIn": "請用 ChatGPT 帳號登入 Codex 以使用即時語音。",
   "error.voice.live.chooseAccount":
     "OpenAI 拒絕了此 ChatGPT 帳號。請在「設定 → 語音」中選擇其他帳號，或在「伺服器設定 → 供應商」中再次登入。",
-  "error.voice.live.unavailable": "OpenAI 無法啟動即時語音。問題出在 OpenAI 一方。請稍後重試。",
+  "error.voice.live.unavailable":
+    "OpenAI 無法啟動即時語音。原因可能是 ChatGPT 帳號，也可能是 OpenAI 一方的問題。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.refused": "OpenAI 拒絕啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.signInRefused":
     "即時語音未接受 Codex 登入。請重新登入 Codex，並確認 ChatGPT 方案包含語音，或在 設定 中關閉即時語音以用語音對話。",

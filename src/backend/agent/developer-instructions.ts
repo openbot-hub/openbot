@@ -62,7 +62,7 @@ import {
 } from "./workspace-sandbox";
 
 const OUTPUT_GUIDANCE =
-  "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, and chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
+  "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
 
 const THREE_LIBRARY = "Three.js r187";
 
@@ -144,10 +144,10 @@ const SIDE_THREAD_WARNING =
 
 function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptions, platform: NodeJS.Platform): string {
   return [
-    `Use ${COMPUTER_USE_MCP_SERVER_NAME} for every GUI task (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before first GUI action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
+    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before the first desktop app action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
     options.agentCursorDrawn ? "OpenBot draws your cursor where you click or scroll." : "",
     !options.computerUseInputRefused && !options.computerUseForegroundInput
-      ? "After background_unavailable, reread the window and, if the action did not happen, retry only that action with delivery_mode foreground."
+      ? "After background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
       : "",
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
@@ -900,7 +900,7 @@ function workspaceFolderLines(
                 ? `request per-command approval${platform === "darwin" ? " (also for sandbox-blocked GPU/Metal/system services)" : ""}`
                 : "tell the user to add the folder in Settings > Folders or grant Full access"
           }.`
-        : "Full local filesystem, command, and network access enabled.",
+        : "Full local filesystem, command, and network access.",
     ...(readOnlyFolders.length
       ? [
           `Read-only added folders (cannot add/rename/delete directly; request approval only for writable nested files/subfolders). If an approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,
