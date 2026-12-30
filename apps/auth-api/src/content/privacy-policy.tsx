@@ -155,12 +155,12 @@ export function PrivacyPolicy() {
         application.
       </p>
       <p>
-        Users can disable optional product analytics and telemetry through the settings of the relevant application.
-        Depending on the User's preferences and applicable regional defaults, analytics data may be associated with the
-        User's account or collected using a randomly generated installation identifier. Disabling optional analytics and
-        telemetry prevents further collection of optional analytics events and telemetry data but does not affect the
-        processing of information necessary for authentication, security, payments, subscriptions, hosted server
-        management, or other essential operational purposes.
+        In the desktop application, users can turn off all optional product analytics and telemetry on that computer in
+        application settings, which stops further collection of optional analytics events and error reports. In the web
+        client, mobile application, and Chrome extension, the analytics setting only unlinks analytics from the User's
+        account; basic product analytics events and error reports continue using a randomly generated installation
+        identifier. Changing these settings does not affect the processing of information necessary for authentication,
+        security, payments, subscriptions, hosted server management, or other essential operational purposes.
       </p>
       <p>
         These account-level events may include account identifiers, subscription details, payment status, amounts,
@@ -197,6 +197,12 @@ export function PrivacyPolicy() {
         <li>
           <strong>Support and communication information</strong> – information voluntarily provided when contacting
           OpenBot, requesting assistance, reporting a problem, or communicating with us.
+        </li>
+        <li>
+          <strong>Email address for a requested link</strong> – the email address a visitor enters on our website to
+          receive a link to OpenBot. No account is required. We use the address only to send that message and do not
+          store it. To prevent misuse, we keep a keyed hash of the address for about 7 days, or longer if the message
+          bounces or is reported as spam, and a hash of the IP address, normally for no longer than 24 hours.
         </li>
         <li>
           <strong>Marketplace and publicly shared information</strong> – agent templates, descriptions, instructions,
@@ -557,7 +563,7 @@ export function PrivacyPolicy() {
         <li>
           <strong>Amazon Web Services (Amazon SES and SNS, United States)</strong> – provides transactional email
           delivery and delivery status processing, including authentication codes, team invitations, welcome and
-          licensing notifications, and messages submitted through the contact form.
+          licensing notifications, links requested on our website, and messages submitted through the contact form.
         </li>
         <li>
           <strong>Namecheap Private Email</strong> – provides backup transactional email delivery services.
@@ -809,10 +815,12 @@ export function PrivacyPolicy() {
         linking is enabled.
       </p>
       <p>
-        Users can disable optional product analytics and telemetry through the settings of the relevant application.
-        Disabling these features prevents the collection of optional analytics and telemetry data, but does not affect
-        the processing of information necessary for authentication, security, payments, subscriptions, hosted server
-        management, or other essential operational purposes.
+        In the desktop application, users can turn off all optional product analytics and telemetry on that computer in
+        application settings, which stops further collection of optional analytics and telemetry data. In the web
+        client, mobile application, and Chrome extension, the analytics setting only unlinks analytics from the User's
+        account, and basic product analytics events and error reports continue using a randomly generated installation
+        identifier. These settings do not affect the processing of information necessary for authentication, security,
+        payments, subscriptions, hosted server management, or other essential operational purposes.
       </p>
       <p>
         In addition to its self-hosted product analytics, OpenBot uses Google Analytics 4 (GA4), implemented through
@@ -864,16 +872,18 @@ export function PrivacyPolicy() {
         OpenBot is established in Poland and processes personal data primarily within the European Economic Area (EEA).
       </p>
       <p>
-        Standard Hosted Server plans (Starter, Standard and Pro) are generally hosted in Amsterdam, with alternative
-        locations in Frankfurt or other EU-based infrastructure operated by Leaseweb, Contabo or boat, depending on
-        availability.
+        For standard Hosted Server plans (Starter, Standard and Pro), servers purchased in euros (EUR) or Polish złoty
+        (PLN) are generally hosted in Amsterdam, with alternative locations in Frankfurt or other EU-based
+        infrastructure operated by Leaseweb, Contabo or boat, depending on availability. Servers purchased in US dollars
+        (USD) or Brazilian reais (BRL) are generally hosted near Washington, D.C., with EU-based alternatives if
+        capacity is unavailable.
       </p>
       <p>
         Through the "Customize server" functionality, Users may select one of eight Hosted Server locations provided
         through Leaseweb infrastructure: Amsterdam (Netherlands), London (United Kingdom), Washington, D.C. (United
         States), Montreal (Canada), Los Angeles (United States), San Francisco (United States), Sydney (Australia), and
         Tokyo (Japan). The selected location determines where the Hosted Server environment and its associated Customer
-        Data are hosted.
+        Data are hosted, regardless of the billing currency.
       </p>
       <p>
         Users may test connection speeds to available locations through endpoints operated by Leaseweb and Vultr. These
