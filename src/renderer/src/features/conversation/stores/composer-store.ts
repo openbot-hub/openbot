@@ -41,8 +41,6 @@ export function currentConversationTarget(props: ConversationProps): Conversatio
   return agentId ? { agentId, serverId: props.server?.id ?? "local" } : undefined;
 }
 
-const SEEN_MESSAGE_IDS_LIMIT = 2_000;
-
 export function createComposerStore(deps: ComposerStoreDeps) {
   const currentTarget = (): ConversationTarget | undefined => currentConversationTarget(deps.props);
   const currentEditingDeliveryId = createMemo(() => {
@@ -80,18 +78,9 @@ export function createComposerStore(deps: ComposerStoreDeps) {
 
   const markMessageSeen = (messageId: string): boolean => {
     const key = `${conversationOwnerId(deps.props) ?? "none"}:${messageId}`;
-    if (deps.seenMessageIds.has(key)) {
-      deps.seenMessageIds.delete(key);
-      deps.seenMessageIds.add(key);
-      return false;
-    }
+    const known = deps.seenMessageIds.has(key);
     deps.seenMessageIds.add(key);
-    while (deps.seenMessageIds.size > SEEN_MESSAGE_IDS_LIMIT) {
-      const oldest = deps.seenMessageIds.values().next().value;
-      if (oldest === undefined) break;
-      deps.seenMessageIds.delete(oldest);
-    }
-    return true;
+    return !known;
   };
 
   function clearConversationError(target: ConversationTarget): void {

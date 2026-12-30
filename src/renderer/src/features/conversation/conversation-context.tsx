@@ -196,7 +196,8 @@ function trimConversationToLimit(conversation: ConversationState, limit: number)
   }
   conversation.messages = kept;
   conversation.references = references;
-  conversation.missingReferences = hasMissingReferences ? missingReferences : undefined;
+  if (hasMissingReferences) conversation.missingReferences = missingReferences;
+  else delete conversation.missingReferences;
   conversation.page = { hasOlder: true, olderCursor: null };
   return true;
 }
@@ -300,6 +301,24 @@ const Conversation = createSimpleContext({
     const trimmedDeferredAgents = new Set<string>();
     const trimmedWhileHiddenAgents = new Set<string>();
     const recentLoadedAgents = new Set<string>();
+    const watchedAgentCounts = new Map<string, number>();
+
+    function isWatchedAgent(agentId: string): boolean {
+      return (watchedAgentCounts.get(agentId) ?? 0) > 0;
+    }
+
+    function watchConversation(agentId: string): () => void {
+      watchedAgentCounts.set(agentId, (watchedAgentCounts.get(agentId) ?? 0) + 1);
+      if (deferredBackgroundDeltas.has(agentId)) flushConversationDeltas(agentId);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        const next = (watchedAgentCounts.get(agentId) ?? 0) - 1;
+        if (next > 0) watchedAgentCounts.set(agentId, next);
+        else watchedAgentCounts.delete(agentId);
+      };
+    }
     const liveText = createLiveText();
     const pageRevisions = new Map<string, number>();
     let queuedDeltas: ConversationDeltaEvent[] = [];
@@ -358,6 +377,7 @@ const Conversation = createSimpleContext({
         if (recentLoadedAgents.size - evicted.length <= MAX_RETAINED_LOADED_CONVERSATIONS) break;
         if (
           candidateId === activeId ||
+          isWatchedAgent(candidateId) ||
           turns[candidateId] ||
           pendingConversationSnapshots.has(candidateId) ||
           deferredBackgroundDeltas.has(candidateId)
@@ -365,7 +385,7 @@ const Conversation = createSimpleContext({
           continue;
         }
         const state = untrack(() => conversations[candidateId]);
-        if (state?.loading || state?.olderLoading) continue;
+        if (state?.loading || state?.olderLoading || (state?.read?.unreadCount ?? 0) > 0) continue;
         evicted.push(candidateId);
       }
       if (evicted.length === 0) return;
@@ -1076,6 +1096,7 @@ const Conversation = createSimpleContext({
       const inactive = event.agentId !== activeAgentId();
       const deferBackground =
         inactive &&
+        !isWatchedAgent(event.agentId) &&
         ((typeof document !== "undefined" && document.visibilityState === "hidden") ||
           conversations[event.agentId]?.loaded !== true);
       const firstDelta =
@@ -2115,6 +2136,7 @@ const Conversation = createSimpleContext({
       trimmedDeferredAgents.clear();
       trimmedWhileHiddenAgents.clear();
       recentLoadedAgents.clear();
+      watchedAgentCounts.clear();
       rawAgentMessageBodies.clear();
       rawAgentMessageHasMarkers.clear();
       liveText.clear();
@@ -2161,6 +2183,7 @@ const Conversation = createSimpleContext({
       markAgentChatUnread,
       markAllAgentMessagesRead,
       presentPromptResolution,
+      watchConversation,
       setTeamTyping: chatWindow ? () => undefined : notifyTeamTyping,
     };
   },

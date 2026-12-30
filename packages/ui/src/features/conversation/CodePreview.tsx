@@ -93,7 +93,7 @@ export function CodePreview(props: {
     !remoteAllowed() &&
     mermaidMayLoadRemoteContent(props.block.code);
   let diagramRun = 0;
-  let lastRenderedKey: string | undefined;
+  let lastRendered: { key: string; result: MermaidDiagram } | undefined;
   let card: HTMLElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
   let resize: HTMLDivElement | undefined;
@@ -116,17 +116,20 @@ export function CodePreview(props: {
       const drawn = diagramRequest();
       if (drawn === null) return null;
       const key = `${drawn.scheme}\0${drawn.attempt}\0${drawn.source}`;
-      if (hidden() && lastRenderedKey !== key) return null;
+      if (hidden() && lastRendered?.key !== key) return null;
       return { drawn, key };
     },
     (next) => {
-      if (next === null) return;
-      if (lastRenderedKey === next.key) return;
       const run = ++diagramRun;
+      if (next === null) return;
+      if (lastRendered?.key === next.key) {
+        setDiagram(lastRendered.result);
+        return;
+      }
       setDiagram({ status: "drawing" });
       void mermaidDiagram(next.drawn.source, next.drawn.scheme).then((result) => {
         if (run !== diagramRun) return;
-        lastRenderedKey = next.key;
+        lastRendered = { key: next.key, result };
         setDiagram(result);
       });
     },
