@@ -335,8 +335,10 @@ const cases: Record<string, () => Promise<unknown>> = {
       assert.equal(await turnHasTool(thread), true, "the first turn has the app");
       await runCauseEffect(client.releaseIdleThreads());
       app.setState("late");
+      assert.equal(await turnHasTool(thread), true, "a reopened chat has the app");
+      await runCauseEffect(client.releaseIdleThreads());
       const startedAt = Date.now();
-      assert.equal(await turnHasTool(thread), true, "the first turn after the reopen has the app");
+      assert.equal(await turnHasTool(thread), true, "a close during the start of the app keeps its tools");
       const turnMs = Date.now() - startedAt;
       within(turnMs, 0, SLOW_START_MS, "the turn does not wait for the app");
       const waitMs = await connectMs(thread);

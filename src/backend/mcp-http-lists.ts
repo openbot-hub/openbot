@@ -19,7 +19,6 @@ interface RememberedMcpSessionOptions {
   failed: (error: string) => void;
 }
 
-const HANDSHAKES = ["server/discover", "initialize"];
 const rememberedServers = new Map<string, Map<string, Answer>>();
 
 export function rememberedServerKey(url: string, headers: Record<string, string>, scope: readonly unknown[]): string {
@@ -43,13 +42,11 @@ export function requestMessage(body: Buffer | null) {
 }
 
 export function isRemembered({ id, method, cursor }: RequestMessage): boolean {
-  return (
-    id !== undefined && cursor === undefined && (HANDSHAKES.includes(method) || listChangeOf(method) !== undefined)
-  );
+  return id !== undefined && cursor === undefined && (isRequired(method) || listChangeOf(method) !== undefined);
 }
 
 function isRequired(method: string): boolean {
-  return HANDSHAKES.includes(method) || method === "tools/list";
+  return method === "initialize" || method === "tools/list";
 }
 
 function answerOf(message: DynamicRecord | null): Answer | null {
@@ -99,6 +96,10 @@ export class RememberedMcpSession {
     return this.#lost === null;
   }
 
+  close(): void {
+    this.#state = "live";
+  }
+
   headers(headers: IncomingHttpHeaders): IncomingHttpHeaders {
     if (headers["mcp-session-id"] !== this.#id) return headers;
     const { "mcp-session-id": _own, ...others } = headers;
@@ -117,12 +118,12 @@ export class RememberedMcpSession {
     request: RequestMessage | null,
     response: ServerResponse,
   ): Promise<boolean> {
-    const handshake = request !== null && HANDSHAKES.includes(request.method);
+    const handshake = request?.method === "initialize" || request?.method === "server/discover";
     if (this.#state === "new") {
       this.#known = new Map(rememberedServers.get(this.#options.key));
-      const usable = this.#known.has("tools/list") && HANDSHAKES.some((name) => this.#known.has(name));
+      const usable = this.#known.has("tools/list") && this.#known.has("initialize");
       this.#state = handshake && usable ? "remembered" : "live";
-    } else if (handshake && (this.#state === "ended" || this.#answered.has(request.method))) {
+    } else if (handshake && (this.#state === "ended" || this.#answered.has("initialize"))) {
       this.#state = "live";
       this.#lost = null;
     }
@@ -182,7 +183,7 @@ export class RememberedMcpSession {
   }
 
   #end(error: string | null): void {
-    if (this.#answered.has("initialize")) this.#state = "ended";
+    this.#state = "ended";
     rememberedServers.delete(this.#options.key);
     if (error !== null && this.#lost === null) this.#options.failed(error);
     this.#lost ??= error ?? "Session not found";

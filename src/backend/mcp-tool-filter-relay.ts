@@ -69,7 +69,6 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
   const session = options?.remembers
     ? new RememberedMcpSession({
         ...options.remembers,
-        failed: (error) => refreshing.signal.aborted || options.remembers?.failed(error),
         shape: (message) => withBoundedTools(accepts ? withAcceptedTools(message, accepts) : message),
         forward: (requestHeaders, body, id) => {
           const controller = new AbortController();
@@ -176,6 +175,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     headers: [{ name: "Authorization", value: `Bearer ${bearer}` }],
   };
   const close = Effect.callback<void>((resume) => {
+    session?.close();
     refreshing.abort();
     pages.clearAll();
     server.close(() => resume(Effect.void));
