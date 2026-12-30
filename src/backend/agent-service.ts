@@ -3642,6 +3642,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         noteMcpKeyAnswer: (provider, externalThreadId, toolName, refused) =>
           this.#threads.noteMcpKeyAnswer(provider, externalThreadId, toolName, refused),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
+        turnHearsAudio: (agentId, turnId) => this.#turnHearsAudio(agentId, turnId),
         followProviderModel: (agentId, from, to) => {
           Effect.runFork(
             this.#followProviderModel(agentId, from, to).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
@@ -5377,6 +5378,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return accountId === undefined
       ? undefined
       : this.#providers.accountModels(provider, accountId).find((option) => option.id === model);
+  }
+
+  #turnHearsAudio(agentId: string, turnId: string): boolean {
+    const model = this.#drain.modelForTurn(agentId, turnId);
+    const run = this.#drain.accountForTurn(agentId, turnId);
+    if (model === null || run === undefined) return false;
+    return this.agentModels({ provider: run.provider, providerAccountId: run.accountId ?? undefined }).some(
+      (option) => option.provider === run.provider && option.id === model && option.hearsAudio === true,
+    );
   }
 
   #noteListedAfterStart(client: AgentClient | null): void {

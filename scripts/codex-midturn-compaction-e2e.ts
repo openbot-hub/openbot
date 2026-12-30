@@ -18,6 +18,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const accountsRoot = join(root, "provider-accounts");
 const NOTE_MARKER = "OpenBot note, not a message from the user";
 const CODEX_ERROR = "Error running remote compact task: Connection failed: error sending request";
 const COMPACTION_TIMEOUT_MS = 200;
@@ -33,6 +34,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -51,6 +53,8 @@ const FAKE_CODEX = fakeCodexProgram({
 const CODEX_ERROR = ${JSON.stringify(CODEX_ERROR)};
 const scripts = new Map();
 const stalled = new Set();
+const account = (process.env.CODEX_HOME || "").startsWith(${JSON.stringify(accountsRoot)}) ? "added" : "own";
+threads = turns = process.pid * 1000;
 const repeats = {
   loop: { left: 20, totalTokens: 60000 },
   audio: { left: ${AUDIO_TRIMS}, totalTokens: 10000, tookMs: 500 },
@@ -125,7 +129,7 @@ const run = (threadId, turnId, kind) => {
         scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
       }
       const kind = (scripts.get(params.threadId) || []).shift() || "ok";
-      log({ method: "turn", threadId: params.threadId, turnId, note, kind, text });
+      log({ method: "turn", threadId: params.threadId, turnId, note, kind, text, account });
       startTurn(message, turnId);
       return run(params.threadId, turnId, kind);
     }
@@ -154,6 +158,7 @@ interface LoggedEntry {
   kind?: FakeTurn;
   text?: string;
   stalled?: boolean;
+  account?: "own" | "added";
 }
 
 function logged(): LoggedEntry[] {
@@ -166,12 +171,17 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
+await runCauseEffect(accounts.load());
+const added = await runCauseEffect(accounts.create("codex"));
+assert.ok(added, "The added ChatGPT account was not created.");
 const events: AgentEvent[] = [];
 function newService() {
   const created = new AgentService({
     store,
     mailbox,
     browser,
+    providerAccounts: accounts,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     contextCompactionTimeoutMs: COMPACTION_TIMEOUT_MS,
@@ -226,6 +236,7 @@ async function request(name: string, script: FakeTurn[], existing?: { id: string
     deliveryError: mailbox.getDelivery(deliveryId)?.delivery.error ?? null,
     turns: entries.filter((entry) => entry.method === "turn").map(({ kind, note }) => ({ kind, note })),
     interrupts: entries.filter((entry) => entry.method === "interrupt").map(({ stalled }) => ({ stalled })),
+    accounts: [...new Set(entries.flatMap((entry) => entry.account ?? []))],
     turnTexts: entries.filter((entry) => entry.method === "turn").map((entry) => entry.text ?? ""),
     compactions: entries.filter((entry) => entry.method === "compaction").length,
     continuationTexts: entries
@@ -328,6 +339,17 @@ try {
     assert.equal(result.status, "completed", "The audio turn did not complete.");
     assert.equal(result.compactions, AUDIO_TRIMS, "OpenBot did not let each audio removal run.");
     assert.deepEqual(result.interrupts, [], "OpenBot stopped the audio turn.");
+    assert.deepEqual(result.errors, [], "An error showed.");
+    return result;
+  });
+
+  await check("the audio turn of an agent on an added ChatGPT account does not stop either", async () => {
+    const agent = await newAgent("Added", AUDIO_MODEL);
+    await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: added.id }));
+    const result = await request("Added", ["audio"], agent);
+    assert.deepEqual(result.accounts, ["added"], "The turn did not run on the added account.");
+    assert.equal(result.status, "completed", "The audio turn did not complete.");
+    assert.equal(result.compactions, AUDIO_TRIMS, "OpenBot did not let each audio removal run.");
     assert.deepEqual(result.errors, [], "An error showed.");
     return result;
   });

@@ -100,7 +100,7 @@ export interface AgentClient {
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
-  audioTrimLimit?(externalThreadId: string, model: string): number | null | undefined;
+  audioTrimLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
   modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;

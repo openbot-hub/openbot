@@ -769,6 +769,7 @@ export interface TurnHooks {
   forgetMcpCalls(externalThreadId: string): void;
   noteMcpKeyAnswer(provider: AgentProvider, externalThreadId: string, toolName: string, refused: boolean): void;
   turnModel(agentId: string, turnId: string): string | null;
+  turnHearsAudio(agentId: string, turnId: string): boolean;
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   signInMissing(agentId: string): boolean;
@@ -2871,8 +2872,7 @@ export class TurnLifecycle {
   }
 
   #audioTrimLimit(agentId: string, threadId: string, turnId: string, client: AgentClient): number | null | undefined {
-    const model = this.#hooks.turnModel(agentId, turnId);
-    return model === null ? undefined : client.audioTrimLimit?.(threadId, model);
+    return this.#hooks.turnHearsAudio(agentId, turnId) ? client.audioTrimLimit?.(threadId) : undefined;
   }
 
   #markLoopRestart(agentId: string, publicThreadId: string): void {

@@ -2076,9 +2076,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return this.#autoCompactLimits.get(externalThreadId)?.tokens;
   }
 
-  audioTrimLimit(externalThreadId: string, model: string): number | null | undefined {
+  audioTrimLimit(externalThreadId: string): number | null | undefined {
     const limit = this.#autoCompactLimits.get(externalThreadId);
-    return limit?.coversTotal && this.#hearingModels.has(model) ? limit.tokens : undefined;
+    return limit?.coversTotal ? limit.tokens : undefined;
   }
 
   #readAutoCompactLimit(method: string, params: unknown, result: unknown): void {
