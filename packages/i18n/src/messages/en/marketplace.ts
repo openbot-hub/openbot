@@ -2526,6 +2526,15 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.monid.prompt.posts":
     "Find recent X posts about AI agents with Monid and summarize them. Tell me the price first.",
   "marketplace.plugin.monid.prompt.tools": "Which company data tools does Monid have, and what does each one cost?",
+  "marketplace.plugin.adplug.tagline": "Check and manage your ad campaigns",
+  "marketplace.plugin.adplug.description":
+    "Ask your agents where your ad budget went, which spend was wasted and what to fix first. They can report on your Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads and Reddit Ads accounts, build campaigns from scratch and make the changes you ask for. New campaigns start paused or as drafts (unless you ask otherwise).",
+  "marketplace.plugin.adplug.app": "Find wasted ad spend, report on results and change campaigns in your ad accounts.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Compare last month's campaigns with the month before. What changed in spend, conversions and cost per conversion, and what needs my attention?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Find Google Ads search terms that spend without converting and suggest negative keywords. Don't add them yet.",
+  "marketplace.plugin.adplug.prompt.audit": "Audit my ad account and tell me what to fix first.",
   "marketplace.auth.apiKey": "API key",
   "marketplace.auth.personalApiKey": "Personal API key",
   "marketplace.auth.createKey": "Create a key",

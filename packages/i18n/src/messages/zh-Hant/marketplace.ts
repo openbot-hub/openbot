@@ -2190,6 +2190,15 @@ export const messages = {
   "marketplace.plugin.monid.prompt.price": "用 Monid 找一個能讀取 X 貼文的工具，並告訴我價格。不要執行它。",
   "marketplace.plugin.monid.prompt.posts": "用 Monid 查詢最近關於 AI 智慧體的 X 貼文並總結。先告訴我價格。",
   "marketplace.plugin.monid.prompt.tools": "Monid 有哪些公司資料工具？每個工具的費用是多少？",
+  "marketplace.plugin.adplug.tagline": "檢查並管理你的廣告活動",
+  "marketplace.plugin.adplug.description":
+    "向你的助手詢問廣告預算花在了哪裡、哪些花費被浪費，以及應該先解決什麼問題。助手可以為你的 Google Ads、LinkedIn Ads、Meta Ads、Microsoft Ads 和 Reddit Ads 帳戶生成報告，從零開始建立廣告活動，並按你的要求進行更改。新廣告活動會以暫停或草稿狀態開始（除非你另有要求）。",
+  "marketplace.plugin.adplug.app": "在你的廣告帳戶中找出浪費的廣告花費、報告成效並更改廣告活動。",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "將上個月的廣告活動與前一個月進行比較。花費、轉化和單次轉化費用有哪些變化？哪些需要我關注？",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "找出 Google Ads 中有花費但沒有轉化的搜尋字詞，並建議否定關鍵字。先不要新增。",
+  "marketplace.plugin.adplug.prompt.audit": "審核我的廣告帳戶，並告訴我應該先解決什麼問題。",
   "marketplace.auth.apiKey": "API 金鑰",
   "marketplace.auth.personalApiKey": "個人版 API 金鑰",
   "marketplace.auth.createKey": "生成金鑰",

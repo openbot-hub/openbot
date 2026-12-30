@@ -2753,6 +2753,16 @@ export const messages = {
     "Busca con Monid publicaciones recientes de X sobre agentes de IA y resúmelas. Dime primero el precio.",
   "marketplace.plugin.monid.prompt.tools":
     "¿Qué herramientas de datos de empresas tiene Monid y cuánto cuesta cada una?",
+  "marketplace.plugin.adplug.tagline": "Revisa y gestiona tus campañas",
+  "marketplace.plugin.adplug.description":
+    "Pregunta a tus agentes en qué se fue tu presupuesto publicitario, qué gasto se desperdició y qué corregir primero. Pueden darte informes de tus cuentas de Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads y Reddit Ads, crear campañas desde cero y hacer los cambios que les pidas. Las campañas nuevas empiezan en pausa o como borrador (salvo que pidas otra cosa).",
+  "marketplace.plugin.adplug.app":
+    "Encuentra gasto publicitario desperdiciado, informa de los resultados y cambia campañas en tus cuentas publicitarias.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Compara las campañas del mes pasado con las del mes anterior. ¿Qué cambió en el gasto, las conversiones y el coste por conversión, y qué necesita mi atención?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Busca términos de búsqueda de Google Ads que gastan sin convertir y sugiere palabras clave negativas. No las añadas todavía.",
+  "marketplace.plugin.adplug.prompt.audit": "Audita mi cuenta publicitaria y dime qué debo corregir primero.",
   "marketplace.auth.apiKey": "Clave de API",
   "marketplace.auth.personalApiKey": "Clave de API personal",
   "marketplace.auth.createKey": "Crear una clave",

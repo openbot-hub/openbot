@@ -2479,6 +2479,16 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "ابحث باستخدام Monid عن منشورات حديثة على X حول وكلاء الذكاء الاصطناعي ولخّصها. أخبرني بالسعر أولًا.",
   "marketplace.plugin.monid.prompt.tools": "ما أدوات بيانات الشركات المتوفرة في Monid، وكم تكلفة كل منها؟",
+  "marketplace.plugin.adplug.tagline": "راجع حملاتك الإعلانية وأدرها",
+  "marketplace.plugin.adplug.description":
+    "اسأل وكلاءك أين ذهبت ميزانيتك الإعلانية، وأي إنفاق كان مهدرًا، وما الذي يجب إصلاحه أولًا. يمكنهم إعداد تقارير عن حساباتك في Google Ads وLinkedIn Ads وMeta Ads وMicrosoft Ads وReddit Ads، وإنشاء حملات من الصفر، وإجراء التغييرات التي تطلبها. تبدأ الحملات الجديدة متوقفة مؤقتًا أو كمسودات (ما لم تطلب غير ذلك).",
+  "marketplace.plugin.adplug.app":
+    "اعثر على الإنفاق الإعلاني المهدر، وأعدّ تقارير عن النتائج، وغيّر الحملات في حساباتك الإعلانية.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "قارن حملات الشهر الماضي بالشهر الذي قبله. ما الذي تغيّر في الإنفاق والتحويلات وتكلفة التحويل، وما الذي يحتاج إلى انتباهي؟",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "اعثر على عبارات البحث في Google Ads التي تستهلك الميزانية دون تحويلات واقترح كلمات رئيسية سلبية. لا تضفها بعد.",
+  "marketplace.plugin.adplug.prompt.audit": "دقّق حسابي الإعلاني وأخبرني بما يجب إصلاحه أولًا.",
   "marketplace.auth.apiKey": "مفتاح API",
   "marketplace.auth.personalApiKey": "مفتاح API شخصي",
   "marketplace.auth.createKey": "إنشاء مفتاح",

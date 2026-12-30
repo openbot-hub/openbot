@@ -2695,6 +2695,17 @@ export const messages = {
     "Temukan postingan X terbaru tentang agen AI dengan Monid dan rangkum. Beri tahu saya harganya terlebih dahulu.",
   "marketplace.plugin.monid.prompt.tools":
     "Alat data perusahaan apa saja yang ada di Monid, dan berapa harga masing-masing?",
+  "marketplace.plugin.adplug.tagline": "Periksa dan kelola kampanye iklan",
+  "marketplace.plugin.adplug.description":
+    "Tanyakan kepada agen Anda ke mana anggaran iklan Anda terpakai, belanja mana yang terbuang, dan apa yang perlu diperbaiki lebih dulu. Agen dapat membuat laporan untuk akun Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads, dan Reddit Ads Anda, membuat kampanye dari nol, dan melakukan perubahan yang Anda minta. Kampanye baru dimulai dalam keadaan dijeda atau sebagai draf (kecuali Anda meminta lain).",
+  "marketplace.plugin.adplug.app":
+    "Temukan belanja iklan yang terbuang, laporkan hasil, dan ubah kampanye di akun iklan Anda.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Bandingkan kampanye bulan lalu dengan bulan sebelumnya. Apa yang berubah pada belanja, konversi, dan biaya per konversi, dan apa yang perlu saya perhatikan?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Temukan istilah penelusuran Google Ads yang menghabiskan biaya tanpa konversi dan sarankan kata kunci negatif. Jangan tambahkan dulu.",
+  "marketplace.plugin.adplug.prompt.audit":
+    "Audit akun iklan saya dan beri tahu saya apa yang harus diperbaiki lebih dulu.",
   "marketplace.auth.apiKey": "Kunci API",
   "marketplace.auth.personalApiKey": "Kunci API pribadi",
   "marketplace.auth.createKey": "Buat kunci",

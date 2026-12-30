@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "e1f0289018c7d42f981fa2a422092454dc9d18c8a1b55154f324449c05c4630a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -82,6 +82,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "21st", version: "1.0.0", featured: false },
     { slug: "2chat", version: "1.0.0", featured: false },
     { slug: "adobe-analytics", version: "1.0.0", featured: false },
+    { slug: "adplug", version: "1.0.0", featured: false },
     { slug: "adspirer", version: "1.0.0", featured: false },
     { slug: "affinity", version: "1.0.0", featured: false },
     { slug: "agentmail", version: "1.0.0", featured: false },
@@ -2725,6 +2726,46 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://business.adobe.com/products/analytics/adobe-analytics.html",
     privacyPolicyUrl: "https://www.adobe.com/privacy/policy.html",
     termsUrl: "https://www.adobe.com/legal/terms.html",
+    skills: [],
+  },
+  adplug: {
+    slug: "adplug",
+    name: "AdPlug",
+    tagline: "Check and manage your ad campaigns",
+    description:
+      "Ask your agents where your ad budget went, which spend was wasted and what to fix first. They can report on your Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads and Reddit Ads accounts, build campaigns from scratch and make the changes you ask for. New campaigns start paused or as drafts (unless you ask otherwise).",
+    category: "data-analytics",
+    creatorName: "AdPlug",
+    iconUrl: "https://adplug.app/brand/listings/adplug-mascot-head-transparent.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-monthly-review",
+        text: "Compare last month's campaigns with the month before. What changed in spend, conversions and cost per conversion, and what needs my attention?",
+      },
+      {
+        id: "prompt-wasted-terms",
+        text: "Find Google Ads search terms that spend without converting and suggest negative keywords. Don't add them yet.",
+      },
+      { id: "prompt-audit", text: "Audit my ad account and tell me what to fix first." },
+    ],
+    apps: [
+      {
+        id: "app-adplug-mcp",
+        name: "AdPlug",
+        description: "Find wasted ad spend, report on results and change campaigns in your ad accounts.",
+        iconUrl: "https://adplug.app/brand/listings/adplug-mascot-head-transparent.png",
+        server: {
+          name: "adplug",
+          transport: "http",
+          url: "https://api.adplug.app/mcp",
+          auth: [{ id: "adplug-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://adplug.app/?utm_source=openbot",
+    privacyPolicyUrl: "https://adplug.app/privacy",
+    termsUrl: "https://adplug.app/terms",
     skills: [],
   },
   adspirer: {

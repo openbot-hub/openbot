@@ -2308,6 +2308,15 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "מצא עם Monid פוסטים אחרונים ב-X על סוכני AI וסכם אותם. אמור לי קודם מה המחיר.",
   "marketplace.plugin.monid.prompt.tools": "אילו כלים לנתוני חברות יש ב-Monid, וכמה עולה כל אחד מהם?",
+  "marketplace.plugin.adplug.tagline": "בדיקה וניהול של קמפיינים",
+  "marketplace.plugin.adplug.description":
+    "אפשר לשאול את הסוכנים שלך לאן הלך תקציב הפרסום, איזו הוצאה התבזבזה ומה לתקן קודם. הם יכולים להפיק דוחות על החשבונות שלך ב-Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads ו-Reddit Ads, לבנות קמפיינים מאפס ולבצע את השינויים שביקשת. קמפיינים חדשים מתחילים במצב מושהה או כטיוטה (אלא אם ביקשת אחרת).",
+  "marketplace.plugin.adplug.app": "איתור הוצאות פרסום מבוזבזות, דיווח על תוצאות ושינוי קמפיינים בחשבונות הפרסום שלך.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "השווה את הקמפיינים של החודש שעבר לחודש שלפניו. מה השתנה בהוצאה, בהמרות ובעלות להמרה, ומה דורש את תשומת ליבי?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "מצא מונחי חיפוש ב-Google Ads שמוציאים כסף בלי המרות והצע מילות מפתח שליליות. אל תוסיף אותן עדיין.",
+  "marketplace.plugin.adplug.prompt.audit": "בדוק את חשבון הפרסום שלי ואמור לי מה לתקן קודם.",
   "marketplace.auth.apiKey": "מפתח API",
   "marketplace.auth.personalApiKey": "מפתח API אישי",
   "marketplace.auth.createKey": "יצירת מפתח",

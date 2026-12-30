@@ -2361,6 +2361,15 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Monid로 AI 에이전트에 관한 최근 X 게시물을 찾아서 요약해 줘. 가격부터 먼저 알려 줘.",
   "marketplace.plugin.monid.prompt.tools": "Monid에는 어떤 기업 데이터 도구가 있고, 각각 비용이 얼마야?",
+  "marketplace.plugin.adplug.tagline": "광고 캠페인 확인 및 관리",
+  "marketplace.plugin.adplug.description":
+    "광고 예산이 어디에 쓰였는지, 어떤 지출이 낭비됐는지, 무엇부터 고쳐야 하는지 에이전트에게 물어보세요. 에이전트는 Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads, Reddit Ads 계정의 리포트를 만들고, 캠페인을 처음부터 만들고, 요청한 대로 변경할 수 있어요. 새 캠페인은 일시중지 상태나 초안으로 시작해요(따로 요청하지 않는 한).",
+  "marketplace.plugin.adplug.app": "광고 계정에서 낭비된 광고비를 찾고, 성과를 보고하고, 캠페인을 변경해요.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "지난달 캠페인을 그 전달과 비교해 줘. 지출, 전환, 전환당 비용에서 무엇이 바뀌었고, 내가 신경 써야 할 것은 뭐야?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Google Ads에서 비용만 쓰고 전환은 없는 검색어를 찾아 제외 키워드를 제안해 줘. 아직 추가하지는 마.",
+  "marketplace.plugin.adplug.prompt.audit": "내 광고 계정을 점검하고 무엇부터 고쳐야 하는지 알려 줘.",
   "marketplace.auth.apiKey": "API 키",
   "marketplace.auth.personalApiKey": "개인 API 키",
   "marketplace.auth.createKey": "키 만들기",

@@ -2691,6 +2691,15 @@ export const messages = {
     "Monid で AI エージェントに関する最近の X の投稿を探して、要約してください。先に価格を教えてください。",
   "marketplace.plugin.monid.prompt.tools":
     "Monid にはどんな企業データのツールがありますか？それぞれの料金はいくらですか？",
+  "marketplace.plugin.adplug.tagline": "広告キャンペーンの確認と管理",
+  "marketplace.plugin.adplug.description":
+    "広告予算が何に使われたか、どの費用が無駄だったか、何から直すべきかをエージェントに聞けます。エージェントは Google Ads、LinkedIn Ads、Meta Ads、Microsoft Ads、Reddit Ads のアカウントについてレポートを作成したり、キャンペーンをゼロから構築したり、依頼された変更を行ったりできます。新しいキャンペーンは一時停止または下書きの状態で始まります（別の指定をした場合を除く）。",
+  "marketplace.plugin.adplug.app": "広告アカウントで無駄な広告費を見つけ、成果を報告し、キャンペーンを変更します。",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "先月のキャンペーンをその前の月と比較してください。費用、コンバージョン、コンバージョン単価はどう変わり、何に注意が必要ですか？",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Google Ads で、費用がかかっているのにコンバージョンにつながらない検索語句を見つけ、除外キーワードを提案してください。まだ追加しないでください。",
+  "marketplace.plugin.adplug.prompt.audit": "私の広告アカウントを監査して、最初に直すべき点を教えてください。",
   "marketplace.auth.apiKey": "API キー",
   "marketplace.auth.personalApiKey": "個人用 API キー",
   "marketplace.auth.createKey": "キーを作成",

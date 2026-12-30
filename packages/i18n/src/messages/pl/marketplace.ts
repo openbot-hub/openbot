@@ -2672,6 +2672,17 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Znajdź za pomocą Monid najnowsze posty z X o agentach AI i je podsumuj. Najpierw podaj mi cenę.",
   "marketplace.plugin.monid.prompt.tools": "Jakie narzędzia z danymi o firmach ma Monid i ile kosztuje każde z nich?",
+  "marketplace.plugin.adplug.tagline": "Sprawdzaj kampanie i zarządzaj nimi",
+  "marketplace.plugin.adplug.description":
+    "Zapytaj swoich agentów, na co poszedł budżet reklamowy, które wydatki były zmarnowane i co naprawić najpierw. Mogą przygotowywać raporty z twoich kont Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads i Reddit Ads, tworzyć kampanie od zera i wprowadzać zmiany, o które poprosisz. Nowe kampanie są tworzone jako wstrzymane lub jako wersje robocze (chyba że poprosisz o coś innego).",
+  "marketplace.plugin.adplug.app":
+    "Znajdowanie zmarnowanych wydatków, raporty z wyników i zmiany kampanii na twoich kontach reklamowych.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Porównaj kampanie z zeszłego miesiąca z kampaniami z miesiąca wcześniej. Co się zmieniło w wydatkach, konwersjach i koszcie konwersji i co wymaga mojej uwagi?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Znajdź w Google Ads wyszukiwane hasła, które generują koszty bez konwersji, i zaproponuj wykluczające słowa kluczowe. Jeszcze ich nie dodawaj.",
+  "marketplace.plugin.adplug.prompt.audit":
+    "Przeprowadź audyt mojego konta reklamowego i powiedz, co naprawić najpierw.",
   "marketplace.auth.apiKey": "Klucz API",
   "marketplace.auth.personalApiKey": "Osobisty klucz API",
   "marketplace.auth.createKey": "Utwórz klucz",

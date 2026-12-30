@@ -64,6 +64,7 @@
     { "slug": "21st", "version": "1.0.0", "featured": false },
     { "slug": "2chat", "version": "1.0.0", "featured": false },
     { "slug": "adobe-analytics", "version": "1.0.0", "featured": false },
+    { "slug": "adplug", "version": "1.0.0", "featured": false },
     { "slug": "adspirer", "version": "1.0.0", "featured": false },
     { "slug": "affinity", "version": "1.0.0", "featured": false },
     { "slug": "agentmail", "version": "1.0.0", "featured": false },

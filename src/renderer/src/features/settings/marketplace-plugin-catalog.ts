@@ -2773,6 +2773,52 @@ const ADOBE_ANALYTICS: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/adobe-analytics",
 };
 
+const ADPLUG: MarketplacePluginDetail = {
+  id: "plugin-adplug",
+  slug: "adplug",
+  name: "AdPlug",
+  tagline: "Check and manage your ad campaigns",
+  description:
+    "Ask your agents where your ad budget went, which spend was wasted and what to fix first. They can report on your Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads and Reddit Ads accounts, build campaigns from scratch and make the changes you ask for. New campaigns start paused or as drafts (unless you ask otherwise).",
+  category: "data-analytics",
+  creatorName: "AdPlug",
+  iconUrl: "https://adplug.app/brand/listings/adplug-mascot-head-transparent.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-monthly-review",
+      text: "Compare last month's campaigns with the month before. What changed in spend, conversions and cost per conversion, and what needs my attention?",
+    },
+    {
+      id: "prompt-wasted-terms",
+      text: "Find Google Ads search terms that spend without converting and suggest negative keywords. Don't add them yet.",
+    },
+    { id: "prompt-audit", text: "Audit my ad account and tell me what to fix first." },
+  ],
+  apps: [
+    {
+      id: "app-adplug-mcp",
+      name: "AdPlug",
+      description: "Find wasted ad spend, report on results and change campaigns in your ad accounts.",
+      iconUrl: "https://adplug.app/brand/listings/adplug-mascot-head-transparent.png",
+      server: {
+        name: "adplug",
+        transport: "http",
+        url: "https://api.adplug.app/mcp",
+        auth: [{ id: "adplug-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://adplug.app/?utm_source=openbot",
+  privacyPolicyUrl: "https://adplug.app/privacy",
+  termsUrl: "https://adplug.app/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/adplug",
+};
+
 const ADSPIRER: MarketplacePluginDetail = {
   id: "plugin-adspirer",
   slug: "adspirer",
@@ -11377,6 +11423,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   PLUGIN_21ST,
   PLUGIN_2CHAT,
   ADOBE_ANALYTICS,
+  ADPLUG,
   ADSPIRER,
   AFFINITY,
   AGENTMAIL,

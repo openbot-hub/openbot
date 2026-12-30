@@ -2319,6 +2319,15 @@ export const messages = {
   "marketplace.plugin.monid.prompt.price": "ใช้ Monid หาเครื่องมือที่อ่านโพสต์บน X แล้วบอกราคาให้ฉัน อย่าเรียกใช้เครื่องมือนั้น",
   "marketplace.plugin.monid.prompt.posts": "ใช้ Monid หาโพสต์ล่าสุดบน X เกี่ยวกับ AI เอเจนต์แล้วสรุปให้ฉัน บอกราคาให้ฉันก่อน",
   "marketplace.plugin.monid.prompt.tools": "Monid มีเครื่องมือข้อมูลบริษัทอะไรบ้าง และแต่ละตัวราคาเท่าไร",
+  "marketplace.plugin.adplug.tagline": "ตรวจสอบและจัดการแคมเปญโฆษณา",
+  "marketplace.plugin.adplug.description":
+    "ถามเอเจนต์ของคุณว่างบโฆษณาใช้ไปกับอะไร ค่าใช้จ่ายส่วนไหนสูญเปล่า และควรแก้อะไรก่อน เอเจนต์ทำรายงานบัญชี Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads และ Reddit Ads ของคุณ สร้างแคมเปญตั้งแต่ต้น และแก้ไขตามที่คุณขอได้ แคมเปญใหม่จะเริ่มในสถานะหยุดชั่วคราวหรือเป็นฉบับร่าง (เว้นแต่คุณจะขอเป็นอย่างอื่น)",
+  "marketplace.plugin.adplug.app": "ค้นหาค่าโฆษณาที่สูญเปล่า รายงานผลลัพธ์ และแก้ไขแคมเปญในบัญชีโฆษณาของคุณ",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "เปรียบเทียบแคมเปญเดือนที่แล้วกับเดือนก่อนหน้า ค่าใช้จ่าย คอนเวอร์ชัน และต้นทุนต่อคอนเวอร์ชันเปลี่ยนไปอย่างไร และมีอะไรที่ฉันต้องดูแล",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "ค้นหาข้อความค้นหาใน Google Ads ที่ใช้งบแต่ไม่มีคอนเวอร์ชัน และแนะนำคีย์เวิร์ดเชิงลบ อย่าเพิ่งเพิ่มคีย์เวิร์ดเหล่านั้น",
+  "marketplace.plugin.adplug.prompt.audit": "ตรวจสอบบัญชีโฆษณาของฉันและบอกว่าควรแก้อะไรก่อน",
   "marketplace.auth.apiKey": "คีย์ API",
   "marketplace.auth.personalApiKey": "คีย์ API ส่วนตัว",
   "marketplace.auth.createKey": "สร้างคีย์",

@@ -2682,6 +2682,17 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Zoek met Monid recente X-berichten over AI-agents en vat ze samen. Vertel me eerst de prijs.",
   "marketplace.plugin.monid.prompt.tools": "Welke tools voor bedrijfsgegevens heeft Monid, en wat kost elke tool?",
+  "marketplace.plugin.adplug.tagline": "Controleer en beheer je campagnes",
+  "marketplace.plugin.adplug.description":
+    "Vraag je agents waar je advertentiebudget naartoe ging, welke uitgaven verspild waren en wat je eerst moet verbeteren. Ze kunnen rapporteren over je accounts bij Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads en Reddit Ads, campagnes vanaf nul opbouwen en de wijzigingen aanbrengen waar je om vraagt. Nieuwe campagnes starten gepauzeerd of als concept (tenzij je iets anders vraagt).",
+  "marketplace.plugin.adplug.app":
+    "Vind verspilde advertentie-uitgaven, rapporteer resultaten en wijzig campagnes in je advertentieaccounts.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Vergelijk de campagnes van vorige maand met de maand ervoor. Wat is er veranderd in uitgaven, conversies en kosten per conversie, en wat heeft mijn aandacht nodig?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Zoek zoektermen in Google Ads die geld kosten zonder conversies en stel uitsluitingszoekwoorden voor. Voeg ze nog niet toe.",
+  "marketplace.plugin.adplug.prompt.audit":
+    "Controleer mijn advertentieaccount en vertel me wat ik eerst moet verbeteren.",
   "marketplace.auth.apiKey": "API-sleutel",
   "marketplace.auth.personalApiKey": "Persoonlijke API-sleutel",
   "marketplace.auth.createKey": "Sleutel maken",

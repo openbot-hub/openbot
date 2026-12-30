@@ -2626,6 +2626,16 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Monid ile yapay zekâ ajanları hakkındaki son X gönderilerini bul ve özetle. Önce bana fiyatı söyle.",
   "marketplace.plugin.monid.prompt.tools": "Monid'de hangi şirket verisi araçları var ve her birinin ücreti ne kadar?",
+  "marketplace.plugin.adplug.tagline": "Kampanyalarınızı inceleyin ve yönetin",
+  "marketplace.plugin.adplug.description":
+    "Ajanlarınıza reklam bütçenizin nereye gittiğini, hangi harcamanın boşa gittiğini ve önce neyi düzeltmeniz gerektiğini sorun. Google Ads, LinkedIn Ads, Meta Ads, Microsoft Ads ve Reddit Ads hesaplarınız için rapor hazırlayabilir, sıfırdan kampanya oluşturabilir ve istediğiniz değişiklikleri yapabilirler. Yeni kampanyalar duraklatılmış veya taslak olarak başlar (aksini istemediğiniz sürece).",
+  "marketplace.plugin.adplug.app":
+    "Boşa giden reklam harcamasını bulma, sonuçları raporlama ve reklam hesaplarınızdaki kampanyaları değiştirme.",
+  "marketplace.plugin.adplug.prompt.monthlyReview":
+    "Geçen ayın kampanyalarını bir önceki ayla karşılaştır. Harcama, dönüşümler ve dönüşüm başına maliyette ne değişti ve neyle ilgilenmem gerekiyor?",
+  "marketplace.plugin.adplug.prompt.wastedTerms":
+    "Google Ads'de dönüşüm getirmeden harcama yapan arama terimlerini bul ve negatif anahtar kelimeler öner. Henüz ekleme.",
+  "marketplace.plugin.adplug.prompt.audit": "Reklam hesabımı denetle ve önce neyi düzeltmem gerektiğini söyle.",
   "marketplace.auth.apiKey": "API anahtarı",
   "marketplace.auth.personalApiKey": "Kişisel API anahtarı",
   "marketplace.auth.createKey": "Anahtar oluştur",
