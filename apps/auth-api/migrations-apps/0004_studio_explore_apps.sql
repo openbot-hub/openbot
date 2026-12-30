@@ -38,7 +38,15 @@ ON studio_explore_apps(created_at DESC, id DESC)
 WHERE unpublished_at IS NULL;
 
 CREATE INDEX studio_explore_apps_catalog_category
-ON studio_explore_apps(category, featured DESC, remixes DESC, updated_at DESC, id DESC)
+ON studio_explore_apps(
+  category,
+  featured DESC,
+  (CASE WHEN spotlight_rank IS NOT NULL THEN 0 ELSE 1 END) ASC,
+  COALESCE(spotlight_rank, 999) ASC,
+  remixes DESC,
+  updated_at DESC,
+  id DESC
+)
 WHERE unpublished_at IS NULL;
 
 CREATE TABLE studio_explore_remix_receipts (

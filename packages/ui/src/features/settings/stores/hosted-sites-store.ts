@@ -210,7 +210,7 @@ export function createSettingsHostedSitesStore(props: HostedSitesStoreProps, isA
     const buy = props.hostedSitesApi?.buySiteSlots;
     if (!buy || hosting.buyingSlot) return false;
     const { serverId } = props;
-    const purchase = siteSlotPurchase({ serverId, slots: 1 });
+    const purchase = siteSlotPurchase({ slots: 1 });
     setHosting((state) => {
       state.buyingSlot = true;
       state.error = null;

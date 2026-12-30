@@ -393,7 +393,7 @@ export function ShareGameDialog(props: {
 
   async function buySlot() {
     begin("slot");
-    const purchase = siteSlotPurchase({ agentId, slots: 1 });
+    const purchase = siteSlotPurchase({ slots: 1 });
     const result = await askExplore({ kind: "buySiteSlot", agentId, slots: 1, requestId: purchase.id });
     if (result.kind === "slotAdded") props.onSharedChange?.();
     else purchase.failed();

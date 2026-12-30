@@ -87,10 +87,18 @@ async function captureStage(
       '[role="dialog"], [role="alertdialog"], .ui-dialog-overlay, [data-kb-backdrop]',
     ),
   ];
-  const previousVisibility = overlays.map((node) => node.style.visibility);
+  const previousStyles = overlays.map((node) => ({
+    opacity: node.style.getPropertyValue("opacity"),
+    opacityPriority: node.style.getPropertyPriority("opacity"),
+    transition: node.style.getPropertyValue("transition"),
+    transitionPriority: node.style.getPropertyPriority("transition"),
+  }));
   let rawBytes: Uint8Array;
   try {
-    for (const node of overlays) node.style.visibility = "hidden";
+    for (const node of overlays) {
+      node.style.setProperty("transition", "none", "important");
+      node.style.setProperty("opacity", "0", "important");
+    }
     await nextFrame();
     await nextFrame();
     rawBytes = await capture({
@@ -101,7 +109,13 @@ async function captureStage(
     });
   } finally {
     overlays.forEach((node, index) => {
-      node.style.visibility = previousVisibility[index] ?? "";
+      const previous = previousStyles[index];
+      node.style.setProperty("opacity", previous?.opacity ?? "", previous?.opacityPriority);
+    });
+    await nextFrame();
+    overlays.forEach((node, index) => {
+      const previous = previousStyles[index];
+      node.style.setProperty("transition", previous?.transition ?? "", previous?.transitionPriority);
     });
   }
   if (!rawBytes.length) return null;

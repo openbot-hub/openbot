@@ -284,12 +284,11 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<void> {
-    const normalizedCap = Math.max(0, Math.trunc(creditCap));
     if (
       this.#owner === owner &&
       (!account || this.#account === account) &&
       (!siteId || this.#siteId === siteId) &&
-      this.#creditCap === normalizedCap
+      this.#creditCap === creditCap
     ) {
       return;
     }
@@ -302,14 +301,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
       name: site,
       siteId,
       account,
-      creditCap: String(normalizedCap),
+      creditCap: String(creditCap),
     }))
       if (value) this.#setMeta(key, value);
     this.#owner = owner;
     this.#name = site;
     this.#siteId = siteId ?? this.#siteId;
     this.#account = account ?? this.#account;
-    this.#creditCap = normalizedCap;
+    this.#creditCap = creditCap;
     await this.#plan(Date.now());
   }
 
@@ -335,7 +334,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
     try {
       const [route, block] = await Promise.all([this.#route(), this.env.SITES.get(hostedSiteBlockKey(name))]);
       const open = !block && route?.status === "active" && (route.expiresAt === null || route.expiresAt > now);
-      const creditCap = Math.max(0, Math.trunc(route?.liveCreditCap ?? this.#creditCap));
+      const creditCap = route?.liveCreditCap ?? this.#creditCap;
       if (creditCap !== this.#creditCap) {
         this.#creditCap = creditCap;
         this.#setMeta("creditCap", String(creditCap));

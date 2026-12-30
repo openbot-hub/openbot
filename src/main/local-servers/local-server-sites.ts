@@ -4,8 +4,9 @@ import {
   HOSTED_SITE_OPEN_END_HEADER,
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
   HOSTED_SITE_UPLOAD_LIMITS,
+  parseBuyHostedSiteSlots,
 } from "@openbot/contracts/hosted-sites";
-import { integerInRange, isIdentifier } from "@openbot/contracts/ipc-bounded-values";
+import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import { isLiveCreditCap } from "@openbot/contracts/live-apps";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
@@ -59,10 +60,6 @@ const decodeExplorePublish = Schema.decodeUnknownSync(
 
 const decodeLiveBudget = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ liveCreditCap: Schema.Number })),
-);
-
-const decodeSlotPurchase = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ slots: Schema.Number, requestId: Schema.String })),
 );
 
 export interface LocalServerSiteRequest {
@@ -185,14 +182,13 @@ function siteRequest(
     };
   }
   if (url.pathname === SITE_SLOTS_PATH && method === "POST") {
-    const parsed = decodeSlotPurchase(body);
-    if (!integerInRange(parsed.slots, 1, 50) || !isIdentifier(parsed.requestId)) return null;
+    const purchase = parseBuyHostedSiteSlots(JSON.parse(body ?? ""));
     return {
       path: SITE_SLOTS_PATH,
       init: {
         method,
         headers: { "Content-Type": "application/json", ...serverHeaders },
-        body: JSON.stringify(parsed),
+        body: JSON.stringify(purchase),
       },
       startsUpload: false,
     };

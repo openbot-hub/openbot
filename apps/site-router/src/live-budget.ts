@@ -56,7 +56,7 @@ export interface LiveLeaseTarget {
   app: string;
   account: string | null;
   siteId?: string | null;
-  creditCap?: number;
+  creditCap: number;
 }
 
 function limitOf(setting: string | undefined, fallback: Limit): Limit {
@@ -126,8 +126,7 @@ export class LiveBudget extends DurableObject<LiveEnv> {
     const opensAt = freeLimit.month - freeSpent.month < SMALLEST_LEASE ? nextMonth(now) : nextDay(now);
     const closed: LiveLease = { granted: 0, opensAt };
     if (!siteId) return closed;
-    const cap = Math.max(0, Math.trunc(creditCap));
-    return await this.#inSiteOrder(siteId, () => this.#paidLease(siteId, cap, closed));
+    return await this.#inSiteOrder(siteId, () => this.#paidLease(siteId, creditCap, closed));
   }
 
   #inSiteOrder(siteId: string, run: () => Promise<LiveLease>): Promise<LiveLease> {
@@ -348,7 +347,7 @@ export class LivePurse {
   }
 
   async pay(cost: number, target: LiveLeaseTarget): Promise<boolean> {
-    const cap = Math.max(0, Math.trunc(target.creditCap ?? 0));
+    const cap = target.creditCap;
     if (cap > this.#pausedCap && this.#pause.askAgainAt > 0) {
       this.#pause = { askAgainAt: 0, opensAt: 0 };
     }
@@ -399,7 +398,7 @@ export class LivePurse {
 
   async #askForLease(target: LiveLeaseTarget): Promise<boolean> {
     const { LIVE_BUDGET: budget } = this.#env;
-    const cap = Math.max(0, Math.trunc(target.creditCap ?? 0));
+    const cap = target.creditCap;
     try {
       const { granted, opensAt } = await budget
         .get(budget.idFromName(EVERYONE))

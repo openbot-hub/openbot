@@ -217,7 +217,7 @@ export async function liveResponse(
   if (owner && config && !(await hasOwnerKey(request, config.ownerKeyHash))) return liveRefusal(401, "failed");
   const hostname = url.hostname.toLowerCase();
   const address = visitorAddress(request);
-  const creditCap = Math.max(0, Math.trunc(meta?.liveCreditCap ?? 0));
+  const creditCap = meta?.liveCreditCap ?? 0;
   const pause = owner || path === LIVE_PAUSE_FILE ? undefined : knownPause(hostname, creditCap);
   const allowed =
     !pause &&
