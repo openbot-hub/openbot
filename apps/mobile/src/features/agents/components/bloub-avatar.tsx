@@ -3,6 +3,7 @@ import { type AvatarMood, avatarMoodIsBusy, avatarMoodPresentation } from "@open
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { Canvas, Picture } from "@shopify/react-native-skia";
 import { Image } from "expo-image";
+import { useThemeColor } from "heroui-native/hooks";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import Animated, {
@@ -26,6 +27,7 @@ import { type PlushArt, recordPlush } from "@/features/agents/model/plush/plush-
 import { PLUSH_BODY_SCALE } from "@/features/agents/model/plush/plush-felt";
 import { type PlushGeometry, plushGeometry } from "@/features/agents/model/plush/plush-frames";
 import {
+  type AvatarPart,
   discardFailedPlushPicture,
   loadPlushPicture,
   type PlushPictureSpec,
@@ -323,17 +325,17 @@ function usePlushPicture(spec: PlushPictureSpec): string | null {
   const name = plushPictureName(spec);
   const known = savedPlushPicture(spec);
   const [loaded, setLoaded] = useState<{ name: string; uri: string } | null>(null);
-  const { seed, hue, color, mood, thinkingDots, size, pixels, saturation } = spec;
+  const { seed, hue, color, mood, thinkingDots, size, pixels, saturation, part } = spec;
   useEffect(() => {
     if (known) return;
     let current = true;
-    void loadPlushPicture({ seed, hue, color, mood, thinkingDots, size, pixels, saturation }).then((uri) => {
+    void loadPlushPicture({ seed, hue, color, mood, thinkingDots, size, pixels, saturation, part }).then((uri) => {
       if (current && uri) setLoaded({ name, uri });
     });
     return () => {
       current = false;
     };
-  }, [color, hue, known, mood, name, pixels, saturation, seed, size, thinkingDots]);
+  }, [color, hue, known, mood, name, part, pixels, saturation, seed, size, thinkingDots]);
   return known ?? (loaded?.name === name ? loaded.uri : null);
 }
 
@@ -374,10 +376,12 @@ function PlushPicture({
   size,
   pixels,
   saturation,
+  part,
+  tint,
   crossfade = false,
   onDisplay,
-}: PlushPictureSpec & { size: number; crossfade?: boolean; onDisplay?: () => void }) {
-  const spec = { seed, hue, color, mood, thinkingDots, size, pixels, saturation };
+}: PlushPictureSpec & { size: number; tint?: string; crossfade?: boolean; onDisplay?: () => void }) {
+  const spec = { seed, hue, color, mood, thinkingDots, size, pixels, saturation, part };
   const drawn = usePlushPicture(spec);
   const { reloads, lost, onLoad, onError } = usePlushPictureRecovery(spec);
   const side = size * PLUSH_BODY_SCALE;
@@ -392,6 +396,7 @@ function PlushPicture({
       source={uri && !lost ? { uri } : null}
       recyclingKey={identity}
       cachePolicy="memory"
+      tintColor={tint}
       transition={crossfade ? 150 : 0}
       onLoad={onLoad}
       onError={drawn ? onError : undefined}
@@ -418,9 +423,12 @@ export const AvatarThumbnail = memo(function AvatarThumbnail({
   size = 48,
   disconnected = false,
   animateColor = false,
+  part,
 }: Omit<BloubAvatarProps, "agentId"> & {
   animateColor?: boolean;
+  part?: AvatarPart;
 }) {
+  const foreground = useThemeColor("foreground");
   const drawn = size * PLUSH_BODY_SCALE;
   return (
     <View
@@ -437,6 +445,8 @@ export const AvatarThumbnail = memo(function AvatarThumbnail({
           pixels={plushPixels(drawn, PixelRatio.get())}
           saturation={disconnected ? DISCONNECTED_APPEARANCE.saturation : 1}
           crossfade={animateColor}
+          part={part}
+          tint={part === "eyes" && avatarStyleForSeed(seed) === "flat" ? foreground : undefined}
         />
       </View>
     </View>
