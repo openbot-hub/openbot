@@ -153,6 +153,32 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
     updateSteps(peer, sessionId, "done");
     return "";
   }
+  if (reader.kind === "SPLITTHOUGHT") {
+    peer.say(sessionId, "Let me look.");
+    peer.update(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "" } });
+    return "The notes say hello.";
+  }
+  if (reader.kind === "PLANTHOUGHT" || reader.kind === "COMMANDTHOUGHT") {
+    const toolCallId = `background-${reader.kind}`;
+    if (reader.kind === "PLANTHOUGHT")
+      peer.update(sessionId, {
+        sessionUpdate: "plan",
+        entries: [{ content: "Read the notes", priority: "medium", status: "completed" }],
+      });
+    else
+      peer.update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId,
+        title: "Run watcher",
+        kind: "execute",
+        status: "in_progress",
+      });
+    peer.say(sessionId, "The notes say hello.");
+    peer.update(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "" } });
+    if (reader.kind === "COMMANDTHOUGHT")
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+    return "";
+  }
   if (reader.kind === "OPENREAD" || reader.kind === "DONEREAD") {
     const toolCallId = `late-read-${reader.kind}`;
     peer.say(sessionId, "The notes say hello.");

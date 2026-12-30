@@ -639,6 +639,7 @@ interface AcpTurn {
   text: string;
   thought: string;
   thoughtStarted: boolean;
+  skippedEmptyThought: boolean;
   thoughtPart: string | null;
   receivedOutput: boolean;
   promptConfirmed: boolean;
@@ -4679,6 +4680,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       text: "",
       thought: "",
       thoughtStarted: false,
+      skippedEmptyThought: false,
       thoughtPart: null,
       receivedOutput: false,
       promptConfirmed: false,
@@ -7020,6 +7022,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const messageId = contentMessageId(update);
       const continuesThought = this.#flavor.leadingTaggedThoughts && turn.leadingThought.thinking;
       if (update.content.text && !continuesThought) this.#completeThought(thread, turn);
+      if (turn.skippedEmptyThought && update.content.text.trim()) this.#breakReplyAtThought(thread, turn);
       if (startsHarnessText(this.#flavor.sdkHarness, received)) this.#settleAnswerMarker(thread, turn);
       let text = this.#holdAnswerMarker(turn, messageId, received);
       if (!text && (turn.answerMarkerTail || turn.inventedPrompt?.hiding)) {
@@ -7104,6 +7107,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     if (update.sessionUpdate === "agent_thought_chunk" && update.content.type === "text") {
       if (update.content.text.trim()) turn.reasoned = true;
+      else if (!turn.thoughtStarted) {
+        turn.skippedEmptyThought = true;
+        return;
+      }
       const part = update.content.text ? this.#thoughtPart(update) : null;
       const opensPart = part !== null && turn.thoughtPart !== null && part !== turn.thoughtPart;
       turn.thoughtPart = part ?? turn.thoughtPart;
@@ -7513,6 +7520,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #endMessage(turn: AcpTurn): void {
     this.#clearMessage(turn);
     turn.answerPaused = false;
+    turn.skippedEmptyThought = false;
     turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
   }
 
@@ -7584,7 +7592,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.lastChunkAt = null;
   }
 
-  #appendThought(thread: AcpThread, turn: AcpTurn, text: string): void {
+  #breakReplyAtThought(thread: AcpThread, turn: AcpTurn): void {
+    turn.skippedEmptyThought = false;
     const resumes =
       this.#flavor.resumesAnswerAfterThought !== undefined &&
       turn.text.trim() !== "" &&
@@ -7592,6 +7601,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.textToolCallAt === null;
     if (resumes) turn.answerPaused = true;
     else if (!this.#flavor.thoughtsInsideAnswer) this.#completeMessage(thread, turn, "commentary");
+  }
+
+  #appendThought(thread: AcpThread, turn: AcpTurn, text: string): void {
+    this.#breakReplyAtThought(thread, turn);
     if (!turn.thoughtStarted) {
       turn.thoughtStarted = true;
       this.emit("notification", {

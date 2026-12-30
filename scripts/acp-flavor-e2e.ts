@@ -1148,7 +1148,15 @@ async function runRelayPlanContinuation(
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     if (provider === "antigravity") {
-      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
+      for (const kind of [
+        "STEPS",
+        "OPENSTEPS",
+        "CLOSEDSTEPS",
+        "CLOSEDWORKEDSTEPS",
+        "WORKEDSTEPS",
+        "RESULTSTEPS",
+        "SPLITTHOUGHT",
+      ])
         nextSteps.push(await readNotesTurns(kind));
       const channelWork: ChannelWork[] = [];
       for (const kind of ["SUBAGENT", "COMMAND", "REPLY"]) channelWork.push(...(await workInChannel(kind)));
@@ -1193,7 +1201,17 @@ async function runRelayPlanContinuation(
     };
     const teammateResult = provider === "cursor" ? await readTeammateResult() : null;
     if (provider === "acp")
-      for (const kind of ["NOTES", "RESULT", "EMPTY", "FAIL", "STOP", "LATER"])
+      for (const kind of [
+        "NOTES",
+        "RESULT",
+        "EMPTY",
+        "FAIL",
+        "STOP",
+        "LATER",
+        "PLANTHOUGHT",
+        "COMMANDTHOUGHT",
+        "SPLITTHOUGHT",
+      ])
         nextSteps.push(await readNotesTurns(kind));
     if (provider === "cursor") for (const kind of ["OPENREAD", "DONEREAD"]) nextSteps.push(await readNotesTurns(kind));
     const readMainChatLinkAnswers = async () => {
@@ -1878,6 +1896,12 @@ try {
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
   report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
   for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
+    if (kind === "SPLITTHOUGHT") {
+      const joined = ["Let me look.\nThe notes say hello."];
+      assert.deepEqual(desktop, joined, "Gemini: an empty thought starts a new line in the reply on the desktop.");
+      assert.deepEqual(phone, joined, "Gemini: an empty thought starts a new line in the reply on the phone.");
+      continue;
+    }
     const laterResult = new Map([
       ["WORKEDSTEPS", "I marked OPS-12 as done."],
       ["RESULTSTEPS", "The plan was updated on 3 May."],
@@ -2002,6 +2026,16 @@ try {
     assert.deepEqual(found?.phone, shown, `${kind} with a finish check: the messages of the phone chat.`);
   }
   const announcements = [2, 3, 4, 5].map(announced);
+  for (const [kind, notes] of [
+    ["PLANTHOUGHT", []],
+    ["COMMANDTHOUGHT", []],
+    ["SPLITTHOUGHT", ["Let me look."]],
+  ] as const) {
+    const found = nextSteps.get(kind);
+    assert.deepEqual(found?.desktop, [reply], `${kind}: the desktop chat shows the reply before an empty thought.`);
+    assert.deepEqual(found?.phone, [reply], `${kind}: the phone chat shows the reply before an empty thought.`);
+    assert.deepEqual(found?.notes, notes, `${kind}: only text before a later reply is a step.`);
+  }
   const kept = nextSteps.get("NOTES");
   assert.deepEqual(
     kept?.notes.filter((note) => note.startsWith("The user")),
