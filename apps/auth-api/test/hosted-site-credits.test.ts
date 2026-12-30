@@ -4,7 +4,7 @@ import { migratedAppsDatabase, migratedDatabase, migration } from "./sqlite-d1";
 import { columns, tracked } from "./sqlite-d1-schema";
 
 describe("hosted site credits and no-expiry hosting", () => {
-  it("applies 0120 and 0005 migrations cleanly with matching schema and Apps D1 triggers", () => {
+  it("applies 0121 and 0005 migrations cleanly with matching schema and Apps D1 triggers", () => {
     const main = tracked(migratedDatabase());
     const apps = tracked(migratedAppsDatabase());
 
@@ -32,7 +32,7 @@ describe("hosted site credits and no-expiry hosting", () => {
   });
 
   it("keeps every site and deployment, and starts each site with no monthly limit", () => {
-    const database = tracked(migratedDatabase("0119_studio_explore_apps.sql"));
+    const database = tracked(migratedDatabase("0120_studio_explore_apps.sql"));
     database.exec(`
       INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at)
       VALUES ('user-1', 'email:one@example.test', 'one@example.test', 'One', NULL, 1, 1);
@@ -56,7 +56,7 @@ describe("hosted site credits and no-expiry hosting", () => {
     const deployments = rows("site_deployments");
 
     database.exec("BEGIN");
-    database.exec(migration("0120_hosted_site_credits.sql"));
+    database.exec(migration("0121_hosted_site_credits.sql"));
     database.exec("COMMIT");
 
     expect(sites).toHaveLength(3);

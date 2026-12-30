@@ -154,6 +154,10 @@ const LICENSE_ACTIONS = [
   "checkout_opened",
   "users_change_requested",
   "plan_change_requested",
+  "seat_assigned",
+  "seat_removed",
+  "seat_role_changed",
+  "organization_renamed",
   "cancel_requested",
   "cancel_kept",
   "renewal_resumed",
@@ -459,7 +463,7 @@ interface DesktopAnalyticsEvents {
   };
   limit_reached: {
     kind: "servers" | "members" | "license_users";
-    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked" | "link_only";
+    action: "shown" | "manage_clicked" | "confirmed" | "dismissed" | "contact_clicked";
     role?: "admin" | "member";
   };
   license_action: {
@@ -749,7 +753,9 @@ const SAFE_FAILURE_CODES = new Set<string>([
   "mcp_server_remove_failed",
   "mcp_server_toggle_failed",
   "member_limit_reached",
-  "license_users_full",
+  "organization_members_only",
+  "organization_license_needed",
+  "organization_licenses_full",
   "payment_open_failed",
   "checkout_failed",
   "export_failed",
@@ -805,7 +811,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   hosted_server_upsell: ["shown", "see_plans", "dismissed"],
   payment_due_banner: ["shown", "opened"],
   hosted_server_plans_action: HOSTED_SERVER_PLANS_ACTIONS,
-  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked", "link_only"],
+  limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked"],
   license_action: LICENSE_ACTIONS,
   onboarding_step: ["viewed", "next", "back", "skipped"],
   usage_limit_action: ["shown", "model_switched", "waited"],

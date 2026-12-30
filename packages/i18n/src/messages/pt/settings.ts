@@ -544,6 +544,8 @@ export const messages = {
     "No modo de digitação, o microfone fica desligado. No modo pressionar para falar no Mac e no Windows, mantenha o atalho do Glide pressionado em qualquer app para falar.",
   "settings.glide.start.screen.title": "Compartilhar a tela",
   "settings.glide.start.screen.description": "O Glide vê e usa a tela assim que abre. Ele não pergunta toda vez.",
+  "settings.glide.voice.title": "Reconhecimento de voz",
+  "settings.glide.voice.description": "O Glide usa o modelo de voz e os idiomas das configurações de Voz.",
   "settings.glide.reply.title": "Respostas na tela",
   "settings.glide.replySize.title": "Tamanho do texto",
   "settings.glide.replySize.description": "O Glide usa este tamanho quando o modelo não escolhe um.",

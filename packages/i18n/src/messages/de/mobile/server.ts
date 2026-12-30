@@ -469,6 +469,16 @@ export const messages = {
   "mobile.server.members.linkHint": "Teile einen einmaligen Link, um jemanden zu diesem Server einzuladen.",
   "mobile.server.members.updateFailed": "Dieses Mitglied konnte nicht aktualisiert werden. Versuche es erneut.",
   "mobile.server.members.limitCount": { other: "{count} von {limit} Mitgliedern" },
+  "mobile.server.members.licensed": "OpenBot-Lizenz",
+  "mobile.server.organization.access":
+    "Dieser Server gehört zu {name}. Nur Personen mit einer Lizenz können beitreten.",
+  "mobile.server.organization.emailHint":
+    "Nur der Eigentümer oder ein Administrator der Organisation kann eine Person ohne Lizenz einladen. Sie erhält eine freie Lizenz.",
+  "mobile.server.organization.linkHint":
+    "Über einen Link können nur Personen beitreten, die schon eine Lizenz haben. Um jemandem eine Lizenz zu geben, lade die Person per E-Mail ein.",
+  "mobile.server.organization.guest": "Gast",
+  "mobile.server.organization.noLicense": "Keine Lizenz",
+  "mobile.server.members.licensedCredits": { one: "{amount} Credit pro Monat", other: "{amount} Credits pro Monat" },
   "mobile.server.members.loadFailedTitle": "Die Mitglieder konnten nicht geladen werden",
   "mobile.server.members.empty": "Keine Mitglieder.",
   "mobile.server.members.loading": "Mitglieder werden geladen…",

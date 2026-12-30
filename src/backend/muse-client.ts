@@ -58,6 +58,7 @@ import {
   sameMcpServerConfigList,
   type WatchedMcpEnvironment,
   watchedMcpEnvironment,
+  withJsonForms,
 } from "./mcp-redaction";
 import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
@@ -599,7 +600,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       environment: watchedMcpEnvironment(configs),
       secretsSize: secrets.size,
       mcpValuesSize: this.#mcpValues.size,
-      secretValues: withJsonForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      secretValues: maskedForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
       secretTextMask: null,
       modelTextStreamMask: null,
     };
@@ -627,7 +628,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (cache.modelTextStreamMask) return cache.modelTextStreamMask;
     const shown = mcpShownServerOrigins(cache.configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    const values = withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
+    const values = maskedForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
     const mask = modelTextMask(values);
     cache.modelTextStreamMask = {
       holdBack: buildPrefixHoldBack(values),
@@ -1575,8 +1576,8 @@ function isModelText(item: MuseItem, field: string): boolean {
   return item.kind === "reasoning" && (field === "text" || field.startsWith("summary"));
 }
 
-function withJsonForms(values: readonly string[]): string[] {
-  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]).filter((value) => value.length >= 4);
+function maskedForms(values: readonly string[]): string[] {
+  return withJsonForms(values).filter((value) => value.length >= 4);
 }
 
 function buildPrefixHoldBack(values: readonly string[]): PrefixHoldBack {

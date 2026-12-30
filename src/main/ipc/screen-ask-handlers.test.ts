@@ -92,6 +92,7 @@ function register() {
     setSending: vi.fn(),
     showChat: vi.fn(),
     openMainChat: vi.fn(),
+    openVoiceSettings: vi.fn(),
     publishReplies: vi.fn(),
   };
   return { controller, call: bind(controller) };
@@ -248,6 +249,7 @@ describe("screen selection access", () => {
       expect(() => call("setCompact", sender, "typing")).toThrow();
       expect(() => call("setSending", sender, true)).toThrow();
       expect(() => call("openMainChat", sender)).toThrow();
+      expect(() => call("openVoiceSettings", sender)).toThrow();
       expect(() => call("showChat", sender, chat)).toThrow();
     }
     expect(() => call("previewShortcut", frame(PICKER), { ...shortcut, alt: false })).toThrow();
@@ -261,6 +263,7 @@ describe("screen selection access", () => {
     expect(controller.showChat).not.toHaveBeenCalled();
     expect(controller.setSending).not.toHaveBeenCalled();
     expect(controller.openMainChat).not.toHaveBeenCalled();
+    expect(controller.openVoiceSettings).not.toHaveBeenCalled();
     expect(await call("takeSnapshot", frame(PICKER))).toEqual(snapshot);
     expect(controller.takeSnapshot).toHaveBeenCalledWith(PICKER);
     await call("takeSnapshot", frame(WAITING));
@@ -287,6 +290,8 @@ describe("screen selection access", () => {
     expect(controller.setSending).toHaveBeenCalledWith(true);
     call("openMainChat", frame(PICKER));
     expect(controller.openMainChat).toHaveBeenCalledOnce();
+    call("openVoiceSettings", frame(PICKER));
+    expect(controller.openVoiceSettings).toHaveBeenCalledOnce();
     call("showChat", frame(PICKER), chat);
     expect(controller.showChat).toHaveBeenCalledWith(chat);
     controller.rendererId = OTHER;

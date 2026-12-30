@@ -399,6 +399,7 @@ import {
 import {
   applyServerRecovery,
   hostWithHidden,
+  organizationExcludesGuests,
   sameServerRecovery,
   serverFromHost,
   serverKind,
@@ -665,6 +666,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
+  const organizationMemberCountSignatures = useRef(new Map<string, string>());
+  const memberCountRequests = useRef(new Map<string, number>());
   const [memberCountByServer, setMemberCountByServer] = useState<Readonly<Record<string, number>>>({});
   if (!session) throw new Error("MobileWorkspaceProvider requires a signed-in mobile session.");
   const queryScope = useMemo<QueryScope>(
@@ -981,6 +984,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         restoredPageKeys.current.delete(serverId);
         persistedInputs.current.delete(serverId);
         presenceSignatures.current.delete(serverId);
+        organizationMemberCountSignatures.current.delete(serverId);
+        memberCountRequests.current.delete(serverId);
         for (const queryKey of [
           queryKeys.chatQueue(serverId),
           queryKeys.agentUsageLimits(queryScope, serverId),
@@ -1003,6 +1008,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
+      setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
       updateAgents((current) => current.filter((agent) => !serverIds.has(agent.serverId)));
@@ -1043,6 +1049,30 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     ],
   );
 
+  const refreshOrganizationMemberCount = useCallback(
+    (serverId: string) => {
+      const request = (memberCountRequests.current.get(serverId) ?? 0) + 1;
+      memberCountRequests.current.set(serverId, request);
+      void runTeamEffect(directory.listMembers(serverId))
+        .then((members) => {
+          if (memberCountRequests.current.get(serverId) !== request || removedServers.current.has(serverId)) return;
+          const server = serversRef.current.find((item) => item.id === serverId);
+          if (!organizationExcludesGuests(server)) return;
+          const count = members.filter((member) => member.status === "active" && !member.guest).length;
+          setMemberCountByServer((current) =>
+            current[serverId] === count ? current : { ...current, [serverId]: count },
+          );
+          rememberDrawerValues(serverId, { memberCount: count });
+        })
+        .catch(() => {
+          if (memberCountRequests.current.get(serverId) !== request) return;
+          organizationMemberCountSignatures.current.delete(serverId);
+          presenceSignatures.current.delete(serverId);
+        });
+    },
+    [directory],
+  );
+
   const installHosts = useCallback(
     (listed: readonly RemoteTeamHost[], confirmed = true) => {
       const hosts = listed.map((host) => {
@@ -1069,6 +1099,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const host of hosts) removedServers.current.delete(host.hostId);
         keepHosts(listed);
       }
+      const previousById = new Map(serversRef.current.map((server) => [server.id, server]));
+      for (const host of hosts) {
+        const previous = previousById.get(host.hostId);
+        const orgChanged = previous && (previous.organization !== host.organization || previous.hosted !== host.hosted);
+        if (orgChanged) {
+          presenceSignatures.current.delete(host.hostId);
+          organizationMemberCountSignatures.current.delete(host.hostId);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, host.hostId) });
+        }
+        if (organizationExcludesGuests(host) && (confirmed || orgChanged)) {
+          refreshOrganizationMemberCount(host.hostId);
+        }
+      }
       setServers((current) => {
         const previousServers = new Map(current.map((server) => [server.id, server]));
         const next = hosts.map((host) => {
@@ -1089,7 +1132,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           : (sortByPreference(shown.map((host) => ({ id: host.hostId })))[0]?.id ?? null),
       );
     },
-    [dropServerState, session.host?.hostId, sortByPreference, workspaceCache, keepHosts],
+    [
+      dropServerState,
+      session.host?.hostId,
+      sortByPreference,
+      workspaceCache,
+      keepHosts,
+      queryClient,
+      queryScope,
+      refreshOrganizationMemberCount,
+    ],
   );
 
   const directoryRefresh = useMemo(
@@ -2665,17 +2717,39 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         event.type === "channel-routines-changed"
       )
         return;
+      if (event.type === "member-licensed-changed") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, serverId) });
+        const server = serversRef.current.find((item) => item.id === serverId);
+        if (organizationExcludesGuests(server)) refreshOrganizationMemberCount(serverId);
+        return;
+      }
       if (event.type === "team-presence") {
-        const signature = JSON.stringify(
+        const server = serversRef.current.find((item) => item.id === serverId);
+        const excludesGuests = organizationExcludesGuests(server);
+        const signature = JSON.stringify([
+          server?.organization ?? null,
+          excludesGuests,
           event.snapshot.members.map((member) => [member.id, member.role, member.disabled, member.online]),
-        );
+        ]);
         if (presenceSignatures.current.get(serverId) !== signature) {
           presenceSignatures.current.set(serverId, signature);
-          const members = event.snapshot.members.filter((member) => !member.disabled).length;
-          setMemberCountByServer((current) =>
-            current[serverId] === members ? current : { ...current, [serverId]: members },
-          );
-          rememberDrawerValues(serverId, { memberCount: members });
+          if (excludesGuests) {
+            const countSignature = JSON.stringify([
+              server?.organization ?? null,
+              event.snapshot.members.map((member) => [member.id, member.role, member.disabled]),
+            ]);
+            if (organizationMemberCountSignatures.current.get(serverId) !== countSignature) {
+              organizationMemberCountSignatures.current.set(serverId, countSignature);
+              refreshOrganizationMemberCount(serverId);
+            }
+          } else {
+            organizationMemberCountSignatures.current.delete(serverId);
+            const members = event.snapshot.members.filter((member) => !member.disabled).length;
+            setMemberCountByServer((current) =>
+              current[serverId] === members ? current : { ...current, [serverId]: members },
+            );
+            rememberDrawerValues(serverId, { memberCount: members });
+          }
           void queryClient.invalidateQueries({ queryKey: queryKeys.serverMembers(queryScope, serverId) });
           void queryClient.invalidateQueries({ queryKey: queryKeys.serverInvites(queryScope, serverId) });
         }
@@ -2814,6 +2888,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       applyLiveActivityEvent,
       channelStore,
       applySidebarLayout,
+      refreshOrganizationMemberCount,
       applyHostHidden,
       applyHostColors,
       loadConversation,

@@ -518,6 +518,8 @@ export const messages = defineMessages("settings", {
   "settings.glide.start.screen.title": "Share the screen",
   "settings.glide.start.screen.description":
     "Glide sees and uses the screen as soon as it opens. It does not ask each time.",
+  "settings.glide.voice.title": "Speech recognition",
+  "settings.glide.voice.description": "Glide uses the speech model and languages from Voice settings.",
   "settings.glide.reply.title": "Replies on the screen",
   "settings.glide.replySize.title": "Text size",
   "settings.glide.replySize.description": "Glide uses this size when the model does not choose one.",

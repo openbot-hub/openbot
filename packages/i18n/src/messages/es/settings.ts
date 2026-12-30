@@ -547,6 +547,8 @@ export const messages = {
     "En el modo de escritura, el micrófono permanece apagado. En el modo de pulsar para hablar en Mac y Windows, mantén pulsado el atajo de Glide en cualquier aplicación para hablar.",
   "settings.glide.start.screen.title": "Compartir la pantalla",
   "settings.glide.start.screen.description": "Glide ve y usa la pantalla en cuanto se abre. No pregunta cada vez.",
+  "settings.glide.voice.title": "Reconocimiento de voz",
+  "settings.glide.voice.description": "Glide usa el modelo de voz y los idiomas de los ajustes de Voz.",
   "settings.glide.reply.title": "Respuestas en la pantalla",
   "settings.glide.replySize.title": "Tamaño del texto",
   "settings.glide.replySize.description": "Glide usa este tamaño cuando el modelo no elige uno.",

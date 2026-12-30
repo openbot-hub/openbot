@@ -562,6 +562,7 @@ export const STORY_PRESENCE: TeamPresenceSnapshot = {
       disabled: false,
       online: true,
       typingAgentId: "chief",
+      licensed: true,
     },
     {
       id: "member-jon",
@@ -741,6 +742,8 @@ export const STORY_TEAM_MEMBERS: TeamMemberSummary[] = STORY_PRESENCE.members.ma
   role: member.role,
   createdAt: member.createdAt,
   disabled: member.disabled,
+  ...(member.licensed ? { licensed: true } : {}),
+  ...(member.guest ? { guest: true } : {}),
 }));
 
 const ALICE = { id: "member-alice", name: "Alice Chen" };

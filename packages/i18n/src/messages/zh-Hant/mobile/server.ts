@@ -448,6 +448,14 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} / {limit} 位成員",
   },
+  "mobile.server.members.licensed": "OpenBot 許可證",
+  "mobile.server.organization.access": "此伺服器屬於 {name}。只有擁有許可證的人可以加入。",
+  "mobile.server.organization.emailHint":
+    "只有該組織的所有者或管理者可以邀請沒有許可證的人。對方會獲得一份空閒許可證。",
+  "mobile.server.organization.linkHint": "只有已擁有許可證的人可以透過連結加入。要給某人許可證，請透過郵件邀請。",
+  "mobile.server.organization.guest": "訪客",
+  "mobile.server.organization.noLicense": "無許可證",
+  "mobile.server.members.licensedCredits": { other: "每月 {amount} 點數" },
   "mobile.server.members.loadFailedTitle": "無法載入成員",
   "mobile.server.members.empty": "暫無成員。",
   "mobile.server.members.loading": "成員載入中…",

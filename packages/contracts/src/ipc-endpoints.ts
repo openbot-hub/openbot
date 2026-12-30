@@ -926,8 +926,10 @@ import type {
   LicenseCheckoutRequest,
   LicensePlanRequest,
   LicenseRenewalRequest,
+  LicenseSeatRequest,
   LicenseState,
   LicenseUsersRequest,
+  OrganizationRequest,
 } from "./license";
 import type { MarketplaceListingLink } from "./marketplace-links";
 import type { McpInstallRequest } from "./mcp-install-links";
@@ -1155,6 +1157,7 @@ export const IPC_ENDPOINTS = {
     getModelStatus: request<undefined, VoiceModelStatus>()("voice:get-model-status"),
     getModelStatuses: request<undefined, VoiceModelStatus[]>()("voice:get-model-statuses"),
     prepareModel: request<undefined, VoiceModelStatus>()("voice:prepare-model"),
+    ensureDefaultModel: request<undefined, void>()("voice:ensure-default-model"),
     downloadModel: request<VoiceModelRequest, VoiceModelStatus>()("voice:download-model"),
     cancelModelDownload: request<VoiceModelRequest, VoiceModelStatus>()("voice:cancel-model-download"),
     removeModel: request<VoiceModelRequest, VoiceModelStatus>()("voice:remove-model"),
@@ -1291,6 +1294,8 @@ export const IPC_ENDPOINTS = {
     showChat: request<ScreenAskChat, void>()("screen-ask:show-chat"),
     openMainChat: request<undefined, void>()("screen-ask:open-main-chat"),
     focusChat: event<ScreenAskTarget>()("screen-ask:focus-chat"),
+    openVoiceSettings: request<undefined, void>()("screen-ask:open-voice-settings"),
+    focusVoiceSettings: event<undefined>()("screen-ask:focus-voice-settings"),
     watch: event<ScreenAskTarget | null>()("screen-ask:watch"),
     publishReplies: request<ScreenAskReplies, void>()("screen-ask:publish-replies"),
     replies: event<ScreenAskReplies>()("screen-ask:replies"),
@@ -1912,6 +1917,8 @@ export const IPC_ENDPOINTS = {
     claimReminder: request<string, boolean>()("license:claim-reminder"),
     openCheckout: request<LicenseCheckoutRequest, void>()("license:open-checkout"),
     setUsers: request<LicenseUsersRequest, LicenseState>()("license:set-users"),
+    changeSeat: request<LicenseSeatRequest, LicenseState>()("license:change-seat"),
+    renameOrganization: request<OrganizationRequest, LicenseState>()("license:rename-organization"),
     changePlan: request<LicensePlanRequest, LicenseState>()("license:change-plan"),
     setRenewal: request<LicenseRenewalRequest, LicenseState>()("license:set-renewal"),
   },

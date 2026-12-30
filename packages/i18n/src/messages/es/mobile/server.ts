@@ -460,6 +460,15 @@ export const messages = {
   "mobile.server.members.linkHint": "Comparte un enlace de un solo uso para invitar a alguien a este servidor.",
   "mobile.server.members.updateFailed": "No se pudo actualizar este miembro. Inténtalo de nuevo.",
   "mobile.server.members.limitCount": { other: "{count} de {limit} miembros" },
+  "mobile.server.members.licensed": "Licencia de OpenBot",
+  "mobile.server.organization.access": "Este servidor pertenece a {name}. Solo pueden unirse personas con licencia.",
+  "mobile.server.organization.emailHint":
+    "Solo el propietario o un administrador de la organización puede invitar a una persona sin licencia. Recibe una licencia libre.",
+  "mobile.server.organization.linkHint":
+    "Con un enlace solo pueden unirse personas que ya tienen licencia. Para dar una licencia a una persona, invítala por correo.",
+  "mobile.server.organization.guest": "Invitado",
+  "mobile.server.organization.noLicense": "Sin licencia",
+  "mobile.server.members.licensedCredits": { one: "{amount} crédito al mes", other: "{amount} créditos al mes" },
   "mobile.server.members.loadFailedTitle": "No se pudieron cargar los miembros",
   "mobile.server.members.empty": "No hay miembros.",
   "mobile.server.members.loading": "Cargando miembros…",

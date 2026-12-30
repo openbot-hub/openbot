@@ -11,6 +11,7 @@ const MOBILE_LAN_PATHS = new Set([
   "/v1/me/avatar",
   "/v1/me/computer-link",
   "/v1/me/billing/",
+  "/v1/me/license/",
   "/v1/me/credits/",
   "/v1/me/credits/activity",
   "/v1/me/credits/transfer",

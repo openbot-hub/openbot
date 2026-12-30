@@ -55,6 +55,7 @@
     "./features/account/AccountLogin": "./src/features/account/AccountLogin.tsx",
     "./features/account/AccountMenu": "./src/features/account/AccountMenu.tsx",
     "./features/account/LanguageWheel": "./src/features/account/LanguageWheel.tsx",
+    "./features/account/LicensedMark": "./src/features/account/LicensedMark.tsx",
     "./features/account/AccountUpdateIsland": "./src/features/account/AccountUpdateIsland.tsx",
     "./features/account/AppLoadingScreen": "./src/features/account/AppLoadingScreen.tsx",
     "./features/account/AppLoadingShell": "./src/features/account/AppLoadingShell.tsx",

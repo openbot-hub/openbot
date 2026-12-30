@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "すべての残高を表示",
   "mobile.settings.credits.onServers": { other: "{amount}台のサーバーにクレジットがあります" },
   "mobile.settings.credits.yours": "個人アカウント",
+  "mobile.settings.credits.activity.license": "ライセンスのクレジット",
+  "mobile.settings.credits.activity.licenseExpired": "ライセンスのクレジット終了",
   "mobile.settings.credits.move.serverHas": { other: "{name} に{amount}クレジットあります" },
   "mobile.settings.credits.move.from": "移動元",
   "mobile.settings.credits.move.to": "移動先",

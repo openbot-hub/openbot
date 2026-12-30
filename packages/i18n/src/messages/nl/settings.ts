@@ -529,6 +529,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Scherm delen",
   "settings.glide.start.screen.description":
     "Glide ziet en gebruikt het scherm zodra het opent. Het vraagt niet elke keer.",
+  "settings.glide.voice.title": "Spraakherkenning",
+  "settings.glide.voice.description": "Glide gebruikt het spraakmodel en de talen uit de spraakinstellingen.",
   "settings.glide.reply.title": "Antwoorden op het scherm",
   "settings.glide.replySize.title": "Tekstgrootte",
   "settings.glide.replySize.description": "Glide gebruikt deze grootte als het model er geen kiest.",

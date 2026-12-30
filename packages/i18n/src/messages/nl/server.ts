@@ -115,6 +115,10 @@ export const messages = {
   "server.add.billing.monthly": "Maandelijks",
   "server.add.billing.yearly": "Jaarlijks",
   "server.add.billing.save": "Bespaar {percent}%",
+  "server.add.license.minimum": {
+    one: "Er is nu {count} licentie toegewezen, dus je kunt niet minder kiezen.",
+    other: "Er zijn nu {count} licenties toegewezen, dus je kunt niet minder kiezen.",
+  },
   "server.add.billedMonthly": "Maandelijks gefactureerd",
   "server.add.billedYearly": "{price} jaarlijks gefactureerd",
   "server.add.yearlySaving": "Bespaar {amount}",
@@ -697,6 +701,21 @@ export const messages = {
   "server.invite.description":
     "Eenmalige uitnodigingen verlopen na 24 uur. Een permanente link verloopt nooit en werkt voor iedereen die hem heeft.",
   "server.invite.method": "Uitnodigingsmethode",
+  "server.organization.owner": "Deze server hoort bij {name}",
+  "server.organization.access": "Alleen personen met een licentie kunnen deelnemen.",
+  "server.organization.inviteDescription":
+    "Eenmalige uitnodigingen verlopen na 24 uur. Een permanente link verloopt nooit.",
+  "server.organization.emailHint":
+    "Alleen de eigenaar of een beheerder van de organisatie kan een persoon zonder licentie uitnodigen. Die krijgt een vrije licentie.",
+  "server.organization.linkHint":
+    "Met een link kunnen alleen personen deelnemen die al een licentie hebben. Nodig iemand per e-mail uit om die persoon een licentie te geven.",
+  "server.organization.guest": "Gast",
+  "server.organization.guestLicense": "Licentie van een andere organisatie",
+  "server.organization.noLicense": "Geen licentie",
+  "server.organization.unlicensed":
+    "Personen zonder licentie houden hun toegang. Geef ze een licentie bij de facturering in de instellingen.",
+  "server.organization.unlicensedAdmin":
+    "Personen zonder licentie houden hun toegang. Een beheerder van de organisatie kan ze een licentie geven.",
   "server.invite.email": "E-mail",
   "server.invite.link": "Uitnodigingslink",
   "server.invite.permaLink": "Vaste link",
@@ -724,13 +743,16 @@ export const messages = {
     other:
       "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
   },
+  "server.invite.fullLicense": {
+    one: "Deze server heeft het maximum van {count} lid. Neem meer licenties in Instellingen > Facturering om meer mensen uit te nodigen. Je server kan dan één persoon per licentie hebben.",
+    other:
+      "Deze server heeft het maximum van {count} leden. Neem meer licenties in Instellingen > Facturering om meer mensen uit te nodigen. Je server kan dan één persoon per licentie hebben.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
     other:
       "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
   },
-  "server.invite.planFullLicense":
-    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",

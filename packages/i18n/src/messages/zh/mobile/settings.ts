@@ -43,6 +43,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "查看所有余额",
   "mobile.settings.credits.onServers": { other: "{amount} 台服务器有积分" },
   "mobile.settings.credits.yours": "个人账户",
+  "mobile.settings.credits.activity.license": "许可证积分",
+  "mobile.settings.credits.activity.licenseExpired": "许可证积分已到期",
   "mobile.settings.credits.move.serverHas": { other: "{name} 有 {amount} 积分" },
   "mobile.settings.credits.move.from": "转出方",
   "mobile.settings.credits.move.to": "接收方",

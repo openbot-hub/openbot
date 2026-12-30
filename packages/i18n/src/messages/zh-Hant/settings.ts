@@ -487,6 +487,8 @@ export const messages = {
     "在打字模式下，麥克風會保持關閉。在 Mac 和 Windows 的按住說話模式下，在任意應用中按住 Glide 快速鍵即可說話。",
   "settings.glide.start.screen.title": "共享螢幕",
   "settings.glide.start.screen.description": "Glide 一開啟就檢視和使用螢幕，不會每次詢問。",
+  "settings.glide.voice.title": "語音識別",
+  "settings.glide.voice.description": "Glide 使用語音設定中的語音模型和語言。",
   "settings.glide.reply.title": "螢幕上的回覆",
   "settings.glide.replySize.title": "文字大小",
   "settings.glide.replySize.description": "模型未選擇大小時，Glide 使用此大小。",

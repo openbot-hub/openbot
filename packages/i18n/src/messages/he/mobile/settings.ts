@@ -47,6 +47,8 @@ export const messages = {
     other: "יש קרדיטים ב־{amount} שרתים",
   },
   "mobile.settings.credits.yours": "חשבון אישי",
+  "mobile.settings.credits.activity.license": "קרדיטים של הרישיון",
+  "mobile.settings.credits.activity.licenseExpired": "הקרדיטים של הרישיון הסתיימו",
   "mobile.settings.credits.move.serverHas": {
     one: "בשרת {name} יש קרדיט אחד",
     two: "בשרת {name} יש שני קרדיטים",

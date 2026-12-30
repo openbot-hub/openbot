@@ -425,8 +425,9 @@ stays the accountable owner, for abuse reports, blocks and account deletion. The
 `/v1/sites` request when it is a registered server. The Worker checks the hash and that the host owner
 is the request user; a wrong token is refused with 401, never counted as unlinked. A server with a
 custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 5, Standard 10, Pro 50) has its
-own active-site limit. The other servers of the account share one pool: 3 sites for each user of an
-entitled license (`LICENSE_SITES_PER_USER`), else 3 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
+own active-site limit. The other servers of the account share one pool of 3 sites, with a license
+(`LICENSE_SITES_PER_USER`) or without it (`HOSTED_SITE_SHARED_FREE_LIMIT`). The buyer of a license from
+before the seats keeps 3 sites for each license seat until `licenses.legacy_benefits_until`. The pool is for
 the account, not for each server, so more self-hosted servers do not give more sites. An account has at
 most 300 active sites on its pool and plan servers (`HOSTED_SITE_LIMITS.accountSites`); sites on a
 custom-limit server do not count, so staff can lift the cap for one customer with a custom row. A
@@ -2066,6 +2067,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-download-v1` | Measure and delete the CLI that the host downloaded for a provider that is off. Protocol 10 only | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
+| `member-licensed-v1` | Broadcasts `member-licensed-changed` events with licensed `memberIds` on the event socket, for the license badge. The host gets it from the account service. Protocol 10 only | none |
 | `usage-refresh-v1` | Read the plan usage of one provider now, because the user asked for it (`/v1/usage/refresh`). The answer only says if a read failed. See [Usage read pacing](providers.md#usage-read-pacing). Protocol 10 only | `agent` |
 | `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
@@ -2924,11 +2926,11 @@ the account with the same email, or makes a new one. When the ID token has no `e
 uses `preferred_username` (Entra ID). A claim `email_verified: false` is refused.
 
 A person who finishes company sign-in joins the server as `member` with no invitation
-(`RemoteControlPlane.joinByCompanySignIn`). The join uses the same seat checks as an invitation: the
-member limit of the server and the license users of the owner. The rules:
+(`RemoteControlPlane.joinByCompanySignIn`). The join uses the same check for a free place as an
+invitation. The rules:
 
 - A revoked membership (the owner removed the person, or the person left) stays revoked at sign-in.
-- With no free seat, the sign-in still gives a session, the join does not occur, and the Worker logs
+- With no free place, the sign-in still gives a session, the join does not occur, and the Worker logs
   a warning with the host ID.
 - A join ends the earlier remote sessions of the person on that server and sends
   `account-servers-changed`, so the clients of the person show the server.
@@ -3069,7 +3071,8 @@ another place.
 
 The license is a second Stripe product next to the server plans
 (`packages/contracts/src/license.ts`). One account has at most one open license. Its subscription
-quantity is the number of users. There are two tiers, Starter and Team. Each tier has a monthly and a
+quantity is the number of seats (`users` in the code). The buyer gives each seat to an email address,
+and the account with that email address has a license for each person ([Licensed seats](#licensed-seats)). There are two tiers, Starter and Team. Each tier has a monthly and a
 yearly price, and each of these has a bundle price for an account that pays for a hosted server. That
 gives 8 Stripe prices (`LICENSE_PLANS`):
 
@@ -3099,9 +3102,8 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - A server create can order a license (`license: {tier, users}` in `POST /v2/hosting/servers`). The
   Worker refuses a Team license on a Starter server, and more Team users than the server plan has
   members (400 `invalid_hosted_server_request`). An account with an open license gets 409
-  `license_exists`. Fewer users than the people in use get 409
-  `license_users_in_use`, as a license checkout does. One Checkout page then has 2 line items: the server price, and the license bundle
-  price for the same interval and currency, with the users as its quantity. The customer pays one
+  `license_exists`. One Checkout page then has 2 line items: the server price, and the license bundle
+  price for the same interval and currency, with the seats as its quantity. The customer pays one
   invoice. On the first sync of the paid subscription, `LicenseService.splitOrder` makes a license
   subscription with the metadata `openbot_order_subscription` (the server subscription), anchored at
   the server period end with `proration_behavior=none`, so its first invoice is 0. Then it deletes the
@@ -3141,15 +3143,15 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   the owner cancels at the period end and buys again.
 - The `licenses` table stores `tier`, `billing_interval` and `bundle` (migration `0041`). NULL is Team
   monthly.
-- Users are people, not servers or computers: the owner, plus each distinct account that is an
-  active member (`remote_memberships`) of a server that the owner owns. AI agents and chat-app
-  participants do not count.
-- While the license is open, it is a hard limit. `RemoteControlPlane` adds
-  `LICENSE_SEAT_AVAILABLE_SQL` to the member seat check of an invite accept and a reactivation, in the
-  same statement as the server plan limit. A full license refuses a new person with 409
-  `license_users_full`. A person that the license already counts can join another server of the
-  owner. Members who joined before are never removed. Without an open license, only the server plan
-  limit (`getServerEntitlement`) applies.
+- Seats are for accounts, not for servers or computers. A server join never takes a seat. AI agents and
+  chat-app participants do not count.
+- A Team license buyer has one organization. License assignments belong to email addresses, and one person can
+  belong to many organizations. Servers owned by the buyer without a custom member limit belong to that
+  organization and show its name. A new member must have a license from that organization, or join as a
+  guest with a license from another organization. Guests do not count against self-hosted organization
+  limits, while hosted plan limits count every active member. Removing a Team license revokes the person's
+  memberships and pending email invites in the buyer's organization servers, and losing the last external
+  license revokes guest memberships on organization servers. Free servers keep the existing three-person flow.
 - `apps/auth-api/src/server/license-service.ts` owns the `licenses` D1 table (migration `0038`).
   The billing webhook gives a subscription with the license lookup key to `LicenseService.sync` and
   writes nothing to `billing_subscriptions`. A Worker before the license sees an unknown plan and
@@ -3162,16 +3164,19 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   pause. It keeps the original claim.
   A client with the old local `shown` flag makes the same request without opening the reminder.
   The local `claimed` flag then prevents further requests. Account deletion clears the account flag.
-- The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan` and `/renewal`. The
+- The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan`,
+  `/renewal`, `/seats` and `/organization`. The
   state is `available: false` only when the Worker has no billing, and the app then shows nothing.
   When Stripe has no active license price (it is archived to pause sales), checkout returns 503
   `license_unavailable`, and the app shows a toast with the sales address. An app on a Worker
   without these routes gets 404 and also shows nothing.
 - A Stripe customer pays in one currency, so a new license uses the currency of the account's open
   subscriptions, and a server checkout in another currency gets 409 `billing_currency`. Add server
-  opens in that currency and does not let the user change it. Checkout cannot buy fewer users than are in use. An increase is charged at once
-  (`always_invoice`). A decrease starts at the next invoice and cannot go below the users in use or
-  below 5. The subscription metadata `openbot_paid_users` and `openbot_paid_period_end` keep the
+  opens in that currency and does not let the user change it. A new order can be smaller than the
+  retained seats, and the surplus retained seats are removed when the license opens. An increase is
+  charged at once
+  (`always_invoice`). A decrease starts at the next invoice and cannot go below the assigned seats or
+  below 2. The subscription metadata `openbot_paid_users` and `openbot_paid_period_end` keep the
   users paid in the current period, so an increase after a decrease charges only the users above
   that number.
 - Checkout keeps one open page that sells a license for each account: a license page, or a server
@@ -3184,16 +3189,73 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - Refunds are by email only; the app and the Worker have no refund action. A customer emails
   licenses@openbot.run within 24 hours of the first payment for a refund less a €3 / $3.60 /
   13.20 zł fee, once per account. There are no refunds for later changes.
-- When the owner of a full license creates an invite, the members section asks to add 1 user and
-  shows the extra price, then adds the user and creates the invite. A 1-user license changes to Team
-  monthly for 5 users in place of the added user. At 25 users it shows "Contact
-  us" and creates no invite. An email invite to a person whom the license already counts skips this
-  step. A link invite cannot know who accepts, so its step also offers "Create link only": it makes
-  the link with no license change. People whom the license counts join with it; a new person gets
-  `license_users_full` while the license is full. Admins get no step; the join tells the person that
-  the license is full.
+- When a self-hosted server has no free places or licenses for a new member, an owner with a license who
+  creates an invite gets a step that adds the needed licenses, or changes a 1-user license to Team, and
+  shows the extra price. For an email invite to an organization server, creating the invite assigns an
+  organization license when the person does not already have one. An owner with no license, and an admin
+  without free licenses, cannot invite past the limit.
 - Desktop calls the `license` IPC group; the web client calls the browser routes. Both render
   `@openbot/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
+
+### Licensed seats
+
+The product text calls a seat a "license": a person who has a seat "has a license". Do not show "seat"
+or "Premium" in the product. The legal name of the license stays "Commercial License", and the agreement
+keeps "Seat". Decided by the developer on 2026-12-28.
+
+`license_seats` (main D1, migration `0119`) has one row for each assigned seat: the buyer, the seat
+number and the email address. `apps/auth-api/src/server/license-seats.ts` owns it.
+
+- **Who has a license.** The account whose email address is on a seat, when the seat number is not more
+  than `licenses.users` and the license is `active`, `trialing`, or `past_due` before its period end
+  (`licensedUserIds`). An address with no account waits: the first sign-in with it has the license. No
+  code runs at the sign-in, because each read joins the seat and the account by email address.
+- **Assign and remove.** `POST /v1/me/license/seats` with `{action: "assign" | "remove" | "make_admin" | "make_member", email, ownerEmail?}`.
+  `make_admin` and `make_member` are owner-only on Team licenses. An organization admin can pass
+  `ownerEmail` with `assign` or `remove` to manage member seats of that organization. The
+  first sync of a license gives seat 1 to the buyer, who can remove it and give it to another person.
+  With no free seat the answer is 409 `license_seats_full`. When the seats go down, `moveSeatsBelow`
+  moves people from the highest seat numbers to the free lower ones. A new person gets the lowest free
+  seat that has no live credit grant, and a person who comes back gets the seat that gave them credits
+  (`preferredSeat`). When the grants cannot be read, the lowest free seat is used.
+- **Email.** A person gets an email when they get a seat (`assigned`) and when they lose it (`removed`).
+  The second one goes only to an address that has an OpenBot account, and not to the buyer. The buyer
+  does not see if it was sent. One license sends each of the two at most once in 7 days to an address,
+  but a `removed` email permits one more `assigned` email. One license sends at most 50 of each in a day,
+  or its number of seats when that is more. The email shows the address of the buyer.
+- **Privacy.** The buyer sees only the email address of a person, never if an account exists or its
+  name. A person with a seat sees the name and the email address of the buyer (`coveredBy`).
+- **Self-hosted servers.** The limit of a server with no hosted plan and no custom limit is the number
+  of seats that its owner bought, and at least 3. On a free or Starter server, each active member counts,
+  the owner included. On a self-hosted Team organization server, guests with a license from another
+  organization do not count against the owner's limit; hosted plan limits count every active member. The
+  limit applies to each server of the owner. The join, the company sign-in and the reactivation check it
+  in the same statement as the write. A full server refuses with 409 `member_limit_reached`. A license
+  does not change a custom limit or the limit of a hosted plan. Decided by the developer on 2026-12-28.
+- **Credits.** Each licensed account gets 50 credits a month (`LICENSE_SEAT_MONTHLY_CREDITS`). The
+  source of the grant is the license and the seat number, so a seat that moves to another person gives
+  no second grant in the same month. A person has one live seat grant per license in a month. A seat that
+  is assigned more than 3 days after the start of the month gets the part of the credits for the days
+  that remain.
+- **Badge.** `GET /v1/me/license` has `licensed`, for the account menu and the profile. The members
+  route of the account service gives `licensed` for each member to the host, and `member-licensed-v1`
+  sends it to the clients for the member list. The host reads it with its next directory sync, so the
+  badge of a teammate can be late.
+- **Licenses from before the seats.** The migration gives seat 1 to each buyer. The scheduled
+  `sweepLicenseSeats` then gives the other seats to the active members of the buyer's servers, by join
+  date, and sets `licenses.seats_assigned_at`. `legacy_benefits_until` is the end of the paid period,
+  and at least 30 days after the migration. Until then the buyer keeps the old monthly credits (Team:
+  100, and 50 for each user after the first) and the old site limit, and the other seats get no
+  credits. The buyer gets no email about this.
+- **End of a license.** The seats stay for 28 days after the last license of the buyer ends, so a buyer who
+  comes back in that time keeps their people. Then `sweepLicenseSeats` deletes all of them, because the
+  license agreement promises this in 30 days (clause 7.6). `licenses.ended_at` is the time of the first
+  sync with an ended status. A later sync does not move it, and a new open status clears it. A row that
+  an older Worker ended has no `ended_at` and uses `updated_at`.
+- **Released clients.** The host list still sends `memberLimit` and `licenseRaisesMemberLimit`. The
+  second one is `true` only for the owner of a self-hosted server who has a valid license and no custom
+  limit. `used` in the license state is at least 1, because an older client expects the
+  buyer to use a seat. The Worker does not send `license_users_full` now.
 
 ## Servers on this computer
 

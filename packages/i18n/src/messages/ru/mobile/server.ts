@@ -528,6 +528,20 @@ export const messages = {
     many: "Участников: {count} из {limit}",
     other: "Участников: {count} из {limit}",
   },
+  "mobile.server.members.licensed": "Лицензия OpenBot",
+  "mobile.server.organization.access": "Этот сервер принадлежит {name}. Присоединиться могут только люди с лицензией.",
+  "mobile.server.organization.emailHint":
+    "Пригласить человека без лицензии может только владелец или админ организации. Он получит свободную лицензию.",
+  "mobile.server.organization.linkHint":
+    "По ссылке могут присоединиться только люди, у которых уже есть лицензия. Чтобы дать человеку лицензию, пригласите его по почте.",
+  "mobile.server.organization.guest": "Гость",
+  "mobile.server.organization.noLicense": "Нет лицензии",
+  "mobile.server.members.licensedCredits": {
+    one: "{amount} кредит в месяц",
+    few: "{amount} кредита в месяц",
+    many: "{amount} кредитов в месяц",
+    other: "{amount} кредита в месяц",
+  },
   "mobile.server.members.loadFailedTitle": "Не удалось загрузить участников",
   "mobile.server.members.empty": "Пока нет участников.",
   "mobile.server.members.loading": "Участники загружаются…",

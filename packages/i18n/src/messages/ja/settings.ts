@@ -511,6 +511,8 @@ export const messages = {
     "文字入力モードではマイクはオフのままです。Mac と Windows のプッシュトゥトークでは、どのアプリでも Glide のショートカットを押したまま話せます。",
   "settings.glide.start.screen.title": "画面を共有する",
   "settings.glide.start.screen.description": "Glide は開いてすぐに画面を表示して操作します。毎回は確認しません。",
+  "settings.glide.voice.title": "音声認識",
+  "settings.glide.voice.description": "Glide は音声設定の音声モデルと言語を使用します。",
   "settings.glide.reply.title": "画面上の返答",
   "settings.glide.replySize.title": "文字サイズ",
   "settings.glide.replySize.description": "モデルがサイズを選ばないときに使います。",

@@ -180,7 +180,7 @@ export const messages = {
   "server.add.use.work": "Kerja",
   "server.add.license.people": "Orang di tempat kerja",
   "server.add.license.minimum": {
-    other: "Saat ini {count} orang menggunakan server Anda. Anda tidak dapat memilih jumlah yang lebih sedikit.",
+    other: "Saat ini {count} lisensi sudah diberikan. Anda tidak dapat memilih jumlah yang lebih sedikit.",
   },
   "server.add.license.bundle": "Paket gabungan −{percent}%",
   "server.add.license.included": "Termasuk {license}",
@@ -789,6 +789,21 @@ export const messages = {
   "server.invite.description":
     "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa dan dapat digunakan siapa pun yang memilikinya.",
   "server.invite.method": "Metode undangan",
+  "server.organization.owner": "Server ini milik {name}",
+  "server.organization.access": "Hanya orang dengan lisensi yang dapat bergabung.",
+  "server.organization.inviteDescription":
+    "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa.",
+  "server.organization.emailHint":
+    "Hanya pemilik atau admin organisasi yang dapat mengundang orang tanpa lisensi. Mereka mendapat lisensi yang belum dipakai.",
+  "server.organization.linkHint":
+    "Hanya orang yang sudah punya lisensi yang dapat bergabung dengan tautan. Untuk memberi seseorang lisensi, undang lewat email.",
+  "server.organization.guest": "Tamu",
+  "server.organization.guestLicense": "Lisensi dari organisasi lain",
+  "server.organization.noLicense": "Tanpa lisensi",
+  "server.organization.unlicensed":
+    "Orang tanpa lisensi tetap memiliki akses. Beri mereka lisensi di bagian penagihan pada pengaturan.",
+  "server.organization.unlicensedAdmin":
+    "Orang tanpa lisensi tetap memiliki akses. Admin organisasi dapat memberi mereka lisensi.",
   "server.invite.email": "Email",
   "server.invite.link": "Tautan undangan",
   "server.invite.permaLink": "Tautan permanen",
@@ -814,12 +829,14 @@ export const messages = {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
   },
+  "server.invite.fullLicense": {
+    other:
+      "Server ini telah mencapai batas {count} anggota. Untuk mengundang lebih banyak orang, tambah lisensi di Pengaturan > Tagihan. Server Anda kemudian dapat memiliki satu orang untuk setiap lisensi.",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
   },
-  "server.invite.planFullLicense":
-    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",

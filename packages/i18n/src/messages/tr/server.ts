@@ -118,8 +118,8 @@ export const messages = {
   "server.add.use.work": "İş",
   "server.add.license.people": "İşteki kişiler",
   "server.add.license.minimum": {
-    one: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
-    other: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
+    one: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
+    other: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
   },
   "server.add.license.bundle": "Paket −%{percent}",
   "server.add.license.included": "Dahil: {license}",
@@ -658,6 +658,21 @@ export const messages = {
   "server.invite.description":
     "Tek kullanımlık davetler 24 saat sonra sona erer. Kalıcı bağlantı hiç sona ermez ve bağlantıya sahip herkes için çalışır.",
   "server.invite.method": "Davetin yolu",
+  "server.organization.owner": "Bu sunucu {name} kuruluşuna ait",
+  "server.organization.access": "Yalnızca lisansı olan kişiler katılabilir.",
+  "server.organization.inviteDescription":
+    "Tek kullanımlık davetlerin süresi 24 saat sonra dolar. Kalıcı bir bağlantının süresi dolmaz.",
+  "server.organization.emailHint":
+    "Lisansı olmayan bir kişiyi yalnızca kuruluşun sahibi veya bir admini davet edebilir. Boş bir lisans alır.",
+  "server.organization.linkHint":
+    "Bağlantıyla yalnızca zaten lisansı olan kişiler katılabilir. Birine lisans vermek için onu e-posta ile davet edin.",
+  "server.organization.guest": "Konuk",
+  "server.organization.guestLicense": "Başka bir kuruluşun lisansı",
+  "server.organization.noLicense": "Lisans yok",
+  "server.organization.unlicensed":
+    "Lisansı olmayan kişiler erişimini korur. Ayarların faturalandırma bölümünden onlara lisans verin.",
+  "server.organization.unlicensedAdmin":
+    "Lisansı olmayan kişiler erişimini korur. Kuruluşun bir admini onlara lisans verebilir.",
   "server.invite.email": "E-posta adresi",
   "server.invite.link": "Davet linki",
   "server.invite.permaLink": "Süresiz link",
@@ -685,13 +700,16 @@ export const messages = {
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için Faturalama bölümünde planı değiştirin.",
   },
+  "server.invite.fullLicense": {
+    one: "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+    other:
+      "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
   },
-  "server.invite.planFullLicense":
-    "Lisansınızda boş kullanıcı yok, bu yüzden yeni bir kişi lisansınıza da 1 kullanıcı ekler.",
   "server.invite.qrLabel": "Davetin QR kodu",
   "server.invite.qrDescription": "Bu sunucuya katılmak için bu kodu OpenBot Mobile'da tarayın.",
   "server.invite.accepted": "Davet onaylandı",

@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "모든 잔액 보기",
   "mobile.settings.credits.onServers": { other: "서버 {amount}개에 크레딧이 있습니다" },
   "mobile.settings.credits.yours": "개인 계정",
+  "mobile.settings.credits.activity.license": "라이선스 크레딧",
+  "mobile.settings.credits.activity.licenseExpired": "라이선스 크레딧 종료",
   "mobile.settings.credits.move.serverHas": { other: "{name}에 크레딧 {amount}개가 있습니다" },
   "mobile.settings.credits.move.from": "보내는 곳",
   "mobile.settings.credits.move.to": "받는 곳",

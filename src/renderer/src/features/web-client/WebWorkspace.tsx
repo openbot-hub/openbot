@@ -51,7 +51,7 @@ import {
   STORAGE_CAPABILITY,
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
-import type { PricingOrder } from "@openbot/contracts/license";
+import { licenseOrganizations, type PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
@@ -941,6 +941,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         hidden: host.hidden === true,
         ...(appearance === undefined ? {} : { appearance }),
         ...(host.memberLimit === undefined ? {} : { memberLimit: host.memberLimit }),
+        ...(host.organization === undefined ? {} : { organization: host.organization }),
         ...(host.licenseRaisesMemberLimit === undefined
           ? {}
           : { licenseRaisesMemberLimit: host.licenseRaisesMemberLimit }),
@@ -2157,7 +2158,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!workspace.state.capabilities.includes(MEMBER_MESSAGE_STATS_CAPABILITY)) return null;
     return hostRequest(serverId)("POST", MEMBER_MESSAGE_STATS_ROUTE, decodeMemberMessageStats, {});
   }
-  const license = createLicenseStore(() => licenseCalls, billingOpen, trackLicenseEvent);
+  const license = createLicenseStore(
+    () => licenseCalls,
+    () => billingOpen() || accountSettingsVisible(),
+    trackLicenseEvent,
+    () => props.accountId,
+  );
   const referralCalls = createWebReferralCalls(props.accountFetch);
   const creditsCalls = createWebCreditsCalls(props.accountFetch);
   const creditModels = useCreditModels();
@@ -5176,6 +5182,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         page={settingsPlacement("personal")}
                         onOpenChange={setAccountSettingsOpen}
                         account={account()}
+                        licensed={license.state.license?.licensed === true}
+                        licenseOrganizations={licenseOrganizations(license.state.license)}
                         calls={accountCalls}
                         liveVoiceAccount={liveVoiceAccount()}
                         language={props.language}

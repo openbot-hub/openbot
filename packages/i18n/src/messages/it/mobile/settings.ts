@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Vedi tutti i saldi",
   "mobile.settings.credits.onServers": { one: "{amount} server ha crediti", other: "{amount} server hanno crediti" },
   "mobile.settings.credits.yours": "Account personale",
+  "mobile.settings.credits.activity.license": "Crediti della licenza",
+  "mobile.settings.credits.activity.licenseExpired": "Crediti della licenza scaduti",
   "mobile.settings.credits.move.serverHas": { one: "{name} ha {amount} credito", other: "{name} ha {amount} crediti" },
   "mobile.settings.credits.move.from": "Da",
   "mobile.settings.credits.move.to": "A",

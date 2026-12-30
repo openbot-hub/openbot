@@ -563,6 +563,8 @@ export const messages = {
     "يبقى الميكروفون متوقفًا في وضع الكتابة. في وضع الضغط للتحدث على Mac وWindows، اضغط مطولًا على اختصار Glide في أي تطبيق للتحدث.",
   "settings.glide.start.screen.title": "مشاركة الشاشة",
   "settings.glide.start.screen.description": "يرى Glide الشاشة ويستخدمها فور فتحه. لا يسأل في كل مرة.",
+  "settings.glide.voice.title": "التعرف على الكلام",
+  "settings.glide.voice.description": "يستخدم Glide نموذج الكلام واللغات من إعدادات الصوت.",
   "settings.glide.reply.title": "الردود على الشاشة",
   "settings.glide.replySize.title": "حجم النص",
   "settings.glide.replySize.description": "يستخدم Glide هذا الحجم عندما لا يختار النموذج حجمًا.",

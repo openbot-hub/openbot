@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Tüm bakiyeleri göster",
   "mobile.settings.credits.onServers": { one: "{amount} sunucuda kredi var", other: "{amount} sunucuda kredi var" },
   "mobile.settings.credits.yours": "Kişisel hesap",
+  "mobile.settings.credits.activity.license": "Lisans kredileri",
+  "mobile.settings.credits.activity.licenseExpired": "Lisans kredileri sona erdi",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} sunucusunda {amount} kredi var",
     other: "{name} sunucusunda {amount} kredi var",

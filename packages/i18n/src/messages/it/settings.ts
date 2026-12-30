@@ -547,6 +547,8 @@ export const messages = {
     "In modalità di scrittura il microfono resta spento. In modalità premi per parlare su Mac e Windows, tieni premuta la scorciatoia di Glide in qualsiasi app per parlare.",
   "settings.glide.start.screen.title": "Condividi lo schermo",
   "settings.glide.start.screen.description": "Glide vede e usa lo schermo appena si apre. Non chiede ogni volta.",
+  "settings.glide.voice.title": "Riconoscimento vocale",
+  "settings.glide.voice.description": "Glide usa il modello vocale e le lingue delle impostazioni Voce.",
   "settings.glide.reply.title": "Risposte sullo schermo",
   "settings.glide.replySize.title": "Dimensione del testo",
   "settings.glide.replySize.description": "Glide usa questa dimensione quando il modello non ne sceglie una.",

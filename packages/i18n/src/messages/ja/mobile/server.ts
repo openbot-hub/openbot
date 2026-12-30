@@ -454,6 +454,15 @@ export const messages = {
   "mobile.server.members.linkHint": "1 回限りのリンクを共有して、このサーバーにユーザーを招待します。",
   "mobile.server.members.updateFailed": "このメンバーを更新できませんでした。もう一度お試しください。",
   "mobile.server.members.limitCount": { other: "メンバー {count} / {limit} 人" },
+  "mobile.server.members.licensed": "OpenBot ライセンス",
+  "mobile.server.organization.access": "このサーバーは {name} のものです。参加できるのは、ライセンスを持つ人だけです。",
+  "mobile.server.organization.emailHint":
+    "ライセンスのない人を招待できるのは、組織の所有者または管理者だけです。空いているライセンスが割り当てられます。",
+  "mobile.server.organization.linkHint":
+    "リンクで参加できるのは、すでにライセンスを持つ人だけです。ライセンスを渡すには、メールで招待してください。",
+  "mobile.server.organization.guest": "ゲスト",
+  "mobile.server.organization.noLicense": "ライセンスなし",
+  "mobile.server.members.licensedCredits": { other: "毎月 {amount} クレジット" },
   "mobile.server.members.loadFailedTitle": "メンバーを読み込めませんでした",
   "mobile.server.members.empty": "メンバーはいません。",
   "mobile.server.members.loading": "メンバーを読み込んでいます…",

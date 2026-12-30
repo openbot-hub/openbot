@@ -1685,7 +1685,7 @@ try {
         if (event.type === "conversation-page") shown.push({ revision: event.page.revision, streaming });
       },
       onReceivedRuntimeSnapshot: () => undefined,
-      onMemberChatColors: () => undefined,
+      onMemberExtras: () => undefined,
       hasModelSources: () => false,
       hasUsageLimits: () => false,
       hasAgentWaits: () => false,

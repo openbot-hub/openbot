@@ -553,6 +553,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Показать экран",
   "settings.glide.start.screen.description":
     "Glide сразу после открытия видит экран и управляет им. Он не спрашивает каждый раз.",
+  "settings.glide.voice.title": "Распознавание речи",
+  "settings.glide.voice.description": "Glide использует речевую модель и языки из настроек голоса.",
   "settings.glide.reply.title": "Ответы на экране",
   "settings.glide.replySize.title": "Размер текста",
   "settings.glide.replySize.description": "Glide использует этот размер, если модель не выбрала свой.",

@@ -521,6 +521,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Bagikan layar",
   "settings.glide.start.screen.description":
     "Glide melihat dan menggunakan layar begitu dibuka. Glide tidak meminta izin setiap kali.",
+  "settings.glide.voice.title": "Pengenalan suara",
+  "settings.glide.voice.description": "Glide menggunakan model suara dan bahasa dari pengaturan Suara.",
   "settings.glide.reply.title": "Balasan di layar",
   "settings.glide.replySize.title": "Ukuran teks",
   "settings.glide.replySize.description": "Glide menggunakan ukuran ini jika model tidak memilih ukuran.",

@@ -486,6 +486,8 @@ export const messages = {
     "ในโหมดพิมพ์ ไมโครโฟนจะปิดอยู่เสมอ ในโหมดกดเพื่อพูดบน Mac และ Windows ให้กดทางลัดของ Glide ค้างไว้ในแอปใดก็ได้เพื่อพูด",
   "settings.glide.start.screen.title": "แชร์หน้าจอ",
   "settings.glide.start.screen.description": "Glide ดูและใช้หน้าจอทันทีที่เปิด โดยไม่ถามทุกครั้ง",
+  "settings.glide.voice.title": "การรู้จำเสียงพูด",
+  "settings.glide.voice.description": "Glide ใช้โมเดลเสียงและภาษาจากการตั้งค่าเสียง",
   "settings.glide.reply.title": "คำตอบบนหน้าจอ",
   "settings.glide.replySize.title": "ขนาดข้อความ",
   "settings.glide.replySize.description": "Glide ใช้ขนาดนี้เมื่อโมเดลไม่ได้เลือกขนาด",

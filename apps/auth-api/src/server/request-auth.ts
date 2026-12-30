@@ -4,6 +4,7 @@ import { FEEDBACK_REPOSITORY } from "@openbot/contracts/feedback";
 import { HOSTING_DEVELOPER_KEY_HEADER } from "@openbot/contracts/hosted-servers";
 import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { accessTokenLifetimeMs, isAccessToken } from "./access-tokens";
 import { type AccountAnalytics, createAccountAnalytics } from "./account-analytics";
@@ -93,6 +94,7 @@ import {
   RemoteControlPlane,
   RemoteControlPlaneError,
   remoteSessionEndPush,
+  type SeatPerson,
   verifyRemoteServiceSignature,
 } from "./remote-control-plane";
 import { SessionCache } from "./session-cache";
@@ -813,12 +815,27 @@ const remoteControlPlanes = new WeakMap<
   { readonly hostTruth: D1Database | null; readonly remote: RemoteControlPlane }
 >();
 
+const seatPerson: SeatPerson = (ownerUserId, email) =>
+  Effect.suspend(() => {
+    const { billing } = requestHostedBilling();
+    return billing ? billing.license.seatPerson(ownerUserId, email) : Effect.succeed("full" as const);
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RemoteControlPlaneError(
+          error instanceof BillingError ? error.status : 503,
+          error instanceof BillingError ? error.code : "license_unavailable",
+          error instanceof BillingError ? error.message : sourceText("error.billing.licenseUnavailable"),
+        ),
+    ),
+  );
+
 function sharedRemoteControlPlane(bindings: WorkerBindings): RemoteControlPlane {
-  if (!inRequestAuthEventLeases()) return new RemoteControlPlane(bindings, { schedule });
+  if (!inRequestAuthEventLeases()) return new RemoteControlPlane(bindings, { schedule, seatPerson });
   const hostTruth = hostD1WriteTruth(bindings);
   const known = remoteControlPlanes.get(bindings);
   if (known && known.hostTruth === hostTruth) return known.remote;
-  const remote = new RemoteControlPlane(bindings, { schedule });
+  const remote = new RemoteControlPlane(bindings, { schedule, seatPerson });
   remoteControlPlanes.set(bindings, { hostTruth, remote });
   return remote;
 }
@@ -875,6 +892,8 @@ function requestHostedBilling(developerKey: string | null = null) {
     developerKey,
     planChanged: (hostId) => remote().planChanged(hostId),
     licenseChanged: (userId) => remote().licenseChanged(userId),
+    seatChanged: (userId) => remote().accountLicenseChanged(userId),
+    personRemoved: (ownerUserId, person) => remote().removeOrganizationPerson(ownerUserId, person),
     flushSessionRevocations: flushRemoteAuthEvents(bindings),
     schedule,
   });

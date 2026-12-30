@@ -183,9 +183,12 @@ import {
   acpMcpServerName,
   acpMcpServers,
   computerUseParam,
+  forwardedMcpServer,
   MCP_RECONNECT_HEADER,
   type McpDropReporter,
   type McpEndpointSource,
+  type McpForwarder,
+  type McpForwarderSource,
   type McpReconnectSource,
   type McpServerSource,
   type McpToolFilter,
@@ -201,7 +204,7 @@ import {
   withoutMcpServersParam,
   withoutPeerMcpServersParam,
 } from "./mcp-provider-shapes";
-import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
+import { mcpSecretValues, redactMcpValues, withJsonForms } from "./mcp-redaction";
 import type { StdioMcpForms } from "./mcp-stdio-forms";
 import {
   type RelayedMcpToolOutcome,
@@ -438,6 +441,9 @@ const ACP_FIRST_UPDATE_MS = 3 * 60_000;
 const ACP_STEER_FIRST_UPDATE_WAIT_MS = 10_000;
 
 const SESSION_MCP_REFUSAL = /\bMCP\b|\bmcpServers\b/iu;
+const SESSION_MCP_TRANSPORT_REFUSAL =
+  /\bonly\b[^.]*\bstdio\b|\bstdio\b[^.]*\bonly\b|\b(?:http|sse|transports?)\b[^.]*\b(?:not support(?:ed)?|unsupported)\b|\bunsupported\b[^.]*\b(?:http|sse|transports?)\b/iu;
+const URL_TEXT = /\bhttps?:\/\/\S+/giu;
 
 const OPENBOT_TOOLS_REFUSED_NOTE =
   "This agent refused OpenBot's MCP servers, so no openbot.* tool and no MCP server above is available in this session. Do not call them. When a request needs one, tell the user that this agent cannot do it in OpenBot.";
@@ -1145,6 +1151,7 @@ export interface AcpProviderOptions {
   endpointCheckMs?: number;
   reportMcpDrops?: McpDropReporter | undefined;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
+  mcpForwarder?: McpForwarderSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
   mcpReconnect?: McpReconnectSource | undefined;
   mcpApproval?: McpApprovalHandler | undefined;
@@ -1336,7 +1343,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #mcpToolCheck: McpToolCheck | undefined;
   #toolLoopCheck: McpToolCheck | undefined;
   #initialization: InitializeResponse | null = null;
-  #sessionMcpRefusedBy: InitializeResponse | null = null;
+  #sessionMcpRefusal: { by: InitializeResponse | null; takesStdio: boolean } | null = null;
   #startTimeoutMs: number | null = null;
   #models: AcpModel[] = [];
   #firstModelListAt: number | null = null;
@@ -3118,14 +3125,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #refusesSessionMcp(servers: readonly unknown[], failure: ProviderClientOperationError): boolean {
+    const http = this.#initialization?.agentCapabilities?.mcpCapabilities?.http;
     return (
       this.#flavor.opensWithoutRefusedMcp === true &&
       servers.length > 0 &&
       failure.cause instanceof RequestError &&
       failure.cause.code !== -32000 &&
       SESSION_MCP_REFUSAL.test(failureText(failure.cause)) &&
-      this.#initialization?.agentCapabilities?.mcpCapabilities?.http === false
+      (http === false || (http !== true && refusesMcpTransport(failure)))
     );
+  }
+
+  #mcpForwarder(): Effect.Effect<McpForwarder | null> {
+    return this.options.mcpForwarder?.() ?? Effect.succeed(null);
   }
 
   #plainRefusal(failure: ProviderClientOperationError, agentId: string | null): ProviderClientOperationError {
@@ -3547,8 +3559,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               : {};
             const meta = this.#flavor.sessionMeta ? { _meta: this.#flavor.sessionMeta } : {};
             this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-            const refusedBefore =
-              this.#sessionMcpRefusedBy !== null && this.#sessionMcpRefusedBy === this.#initialization;
+            const refusedBefore = this.#sessionMcpRefusal?.by === this.#initialization ? this.#sessionMcpRefusal : null;
+            let forwarder: McpForwarder | null = refusedBefore?.takesStdio ? yield* this.#mcpForwarder() : null;
+            const offer = (servers: readonly AcpMcpServer[]) =>
+              servers.map((server) => (forwarder ? forwardedMcpServer(server, forwarder) : server));
             let given = handoff.servers;
             if (stdioRelay === "all" || stdioRelay === "non-computer-use" || stdioRelay === "working-directory") {
               const relayed = providerResult(
@@ -3589,7 +3603,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
-            let mcpServers = refusedBefore ? [] : [...given, ...mcp.servers];
+            let mcpServers = refusedBefore && !forwarder ? [] : offer([...given, ...mcp.servers]);
             const trustFolder = this.#flavor.trustFolder;
             if (trustFolder) {
               yield* Effect.try({ try: () => trustFolder(cwd, this.#processEnvironment()), catch: String }).pipe(
@@ -3685,7 +3699,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               const refused = this.#refusedMcpServer(cause, given);
               if (!refused) break;
               given = given.filter((entry) => entry !== refused);
-              mcpServers = [...given, ...mcp.servers];
+              mcpServers = offer([...given, ...mcp.servers]);
               const secrets = mcpSecretValues(this.options.mcpServers?.(agentId) ?? []);
               this.#reportFailedMcpServer(
                 cwd,
@@ -3697,27 +3711,45 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               sentAt = Date.now();
               opened = yield* Effect.result(openSession(mcpServers));
             }
-            let openedWithoutMcp = refusedBefore;
+            let openedWithoutMcp = refusedBefore !== null && !forwarder;
             if (Result.isFailure(opened) && this.#refusesSessionMcp(mcpServers, opened.failure)) {
-              const withoutServers = yield* Effect.result(openSession([]));
-              const secrets = mcpSecretValues(this.options.mcpServers?.(agentId) ?? []);
-              const reason = redactMcpValues(this.#redact(failureText(opened.failure.cause)), secrets);
-              if (Result.isSuccess(withoutServers)) {
-                logger.warn("A custom ACP agent refused OpenBot's MCP servers. Its session opens without them.", {
-                  provider: this.provider,
-                  reason,
-                });
-                mcpServers = [];
-                openedWithoutMcp = true;
-                this.#sessionMcpRefusedBy = this.#initialization;
-              } else {
-                logger.warn("A custom ACP agent refused its session also without OpenBot's MCP servers.", {
-                  provider: this.provider,
-                  reason,
-                  retry: redactMcpValues(this.#redact(failureText(withoutServers.failure.cause)), secrets),
-                });
+              const secrets = withJsonForms(mcpSecretValues(this.options.mcpServers?.(agentId) ?? []));
+              const shown = (failure: ProviderClientOperationError) =>
+                redactMcpValues(this.#redact(failureText(failure.cause)), secrets);
+              const reason = shown(opened.failure);
+              const asksForStdio = !forwarder && refusesMcpTransport(opened.failure);
+              if (asksForStdio) forwarder = yield* this.#mcpForwarder();
+              if (asksForStdio && forwarder) {
+                mcpServers = offer(mcpServers);
+                sentAt = Date.now();
+                opened = yield* Effect.result(openSession(mcpServers));
               }
-              opened = withoutServers;
+              const stdioFailure = asksForStdio && forwarder && Result.isFailure(opened) ? opened.failure : null;
+              if (Result.isFailure(opened)) {
+                const { failure } = opened;
+                opened = yield* Effect.result(openSession([]));
+                logger.warn(
+                  Result.isSuccess(opened)
+                    ? "A custom ACP agent refused OpenBot's MCP servers. Its session opens without them."
+                    : "A custom ACP agent refused its session also without OpenBot's MCP servers.",
+                  {
+                    provider: this.provider,
+                    reason,
+                    ...(asksForStdio && forwarder ? { overStdio: shown(failure) } : {}),
+                    ...(Result.isFailure(opened) ? { retry: shown(opened.failure) } : {}),
+                  },
+                );
+                if (Result.isSuccess(opened)) {
+                  mcpServers = [];
+                  openedWithoutMcp = true;
+                }
+              }
+              const stdioAnswered = forwarder !== null && (stdioFailure === null || refusesMcpTransport(stdioFailure));
+              if (Result.isSuccess(opened) && (!asksForStdio || stdioAnswered))
+                this.#sessionMcpRefusal = {
+                  by: this.#initialization,
+                  takesStdio: refusedBefore?.takesStdio === true || (asksForStdio && stdioFailure === null),
+                };
             }
             const { id, response } = providerResult(
               restoredId ? opened : Result.mapError(opened, (failure) => this.#plainRefusal(failure, agentId)),
@@ -3768,7 +3800,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             let mcpSentAt = sentAt;
             let mcpDropped = false;
             const reopenWithNewTokens = (method: "resume" | "load") => {
-              mcpServers = [...given, ...mcp.renew()];
+              mcpServers = offer([...given, ...mcp.renew()]);
               mcpSentAt = Date.now();
               const reopen = this.#restoreSessionEffect(
                 connection,
@@ -10406,6 +10438,10 @@ function dataHttpStatus(data: unknown): number | null {
     if (typeof value === "string" && /^\d{1,3}$/u.test(value)) return Number(value);
   }
   return null;
+}
+
+function refusesMcpTransport({ cause }: ProviderClientOperationError): boolean {
+  return SESSION_MCP_TRANSPORT_REFUSAL.test(failureText(cause).replace(URL_TEXT, ""));
 }
 
 function refusalReason(error: unknown): string {

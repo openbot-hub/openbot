@@ -118,8 +118,9 @@ export const messages = {
   "server.add.use.work": "Lavoro",
   "server.add.license.people": "Persone al lavoro",
   "server.add.license.minimum": {
-    one: "{count} persona usa già i tuoi server, quindi non puoi sceglierne meno.",
-    other: "{count} persone usano già i tuoi server, quindi non puoi sceglierne meno.",
+    one: "{count} licenza è già assegnata, quindi non puoi sceglierne meno.",
+    many: "{count} di licenze sono già assegnate, quindi non puoi sceglierne meno.",
+    other: "{count} licenze sono già assegnate, quindi non puoi sceglierne meno.",
   },
   "server.add.license.bundle": "Pacchetto −{percent}%",
   "server.add.license.included": "Include: {license}",
@@ -660,6 +661,20 @@ export const messages = {
   "server.invite.description":
     "Gli inviti monouso scadono dopo 24 ore. Un link permanente non scade mai e vale per chiunque lo riceva.",
   "server.invite.method": "Modalità di invito",
+  "server.organization.owner": "Questo server appartiene a {name}",
+  "server.organization.access": "Solo le persone con una licenza possono entrare.",
+  "server.organization.inviteDescription": "Gli inviti monouso scadono dopo 24 ore. Un link permanente non scade mai.",
+  "server.organization.emailHint":
+    "Solo il proprietario o un admin dell’organizzazione può invitare una persona senza licenza. Riceve una licenza libera.",
+  "server.organization.linkHint":
+    "Con un link possono entrare solo le persone che hanno già una licenza. Per dare una licenza a una persona, invitala via email.",
+  "server.organization.guest": "Ospite",
+  "server.organization.guestLicense": "Licenza di un’altra organizzazione",
+  "server.organization.noLicense": "Nessuna licenza",
+  "server.organization.unlicensed":
+    "Le persone senza licenza mantengono l’accesso. Assegna loro una licenza nella fatturazione delle impostazioni.",
+  "server.organization.unlicensedAdmin":
+    "Le persone senza licenza mantengono l’accesso. Un admin dell’organizzazione può assegnare loro una licenza.",
   "server.invite.email": "Email",
   "server.invite.link": "Link dell’invito",
   "server.invite.permaLink": "Link fisso",
@@ -687,13 +702,17 @@ export const messages = {
     other:
       "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, cambia il piano in Fatturazione.",
   },
+  "server.invite.fullLicense": {
+    one: "Questo server ha il massimo di {count} membro. Per invitare altre persone, acquista altre licenze in Impostazioni > Fatturazione. Il tuo server potrà così avere una persona per ogni licenza.",
+    many: "Questo server ha il massimo di {count} di membri. Per invitare altre persone, acquista altre licenze in Impostazioni > Fatturazione. Il tuo server potrà così avere una persona per ogni licenza.",
+    other:
+      "Questo server ha il massimo di {count} membri. Per invitare altre persone, acquista altre licenze in Impostazioni > Fatturazione. Il tuo server potrà così avere una persona per ogni licenza.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
     other:
       "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
   },
-  "server.invite.planFullLicense":
-    "La tua licenza non ha utenti liberi, quindi una nuova persona aggiunge anche 1 utente alla tua licenza.",
   "server.invite.qrLabel": "Codice QR dell’invito",
   "server.invite.qrDescription": "Scansiona questo codice in OpenBot Mobile per unirti a questo server.",
   "server.invite.accepted": "Invito accolto",

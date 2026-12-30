@@ -58,6 +58,8 @@ export const messages = {
     other: "يوجد رصيد على {amount} خادم",
   },
   "mobile.settings.credits.yours": "الحساب الشخصي",
+  "mobile.settings.credits.activity.license": "أرصدة الترخيص",
+  "mobile.settings.credits.activity.licenseExpired": "انتهت أرصدة الترخيص",
   "mobile.settings.credits.move.serverHas": {
     zero: "لا يوجد رصيد على {name}",
     one: "لدى {name} نقطة واحدة",

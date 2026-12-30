@@ -122,10 +122,10 @@ export const messages = {
   "server.add.use.work": "Firmowy",
   "server.add.license.people": "Osoby w pracy",
   "server.add.license.minimum": {
-    one: "Z Twoich serwerów korzysta teraz {count} osoba, więc nie możesz wybrać mniej.",
-    few: "Z Twoich serwerów korzystają teraz {count} osoby, więc nie możesz wybrać mniej.",
-    many: "Z Twoich serwerów korzysta teraz {count} osób, więc nie możesz wybrać mniej.",
-    other: "Z Twoich serwerów korzysta teraz {count} osoby, więc nie możesz wybrać mniej.",
+    one: "Teraz przypisana jest {count} licencja, więc nie możesz wybrać mniej.",
+    few: "Teraz przypisane są {count} licencje, więc nie możesz wybrać mniej.",
+    many: "Teraz przypisanych jest {count} licencji, więc nie możesz wybrać mniej.",
+    other: "Teraz przypisane jest {count} licencji, więc nie możesz wybrać mniej.",
   },
   "server.add.license.bundle": "Pakiet −{percent}%",
   "server.add.license.included": "W cenie: {license}",
@@ -702,6 +702,21 @@ export const messages = {
   "server.invite.description":
     "Jednorazowe zaproszenia wygasają po 24 godzinach. Stały link nigdy nie wygasa i działa dla każdego, kto go ma.",
   "server.invite.method": "Metoda zaproszenia",
+  "server.organization.owner": "Ten serwer należy do {name}",
+  "server.organization.access": "Dołączyć mogą tylko osoby z licencją.",
+  "server.organization.inviteDescription":
+    "Jednorazowe zaproszenia wygasają po 24 godzinach. Stały link nie wygasa nigdy.",
+  "server.organization.emailHint":
+    "Tylko właściciel lub administrator organizacji może zaprosić osobę bez licencji. Otrzyma ona wolną licencję.",
+  "server.organization.linkHint":
+    "Przez link mogą dołączyć tylko osoby, które mają już licencję. Aby dać komuś licencję, zaproś tę osobę e-mailem.",
+  "server.organization.guest": "Gość",
+  "server.organization.guestLicense": "Licencja od innej organizacji",
+  "server.organization.noLicense": "Brak licencji",
+  "server.organization.unlicensed":
+    "Osoby bez licencji zachowują dostęp. Przypisz im licencję w ustawieniach rozliczeń.",
+  "server.organization.unlicensedAdmin":
+    "Osoby bez licencji zachowują dostęp. Licencję może im przypisać administrator organizacji.",
   "server.invite.email": "E-mail",
   "server.invite.link": "Link",
   "server.invite.permaLink": "Stały link",
@@ -733,6 +748,13 @@ export const messages = {
     other:
       "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
   },
+  "server.invite.fullLicense": {
+    one: "Ten serwer ma maksymalną liczbę członków ({count}). Aby zaprosić więcej osób, dokup licencje w Ustawienia > Rozliczenia. Twój serwer może wtedy mieć jedną osobę na każdą licencję.",
+    few: "Ten serwer ma maksymalną liczbę członków ({count}). Aby zaprosić więcej osób, dokup licencje w Ustawienia > Rozliczenia. Twój serwer może wtedy mieć jedną osobę na każdą licencję.",
+    many: "Ten serwer ma maksymalną liczbę członków ({count}). Aby zaprosić więcej osób, dokup licencje w Ustawienia > Rozliczenia. Twój serwer może wtedy mieć jedną osobę na każdą licencję.",
+    other:
+      "Ten serwer ma maksymalną liczbę członków ({count}). Aby zaprosić więcej osób, dokup licencje w Ustawienia > Rozliczenia. Twój serwer może wtedy mieć jedną osobę na każdą licencję.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
     few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
@@ -740,8 +762,6 @@ export const messages = {
     other:
       "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
   },
-  "server.invite.planFullLicense":
-    "Twoja licencja nie ma wolnego użytkownika, więc nowa osoba doda też 1 użytkownika do twojej licencji.",
   "server.invite.qrLabel": "Kod QR zaproszenia",
   "server.invite.qrDescription": "Zeskanuj ten kod w OpenBot Mobile, aby dołączyć do tego serwera.",
   "server.invite.accepted": "Zaproszenie przyjęte",

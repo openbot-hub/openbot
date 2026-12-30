@@ -465,6 +465,15 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{limit} üyenin {count} tanesi",
   },
+  "mobile.server.members.licensed": "OpenBot lisansı",
+  "mobile.server.organization.access": "Bu sunucu {name} kuruluşuna ait. Yalnızca lisansı olan kişiler katılabilir.",
+  "mobile.server.organization.emailHint":
+    "Lisansı olmayan bir kişiyi yalnızca kuruluşun sahibi veya bir admini davet edebilir. Boş bir lisans alır.",
+  "mobile.server.organization.linkHint":
+    "Bağlantıyla yalnızca zaten lisansı olan kişiler katılabilir. Birine lisans vermek için onu e-posta ile davet edin.",
+  "mobile.server.organization.guest": "Konuk",
+  "mobile.server.organization.noLicense": "Lisans yok",
+  "mobile.server.members.licensedCredits": { one: "Ayda {amount} kredi", other: "Ayda {amount} kredi" },
   "mobile.server.members.loadFailedTitle": "Üyeler yüklenemedi",
   "mobile.server.members.empty": "Hiç üye yok.",
   "mobile.server.members.loading": "Üyeler getiriliyor…",

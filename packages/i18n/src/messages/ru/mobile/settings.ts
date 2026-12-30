@@ -54,6 +54,8 @@ export const messages = {
     other: "На {amount} сервера есть кредиты",
   },
   "mobile.settings.credits.yours": "Личный счёт",
+  "mobile.settings.credits.activity.license": "Кредиты по лицензии",
+  "mobile.settings.credits.activity.licenseExpired": "Кредиты по лицензии сгорели",
   "mobile.settings.credits.move.serverHas": {
     one: "На сервере {name} есть {amount} кредит",
     few: "На сервере {name} есть {amount} кредита",

@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "檢視所有餘額",
   "mobile.settings.credits.onServers": { other: "{amount} 台伺服器有點數" },
   "mobile.settings.credits.yours": "個人帳戶",
+  "mobile.settings.credits.activity.license": "許可證點數",
+  "mobile.settings.credits.activity.licenseExpired": "許可證點數已到期",
   "mobile.settings.credits.move.serverHas": { other: "{name} 有 {amount} 點數" },
   "mobile.settings.credits.move.from": "轉出方",
   "mobile.settings.credits.move.to": "接收方",

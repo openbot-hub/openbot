@@ -8,7 +8,7 @@ import {
 } from "@openbot/contracts/hosted-sites";
 import { LICENSE_SITES_PER_USER } from "@openbot/contracts/license";
 import { Effect } from "effect";
-import { accountLicense, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
+import { accountLicensedPeople, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
 import { sha256 } from "./crypto";
 import { HOSTED_SITE_LIMITS, HostedSiteInputError } from "./hosted-site-contract";
 import { siteCall, siteFailure } from "./hosted-site-effects";
@@ -163,8 +163,8 @@ export const resolveHostedSiteBucket = Effect.fn("HostedSites.resolveBucket")(fu
       custom: false,
     };
   }
-  const license = yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
-  const baseLimit = license?.entitled ? license.users * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
+  const people = yield* accountLicensedPeople(billing, userId, now).pipe(Effect.mapError(siteFailure));
+  const baseLimit = people > 0 ? people * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
   return {
     kind: "shared",
     serverId,

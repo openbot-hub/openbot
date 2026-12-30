@@ -114,7 +114,9 @@ export const messages = {
   "server.add.use.personal": "個人",
   "server.add.use.work": "業務",
   "server.add.license.people": "業務で使う人数",
-  "server.add.license.minimum": { other: "現在 {count} 人がサーバーを使っているため、これより少なくは選べません。" },
+  "server.add.license.minimum": {
+    other: "現在 {count} 件のライセンスが割り当て済みのため、これより少なくは選べません。",
+  },
   "server.add.license.bundle": "セット −{percent}%",
   "server.add.license.included": "{license}付き",
   "server.add.license.includedTrial": "{license}付き（{date}まで無料）",
@@ -641,6 +643,21 @@ export const messages = {
   "server.invite.description":
     "1 回限りの招待は 24 時間後に期限切れになります。永続リンクは期限切れにならず、リンクを持つすべてのユーザーが使用できます。",
   "server.invite.method": "招待の方法",
+  "server.organization.owner": "このサーバーは {name} のものです",
+  "server.organization.access": "参加できるのは、ライセンスを持つ人だけです。",
+  "server.organization.inviteDescription":
+    "1 回限りの招待は 24 時間後に期限切れになります。固定リンクに期限はありません。",
+  "server.organization.emailHint":
+    "ライセンスのない人を招待できるのは、組織の所有者または管理者だけです。空いているライセンスが割り当てられます。",
+  "server.organization.linkHint":
+    "リンクで参加できるのは、すでにライセンスを持つ人だけです。ライセンスを渡すには、メールで招待してください。",
+  "server.organization.guest": "ゲスト",
+  "server.organization.guestLicense": "別の組織のライセンス",
+  "server.organization.noLicense": "ライセンスなし",
+  "server.organization.unlicensed":
+    "ライセンスのない人も引き続きアクセスできます。設定 > お支払い でライセンスを割り当ててください。",
+  "server.organization.unlicensedAdmin":
+    "ライセンスのない人も引き続きアクセスできます。組織の管理者がライセンスを割り当てられます。",
   "server.invite.email": "メール",
   "server.invite.link": "招待リンク",
   "server.invite.permaLink": "永続リンク",
@@ -666,12 +683,14 @@ export const messages = {
     other:
       "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、「お支払い」でプランを変更してください。",
   },
+  "server.invite.fullLicense": {
+    other:
+      "このサーバーのメンバーは上限の {count} 人です。さらに招待するには、設定 > お支払い でライセンスを追加してください。サーバーにはライセンス 1 件につき 1 人が参加できるようになります。",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
   },
-  "server.invite.planFullLicense":
-    "ライセンスのユーザーに空きがないため、新しい人を招待するとライセンスにもユーザーが 1 人追加されます。",
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
   "server.invite.accepted": "招待が承諾されました",

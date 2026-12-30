@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} servidores têm créditos",
   },
   "mobile.settings.credits.yours": "Conta pessoal",
+  "mobile.settings.credits.activity.license": "Créditos da licença",
+  "mobile.settings.credits.activity.licenseExpired": "Créditos da licença expirados",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} tem {amount} crédito",
     other: "{name} tem {amount} créditos",
