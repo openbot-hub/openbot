@@ -110,6 +110,7 @@ interface ChannelToolArgs {
   query?: string;
   hue?: number;
   key?: string;
+  ownKey?: boolean;
   quote?: string;
 }
 
@@ -839,8 +840,24 @@ try {
   const saveOwnKey = (name: string, key: string) =>
     runCauseEffect(vault.items.saveApiKey({ name, key }, { id: lead.id, name: lead.name }, true));
   await saveOwnKey("FORM_TOKEN", "e2e-own-key-35833-d4");
+  const listedOverShared = await callFromChat("list an own key over a shared key", lead.id, "list_api_keys", {});
+  const refusedOverShared = await callFromChat("remove one of two keys", lead.id, "remove_api_key", {
+    name: "FORM_TOKEN",
+  });
+  pass(
+    "With an own key and a Vault key of one name, the list shows both, and a removal by name deletes nothing (#46224)",
+    listedOverShared.text.split("The Vault also has a key with this name").length === 2 &&
+      !refusedOverShared.success &&
+      refusedOverShared.text.includes("Nothing was deleted") &&
+      refusedOverShared.text.includes("ownKey: true") &&
+      refusedOverShared.text.includes("Server settings > Vault") &&
+      vaultKey("FORM_TOKEN") === "e2e-own-key-35833-d4" &&
+      vault.items.sharedApiKeys().some((key) => key.name === "FORM_TOKEN" && key.value === formKey),
+    `${listedOverShared.text}\n${refusedOverShared.text}`,
+  );
   const removedOverShared = await callFromChat("remove an own key over a shared key", lead.id, "remove_api_key", {
     name: "FORM_TOKEN",
+    ownKey: true,
   });
   pass(
     "Removing an own key says that a Vault key with the same name remains (#35833)",
