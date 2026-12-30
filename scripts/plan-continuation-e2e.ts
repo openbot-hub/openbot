@@ -8975,6 +8975,7 @@ try {
             ["condition in code", "I replaced `a ? b : c` in:"],
             ["code block", "The new line:\n\n```ts\nconst rows = test ? 40 : 9000;\n```"],
             ["answered question", "Did the tests pass? Yes. Next steps:"],
+            ["answer with a second no", "Did the tests pass? Yes, no errors. Next steps:"],
             ["asks to go on, then text", "Shall I continue? Remaining steps:"],
           ].map(([name = "", line = ""]) => ({
             name,

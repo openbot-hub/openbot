@@ -56,7 +56,7 @@ const ENDS_QUESTION = /[?？](?=[!！"'”’»)\]）」』]*(?:\s|$|\P{ASCII}|[
 const YES_OR_NO =
   "(?:yes|yep|no|nope|sim|não|sí|oui|non|ja|nein|nee|tak|nie|да|нет|はい|いいえ|是的?|不是|没有|네|아니요)";
 const ANSWERS_YES_OR_NO = new RegExp(
-  String.raw`^[^\p{L}]*${YES_OR_NO}(?:\s+[-–—]\s|\s*(?:[–—.,:;!。、，：；！]|$))(?!.*(?<!\p{L})${YES_OR_NO}(?!\p{L}))`,
+  String.raw`^[^\p{L}]*${YES_OR_NO}(?:\s+[-–—]\s|\s*(?:[–—.,:;!。、，：；！]|$))(?!\s*${YES_OR_NO}(?:\s+or\s|\s*(?:[.,:;!?)、。，：；！？）]|$)))`,
   "iu",
 );
 const SENTENCE_CHAR = String.raw`(?:[^.!?\n]|\.(?=\S))`;
