@@ -39,7 +39,9 @@ import {
   type PathReading,
   type PathWatch,
   REMOTE_REQUEST_MAX_WAIT_MILLISECONDS,
+  RESTARTS_KEPT_FOR_RECOVERY,
   TRANSPORT_PROGRESS_MIN_BYTES,
+  toPathReading,
 } from "@openbot/team-client/remote-path-watch";
 import { TEAM_RELAY_DELAY_MS, TeamRelay } from "@openbot/team-client/team-relay";
 import { privateNetworkSdp } from "./team-webrtc-private-network";
@@ -226,7 +228,6 @@ const CHANNEL_DRAIN_CHECK_MS = 1_000;
 const queuedBytes = new WeakMap<RTCDataChannel, number>();
 const lastOrderedSend = new WeakMap<RTCDataChannel, Promise<void>>();
 const maximumIceRestarts = 10;
-const RESTARTS_KEPT_FOR_RECOVERY = 3;
 let mainPort: MessagePort;
 
 const receiveMainPort = (event: MessageEvent): void => {
@@ -1876,16 +1877,7 @@ async function readLink(state: PeerState): Promise<{ pairId: string; received: n
 async function readPath(connection: RTCPeerConnection): Promise<PathReading | null> {
   const stats = await connection.getStats();
   const pair = selectedCandidatePair(stats);
-  if (!pair) return null;
-  const local = stats.get(pair.localCandidateId);
-  const remote = stats.get(pair.remoteCandidateId);
-  const bytesReceived = Number(pair.bytesReceived) || 0;
-  return {
-    pairId: String(pair.id),
-    received: bytesReceived + (Number(pair.responsesReceived) || 0),
-    bytesReceived,
-    relayed: local?.candidateType === "relay" || remote?.candidateType === "relay",
-  };
+  return pair ? toPathReading(pair, stats.get(pair.localCandidateId), stats.get(pair.remoteCandidateId)) : null;
 }
 
 function selectedCandidatePair(stats: RTCStatsReport) {
