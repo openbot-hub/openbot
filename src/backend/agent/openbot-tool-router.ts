@@ -3381,6 +3381,7 @@ export class OpenBotToolRouter {
       if (nearChannel) return openBotToolFailure(`Nothing was posted. ${nearChannel}`);
       if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
+      const sourcePaths = yield* this.#attachments.sentPaths(senderAgentId, args.paths ?? []);
       const channel = yield* this.#channels.handoff({
         operationId: toolCallIdempotencyKey(params),
         channelId: args.channelId,
@@ -3389,7 +3390,7 @@ export class OpenBotToolRouter {
         senderTurnId: params.turnId,
         text: args.text,
         recipientAgentIds: args.recipientAgentIds ?? [],
-        sourcePaths: args.paths ?? [],
+        sourcePaths,
         ...(args.historyScope ? { historyScope: args.historyScope } : {}),
       });
       return openBotToolResult({
@@ -6293,8 +6294,14 @@ export class OpenBotToolRouter {
         .remoteRequesterIds(channelId, senderAgentId, params.turnId)
         .pipe(toToolOperationFailed);
       const text = args.text;
-      const fileVersions = yield* sentFileVersions(paths);
-      const messageKey = this.#messageSendKey(params, senderAgentId, { channelId, text, paths, fileVersions });
+      const sourcePaths = yield* this.#attachments.sentPaths(senderAgentId, paths).pipe(toToolOperationFailed);
+      const fileVersions = yield* sentFileVersions(sourcePaths);
+      const messageKey = this.#messageSendKey(params, senderAgentId, {
+        channelId,
+        text,
+        paths: sourcePaths,
+        fileVersions,
+      });
       const { receipt, repeated } = yield* this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
         this.#mailbox.enqueue({
           sender: { kind: "agent", agentId: senderAgentId },
@@ -6302,7 +6309,7 @@ export class OpenBotToolRouter {
           ...(requesterIds.length > 0 ? { requesterIds } : {}),
           recipientAgentIds: [senderAgentId],
           text,
-          sourcePaths: paths,
+          sourcePaths,
           replyToMessageId: null,
           expectsReply: false,
           idempotencyKey,
@@ -6518,11 +6525,12 @@ export class OpenBotToolRouter {
           : null;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
       const text = params.arguments.text;
-      const fileVersions = yield* sentFileVersions(paths);
+      const sourcePaths = yield* this.#attachments.sentPaths(senderAgentId, paths).pipe(toToolOperationFailed);
+      const fileVersions = yield* sentFileVersions(sourcePaths);
       const messageKey = this.#messageSendKey(params, senderAgentId, {
         recipientAgentIds: [...recipientValues].sort(),
         text,
-        paths,
+        paths: sourcePaths,
         fileVersions,
         replyTo,
         expectsReply: expectsReply ?? null,
@@ -6535,7 +6543,7 @@ export class OpenBotToolRouter {
             ...(requesterIds.length > 0 ? { requesterIds } : {}),
             recipientAgentIds: recipientValues,
             text,
-            sourcePaths: paths,
+            sourcePaths,
             replyToMessageId: replyTo,
             ...(expectsReply === undefined ? {} : { expectsReply }),
             ...(messaging ? { messaging } : {}),
