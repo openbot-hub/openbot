@@ -208,7 +208,9 @@ adapter: Graph only sends, and only when SMTP is off.
 - SMTP uses a pool of one connection for each account. It closes after 60 s without a send, and it
   never sends a message again after a failure. A send returns when the server accepts the message.
   The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
-  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. Until the
+  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. A
+  draft that a client sends from Drafts has no `replyTo`. The host then takes the replied message from
+  the `In-Reply-To` of the draft and looks for it in the folders, the inbox first. Until the
   draft is deleted, the host leaves it out of the lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain

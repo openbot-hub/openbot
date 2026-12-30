@@ -148,6 +148,7 @@ import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences
 import { domainOf, microsoftPreset, OUTLOOK, presetForDomain, presetForHost } from "./email-presets";
 import {
   earlierRecipient,
+  findMessageUid,
   type InFolder,
   isTextTruncated,
   type ReadMessage,
@@ -1676,6 +1677,23 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     );
   }
 
+  const markOriginalAnswered = Effect.fn("EmailService.markOriginalAnswered")(function* (
+    session: ImapSession,
+    accountId: string,
+    messageId: string,
+  ) {
+    const folders = foldersToSearch(yield* folderList(session, accountId, false));
+    for (const { path: folderPath } of folders) {
+      const uid = yield* findMessageUid(session, folderPath, messageId).pipe(
+        Effect.catchIf(
+          (error) => LOCATE_FOLDER_ERRORS.has(error.code),
+          () => Effect.succeed(null),
+        ),
+      );
+      if (uid !== null) return yield* markAnswered(session, { folderPath, uid });
+    }
+  });
+
   const deliver = Effect.fn("EmailService.deliver")(function* (
     access: MailAccess,
     input: EmailSendInput,
@@ -1706,7 +1724,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const hostSaves = !access.account.savesSent && !sentThroughGraph;
     const markReplied = replyTo
       ? withSession(accountId, (session) => markAnswered(session, replyTo)).pipe(Effect.ignore)
-      : Effect.void;
+      : reply
+        ? withSession(accountId, (session) => markOriginalAnswered(session, accountId, reply.inReplyTo)).pipe(
+            Effect.ignore,
+          )
+        : Effect.void;
     const draftKey = draft ? listedKey({ accountId, folderPath: draft.folderPath }, draft.uid) : null;
     const dropDraft = draft
       ? withSession(accountId, (session) =>
@@ -1768,8 +1790,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     });
     const tidyBeforeQuit = Effect.gen(function* () {
       const kept = Result.isSuccess(yield* Effect.result(saveBeforeQuit));
-      yield* markReplied;
       if (kept) yield* dropDraft;
+      yield* markReplied;
     });
     const finish = Effect.gen(function* () {
       if (!saved) {
