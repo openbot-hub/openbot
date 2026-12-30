@@ -1369,6 +1369,7 @@ try {
   await check("a skill too long to write again gets the exact edits of the writer, and Update saves them", async () => {
     const editor = await createAgent("Editor");
     const lines = Array.from({ length: 400 }, (_, index) => `${index + 1}. Sürüm adımı ${index + 1}: listeyi yaz.`);
+    lines[199] = `🚀 ${lines[199]}`;
     const review = async (index: number, answer: unknown) => {
       const count = reviews().length;
       writer(answer);

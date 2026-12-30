@@ -122,9 +122,9 @@ function onlyPlace(text: string, words: string): { start: number; end: number } 
   const pattern = words
     .trim()
     .split(/\s+/u)
-    .map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&"))
+    .map((word) => RegExp.escape(word))
     .join("\\s+");
-  const search = new RegExp(pattern, "gu");
+  const search = new RegExp(pattern, "g");
   const first = pattern ? search.exec(text) : null;
   if (!first) return { start: -1, end: -1 };
   search.lastIndex = first.index + 1;
