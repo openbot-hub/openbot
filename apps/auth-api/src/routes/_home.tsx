@@ -1,8 +1,15 @@
 import { createFileRoute, Outlet, useMatch } from "@tanstack/solid-router";
-import { Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { LandingPage } from "../components/landing/LandingPage";
 import { ReferralPage } from "../components/landing/ReferralPage";
-import { loadReferralLanding, referralSearch } from "../lib/referral-landing";
+import {
+  clearSessionReferralCode,
+  loadReferralLanding,
+  type ReferralLanding,
+  readSessionReferralCode,
+  referralSearch,
+  rememberSessionReferralLanding,
+} from "../lib/referral-landing";
 
 const PAGE_ROUTES = [
   "/_home/",
@@ -27,7 +34,7 @@ const PAGE_ROUTES = [
 export const Route = createFileRoute("/_home")({
   validateSearch: referralSearch,
   loaderDeps: ({ search }) => ({ ref: search.ref }),
-  loader: ({ deps }) => loadReferralLanding(deps.ref),
+  loader: ({ deps }) => loadReferralLanding(deps.ref ?? readSessionReferralCode()),
   component: HomeLayout,
 });
 
@@ -35,11 +42,39 @@ function HomeLayout() {
   const pages = PAGE_ROUTES.map((from) => useMatch({ from, shouldThrow: false, select: (match) => match.loaderData }));
   const page = () => pages.map((match) => match()).find((data) => data !== undefined);
   const referral = Route.useLoaderData();
+  const initial = referral();
+  if (initial) rememberSessionReferralLanding(initial);
+  const [retained, setRetained] = createSignal<ReferralLanding | null>(initial);
+
+  createEffect(
+    () => referral(),
+    (loaded) => {
+      if (!loaded) return;
+      setRetained(loaded);
+      rememberSessionReferralLanding(loaded);
+    },
+  );
+
+  onSettled(() => {
+    if (referral() || retained()) return;
+    const code = readSessionReferralCode();
+    if (!code) return;
+    void loadReferralLanding(code).then(
+      (loaded) => {
+        if (loaded) setRetained(loaded);
+        else clearSessionReferralCode();
+      },
+      () => undefined,
+    );
+  });
+
+  const activeReferral = () => referral() ?? retained();
+
   return (
     <>
       <Show when={page()}>
         {(data) => (
-          <Show when={referral()} keyed fallback={<LandingPage text={data().text} />}>
+          <Show when={activeReferral()} keyed fallback={<LandingPage text={data().text} />}>
             {(landing) => (
               <ReferralPage
                 text={data().text.referral}

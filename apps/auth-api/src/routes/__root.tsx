@@ -10,7 +10,6 @@ import { NotFoundPage } from "../components/landing/NotFoundPage";
 import { PageError } from "../components/landing/PageError";
 import { SiteTextProvider, useRouteSiteChrome } from "../components/landing/SiteText";
 import { type RootPageText, rootPageText } from "../components/transactional/page-text";
-import { stripSensitiveQueryParams } from "../lib/marketing-tags";
 import { loadPageText, type PageText } from "../lib/page-text";
 import { requestLocale } from "../lib/request-locale";
 import { servingSiteUrl } from "../lib/serving-site-url";
@@ -42,7 +41,6 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   onSettled(() => installPointerFocusGuard());
-  onSettled(() => stripSensitiveQueryParams(window));
   return (
     <>
       <Outlet />

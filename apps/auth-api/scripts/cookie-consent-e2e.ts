@@ -5,6 +5,7 @@ import { type BrowserContext, chromium, type Page } from "playwright-core";
 import { createTestHarness } from "wrangler";
 import { AUDIENCE_PATHS } from "../src/lib/audience-paths";
 import { GOOGLE_TAG_SRC, META_PIXEL_ID, META_PIXEL_SRC } from "../src/lib/marketing-tags";
+import { LIST_PRICE_PLANS } from "../src/lib/pricing-page";
 
 declare global {
   interface Window {
@@ -110,14 +111,45 @@ async function readCapturedGtm(page: Page): Promise<readonly { isArguments: bool
   return page.evaluate(() => (window.__capturedGtm ? [...window.__capturedGtm] : []));
 }
 
+const ACCOUNT_STUB_DIR = join(REPORT_DIR, "account-stub");
+const ACCOUNT_STUB_CONFIG = join(ACCOUNT_STUB_DIR, "wrangler.json");
+const ACCOUNT_STUB_MAIN = join(ACCOUNT_STUB_DIR, "index.mjs");
+const REFERRAL_CODE = "abcdefgh";
+const REFERRAL_INVITER_NAME = "Alex";
+
+await mkdir(ACCOUNT_STUB_DIR, { recursive: true });
+await writeFile(
+  ACCOUNT_STUB_MAIN,
+  `import { WorkerEntrypoint } from "cloudflare:workers";
+const PLANS = ${JSON.stringify(LIST_PRICE_PLANS)};
+export default class AccountStub extends WorkerEntrypoint {
+  fetch() {
+    return new Response("ok");
+  }
+  referral(code) {
+    if (code === ${JSON.stringify(REFERRAL_CODE)}) {
+      return { found: true, inviterName: ${JSON.stringify(REFERRAL_INVITER_NAME)} };
+    }
+    return { found: false, inviterName: null };
+  }
+  pricing(inEu) {
+    return { plans: PLANS, inEu };
+  }
+}
+`,
+);
+await writeFile(
+  ACCOUNT_STUB_CONFIG,
+  JSON.stringify({
+    name: "openbot-auth-api",
+    main: "index.mjs",
+    compatibility_date: "2025-09-27",
+  }),
+);
+
 const site = createTestHarness({
   root: ROOT,
-  workers: [
-    {
-      configPath: "apps/landing/dist/server/wrangler.json",
-      bindingOverrides: { ACCOUNT: "openbot-landing" },
-    },
-  ],
+  workers: [{ configPath: "apps/landing/dist/server/wrangler.json" }, { configPath: ACCOUNT_STUB_CONFIG }],
 });
 
 const browser = await chromium.launch();
@@ -272,18 +304,30 @@ try {
       url: PREVIEW_ORIGIN,
     },
   ]);
-  await page.goto(`${PREVIEW_ORIGIN}/?ref=abcdefgh&promo=TEST20`, { waitUntil: "networkidle" });
+  await page.goto(`${PREVIEW_ORIGIN}/?ref=${REFERRAL_CODE}&promo=TEST20`, { waitUntil: "networkidle" });
   await page.waitForFunction(
     () => !window.location.search.includes("ref=") && !window.location.search.includes("promo="),
   );
+  const referralPage = page.locator(".referral-page");
+  await referralPage.waitFor({ state: "visible" });
+  const referralText = await referralPage.innerText();
+  assert.match(referralText, new RegExp(REFERRAL_INVITER_NAME, "u"), "Referral inviter disappeared after strip.");
+  assert.match(referralText, new RegExp(REFERRAL_CODE, "iu"), "Referral code disappeared after strip.");
+
+  await page.reload({ waitUntil: "networkidle" });
+  await referralPage.waitFor({ state: "visible" });
+  const reloadedReferralText = await referralPage.innerText();
+  assert.match(reloadedReferralText, new RegExp(REFERRAL_INVITER_NAME, "u"), "Referral inviter lost on reload.");
+  assert.match(reloadedReferralText, new RegExp(REFERRAL_CODE, "iu"), "Referral code lost on reload.");
+
   const savedCodes = await page.evaluate(() => ({
     href: window.location.href,
     ref: window.localStorage.getItem("openbot.referral-code.v1"),
     promo: window.localStorage.getItem("openbot.promotion-code.v1"),
   }));
-  assert.equal(savedCodes.href.includes("abcdefgh"), false);
+  assert.equal(savedCodes.href.includes(REFERRAL_CODE), false);
   assert.equal(savedCodes.href.includes("TEST20"), false);
-  assert.match(savedCodes.ref ?? "", /abcdefgh/u);
+  assert.match(savedCodes.ref ?? "", new RegExp(REFERRAL_CODE, "u"));
   assert.match(savedCodes.promo ?? "", /TEST20/u);
 
   const [newTab] = await Promise.all([
@@ -294,16 +338,18 @@ try {
   ]);
   await newTab.waitForLoadState("networkidle");
   const newTabReferrer = await newTab.evaluate(() => document.referrer);
-  assert.equal(newTabReferrer.includes("abcdefgh"), false, `Referral code leaked in referrer: ${newTabReferrer}`);
+  assert.equal(newTabReferrer.includes(REFERRAL_CODE), false, `Referral code leaked in referrer: ${newTabReferrer}`);
   assert.equal(newTabReferrer.includes("TEST20"), false, `Promo code leaked in referrer: ${newTabReferrer}`);
   await newTab.close();
 
-  await page.locator(".landing-footer-cta").click();
+  await page.locator(".referral-actions a[href='/download']").click();
   await page.waitForURL(`${PREVIEW_ORIGIN}/download`);
   await page.goBack({ waitUntil: "networkidle" });
+  await referralPage.waitFor({ state: "visible" });
   const backHref = await page.evaluate(() => window.location.href);
-  assert.equal(backHref.includes("abcdefgh"), false, `Referral code reappeared on Back: ${backHref}`);
+  assert.equal(backHref.includes(REFERRAL_CODE), false, `Referral code reappeared on Back: ${backHref}`);
   assert.equal(backHref.includes("TEST20"), false, `Promo code reappeared on Back: ${backHref}`);
+  assert.match(await referralPage.innerText(), new RegExp(REFERRAL_INVITER_NAME, "u"), "Referral page lost on Back.");
 
   await page.goto(`${PREVIEW_ORIGIN}/for/agencies`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Array.isArray(window.__capturedFbq));
