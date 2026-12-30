@@ -27,9 +27,10 @@ export function WisperHost() {
       if (!platform.appInfoLoadedFromHost()) return undefined;
       const prefs = wisperPreferences();
       if (!prefs.enabled || wisperRecordingTalkKey()) return null;
+      const mode = platform.appInfo()?.platform === "linux" ? "toggle" : prefs.mode;
       return {
         talkKey: talkKey().key,
-        mode: prefs.mode,
+        mode,
         overlayStyle: prefs.overlayStyle,
         idleBehavior: prefs.idleBehavior,
         doneHoldMs: prefs.doneHoldMs,

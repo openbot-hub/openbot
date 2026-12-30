@@ -1,11 +1,7 @@
 import {
   type AppInfo,
-  AUTOMATIC_VOICE_LANGUAGE,
-  type ComputerUseState,
   isLocalVoiceModelId,
   type MacPermissionId,
-  type MicrophoneAccess,
-  VOICE_MODELS,
   type VoiceModelId,
   WISPER_DONE_HOLD_MS,
   WISPER_IDLE_BEHAVIORS,
@@ -16,7 +12,6 @@ import {
   type WisperMode,
   type WisperOverlayStyle,
 } from "@openbot/contracts/ipc";
-import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
@@ -27,25 +22,16 @@ import {
   ItemDescription,
   ItemGroup,
   ItemTitle,
-  Mic,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   SettingsSection,
   SwitchField,
 } from "@openbot/ui";
-import { type TalkKeyBinding, type TalkKeySymbol, talkKeyParts } from "@openbot/ui/features/conversation/talk-key";
+import { shortcutText } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, createUniqueId, For, onCleanup, onSettled, Show } from "solid-js";
-import { MacPermissionRow, PermissionRow } from "../computer-use/ComputerUseSetup";
-import { computerUsePort } from "../computer-use/computer-use-port";
+import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { defaultScopeTalkKey, setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
-import { screenAskPort } from "../screen-ask/screen-ask-port";
 import { wisperShortcutStatus } from "../wisper/WisperHost";
 import { type WisperDoneStyle, WisperPill, type WisperPillHandle, type WisperPillPhase } from "../wisper/WisperPill";
 import {
@@ -56,13 +42,16 @@ import {
 } from "../wisper/wisper-preference";
 import type { SettingsVoiceStore } from "./settings-voice-store";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
-import { type ModelState, VoiceModelSheet } from "./VoiceModelPicker";
-import { defaultPreferredLanguages, listenModel, modelFullName } from "./voice-model-catalog";
+import { VoiceModelSheet } from "./VoiceModelPicker";
+import { modelFullName } from "./voice-model-catalog";
+import { MacVoicePermissions, SettingsSelect, useListenModelState } from "./voice-settings-shared";
 
 const MODE_CHOICES: string[] = [...WISPER_MODES];
+const TOGGLE_ONLY_CHOICES: string[] = ["toggle"];
 const STYLE_CHOICES: string[] = [...WISPER_OVERLAY_STYLES];
 const IDLE_CHOICES: string[] = [...WISPER_IDLE_BEHAVIORS];
 const DONE_HOLD_CHOICES: string[] = WISPER_DONE_HOLD_MS.map(String);
+const WISPER_MAC_PERMISSIONS: readonly MacPermissionId[] = ["accessibility"];
 
 const MODE_LABEL = {
   hold: "settings.wisper.mode.hold",
@@ -94,113 +83,6 @@ function wisperIdleBehavior(value: string): WisperIdleBehavior {
 function wisperDoneHoldMs(value: string): WisperDoneHoldMs {
   const numeric = Number(value);
   return WISPER_DONE_HOLD_MS.find((candidate) => candidate === numeric) ?? 1500;
-}
-
-function WisperSelect(props: {
-  value: string;
-  choices: string[];
-  text: (value: string) => string;
-  label: string;
-  mount: HTMLElement | undefined;
-  onChange: (value: string) => void;
-}): JSX.Element {
-  return (
-    <Select<string>
-      class="settings-modal-select"
-      options={props.choices}
-      value={props.value}
-      onChange={(value) => {
-        if (value && value !== props.value) props.onChange(value);
-      }}
-      placement="bottom-end"
-      sameWidth={false}
-      itemComponent={(item) => <SelectItem item={item.item}>{props.text(item.item.rawValue)}</SelectItem>}
-    >
-      <SelectTrigger size="sm" aria-label={props.label}>
-        <SelectValue<string>>{(state) => props.text(state.selectedOption() ?? props.value)}</SelectValue>
-      </SelectTrigger>
-      <SelectContent mount={props.mount} />
-    </Select>
-  );
-}
-
-function WisperPermissions(): JSX.Element {
-  const { t } = useText();
-  const [permissions, setPermissions] = createSignal<ComputerUseState["permissions"]>([]);
-  const [microphone, setMicrophone] = createSignal<MicrophoneAccess>("unknown");
-  const [busy, setBusy] = createSignal<MacPermissionId | "microphone" | null>(null);
-  let disposed = false;
-
-  const accessibilityPermissions = createMemo(() =>
-    permissions().filter((permission) => permission.id === "accessibility"),
-  );
-
-  function show(state: ComputerUseState): void {
-    if (!disposed) setPermissions(state.permissions);
-  }
-  function showMicrophone(access: MicrophoneAccess): void {
-    if (!disposed) setMicrophone(access);
-  }
-  function load(): void {
-    void computerUsePort()
-      .computerUse.getState()
-      .then(show, () => undefined);
-    void screenAskPort()
-      .screenAsk.microphoneAccess()
-      .then(showMicrophone, () => undefined);
-  }
-  async function runBusy(permission: MacPermissionId | "microphone"): Promise<void> {
-    if (busy()) return;
-    setBusy(permission);
-    try {
-      if (permission === "microphone") {
-        showMicrophone(await screenAskPort().screenAsk.requestMicrophone());
-      } else {
-        show(await computerUsePort().computerUse.openPermissionPane(permission));
-      }
-    } catch {
-      load();
-    } finally {
-      if (!disposed) setBusy(null);
-    }
-  }
-  window.addEventListener("focus", load);
-  onSettled(load);
-  onCleanup(() => {
-    disposed = true;
-    window.removeEventListener("focus", load);
-  });
-
-  return (
-    <SettingsSection
-      data-settings-row="settings.wisper.permissions.title"
-      title={t("settings.wisper.permissions.title")}
-      description={t("settings.wisper.permissions.description")}
-    >
-      <ItemGroup class="settings-modal-card computer-use-card computer-use-permission-list">
-        <For each={accessibilityPermissions()}>
-          {(permission) => (
-            <MacPermissionRow
-              permission={permission}
-              busy={busy() === permission.id}
-              disabled={busy() !== null}
-              stillMissing={false}
-              onOpen={(id) => void runBusy(id)}
-            />
-          )}
-        </For>
-        <PermissionRow
-          icon={Mic}
-          title={t("settings.wisper.microphone.title")}
-          description={t("settings.wisper.microphone.description")}
-          granted={microphone() === "granted"}
-          busy={busy() === "microphone"}
-          disabled={busy() !== null}
-          onOpen={() => void runBusy("microphone")}
-        />
-      </ItemGroup>
-    </SettingsSection>
-  );
 }
 
 function WisperOverlayPreview(props: { overlayStyle: WisperOverlayStyle }): JSX.Element {
@@ -284,45 +166,15 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
   const modelButtonId = createUniqueId();
   const [panel, setPanel] = createSignal<"models" | "languages" | null>(null);
 
-  const settings = () => props.store.state.settings;
-  const languages = createMemo(
-    () => settings()?.preferredLanguages ?? defaultPreferredLanguages([format.locale, ...navigator.languages]),
-  );
-  const chosenLanguages = () => (props.store.languagesAreAutomatic() ? [] : languages());
-  const tinyAsrLanguages = createMemo(() => {
-    const saved = settings();
-    const base = saved?.preferredLanguages ?? languages();
-    const language = saved?.language;
-    return ["en", ...base, ...(language && language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [])];
-  });
-  const models = createMemo(() =>
-    VOICE_MODELS.map((model) => {
-      const entry = listenModel(model);
-      return model.id === "tinyasr"
-        ? { ...entry, bytes: tinyAsrBytesForLanguages(tinyAsrLanguages(), { explicitLanguage: settings()?.language }) }
-        : entry;
-    }),
-  );
-  const activeId = () => settings()?.modelId;
+  const { settings, preferredLanguages, chosenLanguages, canBeAutomatic, listenModels, listenState, activeListen } =
+    useListenModelState(
+      () => props.store,
+      () => format.locale,
+    );
   const activeModelName = () => {
-    const id = activeId();
-    const model = models().find((candidate) => candidate.id === id);
+    const model = activeListen();
     return model ? modelFullName(model) : "";
   };
-
-  function modelState(id: VoiceModelId): ModelState {
-    const status = props.store.state.statuses[id] ?? null;
-    const chosen = activeId() === id;
-    if (VOICE_MODELS.find((model) => model.id === id)?.kind === "cloud")
-      return { phase: null, progress: null, message: null, chosen, needsKey: status?.phase !== "ready" };
-    return {
-      phase: status?.phase ?? null,
-      progress: status?.progress ?? null,
-      message: status?.message ?? null,
-      chosen,
-      needsKey: false,
-    };
-  }
 
   return (
     <>
@@ -357,9 +209,9 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
       <Show when={panel() === "models"}>
         <VoiceModelSheet<VoiceModelId>
           kind="listen"
-          models={models()}
-          languages={languages()}
-          state={modelState}
+          models={listenModels()}
+          languages={preferredLanguages()}
+          state={listenState}
           onUse={(id) => {
             props.store.useModel(id);
             setPanel(null);
@@ -380,30 +232,13 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
       <Show when={panel() === "languages"}>
         <VoiceLanguagesDialog
           chosen={chosenLanguages()}
-          canBeAutomatic={props.store.canBeAutomatic()}
+          canBeAutomatic={canBeAutomatic()}
           onChange={(next) => props.store.setPreferredLanguages(next)}
           onClose={() => setPanel("models")}
         />
       </Show>
     </>
   );
-}
-
-const TALK_KEY_SYMBOLS: Record<TalkKeySymbol, string> = {
-  ctrl: "⌃",
-  alt: "⌥",
-  shift: "⇧",
-  meta: "⌘",
-  enter: "↩",
-};
-
-function formatTalkKey(binding: TalkKeyBinding, translate: (key: AppTextKey) => string): string {
-  const separator = binding.platform === "darwin" ? "" : "+";
-  return talkKeyParts(binding)
-    .map((part) =>
-      "symbol" in part ? TALK_KEY_SYMBOLS[part.symbol] : "text" in part ? translate(part.text) : part.cap,
-    )
-    .join(separator);
 }
 
 export function SettingsWisperTab(props: {
@@ -414,11 +249,13 @@ export function SettingsWisperTab(props: {
   const { t, format } = useText();
   const preferences = wisperPreferences;
   const mac = () => props.platform === "darwin";
+  const linux = () => props.platform === "linux";
   const talkKey = useVoiceTalkKey(() => props.platform, "wisper");
-  const talkKeyError = () =>
-    preferences().enabled && !wisperRecordingTalkKey() && wisperShortcutStatus() === "taken"
-      ? t("agent.screenAsk.taken", { shortcut: formatTalkKey(talkKey(), t) })
-      : undefined;
+  const talkKeyError = () => {
+    if (!preferences().enabled || wisperRecordingTalkKey() || wisperShortcutStatus() !== "taken") return undefined;
+    const binding = talkKey();
+    return t("agent.screenAsk.taken", { shortcut: shortcutText(binding.key, binding.platform, t, binding.layout) });
+  };
 
   return (
     <>
@@ -452,9 +289,9 @@ export function SettingsWisperTab(props: {
               <ItemDescription>{t("settings.wisper.mode.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <WisperSelect
-                value={preferences().mode}
-                choices={MODE_CHOICES}
+              <SettingsSelect
+                value={linux() ? "toggle" : preferences().mode}
+                choices={linux() ? TOGGLE_ONLY_CHOICES : MODE_CHOICES}
                 text={(value) => t(MODE_LABEL[wisperMode(value)])}
                 label={t("settings.wisper.mode.title")}
                 mount={props.selectMount}
@@ -473,7 +310,13 @@ export function SettingsWisperTab(props: {
       </SettingsSection>
 
       <Show when={mac()}>
-        <WisperPermissions />
+        <MacVoicePermissions
+          titleKey="settings.wisper.permissions.title"
+          descriptionKey="settings.wisper.permissions.description"
+          microphoneTitleKey="settings.wisper.microphone.title"
+          microphoneDescriptionKey="settings.wisper.microphone.description"
+          permissionIds={WISPER_MAC_PERMISSIONS}
+        />
       </Show>
 
       <WisperModelSection store={props.store} />
@@ -487,7 +330,7 @@ export function SettingsWisperTab(props: {
               <ItemDescription>{t("settings.wisper.overlayStyle.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <WisperSelect
+              <SettingsSelect
                 value={preferences().overlayStyle}
                 choices={STYLE_CHOICES}
                 text={(value) => t(STYLE_LABEL[wisperOverlayStyle(value)])}
@@ -503,7 +346,7 @@ export function SettingsWisperTab(props: {
               <ItemDescription>{t("settings.wisper.idleBehavior.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <WisperSelect
+              <SettingsSelect
                 value={preferences().idleBehavior}
                 choices={IDLE_CHOICES}
                 text={(value) => t(IDLE_LABEL[wisperIdleBehavior(value)])}
@@ -519,7 +362,7 @@ export function SettingsWisperTab(props: {
               <ItemDescription>{t("settings.wisper.doneHold.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <WisperSelect
+              <SettingsSelect
                 value={String(preferences().doneHoldMs)}
                 choices={DONE_HOLD_CHOICES}
                 text={(value) =>

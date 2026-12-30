@@ -12,7 +12,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
 import { type RendererIpcWindow, sendToRenderer } from "./renderer-ipc";
-import type { ShortcutHold } from "./shortcut-key-state";
+import type { ModifierChordState, ShortcutHold } from "./shortcut-key-state";
 
 const logger = createOpenBotLogger("wisper");
 
@@ -43,7 +43,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
   };
   watchTalkKey: (talkKey: WisperConfiguration["talkKey"], excludeCode?: string | null) => ShortcutHold | null;
   watchKeyDown: (code: string) => ShortcutHold | null;
-  watchAnyNonModifierKeyDown: () => ShortcutHold | null;
+  watchModifierChordState: (talkKey: WisperConfiguration["talkKey"]) => ModifierChordState | null;
   isGlideActive: () => boolean;
   getMainWindow: () => WisperMainWindow | null;
   createWindow: (bounds: Rectangle) => BrowserWindow;
@@ -81,16 +81,17 @@ export class WisperController {
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #holdWatcher: ShortcutHold | null = null;
   #escapeWatcher: ShortcutHold | null = null;
-  #anyNonModifierWatcher: ShortcutHold | null = null;
+  #modifierChordState: ModifierChordState | null = null;
   #downTicks = 0;
   #keyActive = false;
   #pendingToggle = false;
+  #taintedModifiers = false;
   #waitForRelease = false;
   #recording = false;
   #activeId = 0;
   #pasteableId = 0;
   #nextId = 0;
-  #startedAt = 0;
+  #holdLimitTimer: ReturnType<typeof setTimeout> | null = null;
   #dismissTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
 
@@ -165,6 +166,7 @@ export class WisperController {
   dismissed(id: number): void {
     if (this.#activeId !== 0 && id !== this.#activeId) return;
     this.#clearDismissTimer();
+    this.#clearHoldLimitTimer();
     this.#recording = false;
     if (this.#config?.idleBehavior === "ambient" && !this.#suspended.size) return;
     if (this.#window && !this.#window.isDestroyed() && this.#window.isVisible()) {
@@ -182,6 +184,7 @@ export class WisperController {
   suspend(reason: "lock" | "sleep"): void {
     this.#suspended.add(reason);
     if (this.#recording) this.#cancelSession();
+    this.#clearHoldLimitTimer();
     this.#activeId = 0;
     this.#pasteableId = 0;
     this.#pendingStart = null;
@@ -281,6 +284,7 @@ export class WisperController {
 
   #destroyWindow(): void {
     this.#clearDismissTimer();
+    this.#clearHoldLimitTimer();
     this.#pendingStart = null;
     this.#recording = false;
     this.#windowReady = false;
@@ -296,10 +300,11 @@ export class WisperController {
     }
     this.#holdWatcher = null;
     this.#escapeWatcher = null;
-    this.#anyNonModifierWatcher = null;
+    this.#modifierChordState = null;
     this.#downTicks = 0;
     this.#keyActive = false;
     this.#pendingToggle = false;
+    this.#taintedModifiers = false;
     this.#waitForRelease = false;
     this.#shortcut.configure(null);
   }
@@ -313,9 +318,10 @@ export class WisperController {
     if (watcher) {
       this.#holdWatcher = watcher;
       this.#escapeWatcher = this.#options.watchKeyDown("Escape");
-      this.#anyNonModifierWatcher =
-        this.#config.talkKey.code === null ? this.#options.watchAnyNonModifierKeyDown() : null;
+      this.#modifierChordState =
+        this.#config.talkKey.code === null ? this.#options.watchModifierChordState(this.#config.talkKey) : null;
       this.#waitForRelease = watcher();
+      this.#taintedModifiers = this.#modifierChordState?.anyModifierDown() ?? false;
       this.#pollTimer = setInterval(() => this.#pollKey(), POLL_INTERVAL_MS);
       return "on";
     }
@@ -341,19 +347,17 @@ export class WisperController {
     }
 
     const modifierOnly = config.talkKey.code === null;
-    const otherKeyDown = modifierOnly && (this.#anyNonModifierWatcher?.() ?? false);
+    const chord = modifierOnly ? this.#modifierChordState : null;
+    const anyMod = chord ? chord.anyModifierDown() : false;
+    const extraMod = chord ? chord.extraModifierDown() : false;
+    const otherKey = chord ? chord.anyNonModifierDown() : false;
 
     if (this.#recording) {
-      if (this.#escapeWatcher?.() || (modifierOnly && config.mode === "hold" && otherKeyDown)) {
+      if (this.#escapeWatcher?.() || (modifierOnly && config.mode === "hold" && (otherKey || extraMod))) {
         this.#cancelSession();
         this.#waitForRelease = true;
         this.#pendingToggle = false;
-        return;
-      }
-      if (Date.now() - this.#startedAt >= HOLD_LIMIT_MS) {
-        this.#stopSession();
-        this.#waitForRelease = true;
-        this.#pendingToggle = false;
+        this.#taintedModifiers = modifierOnly;
         return;
       }
     }
@@ -363,33 +367,74 @@ export class WisperController {
       this.#downTicks = 0;
       this.#keyActive = false;
       this.#pendingToggle = false;
+      this.#taintedModifiers = anyMod || otherKey;
       return;
     }
 
     const down = watcher();
-    if (this.#waitForRelease) {
-      if (!down) this.#waitForRelease = false;
+
+    if (modifierOnly) {
+      if (!anyMod && !otherKey) {
+        const shouldToggle = this.#pendingToggle && !this.#taintedModifiers;
+        this.#pendingToggle = false;
+        this.#taintedModifiers = false;
+        this.#waitForRelease = false;
+        this.#downTicks = 0;
+        if (this.#keyActive) {
+          this.#keyActive = false;
+          if (config.mode === "hold" && this.#recording) this.#stopSession();
+        }
+        if (shouldToggle) {
+          if (this.#recording) this.#stopSession();
+          else this.#startSession();
+        }
+        return;
+      }
+
+      if (extraMod || otherKey) {
+        this.#taintedModifiers = true;
+        this.#pendingToggle = false;
+        this.#downTicks = 0;
+        if (config.mode === "hold" && this.#keyActive) {
+          this.#keyActive = false;
+          if (this.#recording) this.#cancelSession();
+        }
+        return;
+      }
+
+      if (this.#taintedModifiers || this.#waitForRelease) {
+        this.#downTicks = 0;
+        return;
+      }
+
+      if (down) {
+        if (config.mode === "toggle") {
+          this.#pendingToggle = true;
+          return;
+        }
+        if (!this.#keyActive && ++this.#downTicks >= SOLO_MODIFIER_DEBOUNCE_TICKS) {
+          this.#keyActive = true;
+          this.#startSession();
+        }
+        return;
+      }
+
       this.#downTicks = 0;
-      this.#pendingToggle = false;
+      if (this.#keyActive) {
+        this.#keyActive = false;
+        if (config.mode === "hold" && this.#recording) this.#stopSession();
+      }
       return;
     }
 
-    if (modifierOnly && otherKeyDown) {
-      if (down || this.#pendingToggle) {
-        this.#waitForRelease = down;
-        this.#downTicks = 0;
-        this.#pendingToggle = false;
-      }
+    if (this.#waitForRelease) {
+      if (!down) this.#waitForRelease = false;
+      this.#downTicks = 0;
       return;
     }
 
     if (down) {
-      if (modifierOnly && config.mode === "toggle") {
-        this.#pendingToggle = true;
-        return;
-      }
-      const requiredTicks = modifierOnly ? SOLO_MODIFIER_DEBOUNCE_TICKS : DEBOUNCE_TICKS;
-      if (!this.#keyActive && ++this.#downTicks >= requiredTicks) {
+      if (!this.#keyActive && ++this.#downTicks >= DEBOUNCE_TICKS) {
         this.#keyActive = true;
         if (config.mode === "hold") {
           this.#startSession();
@@ -403,12 +448,6 @@ export class WisperController {
     }
 
     this.#downTicks = 0;
-    if (this.#pendingToggle) {
-      this.#pendingToggle = false;
-      if (this.#recording) this.#stopSession();
-      else this.#startSession();
-      return;
-    }
     if (this.#keyActive) {
       this.#keyActive = false;
       if (config.mode === "hold" && this.#recording) {
@@ -425,11 +464,17 @@ export class WisperController {
     if (!window || window.isDestroyed()) return;
 
     this.#clearDismissTimer();
+    this.#clearHoldLimitTimer();
     const id = ++this.#nextId;
     this.#activeId = id;
     this.#pasteableId = id;
     this.#recording = true;
-    this.#startedAt = Date.now();
+    this.#holdLimitTimer = setTimeout(() => {
+      if (this.#recording && this.#activeId === id) {
+        this.#stopSession();
+        this.#waitForRelease = true;
+      }
+    }, HOLD_LIMIT_MS);
 
     const display = this.#options.screen.getDisplayNearestPoint(this.#options.screen.getCursorScreenPoint());
     const bottomInset = bottomInsetFor(display);
@@ -441,7 +486,7 @@ export class WisperController {
       kind: "start",
       id,
       overlayStyle: config.overlayStyle,
-      mode: config.mode,
+      mode: this.#holdWatcher ? config.mode : "toggle",
       bottomInset,
     };
     if (!this.#windowReady) {
@@ -454,6 +499,7 @@ export class WisperController {
   #stopSession(): void {
     if (!this.#recording) return;
     this.#recording = false;
+    this.#clearHoldLimitTimer();
     if (!this.#windowReady) {
       this.#pendingStart = null;
       if (
@@ -473,6 +519,7 @@ export class WisperController {
     if (!this.#recording) return;
     this.#recording = false;
     this.#pasteableId = 0;
+    this.#clearHoldLimitTimer();
     if (!this.#windowReady) {
       this.#pendingStart = null;
       if (
@@ -490,6 +537,13 @@ export class WisperController {
     if (this.#config?.idleBehavior === "hide") {
       this.#clearDismissTimer();
       this.#dismissTimer = setTimeout(() => this.dismissed(id), DISMISS_FALLBACK_MS);
+    }
+  }
+
+  #clearHoldLimitTimer(): void {
+    if (this.#holdLimitTimer !== null) {
+      clearTimeout(this.#holdLimitTimer);
+      this.#holdLimitTimer = null;
     }
   }
 

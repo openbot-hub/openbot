@@ -606,12 +606,14 @@ export function WisperSurface() {
         const started = await mic.startRecording(captureId);
         if (currentId !== event.id || finishedId === event.id) return;
         if (!started) {
+          finishedId = event.id;
           glideSync.set(false);
           showBriefError(event.id, t("settings.wisper.error.microphone"));
           return;
         }
       } catch (cause) {
         if (currentId !== event.id || finishedId === event.id) return;
+        finishedId = event.id;
         glideSync.set(false);
         const denied =
           cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "SecurityError");

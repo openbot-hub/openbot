@@ -187,13 +187,24 @@ export function watchKeyDown(code: string): ShortcutHold | null {
   }
 }
 
-export function watchAnyNonModifierKeyDown(): ShortcutHold | null {
+export interface ModifierChordState {
+  anyModifierDown: () => boolean;
+  extraModifierDown: () => boolean;
+  anyNonModifierDown: () => boolean;
+}
+
+export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordState | null {
   try {
     const states = readKeyStates();
     if (!states) return null;
-    return () => states.anyNonModifierDown();
+    const extraModifiers = MODIFIERS.filter((modifier) => !talkKey[modifier]);
+    return {
+      anyModifierDown: () => MODIFIERS.some(states.modifierDown),
+      extraModifierDown: () => extraModifiers.some(states.modifierDown),
+      anyNonModifierDown: () => states.anyNonModifierDown(),
+    };
   } catch (error) {
-    logger.warn("Unable to read whether another key is held:", toLogValue(error));
+    logger.warn("Unable to read modifier chord state:", toLogValue(error));
     return null;
   }
 }
