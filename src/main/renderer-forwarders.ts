@@ -121,6 +121,7 @@ export interface RendererForwarderDependencies {
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
     RemoteServerManager,
+    | "localServerGone"
     | "activeServerId"
     | "list"
     | "request"
@@ -894,7 +895,7 @@ export function createRendererForwarders({
   }
 
   function forwardWorkflowNotice(notice: WorkflowNotice): void {
-    if (!desktopNotificationsEnabled()) return;
+    if (getRemoteServerManager()?.localServerGone || !desktopNotificationsEnabled()) return;
     const rules = ownNotificationRules();
     const target = {
       kind: notice.kind === "output" ? ("workflow" as const) : notice.kind,

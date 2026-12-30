@@ -201,6 +201,9 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     setHeldReason(null);
     setStaleComposerError(untrack(currentComposerError));
   });
+  createEffect(currentComposerError, (error) => {
+    if (error === null) setStaleComposerError(null);
+  });
   const freshComposerError = () => {
     const error = currentComposerError();
     return error === staleComposerError() ? null : error;

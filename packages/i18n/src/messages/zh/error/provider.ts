@@ -313,6 +313,8 @@ export const messages = {
     "此模型无法读取该对话中的文件或图片。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请不带文件重新发送消息，或选择能读取文件的模型。如果你把此模型添加到了自定义服务商，请在其设置的“接受”中取消勾选“图片”。",
   "error.provider.opencodeOutOfMemory":
     "模型服务器的内存不足以处理此聊天。请开始新的聊天，或以更小的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
+  "error.provider.modelServerContextFull":
+    "模型服务器没有可用的上下文了，可能是因为其他聊天同时在使用它。请等它们完成后重试。如果再次出现此问题，并且模型由你自己运行，请以更大的上下文长度加载模型。",
   "error.provider.opencodeContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 Ollama 或 LM Studio 中以更大的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。或者选择更大的模型。",
   "error.provider.customEndpointContextTooSmall":
@@ -413,6 +415,8 @@ export const messages = {
   "error.provider.stepsWithoutAnswer": "{provider} 执行了一些步骤，但没有给出回答。重试之前，请先问问助手做了什么。",
   "error.provider.routineNoReport":
     "{provider} 执行了一些步骤，但没有发送报告。再次运行该自动化任务之前，请打开这次运行，查看智能体做了什么。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} 做了一些工作，但没有为此步骤写出回答。再次运行该步骤之前，请打开智能体的聊天，查看它做了什么。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，没有给出回答。请重新发送消息。",
   "error.provider.channelNoAnswer":
     "{provider} 结束本轮对话时没有给出回答。请在频道中点击“继续”再次运行任务，或点击“重新分配”将它交给其他成员。",

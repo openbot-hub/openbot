@@ -118,6 +118,8 @@ export const messages = {
     other: "{count} הסרטונים האלה עולים {cost}. יש לך {balance}.",
   },
   "prompt.creditsHold.mixedCost": "התמונות והסרטונים האלה עולים {cost}. יש לך {balance}.",
+  "prompt.creditsHold.freeNotForModel": "אי אפשר לשלם על {model} בקרדיטים חינמיים ({free}).",
+  "prompt.creditsHold.freeNotForModels": "אי אפשר לשלם על המודלים האלה בקרדיטים חינמיים ({free}).",
   "prompt.creditsHold.agentsOffAdmin": "סוכנים בשרת הזה לא יכולים להשתמש בקרדיטים. יש להפעיל את האפשרות כדי להמשיך.",
   "prompt.creditsHold.agentsOffMember":
     "סוכנים בשרת הזה לא יכולים להשתמש בקרדיטים. יש לבקש מבעלים או ממנהל של השרת להפעיל אותה.",

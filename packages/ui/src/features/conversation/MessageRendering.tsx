@@ -1326,11 +1326,20 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
 }
 
 export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined }) {
-  const { t } = useText();
-  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
-  const label = () => t("chat.steps.failed", { count: failed() });
+  const { t, format } = useText();
+  const failedApps = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failedApps : []);
+  const label = () =>
+    t("chat.steps.appsFailed", {
+      names: format.list(
+        failedApps().map((app) =>
+          app === "codex_apps"
+            ? t("chat.steps.chatGptApp")
+            : app.replace(/^(?:openbot_|claude_ai_)/u, "").replaceAll("_", " "),
+        ),
+      ),
+    });
   return (
-    <Show when={failed() > 0}>
+    <Show when={failedApps().length > 0}>
       <LabelTooltip content={label()}>
         <LabelTooltipTrigger
           as={Button}

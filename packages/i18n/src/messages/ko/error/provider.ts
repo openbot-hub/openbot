@@ -354,6 +354,8 @@ export const messages = {
     "이 모델은 이 채팅의 파일이나 이미지를 읽을 수 없어요. OpenBot이 채팅 기록으로 새 OpenCode 세션을 시작했어요. 파일 없이 메시지를 다시 보내거나, 파일을 읽을 수 있는 모델을 선택하세요. 이 모델을 사용자 지정 제공자에 추가했다면 설정의 '입력'에서 '이미지'를 해제하세요.",
   "error.provider.opencodeOutOfMemory":
     "모델 서버의 메모리가 이 채팅에 부족합니다. 새 채팅을 시작하거나, 더 작은 컨텍스트 길이로 모델을 불러오고 OpenBot의 제공자 설정에 같은 창을 입력하세요.",
+  "error.provider.modelServerContextFull":
+    "모델 서버에 남은 컨텍스트가 없어요. 다른 채팅이 동시에 사용했기 때문일 수 있어요. 다른 채팅이 끝날 때까지 기다린 다음 다시 시도하세요. 이 문제가 다시 발생하고 모델을 직접 실행한다면 더 큰 컨텍스트 길이로 모델을 불러오세요.",
   "error.provider.opencodeContextTooSmall":
     "이 채팅이 모델의 컨텍스트 창에 맞지 않습니다. Ollama 또는 LM Studio에서 더 큰 컨텍스트 길이로 모델을 불러오고, OpenBot의 제공자 설정에 같은 창을 입력하세요. 또는 더 큰 모델을 선택하세요.",
   "error.provider.customEndpointContextTooSmall":
@@ -465,6 +467,8 @@ export const messages = {
     "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. 다시 시도하기 전에 에이전트에게 무엇을 했는지 물어보세요.",
   "error.provider.routineNoReport":
     "{provider}이(가) 몇 가지 단계를 실행했지만 보고서를 보내지 않았어요. 루틴을 다시 실행하기 전에 이 실행을 열어 에이전트가 무엇을 했는지 확인하세요.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider}이(가) 작업을 했지만 이 단계의 답변을 쓰지 않았어요. 단계를 다시 실행하기 전에 에이전트의 채팅을 열어 무엇을 했는지 확인하세요.",
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",

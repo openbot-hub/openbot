@@ -115,6 +115,8 @@ export const messages = defineMessages("prompt", {
     other: "These {count} videos cost {cost}. You have {balance}.",
   },
   "prompt.creditsHold.mixedCost": "These images and videos cost {cost}. You have {balance}.",
+  "prompt.creditsHold.freeNotForModel": "{model} does not take free credits ({free}).",
+  "prompt.creditsHold.freeNotForModels": "These models do not take free credits ({free}).",
   "prompt.creditsHold.agentsOffAdmin": "Agents on this server cannot use credits. Turn it on to continue.",
   "prompt.creditsHold.agentsOffMember":
     "Agents on this server cannot use credits. Ask an owner or admin of the server to turn it on.",

@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi, VoiceLiveEvent } from "@openbot/contracts/ipc";
+import type { OpenBotDesktopApi, VoiceLiveEvent, WhisperLanguage } from "@openbot/contracts/ipc";
 import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
 import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
@@ -6,7 +6,7 @@ import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { createStore, onCleanup } from "solid-js";
 import { isCodexMissing } from "../live-voice-fallback";
-import { savedVoiceLanguages } from "../voice-languages";
+import { savedVoiceLanguages, saveSpokenLanguage } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import { createLiveMicrophone } from "./live-microphone";
@@ -24,7 +24,12 @@ import {
 const EVENTS_CHANNEL = "oai-events";
 const DISCONNECTED_WAIT_MS = 5_000;
 
-export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
+export type SaveLiveLanguage = (language: WhisperLanguage) => Promise<void>;
+
+export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent"> & {
+  knowsNoLanguage: () => Promise<boolean>;
+  saveLanguage: SaveLiveLanguage;
+};
 
 function codexLivePort(): CodexLivePort {
   const { voice } = window.openbot;
@@ -33,6 +38,8 @@ function codexLivePort(): CodexLivePort {
       voice.startLive({ ...input, languages: await savedVoiceLanguages(voice) }, serverId),
     stopLive: (input) => voice.stopLive(input),
     onLiveEvent: (listener) => voice.onLiveEvent(listener),
+    knowsNoLanguage: async () => (await savedVoiceLanguages(voice)).length === 0,
+    saveLanguage: (language) => saveSpokenLanguage(voice, language),
   };
 }
 
@@ -40,6 +47,7 @@ export function createCodexLiveConversation(
   deps: LiveConversationDeps & {
     keepWords: (words: string) => void;
     port?: CodexLivePort;
+    offerLanguage?: ((save: SaveLiveLanguage) => void) | undefined;
     onCodexMissing?: ((muted: boolean) => void) | undefined;
   },
 ) {
@@ -53,6 +61,7 @@ export function createCodexLiveConversation(
   let disposed = false;
   let failed = false;
   let sessionId: string | null = null;
+  let heardUser = false;
   let starting = false;
   const endedEarly = new Map<string, string | null>();
   let peer: RTCPeerConnection | undefined;
@@ -169,7 +178,10 @@ export function createCodexLiveConversation(
       failEnded(event.error);
       return;
     }
-    if (event.type === "transcript" && event.role === "user" && event.final) endWhenAsked(event.text);
+    if (event.type === "transcript" && event.role === "user") {
+      if (event.text.trim()) heardUser = true;
+      if (event.final) endWhenAsked(event.text);
+    }
   });
 
   function endWhenAsked(heard: string): void {
@@ -422,9 +434,14 @@ export function createCodexLiveConversation(
     setStep("listening");
   }
 
+  async function offerLanguage(): Promise<void> {
+    if (heardUser && deps.offerLanguage && (await port.knowsNoLanguage())) deps.offerLanguage(port.saveLanguage);
+  }
+
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    void offerLanguage();
     toast.dismiss(endedToastId);
     stopEvents();
     release();

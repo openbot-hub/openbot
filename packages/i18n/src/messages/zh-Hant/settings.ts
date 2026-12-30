@@ -487,6 +487,8 @@ export const messages = {
     "在打字模式下，麥克風會保持關閉。在 Mac 和 Windows 的按住說話模式下，在任意應用中按住 Glide 快速鍵即可說話。",
   "settings.glide.start.screen.title": "共享螢幕",
   "settings.glide.start.screen.description": "Glide 一開啟就檢視和使用螢幕，不會每次詢問。",
+  "settings.glide.voice.title": "語音識別",
+  "settings.glide.voice.description": "Glide 使用語音設定中的語音模型和語言。",
   "settings.glide.reply.title": "螢幕上的回覆",
   "settings.glide.replySize.title": "文字大小",
   "settings.glide.replySize.description": "模型未選擇大小時，Glide 使用此大小。",
@@ -724,6 +726,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedProfile": "你的個人資料、名稱和頭像",
   "settings.profile.deletion.dialog.deletedSessions": "你在所有電腦和手機上的登入",
   "settings.profile.deletion.dialog.deletedServers": "你的伺服器與 OpenBot 的連線、你的成員身份和你未處理的邀請",
+  "settings.profile.deletion.dialog.deletedSites": "你的網站和你在「探索」中的應用",
   "settings.profile.deletion.dialog.kept": "將保留",
   "settings.profile.deletion.dialog.keptLocal": "你的電腦和伺服器上的助手、對話和檔案。它們從未離開過這些裝置。",
   "settings.profile.deletion.dialog.keptInvoices": "發票，因為法律要求保留。",
@@ -793,14 +796,18 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "這台電腦空閒時，所有已登入的伺服器成員都可以請求更新。所有者和管理員還可以強制重新啟動。",
   "settings.hostedSites.title": "已上線的站點",
+  "settings.hostedSites.edits": "新修改",
+  "settings.hostedSites.paused": "已暫停",
+  "settings.hostedSites.manage": "管理",
+  "settings.hostedSites.manageLabel": "管理 {title}",
+  "settings.hostedSites.delete": "刪除網站",
   "settings.hostedSites.unavailable": "暫不提供站點託管。",
   "settings.hostedSites.usage": {
     other: "已用 {used}/{count} 個站點",
   },
-  "settings.hostedSites.expiryNote": "站點在發布 30 天后到期。請讓助手發布或更新站點。",
   "settings.hostedSites.empty": "此伺服器還沒有託管站點。請讓助手發布一個。",
-  "settings.hostedSites.expires": "{date} 到期",
-  "settings.hostedSites.expiryUnavailable": "到期時間不可用",
+  "settings.hostedSites.limitSaveFailed": "無法儲存上限。",
+  "settings.hostedSites.slotBuyFailed": "無法增加網站名額。",
   "settings.hostedSites.blocked": "已封禁",
   "settings.hostedSites.unlinked": "未關聯到伺服器",
   "settings.hostedSites.openLabel": "訪問 {hostname}",
@@ -892,17 +899,17 @@ export const messages = {
   "settings.voice.language.description": "你所說的語言。「自動」會根據錄音識別語言。",
   "settings.voice.language.modelLanguages": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
+    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。泰語使用 TinyASR（{thaiSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.englishOnly": "Bark 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
+    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。泰語使用 TinyASR（{thaiSize}）。中文和粵語使用 Qwen3-ASR（{chineseSize}），它會自動識別語言。其他語言使用 Whisper large-v3 turbo（{size}）。兩者都只在你停止後顯示文字。",
   "settings.voice.language.automatic": "自動識別",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
     "OpenBot 會在這台電腦上檢測你何時說完，並可在下方設定的停頓時間結束前傳送你的話。",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":
-    "在語音對話中，如果你在這段時間內沒有說話，OpenBot 會發送你的話。如果你說話較慢或會停下來思考，請選擇更長的停頓。Codex 和 Gemini 即時語音會自行判斷結束。",
+    "在語音對話中，如果你在這段時間內沒有說話，OpenBot 會發送你的話。如果你說話較慢或會停下來思考，請選擇更長的停頓。GPT 和 Gemini 即時語音會自行判斷結束。",
   "settings.voice.pause.seconds": "{seconds} 秒",
   "settings.voice.pause.custom": "自定義",
   "settings.voice.pause.range": "請輸入 {min} 到 {max} 秒之間的時長。",
@@ -926,11 +933,11 @@ export const messages = {
   "settings.voice.speech.model.description": "在本機朗讀回覆，支援 31 種語言。",
   "settings.voice.speech.readReplies.title": "自動朗讀回覆",
   "settings.voice.speech.readReplies.description": "你用聽寫傳送訊息後，回覆會被朗讀出來。再次聽寫即可停止。",
-  "settings.voice.speech.codexLive.title": "Codex 即時語音",
+  "settings.voice.speech.codexLive.title": "GPT 即時語音",
   "settings.voice.speech.codexLive.description":
-    "與任何智慧體的語音對話都會透過你的 Codex 登入使用 OpenAI 即時語音。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+    "與任何智慧體的語音對話都會透過你的 ChatGPT 登入使用 OpenAI 即時語音。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
   "settings.voice.speech.codexLive.serverDescription":
-    "與任何智慧體的語音對話都會透過伺服器的 Codex 登入使用 OpenAI 即時語音。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+    "與任何智慧體的語音對話都會透過伺服器的 ChatGPT 登入使用 OpenAI 即時語音。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
   "settings.voice.geminiLive.title": "Gemini 即時語音",
   "settings.voice.geminiLive.description":
     "與任何助手的語音對話都會透過你的 Gemini API 金鑰使用 Gemini 4 Live。你的語音、你的請求和助手的回覆會發送給 Google。",
@@ -1060,10 +1067,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "選擇你使用的語言。TinyASR 會安裝英語以及此處每種語言的小體積語音包，並自動識別。",
   "settings.voice.languages.description":
-    "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
+    "最擅長這些語言的模型會作為推薦，顯示在最前面。GPT 即時語音也會按這些語言來聽。",
+  "settings.voice.languages.liveDescription": "GPT 即時語音會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
   "settings.voice.languages.dialogDescription":
-    "OpenBot 會推薦最擅長這些語言的語音模型。Codex 即時語音也會按這些語言來聽。",
+    "OpenBot 會推薦最擅長這些語言的語音模型。GPT 即時語音也會按這些語言來聽。",
   "settings.voice.languages.search": "搜尋語言",
   "settings.voice.languages.chosen": "你的語言",
   "settings.voice.languages.all": "所有語言",

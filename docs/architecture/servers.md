@@ -175,7 +175,10 @@ every value and picture that the tree names exists, text contrast against the ba
 and that the fixed content fits each size inside the system margins. The phone draws the tree with
 WidgetKit on iOS and Glance on Android, and draws on Android as pictures what Glance cannot draw.
 The host keeps the pictures in `custom-widgets/<widgetId>/` in its user data; `POST
-/v1/custom-widgets/picture` sends one, with its hash, so the phone downloads it only when it changes. An agent makes a
+/v1/custom-widgets/picture` sends one, with its hash, so the phone downloads it only when it changes. A
+design has at most two pictures, because released phones refuse a list with more. The host counts the pictures that an
+update keeps and refuses a third one. A widget that an older host saved with more keeps them all on the host, and the
+phone gets two of them, the background first. An agent makes a
 widget only in its own chat, and the people who sent the messages of that turn own it. A routine of
 the agent can change its values. The host keeps the widgets in `openbot-custom-widgets-v1.json` in its
 user data (`src/backend/custom-widget-store.ts`). A member reads and changes only the widgets that
@@ -281,7 +284,8 @@ the cards or a page, and the phone remembers the last view of each server in its
 notes of a request, for the desktop and the phone. The phone draws the parts with native views. It
 shows an HTML page in a WebView (`features/chat/model/html-page-document.ts`), and page messages only
 fill the request field. On the phone, a comment applies to a full part, not to selected text, and the
-card size does not change the layout. Run `bun run test:mobile-dashboard-pages` to check the parts,
+card size does not change the layout. A link to a shared file on a Markdown page or a text card opens the
+file as in the chat (`SharedFileLinks`). Run `bun run test:mobile-dashboard-pages` to check the parts,
 the request text and the HTML page bridge.
 
 The `publish` action makes a page public as a hosted site (`src/main/dashboard-page-publisher.ts`). Only
@@ -424,8 +428,9 @@ stays the accountable owner, for abuse reports, blocks and account deletion. The
 `/v1/sites` request when it is a registered server. The Worker checks the hash and that the host owner
 is the request user; a wrong token is refused with 401, never counted as unlinked. A server with a
 custom limit (see below) or an entitled plan (`siteLimitForPlan`: Starter 5, Standard 10, Pro 50) has its
-own active-site limit. The other servers of the account share one pool: 3 sites for each user of an
-entitled license (`LICENSE_SITES_PER_USER`), else 3 (`HOSTED_SITE_SHARED_FREE_LIMIT`). The pool is for
+own active-site limit. The other servers of the account share one pool of 3 sites, with a license
+(`LICENSE_SITES_PER_USER`) or without it (`HOSTED_SITE_SHARED_FREE_LIMIT`). The buyer of a license from
+before the seats keeps 3 sites for each license seat until `licenses.legacy_benefits_until`. The pool is for
 the account, not for each server, so more self-hosted servers do not give more sites. An account has at
 most 300 active sites on its pool and plan servers (`HOSTED_SITE_LIMITS.accountSites`); sites on a
 custom-limit server do not count, so staff can lift the cap for one customer with a custom row. A
@@ -441,7 +446,7 @@ list. The optional `limitReason` tells why that limit can be lower than the buck
 `shared` for a server in the shared pool, `account` when the account cap is full. The desktop uses it
 only for the text of a `site_limit` error; the Team API list does not send it. A server that adopts unlinked sites at registration takes only the free slots of its bucket.
 A downgrade deletes nothing: a server above its limit cannot
-create a site, but it can replace one, and the extra sites end at their expiry. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
+create a site, but it can replace one, and the extra sites stay online until the user deletes them. Removing a server moves its sites to the owner's unlinked bucket, so the owner's desktop can still delete them. A registered server updates a site that it published before registration in the unlinked scope. A sign-out
 revokes the machine token, but the sites keep their `server_id`. So with no token, `HostedSiteDesktopService.list` first reads
 the account's list. Only when a site there has this server's own ID, it registers the host again (`HostService.register`,
 `automatic`: sharing stays off, and a removed server stays removed) and lists in the server scope. When a step fails, it lists the
@@ -686,13 +691,21 @@ updates that it sent for each request, and does not send a final answer that sou
 still sends a failure, an answer that is too long for one update, and a long answer with a table,
 code, a picture or HTML, because an update leaves these out.
 
+A request that the user says while the agent works joins the running turn, so the reply can come before
+the last answer of the turn. In a turn that another message joined, the host also sends an answer that
+the agent wrote after the request before it wrote more, and does not send it again as the last answer
+(#26920). The first progress update after the request joined can be the reply to it, so a later update or
+the last answer does not replace it while the voice speaks.
+
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
 connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stops a session of the
 caller only. The host also stops it when the last event connection of the logical session that started
 it closes. The host advertises this capability to clients on protocol 9 and later. The desktop
 and web clients use live voice on a joined server when the host advertises it and the user turns it on
-in Settings. The mobile app uses it in the voice conversation of an agent chat
+in Settings. While it is off and ChatGPT is ready, the first desktop voice conversation that uses the
+computer's voice shows a notice that turns GPT live voice on for the next one. In the web client an
+admin sees the voice button while it is off; the click asks to turn it on, then starts the call. The mobile app uses it in the voice conversation of an agent chat
 when the host advertises it, the user turned on GPT live voice in Settings → Voice, and the app binary
 has WebRTC (`react-native-webrtc`); otherwise the phone's own voice conversation runs. The phone sends
 a voice name only when the contract lists it.
@@ -734,14 +747,19 @@ most 9 language codes, the most used language first. Without a hint, OpenAI gues
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
 phone send the dictation language, if the user chose one and the speech model uses it, and then the
 preferred languages of Settings → Voice. If the user saved no preferred languages, they send all app
-and system languages. The web client sends the app and browser languages. The host adds one sentence
+and system languages. The web client sends the languages that the user chose in it, or else the app and
+browser languages. The host adds one sentence
 with the language names to the voice instructions (`spoken-languages.ts`), because Codex has no
 language field and OpenAI ends a call that has one. The user can still speak a different language.
 
 A list without the spoken language makes very short speech worse than no list. Thus the client sends
 an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
 the default of most computers and does not show what the user speaks. In that case Preferred languages
-shows Automatic, and the user can choose English there to send it. Gemini live voice gets no list.
+shows Automatic, and the user can choose English there to send it. After the first call with an empty
+list in which the user spoke, the client asks once for the spoken language (#41690): a notice above the
+message box, or an alert on the phone. The desktop and the phone save the choice in the preferred
+languages, the web client in the browser. A host without the capability gives no question. Gemini live
+voice gets no list.
 `gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
 only for an empty list, and no test with a real call shows the effect of the codes.
 
@@ -756,7 +774,11 @@ client hides the voice button there.
 
 The normal voice conversation sends each spoken message to the thread like a typed one and follows
 the reply in the messages of the thread (`followDictatedThreadReply` in `speech-replies.ts`),
-because a joined client gets no turn event for a user thread. A call ends when its chat leaves the
+because a joined client gets no turn event for a user thread. In a new thread, which has no ID yet, the
+desktop always uses the normal voice conversation, because a live voice call needs a saved thread. The
+first spoken message starts the thread, as a typed one does, and the call goes on in it. A call with
+no message leaves no thread. The web client has no normal voice conversation, so it shows the voice
+button only after the first message. A call ends when its chat leaves the
 view: a main chat call ends when a thread opens in its place, and a thread call ends when the
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call
@@ -797,8 +819,11 @@ comma or other clause end, or at most 48 characters.
 host by Gemini 4 Live (`gemini-4-live`), with a Gemini API key of the host. An owner or admin saves the
 key in Server Settings → Agent defaults (`/v1/admin/gemini-live-voice/key`); on the host computer it is in
 Settings → Voice. The key is encrypted in `gemini-live-key.json` and never leaves the host.
-`/v1/gemini-live-voice/status` tells each member if the host has a key. When the host has no key, the
-desktop app uses Codex live voice or the normal voice conversation. The web client has no other voice
+`/v1/gemini-live-voice/status` tells each member if the host has a key. When Gemini live voice is on but
+cannot start, the desktop app uses the normal voice conversation and shows a notice with the reason: the host
+has no `gemini-live-voice-v1`, the chat is a thread and the host has no `live-voice-threads-v1`, there is no
+key, or the status check failed. The same reason shows once for each server until it changes, until Gemini
+live voice starts there, or until the app restarts (`live-voice-fallback.ts`). The web client has no other voice
 kind while Gemini live voice is on (its switch turns Codex live voice off), so the voice pill shows
 `error.voice.geminiLive.serverKeyRequired`, which names the next step.
 
@@ -854,6 +879,19 @@ setup asks for a thinking level above minimal; the client then resumes the sessi
 that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
 normal result.
 
+Gemini can also repeat a request after its answer, with no new speech. The client then sends no `ask`
+and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
+compares the request with the last speech of the user. After a `voiceActivity` start, the request is
+sent, also when no transcript comes. One sentence can give more than one call, and each of them is
+sent. The client counts the starts, so two sentences close together can send two requests. When the voice
+speaks between them, the first start stays valid if the next one comes less than 10 s later
+(`QUICK_SPEECH_MS`), because Gemini can hand over the first request late. The words of the next speech
+discard it when they show that it was small talk. When this is not clear, the client sends the request,
+so one repeat can pass. When Google sends no `voiceActivity`, only a transcript shows new speech: the
+client keeps the call open and sends it when the words come, or when the connection ends less than 2 s
+later. A request counts as answered from the first part of its answer (`more`), but not from the notice
+of an approval that waits. A request that failed, or that comes on a new connection, is sent again.
+
 When a call ends, the client puts the words that it did not send with an `ask` in the message box of the
 agent, as unsent text after the text that is there (`keepSpokenWords` in `composer-store.ts`). It does this
 for each end: the End button, another chat, a lost connection and a session that the host ends. When the
@@ -866,6 +904,12 @@ when they are in the request, or in the newest user lines of an accepted `ask` t
 long speech at the end of a sentence, so the agent gets all of it when it fits. When the host cannot give the request to the agent, it sends the
 reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
+
+A request that joins a running turn gets the text that the agent wrote after the request: the replies,
+the progress updates and the last answer, in order (#26920). When another message joins the turn of a
+request, that request also gets the answer that the agent wrote before the join. A session gets each text of
+a turn once: when two requests have the same text, the later call gets it. Neither voice reads an answer or a
+progress update that the provider cut off, or an answer that it tries again, unless it is the last answer.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,
@@ -1587,6 +1631,15 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+The same capability carries `maxChoices` beside the `detail` of a multi-select question of an app form
+that accepts fewer answers than it lists. `/v1/agent-prompts/list` always carries it. It has no capability
+of its own because a web client already sends 256 names, the most that a released host accepts, and a
+released client drops the field. The `detail` starts with the limit, so such a client also shows it. A client
+makes the other choices inactive at the limit. A typed answer counts as one choice, but not when
+`typedTextApart: true` says that the form has its own field for it. The host refuses an
+answer above the limit with status 400 and keeps the question open. The watch apps get a question with a
+limit above one as a wait to answer on the phone.
+
 ### Prompt close reason
 
 `prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an
@@ -2056,6 +2109,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-download-v1` | Measure and delete the CLI that the host downloaded for a provider that is off. Protocol 10 only | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
+| `member-licensed-v1` | Broadcasts `member-licensed-changed` events with licensed `memberIds` on the event socket, for the license badge. The host gets it from the account service. Protocol 10 only | none |
 | `usage-refresh-v1` | Read the plan usage of one provider now, because the user asked for it (`/v1/usage/refresh`). The answer only says if a read failed. See [Usage read pacing](providers.md#usage-read-pacing). Protocol 10 only | `agent` |
 | `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
@@ -2914,11 +2968,11 @@ the account with the same email, or makes a new one. When the ID token has no `e
 uses `preferred_username` (Entra ID). A claim `email_verified: false` is refused.
 
 A person who finishes company sign-in joins the server as `member` with no invitation
-(`RemoteControlPlane.joinByCompanySignIn`). The join uses the same seat checks as an invitation: the
-member limit of the server and the license users of the owner. The rules:
+(`RemoteControlPlane.joinByCompanySignIn`). The join uses the same check for a free place as an
+invitation. The rules:
 
 - A revoked membership (the owner removed the person, or the person left) stays revoked at sign-in.
-- With no free seat, the sign-in still gives a session, the join does not occur, and the Worker logs
+- With no free place, the sign-in still gives a session, the join does not occur, and the Worker logs
   a warning with the host ID.
 - A join ends the earlier remote sessions of the person on that server and sends
   `account-servers-changed`, so the clients of the person show the server.
@@ -3059,7 +3113,8 @@ another place.
 
 The license is a second Stripe product next to the server plans
 (`packages/contracts/src/license.ts`). One account has at most one open license. Its subscription
-quantity is the number of users. There are two tiers, Starter and Team. Each tier has a monthly and a
+quantity is the number of seats (`users` in the code). The buyer gives each seat to an email address,
+and the account with that email address has a license for each person ([Licensed seats](#licensed-seats)). There are two tiers, Starter and Team. Each tier has a monthly and a
 yearly price, and each of these has a bundle price for an account that pays for a hosted server. That
 gives 8 Stripe prices (`LICENSE_PLANS`):
 
@@ -3089,9 +3144,8 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - A server create can order a license (`license: {tier, users}` in `POST /v2/hosting/servers`). The
   Worker refuses a Team license on a Starter server, and more Team users than the server plan has
   members (400 `invalid_hosted_server_request`). An account with an open license gets 409
-  `license_exists`. Fewer users than the people in use get 409
-  `license_users_in_use`, as a license checkout does. One Checkout page then has 2 line items: the server price, and the license bundle
-  price for the same interval and currency, with the users as its quantity. The customer pays one
+  `license_exists`. One Checkout page then has 2 line items: the server price, and the license bundle
+  price for the same interval and currency, with the seats as its quantity. The customer pays one
   invoice. On the first sync of the paid subscription, `LicenseService.splitOrder` makes a license
   subscription with the metadata `openbot_order_subscription` (the server subscription), anchored at
   the server period end with `proration_behavior=none`, so its first invoice is 0. Then it deletes the
@@ -3131,15 +3185,15 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   the owner cancels at the period end and buys again.
 - The `licenses` table stores `tier`, `billing_interval` and `bundle` (migration `0041`). NULL is Team
   monthly.
-- Users are people, not servers or computers: the owner, plus each distinct account that is an
-  active member (`remote_memberships`) of a server that the owner owns. AI agents and chat-app
-  participants do not count.
-- While the license is open, it is a hard limit. `RemoteControlPlane` adds
-  `LICENSE_SEAT_AVAILABLE_SQL` to the member seat check of an invite accept and a reactivation, in the
-  same statement as the server plan limit. A full license refuses a new person with 409
-  `license_users_full`. A person that the license already counts can join another server of the
-  owner. Members who joined before are never removed. Without an open license, only the server plan
-  limit (`getServerEntitlement`) applies.
+- Seats are for accounts, not for servers or computers. A server join never takes a seat. AI agents and
+  chat-app participants do not count.
+- A Team license buyer has one organization. License assignments belong to email addresses, and one person can
+  belong to many organizations. Servers owned by the buyer without a custom member limit belong to that
+  organization and show its name. A new member must have a license from that organization, or join as a
+  guest with a license from another organization. Guests do not count against self-hosted organization
+  limits, while hosted plan limits count every active member. Removing a Team license revokes the person's
+  memberships and pending email invites in the buyer's organization servers, and losing the last external
+  license revokes guest memberships on organization servers. Free servers keep the existing three-person flow.
 - `apps/auth-api/src/server/license-service.ts` owns the `licenses` D1 table (migration `0038`).
   The billing webhook gives a subscription with the license lookup key to `LicenseService.sync` and
   writes nothing to `billing_subscriptions`. A Worker before the license sees an unknown plan and
@@ -3152,16 +3206,19 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   pause. It keeps the original claim.
   A client with the old local `shown` flag makes the same request without opening the reminder.
   The local `claimed` flag then prevents further requests. Account deletion clears the account flag.
-- The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan` and `/renewal`. The
+- The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan`,
+  `/renewal`, `/seats` and `/organization`. The
   state is `available: false` only when the Worker has no billing, and the app then shows nothing.
   When Stripe has no active license price (it is archived to pause sales), checkout returns 503
   `license_unavailable`, and the app shows a toast with the sales address. An app on a Worker
   without these routes gets 404 and also shows nothing.
 - A Stripe customer pays in one currency, so a new license uses the currency of the account's open
   subscriptions, and a server checkout in another currency gets 409 `billing_currency`. Add server
-  opens in that currency and does not let the user change it. Checkout cannot buy fewer users than are in use. An increase is charged at once
-  (`always_invoice`). A decrease starts at the next invoice and cannot go below the users in use or
-  below 5. The subscription metadata `openbot_paid_users` and `openbot_paid_period_end` keep the
+  opens in that currency and does not let the user change it. A new order can be smaller than the
+  retained seats, and the surplus retained seats are removed when the license opens. An increase is
+  charged at once
+  (`always_invoice`). A decrease starts at the next invoice and cannot go below the assigned seats or
+  below 2. The subscription metadata `openbot_paid_users` and `openbot_paid_period_end` keep the
   users paid in the current period, so an increase after a decrease charges only the users above
   that number.
 - Checkout keeps one open page that sells a license for each account: a license page, or a server
@@ -3174,16 +3231,73 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
 - Refunds are by email only; the app and the Worker have no refund action. A customer emails
   licenses@openbot.run within 24 hours of the first payment for a refund less a €3 / $3.60 /
   13.20 zł fee, once per account. There are no refunds for later changes.
-- When the owner of a full license creates an invite, the members section asks to add 1 user and
-  shows the extra price, then adds the user and creates the invite. A 1-user license changes to Team
-  monthly for 5 users in place of the added user. At 25 users it shows "Contact
-  us" and creates no invite. An email invite to a person whom the license already counts skips this
-  step. A link invite cannot know who accepts, so its step also offers "Create link only": it makes
-  the link with no license change. People whom the license counts join with it; a new person gets
-  `license_users_full` while the license is full. Admins get no step; the join tells the person that
-  the license is full.
+- When a self-hosted server has no free places or licenses for a new member, an owner with a license who
+  creates an invite gets a step that adds the needed licenses, or changes a 1-user license to Team, and
+  shows the extra price. For an email invite to an organization server, creating the invite assigns an
+  organization license when the person does not already have one. An owner with no license, and an admin
+  without free licenses, cannot invite past the limit.
 - Desktop calls the `license` IPC group; the web client calls the browser routes. Both render
   `@openbot/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
+
+### Licensed seats
+
+The product text calls a seat a "license": a person who has a seat "has a license". Do not show "seat"
+or "Premium" in the product. The legal name of the license stays "Commercial License", and the agreement
+keeps "Seat". Decided by the developer on 2026-12-28.
+
+`license_seats` (main D1, migration `0119`) has one row for each assigned seat: the buyer, the seat
+number and the email address. `apps/auth-api/src/server/license-seats.ts` owns it.
+
+- **Who has a license.** The account whose email address is on a seat, when the seat number is not more
+  than `licenses.users` and the license is `active`, `trialing`, or `past_due` before its period end
+  (`licensedUserIds`). An address with no account waits: the first sign-in with it has the license. No
+  code runs at the sign-in, because each read joins the seat and the account by email address.
+- **Assign and remove.** `POST /v1/me/license/seats` with `{action: "assign" | "remove" | "make_admin" | "make_member", email, ownerEmail?}`.
+  `make_admin` and `make_member` are owner-only on Team licenses. An organization admin can pass
+  `ownerEmail` with `assign` or `remove` to manage member seats of that organization. The
+  first sync of a license gives seat 1 to the buyer, who can remove it and give it to another person.
+  With no free seat the answer is 409 `license_seats_full`. When the seats go down, `moveSeatsBelow`
+  moves people from the highest seat numbers to the free lower ones. A new person gets the lowest free
+  seat that has no live credit grant, and a person who comes back gets the seat that gave them credits
+  (`preferredSeat`). When the grants cannot be read, the lowest free seat is used.
+- **Email.** A person gets an email when they get a seat (`assigned`) and when they lose it (`removed`).
+  The second one goes only to an address that has an OpenBot account, and not to the buyer. The buyer
+  does not see if it was sent. One license sends each of the two at most once in 7 days to an address,
+  but a `removed` email permits one more `assigned` email. One license sends at most 50 of each in a day,
+  or its number of seats when that is more. The email shows the address of the buyer.
+- **Privacy.** The buyer sees only the email address of a person, never if an account exists or its
+  name. A person with a seat sees the name and the email address of the buyer (`coveredBy`).
+- **Self-hosted servers.** The limit of a server with no hosted plan and no custom limit is the number
+  of seats that its owner bought, and at least 3. On a free or Starter server, each active member counts,
+  the owner included. On a self-hosted Team organization server, guests with a license from another
+  organization do not count against the owner's limit; hosted plan limits count every active member. The
+  limit applies to each server of the owner. The join, the company sign-in and the reactivation check it
+  in the same statement as the write. A full server refuses with 409 `member_limit_reached`. A license
+  does not change a custom limit or the limit of a hosted plan. Decided by the developer on 2026-12-28.
+- **Credits.** Each licensed account gets 50 credits a month (`LICENSE_SEAT_MONTHLY_CREDITS`). The
+  source of the grant is the license and the seat number, so a seat that moves to another person gives
+  no second grant in the same month. A person has one live seat grant per license in a month. A seat that
+  is assigned more than 3 days after the start of the month gets the part of the credits for the days
+  that remain.
+- **Badge.** `GET /v1/me/license` has `licensed`, for the account menu and the profile. The members
+  route of the account service gives `licensed` for each member to the host, and `member-licensed-v1`
+  sends it to the clients for the member list. The host reads it with its next directory sync, so the
+  badge of a teammate can be late.
+- **Licenses from before the seats.** The migration gives seat 1 to each buyer. The scheduled
+  `sweepLicenseSeats` then gives the other seats to the active members of the buyer's servers, by join
+  date, and sets `licenses.seats_assigned_at`. `legacy_benefits_until` is the end of the paid period,
+  and at least 30 days after the migration. Until then the buyer keeps the old monthly credits (Team:
+  100, and 50 for each user after the first) and the old site limit, and the other seats get no
+  credits. The buyer gets no email about this.
+- **End of a license.** The seats stay for 28 days after the last license of the buyer ends, so a buyer who
+  comes back in that time keeps their people. Then `sweepLicenseSeats` deletes all of them, because the
+  license agreement promises this in 30 days (clause 7.6). `licenses.ended_at` is the time of the first
+  sync with an ended status. A later sync does not move it, and a new open status clears it. A row that
+  an older Worker ended has no `ended_at` and uses `updated_at`.
+- **Released clients.** The host list still sends `memberLimit` and `licenseRaisesMemberLimit`. The
+  second one is `true` only for the owner of a self-hosted server who has a valid license and no custom
+  limit. `used` in the license state is at least 1, because an older client expects the
+  buyer to use a seat. The Worker does not send `license_users_full` now.
 
 ## Servers on this computer
 
@@ -3194,11 +3308,20 @@ preferences and the account sign-in stay with the desktop. The desktop creates t
 ### Delete and restore the default server
 
 On the computer that stores the workspace, use **Server settings → General → Delete server** or
-the server menu. OpenBot checks the owner before deletion and recovery. It blocks deletion when
-another account has a host in this workspace. Deletion and restoration restart the installed app.
+the server menu. OpenBot checks the owner before deletion and recovery. Deletion and restoration restart the installed app.
 In development, start the dev stack again. Wait for agents, workflows and file transfers on
 this computer to finish first. Only the desktop can move these local files and restart the app.
 These operations have no Team API route.
+
+When another account also has a host in this workspace, the deletion removes only the host of the
+active account (`TeamStore.leaveSharedHost`). The database, agents and files stay for the other
+account. The team file keeps the host record aside in `leftHosts`, with the host ID that the account
+service must still remove. `LocalServers` removes it when that account is signed in, and tries again
+after a failure. A full deletion by the last account copies the waiting removals to its deletion
+record. The default server is then hidden for that account only (`RemoteServerStore.localServerGone`),
+and OpenBot does not register a new host for it. **Restore server** puts the same host record back and
+registers it again, so the workspace counts as shared again. The last account with a host deletes the
+files, as the next paragraph describes.
 
 Before restart, `DefaultServer` saves `openbot-default-server-deleted-v1.json` in the desktop
 profile. The record identifies the owner, the files and the recovery period. After shutdown,
@@ -3297,6 +3420,10 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
   server, it only resumes a pending key change. The wait does not hold the account step lock.
+  The desktop sends `publish` one time, so the child does the later retries: when the first publish
+  fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
+  `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the
+  desktop app's own server. After `unpublish`, it does nothing (#45355).
 - **Server key.** The child signs the change with both keys. The desktop checks the server ID,
   the saved key and both signatures. It submits the change with its owner session and the server
   credential. Only the child holds the private keys. The registry records the pending public key,

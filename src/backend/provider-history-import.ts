@@ -28,6 +28,9 @@ import {
   withdrawsFailureReport,
 } from "./agent/routine-quiet-runs";
 import {
+  CLAUDE_IMPORTED_NOTE_SUFFIX,
+  CLAUDE_REASONING_SUFFIX,
+  isClaudeImportedNote,
   isClaudeReasoning,
   mergeProviderHistoryMessages,
   messagesFromThreadItems,
@@ -735,7 +738,8 @@ function readStoredTurnMessages(
   turnId: string,
   imported: readonly ConversationMessage[],
 ): ConversationMessage[] {
-  const narrationLimit = imported.some(isClaudeReasoning) ? -1 : 1;
+  const importedNotes = imported.filter(isClaudeImportedNote);
+  const narrationLimit = importedNotes.length > 0 || imported.some(isClaudeReasoning) ? -1 : 1;
   const identityRows = database.connection
     .prepare(
       `SELECT message_id FROM projection_thread_messages
@@ -755,6 +759,7 @@ function readStoredTurnMessages(
       `${turnId}:reasoning`,
       ...identityIds,
       ...imported.flatMap((message) => (message.id ? [message.id] : [])),
+      ...importedNotes.map(({ id }) => `${id.slice(0, -CLAUDE_IMPORTED_NOTE_SUFFIX.length)}${CLAUDE_REASONING_SUFFIX}`),
     ]),
   ];
   const placeholders = ids.map(() => "?").join(", ");

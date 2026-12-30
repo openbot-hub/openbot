@@ -112,6 +112,8 @@ export const messages = {
   "error.backend.shuttingDown": "OpenBot 即將關閉。",
   "error.backend.channelUnconfirmedStart": "該頻道有一項尚未確認啟動的分配。請先確認其結果，再刪除頻道。",
   "error.backend.channelNotFound": "找不到該頻道。",
+  "error.backend.channelIdNear":
+    "沒有 ID 為 {id} 的頻道。頻道 {name} 的 ID {nearId} 幾乎相同。如果你指的是該頻道，請用它的 ID 重試。",
   "error.backend.channelMemberUnavailable": "頻道里有成員無法使用。",
   "error.backend.channelInstructionsTooLong": "請將說明縮短到 2,000 個字元以內。更長的說明不會被儲存。",
   "error.backend.channelWaitBeforeNewConversation": "請等此頻道中的工作停止後再開始新對話。",
@@ -459,7 +461,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot 暫時無法續期此 MCP 伺服器的登入。登入資訊已保留，下一次請求會重試。如果此錯誤持續出現，使用者可以在 OpenBot 中登出該伺服器的登入，然後重新登入。",
   "error.backend.mcpOAuthScopeUnavailable":
-    "該 MCP 伺服器處理這個請求需要的存取權限超出了 OpenBot Google 登入能提供的範圍。登入會為其他工具保留，重新登入也無法獲得該權限。使用者可以在該應用本身中完成這個操作，例如在其網頁上，或在 OpenBot 中為該伺服器儲存自己的登入應用。",
+    "該 MCP 伺服器處理這個請求需要的存取權限超出了 OpenBot 登入能提供的範圍。登入會為其他工具保留，重新登入也無法獲得該權限。使用者可以在該應用本身中完成這個操作，例如在其網頁上，或在 OpenBot 中為該伺服器儲存自己的登入應用。",
   "error.backend.mcpServerUnreachable": "OpenBot 無法連線該伺服器。請檢查 URL 和你的網路。",
   "error.backend.mcpServerUnreachableAt":
     "執行 OpenBot 的電腦無法連線到 {host}。請確認該電腦上的防火牆、VPN、代理或 DNS 過濾器沒有阻止此地址。",
@@ -547,6 +549,7 @@ export const messages = {
   "error.backend.promptInactive": "此提示已失效。",
   "error.backend.promptAnswerMismatch": "提示的回答與目前有效的問題不匹配。",
   "error.backend.promptChoiceOnly": "該問題只接受列出的選項。用其中一個選項來回答。",
+  "error.backend.promptTooManyChoices": { other: "該問題最多接受 {count} 個選項。請取消部分選項，然後重新發送回答。" },
   "error.backend.uiBlockAnswerInvalid": "該回答不適用於助手的這個區塊。",
   "error.backend.uiBlockActionNotAllowed": "只有伺服器所有者或管理員可以選擇此操作。",
   "error.backend.approvalInactive": "該批准已不再有效。",
@@ -623,6 +626,8 @@ export const messages = {
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
   "error.backend.browserScreenshotViewportCut":
     "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot 停止繪製視窗，因此瀏覽器無法截圖。電腦解鎖並正在使用時，OpenBot 會嘗試修復此問題。請一分鐘後重試。如果 OpenBot 視窗仍然卡住，請退出 OpenBot，然後重新開啟。",
   "error.backend.browserTypingValueRefused": "該欄位未接受此文字，其值保持不變。請使用格式 {format}。",
   "error.backend.browserTypingReadOnly": "該欄位為只讀，其值保持不變。",
   "error.backend.browserTypingValueChanged": "輸入後，頁面更改了該值。繼續之前，請讀取該欄位的值。",

@@ -114,6 +114,8 @@ export const messages = {
     other: "この {count} 本の動画には {cost} かかります。残高は {balance} です。",
   },
   "prompt.creditsHold.mixedCost": "これらの画像と動画には {cost} かかります。残高は {balance} です。",
+  "prompt.creditsHold.freeNotForModel": "無料クレジット（{free}）は {model} には使えません。",
+  "prompt.creditsHold.freeNotForModels": "無料クレジット（{free}）はこれらのモデルには使えません。",
   "prompt.creditsHold.agentsOffAdmin":
     "このサーバーのエージェントはクレジットを使えません。続けるにはオンにしてください。",
   "prompt.creditsHold.agentsOffMember":

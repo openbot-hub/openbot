@@ -105,6 +105,7 @@ interface LiveActivityInput {
   serversReady: boolean;
   activeServerId: string | null;
   agents: readonly MobileAgent[];
+  preferences: Readonly<Record<string, { readonly hidden: readonly string[] }>>;
   liveState: LiveWorkspaceStore;
   foreground: boolean;
   post: (serverId: string, path: string, body: TeamProtocolV2Json) => Promise<void>;
@@ -118,6 +119,7 @@ export function useLiveActivity({
   serversReady,
   activeServerId,
   agents,
+  preferences,
   liveState,
   foreground,
   post,
@@ -162,6 +164,12 @@ export function useLiveActivity({
   const [photos, setPhotos] = useState<Readonly<Record<string, string>>>({});
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
+  const listedAgents = useMemo(
+    () => agents.filter((agent) => !preferences[agent.serverId]?.hidden.includes(agent.id)),
+    [agents, preferences],
+  );
+  const listedAgentsRef = useRef(listedAgents);
+  listedAgentsRef.current = listedAgents;
   const loadAvatarRef = useRef(loadAgentAvatar);
   loadAvatarRef.current = loadAgentAvatar;
   const loadPhotoRef = useRef<(serverId: string, agentId: string, avatarUrl: string) => void>(() => undefined);
@@ -372,7 +380,7 @@ export function useLiveActivity({
   );
 
   const unreadReplies = useCallback(
-    (agents: readonly MobileAgent[] = agentsRef.current): LiveActivityUnread[] => {
+    (agents: readonly MobileAgent[] = listedAgentsRef.current): LiveActivityUnread[] => {
       const { unreadAgentIds, unreadCounts, firstUnreadMessageIds } = liveState.get();
       const unread = new Set(unreadAgentIds);
       return agents
@@ -437,7 +445,7 @@ export function useLiveActivity({
       const mutedByServer = new Map(
         shownOrder.map((serverId) => [serverId, live.coordinator.mutedAgentIds(serverId)] as const),
       );
-      const unreadAgents = agentsRef.current
+      const unreadAgents = listedAgentsRef.current
         .filter((agent) => unread.has(agent.id) && mutedByServer.get(agent.serverId)?.has(agent.id) === false)
         .map((agent) => ({
           id: agent.id,
@@ -695,7 +703,7 @@ export function useLiveActivity({
 
   useEffect(() => {
     if (!live) return;
-    applyUnread(agents);
+    applyUnread(listedAgents);
     schedule();
     let shown = liveState.get();
     return liveState.subscribe(() => {
@@ -706,10 +714,10 @@ export function useLiveActivity({
         next.firstUnreadMessageIds === shown.firstUnreadMessageIds;
       if (unchanged) return;
       shown = next;
-      applyUnread(agents);
+      applyUnread(listedAgents);
       schedule();
     });
-  }, [live, liveState, agents, applyUnread, schedule]);
+  }, [live, liveState, listedAgents, applyUnread, schedule]);
 
   useEffect(() => (live ? onLiveActivityAction(setRequest) : undefined), [live]);
 

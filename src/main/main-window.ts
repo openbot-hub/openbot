@@ -64,6 +64,7 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
+import { keepX11WindowOffTaskbar } from "./linux-x11-activation";
 import { isMacDockHidden, keepDockWhileWindowShows, showMacDock, startMacDockWithoutWindow } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
@@ -967,6 +968,14 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+function separateLinuxOverlay(window: BrowserWindow, label: string): void {
+  if (process.platform !== "linux") return;
+  window.setTitle(`${app.name} — ${label}`);
+  window.on("page-title-updated", (event) => event.preventDefault());
+  if (usesX11Windows()) window.on("show", () => keepX11WindowOffTaskbar(window));
+  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -998,11 +1007,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTrans
   });
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
-  keepOverlayOnAllHyprlandWorkspaces(
-    window,
-    process.env,
-    `${app.name} — ${translate("settings.tab.dynamicIsland.title")}`,
-  );
+  separateLinuxOverlay(window, translate("settings.tab.dynamicIsland.title"));
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1045,7 +1050,7 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env, `${app.name} — ${label}`);
+  separateLinuxOverlay(window, label);
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {

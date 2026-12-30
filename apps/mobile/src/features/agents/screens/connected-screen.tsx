@@ -1057,59 +1057,69 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   );
   const listHeader = useMemo(
     () => (
-      <View onLayout={onStageLayout}>
-        <AgentListRowReveal index={0} reveal={listReveal}>
-          {hasSelectedServer ? <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} /> : null}
-          {hasSelectedServer ? <OtaUpdateSpacer banner={otaBanner} /> : null}
-          {hasSelectedServer ? <LowPowerSpacer banner={lowPowerBanner} /> : null}
-          {sidebar?.error ? (
-            <View className="px-4">
-              <RetryLine message={sourceText(sidebar.error)} onRetry={retrySidebar} />
-            </View>
-          ) : null}
-          {channels.supported && channels.error && !channels.listed ? (
-            <View className="px-4">
-              <RetryLine
-                message={t("mobile.channel.list.loadFailed")}
-                retrying={channels.loading}
-                onRetry={retryChannels}
-              />
-            </View>
-          ) : null}
-        </AgentListRowReveal>
-        <PinnedAgentsGrid
-          agents={pinnedAgents}
-          animateLayout={!updateHeader.moving && !otaBanner.moving && !lowPowerBanner.moving}
-          dropZone={dragging && !hasPins}
-          reveal={listReveal}
-        >
-          {pinnedChannels.length > 0
-            ? pinnedChannels.map((channel) => (
-                <ChannelListRow
-                  key={channel.id}
-                  channel={channel}
-                  serverId={activeServer.id}
-                  agents={channelAgents}
-                  pinned
+      <View>
+        <View onLayout={onStageLayout}>
+          <AgentListRowReveal index={0} reveal={listReveal}>
+            {hasSelectedServer ? <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} /> : null}
+            {hasSelectedServer ? <OtaUpdateSpacer banner={otaBanner} /> : null}
+            {hasSelectedServer ? <LowPowerSpacer banner={lowPowerBanner} /> : null}
+            {sidebar?.error ? (
+              <View className="px-4">
+                <RetryLine message={sourceText(sidebar.error)} onRetry={retrySidebar} />
+              </View>
+            ) : null}
+            {channels.supported && channels.error && !channels.listed ? (
+              <View className="px-4">
+                <RetryLine
+                  message={t("mobile.channel.list.loadFailed")}
+                  retrying={channels.loading}
+                  onRetry={retryChannels}
                 />
-              ))
-            : null}
-        </PinnedAgentsGrid>
-        {queueShown ? (
-          <AttentionQueueSection
+              </View>
+            ) : null}
+          </AgentListRowReveal>
+          <PinnedAgentsGrid
+            agents={pinnedAgents}
+            animateLayout={!updateHeader.moving && !otaBanner.moving && !lowPowerBanner.moving}
+            dropZone={dragging && !hasPins}
+            reveal={listReveal}
+          >
+            {pinnedChannels.length > 0
+              ? pinnedChannels.map((channel) => (
+                  <ChannelListRow
+                    key={channel.id}
+                    channel={channel}
+                    serverId={activeServer.id}
+                    agents={channelAgents}
+                    pinned
+                  />
+                ))
+              : null}
+          </PinnedAgentsGrid>
+          <HomeCardTop
+            card={homeCard}
+            background={cardBackground}
             serverId={activeServer.id}
-            queue={attentionQueue}
-            entries={queueEntries}
-            replies={replyEntries}
+            cardServer={cardServer}
+            settled={listReveal.finished}
           />
+        </View>
+        {queueShown ? (
+          <HomeCardRow
+            card={homeCard}
+            background={cardBackground}
+            serverId={activeServer.id}
+            cardServer={cardServer}
+            settled={listReveal.finished}
+          >
+            <AttentionQueueSection
+              serverId={activeServer.id}
+              queue={attentionQueue}
+              entries={queueEntries}
+              replies={replyEntries}
+            />
+          </HomeCardRow>
         ) : null}
-        <HomeCardTop
-          card={homeCard}
-          background={cardBackground}
-          serverId={activeServer.id}
-          cardServer={cardServer}
-          settled={listReveal.finished}
-        />
       </View>
     ),
     [
@@ -1252,6 +1262,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   data={shownRows}
                   keyExtractor={listRowKey}
                   renderItem={renderItem}
+                  extraData={renderItem}
                   recycleItems={false}
                   estimatedItemSize={LIST_ROW_SIZE}
                   estimatedListSize={estimatedListSize}

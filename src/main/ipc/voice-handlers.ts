@@ -187,6 +187,7 @@ export function voiceIpcHandlers({
             ? Promise.resolve({ modelId: voice.getSettings().modelId, phase: "ready", progress: 100, message: null })
             : runCauseEffect(voice.prepareModel()),
       ),
+      ensureDefaultModel: handler((): Promise<void> => runCauseEffect(voice.ensureDefaultModel())),
       downloadModel: payloadHandler(
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.downloadModel(modelId)),

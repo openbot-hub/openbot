@@ -67,6 +67,7 @@ import {
 } from "./../agent-client";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
+import { CLAUDE_MODELS_LISTED } from "./../claude-client";
 import {
   type AgentCliInfo,
   type BundledProviderExecutables,
@@ -124,6 +125,7 @@ import {
   agentEnvironmentFor,
   antigravityTemp,
   BUILT_IN_PROVIDER_DRIVERS,
+  confinedProcessContext,
   isKeyAccountSupport,
   KIMI_ENV,
   type ProviderClientContext,
@@ -149,7 +151,13 @@ import {
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
-import { CliCodeLoginFailed, type CliCodePrompt, PROMPT_TIMEOUT_MS, startCliCodeLogin } from "./cli-code-login";
+import {
+  CliCodeLoginFailed,
+  type CliCodePrompt,
+  deviceCodePrompt,
+  PROMPT_TIMEOUT_MS,
+  startCliCodeLogin,
+} from "./cli-code-login";
 import { CliLoginFailed, CliLoginFlow, type CliLoginProcess, toCliLoginFailed } from "./cli-login-flow";
 import {
   CodexLoginFlow,
@@ -1391,7 +1399,7 @@ export class ProviderRuntime implements ProviderPort {
       const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
-      if (now - lastUsed < limit) continue;
+      if (now - lastUsed < limit && client.outgrewProcess?.() !== true) continue;
       if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
@@ -1402,7 +1410,10 @@ export class ProviderRuntime implements ProviderPort {
         continue;
       }
       if (this.#confinedBusy(confined)) confined.lastUsed = now;
-      if (now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease))
+      if (
+        now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease) &&
+        (confined.lastUsed === now || confined.client.outgrewProcess?.() !== true)
+      )
         continue;
       logger.info("Stopped an idle Workspace only provider process.", {
         provider: confined.client.provider,
@@ -1648,7 +1659,12 @@ export class ProviderRuntime implements ProviderPort {
       mcpServers: () => [],
       ...(accountEnvironment ? { accountEnvironment } : {}),
     };
-    return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, context, confinement);
+    return requireProviderDriver(provider).createClient(
+      cli,
+      this.#requestTimeoutMs,
+      confinedProcessContext(context, confinement),
+      confinement,
+    );
   }
 
   #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
@@ -3852,7 +3868,7 @@ export class ProviderRuntime implements ProviderPort {
         .pipe(toProviderOperationFailed);
     }
     if (codeSignIn.kind === "acp-delegated") {
-      const page = Deferred.makeUnsafe<string>();
+      const prompt = Deferred.makeUnsafe<CliCodePrompt>();
       return yield* this.#cliLogin
         .startCode(
           provider,
@@ -3864,8 +3880,17 @@ export class ProviderRuntime implements ProviderPort {
               methodId: codeSignIn.methodId,
               timeoutMs: codeSignIn.timeoutMs,
               launchProcess: this.#credentials.launchProcess,
-              onSignInUrl: (url) => Deferred.doneUnsafe(page, Effect.succeed(url)),
-            }).pipe(Effect.map(({ child, done }) => linkSignIn(page, child, done))),
+              onSignInUrl: (page, userCode) =>
+                Deferred.doneUnsafe(
+                  prompt,
+                  Effect.succeed(
+                    (userCode ? deviceCodePrompt(page, userCode) : null) ?? {
+                      flow: "link",
+                      verificationUrl: page.href,
+                    },
+                  ),
+                ),
+            }).pipe(Effect.map(({ child, done }) => linkSignIn(prompt, child, done))),
           codeSignIn.timeoutMs,
         )
         .pipe(toProviderOperationFailed);
@@ -5485,7 +5510,10 @@ export class ProviderRuntime implements ProviderPort {
             : driver.createClient(
                 cli,
                 this.#requestTimeoutMs,
-                accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
+                confinedProcessContext(
+                  accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
+                  confinement,
+                ),
                 confinement,
               ),
         ),
@@ -6624,7 +6652,8 @@ export class ProviderRuntime implements ProviderPort {
       if (notification.method === "error") {
         this.#reportTurnSignedOut(client, notification.params);
       }
-      if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
+      if (notification.method === CUSTOM_AGENT_MODELS_LISTED || notification.method === CLAUDE_MODELS_LISTED)
+        this.#relistLateModels(client);
     });
     client.once("exit", (error) => this.#handleExit(client, error));
   }
@@ -7401,6 +7430,13 @@ export class ProviderRuntime implements ProviderPort {
 
   #relistLateModels(client: AgentClient): void {
     const provider = client.provider;
+    const account = this.#clientAccount(client);
+    if (account && this.#providerAccounts) {
+      Effect.runFork(
+        this.#providerAccounts.readAgentModels(provider, account.id, client).pipe(Effect.forkIn(this.#scope)),
+      );
+      return;
+    }
     if (this.#clients.get(provider) !== client) return;
     if (this.#relisting.has(provider)) {
       this.#lateRelists.add(provider);
@@ -7805,18 +7841,18 @@ function capturedLinkSignIn(provider: AgentProvider): boolean {
 }
 
 const startCapturedLinkSignIn = Effect.fnUntraced(function* (cli: AgentCliInfo, command: CliSignInCommand) {
-  const page = Deferred.makeUnsafe<string>();
-  const browser = yield* captureBrowser((url) => {
-    Deferred.doneUnsafe(page, Effect.succeed(url));
+  const prompt = Deferred.makeUnsafe<CliCodePrompt>();
+  const browser = yield* captureBrowser((verificationUrl) => {
+    Deferred.doneUnsafe(prompt, Effect.succeed({ flow: "link", verificationUrl }));
     return Promise.resolve();
   });
   const { child, done } = yield* spawnCliSignIn(cli, command, "global", browser);
   const waiting = yield* Effect.forkScoped(done);
-  return linkSignIn(page, child, Fiber.join(waiting));
+  return linkSignIn(prompt, child, Fiber.join(waiting));
 });
 
 function linkSignIn(
-  page: Deferred.Deferred<string>,
+  prompt: Deferred.Deferred<CliCodePrompt>,
   child: RunningProcess,
   done: CliLoginProcess["done"],
 ): CliLoginProcess {
@@ -7825,7 +7861,7 @@ function linkSignIn(
     child,
     done,
     prompt: Effect.raceFirst(
-      Deferred.await(page).pipe(Effect.map((verificationUrl): CliCodePrompt => ({ flow: "link", verificationUrl }))),
+      Deferred.await(prompt),
       done.pipe(
         Effect.as(null),
         Effect.mapError(

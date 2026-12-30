@@ -239,7 +239,26 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
     assert.equal(asked.filter((thread) => thread === stopped).length, 1, "The stopped command asks for no approval.");
     assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
   };
-  await Promise.all([answers(), stops()]);
+  const answersImage = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the sent turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await events.until(
+      `the end of the sent turn after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.equal(
+      events.items(own.turnId ?? "").at(-1)?.text,
+      "The background task finished: DONE.",
+      `The answer after "${text}" shows in the chat.`,
+    );
+  };
+  const images = sendsJobs ? ["image", "image execute"] : [];
+  await Promise.all([answers(), stops(), ...images.map(answersImage)]);
   report.events[`sent-${version}`] = one.events;
 }
 
@@ -349,16 +368,25 @@ async function polledJob(workspace: string): Promise<void> {
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: workspace });
-  const events = record(client, thread);
-  assert.equal((await runTurn(client, thread, { text: "image" })).status, "completed");
-  const own = await events.until("the job's turn", (event) => event.method === "turn/started" && event.unprompted);
-  await writeFile(join(release, thread), "");
-  await events.until("the job's end", (event) => event.method === "turn/completed" && event.turnId === own.turnId);
-  assert.ok(
-    events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
-    "OpenCode before 2.6.7 does not send the turn after an image job, so OpenBot still loads it.",
-  );
+  const loads = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the job's turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await writeFile(join(release, thread), "");
+    await events.until(
+      `the job's end after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.ok(
+      events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
+      `OpenCode before 2.6.7 does not send the turn after "${text}", so OpenBot still loads it.`,
+    );
+  };
+  await Promise.all(["image", "image execute"].map(loads));
 }
 
 async function subagentAnswers(workspace: string): Promise<void> {

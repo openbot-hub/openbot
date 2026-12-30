@@ -459,6 +459,11 @@ export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>>
   jv: "jw",
 };
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
+const TINYASR_BEFORE_WHISPER_LANGUAGES = ["th"] as const satisfies readonly WhisperLanguage[];
+
+export function usesTinyAsrBeforeWhisper(language: string): boolean {
+  return isOneOf(TINYASR_BEFORE_WHISPER_LANGUAGES, language);
+}
 
 export function multilingualVoiceModelId(languages: readonly string[]): LocalVoiceModelId {
   return languages.some((language) => isOneOf(QWEN3_ASR_FIRST_LANGUAGES, language))

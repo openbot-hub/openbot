@@ -210,7 +210,7 @@ export interface AgentDockProps {
   onRemove: (seat: AgentDockSeatRef) => void;
   onSend: (seat: AgentDockSeatRef, text: string, attachmentDraftIds: string[]) => Promise<AgentDockSendResult>;
   files?: AgentDockFiles | undefined;
-  onOpenInMain: (seat: AgentDockSeatRef) => void;
+  onOpenInMain: (seat: AgentDockSeatRef, threadId?: string) => void;
   onAskScreen?: ((agentId: string) => void) | undefined;
   onOpenWindow?: ((agentId: string) => void) | undefined;
   onOpenThread?: ((seat: AgentDockSeatRef, id: string) => void) | undefined;
@@ -1843,9 +1843,9 @@ export function AgentDock(props: AgentDockProps) {
                     }
                     onRemove={() => props.onRemove(refOfKey(id))}
                     onAdd={() => props.onAdd(refOfKey(id))}
-                    onOpenInMain={() => {
+                    onOpenInMain={(threadId) => {
                       closeChat(false);
-                      props.onOpenInMain(refOfKey(id));
+                      props.onOpenInMain(refOfKey(id), threadId);
                     }}
                     onOpenTakeover={(takeover) => {
                       closeChat(false);

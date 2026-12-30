@@ -608,6 +608,7 @@ class Mailbox {
     const append = ({ tag, folder }: { tag: string; folder: string }, source: string) => {
       const fault = folder === "Sent" ? (this.faults.shift() ?? (this.alwaysRefuse ? "refuse" : null)) : null;
       if (folder === "Sent") this.saveTries += 1;
+      if (/(?<!\r)\n/u.test(source)) return write(`${tag} NO Message contains bare newlines`);
       if (fault === "refuse" || (folder === "Archive" && this.refusesArchive)) return write(`${tag} NO not now`);
       if (fault === "store-without-bcc") {
         this.add(folder, source.replace(/^Bcc:.*\r\n/imu, ""));
@@ -730,7 +731,7 @@ interface SavedMail {
   accountId: string;
   original: StoredMail;
   send(changes?: Partial<EmailSendInput>): Promise<EmailFiledSendResult>;
-  draft(): Promise<EmailMessageRef>;
+  draft(changes?: Partial<EmailSendInput>): Promise<EmailMessageRef>;
   sentIds(): string[];
 }
 
@@ -775,8 +776,8 @@ async function withMailbox<A>(
       accountId,
       original,
       send: (changes = {}) => Effect.runPromise(service.sendAndFile({ ...letter, ...changes })),
-      draft: async () => {
-        const saved = await Effect.runPromise(service.saveDraft({ ...letter, replaces: null }));
+      draft: async (changes = {}) => {
+        const saved = await Effect.runPromise(service.saveDraft({ ...letter, ...changes, replaces: null }));
         assert(saved.ok && saved.ref);
         return saved.ref;
       },
@@ -802,6 +803,21 @@ const SAVED_COPY_CASES: Readonly<
       await until(() => original.flags.has("\\Answered"), 5_000);
       assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
       return "1 copy";
+    },
+  },
+  "a draft and a sent email with more than one line are saved with CRLF line ends": {
+    waits: [50],
+    run: async ({ mailbox, send, draft, sentIds }) => {
+      const text = "Hi Jonas,\n\nThe plan is ready.\nZażółć";
+      const ref = await draft({ text });
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      assert.deepEqual(await send({ draft: ref, text }), { ok: true });
+      assert.deepEqual(await send({ text, bcc: ["archive@northwind.test"] }), { ok: true });
+      assert.deepEqual(
+        sentIds().map((id) => mailbox.copies(id)),
+        [1, 1],
+      );
+      return "1 draft, 2 copies";
     },
   },
   "a refused save is tried again, and the sent draft does not come back": {

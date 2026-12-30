@@ -51,9 +51,10 @@ import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
-  ConversationTarget,
+  GptLiveVoiceOffer,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import { createPromptSubmissions } from "./prompt-submissions";
@@ -86,6 +87,7 @@ function draftWithoutFix(text: string, fix: FeedbackFix): string {
 interface ConversationResources {
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
+  browserErrors: Map<string, string>;
   browserOpenRequests: Map<
     string,
     {
@@ -395,7 +397,8 @@ export function createStableConversationState(
       return () => clearTimeout(timer);
     },
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
+  const [gptLiveVoiceOffer, setGptLiveVoiceOffer] = createSignal<GptLiveVoiceOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );
@@ -443,6 +446,7 @@ export function createStableConversationState(
   const resources: ConversationResources = {
     agentActivityLabels: new BoundedMap(RESOURCE_MAP_LIMIT),
     turnRuntimes: new BoundedMap(RESOURCE_MAP_LIMIT),
+    browserErrors: new BoundedMap(RESOURCE_MAP_LIMIT),
     browserOpenRequests: new Map(),
     importTargetAgents: new BoundedMap(RESOURCE_MAP_LIMIT),
     threadImports: new Map<string, ThreadImport>(),
@@ -491,6 +495,7 @@ export function createStableConversationState(
     stopComposerTyping();
     resources.agentActivityLabels.clear();
     resources.turnRuntimes.clear();
+    resources.browserErrors.clear();
     resources.browserOpenRequests.clear();
     resources.importTargetAgents.clear();
     resources.threadImports.clear();
@@ -682,6 +687,8 @@ export function createStableConversationState(
     setVoiceStopNotice,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    gptLiveVoiceOffer,
+    setGptLiveVoiceOffer,
     browserPipBounds,
     setBrowserPipBounds,
     browserWindowOpen,

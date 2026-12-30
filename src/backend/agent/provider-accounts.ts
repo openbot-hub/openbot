@@ -1485,7 +1485,7 @@ export class ProviderAccounts {
           yield* this.#storeModels(account, models);
         }),
       ({ client }, exit) =>
-        Exit.isSuccess(exit) && relistsAfterStart(provider)
+        Exit.isSuccess(exit) && (relistsAfterStart(provider) || client.lateModelsWaitMs?.())
           ? this.#recheckModelsThenStop(account, client)
           : this.#host.stopClient(client),
     );
@@ -1508,9 +1508,11 @@ export class ProviderAccounts {
       const recheck = Effect.sync(() => {
         ownsClient = true;
       }).pipe(
-        Effect.andThen(Effect.sleep(PARTIAL_LIST_RECHECK_MS)),
+        Effect.andThen(Effect.sleep((client.lateModelsWaitMs?.() ?? 0) + PARTIAL_LIST_RECHECK_MS)),
         Effect.andThen(this.#host.readModels(client)),
-        Effect.flatMap((models) => this.#storeModels(account, models)),
+        Effect.flatMap((models) =>
+          this.#storeModels(account, accountListsFollowCli(account.provider) && !models?.length ? null : models),
+        ),
         Effect.ensuring(
           this.#host.stopClient(client).pipe(
             Effect.andThen(
@@ -1566,7 +1568,7 @@ export class ProviderAccounts {
   }
 
   readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<boolean> {
-    if (accountListsFollowCli(provider)) return this.#rereadModels(provider, accountId);
+    if (accountListsFollowCli(provider)) return this.#rereadModels(provider, accountId, started);
     if (!relistsAfterStart(provider)) return Effect.succeed(true);
     return Effect.gen({ self: this }, function* () {
       const current = () =>
@@ -1593,6 +1595,7 @@ export class ProviderAccounts {
     this: ProviderAccounts,
     provider: AgentProviderId,
     accountId: string,
+    listed?: AgentClient,
   ) {
     const mayRead = (client: AgentClient) =>
       this.#states.get(accountId)?.state === "connected" &&
@@ -1601,7 +1604,7 @@ export class ProviderAccounts {
       this.#isCurrentAgent(accountId, client) &&
       this.#clientCliVersions.get(client) === this.#host.cli(provider)?.version &&
       this.#host.agentClients(provider, accountId).includes(client);
-    const client = this.#host.agentClients(provider, accountId).findLast(mayRead);
+    const client = listed && mayRead(listed) ? listed : this.#host.agentClients(provider, accountId).findLast(mayRead);
     if (!client) return true;
     const models = yield* this.#checkPermits.withPermit(this.#host.readModels(client));
     if (!mayRead(client)) return true;

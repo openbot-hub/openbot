@@ -235,11 +235,17 @@ const options: AutomationServerOptions = {
     };
     return Effect.succeed(agent);
   },
-  runRoutine: () =>
+  runRoutine: ({ waitId }) =>
     Effect.succeed(
       atLimit
         ? { id: "run-skipped", deliveryId: null, status: "cancelled", error: SKIPPED_AT_LIMIT }
-        : { id: "run-queued", deliveryId: "delivery-of-run", status: "queued", error: null },
+        : {
+            id: "run-queued",
+            deliveryId: "delivery-of-run",
+            status: "queued",
+            error: null,
+            ...(waitId ? { waitMatched: false, ...(waitId === "near" ? { wokenWaitId: "wait-1" } : {}) } : {}),
+          },
     ),
   sendMessage: ({ agentId, text }) => {
     const failure = sendFailures.get(text);
@@ -555,6 +561,7 @@ async function postSettings(
   return post(`/v1/agents/${agentId}/settings`, body);
 }
 interface RawRequest {
+  waitId?: string;
   answers?: Record<string, string[]>;
   name?: string;
   description?: string;
@@ -1424,6 +1431,18 @@ try {
       queuedRun.status === 202 &&
       queuedRun.text === JSON.stringify({ runId: "run-queued", deliveryId: "delivery-of-run" }),
     detail: queuedRun,
+  });
+  const nearRun = await postForText(runPath, { waitId: "near" });
+  const unknownRun = await postForText(runPath, { waitId: "unknown" });
+  const queued = { runId: "run-queued", deliveryId: "delivery-of-run", waitMatched: false };
+  checks.push({
+    name: "a routine run that names a wrong wait says so (#45304)",
+    passed:
+      nearRun.status === 202 &&
+      nearRun.text === JSON.stringify({ ...queued, wokenWaitId: "wait-1" }) &&
+      unknownRun.status === 202 &&
+      unknownRun.text === JSON.stringify(queued),
+    detail: { nearRun, unknownRun },
   });
   await check(
     "routine delete removes the routine",

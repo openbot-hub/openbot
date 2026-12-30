@@ -14,6 +14,7 @@ import type { DeliveryContext } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ProviderHistoryFragment } from "../src/backend/provider-history";
 import { importProviderHistory } from "../src/backend/provider-history-import";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-history-resume-e2e");
 const TURNS = 200;
@@ -212,6 +213,7 @@ async function run(): Promise<void> {
     const transcriptLink = "Full transcript available at: /tmp/tasks/job.output";
     const example = notice.replace("Done", "The log contains </task-notification> here.");
     const batch = `${header}\n${notice}\n${output}\n${header}\n${example}\n${output}`;
+    const quotedCopy = `\`\`\`text\n${CLAUDE_COPIED_NOTICE}\n\`\`\``;
     const records = [
       { type: "system", subtype: "compact_boundary" },
       {
@@ -230,6 +232,14 @@ async function run(): Promise<void> {
       { type: "assistant", message: { id: "transcript", content: "The agent finished." } },
       { type: "user", message: { content: question } },
       { type: "assistant", message: { id: "reply", content: "All tasks finished." } },
+      { type: "user", message: { content: "Is the build ready?" } },
+      {
+        type: "assistant",
+        message: { id: "mixed", content: `Still running.\n\n${CLAUDE_COPIED_NOTICE}\n\nThe build is ready.` },
+      },
+      { type: "assistant", message: { id: "copy", content: CLAUDE_COPIED_NOTICE } },
+      { type: "user", message: { content: "Show me the note." } },
+      { type: "assistant", message: { id: "quote", content: quotedCopy } },
     ];
     for (const [index, record] of records.entries()) {
       const uuid = `after-compact-${index}`;
@@ -258,8 +268,13 @@ async function run(): Promise<void> {
           "The agent finished.",
           question,
           "All tasks finished.",
+          "Is the build ready?",
+          "Still running.\n\nThe build is ready.",
+          "Show me the note.",
+          quotedCopy,
         ],
       );
+      assert.equal(imported.find((row) => row.text.startsWith("Still running."))?.itemType, "agentMessage");
       assert.equal(imported[0]?.turnId, claudeWakeTurnId(SESSION, "wake"));
       assert.equal(imported[1]?.turnId, claudeTaskTurnId(SESSION, "job", "run"));
       assert.equal(imported[2]?.turnId, claudeWakeTurnId(SESSION, "no-run"));
@@ -463,6 +478,14 @@ async function checkSavedIndex(): Promise<void> {
 
     editSavedIndex("DROP TRIGGER derived_key_cleared; DELETE FROM history_meta WHERE key = 'derived_key';");
     await matchesFreshIndex("index of an older release");
+
+    editSavedIndex(
+      `CREATE TEMP TABLE saved_key AS SELECT value FROM history_meta WHERE key = 'derived_key';
+       UPDATE turn_metadata SET final_answer_uuid = NULL;
+       INSERT OR REPLACE INTO history_meta (key, value)
+       SELECT 'derived_key', '[2' || substr(value, instr(value, ',')) FROM saved_key;`,
+    );
+    await matchesFreshIndex("final answers that v0.97.0 saved");
 
     truncateSync(transcript, Math.floor(readFileSync(transcript).length / 2));
     await matchesFreshIndex("truncated transcript");

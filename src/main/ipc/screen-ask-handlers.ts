@@ -41,6 +41,7 @@ export interface ScreenAskIpcDependencies {
     | "setSending"
     | "showChat"
     | "openMainChat"
+    | "openVoiceSettings"
     | "publishReplies"
   >;
   mainRendererIds: () => ReadonlySet<number>;
@@ -192,6 +193,10 @@ export function screenAskIpcHandlers({
       openMainChat: eventHandler((event) => {
         fromSelection(event);
         screenAsk.openMainChat();
+      }),
+      openVoiceSettings: eventHandler((event) => {
+        fromSelection(event);
+        screenAsk.openVoiceSettings();
       }),
       showChat: authorizedHandler(
         fromSelection,

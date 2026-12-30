@@ -362,6 +362,8 @@ export const messages = {
     "Este modelo no puede leer un archivo o una imagen de este chat. OpenBot inició una nueva sesión de OpenCode con el historial del chat. Vuelve a enviar tu mensaje sin el archivo o elige un modelo que pueda leer archivos. Si añadiste este modelo a un proveedor personalizado, desmarca «Imágenes» en «Acepta» en su configuración.",
   "error.provider.opencodeOutOfMemory":
     "El servidor del modelo se quedó sin memoria para este chat. Empieza un chat nuevo, o carga el modelo con una longitud de contexto menor e introduce la misma ventana en la configuración de su proveedor en OpenBot.",
+  "error.provider.modelServerContextFull":
+    "El servidor del modelo se quedó sin contexto libre, probablemente porque otros chats lo usaban al mismo tiempo. Espera a que terminen y vuelve a intentarlo. Si ocurre de nuevo y ejecutas el modelo por tu cuenta, cárgalo con una longitud de contexto mayor.",
   "error.provider.opencodeContextTooSmall":
     "Este chat no cabe en la ventana de contexto del modelo. En Ollama o LM Studio, carga el modelo con una longitud de contexto mayor e introduce la misma ventana en la configuración de su proveedor en OpenBot. O elige un modelo más grande.",
   "error.provider.customEndpointContextTooSmall":
@@ -475,6 +477,8 @@ export const messages = {
     "{provider} hizo algunos pasos, pero no respondió. Pregunta al agente qué hizo antes de volver a intentarlo.",
   "error.provider.routineNoReport":
     "{provider} hizo algunos pasos, pero no envió ningún informe. Abre la ejecución para ver qué hizo el agente antes de volver a ejecutar la rutina.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} hizo parte del trabajo, pero no escribió ninguna respuesta para este paso. Abre el chat del agente para ver qué hizo antes de ejecutar el paso de nuevo.",
   "error.provider.acpRefusedNoReason": "{provider} se detuvo sin respuesta. Envía el mensaje de nuevo.",
   "error.provider.channelNoAnswer":
     "{provider} terminó el turno sin respuesta. En el canal, haz clic en Continuar para ejecutar la tarea de nuevo, o en Reasignar para dársela a otro miembro.",

@@ -25,6 +25,7 @@ const SECOND_COMMAND = "tool-linger-2";
 const LATER_THAN_POLL_MS = 2_300;
 const ownReply = process.env.FAKE_OWN_REPLY === "1";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
+const reportsEnd = process.env.FAKE_UNREPORTED_END !== "1";
 const stepAfterReply = process.env.FAKE_STEP_AFTER_REPLY === "1";
 const holdsPrompt = process.env.FAKE_HOLD_PROMPT === "1";
 const chatFiles = process.env.FAKE_CHAT_FILES ?? "";
@@ -102,16 +103,24 @@ function takeSignal(sessionId: string, name: string): boolean {
   return true;
 }
 
-function runLateStep(peer: AcpPeer, sessionId: string): void {
+function runLateStep(peer: AcpPeer, sessionId: string, toolCallId = "tool-late"): void {
   peer.update(sessionId, {
     sessionUpdate: "tool_call",
-    toolCallId: "tool-late",
+    toolCallId,
     title: "cat notes.txt",
     kind: "execute",
     status: "in_progress",
     rawInput: { CommandLine: "cat notes.txt" },
   });
-  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-late", status: "completed" });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function replyInSteps(peer: AcpPeer, sessionId: string): void {
+  for (const [index, text] of ["I check the orders.", "The orders are read.", "All 12 orders are paid."].entries()) {
+    sayResponse(peer, sessionId, text);
+    runLateStep(peer, sessionId, `tool-reply-${index}`);
+  }
+  endResponse(peer, sessionId);
 }
 
 function followHeldCommand(peer: AcpPeer, sessionId: string): void {
@@ -264,6 +273,7 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
   const quiet = word === "quiet" || word === "quiet-silent";
   if (followedSessions.has(sessionId)) {
     if (word === "slowly") return;
+    if (word === "steps") return void replyInSteps(peer, sessionId);
     if (quiet) return void endQuietly(peer, sessionId, word === "quiet");
     if (word === "stream") {
       setTimeout(() => peer.say(sessionId, "The long "), LATER_THAN_POLL_MS);
@@ -378,8 +388,11 @@ serveFakeAcpAgent(
         peer.say(sessionId, "The report is ready.");
         peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
         if (stepAfterReply) runLateStep(peer, sessionId);
+      } else if (text.endsWith("steps")) {
+        replyInSteps(peer, sessionId);
       } else if (text.includes("<openbot_background_wake>") && finishedCommand(sessionId)) {
-        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+        if (reportsEnd)
+          peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
         if (!silentWake) peer.say(sessionId, "The command finished.");
       } else if (text.endsWith("status") && session?.commandAt) {
         session.commandAt = null;

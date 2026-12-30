@@ -383,6 +383,7 @@ export const Accounts: Story = {
       ],
       onSwitch: fn(),
       onAdd: fn(),
+      onOpenLicensed: fn(),
     },
   },
 };

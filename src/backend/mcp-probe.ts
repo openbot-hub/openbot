@@ -44,6 +44,7 @@ import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
+import { forgetRememberedServers } from "./mcp-http-lists";
 import {
   type AuthorizationServerLookup,
   isLoopback,
@@ -123,6 +124,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   clearMcpCommandCache();
   forgetWindowsRegistryPath();
   forgetLearnedServers();
+  forgetRememberedServers();
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => (config.transport === "http" ? (oauth?.signIn(config.url) ?? null) : null)),
     (signIn) =>

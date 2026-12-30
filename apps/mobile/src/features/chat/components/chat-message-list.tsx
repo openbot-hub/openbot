@@ -35,15 +35,19 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
+  Dimensions,
   type GestureResponderEvent,
+  Keyboard,
   Pressable,
+  type ScaledSize,
+  type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   Extrapolation,
@@ -153,10 +157,12 @@ import type { AroundLoad } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
+import { useSystemFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { EASE_OUT } from "@/shared/lib/motion-values";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -336,20 +342,101 @@ const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220).easing(EASE_OUT).reduceMot
 const REPLY_APPEAR = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 
-function ChatBubble({
-  children,
-  agent,
-  collapsed = false,
-  className,
-  style,
-  fill,
-}: PropsWithChildren<{
+const stableViewportHeightListeners = new Set<() => void>();
+let stableViewportHeightSubscriptions: { remove: () => void }[] = [];
+let stableViewportKeyboardVisible = false;
+let stableViewportHeightState = {
+  height: Dimensions.get("window").height,
+  width: Dimensions.get("window").width,
+  screenHeight: Dimensions.get("screen").height,
+};
+
+function syncStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): boolean {
+  const layoutChanged =
+    window.width !== stableViewportHeightState.width || screen.height !== stableViewportHeightState.screenHeight;
+  const keyboardHolding = isAndroid && (stableViewportKeyboardVisible || Keyboard.isVisible());
+  const nextHeight =
+    !layoutChanged && keyboardHolding ? Math.max(stableViewportHeightState.height, window.height) : window.height;
+  if (
+    nextHeight === stableViewportHeightState.height &&
+    window.width === stableViewportHeightState.width &&
+    screen.height === stableViewportHeightState.screenHeight
+  )
+    return false;
+  const heightChanged = nextHeight !== stableViewportHeightState.height;
+  stableViewportHeightState = { height: nextHeight, width: window.width, screenHeight: screen.height };
+  return heightChanged;
+}
+
+function notifyStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): void {
+  if (!syncStableViewportHeight(window, screen)) return;
+  for (const notify of stableViewportHeightListeners) notify();
+}
+
+function subscribeStableViewportHeight(listener: () => void): () => void {
+  if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
+    syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+    const subscriptions: { remove: () => void }[] = [
+      Dimensions.addEventListener("change", ({ window, screen }: { window: ScaledSize; screen: ScaledSize }) => {
+        notifyStableViewportHeight(window, screen);
+      }),
+    ];
+    if (isAndroid) {
+      subscriptions.push(
+        KeyboardEvents.addListener("keyboardWillShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidHide", () => {
+          stableViewportKeyboardVisible = false;
+          notifyStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+        }),
+      );
+    }
+    stableViewportHeightSubscriptions = subscriptions;
+  }
+  stableViewportHeightListeners.add(listener);
+  return () => {
+    stableViewportHeightListeners.delete(listener);
+    if (stableViewportHeightListeners.size === 0) {
+      for (const subscription of stableViewportHeightSubscriptions) subscription.remove();
+      stableViewportHeightSubscriptions = [];
+      stableViewportKeyboardVisible = false;
+    }
+  };
+}
+
+function getStableViewportHeight(): number {
+  if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
+    syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+  }
+  return stableViewportHeightState.height;
+}
+
+function useStableViewportHeight(): number {
+  return useSyncExternalStore(subscribeStableViewportHeight, getStableViewportHeight, getStableViewportHeight);
+}
+
+interface ChatBubbleProps {
   agent: boolean;
   fill: string | undefined;
   collapsed?: boolean;
   className: string;
-  style: ComponentProps<typeof Animated.View>["style"];
-}>) {
+  style: StyleProp<ViewStyle>;
+  animatedStyle?: ComponentProps<typeof Animated.View>["style"];
+}
+
+function AnimatedChatBubble({
+  children,
+  fill,
+  collapsed = false,
+  className,
+  style,
+}: PropsWithChildren<ChatBubbleProps>) {
   const shown = useSharedValue(collapsed ? 0 : 1);
   useLayoutEffect(() => {
     shown.set(collapsed ? 0 : withTiming(1, REPLY_APPEAR));
@@ -357,16 +444,47 @@ function ChatBubble({
   const background = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     <Animated.View className={className} style={[style, BUBBLE_CORNER]}>
-      {agent ? (
-        <Animated.View
-          pointerEvents="none"
-          className={fill ? undefined : "bg-control/60"}
-          style={[BUBBLE_CORNER, StyleSheet.absoluteFill, fill ? { backgroundColor: fill } : null, background]}
-        />
-      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        className={fill ? undefined : "bg-control/60"}
+        style={[BUBBLE_CORNER, StyleSheet.absoluteFill, fill ? { backgroundColor: fill } : null, background]}
+      />
       {children}
     </Animated.View>
   );
+}
+
+function StaticChatBubble({
+  children,
+  agent,
+  fill,
+  className,
+  style,
+  animatedStyle,
+}: PropsWithChildren<ChatBubbleProps>) {
+  if (animatedStyle) {
+    return (
+      <Animated.View className={className} style={[style, animatedStyle, BUBBLE_CORNER]}>
+        {children}
+      </Animated.View>
+    );
+  }
+  return (
+    <View
+      className={agent && !fill ? `${className} bg-control/60` : className}
+      style={[style, BUBBLE_CORNER, agent && fill ? { backgroundColor: fill } : null]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function ChatBubble(props: PropsWithChildren<ChatBubbleProps>) {
+  const { agent, collapsed = false } = props;
+  const wasCollapsed = useRef(collapsed);
+  if (collapsed) wasCollapsed.current = true;
+  if (agent && wasCollapsed.current) return <AnimatedChatBubble {...props} />;
+  return <StaticChatBubble {...props} />;
 }
 
 interface ChatMessageListProps {
@@ -994,9 +1112,12 @@ const MessageRow = memo(function MessageRow({
                       (solidBubbleSurface && mixColor(solidBubbleSurface, memberColor, MEMBER_BUBBLE_SHARE)) ||
                       `${memberColor}38`,
                   }
-                : (userBubbleStyle ?? (plainBubbleFill ? { backgroundColor: plainBubbleFill } : undefined))
+                : plainBubbleFill && !userBubbleStyle
+                  ? { backgroundColor: plainBubbleFill }
+                  : undefined
               : undefined,
           ]}
+          animatedStyle={messageAuthor === "user" && !memberColor ? userBubbleStyle : undefined}
         >
           {children}
         </ChatBubble>
@@ -1625,27 +1746,29 @@ function createRowStore(initial: RowContextValue): RowStore {
 
 const RowStoreContext = createContext<RowStore | null>(null);
 
-const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
-
-function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
-  const mounted = useContext(ChatTimesMountedContext);
-  return mounted ? <MessageTimeLabel createdAt={createdAt} reveal={reveal} /> : null;
+interface TimeRevealStyles {
+  shift: ComponentProps<typeof Animated.View>["style"];
+  label: ComponentProps<typeof Animated.View>["style"];
 }
 
-function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
-  const { offset, width } = reveal;
+const TimeRevealStylesContext = createContext<TimeRevealStyles | null>(null);
+
+const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
+
+function MessageTimeLabel({
+  createdAt,
+  width,
+  animatedStyle,
+}: {
+  createdAt: string;
+  width: number;
+  animatedStyle: ComponentProps<typeof Animated.View>["style"];
+}) {
   const { format } = useText();
   const label = useMemo(() => {
     const at = messageTime(createdAt);
     return Number.isNaN(at) ? null : format.date(new Date(at), MESSAGE_TIME);
   }, [createdAt, format]);
-  const style = useAnimatedStyle(() => {
-    const distance = offset.get();
-    return {
-      opacity: interpolate(distance, [width * 0.25, width], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: Math.max(0, width - distance) * END_X }],
-    };
-  });
   if (!label) return null;
   return (
     <Animated.View
@@ -1653,7 +1776,7 @@ function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: Ch
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       className="absolute top-0 bottom-0 items-end justify-center"
-      style={[{ end: -(LIST_PADDING - 12), width }, style]}
+      style={[{ end: -(LIST_PADDING - 12), width }, animatedStyle]}
     >
       <Typography.Paragraph
         type="body-xs"
@@ -1672,12 +1795,14 @@ function MessageWithTime({
   reveal,
   children,
 }: PropsWithChildren<{ createdAt: string | undefined; reveal: ChatTimeReveal }>) {
-  const { offset } = reveal;
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -offset.get() * END_X }] }));
+  const mounted = useContext(ChatTimesMountedContext);
+  const timeStyles = useContext(TimeRevealStylesContext);
   return (
     <View>
-      <Animated.View style={moved}>{children}</Animated.View>
-      {createdAt ? <MessageTime createdAt={createdAt} reveal={reveal} /> : null}
+      <Animated.View style={mounted ? timeStyles?.shift : undefined}>{children}</Animated.View>
+      {mounted && createdAt && timeStyles ? (
+        <MessageTimeLabel createdAt={createdAt} width={reveal.width} animatedStyle={timeStyles.label} />
+      ) : null}
     </View>
   );
 }
@@ -2600,6 +2725,18 @@ export const ChatMessageList = memo(function ChatMessageList({
   const timeOffset = useSharedValue(0);
   const timeWidth = useMessageTimeWidth();
   const [timesMounted, setTimesMounted] = useState(false);
+  const timeShiftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -timeOffset.get() * END_X }] }));
+  const timeLabelStyle = useAnimatedStyle(() => {
+    const distance = timeOffset.get();
+    return {
+      opacity: interpolate(distance, [timeWidth * 0.25, timeWidth], [0, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: Math.max(0, timeWidth - distance) * END_X }],
+    };
+  }, [timeWidth]);
+  const timeRevealStyles = useMemo<TimeRevealStyles | null>(
+    () => (timesMounted ? { shift: timeShiftStyle, label: timeLabelStyle } : null),
+    [timesMounted, timeShiftStyle, timeLabelStyle],
+  );
   const timeReveal = useMemo<ChatTimeReveal>(
     () => ({ offset: timeOffset, width: timeWidth, mount: () => setTimesMounted(true) }),
     [timeOffset, timeWidth],
@@ -2849,12 +2986,13 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
   const header = topInset + 84;
-  const screen = useWindowDimensions();
+  const screenHeight = useStableViewportHeight();
+  const systemFontScale = useSystemFontScale();
   const tailRow = rows[tailIndex];
   const tailAttachments = tailRow?.kind === "message" ? (tailRow.attachments ?? []) : [];
   const tailHasStack =
     tailAttachments.some(isStackImage) || attachmentGroups(tailAttachments, false).documents.length > 0;
-  const anchorMaxSize = tailHasStack ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
+  const anchorMaxSize = tailHasStack ? undefined : Math.round(screenHeight * ANCHOR_SHOWN_SHARE);
   const { onAnchorReady, onEndSpaceChange } = motion;
   const anchored = tailIndex >= 0;
   const anchoredEndSpace = useMemo<AnchoredEndSpaceConfig | undefined>(
@@ -2878,10 +3016,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     [motion.scrollOffset, motion.atEnd],
   );
   const insets = useSafeAreaInsets();
-  const estimatedListSize = useMemo(
-    () => ({ width: columnWidth, height: screen.height }),
-    [columnWidth, screen.height],
-  );
+  const estimatedListSize = useMemo(() => ({ width: columnWidth, height: screenHeight }), [columnWidth, screenHeight]);
   const onListReady = motion.onListReady;
   const hasRows = rows.length > 0;
   const placedFrame = useRef<number | null>(null);
@@ -3500,10 +3635,10 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (!loadsNewer || listRows.length === 0) return;
     const frame = requestAnimationFrame(() => {
       const left = startListRef.current?.getState().distanceFromEnd;
-      if (left !== undefined && left < screen.height * NEWER_PAGE_SCREENS) endReached.current();
+      if (left !== undefined && left < screenHeight * NEWER_PAGE_SCREENS) endReached.current();
     });
     return () => cancelAnimationFrame(frame);
-  }, [loadsNewer, listRows, screen.height, startListRef, endReached]);
+  }, [loadsNewer, listRows, screenHeight, startListRef, endReached]);
   useNearbyMarkdown(rows, listRows, historyVisible && isFocused && appActive, startListRef);
   const olderPageFrom = useRef<string | number | null>(null);
   useEffect(() => {
@@ -3519,12 +3654,12 @@ export const ChatMessageList = memo(function ChatMessageList({
     });
     return () => cancelAnimationFrame(frame);
   }, [olderLoading, olderCursor, startListRef, startReached]);
-  const sizedFontScale = useRef(screen.fontScale);
+  const sizedFontScale = useRef(systemFontScale);
   useLayoutEffect(() => {
-    if (sizedFontScale.current === screen.fontScale) return;
-    sizedFontScale.current = screen.fontScale;
+    if (sizedFontScale.current === systemFontScale) return;
+    sizedFontScale.current = systemFontScale;
     startListRef.current?.clearCaches({ mode: "sizes" });
-  }, [screen.fontScale, startListRef]);
+  }, [systemFontScale, startListRef]);
   const contentContainerStyle = useMemo(
     () => ({
       paddingLeft: insets.left + LIST_PADDING,
@@ -3534,11 +3669,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     [insets.left, insets.right, header],
   );
   const estimatedItemSize = useMemo(
-    () => estimatedRowSize(listRows, columnWidth, screen.height),
-    [listRows, columnWidth, screen.height],
+    () => estimatedRowSize(listRows, columnWidth, screenHeight),
+    [listRows, columnWidth, screenHeight],
   );
   const drawDistance = Math.round(
-    screen.height * (listPlaced || placement.glides ? DRAW_SCREENS : OPENING_DRAW_SCREENS),
+    screenHeight * (listPlaced || placement.glides ? DRAW_SCREENS : OPENING_DRAW_SCREENS),
   );
   const {
     listRef,
@@ -3575,7 +3710,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (followsOpening) endOpeningFollow();
     followArrival(arrival.id, arrival.afterOwnMessage);
   }, [arrival, followsEnd, followsOpening, endOpeningFollow, followArrival]);
-  const arrivalDistance = placement.glides && !reducedMotion ? Math.round(screen.height * ARRIVAL_SCREENS) : 0;
+  const arrivalDistance = placement.glides && !reducedMotion ? Math.round(screenHeight * ARRIVAL_SCREENS) : 0;
   const initialScrollIndex = useMemo(
     () =>
       placement.index === null
@@ -3839,17 +3974,19 @@ export const ChatMessageList = memo(function ChatMessageList({
                             <ChatSwipeGestureContext value={swipeGesture ?? null}>
                               <ChatTimeRevealContext value={timeReveal}>
                                 <ChatTimesMountedContext value={timesMounted}>
-                                  <ListHeaderContext value={listHeader}>
-                                    <ListFooterContext value={listFooter}>
-                                      <RoutineOpenContext value={routineChat}>
-                                        <ChatEventActionsContext value={eventActions}>
-                                          <SkillSuggestionReplyContext value={skillSuggestionReply}>
-                                            <PreviewListContext value={listRef}>{list}</PreviewListContext>
-                                          </SkillSuggestionReplyContext>
-                                        </ChatEventActionsContext>
-                                      </RoutineOpenContext>
-                                    </ListFooterContext>
-                                  </ListHeaderContext>
+                                  <TimeRevealStylesContext value={timeRevealStyles}>
+                                    <ListHeaderContext value={listHeader}>
+                                      <ListFooterContext value={listFooter}>
+                                        <RoutineOpenContext value={routineChat}>
+                                          <ChatEventActionsContext value={eventActions}>
+                                            <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                              <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                            </SkillSuggestionReplyContext>
+                                          </ChatEventActionsContext>
+                                        </RoutineOpenContext>
+                                      </ListFooterContext>
+                                    </ListHeaderContext>
+                                  </TimeRevealStylesContext>
                                 </ChatTimesMountedContext>
                               </ChatTimeRevealContext>
                             </ChatSwipeGestureContext>

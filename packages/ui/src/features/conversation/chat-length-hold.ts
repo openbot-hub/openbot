@@ -6,17 +6,20 @@ const MIN_CONTENT_PX = 200;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
 const UNUSED_ROOM_MS = 1_500;
 const UNUSED_ROOM_CHECK_MS = 250;
-const WAITING_CARD =
+export const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
+const OPEN_STEPS = ".agent-activity-steps";
+const STEPS_BUTTON = ".agent-steps-toggle";
 
 export interface ChatLengthHold {
   readonly tail: HTMLElement;
-  keep(following: boolean): void;
+  keep(following: boolean, grownAboveCard?: number): void;
   noteScroll(following: boolean): void;
   notePress(): void;
   noteReaderAction(click: MouseEvent): void;
   notePageChange(): void;
+  scrollForCard(target: number): void;
   heldRoom(): number;
   release(): void;
   reset(): void;
@@ -26,9 +29,11 @@ export function createChatLengthHold(
   scroller: HTMLElement,
   tail: HTMLElement,
   awaitsAnswerRecord: () => boolean,
-  roomMayClose: () => boolean,
+  roomMayClose: (keepsCard: boolean) => boolean,
 ): ChatLengthHold {
   let room = 0;
+  let roomBeforeKeep = 0;
+  let roomKeepsCard = false;
   let heldEnd: number | undefined;
   let lastEnd: number | undefined;
   let width = scroller.clientWidth;
@@ -47,6 +52,7 @@ export function createChatLengthHold(
   function setRoom(next: number): void {
     if (next === room) return;
     room = next;
+    if (next === 0) roomKeepsCard = false;
     closing?.cancel();
     closing = undefined;
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
@@ -61,7 +67,7 @@ export function createChatLengthHold(
   }
 
   function closeUnusedRoom(): void {
-    if (!roomMayClose()) roomUsedAt = performance.now();
+    if (!roomMayClose(roomKeepsCard && tail.querySelector(OPEN_STEPS) !== null)) roomUsedAt = performance.now();
     if (performance.now() - roomUsedAt < UNUSED_ROOM_MS) return;
     heldEnd = lastEnd;
     slideRoomClosed();
@@ -140,7 +146,8 @@ export function createChatLengthHold(
 
   return {
     tail,
-    keep(following) {
+    keep(following, grownAboveCard = 0) {
+      roomBeforeKeep = room;
       if (!following && room === 0 && heldEnd === undefined && card === undefined) return;
       const scrollTop = scroller.scrollTop;
       const clientWidth = scroller.clientWidth;
@@ -158,11 +165,13 @@ export function createChatLengthHold(
       const mayGrow = following && (layoutSettled || closed);
       const rowsMayReturn = mayGrow && closed && awaitsAnswerRecord();
       if (!rowsMayReturn && heldEnd !== undefined && lastEnd !== undefined) heldEnd = Math.min(heldEnd, lastEnd + room);
+      if (heldEnd !== undefined) heldEnd += grownAboveCard;
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, roomLimit(clientHeight), mayGrow ? maxRoom : room);
       const hadClosingAnimation = closing?.playState === "running";
       const previousRoom = room;
       setRoom(next);
+      if (grownAboveCard > 0 && next > previousRoom) roomKeepsCard = true;
       if (end !== lastEnd) roomUsedAt = performance.now();
       heldEnd = end + (rowsMayReturn ? lost : next);
       lastEnd = end;
@@ -191,6 +200,10 @@ export function createChatLengthHold(
       const pressClosedCard = click.detail > 0 && closedAt !== undefined && pressedAt < closedAt;
       if (pressClosedCard) return;
       noteLayoutChange();
+      if (roomKeepsCard && click.target instanceof Element && click.target.closest(STEPS_BUTTON)) {
+        setRoom(0);
+        heldEnd = lastEnd;
+      }
       const pressed = click.target instanceof Element ? click.target.closest(WAITING_CARD) : null;
       if (pressed) {
         if (heldEnd === undefined) captureBaseline();
@@ -203,6 +216,17 @@ export function createChatLengthHold(
       steadyTop = 0;
       wasFollowing = false;
       noteLayoutChange();
+    },
+    scrollForCard(target) {
+      scroller.scrollTop = target;
+      const next = Math.min(roomBeforeKeep, room + Math.ceil(target - scroller.scrollTop));
+      if (next > room && lastEnd !== undefined) {
+        setRoom(next);
+        heldEnd = lastEnd + next;
+        maxRoom = Math.max(maxRoom, next);
+        scroller.scrollTop = target;
+      }
+      steadyTop = scroller.scrollTop;
     },
     heldRoom: () => room,
     release() {

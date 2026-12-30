@@ -105,7 +105,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   privateTemp?: ProviderTempOptions | undefined;
   launchProcess?: ProcessLaunch | undefined;
   folder?: (() => string) | undefined;
-  onSignInUrl?: (url: string) => void;
+  onSignInUrl?: (page: URL, userCode: string | null) => void;
   refusal?: ((argv: readonly string[]) => () => Promise<string | null>) | undefined;
 }) {
   if (options.openSignInPage?.site === "google" && process.platform === "win32")
@@ -331,7 +331,9 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             return signInFailed(sourceText("error.provider.codeLoginNoLink"));
           registerSecretValue(page.toString());
           registerSecretValue(attempt.attemptId);
-          options.onSignInUrl(page.toString());
+          const userCode = typeof attempt.userCode === "string" ? attempt.userCode : null;
+          if (userCode) registerSecretValue(userCode);
+          options.onSignInUrl(page, userCode);
           const params = { methodId: options.methodId, _meta: { action: "complete", attemptId: attempt.attemptId } };
           send({ id: 4, method: "authenticate", params });
         } else if (message.id === 4) {

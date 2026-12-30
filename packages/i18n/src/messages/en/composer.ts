@@ -85,10 +85,13 @@ export const messages = defineMessages("composer", {
   "composer.voice.textAfterStop": "Your text appears here when you stop recording.",
   "composer.voice.start": "Create prompt with voice",
   "composer.voice.blocked": "Microphone access is blocked. Allow OpenBot to use the microphone in system settings.",
-  "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.noMicrophone":
+    "OpenBot found no microphone. Connect one and select it in your sound settings. If it works in other apps, allow OpenBot in your security software, then try again.",
   "composer.voice.startFailed": "OpenBot could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "OpenBot could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
+  "composer.voice.microphoneDidNotStart":
+    "The microphone did not start. Close other apps that use the microphone or change the sound of this computer, then try again.",
   "composer.voice.transcribeFailed": "OpenBot could not transcribe this recording.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",
@@ -135,6 +138,14 @@ export const messages = defineMessages("composer", {
   "composer.voice.languageNotice":
     "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
+  "composer.voice.liveLanguageNotice":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
+  "composer.voice.gptLiveNotice":
+    "This voice conversation uses the voice of this computer. GPT live voice can talk with you in real time with your ChatGPT sign-in. Your voice, your requests and the agent's replies then go to OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live voice is off. It talks with you in real time with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Use GPT live voice",
+  "composer.voice.gptLiveNotice.saved": "GPT live voice is on. It starts in your next voice conversation.",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
   "composer.send.message": "Send message",

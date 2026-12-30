@@ -220,7 +220,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   const held = (message: AgentMessage): boolean =>
     deps.props.channel
       ? heldWhileWritten(message) && message.senderAgentId !== undefined && channelWriters().has(message.senderAgentId)
-      : turnHeld(message);
+      : turnHeld(message, deps.props.agent?.provider);
   const updateAnswers = createMemo(() => teammateTurnAnswers(chatMessages()), { equals: sameRowsMap });
   const foldedAnswerIds = createMemo(
     () => new Set([...updateAnswers().values()].flatMap((answers) => answers.map((answer) => answer.id))),
@@ -689,7 +689,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     { equals: (left, right) => left.length === right.length && left.every((index, at) => index === right[at]) },
   );
 
-  const rowEstimate = untrack(() => deps.props.channel) ? 84 : 128;
+  const rowEstimate = untrack(() => deps.props.channel) ? 140 : 128;
   const messageVirtualizer = createChatVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: () => timelineMessages().length,
     getScrollElement: () => deps.elements.scrollElement() ?? null,
@@ -702,6 +702,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     keptIndexes: usedPageIndexes,
     stickToLatest: deps.sticky.getStickToLatest,
     followLatest: deps.sticky.followLatest,
+    followsAtOnce: () => deps.props.responseStyle !== "natural",
     drawLatestFirst: deps.drawLatestFirst,
     onRowsDrawn: deps.sticky.followReaderScroll,
     onChange: (instance) => {

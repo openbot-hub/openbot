@@ -116,6 +116,8 @@ export const messages = {
     other: "Diese {count} Videos kosten {cost}. Du hast {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Diese Bilder und Videos kosten {cost}. Du hast {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Kostenlose Credits ({free}) gelten nicht für {model}.",
+  "prompt.creditsHold.freeNotForModels": "Kostenlose Credits ({free}) gelten nicht für diese Modelle.",
   "prompt.creditsHold.agentsOffAdmin":
     "Agenten auf diesem Server können keine Credits verwenden. Schalte das ein, um fortzufahren.",
   "prompt.creditsHold.agentsOffMember":

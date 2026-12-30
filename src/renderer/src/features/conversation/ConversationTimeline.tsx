@@ -89,6 +89,11 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import {
+  type ChannelWaitIndexContextValue,
+  ChannelWaitIndexProvider,
+  createOptionalChannelWaitIndex,
+} from "../channels/ChannelConversationParts";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { speechModelMissing, speechModelReady } from "../speech/speech-model";
@@ -187,6 +192,16 @@ function routineMarkerAvailable(
 const REPLY_KINDS: ReadonlySet<MessageKind> = new Set(["text", "question"]);
 
 export function ConversationTimeline() {
+  const { channel } = useConversationViewScope();
+  const channelWaitIndex = channel?.MessageStatus ? createOptionalChannelWaitIndex(() => channel.id) : null;
+  return (
+    <ChannelWaitIndexProvider value={channelWaitIndex}>
+      <ConversationTimelineContent channelWaitIndex={channelWaitIndex} />
+    </ChannelWaitIndexProvider>
+  );
+}
+
+function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelWaitIndexContextValue | null }) {
   const {
     activeChatSearchIndex,
     agentActivitySpaceReserved,
@@ -296,6 +311,12 @@ export function ConversationTimeline() {
     typedPromptAnswersOf,
   } = useConversationViewScope();
   const ChannelMessageStatus = channel?.MessageStatus;
+  const channelMessageStatusId = (messageId: string | undefined): string | undefined => {
+    if (!ChannelMessageStatus || !messageId) return undefined;
+    const waitIndex = timelineProps.channelWaitIndex;
+    if (!waitIndex) return messageId;
+    return waitIndex.statusMessageIds().has(messageId) ? messageId : undefined;
+  };
   function promptHistory(
     message: () => AgentMessage | undefined,
     question: NonNullable<AgentMessage["questionPrompt"]>,
@@ -2093,7 +2114,7 @@ export function ConversationTimeline() {
                             }
                             actions={
                               <>
-                                <Show when={ChannelMessageStatus ? message()?.id : undefined} keyed>
+                                <Show when={channelMessageStatusId(message()?.id)} keyed>
                                   {(messageId) =>
                                     ChannelMessageStatus && <ChannelMessageStatus messageId={messageId} />
                                   }

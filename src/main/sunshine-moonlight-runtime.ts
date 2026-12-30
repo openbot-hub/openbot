@@ -55,12 +55,15 @@ const SUNSHINE_BASE_PORT_STEP = SUNSHINE_PORT_FAMILY_SPAN + 5;
 const SUNSHINE_BASE_PORT_CEILING = 65_535 - SUNSHINE_PORT_FAMILY_MAX_OFFSET;
 const SUNSHINE_ALLOCATION_ATTEMPTS = 64;
 const READINESS_ATTEMPT_TIMEOUT_MS = 5_000;
+const READINESS_TIMEOUT_MS = 20_000;
 const SUNSHINE_START_ATTEMPTS = 3;
 const MOONLIGHT_WEBRTC_RANGE_SIZE = 32;
 const MOONLIGHT_WEBRTC_RANGE_START = 40_000;
 const SUNSHINE_SCREEN_CAPTURE_DENIED = "No screen capture permission";
 const SUNSHINE_WINDOWS_CAPTURE_DENIED = "DuplicateOutput() test failed [0x80070005]";
 const SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE = "Failed to locate an output device";
+const SUNSHINE_CREATING_ENCODER = "Creating encoder [";
+const SUNSHINE_TRYING_ENCODER = "Trying encoder [";
 
 function createOutputPhraseWatcher(phrase: string): (message: string) => boolean {
   let printed = "";
@@ -356,6 +359,7 @@ interface SunshineMoonlightRuntimeOptions {
   allocateSunshineBasePort?: () => Effect.Effect<number, RemoteDesktopOperationError>;
   allocateMoonlightPort?: () => Effect.Effect<number, RemoteDesktopOperationError>;
   allocateWebRtcPortRange?: () => Effect.Effect<MoonlightWebRtcPortRange, RemoteDesktopOperationError>;
+  readinessTimeoutMs?: number;
 }
 
 export class SunshineMoonlightRuntime {
@@ -369,6 +373,7 @@ export class SunshineMoonlightRuntime {
   #state: SunshineMoonlightRuntimeState | null = null;
   #screenCaptureDenied = false;
   #windowsCaptureDenied = false;
+  #hardwareEncoderProbeStarted = false;
   readonly #moonlightHeader = `X-OpenBot-Remote-${randomBytes(32).toString("hex")}`;
   #selectedDisplayId: string | null = null;
   #softwareEncoder = false;
@@ -472,13 +477,19 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     if (!this.canSwitchToSoftwareEncoder()) return;
-    const until = String(Date.now() + SOFTWARE_ENCODER_MS);
-    yield* desktopCall(() => writeFile(this.#softwareEncoderMarker(), until, { mode: 0o600 }));
-    this.#options.onDiagnostic?.(
-      "sunshine",
+    yield* this.#persistSoftwareEncoderEffect(
       "OpenBot: no picture reached the viewer with the hardware encoder. Sunshine uses the software encoder for 7 days from its next start.\n",
     );
   }).bind(this);
+
+  readonly #persistSoftwareEncoderEffect = Effect.fn("SunshineMoonlightRuntime.persistSoftwareEncoder")(function* (
+    this: SunshineMoonlightRuntime,
+    diagnostic: string,
+  ): Effect.fn.Return<void, RemoteDesktopOperationError> {
+    const until = String(Date.now() + SOFTWARE_ENCODER_MS);
+    yield* desktopCall(() => writeFile(this.#softwareEncoderMarker(), until, { mode: 0o600 }));
+    this.#options.onDiagnostic?.("sunshine", diagnostic);
+  });
 
   readonly #softwareEncoderActiveEffect = Effect.fn("SunshineMoonlightRuntime.softwareEncoderActive")(function* (
     this: SunshineMoonlightRuntime,
@@ -608,6 +619,7 @@ export class SunshineMoonlightRuntime {
             headers: { [this.#moonlightHeader]: moonlightSlotUser(1) },
           },
           this.#moonlight,
+          this.#options.readinessTimeoutMs,
         ).pipe(Effect.mapError(this.#failStart("moonlight")));
         this.#options.onDiagnostic?.("moonlight", "OpenBot: Moonlight Web is ready.\n");
         const paired = yield* this.#bootstrapMoonlightEffect(moonlightPort).pipe(
@@ -657,11 +669,13 @@ export class SunshineMoonlightRuntime {
 
   readonly #writeSunshineConfigEffect = Effect.fn("SunshineMoonlightRuntime.writeSunshineConfig")(function* (
     this: SunshineMoonlightRuntime,
+    forceSoftwareEncoder = false,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     const basePort = this.#sunshineBasePort;
     if (basePort === null) return yield* desktopFailure(new Error("Sunshine ports have not been allocated yet."));
     const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
-    this.#softwareEncoder = this.#options.platform === "win32" && (yield* this.#softwareEncoderActiveEffect());
+    this.#softwareEncoder =
+      this.#options.platform === "win32" && (forceSoftwareEncoder || (yield* this.#softwareEncoderActiveEffect()));
     const values = [
       "sunshine_name = OpenBot Remote Desktop",
       `port = ${basePort}`,
@@ -778,24 +792,59 @@ export class SunshineMoonlightRuntime {
     this: SunshineMoonlightRuntime,
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     let lastError: unknown;
-    for (let attempt = 0; attempt < SUNSHINE_START_ATTEMPTS; attempt += 1) {
-      yield* desktopSync(() => this.#throwIfStopRequested());
-      const result = yield* Effect.result(this.#startSunshineOnceEffect());
-      if (Result.isSuccess(result)) return;
-      lastError = result.failure.cause;
-      const sunshine = this.#sunshine;
-      if (sunshine) {
-        yield* stopRemoteProcess(sunshine).pipe(Effect.catch(() => Effect.void));
-        this.#sunshine = null;
+    let forceSoftwareEncoder = false;
+    let succeeded = false;
+    yield* Effect.gen({ self: this }, function* () {
+      for (let attempt = 0; attempt < SUNSHINE_START_ATTEMPTS; attempt += 1) {
+        yield* desktopSync(() => this.#throwIfStopRequested());
+        const result = yield* Effect.result(this.#startSunshineOnceEffect());
+        if (Result.isSuccess(result)) {
+          if (forceSoftwareEncoder) {
+            yield* this.#persistSoftwareEncoderEffect(
+              "OpenBot: Sunshine did not start with the hardware encoder. Sunshine uses the software encoder for 7 days.\n",
+            ).pipe(
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => {
+                  const message = cause instanceof Error ? cause.message : String(cause);
+                  this.#options.onDiagnostic?.("sunshine", `OpenBot: the encoder choice was not saved: ${message}\n`);
+                }),
+              ),
+            );
+          }
+          succeeded = true;
+          return;
+        }
+        lastError = result.failure.cause;
+        const sunshine = this.#sunshine;
+        const hung = sunshine !== null && !childEnded(sunshine);
+        if (sunshine) {
+          yield* stopRemoteProcess(sunshine).pipe(Effect.catch(() => Effect.void));
+          this.#sunshine = null;
+        }
+        yield* desktopSync(() => this.#throwIfStopRequested());
+        if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;
+        const nextIsFinalAttempt = attempt + 2 === SUNSHINE_START_ATTEMPTS;
+        if (
+          sunshine !== null &&
+          this.canSwitchToSoftwareEncoder() &&
+          (hung || this.#hardwareEncoderProbeStarted || nextIsFinalAttempt)
+        ) {
+          forceSoftwareEncoder = true;
+        }
+        if (this.#ownsSunshineAllocation && this.#sunshineBasePort !== null) {
+          releaseSunshineBasePort(this.#sunshineBasePort);
+          this.#sunshineBasePort = yield* allocateSunshineBasePort();
+        }
+        yield* this.#writeSunshineConfigEffect(forceSoftwareEncoder);
       }
-      if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;
-      if (this.#ownsSunshineAllocation && this.#sunshineBasePort !== null) {
-        releaseSunshineBasePort(this.#sunshineBasePort);
-        this.#sunshineBasePort = yield* allocateSunshineBasePort();
-      }
-      yield* this.#writeSunshineConfigEffect();
-    }
-    return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNotStarted"), { cause: lastError }));
+      return yield* desktopFailure(new Error(sourceText("error.backend.sunshineNotStarted"), { cause: lastError }));
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!succeeded && forceSoftwareEncoder) this.#softwareEncoder = false;
+        }),
+      ),
+    );
   });
 
   readonly #startSunshineOnceEffect = Effect.fn("SunshineMoonlightRuntime.startSunshineOnce")(function* (
@@ -803,6 +852,7 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     this.#screenCaptureDenied = false;
     this.#windowsCaptureDenied = false;
+    this.#hardwareEncoderProbeStarted = false;
     const executable = windowsShortPath(this.#options.paths.sunshine);
     const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#sunshine = yield* desktopSync(() =>
@@ -825,6 +875,7 @@ export class SunshineMoonlightRuntime {
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
       this.#sunshine,
       () => this.#windowsCaptureDenied,
+      this.#options.readinessTimeoutMs,
     );
   });
 
@@ -1180,11 +1231,16 @@ export class SunshineMoonlightRuntime {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
       const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
+      const saidCreatingEncoder = createOutputPhraseWatcher(SUNSHINE_CREATING_ENCODER);
+      const saidTryingEncoder = createOutputPhraseWatcher(SUNSHINE_TRYING_ENCODER);
       stream?.on("data", (chunk) => {
-        if (source !== "sunshine") return;
+        if (source !== "sunshine" || this.#sunshine !== process) return;
         const text = chunk.toString("utf8");
         if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
         if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
+        if (!this.#softwareEncoder && (saidCreatingEncoder(text) || saidTryingEncoder(text))) {
+          this.#hardwareEncoderProbeStarted = true;
+        }
       });
       forwardDiagnosticLines(stream, (text) =>
         this.#options.onDiagnostic?.(source, text.replaceAll(this.#moonlightHeader, "[REDACTED]")),
@@ -1387,8 +1443,9 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
   certificatePath: string,
   child?: WatchedChild | null,
   captureDenied: () => boolean = () => false,
+  timeoutMs?: number,
 ) {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + normalizeReadinessTimeout(timeoutMs);
   let lastError: unknown;
   while (Date.now() < deadline) {
     if (captureDenied()) return yield* desktopFailure(new Error(sourceText("error.remote.windowsCaptureDenied")));
@@ -1446,8 +1503,9 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
   url: string,
   init: RequestInit,
   child?: WatchedChild | null,
+  timeoutMs?: number,
 ) {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + normalizeReadinessTimeout(timeoutMs);
   while (Date.now() < deadline) {
     if (childEnded(child))
       return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebExited", { url })));
@@ -1470,6 +1528,10 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
   }
   return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebNotReady")));
 });
+
+function normalizeReadinessTimeout(timeoutMs: number | undefined): number {
+  return timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : READINESS_TIMEOUT_MS;
+}
 
 function readinessAttemptTimeout(deadline: number): number {
   return Math.max(1, Math.min(READINESS_ATTEMPT_TIMEOUT_MS, deadline - Date.now()));

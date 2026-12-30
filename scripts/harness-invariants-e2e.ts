@@ -63,6 +63,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
@@ -270,7 +271,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "advertisedJsonSchema strips unrestricted additionalProperties and MAX_SAFE_INTEGER / MIN_SAFE_INTEGER bounds",
+    name: "advertisedJsonSchema keeps unrestricted additionalProperties only on objects with no declared fields, and strips MAX_SAFE_INTEGER / MIN_SAFE_INTEGER bounds",
     run: () => {
       const input = z.looseObject({
         count: z.number().int(),
@@ -286,8 +287,6 @@ const CASES: readonly CheckCase[] = [
 
       const schema = advertisedJsonSchema(input);
       assert.equal(schema.additionalProperties, undefined);
-      const serialized = JSON.stringify(schema);
-      assert.equal(serialized.includes('"additionalProperties":true'), false);
       const properties = requireJsonObject(schema.properties);
       const count = requireJsonObject(properties.count);
       assert.equal(count.minimum, undefined);
@@ -297,7 +296,7 @@ const CASES: readonly CheckCase[] = [
       assert.equal(tagged.lowerBound, undefined);
       assert.equal(tagged.default, Number.MAX_SAFE_INTEGER);
       const freeform = requireJsonObject(properties.freeform);
-      assert.equal(freeform.additionalProperties, undefined);
+      assert.equal(freeform.additionalProperties, true);
       const strictChild = requireJsonObject(properties.strictChild);
       assert.equal(strictChild.additionalProperties, false);
       const typedMap = requireJsonObject(properties.typedMap);
@@ -689,7 +688,12 @@ const CASES: readonly CheckCase[] = [
           const qualified = `${namespace.name}.${tool.name}`;
           const catalogEntry = catalogByName.get(qualified);
           if (!catalogEntry) continue;
-          assert.equal(tool.description, catalogEntry.description);
+          assert.equal(
+            tool.description,
+            qualified === "openbot.list_api_keys"
+              ? `${catalogEntry.description} ${MISSING_KEY_FOLDER_RULE}`
+              : catalogEntry.description,
+          );
           for (const essay of toolGuidance(namespace.name, tool.name)) {
             assert.equal(tool.description.includes(essay), false);
           }

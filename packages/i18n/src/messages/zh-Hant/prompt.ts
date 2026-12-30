@@ -114,6 +114,8 @@ export const messages = {
     other: "這 {count} 段影片需要 {cost}。你有 {balance}。",
   },
   "prompt.creditsHold.mixedCost": "這些圖片和影片需要 {cost}。你有 {balance}。",
+  "prompt.creditsHold.freeNotForModel": "免費點數（{free}）不能用於 {model}。",
+  "prompt.creditsHold.freeNotForModels": "免費點數（{free}）不能用於這些模型。",
   "prompt.creditsHold.agentsOffAdmin": "此伺服器上的助手無法使用點數。開啟後才能繼續。",
   "prompt.creditsHold.agentsOffMember": "此伺服器上的助手無法使用點數。請讓伺服器的所有者或管理員開啟。",
   "prompt.creditsHold.dontAsk": "不再詢問",

@@ -94,6 +94,7 @@ export interface ServerSummary {
   username?: string;
   active: boolean;
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -103,6 +104,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;
@@ -201,6 +203,8 @@ export interface TeamMemberSummary {
   role: TeamRole;
   createdAt: string;
   disabled: boolean;
+  licensed?: boolean;
+  guest?: boolean;
 }
 
 export interface TeamPresenceMember extends TeamMemberSummary {
@@ -383,6 +387,8 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
     isTimestamp(value.createdAt) &&
     isBoolean(value.disabled) &&
+    (value.licensed === undefined || isBoolean(value.licensed)) &&
+    (value.guest === undefined || isBoolean(value.guest)) &&
     isBoolean(value.online) &&
     (value.typingAgentId === null || isIdentifier(value.typingAgentId))
   );
