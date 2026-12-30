@@ -1,5 +1,5 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
+import type { AppMobileMessages, MobileTextKey } from "@openbot/i18n/mobile";
 import {
   hasWorkflowSchedule,
   type ListedWorkflowChange,
@@ -15,10 +15,10 @@ import {
 import { Button, Typography } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { routineScheduleParts } from "@/features/agents/components/agent-routines";
+import { routineClockText, routineScheduleParts } from "@/features/agents/components/agent-routines";
 import { WorkflowKindTile } from "@/features/workflows/components/workflow-kind-tile";
 import { kindLabel } from "@/features/workflows/model/workflow-steps";
-import { useText } from "@/shared/lib/text";
+import { type MobileText, useText } from "@/shared/lib/text";
 
 const CHANGE_LABEL = {
   Added: "mobile.chat.approval.workflow.added",
@@ -86,7 +86,32 @@ const FIELD_LABEL: Readonly<Record<string, MobileTextKey>> = {
   from: "mobile.agent.record.from",
 };
 
-const CLEAR_SCHEDULES: ReadonlySet<RoutineSchedule["kind"]> = new Set(["daily", "weekdays", "weekly", "once"]);
+const INTERVAL_TEXT = {
+  minutes: "mobile.chat.approval.workflow.schedule.intervalMinutes",
+  hours: "mobile.chat.approval.workflow.schedule.intervalHours",
+  days: "mobile.chat.approval.workflow.schedule.intervalDays",
+} as const satisfies Record<Extract<RoutineSchedule, { kind: "interval" }>["unit"], keyof AppMobileMessages>;
+
+function scheduleText(schedule: RoutineSchedule, text: MobileText): string | null {
+  const { t } = text;
+  switch (schedule.kind) {
+    case "advanced":
+      return null;
+    case "hourly":
+      return t("mobile.chat.approval.workflow.schedule.hourly", { minute: String(schedule.minute).padStart(2, "0") });
+    case "monthly":
+      return t("mobile.chat.approval.workflow.schedule.monthly", {
+        day: schedule.day,
+        time: routineClockText(schedule.time, text),
+      });
+    case "interval":
+      return t(INTERVAL_TEXT[schedule.unit], { count: schedule.amount });
+    case "custom":
+      return t("mobile.chat.approval.workflow.schedule.cron", { expression: schedule.expression });
+    default:
+      return routineScheduleParts(schedule, text).join(" · ");
+  }
+}
 
 export function WorkflowChangeRows({ changes }: { changes: readonly ListedWorkflowChange[] }) {
   const { t } = useText();
@@ -157,10 +182,7 @@ function WorkflowChangeField({ field, open }: { field: ShownWorkflowField; open:
   const labelKey = FIELD_LABEL[field.name];
   const label = field.named ? `${labelKey ? t(labelKey) : field.name}: ` : "";
   const lines = open ? undefined : WORKFLOW_CHANGE_LINES;
-  const shown = (value: string) =>
-    workflowFieldText(field, value, (schedule) =>
-      CLEAR_SCHEDULES.has(schedule.kind) ? routineScheduleParts(schedule, text).join(" · ") : null,
-    );
+  const shown = (value: string) => workflowFieldText(field, value, (schedule) => scheduleText(schedule, text));
   const before = field.before === undefined ? null : shown(field.before);
   const after = field.after === undefined ? null : shown(field.after);
   return (

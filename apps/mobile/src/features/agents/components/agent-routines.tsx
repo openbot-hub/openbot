@@ -190,15 +190,15 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   return parts.join(" · ");
 }
 
+export function routineClockText(time: string, { format }: Pick<MobileText, "format">): string {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+}
+
 export function routineScheduleParts(schedule: RoutineSchedule, text: MobileText, city?: string): string[] {
   const { t, format } = text;
   const clock = (time: string) => {
-    const [hour = 0, minute = 0] = time.split(":").map(Number);
-    const shown = format.date(Date.UTC(2000, 0, 1, hour, minute), {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    });
+    const shown = routineClockText(time, text);
     return city ? `${shown} · ${t("mobile.server.routines.zoneTime", { city })}` : shown;
   };
   const draft = routineScheduleToDraft(schedule);

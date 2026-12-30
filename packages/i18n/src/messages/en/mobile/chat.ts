@@ -672,6 +672,21 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.approval.workflow.layout": "Step positions",
   "mobile.chat.approval.workflow.showAll": "Show all changes",
   "mobile.chat.approval.workflow.showLess": "Show less",
+  "mobile.chat.approval.workflow.schedule.hourly": "Every hour at :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Day {day} of every month at {time}",
+  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
+    one: "Every minute",
+    other: "Every {count} minutes",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalHours": {
+    one: "Every hour",
+    other: "Every {count} hours",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalDays": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Try again",
   "mobile.chat.approval.report.bugHeadline": "Found a bug? Let's get it fixed.",
   "mobile.chat.approval.report.ideaHeadline": "Have an idea? Let's make it real.",

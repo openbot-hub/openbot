@@ -773,6 +773,21 @@ export const messages = {
   "mobile.chat.approval.workflow.layout": "Położenie kroków",
   "mobile.chat.approval.workflow.showAll": "Pokaż wszystkie zmiany",
   "mobile.chat.approval.workflow.showLess": "Pokaż mniej",
+  "mobile.chat.approval.workflow.schedule.hourly": "Co godzinę o :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Dzień {day} każdego miesiąca o {time}",
+  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
+    one: "Co minutę",
+    other: "Co {count} min",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalHours": {
+    one: "Co godzinę",
+    other: "Co {count} godz.",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalDays": {
+    one: "Codziennie",
+    other: "Co {count} dni",
+  },
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Spróbuj ponownie",
   "mobile.chat.approval.report.bugHeadline": "Znalazłeś błąd? Naprawmy go.",
   "mobile.chat.approval.report.ideaHeadline": "Masz pomysł? Zróbmy to.",

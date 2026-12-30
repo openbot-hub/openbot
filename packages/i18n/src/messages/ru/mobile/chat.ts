@@ -768,6 +768,18 @@ export const messages = {
   "mobile.chat.approval.workflow.layout": "Расположение шагов",
   "mobile.chat.approval.workflow.showAll": "Показать все изменения",
   "mobile.chat.approval.workflow.showLess": "Свернуть",
+  "mobile.chat.approval.workflow.schedule.hourly": "Ежечасно, в :{minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Каждый месяц {day}-го числа в {time}",
+  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
+    other: "Раз в {count} мин",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalHours": {
+    other: "Раз в {count} ч",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalDays": {
+    other: "Раз в {count} дн.",
+  },
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Повторить",
   "mobile.chat.approval.report.bugHeadline": "Нашли ошибку? Давайте исправим.",
   "mobile.chat.approval.report.ideaHeadline": "Есть идея? Давайте воплотим.",

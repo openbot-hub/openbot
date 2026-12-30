@@ -650,6 +650,21 @@ export const messages = {
   "mobile.chat.approval.workflow.layout": "Adım konumları",
   "mobile.chat.approval.workflow.showAll": "Tüm değişiklikleri göster",
   "mobile.chat.approval.workflow.showLess": "Daha az göster",
+  "mobile.chat.approval.workflow.schedule.hourly": "Her saat :{minute}'de",
+  "mobile.chat.approval.workflow.schedule.monthly": "Her ayın {day}. günü {time}",
+  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
+    one: "Dakikada bir",
+    other: "{count} dakikada bir",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalHours": {
+    one: "Saat başı",
+    other: "{count} saatte bir",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalDays": {
+    one: "Günde bir",
+    other: "{count} günde bir",
+  },
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Tekrar dene",
   "mobile.chat.approval.report.bugHeadline": "Bir hata mı buldun? Hadi düzeltelim.",
   "mobile.chat.approval.report.ideaHeadline": "Bir fikrin mi var? Hadi hayata geçirelim.",

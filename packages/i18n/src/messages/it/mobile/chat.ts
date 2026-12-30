@@ -665,6 +665,21 @@ export const messages = {
   "mobile.chat.approval.workflow.layout": "Posizione dei passaggi",
   "mobile.chat.approval.workflow.showAll": "Mostra tutte le modifiche",
   "mobile.chat.approval.workflow.showLess": "Mostra meno",
+  "mobile.chat.approval.workflow.schedule.hourly": "Ogni ora al minuto {minute}",
+  "mobile.chat.approval.workflow.schedule.monthly": "Il giorno {day} di ogni mese alle {time}",
+  "mobile.chat.approval.workflow.schedule.intervalMinutes": {
+    one: "Una volta al minuto",
+    other: "Una volta ogni {count} minuti",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalHours": {
+    one: "Una volta all’ora",
+    other: "Una volta ogni {count} ore",
+  },
+  "mobile.chat.approval.workflow.schedule.intervalDays": {
+    one: "Una volta al giorno",
+    other: "Una volta ogni {count} giorni",
+  },
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Riprova",
   "mobile.chat.approval.report.bugHeadline": "Hai trovato un bug? Risolviamolo.",
   "mobile.chat.approval.report.ideaHeadline": "Hai un'idea? Realizziamola.",
