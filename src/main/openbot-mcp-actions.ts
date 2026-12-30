@@ -380,7 +380,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
           { agentId, text, replyToMessageId: replyToMessageId ?? null, clientMessageId: key },
           sender,
           undefined,
-          false,
+          null,
           false,
         );
         return { messageId: receipt.messageId, deliveries: receipt.deliveries };

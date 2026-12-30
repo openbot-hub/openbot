@@ -83,7 +83,7 @@ import {
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
-import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
+import { PI_REFRESH_MODELS_COMMAND, scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
 import { piAgentDirectory, type SpawnTarget } from "./process-confinement";
 import {
@@ -145,6 +145,35 @@ function piSetupRequest(
   );
 }
 
+const requestPiModelRefresh = Effect.fn("PiAgentClient.requestModelRefresh")(
+  function* (rpc: PiRpc, limitMs: number) {
+    const known = yield* rpc.request({ type: "get_commands" }, PI_MODEL_REFRESH_LIMIT_MS);
+    if (!getArray(known, "commands").some((command) => getString(command, "name") === PI_REFRESH_MODELS_COMMAND))
+      return;
+    yield* rpc.request(
+      { type: "prompt", message: `/${PI_REFRESH_MODELS_COMMAND} ${limitMs}` },
+      PI_MODEL_REFRESH_LIMIT_MS + PI_MODEL_REFRESH_ANSWER_MS,
+    );
+  },
+  (request) => Effect.ignore(request),
+);
+
+function selectPiModel(
+  rpc: PiRpc,
+  provider: "pi" | KeyOnlyProviderId,
+  selection: { provider: string; modelId: string },
+  timeoutMs?: number,
+) {
+  const select = piSetupRequest(rpc, provider, { type: "set_model", ...selection }, timeoutMs);
+  return select.pipe(
+    Effect.catch((failure) =>
+      provider === "pi" && failure.cause instanceof Error && PI_MODEL_NOT_FOUND.test(failure.cause.message)
+        ? requestPiModelRefresh(rpc, PI_MODEL_REFRESH_LIMIT_MS).pipe(Effect.andThen(select))
+        : Effect.fail(failure),
+    ),
+  );
+}
+
 function piModelSelection(provider: string, model: string) {
   if (provider !== "pi") return { provider, modelId: decodedModelId(model) };
   const separator = model.indexOf("/");
@@ -200,6 +229,9 @@ const PI_CANCELLED_AFTER_STOP_LIMIT = 100;
 const PI_CATALOG_REFRESH_TIMEOUT_MS = 4_000;
 const PI_CATALOG_REFRESH_REUSE_MS = 10 * 60_000;
 const PI_MODEL_LISTING_REUSE_MS = 60_000;
+const PI_MODEL_REFRESH_LIMIT_MS = 4_000;
+const PI_MODEL_REFRESH_ANSWER_MS = 500;
+const PI_MODEL_NOT_FOUND = /^Model not found\b/;
 const PI_LISTING_FILES = ["auth.json", "models.json", "settings.json"];
 
 interface PiListedModel {
@@ -406,6 +438,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #starting = new Set<PiRpc>();
   #keptModelListing: KeptPiModelListing | null = null;
   #catalogRefreshes = 0;
+  #modelRefreshLimitedAt = Number.NEGATIVE_INFINITY;
   #catalogRefresh: { inputs: string; refreshedAt: number } | null = null;
   #scope = Scope.makeUnsafe();
   #running = false;
@@ -958,6 +991,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           const state = yield* connection
             .request({ type: "get_state" }, startMs)
             .pipe(Effect.mapError(toPiStartTimeout(agentProviderName(this.provider))));
+          const complete = keyProvider !== undefined || (yield* this.#refreshExtensionModels(connection));
           const listed = yield* connection.request({ type: "get_available_models" }, timeoutMs);
           const models: PiListedModel[] = [];
           for (const model of getArray(listed, "models")) {
@@ -983,6 +1017,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               reasoningEffortConfigurable: levels.length > 0,
             });
           }
+          if (!complete && kept?.inputs === inputs)
+            models.push(...kept.models.filter((known) => !models.some(({ model }) => model === known.model)));
           return models;
         }),
       ({ connection, keyExtension }) =>
@@ -1006,6 +1042,20 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const tiers = serviceTiers.get(id);
       return tiers ? { ...model, serviceTiers: tiers } : model;
     });
+  });
+
+  readonly #refreshExtensionModels = Effect.fn("PiAgentClient.refreshExtensionModels")(function* (
+    this: PiAgentClient,
+    rpc: PiRpc,
+  ) {
+    const startedAt = Date.now();
+    const network = startedAt - this.#modelRefreshLimitedAt >= PI_CATALOG_REFRESH_REUSE_MS;
+    yield* requestPiModelRefresh(rpc, network ? PI_MODEL_REFRESH_LIMIT_MS : 0);
+    if (!network) return false;
+    if (Date.now() - startedAt < PI_MODEL_REFRESH_LIMIT_MS) return true;
+    this.#modelRefreshLimitedAt = Date.now();
+    logger.warn("Pi did not finish its model refresh in time.", { provider: this.provider });
+    return false;
   });
 
   readonly #refreshCatalog = Effect.fn("PiAgentClient.refreshCatalog")(function* (this: PiAgentClient) {
@@ -1359,7 +1409,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ),
         () => rpc.stop().pipe(Effect.ignore),
       );
-      yield* rpc.request({ type: "set_model", provider, modelId }, this.#startTimeoutMs());
+      yield* selectPiModel(rpc, this.provider, { provider, modelId }, this.#startTimeoutMs());
       if (thinkingLevel) yield* rpc.request({ type: "set_thinking_level", level: thinkingLevel });
       yield* rpc.request({ type: "prompt", message: prompt });
       return yield* Deferred.await(reply);
@@ -1412,7 +1462,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (model) {
       const selection = piModelSelection(this.provider, model);
       if (!selection) return yield* providerFailure(new Error(sourceText("error.provider.piModelInvalid")));
-      yield* piSetupRequest(thread.rpc, this.provider, { type: "set_model", ...selection });
+      yield* selectPiModel(thread.rpc, this.provider, selection);
     }
     if (this.options.serviceTiers && thread.keyExtension && isRecord(params) && "serviceTier" in params)
       yield* writePiServiceTier(thread.keyExtension.path, params.serviceTier).pipe(

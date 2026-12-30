@@ -3569,7 +3569,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     Effect.sync(() => {
       record("sendTaskMessage", input, sender);
       record("sendTaskMessagePrivileged", input.agentId, privileged);
-      if (fromChrome) record("taskMessageFromChrome", input.agentId);
+      if (fromChrome) record("taskMessageFromChrome", input.agentId, fromChrome);
       return {
         messageId: "message-reply",
         deliveries: [{ id: "delivery-reply", recipientAgentId: input.agentId, status: "queued", position: 1 }],
@@ -18962,7 +18962,8 @@ try {
         interrupt: () => Effect.void,
         busy: () => false,
         changed: () => {},
-        fromChrome: (deliveryId, personIds) => record("channelDeliveryFromChrome", deliveryId, [...personIds]),
+        fromChrome: (deliveryId, personIds, chrome) =>
+          record("channelDeliveryFromChrome", deliveryId, [...personIds], chrome),
         error: (error) => {
           throw error;
         },
@@ -20167,6 +20168,7 @@ try {
       ],
     );
 
+    const channelChromes = new ClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 });
     const chromeHost = new TeamApiServer({
       appVersion: APP_VERSION,
       store,
@@ -20175,7 +20177,7 @@ try {
       mailbox,
       browser,
       channels: pictures,
-      clientBrowser: new ClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 }),
+      clientBrowser: channelChromes,
       now: () => clock,
       logger: createOpenBotLogger("team-api-e2e-channel-chrome", (line) => logged.push(line)),
     });
@@ -20240,7 +20242,9 @@ try {
           shared.status === 200 &&
           chromeSend.status === 200 &&
           chromeDelivery !== undefined &&
-          isDeepStrictEqual(callsOf("channelDeliveryFromChrome"), [[chromeDelivery.deliveryId, [adaId]]]),
+          isDeepStrictEqual(callsOf("channelDeliveryFromChrome"), [
+            [chromeDelivery.deliveryId, [adaId], channelChromes.tabs(adaId)?.[0]?.chrome],
+          ]),
         [summary(plainSend), plainMarks, summary(shared), summary(chromeSend), callsOf("channelDeliveryFromChrome")],
       );
       finishChannelWork();
@@ -31233,10 +31237,69 @@ try {
     );
     assert.ok(typeof adaChrome === "string", "ada has no Chrome session.");
     const adaChromeSocket = await openChromeSocket(adaChrome, [CLIENT_BROWSER_CAPABILITY]);
+    const adaPanel = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
+      token: adaToken,
+      ...v10,
+      json: { sharing: true, tabs: [{ ...tab, id: "51" }] },
+    });
     const adaShared = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
       token: adaChrome,
       ...v10,
       json: { sharing: true, tabs: [tab] },
+    });
+    const sentFromFirstChrome = await call("POST", AGENT_THREAD_REPLIES_ROUTES.send, {
+      token: adaToken,
+      capabilities: [AGENT_HIDDEN_CAPABILITY, AGENT_THREAD_REPLIES_CAPABILITY],
+      json: {
+        agentId: "agent-ada",
+        taskId: "task-1",
+        text: "From my first Chrome",
+        attachmentDraftIds: [],
+        replyToMessageId: "message-7",
+        clientMessageId: "client-first-chrome",
+      },
+    });
+    const sender = String(callsOf("taskMessageFromChrome").at(-1)?.[1]);
+    const adaEvents = [adaSocket.events.length, adaChromeSocket.events.length];
+    const openedForSender = Effect.runPromise(
+      runClientBrowserTool(
+        clientBrowser,
+        [adaId],
+        agent,
+        "open",
+        { url: "https://example.org/", browser: "chrome" },
+        undefined,
+        false,
+        sender,
+      ),
+    );
+    await adaSocket.until(() => adaSocket.events.length > (adaEvents[0] ?? 0));
+    const senderCommand = adaSocket.events.at(-1);
+    await call("POST", CLIENT_BROWSER_ROUTES.result, {
+      token: adaToken,
+      ...v10,
+      json: { id: senderCommand?.id, ok: false, error: "", code: "denied" },
+    });
+    const senderResult = await openedForSender;
+    const senderListed = withClientTabs({ success: true, contentItems: [] }, clientBrowser, [adaId], sender);
+    const senderListText = senderListed.contentItems[0]?.type === "inputText" ? senderListed.contentItems[0].text : "";
+    const senderTabIds = list(field(parseJson(senderListText), "chromeTabs")).map((item) =>
+      String(field(item, "id")).split(":").at(-1),
+    );
+    check(
+      "with two Chromes of one person, open and the first listed tab go to the Chrome that sent the message, not to the one that connected last",
+      adaPanel.status === 200 &&
+        sentFromFirstChrome.status === 202 &&
+        senderCommand?.command.kind === "open" &&
+        adaChromeSocket.events.length === adaEvents[1] &&
+        toolText(senderResult).includes("denied") &&
+        isDeepStrictEqual(senderTabIds, ["51", "41"]),
+      [summary(adaPanel), summary(sentFromFirstChrome), sender, senderCommand, senderResult, senderListText],
+    );
+    await call("POST", CLIENT_BROWSER_ROUTES.presence, {
+      token: adaToken,
+      ...v10,
+      json: { sharing: false, tabs: [] },
     });
     const adaLost = clientBrowser.nextConnectionLost(adaId);
     await socketClosed(adaChromeSocket.socket);
@@ -31338,7 +31401,8 @@ try {
     lateHub.setPresence(bobId, "second", { sharing: true, tabs: [tab] });
     await Bun.sleep(400);
     lateHub.setPresence(bobId, "second", { sharing: true, tabs: [tab] });
-    const dropKeptPerChrome = !lateHub.shares("late") && lateHub.sentFromChrome("late") && lateHub.shares("second");
+    const dropKeptPerChrome =
+      !lateHub.shares("late") && lateHub.sentFromChrome("late") !== null && lateHub.shares("second");
     lateHub.dispose();
     check(
       "a tab list that comes back just before the wait ends keeps the tabs, sharing off during the wait is not a drop, and another Chrome of the member does not clear a drop",

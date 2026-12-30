@@ -490,7 +490,7 @@ function startTeamApi(email: ReturnType<typeof createService>): Promise<HttpServ
         token: "token",
         sessionId: "session",
         sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => undefined,
         agentLevel: () => "manage",
         json,

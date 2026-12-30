@@ -233,6 +233,8 @@ export const messages = {
     "実行はエラーで停止しましたが、理由は届いていません。実行を開いて、エージェントが何をしたかを確認してください。",
   "error.backend.routineRunNotStarted":
     "OpenBot はエージェントのフォルダーを開けなかったため、この実行は開始されませんでした。",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot はエージェントのフォルダーを開けなかったため、この実行は開始されませんでした。フォルダーが再び使えるようになったら、ルーティンを開いて「テスト実行」を選択してください。",
   "error.backend.turnNotStarted": "プロバイダーはこのターンを開始しませんでした。",
   "error.backend.turnStartUnconfirmed":
     "{provider} はこのメッセージを開始したことを時間内に確認しませんでした。作業が二重に実行されないように、OpenBot はメッセージを再送信しません。OpenBot はエージェントが開始するまで最大 5 分待ちます。",

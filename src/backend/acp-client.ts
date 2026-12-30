@@ -83,7 +83,7 @@ import {
   startsHermesBackgroundWork,
 } from "./acp-flavor";
 import { acpPermissionQuestion } from "./acp-permission-question";
-import { acpSessionRunsTurn } from "./acp-session-steering";
+import { acpSessionIsIdle, acpSessionRunsTurn } from "./acp-session-steering";
 import {
   contentText,
   foldAcpSubagentTool,
@@ -486,6 +486,14 @@ const ENDPOINT_RETRY_STATUS = {
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
 const ACP_STOP_GRACE_MS = 10_000;
+
+const ACP_STOP_CHECK_MS = 2_000;
+
+const ACP_STOP_SETTLE_MS = 250;
+
+const ACP_SUBAGENT_STOP_MS = 3_000;
+
+const ACP_SUBAGENT_STOP_POLL_MS = 50;
 
 const SIGN_IN_RECHECK_FIRST_MS = 30_000;
 
@@ -2536,6 +2544,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const turn = thread.activeTurn;
         if (!turn || (requestedTurnId !== null && requestedTurnId !== turn.id))
           return yield* providerSync(() => decoder(notRunning));
+        const onlyBackgroundWork =
+          turn.unprompted && !turn.stopped && (yield* this.#onlyBackgroundWorkRuns(thread, turn));
+        if (thread.activeTurn !== turn) return yield* providerSync(() => decoder(notRunning));
         turn.stopped = true;
         turn.stop.abort();
         endAnswerWait(turn);
@@ -2547,8 +2558,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (turn.unprompted) {
           turn.abandoned = true;
           yield* cancel.pipe(Effect.ignore);
-          if (this.#sendsBackgroundTurns("tasks")) yield* this.#endBackgroundRun(thread);
+          if (!onlyBackgroundWork && this.#sendsBackgroundTurns("tasks")) yield* this.#endBackgroundRun(thread);
           yield* this.#completeTurn(thread, turn, "interrupted", null);
+          if (onlyBackgroundWork) thread.backgroundSkipUntil = 0;
         } else if (this.#flavor.cancelLocallyThenResume) {
           yield* cancel.pipe(Effect.ensuring(this.#abandonTurn(thread, turn, "interrupted", null)));
         } else {
@@ -8080,12 +8092,64 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  readonly #onlyBackgroundWorkRuns = Effect.fn("AcpAgentClient.onlyBackgroundWorkRuns")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    turn: AcpTurn,
+  ) {
+    if (!this.#flavor.steeringTellsRunningTurn || !this.#sendsBackgroundTurns("tasks")) return false;
+    const idle = providerSync(() => this.#sessionConnection(thread)).pipe(
+      Effect.flatMap((connection) => acpSessionIsIdle(connection, thread.id)),
+      this.#backgroundTimeout("_session/steering", ACP_STOP_CHECK_MS),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!(yield* idle)) return false;
+    yield* Effect.sleep(ACP_STOP_SETTLE_MS);
+    if (!(yield* idle)) return false;
+    if (turn.waitingOnUser > 0) yield* Effect.sleep(ACP_STOP_SETTLE_MS);
+    return turn.waitingOnUser === 0;
+  });
+
+  readonly #endRunningSubagents = Effect.fn("AcpAgentClient.endRunningSubagents")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+  ) {
+    if (!this.#flavor.steeringTellsRunningTurn) return;
+    const closed = new Set<string>();
+    const close = (sessionIds: string[]) =>
+      Effect.forEach(
+        sessionIds.filter((sessionId) => !closed.has(sessionId)),
+        (sessionId) => {
+          closed.add(sessionId);
+          return providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId })).pipe(Effect.ignore);
+        },
+        { concurrency: "unbounded", discard: true },
+      );
+    const ended = yield* Effect.gen({ self: this }, function* () {
+      for (;;) {
+        const running = this.#runningSubagents(thread).map((subagent) => subagent.id);
+        if (running.length === 0) return;
+        const nested = [...this.#subagents.aliases].flatMap(([id, top]) => (running.includes(top) ? [id] : []));
+        yield* close(nested.reverse());
+        yield* close(running);
+        yield* Effect.sleep(ACP_SUBAGENT_STOP_POLL_MS);
+      }
+    }).pipe(Effect.timeoutOption(ACP_SUBAGENT_STOP_MS));
+    if (Option.isNone(ended))
+      logger.warn("OpenCode did not confirm in time that the subagents of a stopped agent ended.", {
+        provider: this.provider,
+        subagents: this.#runningSubagents(thread).length,
+      });
+    this.#stopThreadSubagents(thread.id);
+  });
+
   readonly #endBackgroundRun = Effect.fn("AcpAgentClient.endBackgroundRun")(function* (
     this: AcpAgentClient,
     thread: AcpThread,
   ) {
     const resumed = yield* Effect.result(
-      providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId: thread.id })).pipe(
+      this.#endRunningSubagents(thread).pipe(
+        Effect.andThen(providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId: thread.id }))),
         Effect.andThen(this.#resumeWithTurnSettings(thread, thread.restore, {})),
         this.#backgroundTimeout("session/resume", ACP_STOP_GRACE_MS),
       ),
@@ -8217,10 +8281,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #runningBackgroundSubagents(thread: AcpThread) {
+    return this.#runningSubagents(thread).filter((subagent) => subagent.background);
+  }
+
+  #runningSubagents(thread: AcpThread) {
     return [...this.#subagentThreads]
       .filter(([, threadId]) => threadId === thread.id)
       .flatMap(([turnId]) => this.#subagents.turns.get(turnId)?.subagents ?? [])
-      .filter((subagent) => subagent.background && subagent.status === "running");
+      .filter((subagent) => subagent.status === "running");
   }
 
   readonly #sessionUpdatedAt = Effect.fn("AcpAgentClient.sessionUpdatedAt")(function* (

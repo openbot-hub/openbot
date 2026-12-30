@@ -305,8 +305,10 @@ export class ConversationRuntime {
     digests = messageDigests(),
     signature?: string,
   ): void {
+    const source = this.#windowSource(snapshot);
     this.#dropCachedExecutionSnapshot(threadId);
-    const cached = boundedConversationSnapshot(snapshot, digests, signature);
+    const cached = boundedConversationSnapshot(snapshot, digests, signature, source?.outsideWindowMessageIds);
+    if (source) cached.windowedFrom = new WeakRef(snapshot);
     const current = this.#executionSnapshots.get(threadId);
     const retained = current === snapshot ? copySnapshotContents(snapshot, cached.snapshot) : cached.snapshot;
     this.#storeExecutionSnapshot(threadId, retained);
@@ -920,14 +922,20 @@ export class ConversationRuntime {
     this.#beforePublishListeners.add(listener);
   }
 
+  #windowCache({ agentId, threadId }: ConversationSnapshot): CachedSnapshot | undefined {
+    return threadId !== null && this.isTaskThread(threadId)
+      ? this.#cachedExecutionSnapshots.get(threadId)
+      : this.#cachedSnapshots.get(agentId);
+  }
+
   #windowSource(snapshot: ConversationSnapshot): CachedSnapshot | undefined {
-    const cached = this.#cachedSnapshots.get(snapshot.agentId);
+    const cached = this.#windowCache(snapshot);
     if (!cached || cached.snapshot.threadId !== snapshot.threadId) return undefined;
     return snapshot.messages.some((message) => cached.omittedMessageIds.has(message.id)) ? undefined : cached;
   }
 
   publishedWindow(snapshot: ConversationSnapshot): ConversationSnapshot {
-    const cached = this.#cachedSnapshots.get(snapshot.agentId);
+    const cached = this.#windowCache(snapshot);
     const outsideWindow =
       cached?.windowedFrom?.deref() === snapshot
         ? cached.outsideWindowMessageIds
@@ -1255,12 +1263,10 @@ function boundedConversationSnapshot(
     outsideWindow.size === 0
       ? allCompletedMessages
       : allCompletedMessages.filter((message) => !outsideWindow.has(message.id));
-  const windowCandidates =
-    insideWindow.length >= CONVERSATION_SNAPSHOT_MESSAGE_LIMIT ? insideWindow : allCompletedMessages;
-  const recentMessages = windowCandidates.slice(-CONVERSATION_SNAPSHOT_MESSAGE_LIMIT);
+  const recentMessages = insideWindow.slice(-CONVERSATION_SNAPSHOT_MESSAGE_LIMIT);
   const recent = new Set(recentMessages);
   let completedMessages = withMailboxMessages(
-    windowCandidates === allCompletedMessages
+    insideWindow === allCompletedMessages
       ? allCompletedMessages
       : [...allCompletedMessages.filter((message) => !recent.has(message)), ...recentMessages],
     recentMessages,

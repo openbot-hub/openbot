@@ -85,6 +85,14 @@ at longer times up to 1 minute. After another error, or when OpenBot stops first
 report. The report has the same message ID on each try, so the chat never gets it two times. The late report
 quotes its run card. The routine digest for the agent is written only one time, with the first try.
 
+### A folder that does not open
+
+When the folder of an agent does not open at the scheduled time of a routine, the run stays `queued`
+and `RoutineScheduler` tries again after 2, 5, 10, 18 and 25 seconds (`FOLDER_RETRY_DELAYS_MS`). The
+check script does not run again, and a time slot that comes in this minute is skipped. After the last
+try the run fails with `error.backend.scheduledRunFolderUnavailable`. When the routine ends in this
+minute, the run is cancelled with the reason. A test run and a webhook run fail at once.
+
 ## A computer clock that was wrong
 
 When OpenBot starts, it records each routine time that passed while it was closed as a missed run
@@ -381,6 +389,12 @@ This rule also applies to a Test run. During a history import,
 the turn. It omits answers that contain only the marker. When all answers in a quiet routine
 turn are markers, the import also omits the thinking text. This keeps a later import from
 restoring the hidden turn.
+
+A completed turn that no routine started, such as an answer to a person or a turn that ended background
+work started, also omits an answer that is only the marker, when the turn ends (`dropNoUpdateAnswers`)
+and in the history import (`keepsMarker`, #45267). A Test run in the main chat keeps it. A channel turn
+keeps it in the thread of the agent, and the channel does not post it. OpenBot does not send the marker to
+a teammate as a result: it sends the last other answer of the turn, or handles the turn as no text.
 
 ## Routine check scripts
 

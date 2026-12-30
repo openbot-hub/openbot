@@ -179,6 +179,7 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { SharedFolderGuard } from "../backend/shared-folder-guard";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -663,6 +664,7 @@ import {
   configureServerLogoProtocols,
   ensureDefaultSessionConfigured,
   isDefaultSessionConfigured,
+  teamWebRtcSession,
 } from "./session-configuration";
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
@@ -2059,6 +2061,8 @@ export async function createApplicationServices({
   );
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
+  const sharedFolderGuard = new SharedFolderGuard(store.sharedRoot);
+  sharedFolderGuard.start();
   const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
   dataFolderOpened(workspaceData);
   keptData.restore();
@@ -2084,6 +2088,7 @@ export async function createApplicationServices({
     databaseClosed = true;
     store.database.close();
     keptData.stop();
+    sharedFolderGuard.stop();
   };
   const closeDatabase = () => {
     void closeConversationSearchRef?.();
@@ -2634,7 +2639,7 @@ export async function createApplicationServices({
   const teamWebRtcBridge = new TeamWebRtcBridge({
     developmentUrl: developmentUrl ?? null,
     iceTransportPolicy: developmentUrl && process.env.OPENBOT_DEV_ICE_TRANSPORT_POLICY === "relay" ? "relay" : "all",
-    prepareWindow: () => ensureDefaultSessionConfigured(),
+    windowSession: teamWebRtcSession,
     hostedAppVersion: hostedServer ? app.getVersion() : undefined,
   });
   teamWebRtcBridge.on("accountProfileChanged", refreshAccountProfile);
@@ -3911,7 +3916,7 @@ export async function createApplicationServices({
   const linkBridge = new TeamWebRtcBridge({
     developmentUrl: process.env.ELECTRON_RENDERER_URL ?? null,
     iceTransportPolicy: "all",
-    prepareWindow: () => ensureDefaultSessionConfigured(),
+    windowSession: teamWebRtcSession,
   });
   teardown.push(TEARDOWN_ORDER.teamWebRtcBridge, "the server link WebRTC bridge", () =>
     runCauseEffect(linkBridge.stop()),

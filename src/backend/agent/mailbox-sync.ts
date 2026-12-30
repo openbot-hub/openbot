@@ -45,6 +45,7 @@ export interface MailboxSyncHooks {
   queueHold(agentId: string): QueueHold | null;
   channelRequests(agentId: string): QueueChannelRequest[];
   threadRequestsChanged(agentId: string): void;
+  agentExists(agentId: string): boolean;
 }
 
 export interface MailboxSyncOptions {
@@ -176,7 +177,10 @@ export class MailboxSync {
         ...exchange,
         deliveries: exchange.deliveries.map((delivery) => {
           const current = this.#mailbox.getDelivery(delivery.id)?.delivery;
-          if (!current) return delivery;
+          if (!current)
+            return OPEN_STATUSES.has(delivery.status) && !this.#hooks.agentExists(delivery.recipientAgentId)
+              ? { ...delivery, status: "cancelled", position: null }
+              : delivery;
           return {
             ...delivery,
             status: this.#mailbox.outgoingRequestStatus(current, exchange.expectsReply !== false),

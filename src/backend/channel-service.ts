@@ -115,7 +115,7 @@ export interface ChannelHooks {
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   turnSettled?(turnId: string): boolean;
-  fromChrome?(deliveryId: string, personIds: ReadonlySet<string>): void;
+  fromChrome?(deliveryId: string, personIds: ReadonlySet<string>, chrome: string): void;
   steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
@@ -362,7 +362,7 @@ export class ChannelService {
   readonly #resumedDeliveries = new Set<string>();
   readonly #heldStartTasks = new Map<string, Set<string>>();
   readonly #startNoticeTimers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
-  readonly #chromeMessages = new Map<string, { memberId: string; owners: Map<string, string> }>();
+  readonly #chromeMessages = new Map<string, { memberId: string; chrome: string; owners: Map<string, string> }>();
 
   constructor(
     database: OpenBotDatabase,
@@ -389,7 +389,7 @@ export class ChannelService {
       command: ChannelCommand,
       actor: ChannelActor,
       beforeApply?: (command: ChannelCommand) => ChannelCommand | null,
-      fromChrome = false,
+      fromChrome: string | null = null,
     ) => {
       const operation = channelSync(() => (beforeApply ? beforeApply(command) : command)).pipe(
         Effect.flatMap((pending) =>
@@ -941,7 +941,7 @@ export class ChannelService {
     command: ChannelServiceCommand,
     actor: ChannelActor,
     notes: ChannelMessage[] = [],
-    fromChrome = false,
+    fromChrome: string | null = null,
   ): Effect.fn.Return<Channel, ChannelOperationError> {
     const operationId = `${actor.id}:${command.operationId}`;
     const receipt = yield* channelSync(() => this.store.database.commandResult(`channels:${operationId}`));
@@ -1083,7 +1083,7 @@ export class ChannelService {
       const recipientAgentId = command.recipientAgentId;
       if (recipientAgentId) yield* channelSync(() => this.requireMember(channel, recipientAgentId));
       const id = randomUUID();
-      if (fromChrome) this.#noteChromeMessage(id, actor.id);
+      if (fromChrome) this.#noteChromeMessage(id, actor.id, fromChrome);
       const committed = command.attachmentDraftIds.length
         ? yield* this.mailbox
             .commitChannelAttachments({
@@ -4914,8 +4914,8 @@ export class ChannelService {
     return `- ${task.id}, ${this.memberName(task.ownerAgentId ?? "")}: ${line(task.instruction)} Failed: ${line(task.error ?? "")}`;
   }
 
-  #noteChromeMessage(messageId: string, memberId: string): void {
-    this.#chromeMessages.set(messageId, { memberId, owners: new Map() });
+  #noteChromeMessage(messageId: string, memberId: string, chrome: string): void {
+    this.#chromeMessages.set(messageId, { memberId, chrome, owners: new Map() });
     for (const oldest of this.#chromeMessages.keys()) {
       if (this.#chromeMessages.size <= CHROME_MESSAGE_LIMIT) break;
       this.#chromeMessages.delete(oldest);
@@ -4929,7 +4929,7 @@ export class ChannelService {
     const owner = mark.owners.get(task.id) ?? agentId;
     if (owner !== agentId) return;
     mark.owners.set(task.id, agentId);
-    this.hooks.fromChrome?.(deliveryId, this.#taskPeople(task).add(mark.memberId));
+    this.hooks.fromChrome?.(deliveryId, this.#taskPeople(task).add(mark.memberId), mark.chrome);
   }
 
   #taskPeople(task: ChannelTask): Set<string> {

@@ -72,6 +72,7 @@ import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   createStore,
   createUniqueId,
@@ -670,14 +671,19 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
 
   const running = () => activeRun(props.runs) !== undefined;
   const canvasOwner = getOwner();
-  const runStates = new Map<string, () => WorkflowNodeRunState | undefined>();
+  const runStates = new Map<string, { read: () => WorkflowNodeRunState | undefined; dispose: () => void }>();
   const runStateOf = (id: string) => {
     let state = runStates.get(id);
     if (!state) {
-      state = runWithOwner(canvasOwner, () => createMemo(() => runIndex().get(id), { equals: sameNodeRunState }));
+      state = runWithOwner(canvasOwner, () =>
+        createRoot((dispose) => ({
+          read: createMemo(() => runIndex().get(id), { equals: sameNodeRunState, lazy: true }),
+          dispose,
+        })),
+      );
       runStates.set(id, state);
     }
-    return state();
+    return state.read();
   };
   const statusOf = (id: string) => runStateOf(id)?.status;
   const waitingOf = (id: string) => {
@@ -825,6 +831,24 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     return number === null ? undefined : props.runs.runs.find((entry) => entry.run.number === number);
   };
   const runIndex = createMemo(() => indexRunView(props.runs, viewedRun()?.run.id));
+  createEffect(
+    () => {
+      const liveIds = new Set(nodes().map((node) => node.id));
+      for (const id of runIndex().keys()) liveIds.add(id);
+      return liveIds;
+    },
+    (liveIds) => {
+      for (const [id, entry] of runStates) {
+        if (liveIds.has(id)) continue;
+        runStates.delete(id);
+        entry.dispose();
+      }
+    },
+  );
+  onCleanup(() => {
+    for (const entry of runStates.values()) entry.dispose();
+    runStates.clear();
+  });
   const startRun: WorkflowCanvasProps["onRun"] = (input) => {
     board.showLatestRun();
     props.onRun(input);

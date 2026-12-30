@@ -282,9 +282,27 @@ export class ConversationWriter {
     const messageJson = JSON.stringify(message);
     const detailJson = JSON.stringify(input.detail ?? {}) ?? "{}";
     const payloadJson = `{"detail":${detailJson},"streamedMessage":${messageJson},"activeTurnId":${JSON.stringify(snapshot.activeTurnId)}}`;
-    const commandId = `conversation:${input.eventType}:${randomUUID()}`;
     const streamedEvent = { threadId, messageId, eventType: input.eventType };
-    const db = this.#core.connection;
+    const remembered = this.#streamedEvents.get(this.#core.connection, streamedEvent);
+    if (remembered !== undefined) {
+      const updatedRevision = this.#tryUpdateStreamingMessageInPlace({
+        snapshot,
+        threadId,
+        message,
+        messageJson,
+        payloadJson,
+        streamedEvent,
+        remembered,
+      });
+      if (updatedRevision !== null) {
+        this.#streamedEvents.set(this.#core.connection, streamedEvent, {
+          sequence: updatedRevision,
+          commandId: remembered.commandId,
+        });
+        return updatedRevision;
+      }
+    }
+    const commandId = `conversation:${input.eventType}:${randomUUID()}`;
     const revision = this.#core.dispatch(
       commandId,
       [
@@ -297,27 +315,6 @@ export class ConversationWriter {
       ],
       (txDb, sequences) => {
         const sequence = sequences[0] ?? snapshot.revision;
-        const now = new Date().toISOString();
-        const threadUpdate = this.#core
-          .statement(
-            `UPDATE projection_threads
-             SET active_turn_id = ?, updated_at = ?, last_event_sequence = ?
-             WHERE thread_id = ? AND agent_id = ?
-               AND EXISTS (SELECT 1 FROM projection_agents WHERE agent_id = ?)`,
-          )
-          .run(snapshot.activeTurnId, now, sequence, threadId, snapshot.agentId, snapshot.agentId);
-        let agent: AgentSummary | undefined;
-        if (Number(threadUpdate.changes) === 0) {
-          agent = this.#roster.getAgent(snapshot.agentId);
-          if (!agent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
-          this.#roster.ensureThreadProjection(txDb, agent, sequence);
-          this.#core
-            .statement(
-              `UPDATE projection_threads
-               SET active_turn_id = ?, updated_at = ?, last_event_sequence = ? WHERE thread_id = ?`,
-            )
-            .run(snapshot.activeTurnId, now, sequence, threadId);
-        }
         perfTimed("db.supersedeStreamed", () =>
           supersedeStreamedMessageEvents(
             this.#core,
@@ -326,47 +323,127 @@ export class ConversationWriter {
             this.#streamedEvents.get(txDb, streamedEvent),
           ),
         );
-        const stored = storedMessageKey(this.#core, threadId, message.id);
-        const sameKey = stored !== null && hasStoredKey(stored, message);
-        const skipOrderRefresh =
-          sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
-        const orderBefore = skipOrderRefresh ? null : readOrderInputs(txDb, threadId, [message.id]);
-        if (sameKey) {
-          this.#core
-            .statement(
-              `UPDATE projection_thread_messages SET status = ?, message_json = ?, last_event_sequence = ?
-               WHERE thread_id = ? AND message_id = ?`,
-            )
-            .run(message.status, messageJson, sequence, threadId, message.id);
-        } else {
-          const ordinal = stored ? requiredNumberColumn(stored, "ordinal") : nextOrdinal(this.#core, threadId);
-          this.#core
-            .statement(UPSERT_THREAD_MESSAGE_SQL)
-            .run(
-              threadId,
-              message.id,
-              message.turnId ?? null,
-              message.author,
-              message.status,
-              message.itemType ?? null,
-              message.createdAt,
-              ordinal,
-              messageJson,
-              sequence,
-            );
-        }
-        if (orderBefore !== null) refreshChangedOrder(txDb, threadId, orderBefore, [message.id]);
-        if (isCountedUsageMessage(message)) {
-          const usageAgent = agent ?? this.#roster.getAgent(snapshot.agentId);
-          if (!usageAgent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
-          recordThreadUsageMessage(txDb, usageAgent, threadId, message);
-        }
+        this.#projectStreamingMessage(txDb, snapshot, threadId, message, messageJson, sequence);
         return { revision: sequence };
       },
       { freshCommandId: true, keepsEvent: true },
     ).revision;
-    this.#streamedEvents.set(db, streamedEvent, { sequence: revision, commandId });
+    this.#streamedEvents.set(this.#core.connection, streamedEvent, { sequence: revision, commandId });
     return revision;
+  }
+
+  #tryUpdateStreamingMessageInPlace(input: {
+    snapshot: ConversationSnapshot;
+    threadId: string;
+    message: ConversationMessage;
+    messageJson: string;
+    payloadJson: string;
+    streamedEvent: StreamedEvent;
+    remembered: RememberedStreamedEvent;
+  }): number | null {
+    const { snapshot, threadId, message, messageJson, payloadJson, streamedEvent, remembered } = input;
+    const reservedRevision = this.#core.connection.isTransaction ? null : this.#core.reserveSequence();
+    return this.#core.dispatch(
+      remembered.commandId,
+      [],
+      (txDb) => {
+        const revision = reservedRevision ?? allocateTransactionSequence(this.#core);
+        if (revision <= remembered.sequence) return null;
+        const now = new Date().toISOString();
+        const updated = this.#core
+          .statement(
+            `UPDATE orchestration_events
+             SET sequence = ?, occurred_at = ?, payload_json = ?
+             WHERE sequence = ? AND command_id = ? AND aggregate_type = 'thread' AND aggregate_id = ? AND event_type = ?`,
+          )
+          .run(
+            revision,
+            now,
+            payloadJson,
+            remembered.sequence,
+            remembered.commandId,
+            threadId,
+            streamedEvent.eventType,
+          );
+        if (Number(updated.changes) === 0) return null;
+        this.#core
+          .statement(
+            `UPDATE orchestration_command_receipts
+             SET accepted_at = ?, first_sequence = ?, last_sequence = ?, result_json = ?
+             WHERE command_id = ?`,
+          )
+          .run(now, revision, revision, JSON.stringify({ revision }), remembered.commandId);
+        this.#projectStreamingMessage(txDb, snapshot, threadId, message, messageJson, revision, now);
+        return revision;
+      },
+      { freshCommandId: true },
+    );
+  }
+
+  #projectStreamingMessage(
+    txDb: DatabaseSync,
+    snapshot: ConversationSnapshot,
+    threadId: string,
+    message: ConversationMessage,
+    messageJson: string,
+    sequence: number,
+    now = new Date().toISOString(),
+  ): void {
+    const threadUpdate = this.#core
+      .statement(
+        `UPDATE projection_threads
+         SET active_turn_id = ?, updated_at = ?, last_event_sequence = ?
+         WHERE thread_id = ? AND agent_id = ?
+           AND EXISTS (SELECT 1 FROM projection_agents WHERE agent_id = ?)`,
+      )
+      .run(snapshot.activeTurnId, now, sequence, threadId, snapshot.agentId, snapshot.agentId);
+    let agent: AgentSummary | undefined;
+    if (Number(threadUpdate.changes) === 0) {
+      agent = this.#roster.getAgent(snapshot.agentId);
+      if (!agent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
+      this.#roster.ensureThreadProjection(txDb, agent, sequence);
+      this.#core
+        .statement(
+          `UPDATE projection_threads
+           SET active_turn_id = ?, updated_at = ?, last_event_sequence = ? WHERE thread_id = ?`,
+        )
+        .run(snapshot.activeTurnId, now, sequence, threadId);
+    }
+    const stored = storedMessageKey(this.#core, threadId, message.id);
+    const sameKey = stored !== null && hasStoredKey(stored, message);
+    const skipOrderRefresh =
+      sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
+    const orderBefore = skipOrderRefresh ? null : readOrderInputs(txDb, threadId, [message.id]);
+    if (sameKey) {
+      this.#core
+        .statement(
+          `UPDATE projection_thread_messages SET status = ?, message_json = ?, last_event_sequence = ?
+           WHERE thread_id = ? AND message_id = ?`,
+        )
+        .run(message.status, messageJson, sequence, threadId, message.id);
+    } else {
+      const ordinal = stored ? requiredNumberColumn(stored, "ordinal") : nextOrdinal(this.#core, threadId);
+      this.#core
+        .statement(UPSERT_THREAD_MESSAGE_SQL)
+        .run(
+          threadId,
+          message.id,
+          message.turnId ?? null,
+          message.author,
+          message.status,
+          message.itemType ?? null,
+          message.createdAt,
+          ordinal,
+          messageJson,
+          sequence,
+        );
+    }
+    if (orderBefore !== null) refreshChangedOrder(txDb, threadId, orderBefore, [message.id]);
+    if (isCountedUsageMessage(message)) {
+      const usageAgent = agent ?? this.#roster.getAgent(snapshot.agentId);
+      if (!usageAgent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
+      recordThreadUsageMessage(txDb, usageAgent, threadId, message);
+    }
   }
 
   appendConversationMessage(input: {
@@ -1155,6 +1232,27 @@ function streamedEventKey(event: StreamedEvent): string {
   return JSON.stringify([event.threadId, event.eventType, event.messageId]);
 }
 
+function allocateTransactionSequence(core: DatabaseCore): number {
+  const row = databaseRow(
+    core
+      .statement(
+        `SELECT MAX(
+           COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'orchestration_events'), 0),
+           COALESCE((SELECT MAX(sequence) FROM orchestration_events), 0)
+         ) + 1 AS next_sequence`,
+      )
+      .get(),
+  );
+  const next = row ? requiredNumberColumn(row, "next_sequence") : 1;
+  const moved = core.statement("UPDATE sqlite_sequence SET seq = ? WHERE name = 'orchestration_events'").run(next);
+  if (Number(moved.changes) === 0) {
+    core.statement("INSERT INTO sqlite_sequence (name, seq) VALUES ('orchestration_events', ?)").run(next);
+  }
+  return next;
+}
+
+const RECENT_STREAMED_EVENTS_LOOKBACK = 32;
+
 function supersedeStreamedMessageEvents(
   core: DatabaseCore,
   event: StreamedEvent,
@@ -1184,9 +1282,28 @@ function supersedeStreamedMessageEvents(
       )
       .get(threadId, messageId, threadId, eventType, retainedSequence, messageId),
   );
-  if (!previous) return;
-  core.statement("DELETE FROM orchestration_events WHERE sequence = ?").run(requiredNumberColumn(previous, "sequence"));
-  deleteReceiptsOf(core.connection, [requiredStringColumn(previous, "command_id")]);
+  if (previous) {
+    core
+      .statement("DELETE FROM orchestration_events WHERE sequence = ?")
+      .run(requiredNumberColumn(previous, "sequence"));
+    deleteReceiptsOf(core.connection, [requiredStringColumn(previous, "command_id")]);
+    return;
+  }
+  const recent = databaseRow(
+    core
+      .statement(
+        `SELECT sequence, command_id FROM (
+           SELECT sequence, command_id, payload_json
+           FROM orchestration_events
+           WHERE aggregate_type = 'thread' AND aggregate_id = ? AND event_type = ? AND sequence < ?
+           ORDER BY sequence DESC LIMIT ${RECENT_STREAMED_EVENTS_LOOKBACK}
+         ) WHERE json_extract(payload_json, '$.streamedMessage.id') = ? LIMIT 1`,
+      )
+      .get(threadId, eventType, retainedSequence, messageId),
+  );
+  if (!recent) return;
+  core.statement("DELETE FROM orchestration_events WHERE sequence = ?").run(requiredNumberColumn(recent, "sequence"));
+  deleteReceiptsOf(core.connection, [requiredStringColumn(recent, "command_id")]);
 }
 
 export const CONVERSATION_UPDATED = "conversation.snapshot-updated";

@@ -934,7 +934,7 @@ export interface OpenBotToolRouterOptions {
   codexSubagentParent: CodexSubagentLookup;
   clientBrowser?: ClientBrowser | null | undefined;
   clientComputer?: ClientComputer | null | undefined;
-  fromChrome: (deliveryId: string) => boolean;
+  fromChrome: (deliveryId: string) => string | null;
   sentHere: (deliveryId: string) => boolean;
   channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   hooks: OpenBotToolRouterHooks;
@@ -1011,7 +1011,7 @@ export class OpenBotToolRouter {
   readonly #clientBrowser: ClientBrowser | null;
   readonly #openedChromeTabs = new OpenedChromeTabs();
   readonly #clientComputer: ClientComputer | null;
-  readonly #fromChrome: (deliveryId: string) => boolean;
+  readonly #fromChrome: (deliveryId: string) => string | null;
   readonly #sentHere: (deliveryId: string) => boolean;
   readonly #channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   readonly #attachments: AttachmentGateway;
@@ -1512,6 +1512,7 @@ export class OpenBotToolRouter {
                 callArgs,
                 this.#openedChromeTabs,
                 turn.fromApp,
+                turn.chrome,
               ).pipe(
                 Effect.flatMap((chromeResult) =>
                   toolRequest.params.tool === "screenshot"
@@ -5443,9 +5444,11 @@ export class OpenBotToolRouter {
   }
 
   #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
-    if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
+    const chrome = deliveries.map(({ delivery }) => this.#fromChrome(delivery.id)).findLast((key) => key !== null);
+    if (chrome)
       return {
         requesters: this.#requestersOf(deliveries, this.#channelPeople),
+        chrome,
         fromApp: false,
         answersOthers: false,
       };
@@ -5456,12 +5459,12 @@ export class OpenBotToolRouter {
       requester !== undefined &&
       !others.length &&
       !work.every(({ delivery }) => this.#mailbox.answersOnlyPerson(delivery.id, requester));
-    return { requesters, fromApp: true, answersOthers };
+    return { requesters, chrome: null, fromApp: true, answersOthers };
   }
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
-    const { requesters, fromApp, answersOthers } = this.#chromeTurn(agentId, turnId, threadId);
-    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
+    const { requesters, chrome, fromApp, answersOthers } = this.#chromeTurn(agentId, turnId, threadId);
+    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters, chrome);
     const [requester, ...others] = requesters;
     return requester === undefined || others.length || answersOthers
       ? result

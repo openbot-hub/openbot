@@ -66,6 +66,7 @@ export class OpenedChromeTabs {
 
 export interface ChromeTurn {
   requesters: readonly string[];
+  chrome: string | null;
   fromApp: boolean;
   answersOthers: boolean;
 }
@@ -76,6 +77,11 @@ function memberKey(memberId: string): string {
 
 function sharedTab(memberId: string, chrome: string, tab: ClientTab): ClientTab {
   return { ...tab, id: `${TAB_PREFIX}${memberKey(memberId)}:${chrome}:${tab.id}` };
+}
+
+function chromesOf(browser: ClientBrowser | null, memberId: string, sender: string | null): SharedChrome[] {
+  const chromes = browser?.tabs(memberId) ?? [];
+  return [...chromes.filter(({ chrome }) => chrome === sender), ...chromes.filter(({ chrome }) => chrome !== sender)];
 }
 
 export function isClientBrowserCall(tool: string, args: unknown): boolean {
@@ -111,11 +117,11 @@ export function withClientTabs(
   result: DynamicToolResult,
   browser: ClientBrowser | null,
   requesters: readonly string[],
+  sender: string | null = null,
 ): DynamicToolResult {
-  const shared = onlyRequester(requesters).flatMap((memberId) => {
-    const chromes = browser?.tabs(memberId) ?? [];
-    return chromes.map(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab)));
-  });
+  const shared = onlyRequester(requesters).flatMap((memberId) =>
+    chromesOf(browser, memberId, sender).map(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab))),
+  );
   const note = shared.length ? NOTE : requesters.length ? notSharedText(browser, requesters) : null;
   if (!note) return result;
   const text = JSON.stringify({ chromeTabs: shared.flat(), note });
@@ -424,6 +430,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   args: unknown,
   opened = new OpenedChromeTabs(),
   fromApp = false,
+  sender: string | null = null,
 ) {
   const calledTab = tool !== "open" && isRecord(args) && isString(args.tabId) ? args.tabId : null;
   const openedHere = calledTab !== null && opened.has(agent.id, calledTab);
@@ -433,7 +440,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   let tabId = "";
   if (tool === "open") {
     memberId = sharing[0];
-    chrome = (memberId && browser?.tabs(memberId)?.[0]?.chrome) || "";
+    chrome = (memberId && chromesOf(browser, memberId, sender)[0]?.chrome) || "";
   } else if (isRecord(args) && isString(args.tabId)) {
     const [key, chromeKey = "", ...rest] = args.tabId.slice(TAB_PREFIX.length).split(":");
     memberId = sharing.find((id) => memberKey(id) === key);

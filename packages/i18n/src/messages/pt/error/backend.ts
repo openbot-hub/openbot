@@ -231,6 +231,8 @@ export const messages = {
     "A execução parou com um erro, mas nenhum motivo foi informado. Abra a execução para ver o que o agente fez.",
   "error.backend.routineRunNotStarted":
     "O OpenBot não conseguiu abrir a pasta do agente, então esta execução não começou.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "O OpenBot não conseguiu abrir a pasta do agente, então esta execução não começou. Quando a pasta estiver disponível de novo, abra a rotina e selecione Testar.",
   "error.backend.turnNotStarted": "O provedor não iniciou este turno.",
   "error.backend.turnStartUnconfirmed":
     "{provider} não confirmou a tempo que iniciou esta mensagem. O OpenBot não a envia de novo, para que o trabalho não seja executado duas vezes. O OpenBot espera até 5 minutos para o agente começar.",

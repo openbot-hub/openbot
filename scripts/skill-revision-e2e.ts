@@ -192,7 +192,7 @@ async function templateScenarios(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         agentLevel: () => "manage",
         sentMessage: () => undefined,
         json,
