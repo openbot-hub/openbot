@@ -188,6 +188,7 @@ export function parseAgentDefaults(input: unknown): AgentDefaults {
   if (!isAgentDefaults(input)) throw new Error("Agent defaults are required.");
   return {
     allowAutomation: input.allowAutomation,
+    ...(input.automationLevel === undefined ? {} : { automationLevel: input.automationLevel }),
     allowNewChat: input.allowNewChat,
     quickAcknowledgement: input.quickAcknowledgement,
     planStartAfterMs: input.planStartAfterMs,

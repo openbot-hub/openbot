@@ -1410,7 +1410,7 @@ export function agentIpcHandlers({
           if (input.computerUse !== undefined) {
             throw new Error(sourceText("error.agent.computerUseLocalOnly"));
           }
-          if (input.allowAutomation !== undefined) {
+          if (input.allowAutomation !== undefined || input.automationLevel !== undefined) {
             throw new Error(sourceText("error.agent.automationLocalOnly"));
           }
           if (input.allowNewChat !== undefined) {
