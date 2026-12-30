@@ -498,10 +498,10 @@ export class ContextCompaction {
     };
     compaction.status = status;
     display.compaction = compaction;
-    if (tokenComparison !== "context") {
-      delete compaction.beforeTokens;
-      delete compaction.afterTokens;
-    } else if (before !== undefined) compaction.beforeTokens = before;
+    const comparesTokens = tokenComparison === "context";
+    if (!comparesTokens) delete compaction.afterTokens;
+    if (!comparesTokens && display.usage) delete compaction.beforeTokens;
+    else if (before !== undefined) compaction.beforeTokens = before;
     this.#awaitingPostCompaction.delete(threadId);
     if (tokenComparison === "context" && status === "running") this.#estimating.add(threadId);
     else this.#estimating.delete(threadId);
@@ -509,7 +509,8 @@ export class ContextCompaction {
       this.#awaitingPostCompaction.add(threadId);
     if (status === "completed" && previous?.status === "running")
       this.#durations.set(threadId, Math.max(1, Date.now() - startedAt));
-    if (status !== "running") this.#finishReport(threadId, compaction, display.usage?.windowTokens ?? null);
+    if (status !== "running")
+      this.#finishReport(threadId, status, comparesTokens ? compaction : {}, display.usage?.windowTokens ?? null);
     if (status !== "running" && this.#unknownAfterCompaction.delete(threadId)) {
       display.usage = null;
       this.#unsavedUsage.add(threadId);
@@ -536,18 +537,19 @@ export class ContextCompaction {
 
   #finishReport(
     threadId: string,
-    compaction: NonNullable<AgentContextState["compaction"]>,
+    status: ContextCompactionReport["status"],
+    tokens: Pick<NonNullable<AgentContextState["compaction"]>, "beforeTokens" | "afterTokens">,
     windowTokens: number | null,
   ): void {
     const started = this.#triggers.get(threadId);
     this.#triggers.delete(threadId);
-    if (!started || compaction.status === "running") return;
+    if (!started) return;
     this.#sendPendingReport(threadId, null);
     const report: ContextCompactionReport = {
       trigger: started.trigger,
-      status: compaction.status,
-      beforeTokens: compaction.beforeTokens ?? null,
-      afterTokens: compaction.afterTokens ?? null,
+      status,
+      beforeTokens: tokens.beforeTokens ?? null,
+      afterTokens: tokens.afterTokens ?? null,
       windowTokens,
       durationMs: started.startedAt === null ? null : Math.max(0, Date.now() - started.startedAt),
     };
@@ -1154,6 +1156,10 @@ export class ContextCompaction {
     };
   }
 
+  #awaitsSizeOfNextTurn(agentId: string, threadId: string): boolean {
+    return this.#clientFor(agentId, threadId)?.usageOnlyAtTurnEnd === true && !this.#usageWhileCompacting.has(threadId);
+  }
+
   finish(agentId: string, threadId: string, status: string, nothingToCompact = false): void {
     const budget = this.#budgets.get(threadId);
     const refusal = budget?.refusal ?? null;
@@ -1182,6 +1188,8 @@ export class ContextCompaction {
         this.#countFailure(threadId, agentId, refusal);
       }
     }
+    if (outcome === "completed" && !noOp && this.#awaitsSizeOfNextTurn(agentId, threadId))
+      this.#unknownAfterCompaction.add(threadId);
     if (alreadyCompact) logger.info("The provider had nothing to compact, so the chat is already compact.");
     this.observeCompaction(
       threadId,
@@ -1378,7 +1386,8 @@ export class ContextCompaction {
       const windowTokens = this.#display.get(threadId)?.usage?.windowTokens ?? null;
       this.#finishReport(
         threadId,
-        { ...compaction, status: "completed", ...(beforeTokens === undefined ? {} : { beforeTokens }) },
+        "completed",
+        { ...compaction, ...(beforeTokens === undefined ? {} : { beforeTokens }) },
         windowTokens,
       );
       const { id, startedAt, expectedMs } = compaction;

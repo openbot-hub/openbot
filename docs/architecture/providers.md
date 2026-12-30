@@ -1015,7 +1015,10 @@ summary in the background (`compaction.background`, on by default), and `/compac
 OpenCode sends `usage_update` only at the end of a turn, so the first token count after a compaction
 already includes the next turn's work. Its flavor sets `usageOnlyAtTurnEnd`, and `ContextCompaction`
 does not count such a compaction as ineffective. The minimum-growth guard and the failed-compaction
-stop still apply. `scripts/opencode-compaction-e2e.ts` covers long turns after a compaction.
+stop still apply. After a completed compaction the context ring shows an unknown size until the next
+reply, not the size from before the compaction (#44194). It keeps `beforeTokens`, also after a later
+compaction that had nothing to compact, because the clients hide the ring when both are missing.
+`scripts/opencode-compaction-e2e.ts` covers this and long turns after a compaction.
 Other ACP and custom ACP agents expose no explicit compaction operation to the OpenBot scheduler.
 Unsupported or native-managed clients cannot reserve its queue for a no-op request. Request
 completion clears the hold and keeps the minimum-growth guard.

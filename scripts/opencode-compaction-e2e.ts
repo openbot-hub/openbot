@@ -41,9 +41,16 @@ interface FakeLine {
   failed?: boolean;
 }
 
+interface ShownSize {
+  used: number | null;
+  before: number | null;
+}
+
 interface NoOpResult {
   message: string;
   statuses: string[];
+  sizes: ShownSize[];
+  usedAfterNextTurn: number | null;
   errors: string[];
 }
 
@@ -164,6 +171,10 @@ async function compactTwice(agentId: string, earlier: string | null): Promise<st
   }
   return statuses;
 }
+const shownSize = (agentId: string): ShownSize => {
+  const state = contextState(agentId);
+  return { used: state?.usage?.usedTokens ?? null, before: state?.compaction?.beforeTokens ?? null };
+};
 async function noOpCompactions(message: string): Promise<NoOpResult> {
   const { id: agentId } = await runCauseEffect(
     agents.createAgent({
@@ -174,14 +185,20 @@ async function noOpCompactions(message: string): Promise<NoOpResult> {
       initialMessage: message,
     }),
   );
-  await waitForProvider(`${message} first reply`, () => idle(agentId) && contextState(agentId)?.usage);
   let previous: string | null = null;
   if (message === "Compacts once.")
     previous = (await waitForProvider(`${message} first compaction`, () => idle(agentId) && finished(agentId))).id;
+  else await waitForProvider(`${message} first reply`, () => idle(agentId) && contextState(agentId)?.usage);
+  const sizes = [shownSize(agentId)];
   const statuses = await compactTwice(agentId, previous);
+  sizes.push(shownSize(agentId));
+  await runCauseEffect(agents.sendMessage({ agentId, text: "After the summary." }));
+  await waitForProvider(`${message} next reply`, () => idle(agentId) && shownSize(agentId).used === COMPACTED_TOKENS);
   return {
     message,
     statuses,
+    sizes,
+    usedAfterNextTurn: shownSize(agentId).used,
     errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
   };
 }
@@ -264,7 +281,7 @@ async function longTurnsAfterCompaction(): Promise<LongTurnsResult> {
     const previous = compaction.id;
     const next = await waitForProvider(
       `the long-turn compaction ${expected}`,
-      () => idle(agentId) && contextState(agentId)?.usage?.usedTokens === 180_000 && finished(agentId, previous),
+      () => idle(agentId) && finished(agentId, previous),
       5_000,
     ).catch(() => null);
     if (!next) break;
@@ -473,7 +490,13 @@ try {
     report.failures.push("The failed compaction did not report context_compaction_failed.");
 
   report.noOps = [await noOpCompactions("Already compact."), await noOpCompactions("Compacts once.")];
-  for (const { message, statuses, errors: codes } of report.noOps) {
+  for (const { message, statuses, sizes, errors: codes } of report.noOps) {
+    const wanted =
+      message === "Compacts once." ? { used: null, before: 180_000 } : { used: COMPACTED_TOKENS, before: null };
+    if (sizes.some((size) => !isDeepStrictEqual(size, wanted)))
+      report.failures.push(
+        `${message} The chat shows the sizes ${JSON.stringify(sizes)}, not ${JSON.stringify(wanted)}.`,
+      );
     if (statuses.join() !== "completed,completed")
       report.failures.push(`${message} Compactions with nothing to compact ended as ${statuses.join()}.`);
     if (codes.length > 0) report.failures.push(`${message} The chat reported ${codes.join()}.`);
