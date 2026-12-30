@@ -944,7 +944,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
           turnLevelStarted = true;
         } else if (step === "waiting" && !current.spoke) turnLevelStarted = false;
         level.hear(db);
-        const earlierVoiceDb = Math.min(level.earlierVoiceDb(), noiseDb + EARLIER_VOICE_MAXIMUM_DB);
+        const earlierVoiceDb = quick
+          ? level.earlierVoiceDb()
+          : Math.min(level.earlierVoiceDb(), noiseDb + EARLIER_VOICE_MAXIMUM_DB);
         const loudestDb = current.spoke ? level.turnLoudestDb() : Math.max(level.turnLoudestDb(), earlierVoiceDb);
         const speechLoudness = loudnessAgainst(loudestDb);
         silentFor = speechLoudness >= SPEECH_LOUDNESS ? 0 : silentFor + LEVEL_INTERVAL_MS;
@@ -1327,6 +1329,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (!quick && fromHold && !silent && !nextHoldWaits) showNoSpeechAfterHold();
       return;
     }
+    turn?.level.keepVoice();
     if (deps.screenCommand) {
       const sent = await (current.utterance
         ? deps.screenCommand(text, current.utterance.id)
@@ -1347,7 +1350,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       else resumeListening();
       return;
     }
-    turn?.level.keepVoice();
     if (held) interruptByVoice();
     if (ending) {
       discardPendingRecording(heard, heardId);
