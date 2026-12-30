@@ -563,6 +563,8 @@ const ACP_SHARED_PROCESS_CLOSED_SESSIONS = 200;
 const ACP_REPEAT_REOPEN_MS = 45_000;
 
 const ACP_BACKGROUND_POLL_MS = 2_000;
+const ACP_BACKGROUND_TURN_OPEN_MS = 1_000;
+const ACP_BACKGROUND_TURN_OPEN_POLL_MS = 20;
 const ACP_OWN_WORK_POLL_MS = 5_000;
 
 const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
@@ -821,6 +823,15 @@ interface RelayedMcpServers {
   byName: ReadonlyMap<string, StdioMcpRelay>;
 }
 
+interface DynamicToolCall {
+  threadId: string;
+  turnId: string;
+  callId: string;
+  namespace: string;
+  tool: string;
+  arguments: unknown;
+}
+
 interface AcpThread {
   id: string;
   cwd: string;
@@ -871,6 +882,7 @@ interface AcpThread {
   backgroundUpdatedAt: string | null;
   backgroundSkipUntil: number;
   backgroundTurnsLive: boolean;
+  backgroundOrigin: string | null;
   stoppedEntries: Set<string>;
   promptUnconfirmed: boolean;
   backgroundReplay: Deferred.Deferred<void> | null;
@@ -3920,6 +3932,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               backgroundUpdatedAt: null,
               backgroundSkipUntil: 0,
               backgroundTurnsLive: this.#isHermes(),
+              backgroundOrigin: null,
               stoppedEntries: new Set(),
               promptUnconfirmed: false,
               backgroundReplay: null,
@@ -4966,6 +4979,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         threadId: thread.id,
         turn: { id: turn.id, status: "inProgress" },
         ...(unprompted || wake ? { unprompted: true } : {}),
+        ...(unprompted && thread.backgroundOrigin !== null ? { backgroundOrigin: thread.backgroundOrigin } : {}),
       },
     });
     this.#warnOfMissingTools(thread, turn);
@@ -7473,10 +7487,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const pollsAlready = thread.backgroundUntil > 0 && !thread.backgroundTurnsLive;
         thread.backgroundTurnsLive =
           !pollsAlready && this.#sendsBackgroundTurns(startsBackgroundJob(update.rawOutput) ? "jobs" : "tasks");
-        this.#watchBackground(thread);
+        this.#watchStartedWork(thread, turn);
       }
       if (this.#isHermes() && update.status === "completed" && startsHermesBackgroundWork(contentText(update.content)))
-        this.#watchBackground(thread);
+        this.#watchStartedWork(thread, turn);
       return;
     }
     if (update.sessionUpdate === "plan") this.#showPlan(thread, turn, acpPlanSteps(update.entries));
@@ -8547,6 +8561,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     this.#watchBackground(thread);
     return this.#beginTurn(thread, randomUUID(), { unprompted: true, answerOptional: true });
+  }
+
+  #watchStartedWork(thread: AcpThread, turn: AcpTurn): void {
+    if (!turn.unprompted || thread.backgroundOrigin === null) thread.backgroundOrigin = turn.id;
+    this.#watchBackground(thread);
   }
 
   #watchBackground(thread: AcpThread): void {
@@ -9903,23 +9922,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return Object.keys(content).length > 0 ? { action: "accept", content } : { action: "decline" };
   });
 
+  readonly #withBackgroundTurn = Effect.fn("AcpAgentClient.withBackgroundTurn")(function* (
+    this: AcpAgentClient,
+    call: DynamicToolCall,
+  ) {
+    const thread = this.#threads.get(call.threadId);
+    const until = Date.now() + ACP_BACKGROUND_TURN_OPEN_MS;
+    while (thread?.backgroundTurnsLive && !thread.activeTurn && Date.now() < until)
+      yield* Effect.sleep(ACP_BACKGROUND_TURN_OPEN_POLL_MS);
+    return thread?.activeTurn ? { ...call, turnId: thread.activeTurn.id } : call;
+  });
+
   readonly #callDynamicTool = Effect.fn("AcpAgentClient.callDynamicTool")(function* (
     this: AcpAgentClient,
-    params: {
-      threadId: string;
-      turnId: string;
-      callId: string;
-      namespace: string;
-      tool: string;
-      arguments: unknown;
-    },
+    call: DynamicToolCall,
     signal: AbortSignal,
     detachAfterMs: number | undefined,
     subagent: boolean,
   ): Effect.fn.Return<DynamicToolResult, ProviderClientOperationError> {
-    if (this.#historyReplays.has(params.threadId)) {
+    if (this.#historyReplays.has(call.threadId)) {
       return { success: false, contentItems: [{ type: "inputText", text: "History replay cannot execute tools." }] };
     }
+    const params = call.tool === ROUTINE_NO_UPDATE_TOOL && !subagent ? yield* this.#withBackgroundTurn(call) : call;
     const turn = this.#threads.get(params.threadId)?.activeTurn;
     if (turn) markAnswered(turn);
     const deadlines =

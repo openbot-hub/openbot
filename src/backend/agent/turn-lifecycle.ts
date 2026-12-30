@@ -4016,6 +4016,13 @@ export class TurnLifecycle {
     return { requests, turns: [...turns] };
   }
 
+  #startedContinues(agentId: string, threadId: string, params: unknown): string[] {
+    const backgroundOrigin = getString(params, "backgroundOrigin");
+    if (backgroundOrigin && this.#hooks.isRoutineThread(this.#conversation.publicThreadId(agentId, threadId)))
+      return [backgroundOrigin];
+    return getArray(params, "continues").filter(isString);
+  }
+
   #noteSelfStartedOrigins(turnId: string, origins: readonly string[]): void {
     const startedAt = this.#selfStartedOrigins.get(turnId)?.startedAt ?? new Date().toISOString();
     this.#selfStartedOrigins.delete(turnId);
@@ -4517,8 +4524,7 @@ export class TurnLifecycle {
           unprompted,
           startedOn: startedBy ? { ...runAccountOf(startedBy), model: onStartedModel(startedBy, params).model } : null,
           reports: new Map(),
-          continues:
-            unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
+          continues: unprompted ? this.#startedContinues(agentId, threadId, params) : [],
           taskReports: unprompted ? startedTaskReports(params) : new Map(),
           toolNotes: new Set(),
         });
