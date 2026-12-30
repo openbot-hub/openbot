@@ -187,7 +187,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Preferred languages",
     place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
     about:
-      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+      "The languages that the user speaks. GPT live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
     words: "live voice conversation call wrong language english only speak greeting recognition",
     phonePlace: PHONE_VOICE_PATH,
   },
@@ -215,7 +215,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `On a computer: ${APP} > Voice.`,
     about: "How long OpenBot waits after the user stops talking in a voice conversation.",
     details:
-      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
+      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. GPT live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
     words:
       "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
     phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
