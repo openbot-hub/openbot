@@ -1625,6 +1625,8 @@ for (const locales of [
   "zh",
   "zh-CN zh zh-TW zh-HK",
   "zh-TW zh-HK zh-CN",
+  "zh-Hant en-HK zh-HK",
+  "zh-Hant",
   "ru-RU",
   "en-GB",
 ])
@@ -1641,6 +1643,8 @@ check(
     zh: ["en", "zh"],
     "zh-CN zh zh-TW zh-HK": ["en", "zh"],
     "zh-TW zh-HK zh-CN": ["en", "zh-Hant"],
+    "zh-Hant en-HK zh-HK": ["en", "yue", "zh-Hant"],
+    "zh-Hant": ["en", "zh-Hant"],
     "ru-RU": ["en", "ru"],
     "en-GB": [],
   }),
