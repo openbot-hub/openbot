@@ -593,32 +593,50 @@ if(/\\bopenbot\\b/.test(code)&&/\\b(?:joinRoom|shared)\\b/.test(code))tell();
 `;
 const OPENED_BY_USER_MS = 1_000;
 const BLANK_WAIT_MS = 1_000;
-const BLANK_RECHECK_MS = 100;
-const DRAWN_ELEMENTS = "img,svg,canvas,video,audio,iframe,embed,object,input,textarea,select,button,progress,meter";
+const BLANK_RECHECK_MS = 500;
+const DRAWN_ELEMENTS =
+  "img,video,audio,iframe,embed,object,input,textarea,select,button,progress,meter,path,rect,circle,ellipse,line,polyline,polygon,image,use";
 const BLANK_PAGE = `
 let blocked=false,blank=false,blankTimer=0;
-const isDrawn=(element)=>{
-const box=element.getBoundingClientRect();
-if(box.width<2||box.height<2||!element.checkVisibility({visibilityProperty:true}))return false;
-if(element.shadowRoot||element.localName.includes("-")||element.matches("${DRAWN_ELEMENTS}"))return true;
-if(hasPicture(element))return true;
-const style=getComputedStyle(element);
-if(box.width>=innerWidth&&box.height>=innerHeight)return false;
-return style.backgroundImage!=="none"||style.backgroundColor!=="rgba(0, 0, 0, 0)"||parseFloat(style.borderTopWidth)>0||parseFloat(style.borderLeftWidth)>0;
+const shadows=new WeakMap(),usedCanvases=new WeakSet(),attachShadow=Element.prototype.attachShadow,canvas=HTMLCanvasElement.prototype;
+Element.prototype.attachShadow=function(init){const shadow=attachShadow.call(this,init);shadows.set(this,shadow);return shadow;};
+for(const name of ["getContext","transferControlToOffscreen"]){
+const native=canvas[name];
+canvas[name]=function(...values){usedCanvases.add(this);return native.apply(this,values);};
+}
+const isColor=(color)=>color!=="none"&&!/^rgba\\([^)]*, 0\\)|\\/ 0\\)/.test(color);
+const isPainted=(style,ignoreColor)=>style.backgroundImage!=="none"||!ignoreColor&&isColor(style.backgroundColor)||style.boxShadow.split(/, (?=[a-z])/).some(isColor)||style.outlineStyle!=="none"&&parseFloat(style.outlineWidth)>0||["Top","Right","Bottom","Left"].some((side)=>parseFloat(style["border"+side+"Width"])>0&&isColor(style["border"+side+"Color"]));
+const fillsPage=(width,height)=>width>=innerWidth&&height>=innerHeight;
+const hasText=(node)=>[...node.childNodes].some((child)=>child.nodeType===Node.TEXT_NODE&&child.data.trim());
+const pseudoDrawn=(element,name)=>{
+const style=getComputedStyle(element,name);
+if(["none","normal"].includes(style.content)||style.display==="none"||style.visibility!=="visible")return false;
+return !/^"\\s*"$/.test(style.content)||isPainted(style,fillsPage(parseFloat(style.width),parseFloat(style.height)));
 };
-const hasPicture=(element)=>getComputedStyle(element).backgroundImage.includes("url(");
+const isDrawn=(element)=>{
+const style=getComputedStyle(element);
+if(!element.checkVisibility({opacityProperty:true})&&style.display!=="contents")return false;
+if(style.visibility==="visible"){
+const box=element.getBoundingClientRect(),sized=box.width>0&&box.height>0;
+if(style.overflow!=="visible"&&(box.width<2||box.height<2)||sized&&(box.right+scrollX<=0||box.bottom+scrollY<=0))return false;
+if(hasText(element)||pseudoDrawn(element,"::before")||pseudoDrawn(element,"::after"))return true;
+if(style.display==="list-item"&&(style.listStyleType!=="none"||style.listStyleImage!=="none"))return true;
+if(box.width+box.height>0&&(element.matches("${DRAWN_ELEMENTS}")||usedCanvases.has(element)||style.content!=="normal"))return true;
+if(isPainted(style,!sized||element===root||element===document.body||fillsPage(box.width,box.height)))return true;
+}
+const shadow=shadows.get(element)||element.shadowRoot;
+return !!shadow&&(hasText(shadow)||[...shadow.querySelectorAll("*")].some(isDrawn));
+};
 const checkBlank=()=>{
 blankTimer=0;
-const body=document.body,now=!body||!body.innerText.trim()&&!hasPicture(root)&&!hasPicture(body)&&![...body.querySelectorAll("*")].some(isDrawn);
-if(now===blank)return;
-blank=now;
-send({method:"${CHAT_VISUAL_BLANK}",params:{blank}});
+const now=![root,...root.querySelectorAll("*")].some(isDrawn);
+if(now!==blank){blank=now;send({method:"${CHAT_VISUAL_BLANK}",params:{blank}});}
+if(blank)scheduleBlank();
 };
 const scheduleBlank=()=>{if(!blankTimer)blankTimer=setTimeout(checkBlank,blank?${BLANK_RECHECK_MS}:${BLANK_WAIT_MS});};
 const watchBlank=()=>{
 scheduleBlank();
 new MutationObserver(scheduleBlank).observe(root,{childList:true,subtree:true,attributes:true,characterData:true});
-addEventListener("load",scheduleBlank,true);
 };
 const pageBlocked=()=>{
 if(blocked)return;
