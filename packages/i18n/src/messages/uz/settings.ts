@@ -574,6 +574,10 @@ export const messages = {
     "Gapirayotganda tugmani bosib turish yoki boshlash va toʻxtatish uchun bir marta bosishni tanlang.",
   "settings.wisper.mode.hold": "Gapirish uchun bosib turish",
   "settings.wisper.mode.toggle": "Yoqish-oʻchirish uchun bosish",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wisper qaysi mikrofondan yozishini tanlang.",
+  "settings.wisper.inputDevice.systemDefault": "Tizim standarti",
+  "settings.wisper.inputDevice.unavailable": "Mavjud boʻlmagan mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofonni tayyor tutish",
   "settings.wisper.keepMicWarm.description":
     "Birinchi soʻzingiz kesilib qolmasligi uchun qisqa oldindan yozuv buferi bilan ovoz yozishni tayyor holda saqlash.",

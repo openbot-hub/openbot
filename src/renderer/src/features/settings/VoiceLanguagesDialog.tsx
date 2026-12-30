@@ -19,7 +19,7 @@ import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { languageFlag } from "./VoiceLanguageRow";
 
-export interface VoiceLanguagesTinyAsrControls {
+interface VoiceLanguagesTinyAsrControls {
   downloadedPacks: readonly string[];
   downloading: boolean;
   onDownloadLanguage: (language: WhisperLanguage) => void;

@@ -34,7 +34,7 @@ export function applicationIconName(bundlePath: string, resourceNames: readonly 
   return icons.find((name) => name.toLowerCase() === preferred) ?? icons[0] ?? null;
 }
 
-export async function readApplicationBundleId(bundlePath: string): Promise<string | null> {
+async function readApplicationBundleId(bundlePath: string): Promise<string | null> {
   const plist = join(bundlePath, "Contents", "Info.plist");
   try {
     const { stdout } = await execFileAsync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleIdentifier", plist], {

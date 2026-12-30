@@ -177,7 +177,7 @@ export function MacVoicePermissions(props: {
   );
 }
 
-export function useListenModelState(store: () => SettingsVoiceStore, locale: () => string) {
+function useListenModelState(store: () => SettingsVoiceStore, locale: () => string) {
   const settings = () => store().state.settings;
   const activeModel = () => VOICE_MODELS.find((model) => model.id === settings()?.modelId);
   const shownModels = createMemo(() =>

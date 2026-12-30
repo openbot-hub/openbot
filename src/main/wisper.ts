@@ -59,7 +59,7 @@ export const WISPER_SESSION_OUTCOMES = ["pasted", "cancelled", "empty", "permiss
 export type WisperSessionOutcome = (typeof WISPER_SESSION_OUTCOMES)[number];
 
 export const WISPER_TALK_KEY_KINDS = ["fn", "modifier_chord", "key"] as const;
-export type WisperTalkKeyKind = (typeof WISPER_TALK_KEY_KINDS)[number];
+type WisperTalkKeyKind = (typeof WISPER_TALK_KEY_KINDS)[number];
 
 export interface WisperSessionReport {
   outcome: WisperSessionOutcome;
