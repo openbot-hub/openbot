@@ -1163,19 +1163,7 @@ export class TeamApiServer {
     string,
     { sourceAgentId: string; result: Deferred.Deferred<DuplicateAgentResult, AgentDuplicationFailed> }
   >();
-  readonly #webSockets = new webSockets.WebSocketServer({
-    noServer: true,
-    maxPayload: EVENT_PAYLOAD_LIMIT,
-    perMessageDeflate: TEAM_API_WEBSOCKET_COMPRESSION,
-    handleProtocols: (protocols) =>
-      protocols.has(TEAM_PROTOCOL_V1_WEBSOCKET)
-        ? TEAM_PROTOCOL_V1_WEBSOCKET
-        : protocols.has(TEST_LEGACY_SNAPSHOT_PROTOCOL)
-          ? TEST_LEGACY_SNAPSHOT_PROTOCOL
-          : protocols.has(TEST_LEGACY_EVENT_PROTOCOL)
-            ? TEST_LEGACY_EVENT_PROTOCOL
-            : false,
-  });
+  #webSockets: Ws.WebSocketServer | null = null;
   readonly #rateLimitCapacity: number;
   readonly #now: () => number;
   #server: Server | null = null;
@@ -1281,12 +1269,34 @@ export class TeamApiServer {
     return this.#lifecycle.stop(() => this.#stop());
   }
 
+  #createWebSocketServer(): Ws.WebSocketServer {
+    return new webSockets.WebSocketServer({
+      noServer: true,
+      maxPayload: EVENT_PAYLOAD_LIMIT,
+      perMessageDeflate: TEAM_API_WEBSOCKET_COMPRESSION,
+      handleProtocols: (protocols) =>
+        protocols.has(TEAM_PROTOCOL_V1_WEBSOCKET)
+          ? TEAM_PROTOCOL_V1_WEBSOCKET
+          : protocols.has(TEST_LEGACY_SNAPSHOT_PROTOCOL)
+            ? TEST_LEGACY_SNAPSHOT_PROTOCOL
+            : protocols.has(TEST_LEGACY_EVENT_PROTOCOL)
+              ? TEST_LEGACY_EVENT_PROTOCOL
+              : false,
+    });
+  }
+
   readonly #start = Effect.fn("TeamApiServer.start")(function* (this: TeamApiServer) {
     if (this.#server && this.#port) return this.#port;
     if (this.#legacyConversationScope.state._tag === "Closed") this.#legacyConversationScope = Scope.makeUnsafe();
     const server = createServer((request, response) => void this.#handle(request, response));
+    const wsServer = this.#createWebSocketServer();
     this.#server = server;
+    this.#webSockets = wsServer;
     server.on("upgrade", (request, socket, head) => {
+      if (this.#server !== server) {
+        socket.destroy();
+        return;
+      }
       const url = URL.parse(request.url ?? "/", "http://127.0.0.1");
       if (!url) {
         socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
@@ -1325,7 +1335,7 @@ export class TeamApiServer {
           (!this.#options.appVersion &&
             (protocols.includes(TEST_LEGACY_SNAPSHOT_PROTOCOL) || protocols.includes(TEST_LEGACY_EVENT_PROTOCOL))))
       ) {
-        this.#webSockets.handleUpgrade(request, socket, head, (client) => {
+        wsServer.handleUpgrade(request, socket, head, (client) => {
           this.#connectEvents(
             client,
             token,
@@ -1431,6 +1441,7 @@ export class TeamApiServer {
       if (connection.typingTimer) clearTimeout(connection.typingTimer);
       if (connection.directTypingTimer) clearTimeout(connection.directTypingTimer);
       client.close(1001, "Server stopped");
+      client.terminate();
     }
     this.#eventClients.clear();
     this.#channelWaitsMarks.clear();
@@ -1445,10 +1456,17 @@ export class TeamApiServer {
       toRemoteWorkflowError,
       Effect.ensuring(
         Effect.gen({ self: this }, function* () {
+          const webSocketsServer = this.#webSockets;
+          this.#webSockets = null;
+          if (webSocketsServer) {
+            for (const client of webSocketsServer.clients) client.terminate();
+            webSocketsServer.close();
+          }
           const server = this.#server;
           this.#server = null;
           this.#port = null;
           if (server) {
+            server.closeAllConnections();
             yield* Effect.callback<void>((resume) => {
               server.close(() => resume(Effect.void));
             });

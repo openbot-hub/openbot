@@ -195,6 +195,7 @@ type BridgeCommand =
   | { type: "send-batch"; peerId: string; channel: TeamWebRtcChannel; items: ArrayBuffer[] };
 
 const COMMAND_TIMEOUT_MS = 15_000;
+const CLOSE_COMMAND_TIMEOUT_MS = 500;
 const EGRESS_SEND_COMMAND_TIMEOUT_MS = 75_000;
 const LIVENESS_INTERVAL_MS = 30_000;
 const LIVENESS_MISSES = 2;
@@ -389,7 +390,8 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     const stopping = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#stopping = stopping;
     yield* Effect.gen({ self: this }, function* () {
-      if (this.#port) yield* this.#command({ type: "close", peerId: "all" }).pipe(Effect.ignore);
+      if (this.#port && !this.#window?.isDestroyed())
+        yield* this.#command({ type: "close", peerId: "all" }).pipe(Effect.ignore);
       this.#ready = null;
       yield* Scope.close(this.#scope, Exit.void);
       yield* remoteDecode(() => this.#reset(sourceText("error.remote.bridgeStopped")));
@@ -572,7 +574,12 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
           if (command.type === "send" || command.type === "send-batch") return yield* Deferred.await(pending);
           yield* Deferred.await(pending).pipe(
             Effect.timeoutOrElse({
-              duration: command.type === "send-egress" ? EGRESS_SEND_COMMAND_TIMEOUT_MS : COMMAND_TIMEOUT_MS,
+              duration:
+                command.type === "send-egress"
+                  ? EGRESS_SEND_COMMAND_TIMEOUT_MS
+                  : command.type === "close"
+                    ? CLOSE_COMMAND_TIMEOUT_MS
+                    : COMMAND_TIMEOUT_MS,
               orElse: () =>
                 Effect.fail(
                   new RemoteWorkflowError({
