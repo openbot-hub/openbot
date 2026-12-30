@@ -1016,6 +1016,28 @@ try {
     "A line that comes while an earlier request is sent belongs to its own request.",
   );
 
+  const lineGate = Deferred.makeUnsafe<void>();
+  sendGate = lineGate;
+  server.userSays("Water the fern.", false);
+  const fernSent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+  server.handoff("open-first", "Water the fern.");
+  server.handoff("open-second", "Sweep the porch.");
+  server.userSays("Water the fern.");
+  await fernSent;
+  server.userSays("Sweep the porch.");
+  sendGate = null;
+  const porchSent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+  Deferred.doneUnsafe(lineGate, Effect.void);
+  await porchSent;
+  await setImmediate();
+  assert.equal(delivered.at(-1)?.shown, "Sweep the porch.");
+  server.userSays("Close the attic.");
+  assert.doesNotMatch(
+    await deliver("after-open", "Close the attic."),
+    /Sweep the porch/,
+    "Two requests during one open line each take their own line.",
+  );
+
   const points = Array.from({ length: 40 }, (_, at) => `Point ${at + 1}: page ${at + 1} needs its own totals row.`);
   const long = promptCall(await pausedRequest("long", [points.join(" "), "And send it to Anna."], "Okay."));
   for (const point of points) assert.ok(long.includes(point), `The agent gets "${point}".`);

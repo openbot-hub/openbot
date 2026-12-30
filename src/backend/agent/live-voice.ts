@@ -643,7 +643,7 @@ export class LiveVoice {
     linesAtHandoff: number,
     lineAtHandoff: OpenUserLine | null,
   ) {
-    const isOpen = lineAtHandoff !== null && !lineAtHandoff.given;
+    const isOpen = lineAtHandoff !== null && session.userLine === lineAtHandoff && !lineAtHandoff.given;
     const key = requestWords(text);
     const late = key !== "" && !isOpen && !session.lastAsk?.words.has(key) && !userSaid(session, text, linesAtHandoff);
     if (late) yield* userSays(session, text).pipe(Effect.timeoutOption(USER_LINE_WAIT_MS));
