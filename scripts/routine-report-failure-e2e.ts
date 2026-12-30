@@ -1227,6 +1227,41 @@ try {
     lastRunOf("Waiting check") ?? stopList,
   );
 
+  const slowCheck = createRoutine(checker.id, "Slow check", "Check slowly. QUIET-HANG");
+  agents.updateRoutine({ agentId: checker.id, routineId: slowCheck.id, active: true });
+  const slowRun = await started(await startRun(slowCheck.id));
+  database.connection
+    .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), slowCheck.id);
+  agents.armRoutines();
+  await waitFor("the skipped run", () =>
+    agents.routineRecords
+      .listRuns({ kind: "agent", id: checker.id }, slowCheck.id, 10)
+      .some((run) => run.missed !== undefined),
+  );
+  const listedSlowCheck = async (label: string) => {
+    const turn = await chatTurn(label, checker.id, `${label} ${inspectRoutines()}`);
+    const text = toolResults(turn.turnId, "list_routines")[0]?.result?.contentItems[0]?.text ?? "{}";
+    return JSON.parse(text).routines?.find((routine: { id: string }) => routine.id === slowCheck.id);
+  };
+  const openListed = await listedSlowCheck("Why does the slow check not run?");
+  pass(
+    "list_routines shows the run that is still open behind a skipped run (#45052)",
+    openListed?.lastRun?.skipped?.count === 1 &&
+      openListed.openRun?.status === "running" &&
+      openListed.openRun.taskId === mailbox.taskIdForDelivery(slowRun.deliveryId) &&
+      openListed.openRun.note.includes("select Stop agent"),
+    openListed,
+  );
+  await stopRun(slowRun);
+  const closedListed = await listedSlowCheck("Is a run of the slow check still open?");
+  pass(
+    "list_routines shows no open run after the run was stopped (#45052)",
+    closedListed !== undefined && closedListed.openRun === undefined,
+    closedListed,
+  );
+  agents.updateRoutine({ agentId: checker.id, routineId: slowCheck.id, active: false });
+
   await runCauseEffect(agents.updateAgent({ agentId: checker.id, allowAutomation: true }));
   const automationRun = async (
     name: string,
