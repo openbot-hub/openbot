@@ -516,7 +516,7 @@ try {
   assert.deepEqual(blankDrops, [], "No server is left out when OpenBot cannot find the refused tool.");
 
   const listCauses = new Map<string, string | null>();
-  const listAgent = async (name: string, env: Record<string, string>) => {
+  const listAgent = async (name: string, env: Record<string, string>, apps: ReturnType<typeof httpServer>[] = []) => {
     const executable = join(root, `agy-list-${name}`, "bin", "antigravity");
     const workspace = join(root, `list-${name}`);
     await mkdir(workspace, { recursive: true });
@@ -524,7 +524,7 @@ try {
     const listClient = requireProviderDriver("antigravity").createClient(
       { executable, version: env.FAKE_VERSION ?? "1.5.12", source: "managed" },
       20_000,
-      { apiKey: () => null, customProviders: () => [], mcpServers: () => [] },
+      { apiKey: () => null, customProviders: () => [], mcpServers: () => apps },
     );
     clients.push(listClient);
     listClient.on("request", (request: AppServerRequest) => {
@@ -631,6 +631,35 @@ try {
   const recovered = await runTurn(lostEach.listClient, lostEach.threadId, plain);
   report.turns.listReceivedAfterFailure = recovered;
   assert.equal(recovered.status, "completed", "The next message opens the session again and has the tools.");
+
+  const silentApp = createServer((request) => {
+    request.resume();
+    request.socket.once("close", () => silentApp.emit("tested"));
+  });
+  await new Promise<void>((ready) => silentApp.listen(0, "127.0.0.1", ready));
+  try {
+    const address = silentApp.address();
+    assert.ok(address && typeof address === "object");
+    const appTested = once(silentApp, "tested", { signal: AbortSignal.timeout(40_000) });
+    const moved = await listAgent(
+      "moved",
+      { ...confirming, FAKE_SLOW_OPEN: "1", FAKE_LOSES_RESUME: "1", FAKE_LATE_RECEIPT: "1" },
+      [httpServer("silent", "silent", `http://127.0.0.1:${address.port}/mcp`)],
+    );
+    const beforeMove = await runTurn(moved.listClient, moved.threadId, plain);
+    assert.equal(beforeMove.status, "completed", "A slow start whose lists arrived in time has the tools.");
+    await appTested;
+    const movedTurn = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listLostInNewProcess = movedTurn;
+    assert.equal(movedTurn.status, "failed", "A chat that loses its lists in a new process fails.");
+    assert.match(movedTurn.error ?? "", /without OpenBot's tools/u, "The error says that the tools were missing.");
+    const afterMove = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listReceivedAfterMove = afterMove;
+    assert.equal(afterMove.status, "completed", "The next message of the moved chat has the tools.");
+  } finally {
+    silentApp.closeAllConnections();
+    silentApp.close();
+  }
 
   const called = await listAgent("called", { FAKE_OPEN_LIST: "never" });
   const calledTurn = await runTurn(called.listClient, called.threadId, { ...plain, text: "call the tool" });

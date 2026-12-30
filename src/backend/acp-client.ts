@@ -3184,7 +3184,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #replaceSessionProcess(thread: AcpThread, transport: AcpConnection): void {
     thread.transport = transport;
     thread.mcpListed = false;
-    thread.mcpListedFrom = Date.now();
+    thread.mcpListedFrom = this.#confirmsToolLists ? Number.POSITIVE_INFINITY : Date.now();
   }
 
   get #separatesFolderChats(): boolean {

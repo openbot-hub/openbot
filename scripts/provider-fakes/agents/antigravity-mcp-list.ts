@@ -70,9 +70,13 @@ async function listOpenBotTools(
   return count;
 }
 
-function openedBefore(): boolean {
+function logHas(entry: string): boolean {
   const log = process.env.FAKE_LOG ?? "";
-  return existsSync(log) && readFileSync(log, "utf8").includes('"opens":true');
+  return existsSync(log) && readFileSync(log, "utf8").includes(entry);
+}
+
+function openedBefore(): boolean {
+  return logHas('"opens":true');
 }
 
 const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]) => {
@@ -85,8 +89,16 @@ const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandle
   };
   if (mode === "never" || (mode === "second" && !openedBefore())) return answer(null);
   const lost = process.env.FAKE_LOSES_LIST;
-  const loses = opens && lost !== undefined && (process.env.FAKE_LOSES_EACH === "1" || !openedBefore());
-  void listOpenBotTools(sessionId, (name) => loses && (lost === "all" || lost === name)).then(answer);
+  const losesResume =
+    process.env.FAKE_LOSES_RESUME === "1" &&
+    request.method === "session/resume" &&
+    !logHas('"method":"session/resume"');
+  const loses =
+    losesResume || (opens && lost !== undefined && (process.env.FAKE_LOSES_EACH === "1" || !openedBefore()));
+  const waitMs = opens && process.env.FAKE_SLOW_OPEN === "1" ? LIST_LIMIT_MS : 0;
+  void listOpenBotTools(sessionId, (name) => loses && (losesResume || lost === "all" || lost === name)).then((count) =>
+    setTimeout(() => answer(count), waitMs),
+  );
 };
 
 serveFakeAcpAgent({
