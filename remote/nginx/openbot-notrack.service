@@ -5,7 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/openbot-notrack.sh
+ExecStart=/usr/local/sbin/openbot-notrack.sh start
+ExecStop=/usr/local/sbin/openbot-notrack.sh stop
 RemainAfterExit=yes
 
 [Install]
