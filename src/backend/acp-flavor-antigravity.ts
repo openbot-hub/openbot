@@ -258,6 +258,8 @@ const GEMINI_TERMINATED_ANSWER = /^\s*(?:\u26A0 )?Agent execution terminated due
 const GEMINI_EXECUTOR_ERROR = /\bagent executor error: [^\n]+/u;
 const GEMINI_API_ERROR_MESSAGE = /\bError \d{3}, Message: (.+?), Status: /u;
 const GEMINI_PROMPT_LOG = "Sending user message to conversation ";
+const GEMINI_PROMPT_LOG_SESSION = /\bSending user message to conversation (\S+)/gu;
+const GEMINI_FAILED_ROUTINE = /^[A-Z]\d{4} \S+\s+(\d+) [^\n]*\bagent executor error: /gmu;
 const GEMINI_REFUSED_TOOL =
   /\bbuilding toolbox: tool "(mcp_[^"]+)" advertises an invalid parameter schema\b|\bUnable to submit request because `(mcp_[^`]+)` functionDeclaration\b/gu;
 const GOOGLE_REFUSED_FIELD =
@@ -421,17 +423,23 @@ export function geminiAccountWithoutModels(reason: string | null | undefined): r
   return reason === sourceText("error.provider.geminiNoModels") || geminiRefusedAccount(reason);
 }
 
+function servesOtherChats(log: string, sessionId: string): boolean {
+  return Array.from(log.matchAll(GEMINI_PROMPT_LOG_SESSION)).some((match) => match[1] !== sessionId);
+}
+
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
-  since = Date.now() - GEMINI_LOG_RECENT_MS,
+  { since = Date.now() - GEMINI_LOG_RECENT_MS, chatFailed = true } = {},
 ): string | null {
   const prompt = `${GEMINI_PROMPT_LOG}${sessionId}`;
   for (const log of antigravityRecentLogs(argv, since)) {
     const at = log.lastIndexOf(prompt);
     if (at < 0) continue;
-    const otherPrompt = log.indexOf(GEMINI_PROMPT_LOG, at + prompt.length);
-    return log.slice(at, otherPrompt < 0 ? undefined : otherPrompt);
+    if (!servesOtherChats(log, sessionId)) return log.slice(at);
+    const later = log.slice(at);
+    const failures = new Set(Array.from(later.matchAll(GEMINI_FAILED_ROUTINE), (match) => match[1]));
+    return chatFailed && failures.size === 1 ? later : null;
   }
   return null;
 }
@@ -464,7 +472,8 @@ function antigravityLoggedFailure(text: string, argv: readonly string[], session
 const GEMINI_SILENT_FAILURE = /\bagent executor error: [^\n]+|\bError \d{3}, Message: [^\n]+/gu;
 
 function antigravitySilentFailure(argv: readonly string[], sessionId: string, since: number): string | null {
-  return antigravityLastPromptLog(argv, sessionId, since)?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
+  const log = antigravityLastPromptLog(argv, sessionId, { since, chatFailed: false });
+  return log?.match(GEMINI_SILENT_FAILURE)?.at(-1)?.trim() ?? null;
 }
 
 function antigravityAccountLink(text: string, argv: readonly string[]): string | null {

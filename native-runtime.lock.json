@@ -477,58 +477,58 @@
     }
   },
   "antigravity": {
-    "version": "1.5.31",
+    "version": "1.6.5",
     "license": "Proprietary",
     "licenseUrl": "https://antigravity.google/terms",
     "artifacts": {
       "darwin-arm64": {
-        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.31/agy_cli_mac_arm64.tar.gz",
-        "assetSha256": "34752db78cee0e846f225385ed9d8d5db021a06c106758638b778fdccdd65d51",
-        "downloadBytes": 102184103,
-        "installedBytes": 285299280,
+        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.5/agy_cli_mac_arm64.tar.gz",
+        "assetSha256": "f90ba4354af22903ceb09fa1ff134eda3ec96613510a7fdd65391550d71c531e",
+        "downloadBytes": 113919856,
+        "installedBytes": 314652944,
         "executable": "antigravity",
         "files": {
-          "bin/antigravity": "e130e3cffb6889ae5ecde7e156f88d1cad228d453c9ee1992970f64865998dd8"
+          "bin/antigravity": "23261008e761db731c5537785fbd0352fa2b90bef97f63668d7b37a6f9d63b3b"
         }
       },
       "darwin-x64": {
-        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.31/agy_cli_mac_x64.tar.gz",
-        "assetSha256": "a94d2c4f0c5938c9ff7dc729ff0dc19cb6fb29af49c0534f5c99f340a75f69b6",
-        "downloadBytes": 109273394,
-        "installedBytes": 299104256,
+        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.5/agy_cli_mac_x64.tar.gz",
+        "assetSha256": "012984681c8126407a1ee3aa1499b25fbe18e564aa7aa8e750544e932e588a45",
+        "downloadBytes": 122410412,
+        "installedBytes": 330301808,
         "executable": "antigravity",
         "files": {
-          "bin/antigravity": "f843dc33fb736993c6edcc1ab230e86776fe68810cea71898010021887422d5e"
+          "bin/antigravity": "25cd73e4440f08fc513c818af299ef501f044573309b23dcc59899e937d89725"
         }
       },
       "linux-x64": {
-        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.31/agy_cli_linux_x64.tar.gz",
-        "assetSha256": "5aa8b7ef5fe9c5d008bfceeb9db6ad9519f5a4be4b32d15711e5991e9138d076",
-        "downloadBytes": 125675469,
-        "installedBytes": 352691176,
+        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.5/agy_cli_linux_x64.tar.gz",
+        "assetSha256": "308f1921e3148e6bd0a3414c033b2e131eca530016c633bb3a0283c7c2d5130b",
+        "downloadBytes": 133610803,
+        "installedBytes": 376824808,
         "executable": "antigravity",
         "files": {
-          "bin/antigravity": "e7d3e36a732ab4feca4021f6443ed154999314ae6674a250c7fee2c8acb05aec"
+          "bin/antigravity": "effda63696d55f797d5035dcbb36337b02d74ac627c1d01ea2919feef2007056"
         }
       },
       "linux-arm64": {
-        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.31/agy_cli_linux_arm64.tar.gz",
-        "assetSha256": "821aa8ed33fc494b53f178b1a77b6fb9e9bbb4fd3f9e41ea32fb6ded19be4d08",
-        "downloadBytes": 115205542,
-        "installedBytes": 331633640,
+        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.5/agy_cli_linux_arm64.tar.gz",
+        "assetSha256": "d6e8f61839a3a4a6fa9e81c2c2621dca02949173f1fa6bc5676f89b8b65abd77",
+        "downloadBytes": 122522488,
+        "installedBytes": 354112488,
         "executable": "antigravity",
         "files": {
-          "bin/antigravity": "28e4cc78a83ae7bbdcf225524408e552697edd96e4f73c2aa79d3295670fcd58"
+          "bin/antigravity": "1358e4e48e59cb27444b34ae3e3dd8748486100ec76d643b187adccd0d0147ab"
         }
       },
       "win32-x64": {
-        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.31/agy_cli_windows_x64.zip",
-        "assetSha256": "974bc5f3ec31b2680b51ac274e8d7bbcfdfb8b89646569b47ff388c92fb04461",
-        "downloadBytes": 104099572,
-        "installedBytes": 308200680,
+        "url": "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.5/agy_cli_windows_x64.zip",
+        "assetSha256": "cb95a7a933cc0ca5dcef2e97012edd7521148a6fd0e50fa2e2d0438ab1b7f52f",
+        "downloadBytes": 113424527,
+        "installedBytes": 334714944,
         "executable": "antigravity.exe",
         "files": {
-          "bin/antigravity.exe": "398ebccb80f95b5f181b8217efaa871d32ef98b4675b1d1188327102325e9c8b"
+          "bin/antigravity.exe": "65be95b087d25a79a05454a0ecf20c55f17268f162f95f908ce926acc3379954"
         }
       }
     }
