@@ -2,6 +2,7 @@ import { BROWSER_SECRET_RESPONSE_PATH } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { BROWSER_SECRET_VAULT_ROUTES } from "@openbot/contracts/team-protocol/browser-secret-vault-v1";
+import { GEMINI_LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import {
   INSTANCE_TRANSFER_REMOTE_BYTES,
   INSTANCE_TRANSFER_ROUTES,
@@ -302,8 +303,9 @@ export function createBootstrapTickets(
 }
 
 function liveVoiceErrorText(path: string, status: number, body: unknown): string | null {
-  if (path === LIVE_VOICE_ROUTES.start && status >= 500) return sourceText("error.voice.live.hostFailed");
-  if (path !== LIVE_VOICE_ROUTES.start && path !== LIVE_VOICE_ROUTES.stop) return null;
+  const starts = path === LIVE_VOICE_ROUTES.start || path === GEMINI_LIVE_VOICE_ROUTES.start;
+  if (starts && status >= 500) return sourceText("error.voice.live.hostFailed");
+  if (!starts && path !== LIVE_VOICE_ROUTES.stop && path !== GEMINI_LIVE_VOICE_ROUTES.ask) return null;
   return isDynamicRecord(body) && isString(body.error) && body.error ? body.error : null;
 }
 

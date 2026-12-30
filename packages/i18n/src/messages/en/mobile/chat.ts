@@ -468,6 +468,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.message.saveImagesToPhotos": { one: "Save image to Photos", other: "Save {count} images to Photos" },
   "mobile.chat.message.oneFile": "One file",
   "mobile.chat.message.text": "Message text",
+  "mobile.chat.message.showFull": "Show full message",
   "mobile.chat.message.addReaction": "Add reaction",
   "mobile.chat.message.react": "React with {emoji}",
   "mobile.chat.message.moreEmoji": "More emoji",
@@ -675,6 +676,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.activity.thinking": "Thinking…",
   "mobile.chat.activity.starting": "Starting {provider}…",
   "mobile.chat.activity.waitingForProvider": "Waiting for {provider}…",
+  "mobile.chat.activity.backgroundWork": "Waiting for background work…",
   "mobile.chat.providerSilent": {
     one: "{provider} has sent no update for {count} minute.",
     other: "{provider} has sent no update for {count} minutes.",

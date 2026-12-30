@@ -682,6 +682,12 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Needs a newer OpenBot on its computer",
   "mobile.settings.voice.gptLive.status.signIn": "Sign in to Codex with ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini live voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "In a voice conversation with an agent, Gemini live voice listens and speaks instead of this phone. It uses the Gemini API key of the server, and Google bills the owner of the key. Your voice goes between this phone and Google, and Google speaks the agent's replies. Other servers use the voice of this phone.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "An owner or admin saves the Gemini API key in Server Settings in OpenBot on a computer.",
+  "mobile.settings.voice.geminiLive.status.key": "Needs a Gemini API key",
   "mobile.settings.voice.server.title": "Voice server",
   "mobile.settings.voice.server.footer":
     "Your own server with the OpenAI /v1/audio routes, such as Speaches or Kokoro-FastAPI, as on the desktop. OpenBot sends your recordings and the reply text only to its address, and the phone must be able to reach it, for example on the same network.",
@@ -711,6 +717,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.defaults": "Defaults",
   "mobile.settings.agents.on": "On",
   "mobile.settings.agents.off": "Off",
+  "mobile.settings.agents.viewOnly": "View only",
+  "mobile.settings.agents.full": "Full",
   "mobile.settings.agents.count": "{on} of {total} on",
   "mobile.settings.agents.followDefault": "Default ({value})",
   "mobile.settings.agents.default": "Default",

@@ -92,6 +92,7 @@ import {
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { GEMINI_LIVE_VOICE_EVENT } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/host-admin-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
@@ -292,10 +293,10 @@ import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
 import { useBackgroundDictationServerId } from "@/features/voice/model/dictation";
 import {
+  backgroundCallServerId,
   useVoiceCall,
   useVoiceCallQuiet,
   voiceCallQuietOf,
-  voiceCallRunsInBackground,
 } from "@/features/voice/model/voice-call";
 import { useWatchAwake } from "@/features/watch/model/watch-awake";
 import { WatchSync } from "@/features/watch/watch-sync";
@@ -330,8 +331,10 @@ import { useServerOrder } from "@/features/workspace/context/use-server-order";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
 import {
+  NO_BACKGROUND_WORK,
   NO_CHANNEL_TURNS,
   reduceAgentActivity,
+  reduceBackgroundWork,
   reduceChannelTurns,
   reduceSilentTurns,
   reduceWorkingAgentIds,
@@ -375,6 +378,7 @@ import {
   restoreDrawerSnapshot,
   startDrawerSnapshots,
 } from "@/features/workspace/model/drawer-snapshot";
+import { publishGeminiLiveEvent } from "@/features/workspace/model/gemini-live-events";
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import {
@@ -700,15 +704,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
   const dictationServerId = useBackgroundDictationServerId();
-  const openCallServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open ? (state.request?.target.serverId ?? null) : null,
-  );
-  const voiceCallServerId = openCallServerId ?? dictationServerId;
+  const voiceCallServerId = useVoiceCall(backgroundCallServerId) ?? dictationServerId;
   const shortcutVoiceServerId = useShortcutVoiceServerId();
   const phoneCallServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open && state.request?.mode === "phone"
-      ? state.request.target.serverId
-      : null,
+    state.request?.mode === "gpt" ? null : backgroundCallServerId(state),
   );
   const voiceCallHandoverServerId = phoneCallServerId ?? dictationServerId;
   const [servers, setServers] = useState<MobileServer[]>([]);
@@ -1027,6 +1026,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("workingAgentIdsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("silentTurnsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("channelTurnsByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
@@ -2667,6 +2667,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         publishLiveVoiceEvent(serverId, event);
         return;
       }
+      if (event.type === GEMINI_LIVE_VOICE_EVENT) {
+        publishGeminiLiveEvent(serverId, event);
+        return;
+      }
       if (event.type === SPOKEN_REPLY_EVENT) {
         publishSpokenReply(serverId, event);
         return;
@@ -2795,6 +2799,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("channelTurnsByServer", (current) => {
         const previous = current[serverId] ?? NO_CHANNEL_TURNS;
         const next = reduceChannelTurns(previous, event);
+        return next === previous ? current : { ...current, [serverId]: next };
+      });
+      liveState.update("backgroundWorkByServer", (current) => {
+        const previous = current[serverId] ?? NO_BACKGROUND_WORK;
+        const next = reduceBackgroundWork(previous, event);
         return next === previous ? current : { ...current, [serverId]: next };
       });
       liveState.update("contextByServer", (current) => {

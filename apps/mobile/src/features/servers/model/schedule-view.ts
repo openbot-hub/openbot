@@ -2,6 +2,7 @@ import type {
   RoutineCalendarFilter,
   RoutineCalendarOutcome,
 } from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
+import type { CalendarDay } from "@openbot/team-client/routine-calendar-dates";
 import { create } from "zustand";
 
 export type ScheduleRange = "month" | "week";
@@ -38,6 +39,22 @@ export function setScheduleRange(serverId: string, range: ScheduleRange): void {
 
 export function setScheduleFilter(serverId: string, next: Partial<ScheduleFilter>): void {
   change(serverId, (view) => ({ ...view, filter: { ...view.filter, ...next } }));
+}
+
+type SchedulePick = { month: CalendarDay } | { day: CalendarDay };
+type PickListener = (serverId: string, pick: SchedulePick) => void;
+
+const pickListeners = new Set<PickListener>();
+
+export function onSchedulePick(listener: PickListener): () => void {
+  pickListeners.add(listener);
+  return () => {
+    pickListeners.delete(listener);
+  };
+}
+
+export function pickInSchedule(serverId: string, pick: SchedulePick): void {
+  for (const listener of pickListeners) listener(serverId, pick);
 }
 
 export function resetScheduleFilter(serverId: string): void {

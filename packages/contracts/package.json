@@ -47,6 +47,7 @@
     "./referral": "./src/referral.ts",
     "./chat-code-fence": "./src/chat-code-fence.ts",
     "./chat-math": "./src/chat-math.ts",
+    "./long-message": "./src/long-message.ts",
     "./chat-math-marked": "./src/chat-math-marked.ts",
     "./chat-chart": "./src/chat-chart.ts",
     "./chat-preview": "./src/chat-preview.ts",
@@ -615,6 +616,7 @@
     "./team-protocol/v10-webrtc-adapter": "./src/team-protocol/v10-webrtc-adapter.ts",
     "./watch-protocol": "./src/watch-protocol.ts",
     "./watch-question": "./src/watch-question.ts",
+    "./watch-voice": "./src/watch-voice.ts",
     "./signal-protocol/watch-relay": "./src/signal-protocol/watch-relay.ts",
     "./team-protocol/watch-relay-v1": "./src/team-protocol/watch-relay-v1.ts"
   },

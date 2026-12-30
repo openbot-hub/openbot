@@ -71,6 +71,12 @@ Rules:
 - A native build and a dev stack together use more than 16 GB of memory. For
   a native build, build first and start the stack after it.
   `bun run dev:mobile` does this.
+- After you boot an iOS simulator, run `bun run mobile:simulator:slim`. It
+  stops Apple services that the app does not use and saves about 3 GB of
+  memory. Directly after a boot it takes about 1 minute. Skip it when the plan
+  has dictation, Siri, Health data, Calendar or Reminders: these were not
+  tested without the services. A shutdown and a new boot start the services
+  again.
 - Do not pass `--shared`, so that the test does not change the shared
   `OpenBot Dev` profile. A new profile gets the showcase data of
   `bun run dev:seed`.

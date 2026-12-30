@@ -537,6 +537,10 @@ export const messages = {
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
     "{provider} kon PC-besturing niet starten, dus agents kunnen nu geen andere apps gebruiken. Begin een nieuwe chat om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer de instelling in Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "PC-besturing is niet gestart voor {agent} in de hoofdchat, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat met deze agent om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInThread":
+    "PC-besturing is niet gestart voor {agent} in ‘{thread}’, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat of thread om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
   "error.backend.codexAutoReviewRequired":
     "Het Codex-beleid van je organisatie vereist automatische beoordeling. Codex keurt de acties van deze agent goed of af, dus OpenBot vraagt het je niet eerst.",
   "error.backend.mcpOAuthProxyUnavailable":

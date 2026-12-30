@@ -522,6 +522,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Один файл",
   "mobile.chat.message.text": "Текст сообщения",
+  "mobile.chat.message.showFull": "Показать всё сообщение",
   "mobile.chat.message.addReaction": "Добавить реакцию",
   "mobile.chat.message.react": "Отреагировать: {emoji}",
   "mobile.chat.message.moreEmoji": "Ещё эмодзи",
@@ -766,6 +767,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Размышляет…",
   "mobile.chat.activity.starting": "Запуск {provider}…",
   "mobile.chat.activity.waitingForProvider": "Ожидание {provider}…",
+  "mobile.chat.activity.backgroundWork": "Ожидание фоновой работы…",
   "mobile.chat.providerSilent": {
     one: "Время без обновлений от {provider}: {count} минута.",
     few: "Время без обновлений от {provider}: {count} минуты.",

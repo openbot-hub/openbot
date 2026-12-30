@@ -444,6 +444,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Tek dosya",
   "mobile.chat.message.text": "Mesaj metni",
+  "mobile.chat.message.showFull": "Mesajın tamamını göster",
   "mobile.chat.message.addReaction": "Tepki ekle",
   "mobile.chat.message.react": "{emoji} ile tepki ver",
   "mobile.chat.message.moreEmoji": "Daha fazla emoji",
@@ -653,6 +654,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Düşünüyor",
   "mobile.chat.activity.starting": "{provider} başlatılıyor…",
   "mobile.chat.activity.waitingForProvider": "{provider} bekleniyor…",
+  "mobile.chat.activity.backgroundWork": "Arka plan işi bekleniyor…",
   "mobile.chat.providerSilent": {
     one: "{provider} {count} dakikadır bir şey göndermedi.",
     other: "{provider} {count} dakikadır bir şey göndermedi.",

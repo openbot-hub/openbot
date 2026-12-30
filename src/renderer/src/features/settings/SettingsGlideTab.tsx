@@ -1,13 +1,10 @@
 import {
   type AppInfo,
-  type ComputerUseState,
   GLIDE_INPUTS,
   GLIDE_REPLY_COLORS,
   GLIDE_REPLY_SIZES,
   type GlideInput,
   isGlideModel,
-  type MacPermissionId,
-  type MicrophoneAccess,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -18,12 +15,6 @@ import {
   ItemDescription,
   ItemGroup,
   ItemTitle,
-  Mic,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   SettingsSection,
   SwitchField,
 } from "@openbot/ui";
@@ -31,16 +22,14 @@ import { ShortcutRow } from "@openbot/ui/features/settings/KeyboardShortcutsSett
 import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
 import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import { useAgents } from "../agents/agents-context";
-import { MacPermissionRow, PermissionRow } from "../computer-use/ComputerUseSetup";
-import { computerUsePort } from "../computer-use/computer-use-port";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
 import { changeGlidePreferences, glidePreferences } from "../screen-ask/glide-preference";
-import { screenAskPort } from "../screen-ask/screen-ask-port";
+import { MacVoicePermissions, SettingsSelect } from "./voice-settings-shared";
 
 const AUTOMATIC_COLOR = "automatic";
 const COLOR_VALUES = [AUTOMATIC_COLOR, ...GLIDE_REPLY_COLORS] as const;
@@ -118,7 +107,7 @@ function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): J
             <ItemDescription>{t("settings.glide.model.description")}</ItemDescription>
           </ItemContent>
           <ItemActions>
-            <GlideSelect
+            <SettingsSelect
               value={preferences().model ?? AUTOMATIC_MODEL}
               choices={modelChoices()}
               text={modelText}
@@ -146,111 +135,6 @@ function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): J
             description={t("settings.glide.fastMode.description")}
           />
         </Show>
-      </ItemGroup>
-    </SettingsSection>
-  );
-}
-
-function GlideSelect(props: {
-  value: string;
-  choices: string[];
-  text: (value: string) => string;
-  label: string;
-  mount: HTMLElement | undefined;
-  onChange: (value: string) => void;
-}): JSX.Element {
-  return (
-    <Select<string>
-      class="settings-modal-select"
-      options={props.choices}
-      value={props.value}
-      onChange={(value) => {
-        if (value && value !== props.value) props.onChange(value);
-      }}
-      placement="bottom-end"
-      sameWidth={false}
-      itemComponent={(item) => <SelectItem item={item.item}>{props.text(item.item.rawValue)}</SelectItem>}
-    >
-      <SelectTrigger size="sm" aria-label={props.label}>
-        <SelectValue<string>>{(state) => props.text(state.selectedOption() ?? props.value)}</SelectValue>
-      </SelectTrigger>
-      <SelectContent mount={props.mount} />
-    </Select>
-  );
-}
-
-function GlidePermissions(): JSX.Element {
-  const { t } = useText();
-  const [permissions, setPermissions] = createSignal<ComputerUseState["permissions"]>([]);
-  const [microphone, setMicrophone] = createSignal<MicrophoneAccess>("unknown");
-  const [busy, setBusy] = createSignal<MacPermissionId | "microphone" | null>(null);
-  let disposed = false;
-
-  function show(state: ComputerUseState): void {
-    if (!disposed) setPermissions(state.permissions);
-  }
-  function showMicrophone(access: MicrophoneAccess): void {
-    if (!disposed) setMicrophone(access);
-  }
-  function load(): void {
-    void computerUsePort()
-      .computerUse.getState()
-      .then(show, () => undefined);
-    void screenAskPort()
-      .screenAsk.microphoneAccess()
-      .then(showMicrophone, () => undefined);
-  }
-  async function runBusy(permission: MacPermissionId | "microphone"): Promise<void> {
-    if (busy()) return;
-    setBusy(permission);
-    try {
-      if (permission === "microphone") {
-        desktopAnalytics.track("glide_settings_action", { setting: "microphone_permission" });
-        showMicrophone(await screenAskPort().screenAsk.requestMicrophone());
-      } else {
-        desktopAnalytics.track("computer_use_action", { action: "permission_opened", permission });
-        show(await computerUsePort().computerUse.openPermissionPane(permission));
-      }
-    } catch {
-      load();
-    } finally {
-      if (!disposed) setBusy(null);
-    }
-  }
-  window.addEventListener("focus", load);
-  onSettled(load);
-  onCleanup(() => {
-    disposed = true;
-    window.removeEventListener("focus", load);
-  });
-
-  return (
-    <SettingsSection
-      data-settings-row="settings.glide.permissions.title"
-      title={t("settings.glide.permissions.title")}
-      description={t("settings.glide.permissions.description")}
-    >
-      <ItemGroup class="settings-modal-card computer-use-card computer-use-permission-list">
-        <For each={permissions()}>
-          {(permission) => (
-            <MacPermissionRow
-              permission={permission}
-              busy={busy() === permission.id}
-              disabled={busy() !== null}
-              stillMissing={false}
-              onOpen={(id) => void runBusy(id)}
-            />
-          )}
-        </For>
-        <PermissionRow
-          icon={Mic}
-          title={t("settings.glide.microphone.title")}
-          description={t("settings.glide.microphone.description")}
-          granted={microphone() === "granted"}
-          busy={busy() === "microphone"}
-          disabled={busy() !== null}
-          onOpen={() => void runBusy("microphone")}
-        />
       </ItemGroup>
     </SettingsSection>
   );
@@ -304,7 +188,19 @@ export function SettingsGlideTab(props: {
       </SettingsSection>
 
       <Show when={mac()}>
-        <GlidePermissions />
+        <MacVoicePermissions
+          titleKey="settings.glide.permissions.title"
+          descriptionKey="settings.glide.permissions.description"
+          microphoneTitleKey="settings.glide.microphone.title"
+          microphoneDescriptionKey="settings.glide.microphone.description"
+          onOpenPermission={(permission) => {
+            if (permission === "microphone") {
+              desktopAnalytics.track("glide_settings_action", { setting: "microphone_permission" });
+            } else {
+              desktopAnalytics.track("computer_use_action", { action: "permission_opened", permission });
+            }
+          }}
+        />
       </Show>
 
       <SettingsSection title={t("settings.glide.start.title")}>
@@ -315,7 +211,7 @@ export function SettingsGlideTab(props: {
               <ItemDescription>{t("settings.glide.start.input.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <GlideSelect
+              <SettingsSelect
                 value={preferences().input}
                 choices={INPUT_CHOICES}
                 text={(value) => t(INPUT_LABEL[glideInput(value)])}
@@ -361,7 +257,7 @@ export function SettingsGlideTab(props: {
               <ItemDescription>{t("settings.glide.replySize.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <GlideSelect
+              <SettingsSelect
                 value={String(preferences().replySize)}
                 choices={SIZE_CHOICES}
                 text={(value) => t(sizeLabel(value))}
@@ -381,7 +277,7 @@ export function SettingsGlideTab(props: {
               <ItemDescription>{t("settings.glide.replyColor.description")}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <GlideSelect
+              <SettingsSelect
                 value={color()}
                 choices={COLOR_CHOICES}
                 text={(value) => t(colorLabel(value))}

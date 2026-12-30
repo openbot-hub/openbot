@@ -443,6 +443,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "Salvar imagem em Fotos", other: "Salvar {count} imagens em Fotos" },
   "mobile.chat.message.oneFile": "Um arquivo",
   "mobile.chat.message.text": "Texto da mensagem",
+  "mobile.chat.message.showFull": "Mostrar mensagem inteira",
   "mobile.chat.message.addReaction": "Adicionar reação",
   "mobile.chat.message.react": "Reagir com {emoji}",
   "mobile.chat.message.moreEmoji": "Mais emojis",
@@ -656,6 +657,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Refletindo…",
   "mobile.chat.activity.starting": "Iniciando {provider}…",
   "mobile.chat.activity.waitingForProvider": "Aguardando {provider}…",
+  "mobile.chat.activity.backgroundWork": "Aguardando o trabalho em segundo plano…",
   "mobile.chat.providerSilent": {
     one: "{provider} não envia nada há {count} minuto.",
     other: "{provider} não envia nada há {count} minutos.",

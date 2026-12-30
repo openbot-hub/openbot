@@ -211,7 +211,12 @@ export function useMarkAgentThreadsRead(serverId: string, agentId: string): () =
 export function useServerThreadReads(
   serverId: string,
   tasks: readonly AgentTask[],
-): { reads: ReadonlyMap<string, AgentTaskReadState> | null; ready: boolean; failed: boolean } {
+): {
+  reads: ReadonlyMap<string, AgentTaskReadState> | null;
+  known: ReadonlyMap<string, AgentTaskReadState> | null;
+  ready: boolean;
+  failed: boolean;
+} {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabled = useThreadReadsEnabled(serverId);
@@ -228,17 +233,20 @@ export function useServerThreadReads(
     queries: (bulk ? [] : agentIds).map((agentId) =>
       threadReadsQuery(queryScope, workspace, serverId, agentId, enabled),
     ),
-    combine: (results) => ({
-      reads: enabled
-        ? new Map(results.flatMap((result) => result.data ?? []).map((read) => [read.taskId, read]))
-        : null,
-      ready: !enabled || results.every((result) => result.data !== undefined || result.isError),
-      failed: enabled && results.some((result) => result.isError),
-    }),
+    combine: (results) => {
+      const reads = new Map(results.flatMap((result) => result.data ?? []).map((read) => [read.taskId, read]));
+      return {
+        reads: enabled ? reads : null,
+        known: results.every((result) => result.data !== undefined) ? reads : null,
+        ready: !enabled || results.every((result) => result.data !== undefined || result.isError),
+        failed: enabled && results.some((result) => result.isError),
+      };
+    },
   });
   if (!bulk) return perAgent;
   return {
     reads: enabled ? (unread.data ?? NO_READS) : null,
+    known: unread.data ?? null,
     ready: !enabled || unread.data !== undefined || unread.isError,
     failed: enabled && unread.isError,
   };

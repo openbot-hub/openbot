@@ -439,6 +439,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "이미지를 사진에 저장", other: "이미지 {count}개를 사진에 저장" },
   "mobile.chat.message.oneFile": "파일 하나",
   "mobile.chat.message.text": "메시지 텍스트",
+  "mobile.chat.message.showFull": "전체 메시지 보기",
   "mobile.chat.message.addReaction": "반응 추가",
   "mobile.chat.message.react": "{emoji}(으)로 반응",
   "mobile.chat.message.moreEmoji": "이모지 더 보기",
@@ -644,6 +645,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "생각하는 중…",
   "mobile.chat.activity.starting": "{provider} 시작 중…",
   "mobile.chat.activity.waitingForProvider": "{provider}을(를) 기다리는 중…",
+  "mobile.chat.activity.backgroundWork": "백그라운드 작업을 기다리는 중…",
   "mobile.chat.providerSilent": {
     other: "{provider}에서 {count}분 동안 업데이트가 없어요.",
   },

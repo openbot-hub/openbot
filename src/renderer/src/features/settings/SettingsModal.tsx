@@ -87,6 +87,7 @@ import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsReadAloudTab } from "./SettingsReadAloudTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
+import { SettingsWisperTab } from "./SettingsWisperTab";
 import {
   dynamicIslandSettingsShown,
   mobileConnectServer,
@@ -216,7 +217,7 @@ export function SettingsModal(props: SettingsModalProps) {
   );
   const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
   const voice = createSettingsVoiceStore(
-    () => props.open && (activeTab() === "voice" || activeTab() === "read-aloud"),
+    () => props.open && (activeTab() === "voice" || activeTab() === "read-aloud" || activeTab() === "wisper"),
     () => (props.servers ?? []).some((server) => server.kind === "local"),
   );
   const notificationLevels = createNotificationLevelsStore({
@@ -250,8 +251,16 @@ export function SettingsModal(props: SettingsModalProps) {
     props.agentDock !== undefined;
   const glideShown = () =>
     settingsTabShown("glide", { platform: appPlatform(), chatWindow: props.chatWindow === true });
+  const wisperShown = () =>
+    settingsTabShown("wisper", { platform: appPlatform(), chatWindow: props.chatWindow === true });
   createEffect(
     () => activeTab() === "glide" && !glideShown(),
+    (unavailable) => {
+      if (unavailable) setActiveTab("general");
+    },
+  );
+  createEffect(
+    () => activeTab() === "wisper" && !wisperShown(),
     (unavailable) => {
       if (unavailable) setActiveTab("general");
     },
@@ -488,6 +497,12 @@ export function SettingsModal(props: SettingsModalProps) {
               selectMount={modalElement}
               onOpenVoice={() => setActiveTab("voice")}
             />
+          </Tabs.Content>
+        </Show>
+
+        <Show when={wisperShown()}>
+          <Tabs.Content value="wisper" class="settings-modal-tab-panel" data-tab="wisper">
+            <SettingsWisperTab platform={appPlatform()} store={voice} selectMount={modalElement} />
           </Tabs.Content>
         </Show>
 

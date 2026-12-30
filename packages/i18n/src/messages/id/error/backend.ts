@@ -523,6 +523,10 @@ export const messages = {
     "{provider} gagal mendapatkan alat GitHub karena GitHub tidak merespons. Buka GitHub di Marketplace > Aplikasi dan hubungkan kembali jika diminta. Lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.computerUseNotStarted":
     "{provider} gagal memulai Kendali Komputer sehingga agen belum dapat menggunakan aplikasi lain. Mulai obrolan baru untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa konfigurasi di Pengaturan > Kendali Komputer.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Kendali Komputer tidak berjalan untuk {agent} di obrolan utama, jadi agen ini tidak dapat menggunakan aplikasi lain di sana. Mulai obrolan baru dengan agen ini untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa Pengaturan > Kendali Komputer.",
+  "error.backend.computerUseNotStartedInThread":
+    "Kendali Komputer tidak berjalan untuk {agent} di “{thread}”, jadi agen ini tidak dapat menggunakan aplikasi lain di sana. Mulai obrolan atau utas baru untuk mencoba lagi. Jika gagal lagi, mulai ulang OpenBot dan periksa Pengaturan > Kendali Komputer.",
   "error.backend.mcpAppReconnect":
     "{name} di ChatGPT meminta Anda masuk lagi. Hubungkan kembali {name} di ChatGPT, lalu tanya agen lagi.",
   "error.backend.mcpAppAutoReview":

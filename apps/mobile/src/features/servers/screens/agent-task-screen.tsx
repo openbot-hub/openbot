@@ -77,7 +77,7 @@ import { useThreadOlderMessages } from "@/features/servers/model/use-thread-olde
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
-import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
+import { useTurnStepLines, useWaitsForBackgroundWork } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -477,6 +477,7 @@ function AgentTaskChat({
     [agentId, serverId, taskId],
   );
   const threadWaits = useThreadWaits(serverId);
+  const waitsForBackgroundWork = useWaitsForBackgroundWork(serverId, agentId, taskId);
   const activePrompt = messages.findLast(
     (row) =>
       row.kind === "question" &&
@@ -950,12 +951,7 @@ function AgentTaskChat({
           chatBackground={chatBackground}
           onBack={leaveTask}
         />
-        <KeyboardGestureArea
-          style={{ flex: 1 }}
-          textInputNativeID="chat-composer-input"
-          interpolator="ios"
-          enableSwipeToDismiss
-        >
+        <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
           <ChatMessageList
             bubbleSurface={chatBackground}
             pullGesture={endPull.gesture}
@@ -970,6 +966,7 @@ function AgentTaskChat({
             canSend={canSend && !closed}
             online={online}
             activity={activity}
+            waitsForBackgroundWork={waitsForBackgroundWork}
             historyState={
               ready
                 ? "ready"

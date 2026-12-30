@@ -2,9 +2,11 @@ import type { RoutineCalendarMonthDay } from "@openbot/contracts/team-protocol/r
 import { addCalendarDays, type CalendarDay, calendarDayDate } from "@openbot/team-client/routine-calendar-dates";
 import { useQuery } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
-import { memo, type Ref, useImperativeHandle, useMemo, useRef } from "react";
+import { memo, type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import { type FlatList, I18nManager, type NativeScrollEvent, Pressable, View } from "react-native";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
+import Animated, { type SharedValue, useAnimatedScrollHandler } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
@@ -19,9 +21,12 @@ import { type FindScheduleOwner, scheduleOwnerColor } from "./use-schedule-owner
 
 const DOT_LIMIT = 3;
 const GRID_SIDE = 12;
+const RTL = I18nManager.isRTL;
+const PagerList = Animated.createAnimatedComponent(GestureFlatList<number>);
 
 function scrolledFromStart({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent): number {
-  return I18nManager.isRTL ? contentSize.width - contentOffset.x - layoutMeasurement.width : contentOffset.x;
+  "worklet";
+  return RTL ? contentSize.width - contentOffset.x - layoutMeasurement.width : contentOffset.x;
 }
 
 export interface SchedulePagerHandle {
@@ -34,6 +39,7 @@ export function SchedulePager({
   count,
   initialIndex,
   width,
+  position,
   renderPage,
   onIndexChange,
 }: {
@@ -41,6 +47,7 @@ export function SchedulePager({
   count: number;
   initialIndex: number;
   width: number;
+  position: SharedValue<number>;
   renderPage: (index: number) => React.ReactElement;
   onIndexChange: (index: number) => void;
 }) {
@@ -49,6 +56,7 @@ export function SchedulePager({
   const list = useRef<FlatList<number>>(null);
   const shown = useRef(initialIndex);
   const pages = useMemo(() => Array.from({ length: count }, (_, index) => index), [count]);
+  useEffect(() => position.set(shown.current), [position]);
   useImperativeHandle(
     ref,
     () => ({
@@ -59,6 +67,7 @@ export function SchedulePager({
         const animated = distance === 1 && !reducedMotion;
         if (!animated) {
           shown.current = next;
+          position.set(next);
           onIndexChange(next);
         }
         list.current?.scrollToOffset({ offset: next * width, animated });
@@ -66,13 +75,33 @@ export function SchedulePager({
       jump: (index) => {
         if (index === shown.current || index < 0 || index >= count) return;
         shown.current = index;
+        position.set(index);
         list.current?.scrollToOffset({ offset: index * width, animated: false });
       },
     }),
-    [count, onIndexChange, reducedMotion, width],
+    [count, onIndexChange, position, reducedMotion, width],
+  );
+  const reach = useCallback(
+    (index: number) => {
+      if (index === shown.current) return;
+      shown.current = index;
+      void haptics.selection();
+      onIndexChange(index);
+    },
+    [onIndexChange],
+  );
+  const onScroll = useAnimatedScrollHandler(
+    (event) => {
+      const before = Math.round(position.get());
+      const next = scrolledFromStart(event) / width;
+      position.set(next);
+      const index = Math.round(next);
+      if (index !== before && index >= 0 && index < count) scheduleOnRN(reach, index);
+    },
+    [count, position, reach, width],
   );
   return (
-    <GestureFlatList
+    <PagerList
       block={openingGesture}
       ref={list}
       horizontal
@@ -85,15 +114,9 @@ export function SchedulePager({
       initialNumToRender={1}
       maxToRenderPerBatch={1}
       windowSize={3}
-      scrollEventThrottle={16}
+      scrollEventThrottle={1}
       getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-      onScroll={(event) => {
-        const index = Math.round(scrolledFromStart(event.nativeEvent) / width);
-        if (index === shown.current || index < 0 || index >= count) return;
-        shown.current = index;
-        void haptics.selection();
-        onIndexChange(index);
-      }}
+      onScroll={onScroll}
       renderItem={({ item }) => renderPage(item)}
     />
   );

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { WatchVoiceSync } from "@/features/watch/watch-voice-sync";
 import { closeDictation, useDictation } from "../model/dictation";
 import { closeVoiceCall, useVoiceCall } from "../model/voice-call";
 import { DictationActivitySync } from "./dictation-activity-sync";
@@ -24,6 +25,7 @@ export function VoiceCallHost() {
       <DictationActivitySync />
       <DictationEdgeTab />
       {request && !dictation ? <VoiceCallSession key={request.id} request={request} /> : null}
+      <WatchVoiceSync />
       <VoiceCallActivitySync />
       <VoiceCallEdgeTab />
     </>

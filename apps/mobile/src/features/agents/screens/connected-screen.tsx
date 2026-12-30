@@ -103,6 +103,7 @@ import { LowPowerBlock, LowPowerSpacer, useLowPowerBanner } from "@/features/low
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import { useRatingAskGate } from "@/features/rating-ask/model/use-rating-ask-gate";
+import { drawerPerfProbe } from "@/features/screen-metrics/drawer-perf-probe";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
 import { workloadProbe } from "@/features/screen-metrics/workload-probe";
 import {
@@ -113,7 +114,7 @@ import {
   useHomeSearch,
 } from "@/features/search/components/home-search";
 import { setHomeSearchUnavailable } from "@/features/search/model/home-search-request";
-import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
+import { useAppDrawer, useServerSwitching } from "@/features/servers/components/app-drawer-shell";
 import { PlanLimitsHeaderButton } from "@/features/servers/components/plan-limits-header-button";
 import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
@@ -160,6 +161,9 @@ const ONBOARDING_EXIT = FadeOut.duration(220).easing(EASE_OUT);
 const CARD_MOVE = { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const LIST_DRAW_DISTANCE = 800;
 const LIST_DRAG_DRAW_DISTANCE = 4000;
+const LIST_SWITCH_DRAW_DISTANCE = 50;
+const LIST_DRAW_DISTANCE_STEP = 250;
+const LIST_DRAW_DISTANCE_STEP_MS = 50;
 const LIST_ROW_SIZE = 68;
 
 interface ChatRowTarget {
@@ -174,11 +178,9 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
   channel,
   serverId,
   channelAgents,
-  index,
   reveal,
   replies,
 }: ChatRowTarget & {
-  index: number;
   reveal: AgentListRevealState;
   replies?: readonly QueueEntry[] | undefined;
 }) {
@@ -189,7 +191,7 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
       entering={motion === "unpin" && !reveal.reducedMotion ? chatRowSlideIn : undefined}
       exiting={motion === "pin" ? chatRowSlideOut : undefined}
     >
-      <AgentListRowReveal index={index} reveal={reveal} skip={motion === "unpin"}>
+      <AgentListRowReveal reveal={reveal} skip={motion === "unpin"}>
         {agent ? (
           <>
             <AgentListRow agent={agent} />
@@ -353,7 +355,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const pane = variant === "pane";
   const { t, sourceText } = useText();
   const { isLoaderPresent } = useAppLoadingOverlay();
-  const { openDrawer } = useAppDrawer();
+  const { openDrawer, serverListShown } = useAppDrawer();
+  const serverSwitching = useServerSwitching();
   const workspace = useMobileWorkspaceReader();
   const chatOrder = useChatOrderPreference((state) => state.order);
   const sameListedAgents = chatOrder === "manual" ? sameAgentsApartFromMessage : sameAgentsApartFromPreview;
@@ -619,7 +622,17 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [finishGate],
   );
   const listReveal = useAgentListReveal(listReady, activeServer.id);
-  const cardMotionOff = listReveal.reducedMotion;
+  const cardMotionOff = listReveal.reducedMotion || listReveal.finished;
+  const listMissing = !listReady || sceneShows || onboarding.active;
+  useEffect(() => {
+    if (serverId && listMissing) serverListShown(serverId);
+  }, [serverId, listMissing, serverListShown]);
+  useEffect(() => {
+    if (serverId) drawerPerfProbe?.mark("selected");
+  }, [serverId]);
+  useEffect(() => {
+    if (serverId && listReveal.finished) drawerPerfProbe?.mark("shown");
+  }, [serverId, listReveal.finished]);
   const layoutStage = useCallback(
     (height: number) => {
       const edge = height - HOME_CARD_RADIUS;
@@ -655,12 +668,17 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return next;
   }, [items, collapsedSectionIds, listedUnreadAgentIds, unreadCounts, serverId]);
   const shownRows = useShownRows(rows);
-  const [rowActivation] = useState(createChatRowActivation);
+  const [activation, setActivation] = useState(() => ({ serverId, rows: createChatRowActivation() }));
+  if (activation.serverId !== serverId)
+    setActivation({ serverId, rows: createChatRowActivation({ asleep: serverSwitching }) });
+  const rowActivation = activation.rows;
+  useEffect(() => {
+    if (!serverSwitching) rowActivation.wake();
+  }, [rowActivation, serverSwitching]);
   useEffect(() => {
     if (!serverId) return;
-    rowActivation.reset();
     orderHold.cancel();
-  }, [rowActivation, orderHold, serverId]);
+  }, [orderHold, serverId]);
   useEffect(() => {
     rowActivation.setKeys(shownRows.map(listRowKey));
   }, [rowActivation, shownRows]);
@@ -688,20 +706,19 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     },
     [serverId, sidebarLayout, workspace],
   );
-  const rowOffset = hasPins ? 1 + pinnedAgents.length + pinnedChannels.length : 0;
   const renderRow = useCallback(
-    ({ item: row, index }: { item: ChatListRow; index: number }) => {
+    ({ item: row }: { item: ChatListRow }) => {
       const { item } = row;
       return item.kind === "waiting" ? (
-        <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
+        <AgentListRowReveal reveal={listReveal}>
           <AgentGroupHeader kind="waiting" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "unread" ? (
-        <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
+        <AgentListRowReveal reveal={listReveal}>
           <AgentGroupHeader kind="unread" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
-        <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
+        <AgentListRowReveal reveal={listReveal}>
           <SectionDropTarget sectionId={item.id}>
             <SidebarSectionHeader
               key={`${serverId}:${item.id}`}
@@ -724,7 +741,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           channel={item.channel}
           serverId={serverId}
           channelAgents={channelAgents}
-          index={index + rowOffset}
           reveal={listReveal}
         />
       ) : (
@@ -732,12 +748,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           agent={item.agent}
           serverId={serverId}
           replies={replyEntries.get(item.agent.id)}
-          index={index + rowOffset}
           reveal={listReveal}
         />
       );
     },
-    [serverId, channelAgents, listReveal, rowOffset, toggleSection, visibleSectionIds, replyEntries],
+    [serverId, channelAgents, listReveal, toggleSection, visibleSectionIds, replyEntries],
   );
   const renderItem = useCallback(
     (info: { item: ChatListRow; index: number }) => (
@@ -758,6 +773,18 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const listRef = useRef<LegendListRef>(null);
   const listOffset = useSharedValue(Number.NaN);
   const listSharedValues = useMemo(() => ({ scrollOffset: listOffset }), [listOffset]);
+  const [quietDrawDistance, setQuietDrawDistance] = useState(LIST_DRAW_DISTANCE);
+  if (serverSwitching && quietDrawDistance !== LIST_SWITCH_DRAW_DISTANCE)
+    setQuietDrawDistance(LIST_SWITCH_DRAW_DISTANCE);
+  useEffect(() => {
+    if (serverSwitching || quietDrawDistance >= LIST_DRAW_DISTANCE) return;
+    const timer = setTimeout(
+      () => setQuietDrawDistance((current) => Math.min(LIST_DRAW_DISTANCE, current + LIST_DRAW_DISTANCE_STEP)),
+      LIST_DRAW_DISTANCE_STEP_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [serverSwitching, quietDrawDistance]);
+  const drawDistance = dragging ? LIST_DRAG_DRAW_DISTANCE : quietDrawDistance;
   const columnWidth = useColumnWidth();
   const windowSize = useWindowDimensions();
   const estimatedListSize = useMemo(
@@ -1001,8 +1028,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
 
   const hasRows = rows.length > 0;
   const onListLoad = useCallback(() => {
+    drawerPerfProbe?.mark("list");
     listOffset.set(offsetRest);
-  }, [listOffset, offsetRest]);
+    serverListShown(serverId);
+  }, [listOffset, offsetRest, serverId, serverListShown]);
   const onListLayout = useCallback(
     (event: LayoutChangeEvent) => {
       dragScroll.current.viewport = event.nativeEvent.layout.height;
@@ -1040,8 +1069,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       .catch(() => undefined);
   }, [workspace]);
   const listItemLayoutAnimation = useMemo(
-    () => listLayoutMotion(listReveal.finished, listReveal.reducedMotion),
-    [listReveal.finished, listReveal.reducedMotion],
+    () => listLayoutMotion(listReveal.finished && !serverSwitching, listReveal.reducedMotion),
+    [listReveal.finished, listReveal.reducedMotion, serverSwitching],
   );
   const listStyle = useMemo(
     () => ({ marginLeft: insets.left, marginRight: insets.right }),
@@ -1059,7 +1088,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     () => (
       <View>
         <View onLayout={onStageLayout}>
-          <AgentListRowReveal index={0} reveal={listReveal}>
+          <AgentListRowReveal reveal={listReveal}>
             {hasSelectedServer ? <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} /> : null}
             {hasSelectedServer ? <OtaUpdateSpacer banner={otaBanner} /> : null}
             {hasSelectedServer ? <LowPowerSpacer banner={lowPowerBanner} /> : null}
@@ -1266,7 +1295,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   recycleItems={false}
                   estimatedItemSize={LIST_ROW_SIZE}
                   estimatedListSize={estimatedListSize}
-                  drawDistance={dragging ? LIST_DRAG_DRAW_DISTANCE : LIST_DRAW_DISTANCE}
+                  drawDistance={drawDistance}
                   onViewableItemsChanged={rowActivation.showVisible}
                   onTouchStart={startListTouch}
                   onTouchEnd={endListTouch}

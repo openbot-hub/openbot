@@ -3,6 +3,7 @@ import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts
 import { removeAttachmentReferences } from "@openbot/contracts/attachment-references";
 import type { AttachmentSummary, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
 import { canPreviewAttachment, MESSAGE_REACTIONS, MORE_MESSAGE_REACTIONS } from "@openbot/contracts/ipc";
+import { LONG_MESSAGE_CHARACTERS, longMessagePreview, streamedMessageStart } from "@openbot/contracts/long-message";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import { ATTACHMENT_PREVIEW_SOURCE_TYPES } from "@openbot/contracts/team-protocol/attachment-preview-v1";
@@ -87,11 +88,8 @@ import { nextStreamingReveal, type StreamingRevealChunk, StreamingRevealContext 
 import { VideoGeneration } from "./VideoGeneration";
 import { createViewportVisibility } from "./viewport-visibility";
 
-const LONG_MESSAGE_CHARACTERS = 20_000;
 const LARGE_UNCOPIED_IMAGE_BYTES = 8 * 1024 * 1024;
 const MEDIA_ARRIVAL_MS = 4000;
-const MESSAGE_PREVIEW_CHARACTERS = 3_000;
-const STREAMED_LINE_END_CHARACTERS = 2_000;
 const IMAGE_SCAN_CHARACTERS = 100_000;
 const MESSAGE_STATE_SET_LIMIT = 500;
 const expandedLongMessages = new Set<string>();
@@ -125,24 +123,6 @@ function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>)
   if (previous.size !== next.size) return false;
   for (const item of previous) if (!next.has(item)) return false;
   return true;
-}
-
-function textStart(text: string, end: number): string {
-  const last = text.charCodeAt(end - 1);
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end).trimEnd();
-}
-
-function messagePreview(text: string): string {
-  const lineEnd = text.lastIndexOf("\n", MESSAGE_PREVIEW_CHARACTERS);
-  return textStart(text, lineEnd > MESSAGE_PREVIEW_CHARACTERS / 2 ? lineEnd : MESSAGE_PREVIEW_CHARACTERS);
-}
-
-function streamedMessageStart(text: string): string {
-  const latestEnd = LONG_MESSAGE_CHARACTERS + STREAMED_LINE_END_CHARACTERS;
-  const lineEnd = text.slice(0, latestEnd).indexOf("\n", LONG_MESSAGE_CHARACTERS);
-  if (lineEnd < 0 && text.length <= latestEnd) return text;
-  const start = textStart(text, lineEnd < 0 ? latestEnd : lineEnd);
-  return start.length < text.trimEnd().length ? start : text;
 }
 
 export function conversationBubbleVariant(message: AgentMessage): BubbleVariant {
@@ -434,7 +414,7 @@ export function MessageBody(props: {
   });
   const foldText = (text: string) => {
     if (props.pages?.ids.size || text.length <= LONG_MESSAGE_CHARACTERS) return text;
-    return streamed() ? streamedMessageStart(text) : messagePreview(text);
+    return streamed() ? streamedMessageStart(text) : longMessagePreview(text);
   };
   const foldedText = createMemo(() => foldText(fullText()));
   const longMessage = createMemo(() => foldedText().length < fullText().length);

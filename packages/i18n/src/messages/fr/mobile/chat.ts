@@ -454,6 +454,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Un fichier",
   "mobile.chat.message.text": "Texte du message",
+  "mobile.chat.message.showFull": "Afficher tout le message",
   "mobile.chat.message.addReaction": "Ajouter une réaction",
   "mobile.chat.message.react": "Réagir avec {emoji}",
   "mobile.chat.message.moreEmoji": "Plus d’emoji",
@@ -667,6 +668,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Réflexion…",
   "mobile.chat.activity.starting": "Démarrage de {provider}…",
   "mobile.chat.activity.waitingForProvider": "En attente de {provider}…",
+  "mobile.chat.activity.backgroundWork": "En attente du travail en arrière-plan…",
   "mobile.chat.providerSilent": {
     one: "{provider} n’a rien envoyé depuis {count} minute.",
     other: "{provider} n’a rien envoyé depuis {count} minutes.",

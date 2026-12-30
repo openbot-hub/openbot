@@ -587,6 +587,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "オフライン",
   "mobile.settings.voice.gptLive.status.update": "そのコンピューターに新しい OpenBot が必要です",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT で Codex にサインイン",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "エージェントとの音声会話では、このスマートフォンの代わりに Gemini Live Voice が聞き取り、話します。サーバーの Gemini API キーを使い、料金は Google からキーの所有者に請求されます。あなたの声はこのスマートフォンと Google の間で送られ、Google がエージェントの返信を話します。ほかのサーバーではこのスマートフォンの音声を使います。",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "オーナーまたは管理者が、コンピューターの OpenBot のサーバー設定で Gemini API キーを保存します。",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API キーが必要です",
   "mobile.settings.voice.server.title": "音声サーバー",
   "mobile.settings.voice.server.footer":
     "デスクトップと同じく、Speaches や Kokoro-FastAPI など、OpenAI の /v1/audio ルートを持つ自分のサーバーです。OpenBot は録音と返信のテキストをそのアドレスにだけ送ります。同じネットワークなど、電話からそのアドレスに接続できる必要があります。",
@@ -617,6 +623,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "デフォルト",
   "mobile.settings.agents.on": "オン",
   "mobile.settings.agents.off": "オフ",
+  "mobile.settings.agents.viewOnly": "表示のみ",
+  "mobile.settings.agents.full": "フル",
   "mobile.settings.agents.count": "{total} 件中 {on} 件がオン",
   "mobile.settings.agents.followDefault": "デフォルト ({value})",
   "mobile.settings.agents.default": "デフォルト",

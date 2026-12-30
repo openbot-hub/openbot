@@ -447,6 +447,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "画像を写真に保存", other: "{count} 枚の画像を写真に保存" },
   "mobile.chat.message.oneFile": "ファイルを1つ",
   "mobile.chat.message.text": "メッセージのテキスト",
+  "mobile.chat.message.showFull": "メッセージ全体を表示",
   "mobile.chat.message.addReaction": "リアクションを追加",
   "mobile.chat.message.react": "{emoji} でリアクション",
   "mobile.chat.message.moreEmoji": "その他の絵文字",
@@ -654,6 +655,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "考え中…",
   "mobile.chat.activity.starting": "{provider} を起動しています…",
   "mobile.chat.activity.waitingForProvider": "{provider} を待っています…",
+  "mobile.chat.activity.backgroundWork": "バックグラウンド作業を待っています…",
   "mobile.chat.providerSilent": {
     other: "{provider} からの更新が {count} 分間ありません。",
   },

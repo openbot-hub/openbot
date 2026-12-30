@@ -14,6 +14,9 @@ import { hostScheduleFilter, type ScheduleFilter } from "./schedule-view";
 
 const DAY_MS = 86_400_000;
 export const WEEK_DAYS = 7;
+export const MONTH_RADIUS = 134;
+export const PICKER_YEARS = 10;
+export const WEEK_RADIUS = 580;
 const SCHEDULE_WEEK_STARTS_ON = 1;
 
 type LoadRoutineMonth = MobileWorkspaceContextValue["loadRoutineMonth"];
@@ -39,6 +42,10 @@ export function monthsBetween(from: CalendarDay, to: CalendarDay): number {
 
 export function scheduleWeekStart(day: CalendarDay): CalendarDay {
   return calendarWeekStart(day, SCHEDULE_WEEK_STARTS_ON);
+}
+
+export function middleOfWeek(weekStart: CalendarDay): CalendarDay {
+  return addCalendarDays(weekStart, 3);
 }
 
 export function monthGrid(month: CalendarDay): { start: CalendarDay; weeks: number } {

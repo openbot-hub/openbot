@@ -51,6 +51,7 @@ import {
   useVoiceProfile,
 } from "@/features/voice/model/voice-profile";
 import { useVoiceSettings } from "@/features/voice/model/voice-settings";
+import { useWatchAudio } from "@/features/voice/model/watch-audio";
 import { subscribeSpokenReplies } from "@/features/workspace/model/spoken-reply-events";
 import { haptics } from "@/shared/lib/haptics";
 import { EASE_OUT } from "@/shared/lib/motion-values";
@@ -96,7 +97,7 @@ function interruptsReply(heard: string, reply: string): boolean {
   return said.replace(/ /g, "").length >= INTERRUPTION_MIN_LETTERS && !echoesReply(said, reply);
 }
 
-function speakingPulse(level: SharedValue<number>): void {
+export function speakingPulse(level: SharedValue<number>): void {
   level.set(
     withRepeat(
       withTiming(0.55, { duration: SPEAKING_PULSE_MS, easing: Easing.inOut(Easing.ease) }),
@@ -262,19 +263,20 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
   const voiceProfile = useVoiceProfile((current) => current.embedding);
   const profileReady = useVoiceProfile((current) => current.ready);
   const carPlay = useCarPlayConnected();
+  const watch = useWatchAudio();
   const carOnlyMyVoice = useVoiceSettings((current) => current.carOnlyMyVoice);
   const carProfile = useCarVoiceProfile((current) => current.embedding);
   const carProfileReady = useCarVoiceProfile((current) => current.ready);
   useEffect(() => {
-    if (!state.open || carPlay) return;
+    if (!state.open || carPlay || watch) return;
     if (!profileReady) void loadVoiceProfile();
     else void applyVoiceProfile(onlyMyVoice ? voiceProfile : null);
-  }, [state.open, carPlay, profileReady, onlyMyVoice, voiceProfile]);
+  }, [state.open, carPlay, watch, profileReady, onlyMyVoice, voiceProfile]);
   useEffect(() => {
-    if (!state.open || !carPlay) return;
+    if (!state.open || !carPlay || watch) return;
     if (!carProfileReady) void loadCarVoiceProfile();
     else void applyVoiceProfile(carOnlyMyVoice ? carProfile : null);
-  }, [state.open, carPlay, carProfileReady, carOnlyMyVoice, carProfile]);
+  }, [state.open, carPlay, watch, carProfileReady, carOnlyMyVoice, carProfile]);
   useEffect(() => {
     const module = speechNative;
     if (!converses || !module || !conversationAudioSupported) return;

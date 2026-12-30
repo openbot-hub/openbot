@@ -68,6 +68,8 @@
     "./studio-explore-catalog": "./src/studio-explore-catalog.ts",
     "./hosted-server-wake": "./src/hosted-server-wake.ts",
     "./focus-use": "./src/focus-use.ts",
+    "./gemini-live-languages": "./src/gemini-live-languages.ts",
+    "./gemini-live-session": "./src/gemini-live-session.ts",
     "./meet-transcript": "./src/meet-transcript.ts",
     "./conversation-visibility": "./src/conversation-visibility.ts",
     "./agent-message-text": "./src/agent-message-text.ts",

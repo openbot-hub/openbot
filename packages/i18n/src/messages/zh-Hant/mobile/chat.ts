@@ -429,6 +429,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "把圖片儲存到照片", other: "把 {count} 張圖片儲存到照片" },
   "mobile.chat.message.oneFile": "單個檔案",
   "mobile.chat.message.text": "訊息內容",
+  "mobile.chat.message.showFull": "顯示完整訊息",
   "mobile.chat.message.addReaction": "新增表情回應",
   "mobile.chat.message.react": "回應 {emoji}",
   "mobile.chat.message.moreEmoji": "更多表情符號",
@@ -635,6 +636,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "思考中…",
   "mobile.chat.activity.starting": "正在啟動 {provider}…",
   "mobile.chat.activity.waitingForProvider": "等待 {provider} 中…",
+  "mobile.chat.activity.backgroundWork": "正在等待背景任務…",
   "mobile.chat.providerSilent": {
     other: "{provider} 已有 {count} 分鐘沒有傳送任何更新。",
   },

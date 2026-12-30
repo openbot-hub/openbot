@@ -15,17 +15,17 @@ import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentPreviewKind } from "../model/attachment-file-preview";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
 import { savedDownloadOf, useAutomaticDownload } from "../model/large-files";
-import { type MessageFileTarget, messageFileTarget, messageLinkFileTargets } from "../model/message-file-target";
+import {
+  type MessageFileActionsOf,
+  type MessageFileTarget,
+  messageFileTarget,
+  messageLinkFileTargets,
+  type OpenMessageFile,
+} from "../model/message-file-target";
 import { imageFileDimensions, shareLocalAttachment, showFileFailure } from "./attachment-preview";
 import { type LocalImage, LocalImageViewer } from "./chat-image-viewer";
 import { openFilePreview } from "./use-attachment-preview";
 import { mediaFile, messageFileCopy, writeMediaFile } from "./use-media-file";
-
-export interface OpenMessageFile {
-  code: (text: string) => (() => void) | null;
-  link: (href: string) => (() => void) | null;
-  image: (href: string) => (() => void) | null;
-}
 
 export const ChatFileActionsContext = createContext<OpenMessageFile | undefined>(undefined);
 
@@ -273,6 +273,25 @@ export function useMessageFileOpener(serverId: string) {
   ) : null;
 
   return { open, viewer };
+}
+
+export function MessageFileLinks({
+  serverId,
+  fileActions,
+  children,
+}: {
+  serverId: string;
+  fileActions: MessageFileActionsOf;
+  children: ReactNode;
+}) {
+  const { open, viewer } = useMessageFileOpener(serverId);
+  const actions = useMemo(() => fileActions(open), [fileActions, open]);
+  return (
+    <ChatFileActionsContext value={actions}>
+      {children}
+      {viewer}
+    </ChatFileActionsContext>
+  );
 }
 
 export function SharedFileLinks({ serverId, children }: { serverId: string; children: ReactNode }) {

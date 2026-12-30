@@ -44,6 +44,7 @@
 @import "@openbot/ui/features/files/files.css";
 @import "@openbot/ui/features/settings/settings-modal.css";
 @import "../features/settings/settings-modal.css";
+@import "../features/wisper/wisper.css";
 @import "@openbot/ui/features/window/page-header.css";
 @import "@openbot/ui/features/window/page-rail.css";
 @import "../features/window/window.css";

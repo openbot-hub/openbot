@@ -22,7 +22,17 @@ function talkPreference(key: string) {
 const preferences = {
   voice: talkPreference("openbot:voice-talk-key"),
   glide: talkPreference("openbot:glide-talk-key"),
+  wisper: talkPreference("openbot:wisper-talk-key"),
 };
+
+export function defaultScopeTalkKey(platform: TalkKeyPlatform, scope: keyof typeof preferences): TalkKey {
+  if (scope === "wisper") {
+    if (platform === "darwin") return { ctrl: false, alt: true, shift: true, meta: false, code: null };
+    if (platform === "linux") return { ctrl: true, alt: true, shift: false, meta: false, code: "Space" };
+    return { ctrl: true, alt: true, shift: false, meta: false, code: null };
+  }
+  return defaultTalkKey(platform);
+}
 const [keyLayout, setKeyLayout] = createSignal<KeyLayout | undefined>(undefined);
 let layoutAsked = false;
 
@@ -53,7 +63,7 @@ export function useVoiceTalkKey(
   askKeyLayout();
   return () => {
     const platform = appPlatform?.() ?? currentDevicePlatform();
-    return { key: preferences[scope].mode() ?? defaultTalkKey(platform), platform, layout: keyLayout() };
+    return { key: preferences[scope].mode() ?? defaultScopeTalkKey(platform, scope), platform, layout: keyLayout() };
   };
 }
 
@@ -62,6 +72,6 @@ export function setVoiceTalkKey(
   platform: TalkKeyPlatform,
   scope: keyof typeof preferences = "voice",
 ): void {
-  const saved = key && !sameTalkKey(key, defaultTalkKey(platform)) ? key : null;
+  const saved = key && !sameTalkKey(key, defaultScopeTalkKey(platform, scope)) ? key : null;
   preferences[scope].save(saved);
 }

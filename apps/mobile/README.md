@@ -26,6 +26,12 @@ message that it sends before Android mounts its web view, or after Android remov
 rejects these calls, and the rejection shows as a console error. The DOM component asks for the
 props again when it is ready.
 
+expo-router 58.0.35 is patched in `patches/expo-router@58.0.35.patch`. One part keeps the router of the
+newest root when an Android activity starts again. The other part takes the first window metrics from
+`openBotWindowlessMetrics` (`src/features/car-play/windowless-metrics.ts`). Android has no metrics when a
+car or a watch starts the app with no activity, and the safe area provider at the root of the router then
+renders nothing.
+
 expo-splash-screen 58.0.15 is patched in `patches/expo-splash-screen@58.0.15.patch` so Android 12
 and 13 get no splash exit animation listener. With the listener, the platform hides the starting
 window on the first draw, and the app crashes when that window is already gone. Gradle links the
@@ -96,7 +102,12 @@ It also gives a letter typed at the edge of a colored part, such as an @ mention
 the field. React Native copies the color of the letter before the cursor, or of the first letter when
 the cursor is at the start. The new letter then had the color of the mention, so the field wrote its
 text again to correct it, and the Japanese conversion stopped. Remove this part when React Native no
-longer copies the color there. Remove the setting when all parts are gone.
+longer copies the color there.
+
+A text field that becomes empty also goes back to its default typing style. Without this, the text
+typed after a deleted @ mention kept the color of the mention. Remove this part when
+`_updateTypingAttributes` in a React Native release resets the style of an empty field. 0.89.1 does
+not. Remove the setting when all parts are gone.
 
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
@@ -606,7 +617,7 @@ Check the shortcuts on an iPhone, also with the app removed from the app switche
 
 Settings > Voice (`src/features/voice/screens/voice-settings-screen.tsx`) is one page: Preferred
 languages, Speech recognition and Reply voice, then the settings of the chosen models, the
-conversation settings and GPT live voice.
+conversation settings, GPT live voice and Gemini live voice. Only one live voice is on at a time.
 
 - The model pages (`voice-models-screen.tsx`, route `settings/voice-models?kind=listen|speak`) list
   the models of `src/features/voice/model/voice-models.ts`. A header menu filters them (all, on the

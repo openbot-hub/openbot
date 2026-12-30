@@ -288,6 +288,12 @@ import type {
   FollowUpServerStatus,
   FollowUpSnapshot,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type {
+  GeminiLiveVoiceAskRequest,
+  GeminiLiveVoiceSessionResponse,
+  GeminiLiveVoiceStartRequest,
+  GeminiLiveVoiceStatus,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
@@ -999,6 +1005,11 @@ export interface MobileWorkspaceContextValue {
   canUseLiveVoice: (serverId: string) => boolean;
   canGiveLiveVoiceLanguages: (serverId: string) => boolean;
   hostKeepsLiveVoiceWords: (serverId: string) => boolean;
+  canUseGeminiLive: (serverId: string) => boolean;
+  loadGeminiLiveStatus: (serverId: string) => Promise<GeminiLiveVoiceStatus>;
+  startGeminiLive: (input: GeminiLiveVoiceStartRequest, serverId: string) => Promise<GeminiLiveVoiceSessionResponse>;
+  askGeminiLive: (input: GeminiLiveVoiceAskRequest, serverId: string) => Promise<void>;
+  stopGeminiLive: (sessionId: string, serverId: string) => Promise<void>;
   canUseAgentVoices: (serverId: string) => boolean;
   loadAgentVoices: (serverId: string) => Promise<AgentVoiceEntry[]>;
   setAgentLiveVoice: (agentId: string, live: CodexLiveVoice | null, serverId: string) => Promise<AgentVoiceEntry[]>;
@@ -1221,6 +1232,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseLiveVoice"
   | "canGiveLiveVoiceLanguages"
   | "hostKeepsLiveVoiceWords"
+  | "canUseGeminiLive"
   | "canUseAgentVoices"
   | "attachmentLimit"
   | "attachmentSupport"

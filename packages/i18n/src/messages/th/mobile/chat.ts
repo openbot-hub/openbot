@@ -426,6 +426,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { other: "บันทึกรูปภาพ {count} รูปลงในรูปภาพ" },
   "mobile.chat.message.oneFile": "หนึ่งไฟล์",
   "mobile.chat.message.text": "ข้อความ",
+  "mobile.chat.message.showFull": "แสดงข้อความทั้งหมด",
   "mobile.chat.message.addReaction": "เพิ่มรีแอคชัน",
   "mobile.chat.message.react": "แสดงรีแอคชันด้วย {emoji}",
   "mobile.chat.message.moreEmoji": "อีโมจิเพิ่มเติม",
@@ -619,6 +620,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "กำลังคิด…",
   "mobile.chat.activity.starting": "กำลังเริ่ม {provider}…",
   "mobile.chat.activity.waitingForProvider": "กำลังรอ {provider}…",
+  "mobile.chat.activity.backgroundWork": "กำลังรองานเบื้องหลัง…",
   "mobile.chat.providerSilent": {
     other: "{provider} ไม่ได้ส่งความคืบหน้ามาเป็นเวลา {count} นาที",
   },

@@ -420,6 +420,7 @@ export const queryKeys = {
     routineId,
     "activity",
   ],
+  geminiLiveStatus: (serverId: string) => ["gemini-live-status", serverId],
   chatQueue: (...target: [] | [serverId: string] | [serverId: string, agentId: string]) => ["chat-queue", ...target],
   chatAttachment: (serverId: string, attachmentId: string) => ["chat-attachment", serverId, attachmentId],
   chatAttachments: (serverId: string) => ["chat-attachment", serverId],

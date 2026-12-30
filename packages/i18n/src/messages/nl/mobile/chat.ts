@@ -408,6 +408,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Eén bestand",
   "mobile.chat.message.text": "Berichttekst",
+  "mobile.chat.message.showFull": "Hele bericht tonen",
   "mobile.chat.message.addReaction": "Voeg reactie toe",
   "mobile.chat.message.react": "Reageer met {emoji}",
   "mobile.chat.message.moreEmoji": "Meer emoji",
@@ -622,6 +623,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Nadenken…",
   "mobile.chat.activity.starting": "{provider} wordt gestart…",
   "mobile.chat.activity.waitingForProvider": "Wachten op {provider}…",
+  "mobile.chat.activity.backgroundWork": "Wachten op achtergrondwerk…",
   "mobile.chat.providerSilent": {
     one: "{provider} heeft al {count} minuut geen update gestuurd.",
     other: "{provider} heeft al {count} minuten geen update gestuurd.",

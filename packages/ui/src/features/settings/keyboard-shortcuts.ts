@@ -3,6 +3,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { type HotkeyChord, matchesKeyboardEvent, normalizeHotkey, PUNCTUATION_CODE_MAP } from "@tanstack/hotkeys";
 import {
   isTalkKeyCode,
+  type KeyLayout,
   sameTalkKey,
   type TalkKey,
   type TalkKeyPlatform,
@@ -375,11 +376,12 @@ export function serializeShortcutOverrides(overrides: ShortcutOverrides): string
 const SYMBOL_TEXT: Record<TalkKeySymbol, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘", enter: "↩" };
 
 export function shortcutText(
-  key: ShortcutChord,
+  key: TalkKey,
   platform: TalkKeyPlatform,
   translate: (key: AppTextKey) => string,
+  layout?: KeyLayout,
 ): string {
-  const parts = talkKeyParts({ key, platform }).map((part) => {
+  const parts = talkKeyParts({ key, platform, layout }).map((part) => {
     if ("symbol" in part) return SYMBOL_TEXT[part.symbol];
     if ("text" in part) return translate(part.text);
     return part.cap;

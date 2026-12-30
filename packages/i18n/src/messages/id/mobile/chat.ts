@@ -471,6 +471,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { other: "Simpan {count} gambar ke Foto" },
   "mobile.chat.message.oneFile": "Satu file",
   "mobile.chat.message.text": "Teks pesan",
+  "mobile.chat.message.showFull": "Tampilkan pesan lengkap",
   "mobile.chat.message.addReaction": "Tambah reaksi",
   "mobile.chat.message.react": "Beri reaksi {emoji}",
   "mobile.chat.message.moreEmoji": "Emoji lainnya",
@@ -675,6 +676,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Berpikir…",
   "mobile.chat.activity.starting": "Memulai {provider}…",
   "mobile.chat.activity.waitingForProvider": "Menunggu {provider}…",
+  "mobile.chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
   "mobile.chat.providerSilent": { other: "{provider} belum mengirim pembaruan selama {count} menit." },
   "mobile.chat.noAnswerTitle": "Belum ada jawaban",
   "mobile.chat.noAnswerRetry":

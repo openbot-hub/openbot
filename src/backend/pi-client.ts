@@ -47,8 +47,10 @@ import {
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
+  type McpSessionChat,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  mcpSessionChat,
   sessionMcpScope,
   sessionMcpServers,
   usableMcpServers,
@@ -1244,10 +1246,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       keyExtension = yield* this.#keyExtension();
       const mcpServerKeys = piMcpServerKeys(handoff.servers);
       const refusedMcpServers = new Set<string>();
+      const chat = mcpSessionChat(sessionMcpScope(params));
       rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: thread?.closed ?? false }));
       rpc.on("record", (record) => {
         if (record.type === "extension_ui_request" && record.method === "notify")
-          for (const name of this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? ""))
+          for (const name of this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? "", chat))
             refusedMcpServers.add(name);
         if (thread && !thread.closed) this.#record(thread, record);
         else cancelPiDialog(rpc, record);
@@ -1899,12 +1902,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     ).catch(() => undefined);
   }
 
-  #reportMcpStartFailures(keys: ReadonlyMap<string, string>, message: string): string[] {
+  #reportMcpStartFailures(keys: ReadonlyMap<string, string>, message: string, chat: McpSessionChat | null): string[] {
     const failures = piMcpStartFailures(message, keys);
     for (const failure of failures)
       this.emit("notification", {
         method: "mcpServer/startupStatus/updated",
-        params: { ...failure, error: this.#redact(failure.error) },
+        params: { ...failure, error: this.#redact(failure.error), chat },
       });
     return failures.flatMap(({ name, failureReason }) => (failureReason === "reauthenticationRequired" ? [name] : []));
   }

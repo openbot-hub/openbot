@@ -925,7 +925,7 @@ that result and the results after it again without it. The locked instructions a
 normal result.
 
 Gemini can also repeat a request after its answer, with no new speech. The client then sends no `ask`
-and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
+and gives the model the mark with `SILENT` (`isRepeat` in `packages/team-client/src/gemini-live-session.ts`). It
 compares the request with the last speech of the user. After a `voiceActivity` start, the request is
 sent, also when no transcript comes. One sentence can give more than one call, and each of them is
 sent. The client counts the starts, so two sentences close together can send two requests. When the voice
@@ -1765,8 +1765,9 @@ beside the frozen keys of the `snapshot` of the `runtime-snapshot` event: one en
 chat or thread, with `botId`, `taskId` (`null` for the agent's chat) and `since`. The host adds it only
 for a connection that advertises the capability, and filters it as the rest of the snapshot. The
 desktop and the web client show a waiting row with a timer in the chat or the thread until the job
-wakes the agent. A host without the capability never sends it, so the client shows no row. Only a
-Claude agent reports background work. The iPhone app does not show the row.
+wakes the agent. A host without the capability never sends it, so the client shows no row. The
+mobile app shows the row with no timer, only while it is online. Claude, Copilot, Gemini (Antigravity)
+and Muse agents report background work.
 
 ### Plan steps
 
