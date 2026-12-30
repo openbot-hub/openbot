@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { steerAnswerNoteIds, type TurnTimelineEntry } from "@openbot/contracts/conversation-narration";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
@@ -57,6 +59,7 @@ interface Report {
   twice?: Finished & { prompts: LogEntry[] };
   answerBeforeSteer?: { status: string | null; items: CompletedItem[] };
   codeBeforeSteer?: Record<string, { status: string | null; items: CompletedItem[] }>;
+  readLate?: Record<string, { items: CompletedItem[]; reply: string[] }>;
   beforeAnswer?: Finished & { events: string[] };
   wrongTurn?: { refused: string; prompts: number };
   afterTurn?: { refused: string; prompts: number };
@@ -172,6 +175,7 @@ function steer(
   turnId: string,
   text: string,
   steerDuringCommand = false,
+  messageId = `delivery-${text}`,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -179,7 +183,7 @@ function steer(
       {
         threadId: thread,
         expectedTurnId: turnId,
-        clientUserMessageId: `delivery-${text}`,
+        clientUserMessageId: messageId,
         steerDuringCommand,
         input: [{ type: "text", text, text_elements: [] }],
       },
@@ -417,6 +421,51 @@ try {
     ],
     "A reply that ended before a subagent runs a command must stay apart from the report after it.",
   );
+
+  report.readLate = {};
+  for (const prompt of ["old step", "old answer", "open answer", "fast reply on an old CLI"]) {
+    const oldCli = prompt === "fast reply on an old CLI";
+    const { items, stop } = collectCompletedItems(client, thread);
+    const readTurn = await startTurn(client, thread, log, prompt);
+    await waitFor("the first command to end", () => items.some((item) => item.type === "toolCall"), 10_000);
+    const messageId = randomUUID();
+    assert.equal(await steer(client, thread, readTurn.id, "why is it slow?", false, messageId), readTurn.id);
+    assert.equal((await readTurn.done).status, "completed");
+    stop();
+    const at = (second: number) => new Date(second * 1000).toISOString();
+    const input = { kind: "input", turnId: readTurn.id, turnStartedAt: at(0), fromPerson: true } as const;
+    const entries: TurnTimelineEntry[] = [
+      { ...input, id: "first", createdAt: at(0), steered: false },
+      { ...input, id: messageId, createdAt: at(1), steered: true },
+      ...items.flatMap((item, index): TurnTimelineEntry[] =>
+        item.id && item.phase === "commentary"
+          ? [
+              {
+                kind: "note",
+                turnId: readTurn.id,
+                id: item.id,
+                text: item.text ?? "",
+                createdAt: at(index + 2),
+                streaming: false,
+              },
+            ]
+          : [],
+      ),
+    ];
+    const replies = steerAnswerNoteIds(entries);
+    const reply = items.filter((item) => item.id && replies.has(item.id)).map((item) => item.text?.trim() ?? "");
+    report.readLate[prompt] = { items, reply };
+    assert.deepEqual(
+      reply,
+      [`${oldCli ? "The first request is done.\n\n" : ""}It is slow because the disk is full.`],
+      `A text that Gemini was already writing must not count as the reply to a later message (${prompt}).`,
+    );
+    assert.deepEqual(
+      items.filter((item) => item.phase === "final_answer").map((item) => item.text?.trim()),
+      [...(prompt === "old step" || oldCli ? [] : ["The first request is done."]), "All done."],
+      `Only a finished answer stays a reply of its own (${prompt}).`,
+    );
+  }
 
   const slow = await startTurn(client, thread, log, "slow start");
   const beforeSlow = await readJsonl<LogEntry>(log);

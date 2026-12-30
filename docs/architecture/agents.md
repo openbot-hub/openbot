@@ -1618,6 +1618,9 @@ a paused workflow.
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
   approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
+  An approval passes its input on unchanged, so the prompt of an agent step says when a person approved that input
+  (`approvedInputNote`), directly or through conditions that read only approved text. The note stands before the input block, names the approved inputs when
+  only some of them are, and covers only that text: no attached file and no other value that the task holds. The agent step after that one gets no note, because the person did not see the answer that it reads.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with

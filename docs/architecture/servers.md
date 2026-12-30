@@ -870,6 +870,19 @@ setup asks for a thinking level above minimal; the client then resumes the sessi
 that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
 normal result.
 
+Gemini can also repeat a request after its answer, with no new speech. The client then sends no `ask`
+and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
+compares the request with the last speech of the user. After a `voiceActivity` start, the request is
+sent, also when no transcript comes. One sentence can give more than one call, and each of them is
+sent. The client counts the starts, so two sentences close together can send two requests. When the voice
+speaks between them, the first start stays valid if the next one comes less than 10 s later
+(`QUICK_SPEECH_MS`), because Gemini can hand over the first request late. The words of the next speech
+discard it when they show that it was small talk. When this is not clear, the client sends the request,
+so one repeat can pass. When Google sends no `voiceActivity`, only a transcript shows new speech: the
+client keeps the call open and sends it when the words come, or when the connection ends less than 2 s
+later. A request counts as answered from the first part of its answer (`more`), but not from the notice
+of an approval that waits. A request that failed, or that comes on a new connection, is sent again.
+
 When a call ends, the client puts the words that it did not send with an `ask` in the message box of the
 agent, as unsent text after the text that is there (`keepSpokenWords` in `composer-store.ts`). It does this
 for each end: the End button, another chat, a lost connection and a session that the host ends. When the

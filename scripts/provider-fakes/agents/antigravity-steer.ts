@@ -14,6 +14,9 @@ const CODE_PROMPT_SENDS_IDS = new Map([
   ["code during a command", true],
   ["code while a subagent works", true],
 ]);
+const LATE_READ_PROMPTS = new Set(["old step", "old answer", "open answer", "fast reply on an old CLI"]);
+const LATE_CHUNK_MS = 1_300;
+const readingLate = new Map<string, string>();
 const SUBAGENT_CHAT_ID = "bfd7243b-548d-4f0d-846e-391aaf46b57d";
 const sessionCwds = new Map<string, string>();
 const STARTED_AT = new Date().toISOString();
@@ -78,6 +81,62 @@ function finishCodeAfterSteer(peer: AcpPeer, request: AcpRequest, sessionId: str
   }, 200);
 }
 
+function runReadCommand(peer: AcpPeer, sessionId: string, call: string): void {
+  const toolCallId = `tool-late-${call}`;
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "ls",
+    kind: "execute",
+    status: "in_progress",
+  });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function finishFastReply(peer: AcpPeer, request: AcpRequest, sessionId: string): void {
+  sayStep(peer, sessionId, "The first request is done.", undefined);
+  peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+  sayStep(peer, sessionId, "\n\nIt is slow because", undefined);
+  setTimeout(() => {
+    sayStep(peer, sessionId, " the disk is full.", undefined);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used: 110, size: 1000 });
+    runReadCommand(peer, sessionId, "new");
+    sayStep(peer, sessionId, "All done.", undefined);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used: 120, size: 1000 });
+    answer(peer, request);
+  }, LATE_CHUNK_MS);
+}
+
+function finishLateRead(peer: AcpPeer, request: AcpRequest, sessionId: string, work: string): void {
+  if (work === "fast reply on an old CLI") {
+    setTimeout(() => finishFastReply(peer, request, sessionId), 200);
+    return;
+  }
+  const open = work === "open answer";
+  if (open) peer.update(sessionId, { sessionUpdate: "usage_update", used: 90, size: 1000 });
+  setTimeout(
+    () => {
+      if (open) sayStep(peer, sessionId, " is done.", "step-5");
+      else
+        sayStep(
+          peer,
+          sessionId,
+          work === "old step" ? "I read the next file." : "The first request is done.",
+          "step-5",
+        );
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+      if (work === "old step") runReadCommand(peer, sessionId, "old");
+      sayStep(peer, sessionId, "\n\nIt is slow because the disk is full.", "step-8");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 110, size: 1000 });
+      runReadCommand(peer, sessionId, "new");
+      sayStep(peer, sessionId, "\n\nAll done.", "step-10");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 120, size: 1000 });
+      answer(peer, request);
+    },
+    open ? LATE_CHUNK_MS : 200,
+  );
+}
+
 function answer(peer: AcpPeer, request: AcpRequest): void {
   replies += 1;
   peer.reply(request, {
@@ -131,6 +190,12 @@ serveFakeAcpAgent(
         if (code !== undefined) {
           coding.delete(sessionId);
           finishCodeAfterSteer(peer, request, sessionId, code);
+          return;
+        }
+        const lateRead = readingLate.get(sessionId);
+        if (lateRead !== undefined) {
+          readingLate.delete(sessionId);
+          finishLateRead(peer, request, sessionId, lateRead);
           return;
         }
         peer.update(sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
@@ -199,6 +264,13 @@ serveFakeAcpAgent(
         sayStep(peer, sessionId, "Here is the code:\n\n```python\n", codeSendsIds ? "step-1" : undefined);
         if (text === "code while a subagent works") runSubagentCommand(peer, sessionId, "before-steer");
         sayStep(peer, sessionId, "def a():\n", codeSendsIds ? "step-1" : undefined);
+        return;
+      }
+      if (LATE_READ_PROMPTS.has(text)) {
+        open.set(sessionId, request);
+        readingLate.set(sessionId, text);
+        runReadCommand(peer, sessionId, "first");
+        if (text === "open answer") sayStep(peer, sessionId, "The first request", "step-5");
         return;
       }
       if (text === "report after a subagent") {
