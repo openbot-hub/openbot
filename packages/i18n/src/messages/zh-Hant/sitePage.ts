@@ -555,11 +555,11 @@ export const messages = {
   "sitePage.site.footer.love": "愛",
   "sitePage.site.footer.cookies": "Cookie 設定",
   "sitePage.site.cookies.region": "Cookie 同意",
-  "sitePage.site.cookies.description":
-    "我們使用必要 Cookie 來執行本網站。經你同意後，我們還會使用 Google 和 Meta 的 Cookie 來衡量訪問、廣告和桌面版下載。",
+  "sitePage.site.cookies.description": "我們使用可選 Cookie 來衡量訪問與廣告。",
   "sitePage.site.cookies.privacyPolicy": "隱私政策",
-  "sitePage.site.cookies.customize": "Cookie 設定",
+  "sitePage.site.cookies.customize": "設定",
   "sitePage.site.cookies.decline": "拒絕",
+  "sitePage.site.cookies.accept": "接受",
   "sitePage.site.cookies.acceptAll": "全部接受",
   "sitePage.site.cookies.dialogTitle": "Cookie 設定",
   "sitePage.site.cookies.dialogDescription":

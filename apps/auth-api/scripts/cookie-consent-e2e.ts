@@ -176,9 +176,12 @@ try {
   assert.deepEqual(captured.googleRequests, [GOOGLE_TAG_SRC]);
   assert.deepEqual(captured.metaRequests, [META_PIXEL_SRC]);
   const gtmCalls = await readCapturedGtm(page);
-  assert.equal(gtmCalls.length, 1);
+  assert.equal(gtmCalls.length, 2);
   assert.equal(gtmCalls[0]?.isArguments, true);
-  assert.deepEqual(gtmCalls[0]?.values, ["js", "Date"]);
+  assert.equal(gtmCalls[0]?.values[0], "consent");
+  assert.equal(gtmCalls[0]?.values[1], "default");
+  assert.equal(gtmCalls[1]?.isArguments, true);
+  assert.deepEqual(gtmCalls[1]?.values, ["js", "Date"]);
 
   const initialFbq = await readCapturedFbq(page);
   assert.deepEqual(initialFbq, [
@@ -265,7 +268,7 @@ try {
   await installRoutes(mobileContext, localUrl, mobileCaptured);
   const mobilePage = await mobileContext.newPage();
   await mobilePage.goto(`${PREVIEW_ORIGIN}/download/macos`, { waitUntil: "networkidle" });
-  await mobilePage.getByRole("button", { name: "Accept all" }).click();
+  await mobilePage.getByRole("button", { name: "Accept", exact: true }).click();
   await mobilePage.waitForFunction(() => Array.isArray(window.__capturedFbq));
   await mobilePage.locator('a[href="/download/macos/latest"]').first().click();
   const mobileFbq = await readCapturedFbq(mobilePage);

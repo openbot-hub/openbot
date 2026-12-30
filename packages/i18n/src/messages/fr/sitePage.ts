@@ -590,10 +590,11 @@ export const messages = {
   "sitePage.site.footer.cookies": "Réglages des cookies",
   "sitePage.site.cookies.region": "Consentement aux cookies",
   "sitePage.site.cookies.description":
-    "Nous utilisons des cookies nécessaires au fonctionnement du site. Avec votre accord, nous utilisons aussi des cookies Google et Meta pour mesurer les visites, les publicités et les téléchargements sur ordinateur.",
+    "Nous utilisons des cookies facultatifs pour mesurer les visites et les publicités.",
   "sitePage.site.cookies.privacyPolicy": "Confidentialité",
-  "sitePage.site.cookies.customize": "Réglages des cookies",
+  "sitePage.site.cookies.customize": "Réglages",
   "sitePage.site.cookies.decline": "Refuser",
+  "sitePage.site.cookies.accept": "Accepter",
   "sitePage.site.cookies.acceptAll": "Tout accepter",
   "sitePage.site.cookies.dialogTitle": "Réglages des cookies",
   "sitePage.site.cookies.dialogDescription":

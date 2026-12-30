@@ -582,11 +582,11 @@ export const messages = {
   "sitePage.site.footer.love": "amor",
   "sitePage.site.footer.cookies": "Ajustes de cookies",
   "sitePage.site.cookies.region": "Consentimiento de cookies",
-  "sitePage.site.cookies.description":
-    "Usamos cookies necesarias para que el sitio funcione. Con tu permiso, también usamos cookies de Google y Meta para medir visitas, anuncios y descargas de escritorio.",
+  "sitePage.site.cookies.description": "Usamos cookies opcionales para medir visitas y anuncios.",
   "sitePage.site.cookies.privacyPolicy": "Política de privacidad",
-  "sitePage.site.cookies.customize": "Ajustes de cookies",
+  "sitePage.site.cookies.customize": "Ajustes",
   "sitePage.site.cookies.decline": "Rechazar",
+  "sitePage.site.cookies.accept": "Aceptar",
   "sitePage.site.cookies.acceptAll": "Aceptar todo",
   "sitePage.site.cookies.dialogTitle": "Ajustes de cookies",
   "sitePage.site.cookies.dialogDescription":

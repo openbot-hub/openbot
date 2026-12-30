@@ -581,11 +581,11 @@ export const messages = {
   "sitePage.site.footer.love": "sevgiyle",
   "sitePage.site.footer.cookies": "Çerez ayarları",
   "sitePage.site.cookies.region": "Çerez izni",
-  "sitePage.site.cookies.description":
-    "Bu siteyi çalıştırmak için gerekli çerezleri kullanıyoruz. İzninizle ziyaretleri, reklamları ve masaüstü indirmelerini ölçmek için Google ve Meta çerezlerini de kullanıyoruz.",
+  "sitePage.site.cookies.description": "Ziyaretleri ve reklamları ölçmek için isteğe bağlı çerezler kullanıyoruz.",
   "sitePage.site.cookies.privacyPolicy": "Gizlilik politikası",
-  "sitePage.site.cookies.customize": "Çerez ayarları",
+  "sitePage.site.cookies.customize": "Ayarlar",
   "sitePage.site.cookies.decline": "Reddet",
+  "sitePage.site.cookies.accept": "Kabul et",
   "sitePage.site.cookies.acceptAll": "Tümünü kabul et",
   "sitePage.site.cookies.dialogTitle": "Çerez ayarları",
   "sitePage.site.cookies.dialogDescription":

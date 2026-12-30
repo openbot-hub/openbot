@@ -577,11 +577,11 @@ export const messages = {
   "sitePage.site.footer.love": "愛",
   "sitePage.site.footer.cookies": "Cookie設定",
   "sitePage.site.cookies.region": "Cookieの同意",
-  "sitePage.site.cookies.description":
-    "このサイトの動作に必要なCookieを使用しています。ご同意いただいた場合、訪問状況・広告・デスクトップ版のダウンロード計測のためにGoogleおよびMetaのCookieも使用します。",
+  "sitePage.site.cookies.description": "訪問や広告の計測に任意のCookieを使用します。",
   "sitePage.site.cookies.privacyPolicy": "プライバシーポリシー",
-  "sitePage.site.cookies.customize": "Cookie設定",
+  "sitePage.site.cookies.customize": "設定",
   "sitePage.site.cookies.decline": "拒否",
+  "sitePage.site.cookies.accept": "許可",
   "sitePage.site.cookies.acceptAll": "すべて許可",
   "sitePage.site.cookies.dialogTitle": "Cookie設定",
   "sitePage.site.cookies.dialogDescription":

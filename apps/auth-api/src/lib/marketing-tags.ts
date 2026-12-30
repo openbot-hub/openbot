@@ -33,7 +33,7 @@ interface GtagConsentParameters {
   ad_personalization: GtagConsentValue;
 }
 
-type GtagCommand = ["js", Date] | ["consent", "update", GtagConsentParameters];
+type GtagCommand = ["js", Date] | ["consent", "default" | "update", GtagConsentParameters];
 
 type GtagFunction = (...args: GtagCommand) => void;
 
@@ -219,19 +219,21 @@ class MarketingTagController {
     if (!enabled) return;
     win["ga-disable-G-61VG1C233D"] = false;
     const gtag = ensureGtag(win);
+    const adState: GtagConsentValue = consent.marketing ? "granted" : "denied";
+    const consentParams: GtagConsentParameters = {
+      analytics_storage: "granted",
+      ad_storage: adState,
+      ad_user_data: adState,
+      ad_personalization: adState,
+    };
     if (!this.#googleLoaded) {
+      gtag("consent", "default", consentParams);
       gtag("js", new Date());
       appendExternalScript(doc, GOOGLE_TAG_SRC);
       this.#googleLoaded = true;
       return;
     }
-    const adState: GtagConsentValue = consent.marketing ? "granted" : "denied";
-    gtag("consent", "update", {
-      analytics_storage: "granted",
-      ad_storage: adState,
-      ad_user_data: adState,
-      ad_personalization: adState,
-    });
+    gtag("consent", "update", consentParams);
   }
 
   #syncMeta(win: Window, doc: Document, consent: CookieConsentChoice, pageKey: string, enabled: boolean): void {

@@ -85,7 +85,7 @@ function CookieBanner() {
             class="landing-button landing-button-primary cookie-banner-btn"
             onClick={acceptAllCookies}
           >
-            {text().acceptAll}
+            {text().accept}
           </button>
         </div>
       </div>

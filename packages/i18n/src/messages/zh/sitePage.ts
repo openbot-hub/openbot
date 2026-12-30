@@ -554,11 +554,11 @@ export const messages = {
   "sitePage.site.footer.love": "爱",
   "sitePage.site.footer.cookies": "Cookie 设置",
   "sitePage.site.cookies.region": "Cookie 同意",
-  "sitePage.site.cookies.description":
-    "我们使用必要 Cookie 来运行本网站。经你同意后，我们还会使用 Google 和 Meta 的 Cookie 来衡量访问、广告和桌面端下载。",
+  "sitePage.site.cookies.description": "我们使用可选 Cookie 来衡量访问与广告。",
   "sitePage.site.cookies.privacyPolicy": "隐私政策",
-  "sitePage.site.cookies.customize": "Cookie 设置",
+  "sitePage.site.cookies.customize": "设置",
   "sitePage.site.cookies.decline": "拒绝",
+  "sitePage.site.cookies.accept": "接受",
   "sitePage.site.cookies.acceptAll": "全部接受",
   "sitePage.site.cookies.dialogTitle": "Cookie 设置",
   "sitePage.site.cookies.dialogDescription":

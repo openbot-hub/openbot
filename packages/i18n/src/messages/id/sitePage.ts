@@ -605,11 +605,11 @@ export const messages = {
   "sitePage.site.footer.love": "cinta",
   "sitePage.site.footer.cookies": "Pengaturan cookie",
   "sitePage.site.cookies.region": "Persetujuan cookie",
-  "sitePage.site.cookies.description":
-    "Kami menggunakan cookie penting untuk menjalankan situs ini. Dengan izin Anda, kami juga menggunakan cookie Google dan Meta untuk mengukur kunjungan, iklan, dan unduhan desktop.",
+  "sitePage.site.cookies.description": "Kami menggunakan cookie opsional untuk mengukur kunjungan dan iklan.",
   "sitePage.site.cookies.privacyPolicy": "Kebijakan privasi",
-  "sitePage.site.cookies.customize": "Pengaturan cookie",
+  "sitePage.site.cookies.customize": "Pengaturan",
   "sitePage.site.cookies.decline": "Tolak",
+  "sitePage.site.cookies.accept": "Terima",
   "sitePage.site.cookies.acceptAll": "Terima semua",
   "sitePage.site.cookies.dialogTitle": "Pengaturan cookie",
   "sitePage.site.cookies.dialogDescription":

@@ -570,11 +570,11 @@ export const messages = {
   "sitePage.site.footer.love": "אהבה",
   "sitePage.site.footer.cookies": "הגדרות עוגיות",
   "sitePage.site.cookies.region": "הסכמה לעוגיות",
-  "sitePage.site.cookies.description":
-    "אנו משתמשים בעוגיות חיוניות להפעלת האתר. בהסכמה, אנו משתמשים גם בעוגיות של Google ו-Meta למדידת ביקורים, מודעות והורדות למחשב.",
+  "sitePage.site.cookies.description": "אנו משתמשים בעוגיות אופציונליות למדידת ביקורים ומודעות.",
   "sitePage.site.cookies.privacyPolicy": "מדיניות פרטיות",
-  "sitePage.site.cookies.customize": "הגדרות עוגיות",
+  "sitePage.site.cookies.customize": "הגדרות",
   "sitePage.site.cookies.decline": "דחייה",
+  "sitePage.site.cookies.accept": "אישור",
   "sitePage.site.cookies.acceptAll": "אישור הכול",
   "sitePage.site.cookies.dialogTitle": "הגדרות עוגיות",
   "sitePage.site.cookies.dialogDescription":

@@ -598,11 +598,11 @@ export const messages = defineMessages("sitePage", {
   "sitePage.site.footer.love": "love",
   "sitePage.site.footer.cookies": "Cookie settings",
   "sitePage.site.cookies.region": "Cookie consent",
-  "sitePage.site.cookies.description":
-    "We use necessary cookies to run this site. With your permission, we also use Google and Meta cookies to measure visits, ads, and desktop downloads.",
+  "sitePage.site.cookies.description": "We use optional cookies to measure visits and ads.",
   "sitePage.site.cookies.privacyPolicy": "Privacy policy",
-  "sitePage.site.cookies.customize": "Cookie settings",
+  "sitePage.site.cookies.customize": "Settings",
   "sitePage.site.cookies.decline": "Decline",
+  "sitePage.site.cookies.accept": "Accept",
   "sitePage.site.cookies.acceptAll": "Accept all",
   "sitePage.site.cookies.dialogTitle": "Cookie settings",
   "sitePage.site.cookies.dialogDescription":

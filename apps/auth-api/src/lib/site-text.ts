@@ -146,6 +146,7 @@ export function siteText(t: AppTranslate) {
       privacyPolicy: t("sitePage.site.cookies.privacyPolicy"),
       customize: t("sitePage.site.cookies.customize"),
       decline: t("sitePage.site.cookies.decline"),
+      accept: t("sitePage.site.cookies.accept"),
       acceptAll: t("sitePage.site.cookies.acceptAll"),
       dialogTitle: t("sitePage.site.cookies.dialogTitle"),
       dialogDescription: t("sitePage.site.cookies.dialogDescription"),

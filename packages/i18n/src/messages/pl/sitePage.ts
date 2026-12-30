@@ -580,11 +580,11 @@ export const messages = {
   "sitePage.site.footer.love": "miłością",
   "sitePage.site.footer.cookies": "Ustawienia cookies",
   "sitePage.site.cookies.region": "Zgoda na cookies",
-  "sitePage.site.cookies.description":
-    "Używamy niezbędnych cookies do działania strony. Za twoją zgodą używamy też cookies Google i Meta do pomiaru wizyt, reklam i pobrań aplikacji na komputer.",
+  "sitePage.site.cookies.description": "Używamy opcjonalnych cookies do pomiaru wizyt i reklam.",
   "sitePage.site.cookies.privacyPolicy": "Polityka prywatności",
-  "sitePage.site.cookies.customize": "Ustawienia cookies",
+  "sitePage.site.cookies.customize": "Ustawienia",
   "sitePage.site.cookies.decline": "Odrzuć",
+  "sitePage.site.cookies.accept": "Akceptuj",
   "sitePage.site.cookies.acceptAll": "Akceptuj wszystkie",
   "sitePage.site.cookies.dialogTitle": "Ustawienia cookies",
   "sitePage.site.cookies.dialogDescription":

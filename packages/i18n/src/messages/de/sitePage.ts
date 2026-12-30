@@ -588,11 +588,11 @@ export const messages = {
   "sitePage.site.footer.love": "Liebe",
   "sitePage.site.footer.cookies": "Cookie-Einstellungen",
   "sitePage.site.cookies.region": "Cookie-Einwilligung",
-  "sitePage.site.cookies.description":
-    "Wir verwenden notwendige Cookies für den Betrieb dieser Website. Mit deiner Zustimmung nutzen wir auch Google- und Meta-Cookies zur Messung von Besuchen, Anzeigen und Desktop-Downloads.",
+  "sitePage.site.cookies.description": "Wir nutzen optionale Cookies für Besuche und Anzeigen.",
   "sitePage.site.cookies.privacyPolicy": "Datenschutz",
-  "sitePage.site.cookies.customize": "Cookie-Einstellungen",
+  "sitePage.site.cookies.customize": "Einstellungen",
   "sitePage.site.cookies.decline": "Ablehnen",
+  "sitePage.site.cookies.accept": "Akzeptieren",
   "sitePage.site.cookies.acceptAll": "Alle akzeptieren",
   "sitePage.site.cookies.dialogTitle": "Cookie-Einstellungen",
   "sitePage.site.cookies.dialogDescription":

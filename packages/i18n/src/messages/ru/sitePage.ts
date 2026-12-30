@@ -583,11 +583,11 @@ export const messages = {
   "sitePage.site.footer.love": "любовью",
   "sitePage.site.footer.cookies": "Настройки cookies",
   "sitePage.site.cookies.region": "Согласие на cookies",
-  "sitePage.site.cookies.description":
-    "Мы используем необходимые cookies для работы сайта. С вашего согласия мы также используем cookies Google и Meta для анализа посещений, рекламы и загрузок на компьютер.",
+  "sitePage.site.cookies.description": "Мы используем необязательные cookies для анализа посещений и рекламы.",
   "sitePage.site.cookies.privacyPolicy": "Политика конфиденциальности",
-  "sitePage.site.cookies.customize": "Настройки cookies",
+  "sitePage.site.cookies.customize": "Настройки",
   "sitePage.site.cookies.decline": "Отклонить",
+  "sitePage.site.cookies.accept": "Принять",
   "sitePage.site.cookies.acceptAll": "Принять все",
   "sitePage.site.cookies.dialogTitle": "Настройки cookies",
   "sitePage.site.cookies.dialogDescription":

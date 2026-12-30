@@ -569,11 +569,11 @@ export const messages = {
   "sitePage.site.footer.love": "حب",
   "sitePage.site.footer.cookies": "إعدادات ملفات تعريف الارتباط",
   "sitePage.site.cookies.region": "موافقة ملفات تعريف الارتباط",
-  "sitePage.site.cookies.description":
-    "نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضاً ملفات Google وMeta لقياس الزيارات والإعلانات وتنزيلات الحاسوب.",
+  "sitePage.site.cookies.description": "نستخدم ملفات تعريف ارتباط اختيارية لقياس الزيارات والإعلانات.",
   "sitePage.site.cookies.privacyPolicy": "سياسة الخصوصية",
-  "sitePage.site.cookies.customize": "إعدادات ملفات تعريف الارتباط",
+  "sitePage.site.cookies.customize": "الإعدادات",
   "sitePage.site.cookies.decline": "رفض",
+  "sitePage.site.cookies.accept": "قبول",
   "sitePage.site.cookies.acceptAll": "قبول الكل",
   "sitePage.site.cookies.dialogTitle": "إعدادات ملفات تعريف الارتباط",
   "sitePage.site.cookies.dialogDescription":

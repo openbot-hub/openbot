@@ -570,11 +570,11 @@ export const messages = {
   "sitePage.site.footer.love": "사랑",
   "sitePage.site.footer.cookies": "쿠키 설정",
   "sitePage.site.cookies.region": "쿠키 동의",
-  "sitePage.site.cookies.description":
-    "사이트 운영에 필수적인 쿠키를 사용해요. 동의하시면 방문, 광고, 데스크톱 다운로드를 측정하기 위해 Google과 Meta 쿠키도 사용해요.",
+  "sitePage.site.cookies.description": "방문과 광고 측정을 위해 선택 쿠키를 사용해요.",
   "sitePage.site.cookies.privacyPolicy": "개인정보처리방침",
-  "sitePage.site.cookies.customize": "쿠키 설정",
+  "sitePage.site.cookies.customize": "설정",
   "sitePage.site.cookies.decline": "거부",
+  "sitePage.site.cookies.accept": "허용",
   "sitePage.site.cookies.acceptAll": "모두 허용",
   "sitePage.site.cookies.dialogTitle": "쿠키 설정",
   "sitePage.site.cookies.dialogDescription":
