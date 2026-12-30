@@ -12,6 +12,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { routinePerfMarks } from "@/features/screen-metrics/perf-marks";
@@ -20,17 +21,22 @@ import { ScheduleDayList } from "@/features/servers/components/schedule-day-list
 import { ScheduleFilterTokens } from "@/features/servers/components/schedule-filter-tokens";
 import { ScheduleFold } from "@/features/servers/components/schedule-fold";
 import { ScheduleHeaderActions } from "@/features/servers/components/schedule-header-actions";
+import { ScheduleTitle } from "@/features/servers/components/schedule-title";
 import { useScheduleAgents, useScheduleOwners } from "@/features/servers/components/use-schedule-owners";
 import {
   daysBetween,
+  MONTH_RADIUS,
+  middleOfWeek,
   monthGrid,
   monthsBetween,
   phoneTimeZone,
   scheduleMonthQuery,
   scheduleWeekStart,
   WEEK_DAYS,
+  WEEK_RADIUS,
 } from "@/features/servers/model/schedule-calendar";
 import {
+  onSchedulePick,
   type ScheduleRange,
   scheduleFilterCount,
   setScheduleFilter,
@@ -42,7 +48,7 @@ import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
-import { LargeTitle, LargeTitleScrollView, useLargeTitleScroll } from "@/shared/components/large-title";
+import { LargeTitleScrollView, useLargeTitleScroll } from "@/shared/components/large-title";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -50,10 +56,6 @@ import { useText } from "@/shared/lib/text";
 const CLOCK_MS = 60_000;
 const CELL_HEIGHT = 46;
 const LARGEST_CELL_SCALE = 1.2;
-const MONTH_RADIUS = 60;
-const WEEK_RADIUS = 260;
-
-const middleOfWeek = (monday: CalendarDay) => addCalendarDays(monday, 3);
 
 export function ServerRoutinesScreen() {
   const { t } = useText();
@@ -126,6 +128,8 @@ function Schedule({ serverId }: { serverId: string }) {
     (target: CalendarDay) => WEEK_RADIUS + daysBetween(weekOrigin, scheduleWeekStart(target)) / WEEK_DAYS,
     [weekOrigin],
   );
+  const monthPosition = useSharedValue(monthIndex(monthPage));
+  const weekPosition = useSharedValue(weekIndex(weekPage));
   useEffect(() => {
     if (range === "month") weekPager.current?.jump(weekIndex(weekPage));
     else monthPager.current?.jump(monthIndex(monthPage));
@@ -161,6 +165,25 @@ function Schedule({ serverId }: { serverId: string }) {
   const showWeek = useCallback(
     (index: number) => setWeekPage(addCalendarDays(weekOrigin, (index - WEEK_RADIUS) * WEEK_DAYS)),
     [weekOrigin],
+  );
+  const showDay = useCallback(
+    (next: CalendarDay) => {
+      setDay(next);
+      if (range === "month") monthPager.current?.show(monthIndex(next));
+      else weekPager.current?.show(weekIndex(next));
+    },
+    [monthIndex, range, weekIndex],
+  );
+  useEffect(
+    () =>
+      onSchedulePick((pickedServerId, pick) => {
+        if (pickedServerId !== serverId) return;
+        if ("day" in pick) showDay(pick.day);
+        else if (pick.month === monthPage) return;
+        else if (range === "month") monthPager.current?.show(monthIndex(pick.month));
+        else showDay(pick.month === calendarMonthStart(today) ? today : pick.month);
+      }),
+    [monthIndex, monthPage, range, serverId, showDay, today],
   );
   const renderPage = useCallback(
     (month: CalendarDay, start: CalendarDay, weeks: number, wholeMonth: boolean, active: boolean) => (
@@ -207,11 +230,10 @@ function Schedule({ serverId }: { serverId: string }) {
     },
     [range, serverId],
   );
-  const title = format.date(calendarDayDate(monthPage), { month: "long", year: "numeric", timeZone: "UTC" });
   const showsToday =
     day !== today ||
     (range === "month" ? monthPage !== calendarMonthStart(today) : weekPage !== scheduleWeekStart(today));
-  const showPage = (target: CalendarDay, step = 0) => {
+  const showPage = (target: CalendarDay, step: number) => {
     if (range === "month") monthPager.current?.show(monthIndex(target) + step);
     else weekPager.current?.show(weekIndex(target) + step);
   };
@@ -239,16 +261,20 @@ function Schedule({ serverId }: { serverId: string }) {
         filterCount={scheduleFilterCount(filter)}
         onToday={() => {
           void haptics.selection();
-          setDay(today);
-          showPage(today);
+          showDay(today);
         }}
         onFilter={() => router.push({ pathname: "/schedule-filter", params: { serverId } })}
       />
-      <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={title}
-        accessibilityLiveRegion="polite"
+      <ScheduleTitle
+        range={range}
+        monthOrigin={monthOrigin}
+        weekOrigin={weekOrigin}
+        monthPage={monthPage}
+        day={day}
+        monthPosition={monthPosition}
+        weekPosition={weekPosition}
+        width={width}
+        onPress={() => router.push({ pathname: "/schedule-month", params: { serverId, month: monthPage } })}
         accessibilityActions={[
           {
             name: "decrement",
@@ -264,9 +290,7 @@ function Schedule({ serverId }: { serverId: string }) {
         onAccessibilityAction={({ nativeEvent }) =>
           showPage(range === "month" ? monthPage : weekPage, nativeEvent.actionName === "increment" ? 1 : -1)
         }
-      >
-        <LargeTitle scroll={scroll} title={title} />
-      </View>
+      />
       <ScheduleFilterTokens serverId={serverId} filter={filter} />
       <View
         className="flex-row px-3"
@@ -295,6 +319,7 @@ function Schedule({ serverId }: { serverId: string }) {
               count={2 * MONTH_RADIUS + 1}
               initialIndex={monthIndex(monthPage)}
               width={width}
+              position={monthPosition}
               renderPage={renderMonth}
               onIndexChange={showMonth}
             />
@@ -308,6 +333,7 @@ function Schedule({ serverId }: { serverId: string }) {
               count={2 * WEEK_RADIUS + 1}
               initialIndex={weekIndex(weekPage)}
               width={width}
+              position={weekPosition}
               renderPage={renderWeek}
               onIndexChange={showWeek}
             />

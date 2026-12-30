@@ -182,6 +182,16 @@ threads of that agent.
 The Schedule page (`features/servers/screens/server-routines-screen.tsx`) has the month on top and the runs
 of the selected day below it. The title is the shown month.
 
+- The title and its switch icon are one button. It opens the `schedule-month` sheet with one wheel for the
+  month and one for the year (`WheelPicker`: the native wheel on iOS, a snapping list on Android). The calendar
+  behind the sheet follows the wheels at once. Today, at the top right, shows only when the wheels are on a
+  different month, and it goes back to the current day.
+- The title moves with the finger (`ScheduleTitle`). Each pager writes its scroll position to a shared value on
+  the UI thread. The title moves about a third of the distance of the calendar (parallax), and the two titles
+  fade and blur into each other. The blur is off at rest. On iOS it is a copy of the title with the SwiftUI
+  `blur` modifier (`SoftTitle`). Do not use `BlurView` here: its material draws a gray box over the page. In the
+  week view the title moves only when the next week is in a different month. With reduced motion the title
+  changes in place.
 - One header button opens the filter sheet (`schedule-filter`). It holds all options: the view (Month or
   Week), the status, the agents and the frequent routines. Each option is one row that shows its value: a
   menu, a page or a switch. Do not list the choices in the sheet. Do not add a second filter or view button. The
