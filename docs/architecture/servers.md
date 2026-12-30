@@ -1888,6 +1888,9 @@ and answers with `{ cookies }`, the count that the host set. Some sites refuse a
 data-center address, but accept the session that the member's own computer made. The desktop opens a
 window on this computer (`src/main/local-sign-in-window.ts`) with its own session in memory, the
 sandbox of the embedded browser, and no downloads or permissions other than a clipboard write. The
+window, its popups and their frames load the tab preload (`src/preload/browser-page.ts`), so a passkey
+request gets the same answer as in a browser tab (#46277). In this window the preload does not change
+`window.print()` or the location permission, which stays denied. The
 window has no address bar or back button, so while it is open the sign-in card offers "Start again",
 which loads the first sign-in address again in the same window and session
 (`browser:local-sign-in-restart`). It first loads `about:blank`, because an address with a fragment

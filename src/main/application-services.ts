@@ -2779,6 +2779,7 @@ export async function createApplicationServices({
   const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
   macWindowRepair.start();
   teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
+  const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2806,7 +2807,7 @@ export async function createApplicationServices({
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
     appStoppedDrawing: macWindowRepair.stoppedDrawing,
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+    pagePreload: browserPagePreload,
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
       agentMemoryOn(agentId)
@@ -2865,7 +2866,7 @@ export async function createApplicationServices({
   if (detachedBrowserWindow) {
     teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   }
-  const localSignIn = new LocalSignInWindows();
+  const localSignIn = new LocalSignInWindows(browserPagePreload);
   teardown.push(TEARDOWN_ORDER.localSignIn, "the local sign-in window", () => Effect.runPromise(localSignIn.discard()));
   const browserDock =
     mainWindow && desktop
