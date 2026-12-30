@@ -411,6 +411,15 @@ async function checkPaidCredits() {
   pass("an account with no credits pauses the site, and visitors do not make the router ask for credits again");
 }
 
+async function checkManyQuietSites() {
+  const addresses = Array.from({ length: 30 }, (_, index) => `http://quiet-${index}.localhost:${worker.port}`);
+  for (const at of addresses) {
+    await publish("active", at, "eve");
+    for (let read = 0; read < 5; read++) assert.equal(await readShared(at, "203.0.113.50"), 200, `${at} is closed.`);
+  }
+  pass("30 apps with few visitors all stay open on the free allowance of one account");
+}
+
 async function checkCostLimits() {
   const [app, sibling, other, late] = ["app", "sibling", "other", "late"].map(tightOrigin);
   assert.ok(app && sibling && other && late);
@@ -661,6 +670,7 @@ try {
   await checkRestartKeepsLastSave();
   await publish("active");
   await checkStorageReads();
+  await checkManyQuietSites();
   await checkCostLimits();
   await checkPaidCredits();
   const idleOrigin = `http://idle.localhost:${worker.port}`;

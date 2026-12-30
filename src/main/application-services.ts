@@ -2675,10 +2675,10 @@ export async function createApplicationServices({
         ),
     },
   });
-  centralAuth.on("changed", gameSharing.resumeDeletes);
-  localServerMarketplace.onSignedIn(gameSharing.resumeDeletes);
+  centralAuth.on("changed", gameSharing.signInChanged);
+  localServerMarketplace.onSignedIn(gameSharing.signInChanged);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
-    centralAuth.off("changed", gameSharing.resumeDeletes);
+    centralAuth.off("changed", gameSharing.signInChanged);
     return Effect.runPromise(gameSharing.stop());
   });
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;

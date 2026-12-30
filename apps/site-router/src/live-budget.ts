@@ -12,11 +12,11 @@ import type { LivePause } from "./live-route";
 
 const DOLLAR = 1_000_000;
 const SMALLEST_LEASE = 100;
-const FIRST_LEASE = 1_000;
 const LARGEST_LEASE = 20_000;
+const SPENT_PART_PER_LEASE = 1 / 50;
 const FIRST_DRAW = 10;
 const LARGEST_DRAW = 1_000;
-const LOW_PURSE = 200;
+const LOW_PURSE = 50;
 const ASK_AGAIN_MS = 5 * 60_000;
 const RETRY_MS = 5_000;
 const CREDITS_TIMEOUT_MS = 10_000;
@@ -115,7 +115,8 @@ export class LiveBudget extends DurableObject<LiveEnv> {
     });
     const freeSpent = this.#spent(freeHolder, today);
     const freeRoom = Math.min(freeLimit.day - freeSpent.day, freeLimit.month - freeSpent.month);
-    const freeGranted = Math.min(Math.max(FIRST_LEASE, Math.min(LARGEST_LEASE, freeSpent.day / 10)), allRoom, freeRoom);
+    const wanted = Math.min(LARGEST_LEASE, Math.max(SMALLEST_LEASE, freeSpent.day * SPENT_PART_PER_LEASE));
+    const freeGranted = Math.min(wanted, allRoom, freeRoom);
 
     if (freeGranted >= SMALLEST_LEASE) {
       this.#recordSpend(EVERYONE, today, allSpent, freeGranted, allLimit);

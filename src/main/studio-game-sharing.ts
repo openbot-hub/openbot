@@ -514,6 +514,11 @@ export class StudioGameSharing implements StudioShareHost {
     );
   }
 
+  signInChanged = (): void => {
+    this.resumeDeletes();
+    if (this.#running && this.#options.signedIn()) Effect.runFork(this.clearOldEndDates());
+  };
+
   resumeDeletes = (): void => {
     const { store, signedIn } = this.#options;
     if (!this.#running || !signedIn() || !store.pendingDeletes().length) return;
@@ -796,7 +801,8 @@ export class StudioGameSharing implements StudioShareHost {
     agent: AgentSummary,
   ): Effect.fn.Return<StudioShareResult, StudioShareFailure> {
     const { store } = this.#options;
-    const previous = this.#active(agent.id);
+    const saved = store.get(agent.id);
+    const previous = saved?.stopped ? undefined : saved;
     const source = yield* this.#page(agent);
     if (source === null) return { kind: "refused", problem: "empty" };
     const problem = yield* this.#pageProblem(agent, source);
@@ -812,8 +818,7 @@ export class StudioGameSharing implements StudioShareHost {
     if (Buffer.byteLength(html) + Buffer.byteLength(remix?.text ?? "") > HOSTED_SITE_UPLOAD_LIMITS.totalBytes)
       return { kind: "refused", problem: "large" };
     if (!previous) yield* this.#requireCollectedAnswers(agent.id);
-    const stopped = previous ? undefined : store.get(agent.id);
-    if (stopped?.stopped) yield* this.#deleteLiveData(stopped);
+    if (saved?.stopped) yield* this.#deleteLiveData(saved);
     const live = usesLiveFeatures(source) ? (previous?.live ?? (yield* createLiveKeys().pipe(rewrap))) : undefined;
     if (previous && live && !previous.live)
       yield* store.set(agent.id, { ...previous, live, contentHash: "" }).pipe(rewrap);
@@ -831,11 +836,11 @@ export class StudioGameSharing implements StudioShareHost {
       ...hashes,
       ...(explore ? { explore } : {}),
     };
-    const saved =
+    const stored =
       site.expiresAt === null || Number.isFinite(parsedExpiresAt)
         ? store.set(agent.id, game).pipe(rewrap)
         : Effect.fail(new StudioShareFailure({ cause: new Error("The site has an invalid end date.") }));
-    yield* saved.pipe(
+    yield* stored.pipe(
       Effect.tapError(() => (site.id === previous?.siteId ? Effect.void : this.#deleteSite(game).pipe(Effect.ignore))),
     );
     return { kind: "shared", url: game.url, expiresAt, current: true };

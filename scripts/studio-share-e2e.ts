@@ -373,6 +373,25 @@ try {
   await page(web, secondGame);
   pass("an app that is online stays shared after its old end date");
 
+  const saveOffline = async () => {
+    const game = store.get(web.id);
+    assert.ok(game);
+    await runCauseEffect(store.set(web.id, { ...game, expiresAt: Date.now() - DAY }));
+    signedIn = false;
+    await runCauseEffect(sharing.clearOldEndDates());
+    signedIn = true;
+    assert.deepEqual(await ask("status", web), { kind: "private" });
+  };
+  await saveOffline();
+  assert.equal(sharedLink(await ask("share", web)).url, first.url);
+  pass("a share after an old end date updates the site that is still online and keeps its link");
+  await saveOffline();
+  sharing.signInChanged();
+  for (const end = Date.now() + 15_000; store.get(web.id)?.expiresAt !== 0 && Date.now() < end; )
+    await Effect.runPromise(Effect.sleep("100 millis"));
+  assert.equal(sharedLink(await ask("status", web)).url, first.url);
+  pass("a sign-in clears the old end date of a site that is online");
+
   const live = { status: 500, type: "application/json", deleted: 0, calls: "", answers: Promise.resolve() };
   const liveServer = createServer(async (request, response) => {
     await live.answers;

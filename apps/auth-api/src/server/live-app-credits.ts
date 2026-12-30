@@ -1,6 +1,7 @@
 import { creditsFromTenths } from "@openbot/contracts/credits";
 import { googleAppsMonth, isGoogleAppsMonth, isGoogleAppsRequestId } from "@openbot/contracts/google-apps-usage";
 import { HOSTED_SITE_EXTRA_SLOT_CREDITS, HOSTED_SITE_EXTRA_SLOT_MODEL_ID } from "@openbot/contracts/hosted-sites";
+import type { BuyHostedSiteSlotsInput } from "@openbot/contracts/ipc";
 import { LIVE_CREDIT_BLOCK_BULK, LIVE_CREDIT_MODEL_ID } from "@openbot/contracts/live-apps";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
@@ -28,11 +29,6 @@ export interface LiveAppCreditsChargeResult {
   liveCreditCap: number;
 }
 
-export interface BuySiteSlotsRequest {
-  slots: number;
-  requestId: string;
-}
-
 export interface BuySiteSlotsResult {
   addedSlots: number;
   extraSlots: number;
@@ -47,8 +43,6 @@ export interface LiveAppCreditsOptions {
   sites: HostedSiteService;
   now: () => number;
 }
-
-const MAX_SLOT_PURCHASE = 50;
 
 const PAID_SQL = `SELECT COALESCE(SUM(charged_tenths), 0) AS tenths FROM credit_holds
   WHERE job_id >= ?1 AND job_id < ?2 AND status = 'charged'`;
@@ -89,14 +83,6 @@ export function parseLiveAppCreditsChargeRequest(value: unknown): LiveAppCredits
     return null;
   }
   return { siteId, month, requestId, credits };
-}
-
-export function parseBuySiteSlotsRequest(value: unknown): BuySiteSlotsRequest | null {
-  if (!isDynamicRecord(value)) return null;
-  const { slots, requestId } = value;
-  if (typeof slots !== "number" || !Number.isSafeInteger(slots) || slots < 1 || slots > MAX_SLOT_PURCHASE) return null;
-  if (!isGoogleAppsRequestId(requestId)) return null;
-  return { slots, requestId };
 }
 
 export class LiveAppCreditsService {
@@ -241,7 +227,7 @@ export class LiveAppCreditsService {
   readonly buySiteSlots = Effect.fn("LiveAppCredits.buySiteSlots")(function* (
     this: LiveAppCreditsService,
     scope: HostedSiteScope,
-    request: BuySiteSlotsRequest,
+    request: BuyHostedSiteSlotsInput,
   ): Effect.fn.Return<BuySiteSlotsResult, Failure> {
     const { userId } = scope;
     const creditsCharged = request.slots * HOSTED_SITE_EXTRA_SLOT_CREDITS;
