@@ -561,6 +561,8 @@ export const messages = {
     "Cursor kon met je aanmelding geen verbinding maken met zijn server. Controleer je internetverbinding en log daarna opnieuw in bij Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub staat niet toe dat dit account de Copilot CLI gebruikt. Opnieuw inloggen helpt niet. Vraag de beheerder van je GitHub-organisatie om het Copilot CLI-beleid aan te zetten, of controleer je Copilot-abonnement.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor heeft geen resultaat voor deze opdracht gegeven. Mogelijk is de opdracht niet uitgevoerd.",
   "error.provider.cursorNoModels":
     "Cursor heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden bij Cursor. Blijft dit bericht staan, controleer dan of je Cursor-abonnement modellen bevat.",
   "error.provider.geminiNoModels":

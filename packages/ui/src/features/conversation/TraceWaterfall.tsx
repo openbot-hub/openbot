@@ -1084,11 +1084,12 @@ function TraceSpanError(props: { id: string; error: string; depth: number; onHei
     for (const entry of entries) if (entry.target instanceof HTMLElement) props.onHeight(entry.target.offsetHeight);
   });
   onCleanup(() => observer.disconnect());
+  const { sourceText } = useText();
   const rowStyle = () => ({ "--trace-depth": String(props.depth) });
   return (
     <div class="trace-span-error-row" style={rowStyle()} ref={(element) => observer.observe(element)}>
       <pre id={props.id} class="trace-span-error" dir="auto">
-        {props.error}
+        {sourceText(props.error)}
       </pre>
     </div>
   );
