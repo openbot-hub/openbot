@@ -7,7 +7,7 @@ the [root changelog](../../CHANGELOG.md).
 
 ## [Unreleased]
 
-## [1.4.20] - In review
+## [1.4.20] - 2026-12-30 (Android)
 
 ### Added
 
