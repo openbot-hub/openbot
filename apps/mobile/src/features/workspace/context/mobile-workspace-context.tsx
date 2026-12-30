@@ -356,6 +356,7 @@ import {
 } from "@/features/workspace/model/agent-pins";
 import { AgentRecordStore } from "@/features/workspace/model/agent-records";
 import { chatsToWarmUp, type WarmUpAgent } from "@/features/workspace/model/chat-warm-up";
+import { OwnsConnectionsContext, useConnectionOwner } from "@/features/workspace/model/connection-owner";
 import {
   ConnectionUnavailableError,
   ConnectionWaits,
@@ -694,6 +695,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadGeneration = useRef(0);
   const directoryGeneration = useRef(0);
   const foreground = useAppForeground();
+  const { ownsConnections, claimConnections } = useConnectionOwner();
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
   const voiceCallServerId = useVoiceCall((state) =>
@@ -727,13 +729,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       return allSettled(cacheWrites.current);
     },
   });
-  const live = foreground || backgroundRefreshing || watchAwake || carPlayConnected || voiceCallServerId !== null;
+  const live =
+    backgroundRefreshing ||
+    (ownsConnections && (foreground || watchAwake || carPlayConnected || voiceCallServerId !== null));
   const usedOutsideApp = (serverId: string) =>
     backgroundRefreshing ||
-    watchAwake ||
-    carPlayConnected ||
-    serverId === voiceCallServerId ||
-    serverId === shortcutVoiceServerId;
+    (ownsConnections &&
+      (watchAwake || carPlayConnected || serverId === voiceCallServerId || serverId === shortcutVoiceServerId));
   const firstConnectionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [sidebarByServer, setSidebarByServer] = useState<
     Record<string, { layout: SidebarLayoutSnapshot | null; error: string | null; stale?: boolean }>
@@ -2053,7 +2055,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     readSynced: readSyncedConversationReads,
   });
 
-  const canLoad = foreground || voiceCallServerId !== null;
+  const canLoad = ownsConnections && (foreground || voiceCallServerId !== null);
   const foregroundRef = useRef(canLoad);
   foregroundRef.current = canLoad;
 
@@ -4199,8 +4201,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   return (
     <WorkspaceContexts value={value} actions={actions}>
       <RecoveryCountdownContext.Provider value={recoveryCountdowns}>
-        <View className="flex-1">
-          {children}
+        <View className="flex-1" onTouchStartCapture={claimConnections}>
+          <OwnsConnectionsContext value={ownsConnections}>{children}</OwnsConnectionsContext>
           <QuickActionsSync
             apiUrl={session.apiUrl}
             userId={session.user.id}
@@ -4270,7 +4272,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               key={server.id}
               hostId={server.id}
               publicKey={server.publicKey}
-              active={(foreground && (!othersHeld || server.id === activeServerId)) || usedOutsideApp(server.id)}
+              active={
+                (foreground && ownsConnections && (!othersHeld || server.id === activeServerId)) ||
+                usedOutsideApp(server.id)
+              }
               usedOutsideApp={usedOutsideApp(server.id)}
               handover={!foreground && nativeTeamTransportAvailable && server.id === voiceCallHandoverServerId}
               background={!foreground}
