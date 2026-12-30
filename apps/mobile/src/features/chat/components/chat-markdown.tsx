@@ -28,7 +28,7 @@ import { isLineBreakTag, tableCellLines } from "@openbot/contracts/markdown-tabl
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
-import { Button, Typography } from "heroui-native";
+import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { Token, Tokens } from "marked";
 import { Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -105,6 +105,7 @@ import { useOpenMessageFile } from "./chat-file-actions";
 import { ChatMath } from "./chat-math";
 import { useOpenTaggedTab } from "./chat-tag-actions";
 import { CHAT_CODE_STYLES, CHAT_HEADING_RAMP, CHAT_TEXT_STYLES, type ChatTextType } from "./chat-text-styles";
+import { MarkdownActionButton } from "./markdown-action-button";
 import { copyToClipboard } from "./use-copy-message";
 import { useHistoryShown } from "./use-history-shown";
 import { usePreviewReady } from "./use-list-settled";
@@ -704,23 +705,14 @@ function MarkdownActionLines({
             className="flex-row flex-wrap gap-2"
             style={{ direction: textDirection(labels, presentation.direction) }}
           >
-            {sourceEntries(line.actions, ({ action }) => action).map(({ value: { action, label }, offset: place }) => {
-              const state = actions.state(action);
-              const chosen = state === "chosen";
-              return (
-                <Button
-                  key={place}
-                  size="sm"
-                  variant={chosen ? "primary" : "secondary"}
-                  className="h-auto min-h-10 max-w-full py-2"
-                  accessibilityState={{ selected: chosen }}
-                  style={state === "other" ? { opacity: 0.5 } : undefined}
-                  onPress={() => actions.choose(action, label)}
-                >
-                  <Button.Label className="shrink text-center">{label}</Button.Label>
-                </Button>
-              );
-            })}
+            {sourceEntries(line.actions, ({ action }) => action).map(({ value: { action, label }, offset: place }) => (
+              <MarkdownActionButton
+                key={place}
+                label={label}
+                state={actions.state(action)}
+                onPress={() => actions.choose(action, label)}
+              />
+            ))}
           </View>
         );
       })}
