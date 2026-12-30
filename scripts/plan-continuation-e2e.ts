@@ -9061,7 +9061,10 @@ try {
       fields: [{ select: "day", label: "Day", options: ["Monday", "Friday"] }],
       actions: [{ id: "book", label: "Book" }],
     };
-    const questions = [{ id: "tone", header: "Tone", question: "Which tone fits the note?" }];
+    const questions = [
+      { id: "tone", header: "Tone", question: "Which tone fits the note?" },
+      { id: "length", header: "Length", question: "How long is it?" },
+    ];
     const skippedQuestions = [{ id: "color", header: "Color", question: "Which color fits?" }];
     const secretQuestions = [{ id: "pin", header: "PIN", question: "Which private PIN opens it?", isSecret: true }];
     const id = await send(
@@ -9086,7 +9089,7 @@ try {
       waitFor("the card", () => current.service.pendingPrompts().find((pending) => pending.agentId === agent.id));
     const replies: Record<string, string[]>[] = [
       { action: ["Keep draft"] },
-      { tone: [typed] },
+      { tone: [typed], length: [] },
       { pin: ["4711-45249"] },
       {},
       { color: [] },
@@ -9117,15 +9120,15 @@ try {
     );
     assert.ok(!text.includes(ROUTINE_TOKEN), "The check gets no key from a card.");
     assert.deepEqual(shown.slice(1), [
-      "Question to the user. The user answered it.\n\nWhich tone fits the note?",
-      'Card with the buttons "Book". The user closed it without an answer.\n\nBook the delivery?\n\nDay: Monday, Friday',
+      'Question to the user. The user answered a part of it and skipped "Length".\n\nWhich tone fits the note?\n\nHow long is it?',
+      'Card with the buttons "Book". The user closed it without an answer.\n\nBook the delivery?\n\nDay (options): Monday, Friday',
       "Question to the user. The user closed it without an answer.\n\nWhich color fits?",
       `${buttons} The user closed it with a new message.\n\nSend this reply?\n\n${draft}`,
     ]);
     const skipped = /<skipped-forms>\n([\s\S]*?)\n<\/skipped-forms>/.exec(text)?.[1];
     assert.equal(
       skipped,
-      '- card "Book the delivery?"\n- question "Color"',
+      '- question "Length"\n- card "Book the delivery?"\n- question "Color"',
       "Only what the user skipped is dismissed.",
     );
     const answered = /<completed-forms>[\s\S]*<\/completed-forms>/.exec(text)?.[0] ?? "";

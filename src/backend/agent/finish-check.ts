@@ -2,10 +2,10 @@ import { relative } from "node:path";
 import { LOOPBACK_HOST } from "@openbot/contracts/browser-address";
 import {
   type AgentPromptQuestion,
-  type AgentPromptResolution,
   type AttachmentSummary,
   type ConversationMessage,
   type ConversationPlan,
+  type ConversationQuestionPrompt,
   type ConversationTraceStep,
   isRoutineFields,
   ROUTINE_RUN_STATUSES,
@@ -545,35 +545,34 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
   return `${status}: ${kind}${title} (${fields})`;
 }
 
-function skippedByUser(resolution: AgentPromptResolution | null | undefined): boolean {
-  if (resolution?.status === "cancelled") return resolution.closedBy !== "message";
-  return (
-    resolution?.status === "answered" &&
-    resolution.answeredBy === undefined &&
-    Object.values(resolution.responses).every((response) => response.status === "skipped")
-  );
+function skippedQuestions({ questions, resolution }: ConversationQuestionPrompt): AgentPromptQuestion[] {
+  if (resolution?.status === "cancelled") return resolution.closedBy === "message" ? [] : questions;
+  if (resolution?.status !== "answered" || resolution.answeredBy !== undefined) return [];
+  return questions.filter((question) => resolution.responses[question.id]?.status === "skipped");
 }
 
 export function skippedFormLine(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
   const { questionPrompt: prompt, uiBlock: block } = message;
-  if (!prompt || !skippedByUser(prompt.resolution) || block?.state.outcome || block?.state.autoAnswer?.done)
-    return null;
+  if (!prompt || block?.state.outcome || block?.state.autoAnswer?.done) return null;
+  const skipped = skippedQuestions(prompt);
+  if (skipped.length === 0 || (block && skipped.length < prompt.questions.length)) return null;
   if (block?.spec.type === "form") {
     if (block.state.status !== "closed") return null;
     return `${block.vault ? `Vault ${block.vault.kind} form` : "form"} "${oneLine(block.spec.title)}"`;
   }
   if (prompt.questions.some((question) => question.isSecret)) return null;
   if (block?.spec.type === "confirm") return `card "${oneLine(block.spec.title)}"`;
-  return `question "${prompt.questions.map((question) => oneLine(question.header)).join(", ")}"`;
+  return `question "${skipped.map((question) => oneLine(question.header)).join(", ")}"`;
 }
 
-function cardEnding(
-  resolution: Exclude<AgentPromptResolution, { status: "expired" }>,
-  question: AgentPromptQuestion | undefined,
-  spec: UiBlockSpec | undefined,
-): string {
-  if (skippedByUser(resolution)) return "The user closed it without an answer.";
-  if (resolution.status === "cancelled") return "The user closed it with a new message.";
+function cardEnding(prompt: ConversationQuestionPrompt, spec: UiBlockSpec | undefined): string {
+  const { questions, resolution } = prompt;
+  const skipped = skippedQuestions(prompt);
+  if (skipped.length === questions.length) return "The user closed it without an answer.";
+  if (resolution?.status !== "answered") return "The user closed it with a new message.";
+  if (!spec && skipped.length > 0)
+    return `The user answered a part of it and skipped ${skipped.map(({ header }) => `"${oneLine(header)}"`).join(", ")}.`;
+  const question = spec || questions.length === 1 ? questions[0] : undefined;
   const response = question && resolution.responses[question.id];
   const answers = response?.status === "answered" ? (response.answers ?? []) : [];
   return `The user answered it${question ? chosenOptions(question, spec, answers) : ""}.`;
@@ -586,15 +585,16 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
     resolution?.status === "answered"
       ? resolution.answeredBy === undefined
       : resolution?.status === "cancelled" && (resolution.closedBy === "message" || !block?.state.outcome);
-  if (!prompt || !resolution || resolution.status === "expired" || !userSaw || block?.state.autoAnswer?.done)
-    return null;
+  if (!prompt || !userSaw || block?.state.autoAnswer?.done) return null;
   if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
   if (prompt.questions.some((question) => question.isSecret)) return null;
   if (block?.spec.type === "confirm") {
     const { title, fields = [], preview, actions } = block.spec;
     const buttons = actions.map((action) => `"${oneLine(action.label)}"`).join(", ");
-    const heading = `Card with the buttons ${buttons}. ${cardEnding(resolution, prompt.questions[0], block.spec)}`;
-    const rows = fields.map((field) => `${field.label}: ${"value" in field ? field.value : field.options.join(", ")}`);
+    const heading = `Card with the buttons ${buttons}. ${cardEnding(prompt, block.spec)}`;
+    const rows = fields.map((field) =>
+      "value" in field ? `${field.label}: ${field.value}` : `${field.label} (options): ${field.options.join(", ")}`,
+    );
     return [heading, title, rows.join("\n"), preview].filter(Boolean).join("\n\n");
   }
   const questions = prompt.questions.map(({ question, detail, options }) =>
@@ -606,8 +606,7 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
       .filter(Boolean)
       .join("\n"),
   );
-  const only = prompt.questions.length === 1 ? prompt.questions[0] : undefined;
-  return [`Question to the user. ${cardEnding(resolution, only, block?.spec)}`, ...questions].join("\n\n");
+  return [`Question to the user. ${cardEnding(prompt, block?.spec)}`, ...questions].join("\n\n");
 }
 
 function earlierStepLines(steps: readonly FinishCheckStep[]): string[] {
