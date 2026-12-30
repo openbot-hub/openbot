@@ -45,6 +45,12 @@ const loaders: Record<LoadableLocale, () => Promise<LoadedCatalogs>> = {
       import("./messages/es/source"),
       import("./messages/es/format"),
     ),
+  fa: () =>
+    loadCatalogs(
+      import("./messages/fa/index").then((m) => m.fa),
+      import("./messages/fa/source"),
+      import("./messages/fa/format"),
+    ),
   fr: () =>
     loadCatalogs(
       import("./messages/fr/index").then((m) => m.fr),

@@ -37,6 +37,7 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
   },
   de: (count) => (Math.abs(count) === 1 ? "one" : "other"),
   es: romancePlural,
+  fa: (count) => (Math.abs(count) <= 1 ? "one" : "other"),
   fr: (count) => (count >= 0 && count < 2 ? "one" : "other"),
   he: (count) => {
     const absolute = Math.abs(count);
