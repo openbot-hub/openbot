@@ -96,8 +96,9 @@
 }
 
 .audience-hero-actions {
-  max-width: 100%;
+  width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -110,6 +111,10 @@
   position: relative;
   z-index: 5;
   scroll-margin-top: 45vh;
+}
+
+.audience-hero-action.audience-for-phone {
+  width: 100%;
 }
 
 .audience-hero .audience-hero-contact {
@@ -155,16 +160,7 @@
   }
 }
 
-.audience-page[data-device="phone"] .audience-hero-actions {
-  width: 100%;
-}
-
 @media (max-width: 640px) {
-  .audience-hero-actions {
-    width: 100%;
-    flex-direction: column;
-  }
-
   .audience-hero-action {
     width: 100%;
   }
@@ -177,8 +173,14 @@
   .audience-hero-contact {
     width: min(100%, 320px);
   }
+}
 
-  .audience-page[data-device="phone"] .audience-hero-contact {
+.audience-page[data-device="phone"] .audience-hero-contact {
+  width: min(100%, 440px);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .audience-page:not([data-device]) .audience-hero-contact {
     width: min(100%, 440px);
   }
 }
