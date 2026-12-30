@@ -408,6 +408,14 @@ function designInput(
     const kept = (savedDesign(current)?.pictures ?? []).filter(
       (picture) => used.has(picture.key) && !given.has(picture.key),
     );
+    const pictures = [...kept, ...files.map(pictureInfo)];
+    if (pictures.length > WIDGET_DESIGN_LIMITS.pictures)
+      return designFailure(`A widget can have at most ${WIDGET_DESIGN_LIMITS.pictures} pictures in all its sizes.`, [
+        {
+          path: "pictures",
+          message: `the design uses ${pictures.map((picture) => picture.key).join(", ")}, with the pictures that the widget has already. Use at most ${WIDGET_DESIGN_LIMITS.pictures} picture keys in the design. To change a picture, give the new file with its old key.`,
+        },
+      ]);
     const pictureUrls = new Map<string, string>();
     for (const file of files) pictureUrls.set(file.key, dataUrl(file.type, file.bytes));
     if (current)
@@ -415,7 +423,6 @@ function designInput(
         const stored = yield* widgets.readPicture(current.id, picture.key);
         if (stored) pictureUrls.set(stored.key, dataUrl(stored.type, stored.bytes));
       }
-    const pictures = [...kept, ...files.map(pictureInfo)];
     const design: CustomWidgetDesign = { ...decoded, ...(pictures.length > 0 ? { pictures } : {}) };
     return { design, files, pictureUrls };
   });
