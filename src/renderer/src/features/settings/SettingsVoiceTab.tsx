@@ -264,8 +264,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const parakeetHearsEnglish = () => !serverDictates() && settings()?.modelId === "parakeet-unified-en-0.6b";
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));
-  const thaiModelSize = () =>
-    format.fileSize(tinyAsrBytesForLanguages([...tinyAsrLanguages(), "th"], { explicitLanguage: "th" }));
+  const thaiModelSize = () => {
+    const languages = settings()?.preferredLanguages ?? tinyAsrDefaultLanguages();
+    return format.fileSize(tinyAsrBytesForLanguages([...languages, "th"], { explicitLanguage: "th" }));
+  };
   const modelLanguages = createMemo(() => (serverDictates() ? undefined : activeModel()?.languages));
   const shownLanguage = (): VoiceLanguage | null => {
     const saved = settings();
