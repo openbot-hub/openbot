@@ -3069,7 +3069,8 @@ it does after a manual resend; over ACP, OpenBot cannot take that copy back. `sc
 of the race and that a read steer does not run again. When a person stops the turn, Codex, Claude and the ACP agents
 with a steer request list the accepted steers that the turn did not read in `stoppedSteers`. Nothing runs them. The turn
 end saves the text and file paths of each message from a person with `addHandoffNote`, and the next message of the same
-chat or thread carries them once, also after a restart (#45712). The note is not saved when the note of removed pictures
+chat or thread carries them once, also after a restart (#45712). A message that the agent runs as a typed command, such
+as `/compact`, goes without the note, and the message after it carries the note (`handoffOnlyHasStoppedSteers`). The note is not saved when the note of removed pictures
 has the text already. Antigravity, Devin and Pi do not report `stoppedSteers`.
 `scripts/claude-stop-queued-steer-e2e.ts` and `scripts/codex-lost-steer-e2e.ts` check this.
 When OpenBot runs a turn again by itself (a refused
@@ -3416,7 +3417,8 @@ commands. Claude Code answers its own commands, such as `/help`, without the mod
 A command that it marks as `builtin`, except `/compact`, thus stays in one text with the notes, and so
 does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
 shown thread reports, the closed questions and the turn context blocks thus wait for the next
-message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
+message, as does a handoff that has only the messages of a stopped turn. A pending history handoff keeps `/compact` as
+plain text. Other providers get one
 joined text. In the main chat of a Gemini agent, OpenBot compacts by itself for `/compact`
 ([providers](providers.md)). `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
 a local fake API.

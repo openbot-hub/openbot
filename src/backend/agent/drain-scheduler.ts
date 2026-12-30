@@ -89,7 +89,7 @@ import {
 import { localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import type { FailureContext } from "./failure-signal";
-import { handoffHasHistory, unsentHandoff } from "./handoff-history";
+import { handoffHasHistory, handoffOnlyHasStoppedSteers, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
 import { isMcpTaskSender, permitsMcpTasks, personWritesInMcpTask, readMcpTaskGrant } from "./mcp-task-access";
@@ -1901,6 +1901,9 @@ export class DrainScheduler {
         : planNote === undefined
           ? promptInput(execution?.text)
           : [{ type: "text" as const, text: planNote }];
+      const [firstInput] = completeInput;
+      const goesAsCommand =
+        compacts || (firstInput?.type === "text" && !firstInput.command && isSlashCommand(firstInput.text));
       const shortened = channelDelivery ? channels : messagingDelivery ? messaging : undefined;
       const delta = shortened?.delta(delivery.id);
       const deltaInput = delta ? promptInput(delta.text) : null;
@@ -1938,7 +1941,8 @@ export class DrainScheduler {
           if (restartNote) sentStopNotes.set(providerThreadId, restartNote);
           return [{ type: "text" as const, text }];
         }
-        const current = this.#threads.pendingHandoff(providerThreadId);
+        const saved = this.#threads.pendingHandoff(providerThreadId);
+        const current = goesAsCommand && saved && handoffOnlyHasStoppedSteers(saved) ? undefined : saved;
         if (current) sentHandoffs.set(providerThreadId, current);
         const unsent = client.unsentPrompt?.(providerThreadId);
         const pending = current && unsent ? unsentHandoff(current, unsent.handoff) : current;
