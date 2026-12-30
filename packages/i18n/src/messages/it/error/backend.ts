@@ -127,6 +127,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Il canale ha l’avvio di un’assegnazione non confermato. Controlla il risultato prima di eliminarlo.",
   "error.backend.channelNotFound": "Il canale non è stato trovato.",
+  "error.backend.channelIdNear":
+    "Nessun canale ha l'ID {id}. Il canale {name} ha l'ID {nearId}, quasi uguale. Se intendi quel canale, riprova con il suo ID.",
   "error.backend.channelMemberUnavailable": "Uno dei membri del canale non è disponibile.",
   "error.backend.channelInstructionsTooLong":
     "Riduci le istruzioni a 2.000 caratteri. Le istruzioni più lunghe non vengono salvate.",
@@ -469,6 +471,8 @@ export const messages = {
     "Il server si è fermato con il codice di uscita {code} prima di rispondere e non ha scritto alcun testo di errore. OpenBot lo avvia con meno variabili d'ambiente di un terminale, e non nella cartella del terminale. Se gli serve una variabile, come una chiave API, aggiungi il suo nome in Variabili d'ambiente passate: il server riceve allora il valore dal computer che esegue OpenBot. Se legge file da una cartella, imposta Directory di lavoro su quella cartella: allora solo gli agenti Claude e Codex ricevono questo server.",
   "error.backend.mcpServerDownloadFailed":
     "Il server non si è avviato perché il download non è riuscito. Controlla la connessione a internet, poi riprova.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Il server non si è avviato perché il download non è terminato entro {seconds} secondi. Nessuna chiave è stata ancora controllata. Riprova: le parti già scaricate vengono conservate.",
   "error.backend.mcpServerCaFileUnusable":
     "Il server non si è avviato perché il file del certificato {path} manca o non è valido. Correggi o rimuovi la riga cafile nel file .npmrc o .bunfig.toml della cartella home del computer che esegue OpenBot, poi riprova.",
   "error.backend.mcpServerFailedToStart": "Il server non si è avviato: {reason}",

@@ -23,6 +23,8 @@ export const messages = defineMessages("preview", {
   "preview.unsupported.title": "Preview unavailable",
   "preview.unsupported.description": "This file type can be opened in its default application.",
   "preview.unsupported.openExternally": "Open externally",
+  "preview.blankPage.description":
+    "This page needs files or browser features that the preview does not have. Ask the agent to make a version that works here.",
   "preview.tooLarge.title": "File too large to preview",
   "preview.tooLarge.description": "Previews stop at 100 MB. You can open this file in its default application.",
   "preview.tooLarge.pageDescription":

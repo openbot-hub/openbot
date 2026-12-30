@@ -109,6 +109,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Sonuç {channel} kanalında görünür ve bu sunucuda kanalı okuyan her üye onu görebilir.",
   "status.agent.creditsHoldBalance": "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir.",
+  "status.agent.creditsHoldPaidOnly":
+    "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir. Ücretsiz krediler ({free}) {model} için geçerli değil.",
   "status.agent.creditsHoldAgentsOff": "Bu sunucudaki ajanlar kredi kullanamaz.",
   "status.agent.screenCapturePermissionNext": "Ardından macOS, OpenBot için Ekran Kaydı'na izin vermenizi isteyebilir.",
   "status.agent.screenCaptureDisplay": "{name} ekranını yakala ve görüntüyü ajanın modeline gönder.",

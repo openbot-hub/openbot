@@ -3297,6 +3297,10 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
   server, it only resumes a pending key change. The wait does not hold the account step lock.
+  The desktop sends `publish` one time, so the child does the later retries: when the first publish
+  fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
+  `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the
+  desktop app's own server. After `unpublish`, it does nothing (#45355).
 - **Server key.** The child signs the change with both keys. The desktop checks the server ID,
   the saved key and both signatures. It submits the change with its owner session and the server
   credential. Only the child holds the private keys. The registry records the pending public key,

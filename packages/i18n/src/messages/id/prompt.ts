@@ -110,6 +110,8 @@ export const messages = {
   "prompt.creditsHold.imagesCost": { other: "Biaya untuk {count} gambar ini adalah {cost}. Saldo Anda {balance}." },
   "prompt.creditsHold.videosCost": { other: "Biaya untuk {count} video ini adalah {cost}. Saldo Anda {balance}." },
   "prompt.creditsHold.mixedCost": "Biaya untuk gambar dan video ini adalah {cost}. Saldo Anda {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Kredit gratis ({free}) tidak berlaku untuk {model}.",
+  "prompt.creditsHold.freeNotForModels": "Kredit gratis ({free}) tidak berlaku untuk model-model ini.",
   "prompt.creditsHold.agentsOffAdmin":
     "Agen di server ini tidak dapat menggunakan kredit. Aktifkan penggunaan kredit untuk melanjutkan.",
   "prompt.creditsHold.agentsOffMember":

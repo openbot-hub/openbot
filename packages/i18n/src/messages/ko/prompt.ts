@@ -114,6 +114,8 @@ export const messages = {
     other: "동영상 {count}개의 비용은 {cost}입니다. 보유한 크레딧은 {balance}입니다.",
   },
   "prompt.creditsHold.mixedCost": "이미지와 동영상의 비용은 {cost}입니다. 보유한 크레딧은 {balance}입니다.",
+  "prompt.creditsHold.freeNotForModel": "무료 크레딧({free})은 {model}에 사용할 수 없습니다.",
+  "prompt.creditsHold.freeNotForModels": "무료 크레딧({free})은 이 모델들에 사용할 수 없습니다.",
   "prompt.creditsHold.agentsOffAdmin": "이 서버의 에이전트는 크레딧을 사용할 수 없습니다. 계속하려면 켜세요.",
   "prompt.creditsHold.agentsOffMember":
     "이 서버의 에이전트는 크레딧을 사용할 수 없습니다. 서버의 소유자나 관리자에게 켜 달라고 요청하세요.",

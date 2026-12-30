@@ -112,6 +112,8 @@ export const messages = {
   "error.backend.shuttingDown": "OpenBot 即將關閉。",
   "error.backend.channelUnconfirmedStart": "該頻道有一項尚未確認啟動的分配。請先確認其結果，再刪除頻道。",
   "error.backend.channelNotFound": "找不到該頻道。",
+  "error.backend.channelIdNear":
+    "沒有 ID 為 {id} 的頻道。頻道 {name} 的 ID {nearId} 幾乎相同。如果你指的是該頻道，請用它的 ID 重試。",
   "error.backend.channelMemberUnavailable": "頻道里有成員無法使用。",
   "error.backend.channelInstructionsTooLong": "請將說明縮短到 2,000 個字元以內。更長的說明不會被儲存。",
   "error.backend.channelWaitBeforeNewConversation": "請等此頻道中的工作停止後再開始新對話。",
@@ -391,6 +393,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "伺服器以退出程式碼 {code} 在響應之前就停止了，並且沒有輸出錯誤文字。OpenBot 啟動它時使用的環境變數比終端少，也不在終端所在的資料夾中啟動。如果它需要某個變數（例如 API 金鑰），請在「環境變數傳遞」中新增該變數名：伺服器會從執行 OpenBot 的電腦取得其值。如果它從某個資料夾讀取檔案，請將「工作資料夾」設為該資料夾：這樣只有 Claude 和 Codex 智慧體能使用此伺服器。",
   "error.backend.mcpServerDownloadFailed": "伺服器沒有啟動，因為下載失敗。請檢查網路連線，然後重試。",
+  "error.backend.mcpServerDownloadUnfinished":
+    "伺服器沒有啟動，因為下載沒有在 {seconds} 秒內完成。尚未檢查任何金鑰。請重試：已下載的部分會保留。",
   "error.backend.mcpServerCaFileUnusable":
     "伺服器沒有啟動，因為證書檔案 {path} 不存在或無效。請在執行 OpenBot 的電腦的主資料夾中，修改或刪除 .npmrc 或 .bunfig.toml 檔案裡的 cafile 行，然後重試。",
   "error.backend.mcpServerFailedToStart": "伺服器沒有啟動：{reason}",

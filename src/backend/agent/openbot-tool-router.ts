@@ -242,7 +242,13 @@ import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type AgentAppLinks, agentChatUrlPattern } from "./app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
-import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
+import {
+  type AgentPersonWait,
+  type AttentionRegistry,
+  type CodexSubagentLookup,
+  providerLimitMs,
+  type SurfacedUiBlock,
+} from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -380,6 +386,7 @@ import {
   skippedBackupsNote,
   unlistedModelText,
 } from "./model-tools";
+import { nearChannelMessage } from "./near-channel";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import {
   type AgentProactivity,
@@ -825,6 +832,14 @@ export interface OpenBotToolRouterHooks {
     mayStop: () => boolean,
     stop: AgentStop,
   ): Effect.Effect<boolean, ToolOperationFailed>;
+  stopThread(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ): Effect.Effect<boolean, ToolOperationFailed>;
+  threadOfLink(linkId: string): string | null;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnStoppedByAgent(turnId: string): boolean;
@@ -1203,6 +1218,11 @@ export class OpenBotToolRouter {
       hooks: {
         listAgents: () => withoutWorkflowBuilder(options.hooks.listAgents()),
         interrupt: (agentId, turnId, mayStop, stop) => options.hooks.interrupt(agentId, turnId, mayStop, stop),
+        stopThread: (agentId, threadId, turnId, mayStop, stop) =>
+          options.hooks.stopThread(agentId, threadId, turnId, mayStop, stop),
+        threadRecord: (threadId) => options.tasks.recordOfThread(threadId),
+        threadOfLink: (linkId) => options.hooks.threadOfLink(linkId),
+        redact: (text) => redactText(options.hooks.redactMcp(text)),
       },
     });
   }
@@ -1531,8 +1551,11 @@ export class OpenBotToolRouter {
               threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
               ownerAgentId: agentId,
             };
+            const answerAt = performance.now() + providerLimitMs(toolRequest);
             const userControl = (tabId: string) =>
-              this.#browser.awaitUserControlRelease(tabId, params).pipe(Effect.map(browserUserControlResult));
+              this.#browser
+                .awaitUserControlRelease(tabId, params, Math.max(0, answerAt - performance.now()))
+                .pipe(Effect.map((wait) => browserUserControlResult(wait, params.tool)));
             const secretTabId = params.tool === "submit_secret" ? this.#browser.userControlTabFor(params) : null;
             if (secretTabId) {
               const signal = toolRequest.signal;
@@ -1916,7 +1939,8 @@ export class OpenBotToolRouter {
     if (this.#attention.takeOwnerCardHandOver(request.id)) return hiddenMcpToolWaitingResult();
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const relayed =
-      client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments) ?? Effect.succeed(null);
+      client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments, startedAt) ??
+      Effect.succeed(null);
     const outcome = yield* Effect.result(
       relayed.pipe(
         Effect.flatMap((answer) =>
@@ -3351,6 +3375,10 @@ export class OpenBotToolRouter {
           "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
         );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
+      const nearChannel = this.#channels.store.exists(args.channelId)
+        ? null
+        : nearChannelMessage(args.channelId, this.#channels.handoffTargets());
+      if (nearChannel) return openBotToolFailure(`Nothing was posted. ${nearChannel}`);
       if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({

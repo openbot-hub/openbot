@@ -99,6 +99,8 @@ export const messages = {
   "status.agent.creditVideoApproval": "יצירת סרטון עם {model}. זה עולה {credits} קרדיטים.",
   "status.agent.creditMediaChannel": "התוצאה מוצגת בערוץ {channel}, וכל חבר בשרת הזה שקורא את הערוץ יכול לראות אותה.",
   "status.agent.creditsHoldBalance": "זה משתמש ב-{credits} קרדיטים, והיתרה היא {balance} קרדיטים.",
+  "status.agent.creditsHoldPaidOnly":
+    "זה משתמש ב-{credits} קרדיטים, והיתרה היא {balance} קרדיטים. אי אפשר לשלם על {model} בקרדיטים חינמיים ({free}).",
   "status.agent.creditsHoldAgentsOff": "סוכנים בשרת הזה לא יכולים להשתמש בקרדיטים.",
   "status.agent.screenCapturePermissionNext": "לאחר מכן macOS עשוי לבקש ממך לאפשר ל-OpenBot את Screen Recording.",
   "status.agent.screenCaptureDisplay": "צילום התצוגה {name} ושליחת התמונה אל המודל של הסוכן.",

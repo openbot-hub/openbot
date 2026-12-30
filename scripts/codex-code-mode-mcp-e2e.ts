@@ -13,8 +13,10 @@ import {
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
+import { finishCheckPrompt, finishCheckScripts } from "../src/backend/agent/finish-check";
 import { codexFeaturesConfig } from "../src/backend/agent/thread-lifecycle";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
@@ -52,6 +54,19 @@ const GITHUB_END = "last_issue_from_github";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 const ASK_TOOLS = "name the lesson tools";
+const ASK_VALUES = "print the measured values";
+const MEASURED = "search 1: 812 ms";
+const PRINTED_KEY = "sk-test-local-e2e-0123456789abcdef";
+const PRINTED_HEADER = "tenant-value-number";
+const PRINTED = [
+  `${MEASURED}, key ${PRINTED_KEY}`,
+  ...Array.from({ length: 300 }, () => "a plain line of text"),
+  JSON.stringify({
+    headers: Object.fromEntries(
+      Array.from({ length: 120 }, (_, index) => [`X-Tenant-${index}`, `${PRINTED_HEADER}-${index}-abcdef`]),
+    ),
+  }),
+].join(NL);
 const pair = { type: "array", items: [{ type: "number" }, { type: "string" }] };
 const lesson = (name: string, field: DynamicRecord, more: DynamicRecord = {}) => ({
   name,
@@ -122,8 +137,14 @@ function modelResponse(
   results: NonNullable<ModelRequest["input"]>,
   readIssues: boolean,
   nameTools: boolean,
+  printValues: boolean,
 ): ModelItem {
   const done = modelMessage("done");
+  if (printValues) {
+    const id = `call-${crypto.randomUUID()}`;
+    const input = `text(${JSON.stringify(PRINTED)});`;
+    return results.length > 0 ? done : { type: "custom_tool_call", id, call_id: id, name: "exec", input };
+  }
   if (nameTools) {
     const id = `call-${crypto.randomUUID()}`;
     const input = 'text(ALL_TOOLS.map((tool) => tool.name).join(" "));';
@@ -172,7 +193,13 @@ async function startFakeModel() {
       hasLastPage: output.includes(GITHUB_END),
       lessons: [...output.matchAll(/mcp__openbot_lessons__(\w+)/gu)].flatMap(([, name]) => name ?? []).sort(),
     });
-    return modelResponse(tools, results, body.includes("read the issues"), body.includes(ASK_TOOLS));
+    return modelResponse(
+      tools,
+      results,
+      body.includes("read the issues"),
+      body.includes(ASK_TOOLS),
+      body.includes(ASK_VALUES),
+    );
   });
   return { offers, ...(await listenLocally(server)) };
 }
@@ -260,6 +287,7 @@ interface Outcome {
   lastPageReturned: boolean;
   lessons: string[];
   leftOut: CodexLeftOutTools | null;
+  check: string;
 }
 
 async function open(home: string) {
@@ -279,10 +307,11 @@ async function open(home: string) {
     const done = new Promise<void>((resolveTurn) => {
       turnDone = resolveTurn;
     });
-    await runCauseEffect(
+    const started = await runCauseEffect(
       client.request("turn/start", { threadId, input: [{ type: "text", text }] }, decodeRecordResponse),
     );
     await Promise.race([done, deadline(`the turn in ${home}`, DEADLINE_MS)]);
+    return getString(getRecord(started, "turn"), "id") ?? "";
   };
   return { client, turn };
 }
@@ -345,11 +374,13 @@ async function run(test: Case): Promise<Outcome> {
     }
     const firstOffer = model.offers.length;
     const firstCall = http.calls.length;
-    await session.turn(
+    const turnId = await session.turn(
       threadId,
       test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : test.ask,
     );
     const offers = model.offers.slice(firstOffer);
+    const outputs = await runCauseEffect(session.client.scriptOutputs(threadId, new Set([turnId])));
+    const scripts = finishCheckScripts(outputs, turnId, [], [], redactText);
     return {
       keys: Object.keys(servers).sort(),
       directOnly: current,
@@ -362,6 +393,15 @@ async function run(test: Case): Promise<Outcome> {
       imageReturned: offers.some((offer) => offer.hasImage),
       lastPageReturned: offers.some((offer) => offer.hasLastPage),
       lessons: offers.at(-1)?.lessons ?? [],
+      check: finishCheckPrompt({
+        request: [ASK_VALUES],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "done",
+        continuations: 0,
+        ...(scripts ? { scripts } : {}),
+      }),
       leftOut: test.ask ? await runCauseEffect(session.client.leftOutMcpTools(threadId, "openbot_lessons")) : null,
     };
   } finally {
@@ -512,6 +552,19 @@ try {
       }
     },
   );
+
+  for (const resume of [false, true]) {
+    await step(
+      `issue #45582: the finish check of a ${resume ? "resumed" : "new"} thread gets what a script printed, with its key masked`,
+      { name: resume ? "script-output-resumed" : "script-output", resume, rows: [], ask: ASK_VALUES },
+      ({ check }) => {
+        assert.ok(check.includes(MEASURED), "The check did not get the printed value.");
+        assert.ok(!check.includes(PRINTED_KEY.slice(8, 24)), "The check got the printed key.");
+        assert.ok(check.includes("[redacted]"), "The check does not show the end of the output.");
+        assert.ok(!check.includes(PRINTED_HEADER), "The check got a header value from the end of a long output.");
+      },
+    );
+  }
 
   await runCauseEffect(github.start(null));
   const url = github.url();

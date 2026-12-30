@@ -249,6 +249,12 @@ export function isContextTooSmallFailure(message: string): boolean {
   return CONTEXT_TOO_SMALL.test(message);
 }
 
+const MODEL_SERVER_CONTEXT_FULL = /\bcontext size has been exceeded\b/iu;
+
+export function isModelServerContextFull(message: string): boolean {
+  return MODEL_SERVER_CONTEXT_FULL.test(message);
+}
+
 export const LOG_TIMESTAMP_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s+/;
 
 export function isUsageLimitDiagnostic(message: string): boolean {

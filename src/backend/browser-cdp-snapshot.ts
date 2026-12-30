@@ -102,7 +102,7 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule, shadowRootQueue = "roots"):
   }
   if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) return NodeFilter.FILTER_ACCEPT;
   let hidden = node.namespaceURI === 'http://www.w3.org/2000/svg' && ${JSON.stringify(SVG_RESOURCE_TAGS)}.includes(node.localName);
-  hidden ||= Element.prototype.hasAttribute.call(node, 'hidden') || (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
+  hidden ||= (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
   if (!hidden) {
     const style = node.ownerDocument.defaultView?.getComputedStyle(node);
     hidden = !style || style.display === 'none' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
@@ -131,7 +131,7 @@ export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? 
 
 export function elementRules(strict: boolean): string {
   return `const hidesSubtree = node => {
-      if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert')) return true;
+      if (Element.prototype.hasAttribute.call(node, 'inert')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
       return !style || style.display === 'none' || style.contentVisibility === 'hidden';
     };
@@ -1375,9 +1375,18 @@ function nodeAttributes(value: unknown): Record<string, string> {
 
 const HIDDEN_SECURITY_CODE = "•••";
 
+function fileNameKey(value: string): string {
+  return value
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "_")
+    .replace(/^_|_$/gu, "");
+}
+
 export class CardValueScrub {
   readonly #numbers = new Map<string, { pattern: RegExp; replacement: string }>();
   #documentValues = new Map<string, RegExp>();
+  #documentNameKeys = new Set<string>();
   #documentSecretShown = false;
 
   add(number: string, securityCode: string): void {
@@ -1396,6 +1405,8 @@ export class CardValueScrub {
     this.#documentSecretShown ||= shown;
     const forms = [secret, encodeURIComponent(secret), new URLSearchParams({ v: secret }).toString().slice(2)];
     for (const value of new Set(forms)) {
+      const nameKey = fileNameKey(value);
+      if (nameKey) this.#documentNameKeys.add(nameKey);
       const key = anyCase ? `any-case:${value}` : value;
       if (!value || this.#documentValues.has(key)) continue;
       const escaped = value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -1410,7 +1421,13 @@ export class CardValueScrub {
 
   endDocument(): void {
     this.#documentValues = new Map();
+    this.#documentNameKeys = new Set();
     this.#documentSecretShown = false;
+  }
+
+  fileNameHoldsSecret(name: string): boolean {
+    const key = fileNameKey(name);
+    return [...this.#documentNameKeys].some((secret) => key.includes(secret));
   }
 
   get documentSecretShown(): boolean {

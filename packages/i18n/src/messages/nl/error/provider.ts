@@ -357,6 +357,8 @@ export const messages = {
     "Dit model kan een bestand of afbeelding in deze chat niet lezen. OpenBot heeft een nieuwe OpenCode-sessie gestart met de chatgeschiedenis. Stuur je bericht opnieuw zonder het bestand, of kies een model dat bestanden kan lezen. Heb je dit model aan een eigen aanbieder toegevoegd, schakel dan in de instellingen bij ‘Accepteert’ ‘Afbeeldingen’ uit.",
   "error.provider.opencodeOutOfMemory":
     "De modelserver heeft niet genoeg geheugen voor deze chat. Begin een nieuwe chat, of laad het model met een kleinere contextlengte en vul hetzelfde venster in bij de providerinstellingen in OpenBot.",
+  "error.provider.modelServerContextFull":
+    "De modelserver heeft geen vrije context meer, waarschijnlijk omdat andere chats die tegelijk gebruikten. Wacht tot ze klaar zijn en probeer het opnieuw. Gebeurt dit weer en draai je het model zelf, laad het dan met een grotere contextlengte.",
   "error.provider.opencodeContextTooSmall":
     "Deze chat past niet in het contextvenster van het model. Laad het model in Ollama of LM Studio met een grotere contextlengte, en vul hetzelfde venster in bij de providerinstellingen in OpenBot. Of kies een groter model.",
   "error.provider.customEndpointContextTooSmall":

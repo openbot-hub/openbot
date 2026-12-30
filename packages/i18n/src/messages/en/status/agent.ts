@@ -126,6 +126,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.creditMediaLateFile": "Its file is {file}",
   "status.agent.creditMediaLateFailed": "The video or image that you started was not made. {reason}",
   "status.agent.creditsHoldBalance": "This uses {credits} credits, and the balance is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "This uses {credits} credits, and the balance is {balance} credits. {model} does not take free credits ({free}).",
   "status.agent.creditsHoldAgentsOff": "Agents on this server cannot use credits.",
   "status.agent.screenCapturePermissionNext": "macOS can then ask you to allow Screen Recording for OpenBot.",
   "status.agent.screenCaptureDisplay": "Capture the display {name} and send the image to the agent's model.",

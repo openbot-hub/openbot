@@ -115,6 +115,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Het resultaat verschijnt in het kanaal {channel}, en elk lid van deze server dat het kanaal leest, kan het zien.",
   "status.agent.creditsHoldBalance": "Dit gebruikt {credits} credits en het saldo is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Dit gebruikt {credits} credits en het saldo is {balance} credits. Gratis credits ({free}) gelden niet voor {model}.",
   "status.agent.creditsHoldAgentsOff": "Agents op deze server kunnen geen credits gebruiken.",
   "status.agent.screenCapturePermissionNext": "macOS kan je daarna vragen om schermopname toe te staan voor OpenBot.",
   "status.agent.screenCaptureDisplay":

@@ -1768,12 +1768,17 @@ textarea {
 
 .sidebar-section {
   position: relative;
+  isolation: isolate;
   border-radius: var(--openbot-radius-md);
   opacity: 1;
-  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
   transition-property: background-color, box-shadow, opacity, transform;
   transition-duration: var(--openbot-duration-fast);
   transition-timing-function: ease-out;
+}
+
+.agent-list[data-sidebar-dragging="section"] .sidebar-section,
+.sidebar-section.sidebar-drag-shifting {
+  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
 }
 
 .sidebar-section-agent-drop-target {
@@ -2064,7 +2069,7 @@ textarea {
   min-height: 36px;
 }
 
-.sidebar:not(.sidebar-compact) .sidebar-folder > header {
+.sidebar:not(.sidebar-compact) .sidebar-folder[data-sticky-level] > header {
   position: sticky;
   top: -4px;
   z-index: 2;
@@ -2249,12 +2254,16 @@ textarea {
 
 .sidebar-agent-item {
   position: relative;
-  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
   transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
 
   content-visibility: auto;
   contain-intrinsic-size: auto 62px;
   overflow-clip-margin: 8px;
+}
+
+.agent-list[data-sidebar-dragging="chat"] .sidebar-agent-item,
+.sidebar-agent-item.sidebar-drag-shifting {
+  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
 }
 
 .sidebar-agent-item + .sidebar-agent-item {
@@ -2295,8 +2304,12 @@ textarea {
 
 .sidebar-person-item {
   position: relative;
-  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
   transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.agent-list[data-sidebar-dragging="person"] .sidebar-person-item,
+.sidebar-person-item.sidebar-drag-shifting {
+  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
 }
 
 .sidebar-person-item + .sidebar-person-item {
@@ -2395,8 +2408,12 @@ textarea {
   width: 72px;
   flex: 0 0 72px;
   opacity: 1;
-  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
   transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.sidebar-pinned-list[data-dragging] .sidebar-pinned-item,
+.sidebar-pinned-item.sidebar-drag-shifting {
+  transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
 }
 
 .agent-row.sidebar-pinned-row {

@@ -319,6 +319,24 @@ your old chats and can be large. Delete them when you do not need them.
 4. Report the app version, the time of the restart and the values from that log entry. Older versions
    can have no entry. Keep your database, private paths, full logs and chat text out of the report.
 
+## The Shared folder is a link to Shared-data
+
+A different app that is also named OpenBot (CopilotKit/OpenBot) keeps its files in the same `OpenBot`
+folder. Its update deletes a folder named `shared`. macOS and Windows usually ignore upper and lower
+case, so this is also your `Shared` folder.
+
+When OpenBot finds the record file of that app (`.openbot-deployment`), at a start or while it runs, it
+moves your files to `OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old
+place. Do not delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
+`OpenBot/Shared`. When the update takes the link, OpenBot puts it back.
+
+- `Shared-data/OpenBot` also has links to the folders beside `Shared`, such as `Agents`. They keep relative
+  paths from your shared files correct.
+- When two Shared folders have a file with the same name, the newer folder's file is in
+  `Shared/Recovered files`.
+- Files that an update deleted before this do not come back. Restore them from a backup.
+- To copy or move your files to a different computer, copy the whole `OpenBot` folder.
+
 ## OpenBot will not start and names a stored agent profile
 
 The message reads `Stored agent profile <id> has an unreadable "<field>" value`. Your data is intact:

@@ -626,7 +626,8 @@ function splitIntoParts(
   const parts: Float32Array[] = [];
   let start = 0;
   while (samples.length - start > maximumSamples) {
-    const limit = start + maximumSamples;
+    const left = samples.length - start;
+    const limit = start + (left < maximumSamples + splitSearchSamples ? Math.ceil(left / 2) : maximumSamples);
     let end = limit;
     let quietest = Number.POSITIVE_INFINITY;
     for (

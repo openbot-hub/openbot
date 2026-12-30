@@ -1533,6 +1533,14 @@ function check(name: string, passed: boolean, detail: unknown = null): void {
 }
 
 const MISTRAL_SIGN_IN_PAGE = "https://console.mistral.ai/vibe/sign-in/e2e";
+const MISTRAL_DEVICE_SIGN_IN = {
+  kind: "code",
+  userCode: "BCDFGHJK",
+  verificationUrl: "https://auth.mistral.ai/oauth2/device/verify",
+  verificationUrlComplete: "https://auth.mistral.ai/oauth2/device/verify?user_code=BCDFGHJK",
+  expiresAt: 1,
+} as const;
+let mistralGivesCode = false;
 const GOOGLE_SIGN_IN_PAGE = "https://accounts.google.com/o/oauth2/auth?client_id=e2e";
 
 const ARCHIVED_ADA_MEMORY = {
@@ -3274,7 +3282,15 @@ const fakeAgents: TeamApiAgents = {
       );
     return Effect.succeed(
       input.action === "continue"
-        ? { reason: "agentsOff" as const, images: 2, videos: 1, cost: 160, balance: null, canEnable: false }
+        ? {
+            reason: "agentsOff" as const,
+            images: 2,
+            videos: 1,
+            cost: 160,
+            balance: null,
+            canEnable: false,
+            free: { credits: 4.7, model: "Wan 3.0" },
+          }
         : null,
     );
   },
@@ -5352,7 +5368,11 @@ try {
             if (provider === "antigravity")
               return Effect.succeed({ kind: "paste", verificationUrl: GOOGLE_SIGN_IN_PAGE, expiresAt: 1 });
             if (provider !== "mistral") throw new Error(sourceText("error.provider.noCodeSignIn", { provider }));
-            return Effect.succeed({ kind: "link", verificationUrl: MISTRAL_SIGN_IN_PAGE, expiresAt: 1 });
+            return Effect.succeed(
+              mistralGivesCode
+                ? MISTRAL_DEVICE_SIGN_IN
+                : { kind: "link", verificationUrl: MISTRAL_SIGN_IN_PAGE, expiresAt: 1 },
+            );
           },
           submitProviderCodeLogin: unused("providers.submitProviderCodeLogin"),
           cancelProviderCodeLogin: unused("providers.cancelProviderCodeLogin"),
@@ -17454,6 +17474,14 @@ try {
       member.status === 403 && callsOf("startProviderCodeLogin").length === 1,
       summary(member),
     );
+    mistralGivesCode = true;
+    const device = await call("POST", PROVIDERS_V8_ROUTES.codeLoginStart, { ...v9, json: { provider: "mistral" } });
+    mistralGivesCode = false;
+    check(
+      "a protocol 9 admin gets the Mistral device code, its address and the address with the code",
+      device.status === 200 && isDeepStrictEqual(device.body, MISTRAL_DEVICE_SIGN_IN),
+      summary(device),
+    );
   }
 
   {
@@ -18664,10 +18692,12 @@ try {
       json: { agentId: "agent-ada", requestId: 11, action: "skip" },
     });
     check(
-      "a member cannot turn agent credits on from a hold (403), a continue that is still short returns the hold, a skip returns null, and the host refuses a bad action (400) and a hold that is not pending (409)",
+      "a member cannot turn agent credits on from a hold (403), a continue that is still short returns the hold with its free credits, a hold without them reads as before, a skip returns null, and the host refuses a bad action (400) and a hold that is not pending (409)",
       errorIs(memberEnable, 403, sourceText("error.backend.creditsHoldAdminOnly")) &&
         stillHeld.status === 200 &&
         decodeCreditsHoldResponse(stillHeld.body)?.cost === 160 &&
+        isDeepStrictEqual(decodeCreditsHoldResponse(stillHeld.body)?.free, { credits: 4.7, model: "Wan 3.0" }) &&
+        decodeMediaApprovalRead(memberHoldRead.body).hold?.free === undefined &&
         skipped.status === 200 &&
         decodeCreditsHoldResponse(skipped.body) === null &&
         isDeepStrictEqual(callsOf("respondToCreditsHold").at(-2), [
@@ -21657,6 +21687,38 @@ try {
           accounts: [{ provider: "codex", accountId: "default", available: true }],
         }),
       summary(memberList),
+    );
+    providerAccountUsageLimits = memberAccountLimits;
+    let adminLists: Awaited<ReturnType<typeof call>>[] = [];
+    try {
+      adminLists = await Promise.all([
+        call("POST", USAGE_CREDITS_ROUTES.list, {
+          token: adaToken,
+          json: {},
+          capabilities: [USAGE_CREDITS_CAPABILITY],
+        }),
+        call("POST", USAGE_CREDITS_ROUTES.list, {
+          token: adaToken,
+          json: {},
+          capabilities: [USAGE_CREDITS_CAPABILITY],
+        }),
+      ]);
+    } finally {
+      providerAccountUsageLimits = PROVIDER_ACCOUNT_USAGE_LIMITS;
+    }
+    check(
+      "an admin reads own sign-in and extra account credit states, including concurrent requests",
+      adminLists.every(
+        (response) =>
+          response.status === 200 &&
+          isDeepStrictEqual(response.body, {
+            accounts: [
+              { provider: "codex", accountId: "default", available: true },
+              { provider: "claude", accountId: CLAUDE_B, available: true },
+            ],
+          }),
+      ),
+      adminLists.map(summary),
     );
   }
 

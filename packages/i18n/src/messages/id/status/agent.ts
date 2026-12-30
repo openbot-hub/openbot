@@ -126,6 +126,8 @@ export const messages = {
   "status.agent.creditMediaLateFile": "Filenya adalah {file}",
   "status.agent.creditMediaLateFailed": "Video atau gambar yang Anda minta gagal dibuat. {reason}",
   "status.agent.creditsHoldBalance": "Tindakan ini menggunakan {credits} kredit. Saldo saat ini {balance} kredit.",
+  "status.agent.creditsHoldPaidOnly":
+    "Tindakan ini menggunakan {credits} kredit. Saldo saat ini {balance} kredit. Kredit gratis ({free}) tidak berlaku untuk {model}.",
   "status.agent.creditsHoldAgentsOff": "Agen di server ini tidak dapat menggunakan kredit.",
   "status.agent.screenCapturePermissionNext":
     "Setelah itu, macOS dapat meminta Anda mengizinkan Perekaman Layar untuk OpenBot.",

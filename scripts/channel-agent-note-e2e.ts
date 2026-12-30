@@ -119,8 +119,7 @@ const chatIdle = (agentId: string) =>
 const channelIdle = (channelId: string) =>
   tasksOf(channelId).every((task) => !["queued", "running", "waiting"].includes(task.state));
 
-async function saveChannel(name: string, memberIds: string[]) {
-  const channelId = randomUUID();
+async function saveChannel(name: string, memberIds: string[], channelId: string = randomUUID()) {
   await command({
     type: "save",
     operationId: randomUUID(),
@@ -267,6 +266,50 @@ try {
   }
   pass("A refused note posts nothing", messagesOf(solo).length === 1 && tasksOf(solo).length === 0);
 
+  const swapDigit = (id: string, at: number) => `${id.slice(0, at)}${id[at] === "4" ? "7" : "4"}${id.slice(at + 1)}`;
+  const phone = await saveChannel("phone", [lead.id], `channel-${randomUUID()}`);
+  const nearIds: [string, string, string, string][] = [
+    ["one changed character", swapDigit(solo, 20), solo, "solo"],
+    ["one lost character", solo.slice(0, 20) + solo.slice(21), solo, "solo"],
+    ["a space after the ID", `${solo} `, solo, "solo"],
+    ["the prefix left out", phone.slice("channel-".length), phone, "phone"],
+  ];
+  for (const [name, channelId, nearId, channelName] of nearIds) {
+    for (const note of [true, false]) {
+      const kind = note ? "note" : "request";
+      const refused = await callFromChat(`${kind}: ${name}`, lead.id, { channelId, text: "Hello.", note });
+      pass(
+        `A ${kind} to a near channel ID names the channel: ${name}`,
+        !refused.success &&
+          refused.text.includes("Nothing was posted.") &&
+          refused.text.includes(`\\"${channelName}\\" has the ID ${nearId}`),
+        refused.text,
+      );
+    }
+  }
+  pass(
+    "A near channel ID posts nothing",
+    messagesOf(solo).length === 1 && tasksOf(solo).length === 0 && messagesOf(phone).length === 0,
+  );
+  const corrected = await callFromChat("corrected ID", lead.id, { channelId: phone, text: "Hello.", note: true });
+  pass("The named ID works", corrected.success && messagesOf(phone).length === 1, corrected.text);
+
+  const twin = randomUUID();
+  const twins = [
+    await saveChannel("twin-a", [lead.id], twin),
+    await saveChannel("twin-b", [lead.id], swapDigit(twin, 0)),
+  ];
+  const unclear = await callFromChat("two near channels", lead.id, {
+    channelId: swapDigit(twin, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to two channels names none of them",
+    !unclear.success && unclear.text.includes("does not exist") && !twins.some((id) => unclear.text.includes(id)),
+    unclear.text,
+  );
+
   const archived = await saveChannel("old", [lead.id]);
   await command({ type: "archive", operationId: randomUUID(), channelId: archived });
   const closed = await callFromChat("archived channel", lead.id, { channelId: archived, text: "Hello.", note: true });
@@ -274,6 +317,17 @@ try {
     "A note into an archived channel is refused with the reason",
     !closed.success && closed.text.includes("is archived") && messagesOf(archived).length === 0,
     closed.text,
+  );
+
+  const nearClosed = await callFromChat("near an archived channel", lead.id, {
+    channelId: swapDigit(archived, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to an archived channel does not name it",
+    !nearClosed.success && nearClosed.text.includes("does not exist") && !nearClosed.text.includes(archived),
+    nearClosed.text,
   );
 
   const before = toolLogs().length;

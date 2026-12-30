@@ -128,6 +128,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Awal penugasan di saluran ini belum dikonfirmasi. Periksa hasilnya sebelum menghapus saluran.",
   "error.backend.channelNotFound": "Saluran tidak ditemukan.",
+  "error.backend.channelIdNear":
+    "Tidak ada saluran dengan ID {id}. Saluran {name} memiliki ID {nearId} yang hampir sama. Jika itu saluran yang Anda maksud, coba lagi dengan ID saluran tersebut.",
   "error.backend.channelMemberUnavailable": "Salah satu anggota saluran tidak tersedia.",
   "error.backend.channelInstructionsTooLong":
     "Persingkat instruksi menjadi maksimal 2.000 karakter. Instruksi yang lebih panjang tidak disimpan.",
@@ -459,6 +461,8 @@ export const messages = {
     "Server berhenti dengan kode keluar {code} sebelum merespons dan tidak menulis teks kesalahan. OpenBot menjalankannya dengan lebih sedikit variabel lingkungan daripada terminal, dan tidak di folder terminal. Jika server memerlukan variabel, seperti kunci API, tambahkan nama variabel di Variabel lingkungan yang diteruskan: server lalu mendapat nilainya dari komputer yang menjalankan OpenBot. Jika server membaca file dari sebuah folder, atur Direktori kerja ke folder tersebut: maka hanya agen Claude dan Codex yang mendapat server ini.",
   "error.backend.mcpServerDownloadFailed":
     "Server gagal dimulai karena unduhan gagal. Periksa koneksi internet, lalu coba lagi.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Server tidak dimulai karena unduhannya belum selesai dalam {seconds} detik. Belum ada kunci yang diperiksa. Coba lagi: bagian yang sudah diunduh tetap disimpan.",
   "error.backend.mcpServerCaFileUnusable":
     "Server gagal dimulai karena file sertifikat {path} tidak ada atau tidak valid. Perbaiki atau hapus baris cafile di file .npmrc atau .bunfig.toml dalam folder utama komputer yang menjalankan OpenBot, lalu coba lagi.",
   "error.backend.mcpServerFailedToStart": "Server gagal dimulai: {reason}",

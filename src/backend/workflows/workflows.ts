@@ -252,7 +252,7 @@ const SUBSCRIPTION_MEDIA_AT_ONCE = 2;
 const paysWithCredits = (provider: WorkflowMediaProvider) =>
   provider === "sunra" || provider === "higgsfield" || provider === "openbot";
 
-class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
+export class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
   cause: Schema.Defect(),
 }) {}
 

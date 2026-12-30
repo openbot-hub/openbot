@@ -2621,7 +2621,7 @@ export const messages = defineMessages("marketplace", {
     "Deletes this skill from the skill library. Agents that have it lose it too.",
   "marketplace.skills.library.confirmTitle": 'Delete "{name}"?',
   "marketplace.skills.library.confirmDescription":
-    "This deletes the skill from the skill library. You can't undo this.",
+    "This deletes the skill from the skill library. If the workflow chat has it, it loses it too. You can't undo this.",
   "marketplace.skills.library.confirm": "Delete skill",
   "marketplace.skills.library.removedFrom": { one: "Removed from {count} agent", other: "Removed from {count} agents" },
   "marketplace.skills.library.unused": "Not on any agent",
@@ -2631,7 +2631,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.skills.library.toDelete": "Skills to delete",
   "marketplace.skills.library.confirmManyTitle": { one: "Delete {count} skill?", other: "Delete {count} skills?" },
   "marketplace.skills.library.confirmManyDescription":
-    "No agent has these skills. This deletes them from the skill library. You can't undo this.",
+    "This deletes these skills from the skill library. If the workflow chat has one of them, it loses it too. You can't undo this.",
   "marketplace.skills.library.confirmMany": { one: "Delete {count} skill", other: "Delete {count} skills" },
 
   "marketplace.notice.agentAdded": "{name} added.",

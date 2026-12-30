@@ -517,7 +517,9 @@ Each child peer has 11 minutes for this (`CLIENT_RECONFIRM_MS` in `team-webrtc.t
 client reconnect grace of Signal and 1 minute more. The time counts only while the host has a ready
 Signal socket, so a Signal outage does not close healthy peers. Signal confirms a client at once when
 the client socket is connected and Signal maps it to the resumed host socket. A client that is away
-from Signal is confirmed when it comes back. Host frames use their own Signal rate key
+from Signal is confirmed when it comes back. A `peer-ready` with `resumed: true` does not prove that the
+client still has its old WebRTC connection. When its offer has another DTLS fingerprint, the host
+closes the child peer and makes a new one, and the client signs in again. Host frames use their own Signal rate key
 (`host:<hostId>`, 10 times the per-user limit), so the traffic of an owner's client cannot close the
 host socket. Older hosts ignore `sessions-ended`.
 

@@ -3699,6 +3699,10 @@ export class BrowserCdpEngine {
     return this.#cardScrub.text(value);
   }
 
+  fileNameHoldsSecret(name: string): boolean {
+    return this.#cardScrub.fileNameHoldsSecret(name);
+  }
+
   forContents(contents: WebContents): BrowserCdpEngine {
     return new BrowserCdpEngine(contents, this.#cardScrub, this.#pageRequests);
   }

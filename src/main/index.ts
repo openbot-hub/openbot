@@ -864,6 +864,7 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
         logger.warn("Provider runtimes did not stop.", toLogValue(error)),
       );
     closeDatabaseBeforeExit("The database did not close before Windows ended the session.");
+    Effect.runFork(flushMainLog());
   });
 }
 
@@ -2811,6 +2812,7 @@ app.on("before-quit", (event) => {
         logger.warn("Provider runtimes did not stop.", toLogValue(error)),
       );
     closeDatabaseBeforeExit("The database did not close before the session ended.");
+    Effect.runFork(flushMainLog());
     return;
   }
   if (shutdownDone) return;
@@ -2940,6 +2942,7 @@ function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<void> {
       if (serverSafeMode) await Effect.runPromise(serverSafeMode.stop);
       runMarker?.clean();
     } finally {
+      await Effect.runPromise(Effect.timeoutOption(flushMainLog(), "2 seconds")).catch(() => undefined);
       shutdownDone = true;
     }
   })();

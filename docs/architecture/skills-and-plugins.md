@@ -62,7 +62,7 @@ folders that the agent's provider reads come first. These readers get less:
   `skillsNotShown`. The skill review reads the first 200 of each folder. Both go into a model prompt.
 
 The `$` menu and the Skills list draw 200 rows and add 200 when the user scrolls near the end. A search
-in the `$` menu looks in all skills.
+in the `$` menu looks in all skills. The `@` list shows up to 3 skills when typed text matches a skill name.
 
 OpenBot does not show the home-directory folders in the Skills panel. They hold the host user's
 skills, which are the same for every agent, and each provider CLI changes its home-folder rules

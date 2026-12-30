@@ -110,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaLateFile": "ไฟล์อยู่ที่ {file}",
   "status.agent.creditMediaLateFailed": "วิดีโอหรือรูปภาพที่คุณเริ่มไว้สร้างไม่สำเร็จ {reason}",
   "status.agent.creditsHoldBalance": "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต",
+  "status.agent.creditsHoldPaidOnly":
+    "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต เครดิตฟรี ({free}) ใช้กับ {model} ไม่ได้",
   "status.agent.creditsHoldAgentsOff": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้เครดิตไม่ได้",
   "status.agent.screenCapturePermissionNext": "จากนั้น macOS อาจขอให้คุณอนุญาตการบันทึกหน้าจอสำหรับ OpenBot",
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",

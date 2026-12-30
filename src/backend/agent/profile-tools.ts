@@ -41,7 +41,7 @@ const AVATAR_HUE_NAMES = {
   280: "violet",
   320: "magenta",
 } as const satisfies Record<AvatarHue, string>;
-const AVATAR_HUE_CHOICES = `${AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ")}, or null for automatic`;
+export const AVATAR_HUE_CHOICES = AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ");
 
 const profileFields = {
   name: z.string().trim().min(1).max(INPUT_LIMITS.agentName),
@@ -51,7 +51,7 @@ const profileFields = {
   avatarHue: z
     .number()
     .int()
-    .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
+    .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}, or null for automatic.`)
     .nullable()
     .describe(`${AVATAR_HUES.join("/")} or null.`),
 };

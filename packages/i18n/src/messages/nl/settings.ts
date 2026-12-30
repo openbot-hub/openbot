@@ -959,11 +959,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
+    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
+    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":

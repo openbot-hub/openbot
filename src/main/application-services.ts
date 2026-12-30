@@ -51,6 +51,7 @@ import {
   type SidebarPin,
   type SpeechModelStatus,
   sidebarPinKey,
+  usesTinyAsrBeforeWhisper,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -179,6 +180,7 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { SharedFolderGuard } from "../backend/shared-folder-guard";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -663,6 +665,7 @@ import {
   configureServerLogoProtocols,
   ensureDefaultSessionConfigured,
   isDefaultSessionConfigured,
+  teamWebRtcSession,
 } from "./session-configuration";
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
@@ -2059,6 +2062,8 @@ export async function createApplicationServices({
   );
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
+  const sharedFolderGuard = new SharedFolderGuard(store.sharedRoot);
+  sharedFolderGuard.start();
   const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
   dataFolderOpened(workspaceData);
   keptData.restore();
@@ -2084,6 +2089,7 @@ export async function createApplicationServices({
     databaseClosed = true;
     store.database.close();
     keptData.stop();
+    sharedFolderGuard.stop();
   };
   const closeDatabase = () => {
     void closeConversationSearchRef?.();
@@ -2358,7 +2364,8 @@ export async function createApplicationServices({
         return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && isQwen3Downloaded())
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
-      if (isWhisperTurboDownloaded()) return { ...defaults, modelId: "whisper-turbo" };
+      if (!usesTinyAsrBeforeWhisper(localeLanguage) && isWhisperTurboDownloaded())
+        return { ...defaults, modelId: "whisper-turbo" };
     }
     return defaults;
   });
@@ -2634,7 +2641,7 @@ export async function createApplicationServices({
   const teamWebRtcBridge = new TeamWebRtcBridge({
     developmentUrl: developmentUrl ?? null,
     iceTransportPolicy: developmentUrl && process.env.OPENBOT_DEV_ICE_TRANSPORT_POLICY === "relay" ? "relay" : "all",
-    prepareWindow: () => ensureDefaultSessionConfigured(),
+    windowSession: teamWebRtcSession,
     hostedAppVersion: hostedServer ? app.getVersion() : undefined,
   });
   teamWebRtcBridge.on("accountProfileChanged", refreshAccountProfile);
@@ -3561,10 +3568,10 @@ export async function createApplicationServices({
       server: Boolean(hostedServer || serverModeEnvironment || localServerChild),
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
-        return voice.getModelStatus().pipe(
+        return voice.getRecordingModelStatus().pipe(
           Effect.flatMap((status) =>
             status.phase === "ready"
-              ? voice.transcribe(audio)
+              ? voice.transcribe(audio, undefined, undefined, status.modelId)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
@@ -3911,7 +3918,7 @@ export async function createApplicationServices({
   const linkBridge = new TeamWebRtcBridge({
     developmentUrl: process.env.ELECTRON_RENDERER_URL ?? null,
     iceTransportPolicy: "all",
-    prepareWindow: () => ensureDefaultSessionConfigured(),
+    windowSession: teamWebRtcSession,
   });
   teardown.push(TEARDOWN_ORDER.teamWebRtcBridge, "the server link WebRTC bridge", () =>
     runCauseEffect(linkBridge.stop()),
@@ -6897,6 +6904,19 @@ export async function createApplicationServices({
     launchPublishRetry.start();
     teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the launch publish retry", () =>
       Effect.runPromise(launchPublishRetry.stop()),
+    );
+  } else if (localServerChild) {
+    const localPublishRetry = new HostedServerStartRetry({
+      hostPhase: () => (localKeys.published && !host.localServerPublished() ? "error" : host.phase()),
+      startHost: () =>
+        localKeys.published
+          ? host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)))
+          : Effect.void,
+      onError: (message, error) => logger.warn(message, toLogValue(error)),
+    });
+    localPublishRetry.start();
+    teardown.push(TEARDOWN_ORDER.launchPublishRetry, "the publish retry of a server on this computer", () =>
+      Effect.runPromise(localPublishRetry.stop()),
     );
   }
   const serverMode = serverModeEnvironment

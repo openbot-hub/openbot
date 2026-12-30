@@ -697,7 +697,12 @@ the project files changed. Run `bun scripts/browser-godot-game-e2e.ts` to check 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
 that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
-full frame rate. Do not stop it or start a second screencast in this window. Run
+full frame rate. Do not stop it or start a second screencast in this window.
+
+The system makes a window that is larger than the display smaller, also a hidden one. A server shows OpenBot on
+a 1280x800 display. For this reason, the test sets the page size through the debugger, and the picture and
+the input positions agree. It does this on a blank page before the app loads, because an app can read the size
+only at its start, and the command does not answer in a window that has no page. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
 ### App Studio saved data and errors
@@ -1327,6 +1332,18 @@ missing. The failed step can be partly done, because the 2 s limit also applies 
 `input interrupted` reasons, such as a user who changed the window, keep the driver message. OpenBot does not
 bring the window forward by itself, because the window of the user does not come back after that. Remove both
 texts when the pinned driver keeps the focus during `delay_ms`.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+On X11, the driver sends foreground input only to a window that is the active window (`_NET_ACTIVE_WINDOW`)
+and has the keyboard focus. When only one of the two is true, it does not bring the window forward, and
+refuses the first input with `foreground_unavailable: focus left the guarded window` (#44974, drivers 0.84.1
+to 0.88.2). This occurs on a desktop with no window manager, and for an active window without the focus.
+`FOCUS_LEFT_LEAD` puts text before the driver message: read the window, call `bring_to_front`, and send the
+missing action once more. This repairs the second state only. After a second refusal, the agent uses `scope:
+"desktop"`, which has no such check, so it must first see the control in the desktop picture. Desktop input
+goes in separate calls: a `run_steps` call gives its `pid` and `window_id` to each step, and the driver
+refuses the step again. OpenBot does not raise the window or send the input again itself, because the driver
+cannot say that nothing was sent. Remove the text when the pinned driver brings such a window forward.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.88.0). Then

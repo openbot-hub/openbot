@@ -96,6 +96,8 @@ export const messages = {
   "status.agent.creditVideoApproval": "使用 {model} 生成一段视频。将花费 {credits} 积分。",
   "status.agent.creditMediaChannel": "结果会显示在频道 {channel} 中，此服务器上阅读该频道的每位成员都能看到。",
   "status.agent.creditsHoldBalance": "这将使用 {credits} 积分，当前余额为 {balance} 积分。",
+  "status.agent.creditsHoldPaidOnly":
+    "这将使用 {credits} 积分，当前余额为 {balance} 积分。免费积分（{free}）不能用于 {model}。",
   "status.agent.creditsHoldAgentsOff": "此服务器上的助手无法使用积分。",
   "status.agent.screenCapturePermissionNext": "之后 macOS 可能会请你允许 OpenBot 进行屏幕录制。",
   "status.agent.screenCaptureDisplay": "截取显示器 {name}，并把图片发送给该助手的模型。",

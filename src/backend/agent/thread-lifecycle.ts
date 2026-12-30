@@ -83,6 +83,7 @@ import {
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
 import type { AgentEnvironmentSource } from "../provider-drivers";
+import { movedSharedNames } from "../shared-folder-guard";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
@@ -157,6 +158,10 @@ const CODEX_MCP_ADAPTER_VERSION = 10;
 const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, read: null };
 
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
+
+function lastCodexSession(sessions: readonly ProviderSession[]): ProviderSession | undefined {
+  return sessions.findLast((session) => session.provider === "codex");
+}
 
 function hasComputerUse(mcpServers: readonly McpServerConfig[]): boolean {
   return mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID);
@@ -1272,7 +1277,10 @@ export class ThreadLifecycle {
     agentClient: AgentClient | null,
   ) {
     const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
-    if (!session) return;
+    if (!session) {
+      const sessions = yield* threadStep(() => this.#store.database.listProviderSessions(publicThreadId));
+      return yield* this.archiveLastCodexSession(sessions, agentClient);
+    }
     const externalThreadId = session.externalSessionId;
     yield* this.#archiveRetries.archiveLater(externalThreadId);
     const releasing = this.#idleReleases.get(externalThreadId);
@@ -1290,25 +1298,27 @@ export class ThreadLifecycle {
     yield* this.#releaseOpenSession(externalThreadId, client, true);
   }, Effect.uninterruptible).bind(this);
 
-  readonly archiveDeletedChat = Effect.fn("ThreadLifecycle.archiveDeletedChat")(function* (
+  readonly archiveLastCodexSession = Effect.fn("ThreadLifecycle.archiveLastCodexSession")(function* (
     this: ThreadLifecycle,
     sessions: readonly ProviderSession[],
     client: AgentClient | null,
   ) {
-    const session = sessions.findLast((candidate) => candidate.provider === "codex");
+    const session = lastCodexSession(sessions);
     if (!session) return;
     yield* this.#archiveRetries.archiveUnlessContinued(
       session.externalSessionId,
       this.#store.database.readLastSessionTurnId(session.id),
     );
-    if (client?.running) yield* this.#archiveRetries.retry(client);
+    if (client?.running) yield* this.#archiveRetries.retry(client, session.externalSessionId);
   }, Effect.uninterruptible).bind(this);
 
   readonly keepCodexSession = Effect.fn("ThreadLifecycle.keepCodexSession")(function* (
     this: ThreadLifecycle,
     publicThreadId: string,
   ) {
-    const session = yield* threadStep(() => this.#store.database.activeProviderSession(publicThreadId, "codex"));
+    const session = yield* threadStep(() =>
+      lastCodexSession(this.#store.database.listProviderSessions(publicThreadId)),
+    );
     if (session) yield* this.#archiveRetries.forget(session.externalSessionId);
   }, Effect.uninterruptible).bind(this);
 
@@ -1532,7 +1542,7 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const proxy = client.provider === "codex" ? yield* this.#proxyFingerprint(mcpServers) : null;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const { sharedRoot, ...workspace } = yield* providerWorkspace(
+    const { sharedRoot, addedFolders, ...workspace } = yield* providerWorkspace(
       agent,
       client.provider,
       this.#store.sharedRoot,
@@ -1571,7 +1581,7 @@ export class ThreadLifecycle {
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
-        [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        [...new Set([...addedFolders, ...unwritableAgentFolders(agent)])],
         mcpTask,
         mcpTaskApps,
         this.#conversation.isExecutionThread(publicThreadId),
@@ -1930,6 +1940,8 @@ export class ThreadLifecycle {
     const unwritable = unwritableAgentFolders(agent);
     const refused = refusedAgentFolders(agent);
     const excluded = workspaceExcludedFolders(agent);
+    const movedShared =
+      workspaceAccessEnforced(agent) && agent.provider !== "codex" ? movedSharedNames(this.#store.sharedRoot) : [];
     const catalogCommands = configs.flatMap((config) => {
       const command = toolRuntimes.catalogCommand?.(config) ?? null;
       return command === null ? [] : [[config.name, command]];
@@ -1950,6 +1962,7 @@ export class ThreadLifecycle {
             ...(unwritable.length ? [["unwritable-folders", ...unwritable]] : []),
             ...(refused.length ? [["refused-folders", ...refused]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
+            ...(movedShared.length ? [["moved-shared", ...movedShared]] : []),
             ...(profileInFingerprint ? this.#promptSettings(agent) : []),
           ],
           ...(Object.keys(environment).length > 0 ? [Object.entries(environment).sort()] : []),
@@ -2540,7 +2553,7 @@ export class ThreadLifecycle {
     const configs = this.#agentMcpServersForScope(agent, mcpTask, mcpTaskApps);
     const toolRuntimes = this.#toolRuntimes();
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const { sharedRoot, ...workspace } = yield* providerWorkspace(
+    const { sharedRoot, addedFolders, ...workspace } = yield* providerWorkspace(
       agent,
       client.provider,
       this.#store.sharedRoot,
@@ -2570,7 +2583,7 @@ export class ThreadLifecycle {
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
-        [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        [...new Set([...addedFolders, ...unwritableAgentFolders(agent)])],
         mcpTask,
         mcpTaskApps,
         this.#conversation.isExecutionThread(publicThreadId),

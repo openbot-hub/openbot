@@ -2869,7 +2869,7 @@ export const messages = {
     "Elimina questa skill dalla libreria delle skill. Anche gli agenti che la hanno la perdono.",
   "marketplace.skills.library.confirmTitle": 'Eliminare "{name}"?',
   "marketplace.skills.library.confirmDescription":
-    "La skill viene eliminata dalla libreria delle skill. Non si può annullare.",
+    "La skill viene eliminata dalla libreria delle skill. Se la chat del flusso di lavoro la ha, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirm": "Elimina skill",
   "marketplace.skills.library.removedFrom": { one: "Rimossa da {count} agente", other: "Rimossa da {count} agenti" },
   "marketplace.skills.library.unused": "Su nessun agente",
@@ -2879,7 +2879,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "Skill da eliminare",
   "marketplace.skills.library.confirmManyTitle": { one: "Eliminare {count} skill?", other: "Eliminare {count} skill?" },
   "marketplace.skills.library.confirmManyDescription":
-    "Nessun agente ha queste skill. Vengono eliminate dalla libreria delle skill. Non si può annullare.",
+    "Queste skill vengono eliminate dalla libreria delle skill. Se la chat del flusso di lavoro ne ha una, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirmMany": {
     one: "Cancella {count} skill",
     many: "Cancella {count} di skill",

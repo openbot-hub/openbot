@@ -117,6 +117,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Le résultat s’affiche dans le canal {channel}, et chaque membre de ce serveur qui lit le canal peut le voir.",
   "status.agent.creditsHoldBalance": "Cela utilise {credits} crédits, et le solde est de {balance} crédits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Cela utilise {credits} crédits, et le solde est de {balance} crédits. Les crédits gratuits ({free}) ne sont pas valables pour {model}.",
   "status.agent.creditsHoldAgentsOff": "Les agents de ce serveur ne peuvent pas utiliser de crédits.",
   "status.agent.screenCapturePermissionNext":
     "macOS peut ensuite vous demander d’autoriser l’enregistrement de l’écran pour OpenBot.",

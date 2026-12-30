@@ -2783,7 +2783,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "このスキルをスキルライブラリから削除します。このスキルを持つエージェントからもなくなります。",
   "marketplace.skills.library.confirmTitle": "「{name}」を削除しますか？",
-  "marketplace.skills.library.confirmDescription": "スキルをスキルライブラリから削除します。元に戻せません。",
+  "marketplace.skills.library.confirmDescription":
+    "スキルをスキルライブラリから削除します。ワークフローのチャットにある場合は、そこからも削除されます。元に戻せません。",
   "marketplace.skills.library.confirm": "スキルを削除",
   "marketplace.skills.library.removedFrom": { other: "エージェント {count} 件から削除" },
   "marketplace.skills.library.unused": "どのエージェントにもない",
@@ -2793,7 +2794,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "削除するスキル",
   "marketplace.skills.library.confirmManyTitle": { other: "{count} 件のスキルを削除しますか？" },
   "marketplace.skills.library.confirmManyDescription":
-    "これらのスキルを持つエージェントはありません。スキルライブラリから削除します。元に戻せません。",
+    "これらのスキルをスキルライブラリから削除します。ワークフローのチャットにあるスキルは、そこからも削除されます。元に戻せません。",
   "marketplace.skills.library.confirmMany": { other: "{count} 件のスキルを削除" },
 
   "marketplace.notice.agentAdded": "{name} を追加しました。",

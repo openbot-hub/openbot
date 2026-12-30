@@ -129,10 +129,26 @@ function shareUnchanged(previous: TokensList, tokens: TokensList): TokensList {
 }
 
 const MAX_CACHED_BODIES = 600;
-const parsedBodies = new Map<string, TokensList>();
+const MAX_CACHED_BODY_BYTES = 2 * 1024 * 1024;
+interface CachedBody {
+  tokens: TokensList;
+  bytes: number;
+}
+const parsedBodies = new Map<string, CachedBody>();
+let parsedBodyBytes = 0;
+
+function bodyCacheBytes(key: string, tokens: TokensList): number {
+  return key.length * 4 + tokens.length * 64;
+}
 
 function cacheKey(body: string, looseTables: boolean, agentReply: boolean, math = true) {
   return `${math ? (looseTables ? "reply" : "text") : "no-math"}${agentReply ? "+agent" : ""}:${body}`;
+}
+
+export function clearParsedChatMarkdownCache(): void {
+  parsedBodies.clear();
+  parsedBodyBytes = 0;
+  streamingBodies.length = 0;
 }
 
 export function preloadChatMarkdown(body: string, agentReply: boolean): boolean {
@@ -147,13 +163,21 @@ export function parseFinishedChatMarkdown(body: string, looseTables = false, age
   if (cached) {
     parsedBodies.delete(key);
     parsedBodies.set(key, cached);
-    return cached;
+    return cached.tokens;
   }
   const parser = math ? (looseTables ? getReplyMarkdown() : getMarkdown()) : getMarkdownWithoutMath();
   const tokens = (agentReply ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
-  const oldest = parsedBodies.keys().next().value;
-  if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
-  parsedBodies.set(key, tokens);
+  const bytes = bodyCacheBytes(key, tokens);
+  if (bytes <= MAX_CACHED_BODY_BYTES) {
+    while (parsedBodies.size >= MAX_CACHED_BODIES || parsedBodyBytes + bytes > MAX_CACHED_BODY_BYTES) {
+      const oldest = parsedBodies.entries().next().value;
+      if (!oldest) break;
+      parsedBodies.delete(oldest[0]);
+      parsedBodyBytes -= oldest[1].bytes;
+    }
+    parsedBodies.set(key, { tokens, bytes });
+    parsedBodyBytes += bytes;
+  }
   return tokens;
 }
 

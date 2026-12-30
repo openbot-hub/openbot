@@ -121,6 +121,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelUnconfirmedStart":
     "The channel has an unconfirmed assignment start. Check its outcome before deleting it.",
   "error.backend.channelNotFound": "Channel not found.",
+  "error.backend.channelIdNear":
+    "No channel has the ID {id}. The channel {name} has the ID {nearId}, which is almost the same. If you mean that channel, try again with its ID.",
   "error.backend.channelMemberUnavailable": "A channel member is unavailable.",
   "error.backend.channelInstructionsTooLong":
     "Shorten the instructions to 2,000 characters. Longer instructions are not saved.",
@@ -442,6 +444,8 @@ export const messages = defineMessages("error.backend", {
     "The server stopped with exit code {code} before it answered and wrote no error text. OpenBot starts it with fewer environment variables than a terminal, and not in the folder of the terminal. If it needs a variable, such as an API key, add the variable name under Environment variable passthrough: the server then gets the value from the computer that runs OpenBot. If it reads files from a folder, set Working directory to that folder: then only Claude and Codex agents get this server.",
   "error.backend.mcpServerDownloadFailed":
     "The server did not start, because its download failed. Check the internet connection, then try again.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "The server did not start, because its download did not finish in {seconds} seconds. No key was checked yet. Try again: the parts that are already downloaded are kept.",
   "error.backend.mcpServerCaFileUnusable":
     "The server did not start, because the certificate file {path} is missing or not valid. Correct or remove the cafile line in the .npmrc or .bunfig.toml file in the home folder of the computer that runs OpenBot, then try again.",
   "error.backend.mcpServerFailedToStart": "The server did not start: {reason}",

@@ -2,7 +2,7 @@ import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { ROUTINE_MINIMUM_INTERVAL_MINUTES, type SidebarLayoutSnapshot, type SidebarPin } from "@openbot/contracts/ipc";
 import { watchAgentsWithinLimit } from "@openbot/contracts/watch-protocol";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useCSSVariable } from "uniwind";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
@@ -16,6 +16,11 @@ import {
   WATCH_SNAPSHOT_LIVE_KEYS,
 } from "@/features/watch/model/watch-snapshot";
 import { useMobileWorkspaceActions, useMobileWorkspaceSelector } from "@/features/workspace/context/workspace-store";
+import {
+  savedAgentAvatar,
+  savedAgentAvatarCount,
+  subscribeSavedAgentAvatars,
+} from "@/features/workspace/model/agent-avatar-cache";
 import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
@@ -37,7 +42,10 @@ import type { WidgetKit } from "./widget-kit.types";
 
 const SEND_DELAY_MS = 600;
 const PICTURE_DELAY_MS = 2_500;
+const PICTURE_SYNC_DELAY_MS = 1_000;
+const CONFIGURE_DELAY_MS = 1_000;
 const ROUTINE_REFRESH_MS = 15 * 60_000;
+const FOREGROUND_ROUTINE_MIN_AGE_MS = 5 * 60_000;
 const ROUTINE_PAST_MS = 24 * 60 * 60_000;
 const ROUTINE_AHEAD_MS = 7 * 24 * 60 * 60_000;
 const ROUTINE_RUNS_PER_ROUTINE =
@@ -99,6 +107,31 @@ function keepsRoutines(query: UseQueryResult): boolean {
 }
 
 type AgentOption = { name: string; value: string };
+
+function sameAgentOptions(left: readonly AgentOption[] | null, right: readonly AgentOption[]): boolean {
+  if (!left || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (!a || !b || a.name !== b.name || a.value !== b.value) return false;
+  }
+  return true;
+}
+
+function agentPicturesSignature(agents: readonly MobileAgent[]): string {
+  return agents
+    .map((agent) => {
+      const savedPhoto = agent.avatarUrl ? (savedAgentAvatar(agent.serverId, agent.id, agent.avatarUrl) ?? "") : "";
+      return `${agent.serverId}\u0000${agent.id}\u0000${savedPhoto}\u0000${agent.avatarSeed}\u0000${agent.avatarHue ?? ""}\u0000${agent.avatarColor ?? ""}`;
+    })
+    .join("\u0001");
+}
+
+function favoriteAgentInputsSignature(servers: readonly MobileServer[], agents: readonly MobileAgent[]): string {
+  const serverPart = servers.map((server) => `${server.id}\u0000${server.name}`).join("\u0001");
+  const agentPart = agents.map((agent) => `${agent.serverId}\u0000${agent.id}\u0000${agent.name}`).join("\u0001");
+  return `${serverPart}\u0002${agentPart}`;
+}
 
 function firstAgentOption(t: MobileText["t"]): AgentOption {
   return { name: t("mobile.widget.agents.first"), value: "first" };
@@ -210,6 +243,17 @@ function WidgetKitSync({
   const lastShortcutRef = useRef<MobileAgent | null>(null);
   const scope = useQueryScope();
   const queryClient = useQueryClient();
+  const foreground = useAppForeground();
+  const foregroundRef = useRef(foreground);
+  foregroundRef.current = foreground;
+  const keptRoutinesRef = useRef<
+    {
+      serverId: string;
+      calendar: Awaited<ReturnType<typeof actions.loadRoutineCalendar>>;
+      updatedAt: number;
+      refreshing: boolean;
+    }[]
+  >([]);
   const routines = useQueries({
     queries:
       locked || !serversReady
@@ -217,9 +261,11 @@ function WidgetKitSync({
         : servers.map((server) => ({
             queryKey: queryKeys.widgetRoutines(scope, server.id),
             enabled: server.state === "online",
-            gcTime: 0,
+            gcTime: ROUTINE_REFRESH_MS,
             staleTime: ROUTINE_REFRESH_MS,
-            refetchInterval: ROUTINE_REFRESH_MS,
+            refetchInterval: foreground ? ROUTINE_REFRESH_MS : false,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: false,
             retry: false,
             queryFn: async () => {
               const now = Date.now();
@@ -237,22 +283,50 @@ function WidgetKitSync({
               return { serverId: server.id, calendar };
             },
           })),
-    combine: (queries) =>
-      queries.flatMap((query) =>
+    combine: (queries) => {
+      const next = queries.flatMap((query) =>
         query.data && keepsRoutines(query)
           ? [{ ...query.data, updatedAt: query.dataUpdatedAt, refreshing: query.isFetching }]
           : [],
-      ),
+      );
+      const previous = keptRoutinesRef.current;
+      if (
+        previous.length === next.length &&
+        previous.every((item, index) => {
+          const other = next[index];
+          return (
+            other !== undefined &&
+            item.serverId === other.serverId &&
+            item.calendar === other.calendar &&
+            item.updatedAt === other.updatedAt &&
+            item.refreshing === other.refreshing
+          );
+        })
+      ) {
+        return previous;
+      }
+      keptRoutinesRef.current = next;
+      return next;
+    },
   });
   const routinesLoadedAt = routines.map((item) => item.updatedAt).join();
   const routinesRef = useRef(routines);
   routinesRef.current = routines;
   const sentWidgets = useRef<SentWidgets>({});
   const sentAt = useRef(Date.now());
-  const foreground = useAppForeground();
-  const foregroundRef = useRef(foreground);
-  foregroundRef.current = foreground;
-  const configuredKey = useRef<string | null>(null);
+  const configuredOptions = useRef<AgentOption[] | null>(null);
+  const lastFavoriteInputs = useRef<{
+    locked: boolean;
+    signature: string;
+    preferences: WorkspaceSyncProps["preferences"];
+    sidebarByServer: typeof sidebarByServer;
+    folderPinsByServer: typeof folderPinsByServer;
+    t: MobileText["t"];
+  } | null>(null);
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendTimerAt = useRef(0);
+  const pictureSendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedAvatarVersion = useSyncExternalStore(subscribeSavedAgentAvatars, savedAgentAvatarCount);
 
   const build = useCallback(
     (withPictures = true): WidgetPropsSet => {
@@ -387,12 +461,67 @@ function WidgetKitSync({
     [kit],
   );
 
+  const scheduleSend = useCallback(
+    (delay = SEND_DELAY_MS) => {
+      const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
+      const wait = Math.max(delay, sentAt.current + interval - Date.now());
+      const due = Date.now() + wait;
+      if (sendTimer.current !== null && sendTimerAt.current <= due) return;
+      if (sendTimer.current !== null) clearTimeout(sendTimer.current);
+      sendTimerAt.current = due;
+      sendTimer.current = setTimeout(() => {
+        sendTimer.current = null;
+        sendTimerAt.current = 0;
+        send();
+      }, wait);
+    },
+    [send],
+  );
+
+  const schedulePictureSend = useCallback(() => {
+    if (pictureSendTimer.current !== null) clearTimeout(pictureSendTimer.current);
+    const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
+    const wait = Math.max(PICTURE_DELAY_MS, sentAt.current + interval - Date.now());
+    pictureSendTimer.current = setTimeout(() => {
+      pictureSendTimer.current = null;
+      send();
+    }, wait);
+  }, [send]);
+
+  useEffect(
+    () => () => {
+      if (sendTimer.current !== null) {
+        clearTimeout(sendTimer.current);
+        sendTimer.current = null;
+        sendTimerAt.current = 0;
+      }
+      if (pictureSendTimer.current !== null) {
+        clearTimeout(pictureSendTimer.current);
+        pictureSendTimer.current = null;
+      }
+    },
+    [],
+  );
+
   const wasForeground = useRef(foreground);
+  const pendingForegroundRefresh = useRef(false);
   useEffect(() => {
-    if (foreground && !wasForeground.current)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.widgetRoutines(scope, "").slice(0, -1) });
+    if (!foreground) {
+      pendingForegroundRefresh.current = false;
+    } else if (!wasForeground.current) {
+      pendingForegroundRefresh.current = true;
+    }
     wasForeground.current = foreground;
-  }, [foreground, queryClient, scope]);
+    if (foreground && pendingForegroundRefresh.current && !locked && serversReady) {
+      pendingForegroundRefresh.current = false;
+      const prefix = queryKeys.widgetRoutines(scope, "").slice(0, -1);
+      const now = Date.now();
+      void queryClient.invalidateQueries({
+        queryKey: prefix,
+        predicate: (query) => now - query.state.dataUpdatedAt >= FOREGROUND_ROUTINE_MIN_AGE_MS,
+      });
+    }
+  }, [foreground, locked, serversReady, queryClient, scope]);
 
   const sentInBackground = useRef<string | null>(null);
   useEffect(() => {
@@ -421,60 +550,111 @@ function WidgetKitSync({
   }, [serversReady, locked, send]);
 
   const picturesSynced = useRef(false);
+  const lastPictureSignature = useRef<string | null>(null);
+  const pictureSignature = useMemo(() => {
+    void savedAvatarVersion;
+    return locked ? "" : agentPicturesSignature(agents);
+  }, [locked, agents, savedAvatarVersion]);
   useEffect(() => {
-    if (locked) removeWidgetPictures(kit.dir);
-    else if (serversReady && (agents.length > 0 || servers.length === 0 || picturesSynced.current)) {
+    if (locked) {
+      lastPictureSignature.current = null;
+      if (pictureSendTimer.current !== null) {
+        clearTimeout(pictureSendTimer.current);
+        pictureSendTimer.current = null;
+      }
+      removeWidgetPictures(kit.dir);
+      return;
+    }
+    if (!serversReady || (agents.length === 0 && servers.length > 0 && !picturesSynced.current)) return;
+    if (lastPictureSignature.current === pictureSignature) return;
+    const run = () => {
+      lastPictureSignature.current = pictureSignature;
       syncWidgetPictures(kit.dir, agents);
       picturesSynced.current = true;
+      schedulePictureSend();
+    };
+    if (!picturesSynced.current) {
+      run();
+      return;
     }
-  }, [kit, agents, locked, serversReady, servers.length]);
+    const timer = setTimeout(run, PICTURE_SYNC_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [kit, agents, locked, serversReady, servers.length, pictureSignature, schedulePictureSend]);
 
+  const serverIdsKey = useMemo(() => servers.map((server) => server.id).join("\n"), [servers]);
   useEffect(() => {
     if (!serversReady && !locked) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const schedule = () => {
-      if (timer) return;
-      const interval = foreground ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
-      const wait = Math.max(SEND_DELAY_MS, sentAt.current + interval - Date.now());
-      timer = setTimeout(() => {
-        timer = null;
-        send();
-      }, wait);
-    };
-    const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
-    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
-    const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
+    const onStoreChange = () => scheduleSend(SEND_DELAY_MS);
+    const serverIds = serverIdsKey ? serverIdsKey.split("\n") : [];
+    const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, onStoreChange);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(onStoreChange);
+    const channelUnsubscribes = serverIds.map((serverId) => actions.channelStore.subscribe(serverId, onStoreChange));
     return () => {
       unsubscribe();
       unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
-      if (timer) clearTimeout(timer);
     };
-  }, [serversReady, locked, liveState, servers, actions, send, foreground]);
+  }, [serversReady, locked, liveState, serverIdsKey, actions, scheduleSend]);
 
+  const favoriteSignature = useMemo(
+    () => (locked ? "" : favoriteAgentInputsSignature(servers, agents)),
+    [locked, servers, agents],
+  );
   useEffect(() => {
     if (!serversReady && !locked) return;
-    const options = locked
-      ? [firstAgentOption(text.t)]
-      : favoriteAgentOptions(servers, agents, preferences, sidebarByServer, folderPinsByServer, text);
-    const key = JSON.stringify(options);
-    if (key !== configuredKey.current) {
-      configuredKey.current = key;
-      configureAgents(kit, options);
+    const previous = lastFavoriteInputs.current;
+    if (
+      previous &&
+      previous.locked === locked &&
+      previous.signature === favoriteSignature &&
+      previous.preferences === preferences &&
+      previous.sidebarByServer === sidebarByServer &&
+      previous.folderPinsByServer === folderPinsByServer &&
+      previous.t === text.t
+    ) {
+      return;
     }
-  }, [serversReady, locked, servers, agents, preferences, sidebarByServer, folderPinsByServer, kit, text]);
+    const apply = () => {
+      lastFavoriteInputs.current = {
+        locked,
+        signature: favoriteSignature,
+        preferences,
+        sidebarByServer,
+        folderPinsByServer,
+        t: text.t,
+      };
+      const options = locked
+        ? [firstAgentOption(text.t)]
+        : favoriteAgentOptions(servers, agents, preferences, sidebarByServer, folderPinsByServer, text);
+      if (!sameAgentOptions(configuredOptions.current, options)) {
+        configuredOptions.current = options;
+        configureAgents(kit, options);
+      }
+    };
+    if (configuredOptions.current === null || locked) {
+      apply();
+      return;
+    }
+    const timer = setTimeout(apply, CONFIGURE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [
+    serversReady,
+    locked,
+    favoriteSignature,
+    servers,
+    agents,
+    preferences,
+    sidebarByServer,
+    folderPinsByServer,
+    kit,
+    text,
+  ]);
 
   useEffect(() => {
+    buildRef.current = build;
     if (!serversReady && !locked) return;
-    const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
-    const after = (delay: number) => Math.max(delay, sentAt.current + interval - Date.now());
-    const now = setTimeout(() => send(build), after(SEND_DELAY_MS));
-    const pictures = setTimeout(() => send(build), after(PICTURE_DELAY_MS));
-    return () => {
-      clearTimeout(now);
-      clearTimeout(pictures);
-    };
-  }, [serversReady, locked, build, send]);
+    scheduleSend(SEND_DELAY_MS);
+  }, [serversReady, locked, build, scheduleSend]);
 
   return null;
 }

@@ -2777,7 +2777,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "Удаляет этот навык из библиотеки навыков. Агенты, у которых он есть, тоже его теряют.",
   "marketplace.skills.library.confirmTitle": "Удалить «{name}»?",
-  "marketplace.skills.library.confirmDescription": "Навык будет удалён из библиотеки навыков. Это нельзя отменить.",
+  "marketplace.skills.library.confirmDescription":
+    "Навык будет удалён из библиотеки навыков. Если он есть у чата рабочего процесса, тот тоже его потеряет. Это нельзя отменить.",
   "marketplace.skills.library.confirm": "Удалить навык",
   "marketplace.skills.library.removedFrom": {
     one: "Удаляется у {count} агента",
@@ -2802,7 +2803,7 @@ export const messages = {
     other: "Удалить {count} навыка?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Ни у одного агента нет этих навыков. Они будут удалены из библиотеки навыков. Это нельзя отменить.",
+    "Эти навыки будут удалены из библиотеки навыков. Если какой-то из них есть у чата рабочего процесса, он тоже его потеряет. Это нельзя отменить.",
   "marketplace.skills.library.confirmMany": {
     one: "Удалить навыки ({count})",
     few: "Удалить навыки ({count})",

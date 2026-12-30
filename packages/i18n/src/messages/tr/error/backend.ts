@@ -127,6 +127,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Kanalda onaylanmamış bir atama başlangıcı var. Silmeden önce sonucunu kontrol edin.",
   "error.backend.channelNotFound": "Böyle bir kanal yok.",
+  "error.backend.channelIdNear":
+    "{id} kimliğine sahip bir kanal yok. {name} kanalının kimliği {nearId} ve neredeyse aynı. Bu kanalı kastediyorsanız onun kimliğiyle tekrar deneyin.",
   "error.backend.channelMemberUnavailable": "Bir kanal üyesine ulaşılamıyor.",
   "error.backend.channelInstructionsTooLong": "Talimatları 2.000 karaktere kısaltın. Daha uzun talimatlar kaydedilmez.",
   "error.backend.channelWaitBeforeNewConversation":
@@ -446,6 +448,8 @@ export const messages = {
     "Sunucu yanıt vermeden {code} çıkış koduyla durdu ve hata metni yazmadı. OpenBot onu bir terminalden daha az ortam değişkeniyle başlatır ve terminalin klasöründe başlatmaz. Bir değişkene, örneğin bir API anahtarına ihtiyacı varsa adını Ortam değişkenlerini aynen aktarma altına ekleyin: sunucu değeri OpenBot'u çalıştıran bilgisayardan alır. Bir klasördeki dosyaları okuyorsa Çalışma klasörü ayarını o klasör yapın: bu durumda bu sunucuyu yalnızca Claude ve Codex ajanları alır.",
   "error.backend.mcpServerDownloadFailed":
     "Sunucu başlamadı, çünkü indirilmesi başarısız oldu. İnternet bağlantısını kontrol edin, sonra yeniden deneyin.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Sunucu başlamadı, çünkü indirilmesi {seconds} saniye içinde bitmedi. Henüz hiçbir anahtar kontrol edilmedi. Yeniden deneyin: indirilmiş olan parçalar korunur.",
   "error.backend.mcpServerCaFileUnusable":
     "Sunucu başlamadı, çünkü {path} sertifika dosyası yok veya geçerli değil. OpenBot'u çalıştıran bilgisayarın ana klasöründeki .npmrc veya .bunfig.toml dosyasında cafile satırını düzeltin veya kaldırın, sonra yeniden deneyin.",
   "error.backend.mcpServerFailedToStart": "Sunucu başlamadı: {reason}",

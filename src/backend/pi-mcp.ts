@@ -78,13 +78,19 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
           const cut = tool.name.length === 64 && /_[0-9a-f]{8}$/u.test(ownName);
           const named = asked(words(cut ? ownName.slice(0, -9) : ownName).join("_"), cut);
           if (!named && !searched(server) && !asked("tool_search", false)) return [];
-          return [{ name: tool.name, named, rank: 3 * matches(ownName) + matches(tool.description), active: active.includes(tool.name) }];
+          return [{ name: tool.name, named, rest: false, rank: 3 * matches(ownName) + matches(tool.description), active: active.includes(tool.name) }];
         });
         const best = tools.filter(({ named, rank }) => named || rank > 0);
-        return best.length > 0 ? best : tools;
+        if (best.length === 0) return tools;
+        if (!searched(server)) return best;
+        const rest = tools.filter((tool) => !best.includes(tool));
+        return [...best, ...rest.map((tool) => ({ ...tool, rest: true, active: !tool.active }))];
       });
       return found
-        .sort((left, right) => right.named - left.named || right.rank - left.rank || left.active - right.active)
+        .sort(
+          (left, right) =>
+            right.named - left.named || left.rest - right.rest || right.rank - left.rank || left.active - right.active,
+        )
         .slice(0, ${PI_LOADED_MCP_TOOLS_LIMIT})
         .map(({ name }) => name);
     };

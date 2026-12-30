@@ -1063,6 +1063,24 @@ export function toolResultText(
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
 }
 
+export const WEB_SEARCH_STEP = "web_search";
+
+export function webSearchText(item: ThreadItem, redact: (text: string) => string): string | null {
+  if (item.type !== "webSearch" || toolFailed(item)) return null;
+  const action = getRecord(item, "action");
+  const asked = [getString(item, "query"), getString(action, "url")].find((text) => text?.trim());
+  const results = Array.isArray(item.results) ? item.results : null;
+  const found = (results ?? []).flatMap((result) => {
+    const parts = [getString(result, "title"), getString(result, "url")].filter(Boolean);
+    return parts.length > 0 ? [parts.join(" ")] : [];
+  });
+  const parts = [
+    ...(asked ? [JSON.stringify(asked)] : []),
+    ...(found.length > 0 ? [`found ${found.join("; ")}`] : results?.length === 0 ? ["found nothing"] : []),
+  ];
+  return parts.length > 0 ? boundedResultText(item, [parts.join(": ")], redact) : null;
+}
+
 const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
 
 export const holdsPicture = (parts: unknown): boolean =>

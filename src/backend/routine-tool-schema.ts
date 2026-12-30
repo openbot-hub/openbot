@@ -80,7 +80,7 @@ export const advertisedRoutineScheduleZodSchema = z
   );
 
 export const ROUTINE_INSTRUCTION_RULE =
-  "Self-contained (no chat history): name tools, tabs, accounts, steps, report target, and when silent. Runs cannot create routines.";
+  "Self-contained; runs may see some recent chat. Name tools, tabs, accounts, steps, report target, when silent. Runs cannot create routines.";
 
 export const routineInstructionZodSchema = z
   .string()
@@ -90,7 +90,7 @@ export const routineInstructionZodSchema = z
 
 export const routineLimitPolicyZodSchema = z
   .enum(ROUTINE_LIMIT_POLICIES)
-  .describe("At quota limit: wait (default, always for once) or skip.");
+  .describe("At quota limit: wait (default, always for once).");
 
 const ROUTINE_MISSED_POLICY_MEANING = "Offline missed runs: skip or run-once (newest).";
 
@@ -102,7 +102,7 @@ export const routineMissedPolicyUpdateZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)
   .describe(ROUTINE_MISSED_POLICY_MEANING);
 
-export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("chat (default) or thread.");
+export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("Report place only; default chat.");
 
 const ROUTINE_CHECK_SCRIPT_RULE =
   'Executable in workspace scripts/ (Win: .exe .cmd .bat .ps1). Stdout passes to the run; last line {"wakeAgent":false} skips. Own only.';

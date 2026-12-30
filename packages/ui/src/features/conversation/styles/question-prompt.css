@@ -146,7 +146,8 @@
   color: var(--openbot-text-primary);
 }
 
-.question-prompt-detail {
+.question-prompt-detail.ui-block-subtitle {
+  color: var(--openbot-text-secondary);
   white-space: pre-line;
 }
 

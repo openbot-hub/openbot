@@ -123,6 +123,8 @@ export const messages = {
     other: "تكلفة هذه الفيديوهات ({count}) هي {cost}. لديك {balance}.",
   },
   "prompt.creditsHold.mixedCost": "تكلفة هذه الصور ومقاطع الفيديو {cost}. لديك {balance}.",
+  "prompt.creditsHold.freeNotForModel": "الأرصدة المجانية ({free}) لا تغطي تكلفة {model}.",
+  "prompt.creditsHold.freeNotForModels": "الأرصدة المجانية ({free}) لا تغطي تكلفة هذه النماذج.",
   "prompt.creditsHold.agentsOffAdmin": "لا يمكن للوكلاء على هذا الخادم استخدام الأرصدة. شغّل ذلك للمتابعة.",
   "prompt.creditsHold.agentsOffMember":
     "لا يمكن للوكلاء على هذا الخادم استخدام الأرصدة. اطلب من مالك الخادم أو مسؤوله تشغيل ذلك.",

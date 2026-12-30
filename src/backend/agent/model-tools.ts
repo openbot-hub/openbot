@@ -64,6 +64,7 @@ interface ProviderModels {
   models: ToolModel[];
   omittedModels?: number;
   turnedOffModels?: TurnedOffModels;
+  turnedOffInUse?: TurnedOffModels;
   accountsNote?: string;
   accounts?: (Pick<ProviderAccountStatus, "id" | "label" | "state"> & {
     models?: ToolModel[];
@@ -207,6 +208,13 @@ function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption
   };
 }
 
+function turnedOffInUseModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
+  return {
+    models: off.map((model) => model.id),
+    reason: `These models are turned off, but an agent uses them. The model picker shows each one only where it is already selected, and Add backup model does not offer it. An admin turns them on in ${FIX_IN} > ${agentProviderName(provider)} > Models.`,
+  };
+}
+
 export interface ListedCustomEndpoint {
   id: string;
   name: string;
@@ -229,6 +237,7 @@ interface CustomEndpointModels {
   models: string[];
   omittedModels?: number;
   turnedOffModels?: TurnedOffModels;
+  turnedOffInUse?: TurnedOffModels;
   message?: string;
 }
 
@@ -286,6 +295,7 @@ function customEndpointModels(
   statuses: readonly ProviderStatusRow[],
   words: readonly string[],
   turnedOff: (model: AgentModelOption) => boolean,
+  offInUse: (model: AgentModelOption) => boolean,
 ): CustomEndpointModels[] {
   return endpoints.flatMap((endpoint) => {
     const runner = agentProviderName(endpoint.provider);
@@ -297,6 +307,7 @@ function customEndpointModels(
     const off = all.filter((model) => turnedOff(model) && (words.length === 0 || matchesQuery(model, words)));
     const matching = words.length > 0 ? own.filter((model) => matchesQuery(model, words)) : own;
     const listed = matching.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
+    const usedOff = matching.filter(offInUse);
     let message: string | undefined;
     if (!canRun) message = `${runner} runs this endpoint and cannot run now. The user fixes it in ${FIX_IN}.`;
     else if (endpoint.loading) message = endpointWaitText(endpoint);
@@ -310,6 +321,7 @@ function customEndpointModels(
       models: listed,
       ...(matching.length > listed.length ? { omittedModels: matching.length - listed.length } : {}),
       ...(off.length > 0 ? { turnedOffModels: turnedOffModels(endpoint.provider, off) } : {}),
+      ...(usedOff.length > 0 ? { turnedOffInUse: turnedOffInUseModels(endpoint.provider, usedOff) } : {}),
       ...(message === undefined ? {} : { message }),
     };
   });
@@ -350,9 +362,10 @@ export function listModelsPayload(
   const words = request.query?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
   let resultRoom = QUERY_RESULT_LIMIT;
   const inUseKeys = new Set((request.inUse ?? []).map((choice) => `${choice.provider}\u0000${choice.model}`));
-  const turnedOff = (model: AgentModelOption) =>
-    request.hiddenModels?.(model.provider)?.has(model.id) === true &&
-    !inUseKeys.has(`${model.provider}\u0000${model.id}`);
+  const hidden = (model: AgentModelOption) => request.hiddenModels?.(model.provider)?.has(model.id) === true;
+  const used = (model: AgentModelOption) => inUseKeys.has(`${model.provider}\u0000${model.id}`);
+  const turnedOff = (model: AgentModelOption) => hidden(model) && !used(model);
+  const offInUse = (model: AgentModelOption) => model.listing !== "kept" && hidden(model) && used(model);
   const providers = AGENT_PROVIDERS.filter((id) => request.provider === undefined || id === request.provider).flatMap(
     (id) => {
       const fallback = providerDefault(id, models, request.hiddenModels);
@@ -370,6 +383,7 @@ export function listModelsPayload(
         listed = shortList(own, new Set([fallback.id, ...inUse]));
       }
       const omitted = candidates.length - listed.length;
+      const usedOff = listed.filter(offInUse);
       const rows = accounts(id);
       const off = models.filter(
         (model) =>
@@ -385,6 +399,7 @@ export function listModelsPayload(
           models: listed.map(toolModel),
           ...(omitted > 0 ? { omittedModels: omitted } : {}),
           ...(off.length > 0 ? { turnedOffModels: turnedOffModels(id, off) } : {}),
+          ...(usedOff.length > 0 ? { turnedOffInUse: turnedOffInUseModels(id, usedOff) } : {}),
           ...(id === "openrouter" && words.length > 0 && candidates.length === 0
             ? { noMatchReason: OPENROUTER_NO_MATCH_REASON }
             : {}),
@@ -439,6 +454,7 @@ export function listModelsPayload(
     statuses,
     words,
     turnedOff,
+    offInUse,
   );
   return {
     preferredProvider,

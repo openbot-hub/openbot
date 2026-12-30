@@ -2721,7 +2721,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "Bu beceriyi beceri kitaplığından siler. Ona sahip ajanlar da onu kaybeder.",
   "marketplace.skills.library.confirmTitle": '"{name}" silinsin mi?',
-  "marketplace.skills.library.confirmDescription": "Bu, beceriyi beceri kitaplığından siler. Geri alınamaz.",
+  "marketplace.skills.library.confirmDescription":
+    "Bu, beceriyi beceri kitaplığından siler. İş akışı sohbetinde varsa o da kaybeder. Geri alınamaz.",
   "marketplace.skills.library.confirm": "Beceriyi sil",
   "marketplace.skills.library.removedFrom": { one: "{count} ajandan kaldırılır", other: "{count} ajandan kaldırılır" },
   "marketplace.skills.library.unused": "Hiçbir ajanda değil",
@@ -2734,7 +2735,7 @@ export const messages = {
     other: "{count} beceri silinsin mi?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Hiçbir ajanda bu beceriler yok. Bu, onları beceri kitaplığından siler. Geri alınamaz.",
+    "Bu, bu becerileri beceri kitaplığından siler. İş akışı sohbetinde bunlardan biri varsa o da kaybeder. Geri alınamaz.",
   "marketplace.skills.library.confirmMany": {
     one: "{count} beceriyi kaldır",
     other: "{count} beceriyi kaldır",

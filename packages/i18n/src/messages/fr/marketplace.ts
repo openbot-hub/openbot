@@ -2923,7 +2923,7 @@ export const messages = {
     "Supprime cette compétence de la bibliothèque de compétences. Les agents qui l’ont la perdent aussi.",
   "marketplace.skills.library.confirmTitle": "Supprimer « {name} » ?",
   "marketplace.skills.library.confirmDescription":
-    "La compétence est supprimée de la bibliothèque de compétences. Cette action est irréversible.",
+    "La compétence est supprimée de la bibliothèque de compétences. Si la discussion du workflow l’a, elle la perd aussi. Cette action est irréversible.",
   "marketplace.skills.library.confirm": "Supprimer la compétence",
   "marketplace.skills.library.removedFrom": { one: "Retirée de {count} agent", other: "Retirée de {count} agents" },
   "marketplace.skills.library.unused": "Sur aucun agent",
@@ -2936,7 +2936,7 @@ export const messages = {
     other: "Supprimer {count} compétences ?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Aucun agent n’a ces compétences. Elles sont supprimées de la bibliothèque de compétences. Cette action est irréversible.",
+    "Ces compétences sont supprimées de la bibliothèque de compétences. Si la discussion du workflow en a une, elle la perd aussi. Cette action est irréversible.",
   "marketplace.skills.library.confirmMany": {
     one: "Supprimer {count} compétence",
     other: "Supprimer {count} compétences",
