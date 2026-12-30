@@ -73,7 +73,8 @@ const server = createServer((request, response) => {
     const turns = Number(url.searchParams.get("turns") || "40000");
     const scrollBottom = url.searchParams.get("scroll") === "bottom";
     const appShell = url.searchParams.get("shell") === "1";
-    response.end(largeChatPage(turns, scrollBottom, appShell));
+    const bigSidebar = url.searchParams.get("bigSidebar") === "1";
+    response.end(largeChatPage(turns, scrollBottom, appShell, bigSidebar));
     return;
   }
   if (answerLateDraw(url.pathname, response)) return;
@@ -6952,13 +6953,17 @@ async function waitFor(check: () => Promise<boolean>, waitedFor: string, timeout
   });
 }
 
-function largeChatPage(turns: number, scrollBottom: boolean, appShell = false): string {
+function largeChatPage(turns: number, scrollBottom: boolean, appShell = false, bigSidebar = false): string {
+  const sidebarItems = bigSidebar
+    ? Array.from({ length: 11_000 }, (_, index) => `<div class="chan">Channel ${index + 1}</div>`).join("")
+    : "";
+  const sidebarWidth = bigSidebar ? 200 : 120;
   const chunks: string[] = [
     appShell
       ? `<!doctype html><html><head><title>Large chat shell (${turns} turns)</title><style>
       html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 sans-serif; }
       #root { display: flex; height: 100vh; overflow: hidden; }
-      #sidebar { width: 120px; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; flex: none; }
+      #sidebar { width: ${sidebarWidth}px; overflow-y: auto; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; flex: none; }
       #pane { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; }
       #chat { flex: 1; overflow-y: auto; }
       #composer { height: 48px; background: #fafafa; border-top: 1px solid #ddd; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box; flex: none; }
@@ -6966,7 +6971,7 @@ function largeChatPage(turns: number, scrollBottom: boolean, appShell = false): 
       .turn-body { flex: 1; }
       .turn-actions { display: flex; gap: 4px; }
       #status { position: fixed; top: 4px; right: 4px; background: #fff; padding: 2px 6px; border: 1px solid #ccc; }
-    </style></head><body><div id="root"><aside id="sidebar" role="menu"><button type="button">Channels</button></aside><div id="pane"><div id="status">idle</div><main id="chat">`
+    </style></head><body><div id="root"><aside id="sidebar" role="menu"><button type="button">Channels</button>${sidebarItems}</aside><div id="pane"><div id="status">idle</div><main id="chat">`
       : `<!doctype html><html><head><title>Large chat (${turns} turns)</title><style>
       body { margin: 0; font: 14px/1.4 sans-serif; }
       #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 120px; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; }
@@ -7202,6 +7207,37 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     }
   } finally {
     await runCauseEffect(browser.close(shell.tab.id));
+  }
+
+  const bigSidebarShell = await openTabWithContents(
+    browser,
+    `${origin}/large-chat-page?turns=${TURNS}&scroll=bottom&shell=1&bigSidebar=1`,
+    {},
+  );
+  await waitRendered(bigSidebarShell.contents);
+  try {
+    const bigSidebarSnap = await runCauseEffect(browser.snapshot(bigSidebarShell.tab.id));
+    if (!bigSidebarSnap.text.includes(`Message body for turn ${TURNS}`)) {
+      throw new Error(`Oversized sidebar app shell snapshot missed turn ${TURNS} text.`);
+    }
+    const bigSidebarReplyLast = bigSidebarSnap.elements.find(
+      (element) => element.role === "button" && element.name === `Reply ${TURNS}`,
+    );
+    if (!bigSidebarReplyLast) {
+      throw new Error(`Oversized sidebar app shell snapshot missed Reply ${TURNS}.`);
+    }
+    if (!bigSidebarSnap.elements.some((element) => element.role === "button" && element.name === "Send")) {
+      throw new Error("Oversized sidebar app shell snapshot missed Send button in late composer.");
+    }
+    await runCauseEffect(
+      browser.act(bigSidebarShell.tab.id, bigSidebarSnap.revision, { type: "click", ref: bigSidebarReplyLast.ref }),
+    );
+    const bigSidebarClickResult = await bigSidebarShell.contents.executeJavaScript("window.lastClicked", true);
+    if (bigSidebarClickResult !== `Reply ${TURNS}`) {
+      throw new Error(`Oversized sidebar app shell Reply ${TURNS} click failed: ${String(bigSidebarClickResult)}`);
+    }
+  } finally {
+    await runCauseEffect(browser.close(bigSidebarShell.tab.id));
   }
 }
 

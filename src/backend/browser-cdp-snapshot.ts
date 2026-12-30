@@ -133,6 +133,7 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
   }
   const expanded = new Set(raw);
   const checkedAncestors = new Set();
+  const containsAnyHit = (node) => allHits.some((hit) => node.contains(hit));
   let siblingSteps = 0;
   const addIntersectingSiblings = (origin, requireIntersectionBreak) => {
     let inspected = 0;
@@ -142,7 +143,7 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
         if (requireIntersectionBreak) break;
         continue;
       }
-      if (!visitedElements.has(prev) && !expanded.has(prev)) {
+      if (!visitedElements.has(prev) && !expanded.has(prev) && !containsAnyHit(prev)) {
         expanded.add(prev);
         siblingSteps += 1;
       }
@@ -154,7 +155,7 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
         if (requireIntersectionBreak) break;
         continue;
       }
-      if (!visitedElements.has(next) && !expanded.has(next)) {
+      if (!visitedElements.has(next) && !expanded.has(next) && !containsAnyHit(next)) {
         expanded.add(next);
         siblingSteps += 1;
       }
