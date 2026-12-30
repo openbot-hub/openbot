@@ -69,8 +69,10 @@ export class BrowserPageRequests {
   }
 
   ended(details: PageRequestDetails): void {
-    if (details.webContentsId === undefined) return;
-    const requests = this.#contents.get(details.webContentsId);
+    const requests =
+      details.webContentsId === undefined
+        ? [...this.#contents.values()].find((contents) => contents.sending.has(details.id))
+        : this.#contents.get(details.webContentsId);
     if (requests?.sending.delete(details.id)) requests.sentAt = Date.now();
     if (requests?.sendingFiles.delete(details.id)) requests.fileSentAt = Date.now();
     if (requests?.scripts.delete(details.id)) return;
