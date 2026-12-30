@@ -7175,6 +7175,9 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     if (!shellSnap.elements.some((element) => element.name === "Late upload")) {
       throw new Error("Nested scroll app shell snapshot missed late hidden file input.");
     }
+    if (!shellSnap.elements.some((element) => element.role === "button" && element.name === "Send")) {
+      throw new Error("Nested scroll app shell snapshot missed Send button in late composer.");
+    }
     await runCauseEffect(browser.act(shell.tab.id, shellSnap.revision, { type: "click", ref: shellReplyLast.ref }));
     const shellClickResult = await shell.contents.executeJavaScript("window.lastClicked", true);
     if (shellClickResult !== `Reply ${TURNS}`) {

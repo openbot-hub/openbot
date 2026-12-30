@@ -131,22 +131,45 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) =>
     if (root && root !== document.documentElement && root !== document.body && !visitedElements.has(root)) raw.add(root);
   }
   const expanded = new Set(raw);
+  const checkedAncestors = new Set();
   let siblingSteps = 0;
-  for (const root of raw) {
-    if (siblingSteps >= 80) break;
-    for (let prev = root.previousElementSibling; prev && siblingSteps < 80; prev = prev.previousElementSibling) {
-      if (!intersects(prev)) break;
+  const addIntersectingSiblings = (origin, requireIntersectionBreak) => {
+    let inspected = 0;
+    for (let prev = origin.previousElementSibling; prev && siblingSteps < 80; prev = prev.previousElementSibling) {
+      if (!requireIntersectionBreak && ++inspected > 40) break;
+      if (!intersects(prev)) {
+        if (requireIntersectionBreak) break;
+        continue;
+      }
       if (!visitedElements.has(prev) && !expanded.has(prev)) {
         expanded.add(prev);
         siblingSteps += 1;
       }
     }
-    for (let next = root.nextElementSibling; next && siblingSteps < 80; next = next.nextElementSibling) {
-      if (!intersects(next)) break;
+    inspected = 0;
+    for (let next = origin.nextElementSibling; next && siblingSteps < 80; next = next.nextElementSibling) {
+      if (!requireIntersectionBreak && ++inspected > 40) break;
+      if (!intersects(next)) {
+        if (requireIntersectionBreak) break;
+        continue;
+      }
       if (!visitedElements.has(next) && !expanded.has(next)) {
         expanded.add(next);
         siblingSteps += 1;
       }
+    }
+  };
+  for (const root of raw) {
+    if (siblingSteps >= 80) break;
+    addIntersectingSiblings(root, true);
+    for (
+      let ancestor = root.parentElement;
+      ancestor && ancestor !== document.documentElement && siblingSteps < 80;
+      ancestor = ancestor.parentElement
+    ) {
+      if (checkedAncestors.has(ancestor)) break;
+      checkedAncestors.add(ancestor);
+      if (visitedElements.has(ancestor)) addIntersectingSiblings(ancestor, false);
     }
   }
   const ordered = [...expanded].sort((left, right) => {
