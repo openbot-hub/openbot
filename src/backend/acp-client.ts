@@ -3774,7 +3774,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               if (!sessionTransport) yield* this.#closeSharedSession(id);
               return yield* providerFailure(new SessionToolsNotListedError());
             }
-            if (toolsListed || openedAgain) this.#openingAgainListsTools = toolsListed;
+            const mainToolsListed = toolsListed || this.#toolsListedSince(mcp, sentAt, repliedAt);
+            if (mainToolsListed || openedAgain) this.#openingAgainListsTools = mainToolsListed;
             this.#stoppedBusySessions.delete(id);
             const openedAt = Date.now();
             const connectLimit = this.#flavor.mcpConnectLimitMs;
@@ -3833,7 +3834,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               configOptions,
               currentModelId,
               mcp,
-              mcpListed: toolsListed || this.#toolsListedSince(mcp, sentAt, repliedAt),
+              mcpListed: mainToolsListed,
               mcpListedFrom: this.#confirmsToolLists ? Number.POSITIVE_INFINITY : sentAt,
               mcpSentAt,
               mcpDropped,
