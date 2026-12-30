@@ -1508,6 +1508,14 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.campaignStats": "เปรียบเทียบอัตราการตอบกลับของแคมเปญที่ใช้งานอยู่ของฉัน",
   "marketplace.plugin.lemlist.prompt.interested": "ลีดไหนถูกทำเครื่องหมายว่าสนใจในสัปดาห์นี้",
   "marketplace.plugin.lemlist.prompt.draftSequence": "ร่าง sequence สี่ขั้นตอนสำหรับผู้ก่อตั้งเอเจนซี แต่ยังไม่ต้องเริ่มส่ง",
+  "marketplace.plugin.letsfg.tagline": "การจองเที่ยวบินและโรงแรม",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG ให้เอเจนต์ค้นหาราคาเที่ยวบินและโรงแรมล่าสุด เปรียบเทียบตัวเลือก ติดตามราคา และเตรียมการจอง ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี LetsFG ของตนเองผ่านเบราว์เซอร์ การจองหรือการยกเลิกโรงแรมจะดำเนินการหลังจากผู้ใช้อนุมัติบน letsfg.co แล้วเท่านั้น",
+  "marketplace.plugin.letsfg.app":
+    "การค้นหาเที่ยวบินและโรงแรม การติดตามราคา และการจอง ผ่านเซิร์ฟเวอร์ MCP ของ LetsFG โดยลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "marketplace.plugin.letsfg.prompt.findFlight": "หาเที่ยวบินจากวอร์ซอไปบาร์เซโลนาวันศุกร์หน้าพร้อมกระเป๋าถือขึ้นเครื่อง",
+  "marketplace.plugin.letsfg.prompt.findHotel": "หาโรงแรมในโรมสำหรับสองคนสุดสัปดาห์หน้าที่ยกเลิกได้ฟรี",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "ตรวจสอบทริปที่ฉันติดตามอยู่ แล้วบอกว่าทริปไหนถูกลง",
   "marketplace.plugin.littlebird.tagline": "ความจำการทำงานส่วนตัว",
   "marketplace.plugin.littlebird.description":
     "Littlebird ให้เอเจนต์ค้นหาความจำ Littlebird ของผู้ใช้ที่ลงชื่อเข้าใช้เกี่ยวกับการประชุม การตัดสินใจ และงานที่ผ่านมา ต้องใช้แพ็กเกจ Littlebird Power ขึ้นไป และผู้ใช้แต่ละคนลงชื่อเข้าใช้ผ่านเบราว์เซอร์",

@@ -1531,6 +1531,15 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.campaignStats": "진행 중인 캠페인의 응답률을 비교해 줘.",
   "marketplace.plugin.lemlist.prompt.interested": "이번 주에 관심 있음으로 표시된 리드는 누구야?",
   "marketplace.plugin.lemlist.prompt.draftSequence": "에이전시 창업자용 4단계 시퀀스 초안을 써 줘. 시작은 하지 마.",
+  "marketplace.plugin.letsfg.tagline": "항공편 및 호텔 예약",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG를 사용하면 에이전트가 실시간 항공편과 호텔 가격을 검색하고, 옵션을 비교하고, 가격을 추적하고, 예약을 준비할 수 있어요. 사용자는 각자 브라우저에서 자신의 LetsFG 계정으로 로그인해요. 예약이나 호텔 취소는 사용자가 letsfg.co에서 승인한 후에만 진행돼요.",
+  "marketplace.plugin.letsfg.app":
+    "항공편 및 호텔 검색, 가격 추적, 예약을 브라우저 로그인 방식의 LetsFG MCP 서버로 제공해요.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "다음 주 금요일에 바르샤바에서 바르셀로나로 가는 기내 수하물 포함 항공편을 찾아줘.",
+  "marketplace.plugin.letsfg.prompt.findHotel": "다음 주말에 로마에서 두 명이 묵을 무료 취소 가능한 호텔을 찾아줘.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "내가 추적 중인 여행을 확인하고 더 저렴해진 것을 알려줘.",
   "marketplace.plugin.littlebird.tagline": "개인 업무 기억",
   "marketplace.plugin.littlebird.description":
     "Littlebird를 사용하면 에이전트가 로그인한 사용자의 Littlebird 기억에서 미팅, 결정, 지난 작업을 검색할 수 있어요. Littlebird Power 이상의 요금제가 필요하고, 사용자는 각자 브라우저에서 로그인해요.",

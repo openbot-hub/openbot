@@ -1727,6 +1727,15 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "今週、興味ありとされたリードはどれですか？",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "代理店の創業者向けに、4 ステップのシーケンスを下書きしてください。開始はしないでください。",
+  "marketplace.plugin.letsfg.tagline": "航空券とホテルの予約",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG を使うと、エージェントは航空券とホテルの最新価格の検索、候補の比較、価格の追跡、予約の準備ができます。各ユーザーはブラウザーで自分の LetsFG アカウントにサインインします。予約とホテルのキャンセルは、ユーザーが letsfg.co で承認した後にのみ実行されます。",
+  "marketplace.plugin.letsfg.app":
+    "航空券とホテルの検索、価格の追跡、予約を、ブラウザーでサインインする LetsFG の MCP サーバーで提供します。",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "来週の金曜日にワルシャワからバルセロナへ行く、機内持ち込み手荷物付きの便を探して。",
+  "marketplace.plugin.letsfg.prompt.findHotel": "来週末にローマで2人で泊まれる、無料キャンセル可能なホテルを探して。",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "追跡中の旅行を確認して、安くなったものを教えて。",
   "marketplace.plugin.littlebird.tagline": "個人の仕事の記憶",
   "marketplace.plugin.littlebird.description":
     "Littlebird を使うと、エージェントはサインイン中のユーザーの Littlebird にある、ミーティング、決定事項、過去の仕事の記憶を検索できます。Littlebird の Power プラン以上が必要で、各ユーザーはブラウザーでサインインします。",

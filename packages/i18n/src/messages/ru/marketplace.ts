@@ -1707,6 +1707,16 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "Каких лидов на этой неделе отметили как заинтересованных?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Подготовьте черновик четырёхшаговой цепочки для основателей агентств, но не запускайте её.",
+  "marketplace.plugin.letsfg.tagline": "Бронирование авиабилетов и отелей",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG позволяет агентам искать актуальные цены на авиабилеты и отели, сравнивать варианты, следить за ценой и готовить бронирование. Каждый пользователь входит в свой аккаунт LetsFG через браузер. Бронирование или отмена отеля выполняется только после того, как пользователь подтвердит это на letsfg.co.",
+  "marketplace.plugin.letsfg.app":
+    "Поиск авиабилетов и отелей, отслеживание цен и бронирование через сервер MCP LetsFG со входом через браузер.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Найди рейс из Варшавы в Барселону на следующую пятницу с ручной кладью.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "Найди отель в Риме на двоих на следующие выходные с бесплатной отменой.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "Проверь поездки, за которыми я слежу, и скажи, какие подешевели.",
   "marketplace.plugin.littlebird.tagline": "Личная рабочая память",
   "marketplace.plugin.littlebird.description":
     "Littlebird позволяет агентам искать в памяти Littlebird текущего пользователя встречи, решения и прошлую работу. Нужен план Littlebird Power или выше, а каждый пользователь входит через браузер.",

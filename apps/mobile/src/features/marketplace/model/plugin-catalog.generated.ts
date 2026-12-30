@@ -5828,6 +5828,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "letsfg",
+    name: "LetsFG",
+    tagline: "Flight and hotel booking",
+    description:
+      "LetsFG lets agents search live flight and hotel prices, compare the options, watch a price, and prepare a booking. Each user signs in to their own LetsFG account through the browser. A booking or a hotel cancellation goes ahead only after the user approves it on letsfg.co.",
+    category: "productivity",
+    creatorName: "LetsFG",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-find-flight", text: "Find a flight from Warsaw to Barcelona next Friday with a carry-on bag." },
+      { id: "prompt-find-hotel", text: "Find a hotel in Rome for two next weekend with free cancellation." },
+      { id: "prompt-watched-prices", text: "Check the trips I am watching and tell me which got cheaper." },
+    ],
+    websiteUrl: "https://letsfg.co",
+    privacyPolicyUrl: "https://letsfg.co/en/privacy",
+    termsUrl: "https://letsfg.co/en/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-letsfg-mcp",
+        name: "LetsFG",
+        description:
+          "Flight and hotel search, price watches, and bookings, over LetsFG's MCP server with browser sign-in.",
+        server: {
+          name: "letsfg",
+          transport: "http",
+          url: "https://letsfg.co/mcp",
+          auth: [{ id: "letsfg-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "littlebird",
     name: "Littlebird",
     tagline: "Personal work memory",

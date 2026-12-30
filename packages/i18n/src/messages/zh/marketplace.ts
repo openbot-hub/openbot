@@ -1425,6 +1425,13 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.campaignStats": "比较我进行中的活动的回复率。",
   "marketplace.plugin.lemlist.prompt.interested": "这周哪些线索被标记为有意向？",
   "marketplace.plugin.lemlist.prompt.draftSequence": "为代理机构创始人起草一个四步序列，但先不要启动。",
+  "marketplace.plugin.letsfg.tagline": "机票和酒店预订",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG 让助手可以搜索实时机票和酒店价格、比较选项、关注价格并准备预订。每位用户通过浏览器登录自己的 LetsFG 账户。只有用户在 letsfg.co 上批准后，才会执行预订或取消酒店。",
+  "marketplace.plugin.letsfg.app": "通过 LetsFG 的 MCP 服务器，用浏览器登录后搜索机票和酒店、关注价格并进行预订。",
+  "marketplace.plugin.letsfg.prompt.findFlight": "查找下周五从华沙飞往巴塞罗那、含随身行李的航班。",
+  "marketplace.plugin.letsfg.prompt.findHotel": "查找下周末罗马可免费取消的双人酒店。",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "检查我关注的行程，告诉我哪些降价了。",
   "marketplace.plugin.littlebird.tagline": "个人工作记忆",
   "marketplace.plugin.littlebird.description":
     "Littlebird 让助手可以搜索已登录用户在 Littlebird 中关于会议、决定和过往工作的记忆。它需要 Littlebird Power 或更高的套餐，每位用户通过浏览器登录。",

@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "6bc7a8d1e946e2e53a10730a52ece0d221789b239d2c6c62d7aaa41577358edf",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -187,6 +187,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "lark", version: "1.0.0", featured: false },
     { slug: "launchdarkly", version: "1.0.0", featured: false },
     { slug: "lemlist", version: "1.0.0", featured: false },
+    { slug: "letsfg", version: "1.0.0", featured: false },
     { slug: "littlebird", version: "1.0.0", featured: false },
     { slug: "localmcp", version: "1.0.0", featured: false },
     { slug: "longbridge", version: "1.0.0", featured: false },
@@ -6459,6 +6460,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.lemlist.com",
     privacyPolicyUrl: "https://www.lemlist.com/legal/privacy-policy",
     termsUrl: "https://www.lemlist.com/legal/terms",
+    skills: [],
+  },
+  letsfg: {
+    slug: "letsfg",
+    name: "LetsFG",
+    tagline: "Flight and hotel booking",
+    description:
+      "LetsFG lets agents search live flight and hotel prices, compare the options, watch a price, and prepare a booking. Each user signs in to their own LetsFG account through the browser. A booking or a hotel cancellation goes ahead only after the user approves it on letsfg.co.",
+    category: "productivity",
+    creatorName: "LetsFG",
+    iconUrl: "https://letsfg.co/letsfg-icon-square.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-find-flight", text: "Find a flight from Warsaw to Barcelona next Friday with a carry-on bag." },
+      { id: "prompt-find-hotel", text: "Find a hotel in Rome for two next weekend with free cancellation." },
+      { id: "prompt-watched-prices", text: "Check the trips I am watching and tell me which got cheaper." },
+    ],
+    apps: [
+      {
+        id: "app-letsfg-mcp",
+        name: "LetsFG",
+        description:
+          "Flight and hotel search, price watches, and bookings, over LetsFG's MCP server with browser sign-in.",
+        iconUrl: "https://letsfg.co/letsfg-icon-square.png",
+        server: {
+          name: "letsfg",
+          transport: "http",
+          url: "https://letsfg.co/mcp",
+          auth: [{ id: "letsfg-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://letsfg.co",
+    privacyPolicyUrl: "https://letsfg.co/en/privacy",
+    termsUrl: "https://letsfg.co/en/terms",
     skills: [],
   },
   littlebird: {

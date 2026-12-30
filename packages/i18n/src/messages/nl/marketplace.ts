@@ -1715,6 +1715,17 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "Welke leads zijn deze week als geïnteresseerd gemarkeerd?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Schrijf een concept voor een reeks van vier stappen voor oprichters van bureaus, maar start die niet.",
+  "marketplace.plugin.letsfg.tagline": "Vluchten en hotels boeken",
+  "marketplace.plugin.letsfg.description":
+    "Met LetsFG zoeken agents actuele vlucht- en hotelprijzen, vergelijken ze de opties, volgen ze een prijs en bereiden ze een boeking voor. Elke gebruiker logt via de browser in op een eigen LetsFG-account. Een boeking of hotelannulering gaat pas door nadat de gebruiker die op letsfg.co heeft goedgekeurd.",
+  "marketplace.plugin.letsfg.app":
+    "Vluchten en hotels zoeken, prijzen volgen en boeken, via de MCP-server van LetsFG met browserlogin.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Zoek een vlucht van Warschau naar Barcelona voor volgende week vrijdag met handbagage.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "Zoek een hotel in Rome voor twee personen voor volgend weekend met gratis annulering.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices":
+    "Controleer de reizen die ik volg en vertel me welke goedkoper zijn geworden.",
   "marketplace.plugin.littlebird.tagline": "Persoonlijk werkgeheugen",
   "marketplace.plugin.littlebird.description":
     "Met Littlebird doorzoeken agents het Littlebird-geheugen van de ingelogde gebruiker met vergaderingen, besluiten en eerder werk. Een Littlebird Power-abonnement of hoger is nodig, en elke gebruiker logt via de browser in.",

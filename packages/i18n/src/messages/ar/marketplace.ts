@@ -1604,6 +1604,16 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.campaignStats": "قارن معدلات الرد في حملاتي النشطة.",
   "marketplace.plugin.lemlist.prompt.interested": "أي العملاء المحتملين وُسموا بأنهم مهتمون هذا الأسبوع؟",
   "marketplace.plugin.lemlist.prompt.draftSequence": "اكتب مسودة تسلسل من أربع خطوات لمؤسسي الوكالات، لكن لا تطلقه.",
+  "marketplace.plugin.letsfg.tagline": "حجز الرحلات الجوية والفنادق",
+  "marketplace.plugin.letsfg.description":
+    "يتيح LetsFG للوكلاء البحث في أسعار الرحلات الجوية والفنادق المباشرة ومقارنة الخيارات ومتابعة سعر وتجهيز حجز. يسجّل كل مستخدم الدخول إلى حساب LetsFG الخاص به عبر المتصفح. لا يُنفَّذ أي حجز أو إلغاء حجز فندق إلا بعد أن يوافق عليه المستخدم على letsfg.co.",
+  "marketplace.plugin.letsfg.app":
+    "البحث عن الرحلات الجوية والفنادق ومتابعة الأسعار والحجوزات، عبر خادم MCP الخاص بـ LetsFG مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "ابحث عن رحلة جوية من وارسو إلى برشلونة يوم الجمعة القادم مع حقيبة مقصورة.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "ابحث عن فندق في روما لشخصين في عطلة نهاية الأسبوع القادمة مع إلغاء مجاني.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "تحقق من الرحلات التي أتابعها وأخبرني أيها أصبح أرخص.",
   "marketplace.plugin.littlebird.tagline": "ذاكرة العمل الشخصية",
   "marketplace.plugin.littlebird.description":
     "يتيح Littlebird للوكلاء البحث في ذاكرة Littlebird الخاصة بالمستخدم المسجّل عن الاجتماعات والقرارات والأعمال السابقة. يحتاج إلى خطة Littlebird Power أو أعلى، ويسجّل كل مستخدم الدخول عبر المتصفح.",

@@ -1729,6 +1729,17 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "Prospek mana yang ditandai tertarik minggu ini?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Buat draf rangkaian empat langkah untuk pendiri agensi, tetapi jangan diluncurkan.",
+  "marketplace.plugin.letsfg.tagline": "Pemesanan penerbangan dan hotel",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG memungkinkan agen mencari harga penerbangan dan hotel terkini, membandingkan pilihan, memantau harga, dan menyiapkan pemesanan. Setiap pengguna masuk ke akun LetsFG sendiri melalui browser. Pemesanan atau pembatalan hotel hanya diproses setelah pengguna menyetujuinya di letsfg.co.",
+  "marketplace.plugin.letsfg.app":
+    "Pencarian penerbangan dan hotel, pemantauan harga, dan pemesanan melalui server MCP LetsFG dengan proses masuk di browser.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Cari penerbangan dari Warsawa ke Barcelona Jumat depan dengan bagasi kabin.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "Cari hotel di Roma untuk dua orang akhir pekan depan dengan pembatalan gratis.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices":
+    "Periksa perjalanan yang saya pantau dan beri tahu mana yang jadi lebih murah.",
   "marketplace.plugin.littlebird.tagline": "Memori kerja pribadi",
   "marketplace.plugin.littlebird.description":
     "Littlebird memungkinkan agen menelusuri memori Littlebird milik pengguna yang sedang masuk, berisi rapat, keputusan, dan pekerjaan sebelumnya. Diperlukan paket Littlebird Power atau yang lebih tinggi, dan setiap pengguna masuk melalui browser.",

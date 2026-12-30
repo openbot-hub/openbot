@@ -1730,6 +1730,17 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "Quais leads foram marcados como interessados esta semana?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Rascunhe uma sequência de quatro etapas para fundadores de agências, mas não a inicie.",
+  "marketplace.plugin.letsfg.tagline": "Reserva de voos e hotéis",
+  "marketplace.plugin.letsfg.description":
+    "O LetsFG permite que agentes pesquisem preços atuais de voos e hotéis, comparem as opções, acompanhem um preço e preparem uma reserva. Cada usuário entra com a própria conta LetsFG pelo navegador. Uma reserva ou o cancelamento de um hotel só é feito depois que o usuário aprova em letsfg.co.",
+  "marketplace.plugin.letsfg.app":
+    "Busca de voos e hotéis, acompanhamento de preços e reservas, através do servidor MCP do LetsFG com login pelo navegador.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Encontre um voo de Varsóvia para Barcelona na próxima sexta-feira com bagagem de mão.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "Encontre um hotel em Roma para duas pessoas no próximo fim de semana com cancelamento grátis.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices":
+    "Verifique as viagens que estou acompanhando e me diga quais ficaram mais baratas.",
   "marketplace.plugin.littlebird.tagline": "Memória pessoal de trabalho",
   "marketplace.plugin.littlebird.description":
     "O Littlebird permite que agentes pesquisem a memória do Littlebird do usuário conectado sobre reuniões, decisões e trabalhos anteriores. Exige um plano Littlebird Power ou superior, e cada usuário entra pelo navegador.",

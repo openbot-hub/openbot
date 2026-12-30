@@ -1631,6 +1631,15 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.lemlist.prompt.interested": "Which leads were marked as interested this week?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Draft a four-step sequence for agency founders, but do not launch it.",
+  "marketplace.plugin.letsfg.tagline": "Flight and hotel booking",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG lets agents search live flight and hotel prices, compare the options, watch a price, and prepare a booking. Each user signs in to their own LetsFG account through the browser. A booking or a hotel cancellation goes ahead only after the user approves it on letsfg.co.",
+  "marketplace.plugin.letsfg.app":
+    "Flight and hotel search, price watches, and bookings, over LetsFG's MCP server with browser sign-in.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Find a flight from Warsaw to Barcelona next Friday with a carry-on bag.",
+  "marketplace.plugin.letsfg.prompt.findHotel": "Find a hotel in Rome for two next weekend with free cancellation.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "Check the trips I am watching and tell me which got cheaper.",
   "marketplace.plugin.littlebird.tagline": "Personal work memory",
   "marketplace.plugin.littlebird.description":
     "Littlebird lets agents search the signed-in user's Littlebird memory of meetings, decisions, and past work. It needs a Littlebird Power plan or higher, and each user signs in through the browser.",

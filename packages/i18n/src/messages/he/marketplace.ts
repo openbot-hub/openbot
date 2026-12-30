@@ -1511,6 +1511,13 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.campaignStats": "השווה את שיעורי התגובה של הקמפיינים הפעילים שלי.",
   "marketplace.plugin.lemlist.prompt.interested": "אילו לידים סומנו השבוע כמעוניינים?",
   "marketplace.plugin.lemlist.prompt.draftSequence": "נסח רצף בן ארבעה שלבים למייסדי סוכנויות, אבל אל תשיק אותו.",
+  "marketplace.plugin.letsfg.tagline": "הזמנת טיסות ומלונות",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG מאפשר לסוכנים לחפש מחירים עדכניים של טיסות ומלונות, להשוות בין האפשרויות, לעקוב אחרי מחיר ולהכין הזמנה. כל משתמש מתחבר לחשבון LetsFG שלו דרך הדפדפן. הזמנה או ביטול של מלון מתבצעים רק אחרי שהמשתמש מאשר אותם ב-letsfg.co.",
+  "marketplace.plugin.letsfg.app": "חיפוש טיסות ומלונות, מעקב מחירים והזמנות, דרך שרת MCP של LetsFG עם התחברות בדפדפן.",
+  "marketplace.plugin.letsfg.prompt.findFlight": "מצא טיסה מוורשה לברצלונה ביום שישי הבא עם תיק עלייה למטוס.",
+  "marketplace.plugin.letsfg.prompt.findHotel": "מצא מלון ברומא לשני אנשים בסוף השבוע הבא עם ביטול חינם.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices": "בדוק את הנסיעות שאני עוקב אחריהן ואמור לי אילו מהן הוזלו.",
   "marketplace.plugin.littlebird.tagline": "זיכרון עבודה אישי",
   "marketplace.plugin.littlebird.description":
     "Littlebird מאפשר לסוכנים לחפש בזיכרון של Littlebird של המשתמש המחובר על פגישות, החלטות ועבודה קודמת. הוא דורש תוכנית Littlebird Power ומעלה, וכל משתמש מתחבר דרך הדפדפן.",

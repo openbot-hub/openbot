@@ -1687,6 +1687,17 @@ export const messages = {
   "marketplace.plugin.lemlist.prompt.interested": "Bu hafta hangi potansiyel müşteriler ilgili olarak işaretlendi?",
   "marketplace.plugin.lemlist.prompt.draftSequence":
     "Ajans kurucuları için dört adımlı bir dizi taslağı hazırla ama başlatma.",
+  "marketplace.plugin.letsfg.tagline": "Uçak bileti ve otel rezervasyonu",
+  "marketplace.plugin.letsfg.description":
+    "LetsFG, ajanların güncel uçuş ve otel fiyatlarını aramasına, seçenekleri karşılaştırmasına, bir fiyatı takip etmesine ve rezervasyon hazırlamasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi LetsFG hesabında oturum açar. Rezervasyon veya otel iptali yalnızca kullanıcı letsfg.co üzerinde onayladıktan sonra gerçekleşir.",
+  "marketplace.plugin.letsfg.app":
+    "Uçuş ve otel arama, fiyat takibi ve rezervasyon, tarayıcıyla oturum açarak LetsFG'nin MCP sunucusu üzerinden.",
+  "marketplace.plugin.letsfg.prompt.findFlight":
+    "Gelecek cuma Varşova'dan Barselona'ya kabin bagajı dahil bir uçuş bul.",
+  "marketplace.plugin.letsfg.prompt.findHotel":
+    "Gelecek hafta sonu Roma'da iki kişilik, ücretsiz iptal edilebilen bir otel bul.",
+  "marketplace.plugin.letsfg.prompt.watchedPrices":
+    "Takip ettiğim seyahatleri kontrol et ve hangilerinin ucuzladığını söyle.",
   "marketplace.plugin.littlebird.tagline": "Kişisel iş hafızası",
   "marketplace.plugin.littlebird.description":
     "Littlebird, ajanların oturum açan kullanıcının toplantılardan, kararlardan ve geçmiş işlerden oluşan Littlebird hafızasında arama yapmasına olanak tanır. Littlebird Power planı veya üstü gerekir ve her kullanıcı tarayıcı üzerinden oturum açar.",
