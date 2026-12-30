@@ -344,7 +344,7 @@ export function ApprovalCard(props: {
                   <dd>{props.approval.grantRoot ?? t("prompt.approval.agentWorkspace")}</dd>
                 </dl>
               </Show>
-              <Show when={props.approval.kind === "permissions"}>
+              <Show when={props.approval.kind === "permissions" && !workflow()}>
                 <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>

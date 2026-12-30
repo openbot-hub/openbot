@@ -15,15 +15,51 @@
 }
 
 .workflow-change-icon {
-  --wfn-kind: var(--openbot-text-secondary);
+  --workflow-change-color: var(--openbot-text-secondary);
 
   display: grid;
   width: var(--ui-card-mark);
   height: var(--ui-card-mark);
   place-items: center;
   border-radius: var(--openbot-radius-sm);
-  background: color-mix(in srgb, var(--wfn-kind) 16%, transparent);
-  color: var(--wfn-kind);
+  background: color-mix(in srgb, var(--workflow-change-color) 16%, transparent);
+  color: var(--workflow-change-color);
+}
+
+.workflow-change-icon[data-kind="trigger"] {
+  --workflow-change-color: var(--openbot-file-yellow);
+}
+
+.workflow-change-icon[data-kind="prompt"] {
+  --workflow-change-color: var(--openbot-file-blue);
+}
+
+.workflow-change-icon[data-kind="asset"] {
+  --workflow-change-color: var(--openbot-file-orange);
+}
+
+.workflow-change-icon[data-kind="llm"] {
+  --workflow-change-color: var(--openbot-chart-storage-downloads);
+}
+
+.workflow-change-icon[data-kind="agent"] {
+  --workflow-change-color: var(--openbot-file-green);
+}
+
+.workflow-change-icon[data-kind="image"] {
+  --workflow-change-color: var(--openbot-file-pink);
+}
+
+.workflow-change-icon[data-kind="condition"] {
+  --workflow-change-color: var(--openbot-chart-series-codex);
+}
+
+.workflow-change-icon[data-kind="approval"] {
+  --workflow-change-color: var(--openbot-chart-storage-files);
+}
+
+.workflow-change-icon[data-kind="output"] {
+  --workflow-change-color: var(--openbot-chart-storage-workspaces);
 }
 
 .workflow-change-icon > svg {

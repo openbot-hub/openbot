@@ -90,10 +90,10 @@ function parseWorkflowChanges(text: string): ListedWorkflowChange[] | null {
 }
 
 export function workflowChangeApproval(
-  approval: Pick<AgentApproval, "kind" | "command" | "permissions" | "reason">,
+  approval: Pick<AgentApproval, "kind" | "command" | "reason">,
 ): WorkflowChangeApproval | null {
-  const { kind, command, permissions, reason } = approval;
-  if (kind !== "permissions" || permissions !== null || !command || !reason) return null;
+  const { kind, command, reason } = approval;
+  if (kind !== "permissions" || !command || !reason) return null;
   const created = sourceTextValues(reason, "status.agent.workflowCreate");
   const title = (created ?? sourceTextValues(reason, "status.agent.workflowChange"))?.title;
   if (!title) return null;

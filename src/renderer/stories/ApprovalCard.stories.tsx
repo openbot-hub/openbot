@@ -165,6 +165,7 @@ const workflowApproval = (changes: WorkflowChange[], creates = false): AgentAppr
   kind: "permissions",
   command: workflowChangesText(changes),
   cwd: null,
+  permissions: { fileSystem: { read: [], write: [] }, network: false },
   reason: sourceText(creates ? "status.agent.workflowCreate" : "status.agent.workflowChange", {
     title: "New competitor alert",
   }),

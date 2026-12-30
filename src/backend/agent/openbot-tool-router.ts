@@ -80,6 +80,7 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
+  type AgentApprovalPermissions,
   type AgentBackupModelChoice,
   type AgentMemorySource,
   type AgentPermissionLevel,
@@ -2961,7 +2962,11 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
-    { command, subject }: { command?: string; subject?: string } = {},
+    {
+      command,
+      subject,
+      permissions,
+    }: { command?: string; subject?: string; permissions?: AgentApprovalPermissions } = {},
   ) {
     return this.#attention.awaitToolApproval(
       client,
@@ -2972,6 +2977,7 @@ export class OpenBotToolRouter {
         threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
         turnId: params.turnId,
         command,
+        permissions,
         reason,
       }),
       { ownerOnly: true, callAgain: true, ...(subject === undefined ? {} : { subject }) },
@@ -4182,7 +4188,11 @@ export class OpenBotToolRouter {
                   params,
                   senderAgentId,
                   sourceText(creates ? "status.agent.workflowCreate" : "status.agent.workflowChange", { title }),
-                  { command: changes, subject: String(revision) },
+                  {
+                    command: changes,
+                    subject: String(revision),
+                    permissions: { fileSystem: { read: [], write: [] }, network: false },
+                  },
                 ).pipe(
                   Effect.map((decision) => decision === "accept"),
                   toToolOperationFailed,
