@@ -1176,6 +1176,39 @@ try {
       preparing.clearForTurn(THREAD, turnId, false);
     }
 
+    const submitting = Deferred.makeUnsafe<BrowserSecretOutcome, ReturnType<typeof browserFailure>>();
+    const failing = limitedRegistry(() => ({}), {
+      userAnswerLimitMs: 60_000,
+      browser: {
+        ...quietBrowser,
+        prepareSecret: () => Effect.succeed({ ...preparedSecret(), submit: () => Deferred.await(submitting) }),
+      },
+    });
+    const beforeSubmit = limitedCount("browser-takeover-requested");
+    const submitCall = callOn(failing, "submit_secret", "turn-submit");
+    await cardShown(beforeSubmit, () => limitedCount("browser-takeover-requested"));
+    const submitId = failing.runtimeAttention().pendingBrowserTakeovers[0]?.requestId;
+    assert(submitId !== undefined);
+    const submit = runCauseEffect(
+      failing.respondToBrowserSecret({
+        requestId: submitId,
+        agentId: AGENT,
+        decision: "submit",
+        secret: SECRET,
+      }),
+    );
+    failing.releaseTakeoversForUserMessage(AGENT, THREAD, "turn-submit");
+    assert.equal(failing.hasAttentionForTurn(THREAD, "turn-submit"), true, "a message ended a submit that still runs");
+    await runCauseEffect(Deferred.fail(submitting, browserFailure(new Error("The page did not take it."))));
+    await submit;
+    await withinFiveSeconds(
+      submitCall.then(() => undefined),
+      "a message during a failed submit left the agent waiting",
+    );
+    assert.equal(answerOf(await submitCall).status, "waiting");
+    assert.equal(failing.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card of the failed submit closed");
+    failing.clearForTurn(THREAD, "turn-submit", false);
+
     const shown = limitedCount("browser-takeover-requested");
     const routineCall = callOn(patient, "request_takeover", "routine-message-1");
     await cardShown(shown, () => limitedCount("browser-takeover-requested"));

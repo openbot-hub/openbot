@@ -2397,14 +2397,16 @@ export class AttentionRegistry {
       pending.request.secret = { ...pending.request.secret, requiresReload: true };
     else delete pending.request.secret;
     if (!(yield* this.#beginTakeover(input.requestId, pending))) return;
+    if (stoppedLoginId !== undefined) {
+      pending.savedLoginStopped = true;
+      pending.secureInputWaitNote = savedLoginStoppedNote(
+        stoppedLoginId,
+        pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN,
+      );
+    }
     this.#showTakeoverCard(input.requestId, pending);
     this.#emitRuntimeSnapshot();
     if (stoppedLoginId === undefined) return;
-    pending.savedLoginStopped = true;
-    pending.secureInputWaitNote = savedLoginStoppedNote(
-      stoppedLoginId,
-      pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN,
-    );
     if (!pending.subagent && this.#takeoverAnswerTarget(pending.request))
       this.#detachBrowserTakeover(input.requestId, pending);
   }, Effect.uninterruptible);
@@ -4301,9 +4303,10 @@ export class AttentionRegistry {
     for (const [requestId, pending] of this.#takeovers) {
       const { request } = pending;
       if (request.agentId !== agentId || request.threadId !== publicThreadId || request.turnId !== turnId) continue;
-      if (pending.submitting || pending.detached || pending.released) continue;
+      if (pending.detached || pending.released) continue;
       pending.keptAfterMessage = true;
-      if (pending.shown) this.#releaseBrowserTakeover(requestId, pending, { message: TAKEOVER_RELEASED_BY_MESSAGE });
+      if (pending.shown && !pending.submitting)
+        this.#releaseBrowserTakeover(requestId, pending, { message: TAKEOVER_RELEASED_BY_MESSAGE });
     }
   }
 

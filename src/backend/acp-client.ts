@@ -7122,15 +7122,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const subagentCall =
       update.sessionUpdate === "tool_call" && this.#flavor.subagentToolCallId?.test(update.toolCallId) === true;
     const replyGoesOn = subagentCall && turn.replyStreaming;
+    if (!replyGoesOn && endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
+    if (!replyGoesOn && turn.steerCut === "pending" && endsSteeredReply(turn, update))
+      this.#closeReplyBeforeSteer(thread, turn);
     if (
       (update.sessionUpdate === "agent_message_chunk" || (update.sessionUpdate === "tool_call" && !subagentCall)) &&
       turn.steerCut !== "pending"
     )
       for (const [messageId, { earlierPrompt }] of turn.unansweredPromptSteers)
         if (!earlierPrompt || Deferred.isDoneUnsafe(earlierPrompt)) turn.unansweredPromptSteers.delete(messageId);
-    if (!replyGoesOn && endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
-    if (!replyGoesOn && turn.steerCut === "pending" && endsSteeredReply(turn, update))
-      this.#closeReplyBeforeSteer(thread, turn);
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
       if (turn.stoppedAtUsageLimit) return;
       const body = update.content.text.trimStart();
