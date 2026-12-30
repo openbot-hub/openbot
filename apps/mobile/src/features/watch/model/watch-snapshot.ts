@@ -15,7 +15,6 @@ import {
   type WatchAgent,
   type WatchChannel,
   type WatchFaces,
-  type WatchQuestion,
   type WatchSnapshot,
   type WatchWait,
   watchAgentsWithinLimit,
@@ -23,6 +22,7 @@ import {
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
+import { watchQuestion } from "@openbot/contracts/watch-question";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
@@ -217,18 +217,14 @@ function questionWait(wait: MobileThreadWait, conversation: MobileConversation |
   if (secret) {
     return { kind: "phone", reason: "question", text: watchText(secret.question) ?? watchText(secret.header) };
   }
+  const limited = questions.find((question) => question.maxChoices !== undefined && question.maxChoices > 1);
+  if (limited) {
+    return { kind: "phone", reason: "question", text: watchText(limited.question) ?? watchText(limited.header) };
+  }
   return {
     kind: "question",
     requestId: String(wait.requestId),
-    questions: questions.slice(0, 10).map(
-      (question): WatchQuestion => ({
-        id: question.id,
-        header: watchText(question.header, 80) ?? "",
-        question: watchText(question.question) ?? question.header,
-        options: (question.options ?? []).map((option) => option.label).slice(0, 8),
-        multiSelect: question.multiSelect === true,
-      }),
-    ),
+    questions: questions.slice(0, 10).map(watchQuestion),
   };
 }
 

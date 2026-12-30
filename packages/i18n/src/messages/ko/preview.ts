@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "미리 볼 수 없음",
   "preview.unsupported.description": "이 파일 형식은 기본 앱에서 열 수 있어요.",
   "preview.unsupported.openExternally": "외부 앱에서 열기",
+  "preview.blankPage.description":
+    "이 페이지에는 미리보기에 없는 파일이나 브라우저 기능이 필요해요. 여기에서 작동하는 버전을 만들어 달라고 에이전트에게 요청하세요.",
   "preview.tooLarge.title": "파일이 너무 커서 미리 볼 수 없음",
   "preview.tooLarge.description": "미리 보기는 100MB까지 가능해요. 이 파일은 기본 앱에서 열 수 있어요.",
   "preview.tooLarge.pageDescription":

@@ -6,6 +6,12 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Проверка GitHub для последнего коммита завершилась ошибкой.",
   "status.agent.followUpsMeetingReason": "Участники: {people}",
   "status.agent.mcpToolApproval": "Использовать приложение {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Выберите не более {count}.",
+    few: "Выберите не более {count}.",
+    many: "Выберите не более {count}.",
+    other: "Выберите не более {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Разрешить один раз",
   "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
   "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
@@ -115,6 +121,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Результат появится в канале {channel}, и его увидит каждый участник этого сервера, который читает канал.",
   "status.agent.creditsHoldBalance": "Будет потрачено кредитов: {credits}. Баланс: {balance}.",
+  "status.agent.creditsHoldPaidOnly":
+    "Будет потрачено кредитов: {credits}. Баланс: {balance}. Бесплатные кредиты ({free}) не подходят для {model}.",
   "status.agent.creditsHoldAgentsOff": "Агенты на этом сервере не могут использовать кредиты.",
   "status.agent.screenCapturePermissionNext": "Затем macOS может попросить вас разрешить OpenBot запись экрана.",
   "status.agent.screenCaptureDisplay": "Сделать снимок дисплея {name} и отправить изображение модели агента.",

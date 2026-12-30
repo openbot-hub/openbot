@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.followUpsMeetingReason": "Com {people}",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Escolha apenas {count}.",
+    many: "Escolha até {count}.",
+    other: "Escolha até {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
   "status.agent.mcpConsentAllowAlways": "Sempre permitir",
@@ -110,6 +115,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "O resultado aparece no canal {channel}, e cada membro deste servidor que lê o canal pode vê-lo.",
   "status.agent.creditsHoldBalance": "Isso usa {credits} créditos, e o saldo é de {balance} créditos.",
+  "status.agent.creditsHoldPaidOnly":
+    "Isso usa {credits} créditos, e o saldo é de {balance} créditos. Os créditos grátis ({free}) não valem para {model}.",
   "status.agent.creditsHoldAgentsOff": "Os agentes deste servidor não podem usar créditos.",
   "status.agent.screenCapturePermissionNext":
     "Depois, o macOS pode pedir que você permita a Gravação de Tela para o OpenBot.",

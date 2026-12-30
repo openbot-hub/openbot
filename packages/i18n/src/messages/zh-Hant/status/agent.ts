@@ -7,6 +7,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 檢查失敗。",
   "status.agent.followUpsMeetingReason": "與會者：{people}",
   "status.agent.mcpToolApproval": "使用 {app} 應用：{tool}",
+  "status.agent.choiceLimit": { other: "最多選擇 {count} 項。" },
   "status.agent.mcpConsentAllowOnce": "允許一次",
   "status.agent.mcpConsentAllowOnceDetail": "允許 {name} 的這次請求。",
   "status.agent.mcpConsentAllowAlways": "始終允許",
@@ -97,6 +98,8 @@ export const messages = {
   "status.agent.creditVideoApproval": "使用 {model} 生成一段影片。將花費 {credits} 點數。",
   "status.agent.creditMediaChannel": "結果會顯示在頻道 {channel} 中，此伺服器上閱讀該頻道的每位成員都能看到。",
   "status.agent.creditsHoldBalance": "這將使用 {credits} 點數，目前餘額為 {balance} 點數。",
+  "status.agent.creditsHoldPaidOnly":
+    "這將使用 {credits} 點數，目前餘額為 {balance} 點數。免費點數（{free}）不能用於 {model}。",
   "status.agent.creditsHoldAgentsOff": "此伺服器上的助手無法使用點數。",
   "status.agent.screenCapturePermissionNext": "之後 macOS 可能會請你允許 OpenBot 進行螢幕錄製。",
   "status.agent.screenCaptureDisplay": "擷取顯示器 {name}，並把圖片傳送給該助手的模型。",

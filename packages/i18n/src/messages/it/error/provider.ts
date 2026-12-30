@@ -370,6 +370,8 @@ export const messages = {
     "Questo modello non può leggere un file o un'immagine in questa chat. OpenBot ha avviato una nuova sessione OpenCode con la cronologia della chat. Invia di nuovo il messaggio senza il file, oppure scegli un modello che legge i file. Se hai aggiunto questo modello a un provider personalizzato, deseleziona «Immagini» in «Accetta» nelle sue impostazioni.",
   "error.provider.opencodeOutOfMemory":
     "Il server del modello ha esaurito la memoria per questa chat. Avvia una nuova chat, oppure carica il modello con un contesto più corto e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Il server del modello non ha più contesto libero, probabilmente perché altre chat lo usavano nello stesso momento. Attendi che finiscano, poi riprova. Se succede di nuovo e gestisci tu il modello, caricalo con un contesto più lungo.",
   "error.provider.opencodeContextTooSmall":
     "Questa chat non entra nella finestra di contesto del modello. In Ollama o LM Studio, carica il modello con un contesto più lungo e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot. Oppure scegli un modello più grande.",
   "error.provider.customEndpointContextTooSmall":

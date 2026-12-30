@@ -112,6 +112,8 @@ export const messages = {
     other: "วิดีโอ {count} รายการนี้มีค่าใช้จ่าย {cost} คุณมี {balance}",
   },
   "prompt.creditsHold.mixedCost": "รูปภาพและวิดีโอเหล่านี้มีค่าใช้จ่าย {cost} คุณมี {balance}",
+  "prompt.creditsHold.freeNotForModel": "เครดิตฟรี ({free}) ใช้กับ {model} ไม่ได้",
+  "prompt.creditsHold.freeNotForModels": "เครดิตฟรี ({free}) ใช้กับโมเดลเหล่านี้ไม่ได้",
   "prompt.creditsHold.agentsOffAdmin": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้เครดิตไม่ได้ เปิดใช้เพื่อดำเนินการต่อ",
   "prompt.creditsHold.agentsOffMember": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้เครดิตไม่ได้ ขอให้เจ้าของหรือผู้ดูแลเซิร์ฟเวอร์เปิดใช้",
   "prompt.creditsHold.dontAsk": "ไม่ต้องถามอีก",

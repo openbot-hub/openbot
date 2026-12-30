@@ -20,6 +20,7 @@ import {
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
+  isModelServerContextFull,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
   isUsageLimitDiagnostic,
@@ -702,6 +703,10 @@ function openCodeRequestFailure(
   if (isContextTooSmallFailure(reason)) {
     log(`OpenCode request does not fit the model's context window: ${reason}`);
     return contextOverflowText(endpoint);
+  }
+  if (isModelServerContextFull(reason)) {
+    logger.warn("A model server had no free context for an OpenCode request.", { reason: redact(reason) });
+    return sourceText("error.provider.modelServerContextFull");
   }
   const thinkingTokens = thinkingTokensOverLimit(reason);
   if (thinkingTokens) {

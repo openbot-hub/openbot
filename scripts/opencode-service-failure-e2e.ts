@@ -49,6 +49,8 @@ const WAIT_MS = 45_000;
 const VERSION = "2.1.3";
 const CUSTOM_MODEL = "cc/claude-sonnet-5-5";
 const LOADING_REFUSAL_MS = 4_500;
+const CONTEXT_FULL = "Context size has been exceeded.";
+const WRAPPED_CONTEXT_FULL = `Engine protocol predict stream returned an error: {"code":500,"message":"${CONTEXT_FULL}","type":"server_error"}`;
 
 type StartFailureCase =
   | "copyGone"
@@ -446,6 +448,8 @@ try {
       workflowStepError("no answer with a provider name", { FAKE_OPENCODE_PROMPT: "empty" }, "grok"),
       workflowStepError("output limit", refusal("output-limit", "The reply is too long.")),
       workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
+      workflowStepError("shared context full", refusal("provider.internal", CONTEXT_FULL)),
+      workflowStepError("wrapped shared context full", refusal("provider.internal", WRAPPED_CONTEXT_FULL)),
       workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
       workflowStepError("other API", refusal("provider.invalid-request", "Claude models must use /v1/messages")),
       workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
@@ -463,6 +467,8 @@ try {
       "no answer with a provider name": sourceText("error.workflow.modelNoAnswer"),
       "output limit": sourceText("error.provider.opencodeOutputLimitNoLowerEffort"),
       "out of memory": sourceText("error.provider.opencodeOutOfMemory"),
+      "shared context full": sourceText("error.provider.modelServerContextFull"),
+      "wrapped shared context full": sourceText("error.provider.modelServerContextFull"),
       "provider reason": sourceText("error.workflow.providerRefused", {
         reason: "Internal error: The widget is upside down.",
       }),

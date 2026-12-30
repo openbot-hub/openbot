@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "Voorvertoning niet beschikbaar",
   "preview.unsupported.description": "Dit bestandstype kan worden geopend in de standaardapp.",
   "preview.unsupported.openExternally": "Extern openen",
+  "preview.blankPage.description":
+    "Deze pagina heeft bestanden of browserfuncties nodig die de voorvertoning niet heeft. Vraag de agent om een versie te maken die hier werkt.",
   "preview.tooLarge.title": "Bestand te groot voor voorvertoning",
   "preview.tooLarge.description": "Voorvertoningen stoppen bij 100 MB. Je kunt dit bestand openen in de standaardapp.",
   "preview.tooLarge.pageDescription":

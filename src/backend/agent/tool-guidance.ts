@@ -194,7 +194,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case READ_USAGE_TOOL:
       return "Check before large steps (no loops); use once routine after reset.";
     case "interrupt_agent":
-      return "Cancels only your active/queued requests (no new turn). Check list_agents first; not for slow work.";
+      return "Stops only your own requests and threads (no new turn). Check list_agents first; not for slow work.";
     case "list_agents":
     case "send_message":
       return "Prefer section_teammates (user-named/replies first); check list_agents. newThreadTitle per parallel job. Replies don't auto-forward. Channels: use channel tools. expectsReply:true waits; no ack-only sends.";

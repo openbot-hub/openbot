@@ -46,6 +46,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { savesReadMask } from "../agent/agent-profile-text";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
+import { isNearId, isNearUuid } from "../agent/near-id";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { capHeadTailText } from "../model-text-limit";
@@ -69,7 +70,7 @@ import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
-import type { WorkflowsHandle } from "./workflows";
+import type { WorkflowFailed, WorkflowsHandle } from "./workflows";
 
 export type WorkflowTools = Pick<
   WorkflowsHandle,
@@ -1125,8 +1126,32 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
 
+  const visibleSummaries = Effect.fn("WorkflowTools.visibleSummaries")(function* () {
+    if (!member) return yield* workflows.list();
+    return (yield* workflows.listWithGraphs())
+      .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
+      .map(({ summary }) => summary);
+  });
+  const refuseUnknown = Effect.fn("WorkflowTools.refuseUnknown")(function* (
+    workflowId: string,
+    failure: WorkflowFailed,
+  ) {
+    if (!(failure.cause instanceof WorkflowStoreError) || failure.cause.code !== "missing") return yield* failure;
+    const known = yield* visibleSummaries();
+    if (known.some(({ id }) => id === workflowId)) return yield* failure;
+    const [near, ...others] = known.filter(({ id }) => isNearId(workflowId, id) || isNearUuid(workflowId, id));
+    return yield* toolStep(() =>
+      refuse(
+        near && others.length === 0
+          ? `No workflow has the id ${workflowId}. Workflow ${JSON.stringify(redactSecretsKeepingUnscanned(near.title))} has the id ${near.id}, which is almost the same. If you mean that workflow, try again with its id.`
+          : `No workflow has the id ${workflowId}. Get the ids from openbot.list_workflows, then try again.`,
+      ),
+    );
+  });
   const seen = Effect.fn("WorkflowTools.seen")(function* (workflowId: string) {
-    const detail = yield* workflows.get(workflowId);
+    const detail = yield* workflows
+      .get(workflowId)
+      .pipe(Effect.catchTag("WorkflowFailed", (failure) => refuseUnknown(workflowId, failure)));
     if (member && (detail.needsNewerApp || !memberSeesWorkflow(member, detail.graph, agentIds)))
       return yield* toolStep(() => refuse(`No workflow ${workflowId}.`));
     return detail;
@@ -1206,13 +1231,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   const operation = Effect.gen(function* () {
     if (tool === "list_workflows") {
       yield* toolStep(() => listSchema.parse(args ?? {}));
-      const summaries = member
-        ? (yield* workflows.listWithGraphs())
-            .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
-            .map(({ summary }) => summary)
-        : yield* workflows.list();
       return openBotToolResult(
-        summaries.map((summary) => ({
+        (yield* visibleSummaries()).map((summary) => ({
           workflowId: summary.id,
           title: summary.title,
           steps: summary.steps,

@@ -117,6 +117,8 @@ export const messages = {
   "error.backend.shuttingDown": "OpenBot נסגר.",
   "error.backend.channelUnconfirmedStart": "לערוץ יש התחלת הקצאה שלא אושרה. יש לבדוק את תוצאתה לפני המחיקה.",
   "error.backend.channelNotFound": "הערוץ לא נמצא.",
+  "error.backend.channelIdNear":
+    "לאף ערוץ אין את המזהה {id}. לערוץ {name} יש את המזהה {nearId}, שהוא כמעט זהה. אם הכוונה לערוץ הזה, יש לנסות שוב עם המזהה שלו.",
   "error.backend.channelMemberUnavailable": "חבר בערוץ אינו זמין.",
   "error.backend.channelInstructionsTooLong": "קצרו את ההוראות ל-2,000 תווים. הוראות ארוכות יותר לא נשמרות.",
   "error.backend.channelWaitBeforeNewConversation": "המתינו עד שהעבודה בערוץ הזה תיפסק, ואז התחילו שיחה חדשה.",
@@ -420,6 +422,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "השרת נעצר עם קוד יציאה {code} לפני שענה ולא כתב טקסט שגיאה. OpenBot מפעיל אותו עם פחות משתני סביבה ממסוף, ולא בתיקייה של המסוף. אם הוא צריך משתנה, כמו מפתח API, יש להוסיף את השם שלו תחת העברת משתני סביבה: השרת יקבל את הערך מהמחשב שמריץ את OpenBot. אם הוא קורא קבצים מתיקייה, יש להגדיר את ספריית עבודה לתיקייה הזו: אז רק סוכני Claude ו-Codex יקבלו את השרת הזה.",
   "error.backend.mcpServerDownloadFailed": "השרת לא התחיל, כי ההורדה שלו נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "השרת לא התחיל, כי ההורדה שלו לא הסתיימה תוך {seconds} שניות. עדיין לא נבדק שום מפתח. נסו שוב: החלקים שכבר הורדו נשמרים.",
   "error.backend.mcpServerCaFileUnusable":
     "השרת לא התחיל, כי קובץ האישור {path} חסר או לא תקין. יש לתקן או למחוק את השורה cafile בקובץ .npmrc או .bunfig.toml בתיקיית הבית של המחשב שמריץ את OpenBot, ואז לנסות שוב.",
   "error.backend.mcpServerFailedToStart": "השרת לא התחיל: {reason}",
@@ -488,7 +492,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot לא הצליח לחדש עכשיו את ההתחברות לשרת ה-MCP הזה. ההתחברות נשמרת, והבקשה הבאה תנסה שוב. אם השגיאה נמשכת, המשתמש יכול להתנתק מהשרת ב-OpenBot ולהתחבר שוב.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot עם Google יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
+    "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
   "error.backend.mcpServerUnreachable": "OpenBot לא הצליח להגיע אל השרת. יש לבדוק את ה-URL ואת הרשת.",
   "error.backend.mcpServerUnreachableAt":
     "המחשב שמריץ את OpenBot לא הצליח להתחבר אל {host}. יש לוודא שחומת אש, VPN, שרת proxy או מסנן DNS במחשב הזה לא חוסמים את הכתובת הזו.",
@@ -579,6 +583,11 @@ export const messages = {
   "error.backend.promptInactive": "ההנחיה הזו אינה פעילה עוד.",
   "error.backend.promptAnswerMismatch": "תשובה להנחיה אינה תואמת לשאלה פעילה.",
   "error.backend.promptChoiceOnly": "השאלה הזו מקבלת רק את האפשרויות שברשימה. יש לענות באחת מהן.",
+  "error.backend.promptTooManyChoices": {
+    one: "השאלה הזו מקבלת אפשרות אחת בלבד. יש להסיר את האחרות ולשלוח שוב את התשובה.",
+    two: "השאלה הזו מקבלת עד שתי אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+    other: "השאלה הזו מקבלת עד {count} אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+  },
   "error.backend.uiBlockAnswerInvalid": "התשובה הזו אינה מתאימה לבלוק של הסוכן.",
   "error.backend.uiBlockActionNotAllowed": "רק בעל השרת או מנהל יכולים לבחור בפעולה הזו.",
   "error.backend.approvalInactive": "האישור הזה אינו פעיל עוד.",

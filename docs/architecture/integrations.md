@@ -540,7 +540,16 @@ replaces the built-in client, but it keeps the built-in client's redirect: Meta 
 address for every app (#13663). The "Sign-in app" section shows that redirect as its callback URL.
 The Meta app must list the relay address in "Valid OAuth Redirect URIs", and a user who has no role on the app can sign in only after Meta's
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
-the relay, and that another server that names Meta's issuer does not get the app.
+the permissions, the relay, a server that gets no metadata from Facebook, and that another server that
+names Meta's issuer does not get the app.
+
+A built-in client has a fixed `scope`: only the permissions that the provider approved for the app.
+The Meta Ads server lists ten permissions, and Meta approved five of them for other people's accounts:
+`ads_management`, `ads_read`, `business_management`, `pages_show_list` and `ads_mcp_management`. A
+page that asks for a permission without approval can fail for a user who has no role on the app. When
+a tool needs a permission outside the list, OpenBot says that the sign-in cannot give it, and does
+not ask for a new sign-in. After Meta approves one more permission, add it to `scope`. A sign-in app
+that the admin saves does not use this list.
 
 TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
 `openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
@@ -692,10 +701,12 @@ sign-in, on the host, so they also work on a joined server: `send_gmail_draft`
 ([`gmail-attachments.ts`](../../src/backend/gmail-attachments.ts)). Before it reads a token for an
 attachment, the host checks that the agent has access to that Gmail account. The tool reads a
 thread or, if no thread has the ID, a message. It saves up to 10 files and 50 MB in `email-files/`
-in the agent's workspace. Each call also limits separate attachment downloads to 10 requests and
-50 MB. Repeated files count toward the download limits. Files with the same name and content are
-saved once per call. The MCP meter excludes these REST calls. Both tools refuse requests
-from external chats. `bun run test:gmail-attachments` checks the download.
+in the agent's workspace. Files come first and pictures in the text of the emails, such as signature
+images, come last, so a picture never takes the place of a document in these limits. Each call also
+limits separate attachment downloads to 10 requests and 50 MB. Repeated files count toward the
+download limits. Files with the same name and content are saved once per call. The MCP meter
+excludes these REST calls. Both tools refuse requests from external chats.
+`bun run test:gmail-attachments` checks the download.
 
 A server that does not register OpenBot by itself needs a **sign-in app**: an OAuth app that the
 admin registers with the provider. The user enters its client ID in the "Sign-in app" section of the
@@ -1349,6 +1360,14 @@ The extension is a remote client, so no new data channel is necessary:
   tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
   for each kind of turn. There is no protocol change, so a released extension works with it. A person
   with no connected extension gets the text of #16239, which does not name an extension.
+- **Local addresses.** `localhost`, `127.0.0.1` and `::1` mean the computer that the person's Chrome runs on, which can
+  be a different computer than the host. When `open`, `navigate` or a script ends on a local address and the snapshot
+  shows Chrome's error page (`URL: chrome-error://…`) with a code that says that no server answered, such as
+  `ERR_CONNECTION_REFUSED`, the host gives a failed result with both possible causes, and the agent asks if it can use
+  the OpenBot browser, which runs on the host (#45024). A redirect loop, a wrong `https` address or an `HTTP ERROR` code
+  shows that the server answered, and gets no such text. The
+  finish check then waits for the person's answer (`localPageRefusedLast`), and it asks for the question when the
+  agent left it out. The host reads the error page from the snapshot text, so it works with a released extension.
 - **Channels and commands.** In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
   person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
   that another person corrected, or a task that has a message from another person, counts as a turn of

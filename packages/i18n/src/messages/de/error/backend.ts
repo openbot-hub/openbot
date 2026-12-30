@@ -131,6 +131,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Im Kanal gibt es einen unbestätigten Auftragsstart. Prüfe das Ergebnis, bevor du den Kanal löschst.",
   "error.backend.channelNotFound": "Kanal nicht gefunden.",
+  "error.backend.channelIdNear":
+    "Kein Kanal hat die ID {id}. Der Kanal {name} hat die fast gleiche ID {nearId}. Wenn du diesen Kanal meinst, versuche es mit seiner ID erneut.",
   "error.backend.channelMemberUnavailable": "Ein Kanalmitglied ist nicht verfügbar.",
   "error.backend.channelInstructionsTooLong":
     "Kürze die Anweisungen auf 2.000 Zeichen. Längere Anweisungen werden nicht gespeichert.",
@@ -489,6 +491,8 @@ export const messages = {
     "Der Server wurde mit Exitcode {code} beendet, bevor er geantwortet hat, und schrieb keinen Fehlertext. OpenBot startet ihn mit weniger Umgebungsvariablen als ein Terminal und nicht im Ordner des Terminals. Wenn er eine Variable braucht, etwa einen API-Schlüssel, füge ihren Namen unter Weitergabe von Umgebungsvariablen hinzu: Der Server erhält den Wert dann von dem Computer, auf dem OpenBot läuft. Wenn er Dateien aus einem Ordner liest, setze Arbeitsverzeichnis auf diesen Ordner: Dann erhalten nur Claude- und Codex-Agenten diesen Server.",
   "error.backend.mcpServerDownloadFailed":
     "Der Server ist nicht gestartet, weil sein Download fehlgeschlagen ist. Prüfe die Internetverbindung und versuche es dann erneut.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Der Server ist nicht gestartet, weil sein Download nicht innerhalb von {seconds} Sekunden fertig wurde. Es wurde noch kein Schlüssel geprüft. Versuche es erneut: Bereits heruntergeladene Teile bleiben erhalten.",
   "error.backend.mcpServerCaFileUnusable":
     "Der Server ist nicht gestartet, weil die Zertifikatsdatei {path} fehlt oder ungültig ist. Korrigiere oder entferne die Zeile cafile in der Datei .npmrc oder .bunfig.toml im Benutzerordner des Computers, auf dem OpenBot läuft, und versuche es dann erneut.",
   "error.backend.mcpServerFailedToStart": "Der Server ist nicht gestartet: {reason}",
@@ -559,7 +563,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot konnte die Anmeldung bei diesem MCP-Server gerade nicht erneuern. Die Anmeldung bleibt erhalten, und die nächste Anfrage versucht es erneut. Wenn dieser Fehler bleibt, kann sich der Nutzer in OpenBot vom Server abmelden und erneut anmelden.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Der MCP-Server braucht für diese Anfrage mehr Zugriff, als die Google-Anmeldung von OpenBot geben kann. Die Anmeldung bleibt für die anderen Werkzeuge bestehen, und eine neue Anmeldung kann diesen Zugriff nicht geben. Der Nutzer kann diese Aktion in der App selbst ausführen, zum Beispiel auf ihrer Webseite, oder in OpenBot eine eigene Anmelde-App für diesen Server speichern.",
+    "Der MCP-Server braucht für diese Anfrage mehr Zugriff, als die Anmeldung von OpenBot geben kann. Die Anmeldung bleibt für die anderen Werkzeuge bestehen, und eine neue Anmeldung kann diesen Zugriff nicht geben. Der Nutzer kann diese Aktion in der App selbst ausführen, zum Beispiel auf ihrer Webseite, oder in OpenBot eine eigene Anmelde-App für diesen Server speichern.",
   "error.backend.mcpServerUnreachable": "OpenBot konnte den Server nicht erreichen. Prüfe die URL und dein Netzwerk.",
   "error.backend.mcpServerUnreachableAt":
     "Der Computer, auf dem OpenBot läuft, konnte keine Verbindung zu {host} herstellen. Prüfe, dass eine Firewall, ein VPN, ein Proxy oder ein DNS-Filter auf diesem Computer diese Adresse nicht blockiert.",
@@ -661,6 +665,10 @@ export const messages = {
   "error.backend.promptInactive": "Diese Rückfrage ist nicht mehr aktiv.",
   "error.backend.promptAnswerMismatch": "Eine Antwort passt zu keiner aktiven Frage.",
   "error.backend.promptChoiceOnly": "Diese Frage lässt nur die aufgeführten Optionen zu. Antworte mit einer davon.",
+  "error.backend.promptTooManyChoices": {
+    one: "Diese Frage lässt nur {count} Option zu. Entferne die anderen und sende deine Antwort erneut.",
+    other: "Diese Frage lässt höchstens {count} Optionen zu. Entferne einige und sende deine Antwort erneut.",
+  },
   "error.backend.approvalInactive": "Diese Genehmigung ist nicht mehr aktiv.",
   "error.backend.feedbackNeedsPhone":
     "Nur die OpenBot-Telefon-App kann diesen Bericht senden, weil sie Version und Supportprotokoll des Telefons hinzufügt. Öffne diesen Chat auf dem Telefon. Wenn du diese Meldung dort siehst, aktualisiere die Telefon-App.",

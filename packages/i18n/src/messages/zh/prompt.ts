@@ -113,6 +113,8 @@ export const messages = {
     other: "这 {count} 段视频需要 {cost}。你有 {balance}。",
   },
   "prompt.creditsHold.mixedCost": "这些图片和视频需要 {cost}。你有 {balance}。",
+  "prompt.creditsHold.freeNotForModel": "免费积分（{free}）不能用于 {model}。",
+  "prompt.creditsHold.freeNotForModels": "免费积分（{free}）不能用于这些模型。",
   "prompt.creditsHold.agentsOffAdmin": "此服务器上的助手无法使用积分。开启后才能继续。",
   "prompt.creditsHold.agentsOffMember": "此服务器上的助手无法使用积分。请让服务器的所有者或管理员开启。",
   "prompt.creditsHold.dontAsk": "不再询问",

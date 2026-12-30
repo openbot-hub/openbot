@@ -19,6 +19,7 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   keptIndexes?: () => readonly number[];
   stickToLatest?: () => boolean;
   followLatest?: (element: TScrollElement) => void;
+  followsAtOnce?: () => boolean;
   onChange?: (virtualizer: Virtualizer<TScrollElement, TItemElement>) => void;
   drawLatestFirst?: () => boolean;
   onRowsDrawn?: (element: TScrollElement) => void;
@@ -72,6 +73,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let itemKey = options.getItemKey;
   let reportScrollOffset: ((offset: number, isScrolling: boolean) => void) | undefined;
   let virtualizerWriteUnread = false;
+  let measuresAddedRows = false;
   const writeScroll = (
     offset: number,
     scroll: Parameters<typeof elementScroll>[1],
@@ -113,6 +115,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         writeScroll(offset, scroll, instance);
         return;
       }
+      if (measuresAddedRows) return;
       options.followLatest?.(element);
     },
     overscan: 5,
@@ -167,18 +170,30 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
+  const arrivedRowHeights = (): (readonly [index: number, height: number])[] => {
+    const follows = untrack(() => options.followsAtOnce?.() === true && options.stickToLatest?.() === true);
+    if (!follows || virtualizer.itemSizeCache.size === 0) return [];
+    return [...unmeasuredRows].flatMap((row) => {
+      const index = row.isConnected ? virtualizer.indexFromElement(row) : -1;
+      if (index < 0 || virtualizer.itemSizeCache.has(options.getItemKey(index))) return [];
+      return [[index, Math.round(row.getBoundingClientRect().height)] as const];
+    });
+  };
+
   const measureNewRows = (): void => {
     measureQueued = false;
     pruneDisconnectedElements();
+    const arrived = arrivedRowHeights();
     for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
     unmeasuredRows.clear();
+    for (const [index, height] of arrived) virtualizer.resizeItem(index, height);
   };
 
   const drawRowsFrom = (index: number): void => {
     const element = options.getScrollElement();
     const distanceFromEnd = element ? element.scrollHeight - element.scrollTop : undefined;
     drawFrom = index;
-    flush(refresh);
+    flush(() => refresh());
     if (untrack(virtualized)) {
       const drawnHeights = [...unmeasuredRows]
         .filter((row) => row.isConnected)
@@ -249,7 +264,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
-  const refresh = (): void => {
+  const refresh = (updateTotalSize = true): void => {
     const isVirtualized = untrack(virtualized);
     const count = options.count();
     if (isVirtualized) {
@@ -289,7 +304,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         ? current
         : nextItems,
     );
-    setTotalSize((isVirtualized ? virtualizer.getTotalSize() : 0) || count * options.estimateSize(0));
+    if (updateTotalSize)
+      setTotalSize((isVirtualized ? virtualizer.getTotalSize() : 0) || count * options.estimateSize(0));
     if (isVirtualized && virtualizer.elementsCache.size > nextItems.length) schedulePrune();
     if (isVirtualized && measureEnteredRows) {
       measureEnteredRows = false;
@@ -329,11 +345,32 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     }
   };
 
+  const measureAddedRows = (): void => {
+    if (!untrack(virtualized) || virtualizer.itemSizeCache.size === 0 || !untrack(() => options.stickToLatest?.()))
+      return;
+    const readFrom = virtualizer.scrollOffset ?? 0;
+    const added = virtualizer
+      .getVirtualItems()
+      .filter((item) => item.start >= readFrom && !virtualizer.itemSizeCache.has(item.key));
+    if (added.length === 0) return;
+    flush(() => refresh(false));
+    const scrollElement = options.getScrollElement();
+    const heights = added.flatMap(({ index }) => {
+      const row = scrollElement?.querySelector(`.virtual-chat-row[data-index="${index}"]`);
+      const height = row ? Math.round(row.getBoundingClientRect().height) : 0;
+      return height > 0 ? [{ index, height }] : [];
+    });
+    measuresAddedRows = true;
+    for (const { index, height } of heights) virtualizer.resizeItem(index, height);
+    measuresAddedRows = false;
+  };
+
   const scheduleRefresh = (): void => {
     if (refreshQueued) return;
     refreshQueued = true;
     queueMicrotask(() => {
       refreshQueued = false;
+      measureAddedRows();
       refresh();
     });
   };
@@ -342,20 +379,33 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let keptKeys: readonly [VirtualItem["key"], VirtualItem["key"]] | undefined;
   let keptPageIndexes: readonly number[] = [];
 
-  const drawnIndexes = (range: Range): number[] =>
-    withKeptIndexes(
-      keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range),
-      [...keptPageIndexes, ...focusedRow(range.count)],
-      range.count,
-    );
-
   let focusKeepsRow = false;
 
-  const focusedRow = (count: number): readonly number[] => {
+  const focusedRowIndex = (count: number): number | undefined => {
     const focused = document.activeElement;
-    const kept = [...virtualizer.elementsCache].find(([, element]) => element.contains(focused));
-    focusKeepsRow = kept !== undefined;
-    return (kept && untrack(() => rowsWithKeys([kept[0], kept[0]], count))?.slice(0, 1)) ?? [];
+    const scrollElement = virtualizer.scrollElement ?? options.getScrollElement();
+    if (!focused || !scrollElement || focused === scrollElement || !scrollElement.contains(focused)) {
+      focusKeepsRow = false;
+      return undefined;
+    }
+    let keptKey: VirtualItem["key"] | undefined;
+    for (const [key, element] of virtualizer.elementsCache) {
+      if (element.contains(focused)) {
+        keptKey = key;
+        break;
+      }
+    }
+    focusKeepsRow = keptKey !== undefined;
+    if (keptKey === undefined) return undefined;
+    return untrack(() => rowsWithKeys([keptKey, keptKey], count))?.[0];
+  };
+
+  const drawnIndexes = (range: Range): number[] => {
+    const base = keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range);
+    const focusedIndex = focusedRowIndex(range.count);
+    if (keptPageIndexes.length === 0 && focusedIndex === undefined) return base;
+    const kept = focusedIndex === undefined ? keptPageIndexes : [...keptPageIndexes, focusedIndex];
+    return withKeptIndexes(base, kept, range.count);
   };
 
   const updateKeptRows = (): void => {
@@ -686,6 +736,7 @@ export function calculateChatScrollMargin(
 }
 
 function withKeptIndexes(drawn: number[], kept: readonly number[], count: number): number[] {
+  if (kept.length === 0) return drawn;
   const added = new Set(kept.filter((index) => index >= 0 && index < count && !drawn.includes(index)));
   return added.size === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
 }

@@ -594,6 +594,10 @@ message. Inside a channel task, `send_to_channel` is refused; use `channel_assig
 teammate request from one (`answersMessagingRequest`): the channel result comes back to the agent,
 not to the external chat, so the person would get no answer (#6160).
 
+An ID that no channel has, but that is almost the ID of one open channel, posts nothing: the error names
+that channel and its ID (`nearChannelMessage`, #45430). `update_channel` does the same, also for an
+archived channel. The tools never act on the near match.
+
 With `note: true`, `send_to_channel` posts a note, not a request (`ChannelService.postAgentNote`,
 #29803): a progress update or a notice that needs no work. A note is a finished message of the agent
 (author kind `agent`, no task), so the clients show it as a reply of that agent, and a member who
@@ -908,6 +912,7 @@ refused erases nothing, and no thread can be made while the channel is deleted.
 | Instruction of a task this task waits for | 500 characters (`DEPENDENCY_INSTRUCTION_CHARACTERS`) | `channel-history.ts` |
 | Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again. Not for a provider that reports usage only at turn end (`usageOnlyAtTurnEnd`, OpenCode). Pi reports the size after the first model call that follows a compaction | `ContextCompaction` |
 | Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again. A compaction that a Pi extension cancels does not count and shows no notice, except as the answer to **Compact now**. OpenBot asks again after the chat grows by 5% (#44720) | `ContextCompaction` |
+| Turn stops after repeated compactions | at the 3rd compaction that the provider starts, when the chat grew by less than 5% after each of the 2 before it. ChatGPT also reports the removal of old audio (more than 64 MB decoded, about 23 minutes) as a compaction. Such a compaction does not count when the model hears audio, it took less than 2 seconds, and the last size is under 70% of the known Codex limit (#45584) | `ContextCompaction`, `TurnLifecycle` |
 | New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403 or a `cyberPolicy` safety block) the compaction that Codex runs in the turn of that message. A `misalignmentPolicyViolation` stops the chat: no new session. The session stays when it refuses a compaction that OpenBot started | `TurnLifecycle` |
 | Retry notice | at the 3rd provider retry; at 50% or more, a compaction before the next turn | `TurnLifecycle` |
 

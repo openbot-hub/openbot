@@ -281,7 +281,8 @@ the cards or a page, and the phone remembers the last view of each server in its
 notes of a request, for the desktop and the phone. The phone draws the parts with native views. It
 shows an HTML page in a WebView (`features/chat/model/html-page-document.ts`), and page messages only
 fill the request field. On the phone, a comment applies to a full part, not to selected text, and the
-card size does not change the layout. Run `bun run test:mobile-dashboard-pages` to check the parts,
+card size does not change the layout. A link to a shared file on a Markdown page or a text card opens the
+file as in the chat (`SharedFileLinks`). Run `bun run test:mobile-dashboard-pages` to check the parts,
 the request text and the HTML page bridge.
 
 The `publish` action makes a page public as a hosted site (`src/main/dashboard-page-publisher.ts`). Only
@@ -1586,6 +1587,15 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `team-webrtc-client-transport.ts`. Both sides keep only a nonempty string of at most
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
+
+The same capability carries `maxChoices` beside the `detail` of a multi-select question of an app form
+that accepts fewer answers than it lists. `/v1/agent-prompts/list` always carries it. It has no capability
+of its own because a web client already sends 256 names, the most that a released host accepts, and a
+released client drops the field. The `detail` starts with the limit, so such a client also shows it. A client
+makes the other choices inactive at the limit. A typed answer counts as one choice, but not when
+`typedTextApart: true` says that the form has its own field for it. The host refuses an
+answer above the limit with status 400 and keeps the question open. The watch apps get a question with a
+limit above one as a wait to answer on the phone.
 
 ### Prompt close reason
 
@@ -3297,6 +3307,10 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
   server, it only resumes a pending key change. The wait does not hold the account step lock.
+  The desktop sends `publish` one time, so the child does the later retries: when the first publish
+  fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
+  `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the
+  desktop app's own server. After `unpublish`, it does nothing (#45355).
 - **Server key.** The child signs the change with both keys. The desktop checks the server ID,
   the saved key and both signatures. It submits the change with its owner session and the server
   credential. Only the child holds the private keys. The registry records the pending public key,

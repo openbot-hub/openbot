@@ -357,7 +357,7 @@ import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
 import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
-import type { SectionTeammates } from "./agent/developer-instructions";
+import type { AgentStop, SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler, type TurnInputHooks } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { AgentEmail } from "./agent/email-tool";
@@ -661,6 +661,7 @@ import {
 } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
+import type { McpApprovalHandler } from "./mcp-oauth-proxy";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -1359,20 +1360,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mcpServersChanged: () => this.#emit({ type: "mcp-servers-changed" }),
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
         mcpToolCallLimitMs: (agentId) => this.#turn.mcpToolCallLimitMs(agentId),
-        mcpApproval: (agentId, prompt, signal) => {
-          const turn = this.#turn.turnForMcpTool(agentId, prompt.tool, prompt.origin);
-          return turn
-            ? this.#attention.awaitMcpApproval(
-                {
-                  ...turn,
-                  serverName: prompt.serverName,
-                  message: prompt.message,
-                  requestedSchema: prompt.requestedSchema,
-                },
-                signal,
-              )
-            : Effect.succeed(null);
-        },
+        mcpApproval: (agentId, prompt, signal) => this.#askMcpApproval(agentId, prompt, signal),
       },
     });
     this.#mediaCatalog = new WorkflowMediaCatalogCache({
@@ -2229,6 +2217,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpReconnect: (mcpServerId) => this.#mcp.reconnects(mcpServerId),
+        mcpApproval: (agentId, prompt, signal) => this.#askMcpApproval(agentId, prompt, signal),
         openCodeHost: this.#openCodeHost,
       },
       mcpHandoff: this.#mcp.handoffLog(),
@@ -3237,7 +3226,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         readUsage: (provider, model, accountId) =>
-          this.#providers.usage({ provider, model, ...(accountId ? { accountId } : {}) }).pipe(toUsageReadFailed),
+          this.#providers
+            .usage({ provider, model, ...(accountId ? { accountId } : {}), fresh: true })
+            .pipe(toUsageReadFailed),
         held: (agentIds) => {
           const waiting = agentIds.filter((agentId) => this.#waitsAtLimit(agentId));
           return Effect.sync(() => {
@@ -3652,6 +3643,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         noteMcpKeyAnswer: (provider, externalThreadId, toolName, refused) =>
           this.#threads.noteMcpKeyAnswer(provider, externalThreadId, toolName, refused),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
+        turnHearsAudio: (agentId, turnId) => this.#turnHearsAudio(agentId, turnId),
         followProviderModel: (agentId, from, to) => {
           Effect.runFork(
             this.#followProviderModel(agentId, from, to).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
@@ -4098,6 +4090,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             toToolOperationFailed,
           );
         },
+        stopThread: (agentId, threadId, turnId, mayStop, stop) =>
+          this.#stopThreadForAgent(agentId, threadId, turnId, mayStop, stop).pipe(toToolOperationFailed),
+        threadOfLink: (linkId) => this.messaging.store.link(linkId)?.threadId ?? null,
         turnActivity: (agentId, turnId) => ({
           startedAt: turnId ? this.#turn.turnStartedAt(turnId) : null,
           lastEventAt: this.#turn.lastEventAt(agentId),
@@ -4993,9 +4988,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.agent.automationPayloadTooLong", { limit: INPUT_LIMITS.automationPayload }));
       }
     });
-    return yield* this.#routines
-      .runWithPayload({ ...input, source: "script" })
-      .pipe(toLifecycleFailed("run routine from automation"));
+    return yield* this.#routines.runForScript(input).pipe(toLifecycleFailed("run routine from automation"));
   }).bind(this);
 
   automationRunCommand(input: TestRoutineInput): string {
@@ -5165,6 +5158,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   removeMcpSignInApp(input: McpSignInAppInput): Effect.Effect<McpSignInAppState, AgentLifecycleFailed> {
     return this.#mcp.removeSignInApp(input).pipe(toLifecycleFailed("removeMcpSignInApp"));
+  }
+
+  #askMcpApproval(...[agentId, prompt, signal]: Parameters<McpApprovalHandler>): ReturnType<McpApprovalHandler> {
+    const { serverName, message, requestedSchema, tool, origin } = prompt;
+    const turn = this.#turn.turnForMcpTool(agentId, tool, origin);
+    return turn
+      ? this.#attention.awaitMcpApproval({ ...turn, serverName, message, requestedSchema }, signal)
+      : Effect.succeed(null);
   }
 
   enabledMcpServers(agentId?: string | null): McpServerConfig[] {
@@ -5381,6 +5382,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return accountId === undefined
       ? undefined
       : this.#providers.accountModels(provider, accountId).find((option) => option.id === model);
+  }
+
+  #turnHearsAudio(agentId: string, turnId: string): boolean {
+    const model = this.#drain.modelForTurn(agentId, turnId);
+    const run = this.#drain.accountForTurn(agentId, turnId);
+    if (model === null || run === undefined) return false;
+    return [
+      ...this.#providers.accountModels(run.provider, run.accountId ?? undefined),
+      ...this.#providers.listModels(),
+    ].some((option) => option.provider === run.provider && option.id === model && option.hearsAudio === true);
   }
 
   #noteListedAfterStart(client: AgentClient | null): void {
@@ -11826,9 +11837,41 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tasks.changed(task.agentId);
   }).bind(this);
 
+  readonly #stopThreadForAgent = Effect.fn("AgentService.stopThreadForAgent")(function* (
+    this: AgentService,
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ) {
+    const taskId = this.#tasks.taskForThread(threadId);
+    if (taskId === null || !mayStop()) return false;
+    this.#turn.markAgentStop(turnId, stop);
+    const forget = Effect.sync(() => this.#turn.forgetOpenBotStop(turnId));
+    const stopped = yield* this.#interruptTurn(agentId, turnId, threadId, mayStop, true, true).pipe(
+      Effect.tapError((error) =>
+        Effect.andThen(
+          forget,
+          Effect.sync(() => logger.warn("Could not stop a thread for the agent that started it.", { agentId, error })),
+        ),
+      ),
+    );
+    if (!stopped) {
+      yield* forget;
+      return false;
+    }
+    yield* this.#drain.endPlanContinuation(agentId, taskId);
+    const working = () => this.#conversation.loadedExecutionSnapshot(threadId)?.activeTurnId === turnId;
+    if (working()) yield* this.#tasks.turnEnd(taskId).pipe(Effect.timeoutOption(TASK_STOP_WAIT_MS));
+    this.#tasks.changed(agentId);
+    return !working();
+  }).bind(this);
+
   #archiveCodexSession(task: AgentThreadRecord): void {
     const agent = this.#agentOnThread(task.agentId, task.threadId);
-    const client = agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : null;
+    const client =
+      agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : this.#providers.currentClient("codex");
     this.#runCodexArchive(this.#threads.archiveCodexSession(task.agentId, task.threadId, client));
   }
 
@@ -13028,7 +13071,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.stopBackgroundWork(agentId);
       return true;
     }
-    if (!mayStop && this.#turn.turnStartedAt(turnId) === null && !this.#turn.isCompleting(turnId)) {
+    const settlesLostTurn = !mayStop || executionThreadId !== undefined;
+    if (
+      settlesLostTurn &&
+      this.#turn.turnStartedAt(turnId) === null &&
+      !this.#turn.isCompleting(turnId) &&
+      mayStop?.() !== false
+    ) {
       const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
       if (
         (!owner || this.#turn.hasEnded(turnId)) &&
@@ -13069,7 +13118,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const response = yield* client.request("turn/interrupt", stopParams, decodeRecordResponse).pipe(
       Effect.catchIf(
         (failure) =>
-          !mayStop &&
+          settlesLostTurn &&
           ((isCodexTurnNotRunning(failure.cause) && this.#turnRunsOnlyInSnapshot(agentId, turnId)) ||
             this.#startedTurnLostItsThread(client, session, turnId, agentId)),
         () => Effect.succeed({ turnActive: false }),
@@ -13083,7 +13132,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       toLifecycleFailed("interrupt turn"),
     );
     if (stopsCommands) yield* this.#stopTurnCommands(agentId, { client, externalThreadId: session }, turnId);
-    if (!mayStop && response.turnActive === false) {
+    if (settlesLostTurn && response.turnActive === false) {
       const handled = yield* this.#queuedNotificationsHandled(client, session);
       if (this.#turnRunsOnlyInSnapshot(agentId, turnId)) {
         if (!handled) this.#skipStuckNotifications(client, session, agentId, turnId);

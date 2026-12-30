@@ -131,6 +131,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "O canal tem um início de atribuição não confirmado. Verifique o resultado antes de excluí-lo.",
   "error.backend.channelNotFound": "Não encontramos o canal.",
+  "error.backend.channelIdNear":
+    "Nenhum canal tem o ID {id}. O canal {name} tem o ID {nearId}, quase igual. Se você quer esse canal, tente novamente com o ID dele.",
   "error.backend.channelMemberUnavailable": "Um membro do canal não está acessível.",
   "error.backend.channelInstructionsTooLong":
     "Encurte as instruções para 2.000 caracteres. Instruções mais longas não são salvas.",
@@ -468,6 +470,8 @@ export const messages = {
     "O servidor parou com o código de saída {code} antes de responder e não escreveu nenhum texto de erro. O OpenBot o inicia com menos variáveis de ambiente que um terminal, e não na pasta do terminal. Se ele precisar de uma variável, como uma chave de API, adicione o nome dela em Variáveis de ambiente repassadas: o servidor então recebe o valor do computador que executa o OpenBot. Se ele ler arquivos de uma pasta, defina Pasta de trabalho para essa pasta: então só os agentes Claude e Codex recebem este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "O servidor não iniciou, porque o download falhou. Verifique a conexão com a internet e tente novamente.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "O servidor não iniciou, porque o download não terminou em {seconds} segundos. Nenhuma chave foi verificada ainda. Tente novamente: as partes já baixadas são mantidas.",
   "error.backend.mcpServerCaFileUnusable":
     "O servidor não iniciou, porque o arquivo de certificado {path} não existe ou não é válido. Corrija ou remova a linha cafile do arquivo .npmrc ou .bunfig.toml na pasta pessoal do computador que executa o OpenBot e tente novamente.",
   "error.backend.mcpServerFailedToStart": "O servidor não iniciou: {reason}",
@@ -547,7 +551,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "O OpenBot não conseguiu renovar agora o login neste servidor MCP. O login continua salvo, e a próxima solicitação tentará de novo. Se o erro continuar, o usuário pode sair do servidor no OpenBot e entrar de novo.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "O servidor MCP precisa de mais acesso para esta solicitação do que o login do Google do OpenBot pode dar. O login continua valendo para as outras ferramentas, e um novo login não pode dar esse acesso. O usuário pode fazer esta ação no próprio app, por exemplo na página web dele, ou salvar o próprio app de login para este servidor no OpenBot.",
+    "O servidor MCP precisa de mais acesso para esta solicitação do que o login do OpenBot pode dar. O login continua valendo para as outras ferramentas, e um novo login não pode dar esse acesso. O usuário pode fazer esta ação no próprio app, por exemplo na página web dele, ou salvar o próprio app de login para este servidor no OpenBot.",
   "error.backend.mcpServerUnreachable": "O OpenBot não conseguiu acessar o servidor. Verifique a URL e sua rede.",
   "error.backend.mcpServerUnreachableAt":
     "O computador que executa o OpenBot não conseguiu se conectar a {host}. Verifique se um firewall, uma VPN, um proxy ou um filtro DNS nesse computador não bloqueia esse endereço.",
@@ -643,6 +647,11 @@ export const messages = {
   "error.backend.promptInactive": "Este prompt não está mais ativo.",
   "error.backend.promptAnswerMismatch": "Uma resposta do prompt não corresponde a uma pergunta ativa.",
   "error.backend.promptChoiceOnly": "Esta pergunta aceita apenas as opções listadas. Responda com uma delas.",
+  "error.backend.promptTooManyChoices": {
+    one: "Esta pergunta aceita apenas {count} opção. Remova as outras e envie a resposta novamente.",
+    many: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
+    other: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
+  },
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",

@@ -11,6 +11,7 @@ export const messages = {
   "status.agent.mcpSignInPageDeclineDetail": "คำขอจะหยุด",
   "status.agent.mcpToolApproval": "ใช้แอป {app}: {tool}",
   "status.agent.elicitationMoreOptions": "ตัวเลือกเพิ่มเติม: {options} หากต้องการเลือก ให้พิมพ์เป็นคำตอบ",
+  "status.agent.choiceLimit": { other: "เลือกได้ไม่เกิน {count} ข้อ" },
   "status.agent.mcpConsentAllowOnce": "อนุญาตครั้งเดียว",
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
   "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",
@@ -110,6 +111,8 @@ export const messages = {
   "status.agent.creditMediaLateFile": "ไฟล์อยู่ที่ {file}",
   "status.agent.creditMediaLateFailed": "วิดีโอหรือรูปภาพที่คุณเริ่มไว้สร้างไม่สำเร็จ {reason}",
   "status.agent.creditsHoldBalance": "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต",
+  "status.agent.creditsHoldPaidOnly":
+    "ใช้ {credits} เครดิต และยอดคงเหลือคือ {balance} เครดิต เครดิตฟรี ({free}) ใช้กับ {model} ไม่ได้",
   "status.agent.creditsHoldAgentsOff": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้เครดิตไม่ได้",
   "status.agent.screenCapturePermissionNext": "จากนั้น macOS อาจขอให้คุณอนุญาตการบันทึกหน้าจอสำหรับ OpenBot",
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",

@@ -31,6 +31,7 @@ import {
 } from "./mcp-probe";
 import { McpResultPages, pageReadMessage, withBoundedTools } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
+import { asksForForm, StdioMcpCalls, type StdioMcpForms, withFormNote } from "./mcp-stdio-forms";
 import {
   announceListChanges,
   answerBody,
@@ -60,10 +61,12 @@ export interface StdioMcpLaunch {
   env: Record<string, string>;
   cwd: string;
   onStartAbandoned?: () => void;
+  onRefreshFailed?: (() => void) | undefined;
   lateStartLimitMs?: number;
   launchProcess?: ProcessLaunch | undefined;
   resultsAsText?: true | undefined;
   advertisePageTool?: true | undefined;
+  forms?: StdioMcpForms | undefined;
 }
 
 export interface McpRelayAddress {
@@ -79,7 +82,8 @@ export interface StdioMcpRelay {
   url: string;
   token: string;
   close: () => Effect.Effect<void, ProviderClientOperationError>;
-  callTool: (name: string, args: McpToolArguments) => Effect.Effect<RelayedMcpToolOutcome | null>;
+  connected?: () => Promise<boolean>;
+  callTool: (name: string, args: McpToolArguments, startedAt?: number) => Effect.Effect<RelayedMcpToolOutcome | null>;
 }
 
 export interface KeptStdioMcpRelay extends StdioMcpRelay {
@@ -101,7 +105,7 @@ interface ServerOutput {
   transport: StreamableHTTPServerTransport | null;
   pending: Set<RequestId>;
   listing: Map<RequestId, { method: string; firstPage: boolean }>;
-  toolCalls: Set<RequestId>;
+  toolCalls: StdioMcpCalls;
   served: Map<string, LearnedAnswer>;
   own: Map<RequestId, OwnAnswer>;
   handshake: Handshake | null;
@@ -128,6 +132,7 @@ interface ServedSession extends ClientSession {
 interface Standby extends ServedSession {
   queue: JSONRPCMessage[];
   waking: boolean;
+  old?: boolean;
 }
 
 interface ServerProcess {
@@ -169,6 +174,9 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
   let launch = firstLaunch;
   let resting: ServedSession | null = null;
   let asleep = false;
+  let refreshed = Promise.resolve(true);
+  let left = false;
+  const anyAge = launch.onRefreshFailed !== undefined;
 
   const authorized = (request: IncomingMessage) => {
     const header = Buffer.from(request.headers.authorization ?? "");
@@ -329,7 +337,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     key: string,
     scope: string,
   ) => {
-    const result = connectedBefore ? null : learnedInitialize(key);
+    const result = connectedBefore ? null : learnedInitialize(key, anyAge);
     connectedBefore = true;
     if (!result) return null;
     const entry = addServer(
@@ -341,6 +349,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         served: new Map(),
         queue: [],
         waking: false,
+        old: learnedInitialize(key) === null,
       },
       scope,
     );
@@ -357,6 +366,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     const started = await ask(entry, "initialize", standby.initialize.params);
     if (!started || entry.standby !== standby) return false;
     if (isJSONRPCErrorResponse(started) || started.result.protocolVersion !== standby.started?.protocolVersion) {
+      left ||= !isJSONRPCErrorResponse(started);
       if (server) await stopServer(server);
       return false;
     }
@@ -367,6 +377,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       answer: keepsSessions ? announceListChanges(started) : started,
     };
     write(entry, { jsonrpc: "2.0", method: "notifications/initialized" });
+    standby.old = false;
     const lists = await Promise.all(
       [...standby.served].map(async ([method, served]) => {
         const list = await askList(entry, method);
@@ -405,6 +416,15 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     return await replaySession(entry, standby, wokenBy).finally(() => clearTimeout(limit));
   };
 
+  const refresh = (entry: RunningServer, standby: Standby) => {
+    if (!standby.old || standby.waking || closing) return;
+    refreshed = wake(entry, standby).then(() => {
+      const connected = entry.server !== null && entry.standby !== standby;
+      if (!connected && !closing && !left) launch.onRefreshFailed?.();
+      return connected;
+    });
+  };
+
   const submit = (entry: RunningServer, message: JSONRPCRequest, wokenBy?: RequestId) => {
     const { standby } = entry;
     if (!standby) return write(entry, message);
@@ -413,15 +433,16 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
   };
 
   const cancel = (entry: RunningServer, requestId: RequestId) => {
-    const { standby } = entry;
+    const { standby, output } = entry;
+    output.toolCalls.cancel(requestId);
     if (!standby) return write(entry, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId } });
     standby.queue = standby.queue.filter((queued) => !isJSONRPCRequest(queued) || queued.id !== requestId);
   };
 
-  const learnedAnswer = ({ key, served, waking }: Standby, request: JSONRPCRequest): LearnedAnswer | null => {
-    if (waking) return null;
+  const learnedAnswer = ({ key, served, waking, old }: Standby, request: JSONRPCRequest): LearnedAnswer | null => {
+    if (waking && !old) return null;
     if (request.method === "ping") return { result: {} };
-    const list = isFirstPage(request) ? learnedList(key, request.method) : null;
+    const list = isFirstPage(request) ? learnedList(key, request.method, anyAge) : null;
     if (list) served.set(request.method, list);
     return list;
   };
@@ -436,10 +457,11 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
             ? withBoundedTools(reply, launch.advertisePageTool === true && isFirstPage(message))
             : reply;
         void entry.output.transport?.send(sent).catch(() => undefined);
+        if (message.method === "tools/list") refresh(entry, standby);
         return;
       }
       entry.output.pending.add(message.id);
-      if (message.method === "tools/call") entry.output.toolCalls.add(message.id);
+      if (message.method === "tools/call") entry.output.toolCalls.start(message);
       submit(entry, message, message.id);
       return;
     }
@@ -527,12 +549,13 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         const entry = addServer(transport, null, scope);
         if (initialize && key !== null) entry.session = { key, initialize, started: null };
         launchServer(entry, key);
+        refreshed = Promise.resolve(true);
         live = entry;
       }
       const output = live.output;
       if (isJSONRPCRequest(message)) {
         output.pending.add(message.id);
-        if (message.method === "tools/call") output.toolCalls.add(message.id);
+        if (message.method === "tools/call") output.toolCalls.start(message);
         if (listChangeOf(message.method))
           output.listing.set(message.id, { method: message.method, firstPage: isFirstPage(message) });
       }
@@ -547,6 +570,9 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         if (live.initialized) return;
         live.initialized = true;
       }
+      const cancelled = CancelledNotificationSchema.safeParse(message);
+      if (cancelled.success && cancelled.data.params.requestId !== undefined)
+        output.toolCalls.cancel(cancelled.data.params.requestId);
       write(live, message);
     };
     const settleAbandonedStart = (entry: RunningServer) => {
@@ -565,6 +591,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       if (!live || live.output.transport !== transport) return;
       if (abandoned) return settleAbandonedStart(live);
       if (live.output.ended) return;
+      left = true;
       live.output.startSettled = true;
       stopEntry(live);
     };
@@ -608,7 +635,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       });
   };
 
-  const callTool = (name: string, args: McpToolArguments) =>
+  const callTool = (name: string, args: McpToolArguments, startedAt?: number) =>
     Effect.callback<RelayedMcpToolOutcome | null>((resume, signal) => {
       const target = newestInitialized();
       if (closing || !target) return resume(Effect.succeed(null));
@@ -617,7 +644,9 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         target.output.own.delete(id);
         resume(Effect.succeed(relayedOutcome(answer)));
       });
-      submit(target, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+      const request = { jsonrpc: "2.0" as const, id, method: "tools/call", params: { name, arguments: args } };
+      target.output.toolCalls.start(request, startedAt);
+      submit(target, request);
       signal.addEventListener("abort", () => {
         if (target.output.own.delete(id)) cancel(target, id);
       });
@@ -718,13 +747,13 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     return stopServers();
   };
 
-  return { handle, callTool, rest, resume, endSession, stop };
+  return { handle, callTool, connected: () => refreshed, rest, resume, endSession, stop };
 }
 
 export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (launch: StdioMcpLaunch) {
   const token = randomBytes(32).toString("base64url");
   registerSecretValue(token);
-  const { handle, callTool, stop } = stdioMcpRelay(launch, token, false);
+  const { handle, callTool, connected, stop } = stdioMcpRelay(launch, token, false);
   const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(
     () =>
@@ -741,7 +770,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     server.close();
     return yield* Effect.fail(providerFailure(new Error("The MCP server relay has no port.")));
   }
-  return {
+  const relay: StdioMcpRelay = {
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
     close: () =>
@@ -752,8 +781,10 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
         await stopped;
         await closed;
       }),
+    connected,
     callTool,
-  } satisfies StdioMcpRelay;
+  };
+  return relay;
 });
 
 export function startKeptStdioMcpRelay(launch: StdioMcpLaunch, address: McpRelayAddress): KeptStdioMcpRelay {
@@ -781,7 +812,7 @@ function serverOutput(
     transport,
     pending: new Set(),
     listing: new Map(),
-    toolCalls: new Set(),
+    toolCalls: new StdioMcpCalls(),
     served: new Map(),
     own: new Map(),
     handshake: null,
@@ -849,6 +880,7 @@ function spawnServer(launch: StdioMcpLaunch, target: SpawnTarget): ServerProcess
 }
 
 function endServer(launch: StdioMcpLaunch, output: ServerOutput): void {
+  output.toolCalls.finishAll();
   reportFailedStart(launch, output);
   for (const answer of [...output.own.values()]) answer(null);
   if (output.keepSession?.()) return;
@@ -903,14 +935,17 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
       let isToolsList = false;
       let isFirstToolsPage = false;
       let isToolCall = false;
+      let formNote: string | null = null;
       if ((isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id !== undefined) {
+        const finished = output.toolCalls.finish(message.id);
+        formNote = finished?.note ?? null;
         const ownAnswer = output.own.get(message.id);
         if (ownAnswer) {
-          ownAnswer(message);
+          ownAnswer(withFormNote(message, formNote));
           continue;
         }
         output.pending.delete(message.id);
-        isToolCall = output.toolCalls.delete(message.id);
+        isToolCall = finished !== null;
         const listed = output.listing.get(message.id);
         if (listed && output.listing.delete(message.id)) {
           keepPage(output, listed, answerBody(message));
@@ -927,13 +962,20 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
           continue;
         }
       }
+      if (launch.forms && asksForForm(message)) {
+        void Effect.runPromise(output.toolCalls.answerForm(message, launch.forms)).then((reply) => {
+          if (reply) child.stdin.write(serializeMessage(reply));
+        });
+        continue;
+      }
+      if (output.toolCalls.withdrawsForm(message)) continue;
       if (!output.transport && output.own.size > 0 && isJSONRPCRequest(message)) {
         output.refusedRequest = true;
         const error = { code: ErrorCode.MethodNotFound, message: "Method not found" };
         child.stdin.write(serializeMessage({ jsonrpc: "2.0", id: message.id, error }));
         continue;
       }
-      const asText = launch.resultsAsText ? withResultAsText(message) : message;
+      const asText = withFormNote(launch.resultsAsText ? withResultAsText(message) : message, formNote);
       const withTools = isToolsList
         ? withBoundedTools(asText, launch.advertisePageTool === true && isFirstToolsPage)
         : asText;

@@ -224,8 +224,10 @@ interrupts sends it again.
 
 An agent can stop a request and wait for an event: it opens a wait with `openbot.await_event` and
 gives the user its wait ID. A run without `waitId` wakes every open wait of the agent that has no
-routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open,
-the run starts without a wait. The run's input repeats the request and the agent's note, so the
+routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open, but
+exactly one open wait of the agent has almost the same ID (a UUID with at most 8 different characters),
+the run wakes that wait and tells the agent to check first that the event belongs to it. In all other
+cases the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
 A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
@@ -249,7 +251,15 @@ the run's instruction and the wait. That message continues the wait; it does not
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
 
-Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string }`.
+Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string,
+"waitMatched"?: false, "wokenWaitId"?: string }`.
+
+`"waitMatched": false` means that no open wait of the agent has the `waitId` of the request: the ID is
+wrong, or the wait is closed. The run starts all the same, so do not send the same event again. When the
+run woke the wait with almost the same ID, `wokenWaitId` names that wait. When an earlier wake of that
+wait is in progress, there is no `wokenWaitId`: the run wakes the wait after the run ends, if the wait is
+still open. An answer without `waitMatched` means that the wait was open, or that the request had no
+`waitId`. An older version of OpenBot never gives these two fields.
 
 `202` means that the run is in the queue, not that it ran. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine

@@ -77,9 +77,12 @@ export interface TurnUsageTotals {
   costSource: "reported" | "provider-rate" | "estimate" | "mixed" | null;
 }
 
-const CHANGE_VERSION_SQL =
-  "SELECT total_changes() AS changes, (SELECT data_version FROM pragma_data_version) AS version";
+const DATA_VERSION_SQL = "SELECT data_version AS version FROM pragma_data_version";
+const USAGE_MUTATION_FUNCTION = "openbot_note_usage_mutation";
+const USAGE_MUTATION_TABLES = ["agent_usage_records", "agent_usage_activity", "agent_usage_skill_loads"] as const;
 const connectionIds = new WeakMap<DatabaseSync, number>();
+const usageVersions = new WeakMap<DatabaseSync, number>();
+const trackedConnections = new WeakSet<DatabaseSync>();
 let lastConnectionId = 0;
 
 function connectionId(db: DatabaseSync): number {
@@ -89,6 +92,28 @@ function connectionId(db: DatabaseSync): number {
     connectionIds.set(db, id);
   }
   return id;
+}
+
+function bumpUsageVersion(db: DatabaseSync): void {
+  usageVersions.set(db, (usageVersions.get(db) ?? 0) + 1);
+}
+
+function ensureUsageMutationTriggers(db: DatabaseSync): void {
+  if (trackedConnections.has(db)) return;
+  db.function(USAGE_MUTATION_FUNCTION, () => {
+    bumpUsageVersion(db);
+    return null;
+  });
+  for (const table of USAGE_MUTATION_TABLES) {
+    for (const event of ["INSERT", "UPDATE", "DELETE"] as const) {
+      db.exec(
+        `CREATE TEMP TRIGGER IF NOT EXISTS openbot_usage_mut_${table}_${event.toLowerCase()}
+         AFTER ${event} ON ${table}
+         BEGIN SELECT ${USAGE_MUTATION_FUNCTION}(); END`,
+      );
+    }
+  }
+  trackedConnections.add(db);
 }
 
 function restartedBelow(saved: UsageTokens, earlier: UsageTokens): boolean {
@@ -517,9 +542,10 @@ export class AgentUsage {
   changeVersion(): string | null {
     const db = this.#core.connection;
     if (db.isTransaction) return null;
-    const row = databaseRow(cachedStatement(db, CHANGE_VERSION_SQL).get());
+    ensureUsageMutationTriggers(db);
+    const row = databaseRow(cachedStatement(db, DATA_VERSION_SQL).get());
     if (!row) return null;
-    return `${connectionId(db)}:${requiredNumberColumn(row, "changes")}:${requiredNumberColumn(row, "version")}`;
+    return `${connectionId(db)}:${usageVersions.get(db) ?? 0}:${requiredNumberColumn(row, "version")}`;
   }
 
   readHost(raw: HostAnalyticsInput): HostAnalytics {

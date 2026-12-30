@@ -177,7 +177,8 @@ island or the dock shows, OpenBot runs a short KWin script that puts only these 
 rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
 always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
 
-On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+On XWayland, the island and the dock are windows of their own. Each time one of them shows, OpenBot asks the desktop to
+keep it off the taskbar. If a taskbar still shows them, a window rule can use their titles, such as "OpenBot — Agent dock".
 
 On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
 such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason

@@ -128,6 +128,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Kanał ma niepotwierdzone rozpoczęcie przydziału. Sprawdź jego wynik przed usunięciem.",
   "error.backend.channelNotFound": "Nie znaleziono kanału.",
+  "error.backend.channelIdNear":
+    "Żaden kanał nie ma identyfikatora {id}. Kanał {name} ma prawie taki sam identyfikator {nearId}. Jeśli chodzi o ten kanał, spróbuj ponownie z jego identyfikatorem.",
   "error.backend.channelMemberUnavailable": "Członek kanału jest niedostępny.",
   "error.backend.channelInstructionsTooLong":
     "Skróć instrukcje do 2000 znaków. Dłuższe instrukcje nie zostaną zapisane.",
@@ -456,6 +458,8 @@ export const messages = {
     "Serwer zatrzymał się z kodem wyjścia {code} przed odpowiedzią i nie napisał żadnego tekstu błędu. OpenBot uruchamia go z mniejszą liczbą zmiennych środowiskowych niż terminal i nie w folderze terminala. Jeśli potrzebuje zmiennej, na przykład klucza API, dodaj jej nazwę w sekcji Przekazywanie zmiennych środowiskowych: serwer dostanie wtedy wartość z komputera, na którym działa OpenBot. Jeśli czyta pliki z folderu, ustaw Katalog roboczy na ten folder: wtedy ten serwer dostaną tylko agenci Claude i Codex.",
   "error.backend.mcpServerDownloadFailed":
     "Serwer się nie uruchomił, bo jego pobieranie się nie powiodło. Sprawdź połączenie z internetem, a potem spróbuj ponownie.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Serwer się nie uruchomił, bo jego pobieranie nie skończyło się w ciągu {seconds} s. Żaden klucz nie został jeszcze sprawdzony. Spróbuj ponownie: pobrane już części zostają zachowane.",
   "error.backend.mcpServerCaFileUnusable":
     "Serwer się nie uruchomił, bo brakuje pliku certyfikatu {path} lub jest on nieprawidłowy. Popraw lub usuń wiersz cafile w pliku .npmrc lub .bunfig.toml w folderze domowym komputera, na którym działa OpenBot, a potem spróbuj ponownie.",
   "error.backend.mcpServerFailedToStart": "Serwer się nie uruchomił: {reason}",
@@ -525,7 +529,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot nie mógł teraz odnowić logowania do tego serwera MCP. Logowanie zostaje zachowane, a następne żądanie spróbuje ponownie. Jeśli błąd się powtarza, użytkownik może wylogować się z serwera w OpenBot i zalogować ponownie.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie Google w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
+    "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
   "error.backend.mcpServerUnreachable": "OpenBot nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
   "error.backend.mcpServerUnreachableAt":
     "Komputer, na którym działa OpenBot, nie mógł połączyć się z {host}. Sprawdź, czy zapora, VPN, proxy lub filtr DNS na tym komputerze nie blokuje tego adresu.",
@@ -622,6 +626,12 @@ export const messages = {
   "error.backend.promptInactive": "Ten prompt nie jest już aktywny.",
   "error.backend.promptAnswerMismatch": "Odpowiedź na prompt nie pasuje do aktywnego pytania.",
   "error.backend.promptChoiceOnly": "To pytanie przyjmuje tylko podane opcje. Odpowiedz jedną z nich.",
+  "error.backend.promptTooManyChoices": {
+    one: "To pytanie przyjmuje tylko {count} opcję. Usuń pozostałe i wyślij odpowiedź ponownie.",
+    few: "To pytanie przyjmuje maksymalnie {count} opcje. Usuń część z nich i wyślij odpowiedź ponownie.",
+    many: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
+    other: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
+  },
   "error.backend.approvalInactive": "To zatwierdzenie nie jest już aktywne.",
   "error.backend.feedbackNeedsPhone":
     "To zgłoszenie może wysłać tylko aplikacja OpenBot na telefon, bo dodaje wersję i dziennik pomocy telefonu. Otwórz ten czat na telefonie. Jeśli zobaczysz tam ten komunikat, zaktualizuj aplikację na telefonie.",

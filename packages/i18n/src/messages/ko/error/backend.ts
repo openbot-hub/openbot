@@ -124,6 +124,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "채널에 시작을 확인하지 못한 배정이 있어요. 삭제하기 전에 결과를 확인하세요.",
   "error.backend.channelNotFound": "채널을 찾을 수 없어요.",
+  "error.backend.channelIdNear":
+    "ID가 {id}인 채널이 없어요. 채널 {name}의 ID {nearId}가 거의 같아요. 이 채널을 말한 거라면 해당 ID로 다시 시도해 주세요.",
   "error.backend.channelMemberUnavailable": "채널 멤버를 사용할 수 없어요.",
   "error.backend.channelInstructionsTooLong": "지침을 2,000자 이내로 줄이세요. 더 긴 지침은 저장되지 않아요.",
   "error.backend.channelWaitBeforeNewConversation": "이 채널의 작업이 끝날 때까지 기다린 다음 새 대화를 시작하세요.",
@@ -439,6 +441,8 @@ export const messages = {
     "서버가 종료 코드 {code}(으)로 응답하기 전에 중지되었고 오류 텍스트를 출력하지 않았어요. OpenBot은 터미널보다 적은 환경 변수로, 터미널의 폴더가 아닌 곳에서 서버를 시작해요. API 키 같은 변수가 필요하면 환경 변수 전달에 그 이름을 추가하세요. 그러면 서버는 OpenBot을 실행하는 컴퓨터에서 값을 받아요. 폴더의 파일을 읽는다면 작업 디렉터리를 그 폴더로 설정하세요. 그러면 Claude와 Codex 에이전트만 이 서버를 사용해요.",
   "error.backend.mcpServerDownloadFailed":
     "다운로드에 실패해서 서버가 시작되지 않았어요. 인터넷 연결을 확인한 다음 다시 시도하세요.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "다운로드가 {seconds}초 안에 끝나지 않아서 서버가 시작되지 않았어요. 아직 키는 확인하지 않았어요. 다시 시도하세요. 이미 다운로드한 부분은 그대로 유지돼요.",
   "error.backend.mcpServerCaFileUnusable":
     "인증서 파일 {path}이 없거나 올바르지 않아서 서버가 시작되지 않았어요. OpenBot을 실행하는 컴퓨터의 홈 폴더에 있는 .npmrc 또는 .bunfig.toml 파일에서 cafile 줄을 고치거나 삭제한 다음 다시 시도하세요.",
   "error.backend.mcpServerFailedToStart": "서버가 시작되지 않았어요: {reason}",
@@ -508,7 +512,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot이 지금 이 MCP 서버의 로그인을 갱신하지 못했어요. 로그인은 유지되며 다음 요청에서 다시 시도해요. 이 오류가 계속되면 사용자는 OpenBot에서 이 서버에서 로그아웃한 다음 다시 로그인할 수 있어요.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "이 요청에는 OpenBot Google 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
+    "이 요청에는 OpenBot 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
   "error.backend.mcpServerUnreachable": "OpenBot이 서버에 연결할 수 없었어요. URL과 네트워크를 확인하세요.",
   "error.backend.mcpServerUnreachableAt":
     "OpenBot을 실행하는 컴퓨터가 {host}에 연결할 수 없었어요. 그 컴퓨터의 방화벽, VPN, 프록시, DNS 필터가 이 주소를 차단하지 않는지 확인하세요.",
@@ -601,6 +605,9 @@ export const messages = {
   "error.backend.promptInactive": "이 프롬프트는 더 이상 활성 상태가 아니에요.",
   "error.backend.promptAnswerMismatch": "프롬프트 답변이 진행 중인 질문과 맞지 않아요.",
   "error.backend.promptChoiceOnly": "이 질문에는 목록에 있는 선택지로만 답할 수 있어요. 그중 하나로 답해 주세요.",
+  "error.backend.promptTooManyChoices": {
+    other: "이 질문에는 최대 {count}개까지 선택할 수 있어요. 일부를 해제한 다음 답변을 다시 보내 주세요.",
+  },
   "error.backend.uiBlockAnswerInvalid": "이 답변은 에이전트의 블록과 맞지 않아요.",
   "error.backend.uiBlockActionNotAllowed": "서버 소유자 또는 관리자만 이 작업을 선택할 수 있어요.",
   "error.backend.approvalInactive": "이 승인은 더 이상 활성 상태가 아니에요.",

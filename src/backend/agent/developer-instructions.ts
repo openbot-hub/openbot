@@ -152,7 +152,7 @@ function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptio
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
       : options.computerUseForegroundInput
-        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable use accessibility actions else report."
+        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable follow the text of the answer, else use accessibility actions or report."
         : options.computerUseOnWayland
           ? "Wayland: no cursor drawn; video/foreground input may be unavailable."
           : platform === "win32"
@@ -606,7 +606,7 @@ const SESSION_RELOAD_START = "<openbot_session_reload>";
 
 export const SESSION_RELOAD_NOTE = [
   SESSION_RELOAD_START,
-  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
+  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted, and a notice that says so is wrong about the cause: only the process of this session stopped, with the background work that you ran in it. Do not mention this note or that notice in your reply. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
   "</openbot_session_reload>",
 ].join("\n");
 
@@ -648,6 +648,7 @@ type OpenBotOwnStop =
   | "toolLoop"
   | "repetition"
   | "compaction"
+  | "compactionLoop"
   | "capacity"
   | "rateLimit"
   | "quiet"
@@ -664,6 +665,7 @@ const OPENBOT_STOP_REASONS: Record<OpenBotOwnStop, string> = {
   toolLoop: "you repeated the same step many times",
   repetition: "you wrote the same text again and again",
   compaction: "the compaction of your context did not end",
+  compactionLoop: "your context was compacted again and again, with little new content between the compactions",
   capacity: "your model was at capacity, so OpenBot moved the work to another model",
   rateLimit: "your model provider limited your requests, so OpenBot moved the work to another model",
   quiet: "you had called the no-update tool and sent nothing more",
@@ -703,6 +705,17 @@ export function unansweredPicturesNote(stoppedByUser: boolean, messages: readonl
     `OpenBot note, not a message from the user. ${stoppedByUser ? "The user stopped a recent turn of yours" : "Your provider sent nothing, so OpenBot ended a recent turn of yours"} before you answered. OpenBot took that turn out of this session, so its pictures are not sent again with each request. The user still sees the message in the chat.`,
     `The removed message, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
     "Do not start that request again only because of this note: answer the new message. When the new message refers to the removed one, use its text. Open a picture from its path only when you need it.",
+  ].join("\n");
+}
+
+export const STOPPED_STEERS_START =
+  "OpenBot note, not a message from the user. The user sent the text below during a recent turn of yours and then stopped that turn, probably before you read it.";
+
+export function stoppedSteersNote(messages: readonly string[]): string {
+  return [
+    `${STOPPED_STEERS_START} The user still sees the text in the chat.`,
+    `The text, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start work only because of this note: answer the new message, which has priority. When the new message continues the stopped work or refers to this text, follow this text too.",
   ].join("\n");
 }
 

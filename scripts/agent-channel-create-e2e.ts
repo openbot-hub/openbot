@@ -432,6 +432,16 @@ try {
     name: "x",
   });
   pass("An unknown channel is refused", !unknown.success && unknown.text.includes("list_channels"), unknown.text);
+  const nearId = `${channelId.slice(0, 20)}${channelId[20] === "4" ? "7" : "4"}${channelId.slice(21)}`;
+  const near = await callFromChat("update a near channel ID", lead.id, "update_channel", {
+    channelId: nearId,
+    name: "x",
+  });
+  pass(
+    "A near channel ID names the channel and changes nothing",
+    !near.success && near.text.includes(`has the ID ${channelId}`) && channelOf(channelId).name !== "x",
+    near.text,
+  );
 
   const savedText = { name: channelOf(channelId).name, title: channelOf(channelId).title };
   const astralName = `🏭${"x".repeat(79)}`;

@@ -17,6 +17,7 @@ import {
   USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
+import { APOSTROPHE_STYLES, foldApostrophes } from "@openbot/contracts/search-text";
 import { sourceText } from "@openbot/i18n/source-english";
 import {
   databaseRows,
@@ -25,7 +26,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
-import { COLLAPSE_WHITESPACE_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
+import { COLLAPSE_WHITESPACE_FUNCTION, FOLD_APOSTROPHES_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
 
 export interface MessageSearchPlan {
   readonly normalized: string;
@@ -56,11 +57,27 @@ function threadSideExclusion(threadIdExpr: string, includeSideThreads: boolean):
 }
 
 export function normalizeSearchQuery(query: string): string {
-  return query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return foldApostrophes(query.trim().replace(/\s+/g, " ").toLocaleLowerCase());
 }
 
-function indexedSearchTerms(normalized: string): string[] {
-  return [...new Set(normalized.split(" ").filter((term) => [...term].length >= 3))];
+function termSpellings(term: string): string[][] {
+  const pieces = term.split("'");
+  if (pieces.length === 1) return [[term]];
+  return pieces
+    .slice(1)
+    .map((after, index) => APOSTROPHE_STYLES.map((apostrophe) => `${pieces[index] ?? ""}${apostrophe}${after}`));
+}
+
+function indexedSearchTerms(normalized: string): string[][] {
+  return [...new Set(normalized.split(" "))]
+    .flatMap(termSpellings)
+    .filter((spellings) => spellings.every((spelling) => [...spelling].length >= 3));
+}
+
+function indexedSearchQuery(terms: readonly (readonly string[])[]): string {
+  return terms
+    .map((spellings) => `(${spellings.map((spelling) => `"${spelling.replaceAll('"', '""')}"`).join(" OR ")})`)
+    .join(" AND ");
 }
 
 export function searchTermCanUseIndex(normalized: string): boolean {
@@ -75,11 +92,12 @@ export function runMessageSearch(
   const { normalized, limit, offset } = plan;
   const pattern = `%${escapeLike(normalized)}%`;
   const storedText = "json_extract(message.message_json, '$.text')";
+  const comparedText = normalized.includes("'") ? `${FOLD_APOSTROPHES_FUNCTION}(${storedText})` : storedText;
   const terms = normalized.split(" ");
   const textFilter =
     terms.length > 1
-      ? `${LOWERCASE_FUNCTION}(${COLLAPSE_WHITESPACE_FUNCTION}(${storedText})) LIKE ? ESCAPE '\\'`
-      : `${LOWERCASE_FUNCTION}(${storedText}) LIKE ? ESCAPE '\\'`;
+      ? `${LOWERCASE_FUNCTION}(${COLLAPSE_WHITESPACE_FUNCTION}(${comparedText})) LIKE ? ESCAPE '\\'`
+      : `${LOWERCASE_FUNCTION}(${comparedText}) LIKE ? ESCAPE '\\'`;
   const exclusion = agentExclusion(plan.excludedAgentIds);
   const agentFilter = `${plan.agentId ? "AND thread.agent_id = ?" : ""} ${exclusion.sql}`;
   const agentParameters = [...(plan.agentId ? [plan.agentId] : []), ...exclusion.parameters];
@@ -103,7 +121,7 @@ export function runMessageSearch(
                AND COALESCE(message.item_type, '') NOT LIKE '${CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX}%'
                AND json_extract(message.message_json, '$.routine') IS NULL`;
   const ftsTerms = plan.useIndex ? indexedSearchTerms(normalized) : [];
-  const ftsQuery = ftsTerms.length > 0 ? ftsTerms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" ") : null;
+  const ftsQuery = ftsTerms.length > 0 ? indexedSearchQuery(ftsTerms) : null;
   const matchesCte =
     ftsQuery !== null
       ? `WITH candidates AS MATERIALIZED (

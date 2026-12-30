@@ -350,6 +350,18 @@ try {
       "failed",
       serviceText,
     );
+  const contextFull = '{"code":500,"message":"Context size has been exceeded.","type":"server_error"}';
+  for (const failure of [
+    "Context size has been exceeded.",
+    `500: ${contextFull}`,
+    `Engine protocol predict stream returned an error: ${contextFull}`,
+  ])
+    await guardedCase(
+      `a full context on the model server: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      sourceText("error.provider.modelServerContextFull"),
+    );
   for (const reason of [
     "Your organization must be verified to use this model. Click on Verify Organization.",
     "You're out of extra usage. Add more at claude.ai/settings/usage and keep going.",

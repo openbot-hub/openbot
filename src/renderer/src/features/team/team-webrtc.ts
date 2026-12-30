@@ -116,6 +116,7 @@ interface PeerState {
   id: string;
   signalHost: PeerState | null;
   clients: Map<string, PeerState>;
+  peerReady: Extract<SignalServerMessage, { type: "peer-ready" }> | null;
   role: "host" | "client";
   signalUrl: string;
   token: string;
@@ -407,6 +408,7 @@ function newPeerState(
     id: input.id,
     signalHost: null,
     clients: new Map(),
+    peerReady: null,
     role: input.role,
     signalUrl: input.signalUrl,
     token: input.token,
@@ -938,6 +940,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         expectRemoteDescription(client.peerConnection);
     }
     client.connectionId = message.connectionId;
+    client.peerReady = message;
     if (!client.transport) client.relayPending = message.teamRelay === true;
     post({
       type: "incoming-peer",
@@ -964,7 +967,14 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     return;
   }
   if (state.role === "host" && !state.signalHost && message.connectionId) {
-    const client = [...state.clients.values()].find((peer) => peer.connectionId === message.connectionId);
+    let client = [...state.clients.values()].find((peer) => peer.connectionId === message.connectionId);
+    const peerReady = client?.peerReady;
+    if (client && peerReady && message.type === "offer" && changesFingerprint(client.peerConnection, message.sdp)) {
+      client.connectionId = null;
+      disconnect(client.id);
+      await handleSignal(state, peerReady);
+      client = state.clients.get(peerReady.sessionId);
+    }
     if (client) {
       let deadline = 0;
       try {
@@ -1030,8 +1040,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
   } else if (message.type === "answer") {
     const connection = state.peerConnection;
     if (!connection) return;
-    const previousFingerprint = sdpFingerprint(connection.remoteDescription?.sdp);
-    if (previousFingerprint && sdpFingerprint(message.sdp) !== previousFingerprint) {
+    if (changesFingerprint(connection, message.sdp)) {
       dropConnection(state);
       return;
     }
@@ -1448,6 +1457,11 @@ function descriptionFingerprint(description: RTCSessionDescription | null): stri
   const fingerprint = sdpFingerprint(description?.sdp);
   if (!fingerprint) throw new Error("The WebRTC DTLS fingerprint is unavailable.");
   return fingerprint;
+}
+
+function changesFingerprint(connection: RTCPeerConnection | null, sdp: string): boolean {
+  const known = sdpFingerprint(connection?.remoteDescription?.sdp);
+  return known !== undefined && sdpFingerprint(sdp) !== known;
 }
 
 function sdpFingerprint(sdp: string | undefined): string | undefined {

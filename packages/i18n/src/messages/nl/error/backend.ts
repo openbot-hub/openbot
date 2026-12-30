@@ -130,6 +130,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Het kanaal heeft een start van een opdracht die niet is bevestigd. Controleer het resultaat voordat je het verwijdert.",
   "error.backend.channelNotFound": "Kanaal niet gevonden.",
+  "error.backend.channelIdNear":
+    "Geen kanaal heeft de id {id}. Het kanaal {name} heeft de id {nearId}, die bijna gelijk is. Bedoel je dat kanaal, probeer het dan opnieuw met die id.",
   "error.backend.channelMemberUnavailable": "Een lid van het kanaal is niet beschikbaar.",
   "error.backend.channelInstructionsTooLong":
     "Kort de instructies in tot 2.000 tekens. Langere instructies worden niet opgeslagen.",
@@ -473,6 +475,8 @@ export const messages = {
     "De server is gestopt met afsluitcode {code} voordat hij antwoordde en schreef geen fouttekst. OpenBot start hem met minder omgevingsvariabelen dan een terminal, en niet in de map van de terminal. Als hij een variabele nodig heeft, zoals een API-sleutel, voeg de naam dan toe onder Omgevingsvariabelen doorgeven: de server krijgt de waarde dan van de computer waarop OpenBot draait. Als hij bestanden uit een map leest, stel Werkmap dan in op die map: dan krijgen alleen Claude- en Codex-agents deze server.",
   "error.backend.mcpServerDownloadFailed":
     "De server is niet gestart, omdat de download is mislukt. Controleer de internetverbinding en probeer het opnieuw.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "De server is niet gestart, omdat de download niet binnen {seconds} seconden klaar was. Er is nog geen sleutel gecontroleerd. Probeer het opnieuw: de delen die al zijn gedownload, blijven bewaard.",
   "error.backend.mcpServerCaFileUnusable":
     "De server is niet gestart, omdat het certificaatbestand {path} ontbreekt of ongeldig is. Corrigeer of verwijder de regel cafile in het bestand .npmrc of .bunfig.toml in de thuismap van de computer waarop OpenBot draait, en probeer het opnieuw.",
   "error.backend.mcpServerFailedToStart": "De server is niet gestart: {reason}",
@@ -542,7 +546,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot kon de aanmelding bij deze MCP-server nu niet vernieuwen. De aanmelding blijft bewaard en de volgende aanvraag probeert het opnieuw. Blijft deze fout, dan kan de gebruiker zich in OpenBot afmelden bij de server en opnieuw aanmelden.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de Google-inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
+    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
   "error.backend.mcpServerUnreachable": "OpenBot kan de server niet bereiken. Controleer de URL en je netwerk.",
   "error.backend.mcpServerUnreachableAt":
     "De computer waarop OpenBot draait, kon geen verbinding maken met {host}. Controleer of een firewall, een VPN, een proxy of een DNS-filter op die computer dit adres niet blokkeert.",
@@ -639,6 +643,10 @@ export const messages = {
   "error.backend.promptInactive": "Deze prompt is niet meer actief.",
   "error.backend.promptAnswerMismatch": "Een antwoord op de prompt past niet bij een actieve vraag.",
   "error.backend.promptChoiceOnly": "Deze vraag accepteert alleen de vermelde keuzes. Antwoord met een daarvan.",
+  "error.backend.promptTooManyChoices": {
+    one: "Deze vraag accepteert maar {count} keuze. Verwijder de andere en verstuur je antwoord opnieuw.",
+    other: "Deze vraag accepteert maximaal {count} keuzes. Verwijder er een paar en verstuur je antwoord opnieuw.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",

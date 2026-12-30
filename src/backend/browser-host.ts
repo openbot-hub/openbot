@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
-import { join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -229,6 +229,7 @@ import {
   type BrowserDynamicToolHooks,
   type BrowserInputCall,
   type BrowserToolTurn,
+  type BrowserUserControlWait,
   browserInputAction,
   browserToolTimeout,
   cardFillKey,
@@ -289,6 +290,8 @@ const PHOTO_CAPTURE_MIN_PNG_TO_JPEG_BYTES = 3;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
 const PREVIEW_STALE_AFTER_MS = 1_000;
 const PAGE_CHANGE_INTERVAL_MS = 250;
+const PERSIST_STATE_DEBOUNCE_MS = 1_000;
+const PERSIST_STATE_MAX_WAIT_MS = 5_000;
 const VIEW_FRAME_QUALITY = 85;
 const VIEW_FRAME_MAX_WIDTH = 1_280;
 const VIEW_FRAME_MAX_HEIGHT = 800;
@@ -556,6 +559,12 @@ function alertTextWithoutSecrets(
   const scrub = new CardValueScrub();
   for (const value of secrets) scrub.addDocumentSecret(value, false, anyCase);
   return alerts.map((text) => scrub.text(text)).join("\n");
+}
+
+function neutralDownloadName(suggested: string, holdsSecret: (name: string) => boolean): string {
+  const extension = extname(suggested);
+  const kept = holdsSecret(basename(suggested, extension)) && !holdsSecret(extension) ? extension : "";
+  return downloadFileName(`download-${Date.now()}${kept}`);
 }
 
 export function createBackgroundWindow(): BaseWindow {
@@ -936,6 +945,7 @@ export class BrowserHost {
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #userControlWaitEnds = new Map<string, Map<string, { turnId: string; at: number }>>();
+  readonly #userControlPausedTurns = new Map<string, Map<string, string>>();
   readonly #userControlWaitMs: number;
   readonly #scriptedCaches = new WeakMap<Session, Map<string, ScriptedCache>>();
   readonly #savedScriptedSites = new Map<string, readonly string[]>();
@@ -965,6 +975,8 @@ export class BrowserHost {
   readonly #idleTabSweep: NodeJS.Timeout;
   #pageChangeTimer: NodeJS.Timeout | null = null;
   #pageChangePending = false;
+  #persistTimer: NodeJS.Timeout | null = null;
+  #persistScheduledAt: number | null = null;
   readonly #awakeTabGraceMs: number;
   readonly #lowMemoryTabSleepMs: number;
   readonly #idleTabFreezeMs: number;
@@ -1738,6 +1750,12 @@ export class BrowserHost {
     );
   }
 
+  #releaseTabBuffers(tab: BrowserHostTab): void {
+    tab.preview = undefined;
+    delete tab.delivered;
+    tab.engine.invalidateReferences();
+  }
+
   #setIdleFocus(tab: BrowserHostTab, enabled: boolean): void {
     if (tab.closing) return;
     Effect.runFork(
@@ -1769,7 +1787,11 @@ export class BrowserHost {
   }
 
   #tabInUse(tab: BrowserHostTab): boolean {
-    return (this.#activeTabId === tab.id && this.#viewShown(tab.view)) || this.#tabBusy(tab);
+    return (
+      (this.#activeTabId === tab.id && this.#viewShown(tab.view)) ||
+      this.#tabBusy(tab) ||
+      this.#pageRequests.sendsFile(tab.contents.id, Date.now() - this.#idleTabFreezeMs)
+    );
   }
 
   #tabBusy(tab: BrowserHostTab): boolean {
@@ -1825,6 +1847,7 @@ export class BrowserHost {
 
   readonly #closeRenderer = Effect.fn("BrowserHost.closeRenderer")(function* (this: BrowserHost, tab: BrowserHostTab) {
     const { view, contents, engine } = tab;
+    this.#releaseTabBuffers(tab);
     engine.releaseDialogs();
     this.#forgetLocation(tab.id);
     this.#endHeldSignIn(tab);
@@ -2669,6 +2692,8 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
     tab.closing = true;
+    this.#releaseTabBuffers(tab);
+    if (tab.sleeping) tab.sleeping.preview = null;
     tab.engine.releaseDialogs();
     const destroy = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
@@ -2873,6 +2898,23 @@ export class BrowserHost {
   }
 
   userControlTabFor(params: DynamicToolCallParams): string | null {
+    return this.#heldTabFor(params) ?? this.#returnedTabFor(params);
+  }
+
+  #returnedTabFor(params: DynamicToolCallParams): string | null {
+    if (this.#userControlPausedTurns.size === 0) return null;
+    const args = TAB_SET_TOOLS.has(params.tool)
+      ? undefined
+      : repairBrowserToolInput(params.tool, params.arguments).value;
+    for (const [id, turns] of this.#userControlPausedTurns) {
+      if (this.#userControlTabIds.has(id) || turns.get(params.threadId) !== params.turnId) continue;
+      if (args !== undefined && !(isRecord(args) && args.tabId === id)) continue;
+      if (this.toolCanUseTab(params, id)) return id;
+    }
+    return null;
+  }
+
+  #heldTabFor(params: DynamicToolCallParams): string | null {
     if (this.#userControlTabIds.size === 0) return null;
     if (TAB_SET_TOOLS.has(params.tool)) {
       for (const id of this.#userControlTabIds.keys()) {
@@ -2905,24 +2947,34 @@ export class BrowserHost {
     this.#userControlWaitEnds.set(tabId, ends.set(turn.threadId, { turnId: turn.turnId, at }));
   }
 
-  awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean> {
-    return Effect.suspend(() => {
-      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed(true);
+  awaitUserControlRelease(
+    tabId: string,
+    turn: BrowserToolTurn,
+    answerBeforeMs = Number.POSITIVE_INFINITY,
+  ): Effect.Effect<BrowserUserControlWait> {
+    return Effect.suspend((): Effect.Effect<BrowserUserControlWait> => {
+      this.#userControlPausedTurns.get(tabId)?.delete(turn.threadId);
+      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed("released");
       const waitMs = this.#userControlWaitLeft(tabId, turn);
-      if (waitMs === 0) return Effect.succeed(false);
+      if (waitMs === 0) return Effect.succeed("held");
       this.#setUserControlWaitEnd(tabId, turn, performance.now() + waitMs);
       const released = Deferred.makeUnsafe<void>();
       const waiters = this.#userControlWaiters.get(tabId) ?? new Set<Deferred.Deferred<void>>();
       this.#userControlWaiters.set(tabId, waiters);
       waiters.add(released);
       return Deferred.await(released).pipe(
-        Effect.as(true),
+        Effect.as("released" as const),
         Effect.timeoutOrElse({
-          duration: waitMs,
+          duration: Math.min(waitMs, answerBeforeMs),
           orElse: () =>
             Effect.sync(() => {
+              if (answerBeforeMs < waitMs) {
+                const turns = this.#userControlPausedTurns.get(tabId) ?? new Map<string, string>();
+                this.#userControlPausedTurns.set(tabId, turns.set(turn.threadId, turn.turnId));
+                return { waitLeftMs: waitMs - answerBeforeMs };
+              }
               this.#setUserControlWaitEnd(tabId, turn, 0);
-              return false;
+              return "held";
             }),
         }),
         Effect.ensuring(
@@ -3018,6 +3070,7 @@ export class BrowserHost {
     const waiters = this.#userControlWaiters.get(tabId);
     this.#userControlWaiters.delete(tabId);
     this.#userControlWaitEnds.delete(tabId);
+    if (!this.#hasTab(tabId)) this.#userControlPausedTurns.delete(tabId);
     for (const released of waiters ?? []) Deferred.doneUnsafe(released, Exit.void);
   }
 
@@ -3440,7 +3493,7 @@ export class BrowserHost {
     const saved = caches.get(origin);
     caches.delete(origin);
     caches.set(origin, { state: "dirty", deletedWorkers: [] });
-    if (!saved || saved.state === "cleared") this.#schedulePersist();
+    if (!saved || saved.state === "cleared") this.#schedulePersist(true);
     if (!saved && caches.size > SCRIPTED_SITE_LIMIT) this.#forgetOldestScriptedSite(target, caches);
   }
 
@@ -3681,7 +3734,7 @@ export class BrowserHost {
     if (this.#agentCodeReaches(tab, origins)) return true;
     if (!servedByWorker) {
       for (const origin of clean) if (!this.#originOpen(target, origin, tab)) tainted.delete(origin);
-      this.#schedulePersist();
+      this.#schedulePersist(true);
       return false;
     }
     for (const origin of dirty) markWorkerExposedOrigin(tab, origin);
@@ -3725,7 +3778,7 @@ export class BrowserHost {
     }
     cache.state = "cleared";
     for (const tab of this.#sessionTabs(target)) tab.scriptedCacheOrigins?.delete(origin);
-    this.#schedulePersist();
+    this.#schedulePersist(true);
   }
 
   #noteCacheKept(target: Session, origin: string): void {
@@ -4171,6 +4224,7 @@ export class BrowserHost {
 
   #invalidateViews(tab: BrowserHostTab): void {
     tab.captureGeneration += 1;
+    tab.preview = undefined;
     for (const invalidate of [...tab.viewInvalidations]) invalidate();
   }
 
@@ -5436,6 +5490,7 @@ export class BrowserHost {
     for (const timer of this.#downloadStallTimers) clearTimeout(timer);
     this.#downloadStallTimers.clear();
     this.#stopPageChanges();
+    this.#cancelPendingPersist();
     this.#closeBackgroundWindow();
     const result = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
@@ -5444,6 +5499,8 @@ export class BrowserHost {
         for (const target of this.#persistentSessions()) target.flushStorageData();
         for (const tab of this.#tabs.values()) {
           tab.closing = true;
+          this.#releaseTabBuffers(tab);
+          if (tab.sleeping) tab.sleeping.preview = null;
           settleHeldSignIn(tab, null);
           tab.engine.releaseDialogs();
           this.#unmountView(tab.view);
@@ -5984,13 +6041,14 @@ export class BrowserHost {
     );
     target.on("will-download", (event, item, contents) => {
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents === contents);
-      if (tab?.secret) {
-        event.preventDefault();
-        return;
-      }
+      const startedProtected = Boolean(tab?.secret || tab?.keptSecrets);
+      const diagnose = (kind: "load" | "network", level: "error" | "info", message: string) => {
+        if (!tab || startedProtected || tab.secret || tab.keptSecrets) return;
+        tab.diagnostics.add({ kind, level, message, ...diagnosticUrlField(item.getURL()) });
+      };
       let note: BrowserDownloadNote | undefined;
       const noteDownload = (text: string) => {
-        if (!tab || tab.secret || tab.keptSecrets) return;
+        if (!tab) return;
         const scrubbed = redactText(tab.engine.scrubText(`Browser download in tab ${tab.id}: ${text}`));
         if (note && this.#downloadNotes.includes(note)) {
           note.text = scrubbed;
@@ -6006,8 +6064,8 @@ export class BrowserHost {
         this.#downloadNotes = [...this.#downloadNotes, added].slice(-MAX_DOWNLOAD_NOTES);
       };
       const stopped = (message: string) => {
-        if (!tab || tab.secret || tab.keptSecrets) return;
-        tab.diagnostics.add({ kind: "network", level: "error", message, ...diagnosticUrlField(item.getURL()) });
+        if (!tab) return;
+        diagnose("network", "error", message);
         noteDownload(message);
         this.#emitChanged();
       };
@@ -6023,7 +6081,10 @@ export class BrowserHost {
         stopped(DOWNLOAD_TOO_LARGE);
         return;
       }
-      const safeName = downloadFileName(item.getFilename());
+      const suggestedName = item.getFilename();
+      const safeName = tab?.engine.fileNameHoldsSecret(suggestedName)
+        ? neutralDownloadName(suggestedName, (name) => tab.engine.fileNameHoldsSecret(name))
+        : downloadFileName(suggestedName);
       const downloadPath = uniqueDownloadPath(
         this.#downloadsRoot,
         safeName || `download-${Date.now()}`,
@@ -6080,9 +6141,8 @@ export class BrowserHost {
         this.#reservedDownloadPaths.delete(downloadPath);
         if (state === "interrupted") stopped("Download failed before the file was complete. Try again.");
         if (state !== "completed") return;
-        if (!tab || tab.secret || tab.keptSecrets) return;
         const message = `Download complete: saved at ${downloadPath} (${item.getReceivedBytes()} bytes)`;
-        tab.diagnostics.add({ kind: "load", level: "info", message, ...diagnosticUrlField(item.getURL()) });
+        diagnose("load", "info", message);
         noteDownload(`${message}.`);
       });
     });
@@ -6509,18 +6569,20 @@ export class BrowserHost {
       if (isPersistableBrowserUrl(url)) tab.requestedUrl = persistentBrowserUrl(url);
       this.#noteSiteVisit(tab, url);
       tab.revision += 1;
+      if (tab.preview && !showsCurrentPage(tab, tab.preview)) tab.preview = undefined;
       changed();
-      this.#schedulePersist();
+      if (!tab.privateSession) this.#schedulePersist();
     });
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
       if (this.#tabs.get(tab.id) !== tab) return;
       if (isMainFrame && isPersistableBrowserUrl(url) && !keptSecretIn(tab, url))
         tab.requestedUrl = persistentBrowserUrl(url);
       tab.revision += 1;
+      if (tab.preview && !showsCurrentPage(tab, tab.preview)) tab.preview = undefined;
       if (isMainFrame) tab.chargedCardFill = undefined;
       if (isMainFrame) this.#elementNotes.pageChanged(tab);
       this.#emitPageChange();
-      if (isMainFrame) this.#schedulePersist();
+      if (isMainFrame && !tab.privateSession) this.#schedulePersist();
     });
     contents.on("will-navigate", (event, url) => {
       if (isAllowedMainUrl(url)) return;
@@ -7668,11 +7730,37 @@ export class BrowserHost {
     this.#pageChangePending = false;
   }
 
-  #schedulePersist(): void {
+  #cancelPendingPersist(): void {
+    if (this.#persistTimer) clearTimeout(this.#persistTimer);
+    this.#persistTimer = null;
+    this.#persistScheduledAt = null;
+  }
+
+  #schedulePersist(immediate = false): void {
     if (this.#destroying) return;
-    void runCauseEffect(
-      Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+    if (immediate) {
+      this.#cancelPendingPersist();
+      void runCauseEffect(
+        Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+      );
+      return;
+    }
+    const now = Date.now();
+    this.#persistScheduledAt ??= now;
+    const delay = Math.max(
+      0,
+      Math.min(PERSIST_STATE_DEBOUNCE_MS, PERSIST_STATE_MAX_WAIT_MS - (now - this.#persistScheduledAt)),
     );
+    if (this.#persistTimer) clearTimeout(this.#persistTimer);
+    this.#persistTimer = setTimeout(() => {
+      this.#persistTimer = null;
+      this.#persistScheduledAt = null;
+      if (this.#destroying) return;
+      void runCauseEffect(
+        Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+      );
+    }, delay);
+    this.#persistTimer.unref();
   }
 
   readonly #persistLatestState = coalescedPasses(() =>
@@ -7686,6 +7774,7 @@ export class BrowserHost {
   );
 
   readonly #persistState = Effect.fn("BrowserHost.persistState")(function* (this: BrowserHost) {
+    this.#cancelPendingPersist();
     const savedTabs: StoredBrowserStateV2<StoredBrowserEnvironment>["tabs"] = [];
     for (const id of this.#tabOrder) {
       const tab = this.#tabs.get(id);

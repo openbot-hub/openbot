@@ -258,6 +258,16 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return yield* this.#status(this.#preferences.get().modelId);
   }).bind(this);
 
+  readonly getRecordingModelStatus = Effect.fn("VoiceTranscription.getRecordingModelStatus")(function* (
+    this: VoiceTranscriptionService,
+  ) {
+    const { modelId, saved } = this.#preferences.get();
+    const selected = yield* this.#status(modelId);
+    if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
+    const whisper = yield* this.#status("whisper-turbo");
+    return whisper.phase === "ready" ? whisper : selected;
+  }).bind(this);
+
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
     this: VoiceTranscriptionService,
   ) {
@@ -346,11 +356,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       audio: Uint8Array,
       meetModel?: VoiceModelId,
       context?: VoiceTranscriptionContext,
+      recordingModel?: VoiceModelId,
     ): Effect.Effect<HeardTranscript, VoiceOperationError> =>
       this.#whileBusy(() =>
         Effect.gen({ self: this }, function* () {
           const settings = this.#preferences.get();
-          const modelId = meetModel ?? settings.modelId;
+          const modelId = meetModel ?? recordingModel ?? settings.modelId;
           const language = meetModel ? AUTOMATIC_VOICE_LANGUAGE : settings.language;
           if (isGroqVoiceModelId(modelId)) {
             const recording = meetModel ? encodeVoiceServerWav(audio, VOICE_AUDIO_LIMITS.sampleRate) : audio;
@@ -402,8 +413,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   );
 
   readonly installedModel = Effect.fn("VoiceTranscription.installedModel")(function* (this: VoiceTranscriptionService) {
-    const { modelId: selected } = this.#preferences.get();
-    for (const modelId of new Set([selected, ...MULTILINGUAL_MODELS])) {
+    const { modelId: preferred } = yield* this.getRecordingModelStatus();
+    for (const modelId of new Set([preferred, ...MULTILINGUAL_MODELS])) {
       if (isLocalVoiceModelId(modelId) && (yield* this.#status(modelId)).phase === "ready") return modelId;
     }
     return null;

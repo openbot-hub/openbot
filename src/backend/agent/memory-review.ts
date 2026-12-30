@@ -39,9 +39,9 @@ import {
   type LearnedSkillDraft,
   revisionKeepsSkill,
   type SkillLearner,
-  SkillWriterResult,
   skillWriterPrompt,
   writerCanRevise,
+  writtenSkill,
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionSaved } from "./skill-suggestion";
 import type { WarmGenerations } from "./warm-generations";
@@ -519,9 +519,7 @@ export class MemoryReview {
       if (shown && (shown.description !== current.description || shown.instructions !== current.instructions))
         return yield* Effect.fail(new Error("The skill holds redacted text, so the review does not rewrite it."));
       if (current && !writerCanRevise(current))
-        return yield* Effect.fail(
-          new Error("The skill is too long to write again, so the review does not rewrite it."),
-        );
+        return yield* Effect.fail(new Error("The skill is too long for the writer, so the review does not change it."));
       const free = userAsked ? !options.profileClients.busy() : options.profileClients.hasSpare();
       if (!free || options.stopping()) return null;
       const prompt = skillWriterPrompt(
@@ -535,9 +533,7 @@ export class MemoryReview {
         hooks: options.usageObserver(agent, model),
         promptCache: true,
       });
-      const written = yield* Schema.decodeUnknownEffect(SkillWriterResult)(
-        yield* Effect.try(() => extractJsonObject(answer)),
-      );
+      const written = yield* writtenSkill(answer, current);
       if (current && !revisionKeepsSkill(current, written.instructions))
         return yield* Effect.fail(
           new Error("The revision drops text or letters of the skill, so the review does not save it."),

@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.choiceLimit": { one: "Kies er maar {count}.", other: "Kies er maximaal {count}." },
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
   "status.agent.mcpConsentAllowAlways": "Altijd toestaan",
@@ -115,6 +116,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Het resultaat verschijnt in het kanaal {channel}, en elk lid van deze server dat het kanaal leest, kan het zien.",
   "status.agent.creditsHoldBalance": "Dit gebruikt {credits} credits en het saldo is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Dit gebruikt {credits} credits en het saldo is {balance} credits. Gratis credits ({free}) gelden niet voor {model}.",
   "status.agent.creditsHoldAgentsOff": "Agents op deze server kunnen geen credits gebruiken.",
   "status.agent.screenCapturePermissionNext": "macOS kan je daarna vragen om schermopname toe te staan voor OpenBot.",
   "status.agent.screenCaptureDisplay":

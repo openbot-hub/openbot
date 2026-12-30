@@ -5,6 +5,7 @@ import { supportLog, supportLogValue } from "@/features/support/model/support-lo
 import {
   type AvatarFileAgent as AvatarAgent,
   agentAvatarFile,
+  clearAvatarFolder,
   syncAvatarFolder,
 } from "@/features/workspace/model/agent-avatar-file";
 import { appGroupDirectory, appGroupFile, lockAppGroupFile } from "@/shared/lib/app-group";
@@ -181,7 +182,7 @@ export function resetShareExtension(): void {
     const file = appGroupFile(DIRECTORY_FILE);
     if (file?.exists) file.delete();
     const folder = appGroupDirectory(AVATAR_FOLDER);
-    if (folder?.exists) folder.delete();
+    if (folder) clearAvatarFolder(folder);
   } catch (error) {
     supportLog.add("warn", "app", `Share extension data not removed: ${supportLogValue(error)}`);
   }

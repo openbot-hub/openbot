@@ -39,12 +39,19 @@ export function ScreenAskHost() {
   const { activeServer } = useServers();
   const { activeAgent, agentList, userHiddenAgentIds, userPausedAgentIds } = useAgents();
   const { asOwn } = useDockReader();
-  const { conversations, loadLatestAgentMessages } = useConversation();
+  const { conversations, loadLatestAgentMessages, watchConversation } = useConversation();
   const { selectAgent } = useNavigation();
   const threads = useAgentThreads();
   const { activeTurns, approvals, pendingPrompts, queues, failedTurns } = useTurns();
   const glideTalkKey = useVoiceTalkKey(undefined, "glide");
   const [watch, setWatch] = createSignal<ScreenAskTarget | null>(null);
+  createEffect(
+    () => watch()?.agentId ?? null,
+    (agentId) => {
+      if (!agentId) return;
+      return watchConversation(agentId);
+    },
+  );
   const [page, setPage] = createSignal<{
     target: ScreenAskTarget;
     rows: AgentMessage[];

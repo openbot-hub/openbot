@@ -121,6 +121,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelUnconfirmedStart":
     "The channel has an unconfirmed assignment start. Check its outcome before deleting it.",
   "error.backend.channelNotFound": "Channel not found.",
+  "error.backend.channelIdNear":
+    "No channel has the ID {id}. The channel {name} has the ID {nearId}, which is almost the same. If you mean that channel, try again with its ID.",
   "error.backend.channelMemberUnavailable": "A channel member is unavailable.",
   "error.backend.channelInstructionsTooLong":
     "Shorten the instructions to 2,000 characters. Longer instructions are not saved.",
@@ -442,6 +444,8 @@ export const messages = defineMessages("error.backend", {
     "The server stopped with exit code {code} before it answered and wrote no error text. OpenBot starts it with fewer environment variables than a terminal, and not in the folder of the terminal. If it needs a variable, such as an API key, add the variable name under Environment variable passthrough: the server then gets the value from the computer that runs OpenBot. If it reads files from a folder, set Working directory to that folder: then only Claude and Codex agents get this server.",
   "error.backend.mcpServerDownloadFailed":
     "The server did not start, because its download failed. Check the internet connection, then try again.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "The server did not start, because its download did not finish in {seconds} seconds. No key was checked yet. Try again: the parts that are already downloaded are kept.",
   "error.backend.mcpServerCaFileUnusable":
     "The server did not start, because the certificate file {path} is missing or not valid. Correct or remove the cafile line in the .npmrc or .bunfig.toml file in the home folder of the computer that runs OpenBot, then try again.",
   "error.backend.mcpServerFailedToStart": "The server did not start: {reason}",
@@ -539,7 +543,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleItemsWithheld":
     "Google withheld one or more items from this result because of a data protection rule, and no approval released them. This does not mean that nothing matched. Tell the user that items are missing. Do not try again unless the user asks. In an OpenBot chat, Google can ask the user for approval, but it can still withhold items because of a rule of their organization. The user can open the items in the Google app.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
+    "The MCP server needs more access for this request than the OpenBot sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpCallNoAnswer":
     "The server did not answer in {seconds} seconds. The action may already have run. Check the result before you call the tool again.",
   "error.backend.mcpApprovalUnavailable":
@@ -637,6 +641,10 @@ export const messages = defineMessages("error.backend", {
   "error.backend.promptInactive": "This prompt is no longer active.",
   "error.backend.promptAnswerMismatch": "A prompt answer does not match an active question.",
   "error.backend.promptChoiceOnly": "This question accepts only its listed choices. Answer with one of them.",
+  "error.backend.promptTooManyChoices": {
+    one: "This question accepts only {count} choice. Remove the others, then send your answer again.",
+    other: "This question accepts up to {count} choices. Remove some, then send your answer again.",
+  },
   "error.backend.uiBlockAnswerInvalid": "This answer does not fit the agent's block.",
   "error.backend.uiBlockActionNotAllowed": "Only the server owner or an admin can choose this action.",
   "error.backend.approvalInactive": "This approval is no longer active.",

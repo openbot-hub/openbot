@@ -876,6 +876,11 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
+  askingChat(messageId: string): { taskId: string | null; linkId: string | null } {
+    const request = this.#messageById(messageId);
+    return { taskId: request?.senderTaskId ?? null, linkId: request?.messagingReturn?.linkId ?? null };
+  }
+
   answersOnlyPerson(deliveryId: string, personId: string): boolean {
     const messages = this.#messagesById();
     const sourceTurnIds = this.#sourceTurnIds();
@@ -1736,7 +1741,7 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
-  queuedRequestIdsFrom(agentId: string, senderAgentId: string): string[] {
+  queuedRequestIdsFrom(agentId: string, senderAgentId: string, askedHere: (messageId: string) => boolean): string[] {
     const messages = this.#messagesById();
     return this.#queuedFor(agentId)
       .filter((delivery) => {
@@ -1748,7 +1753,7 @@ export class MailboxStore {
           !message.messaging &&
           !isHiddenTrigger(message) &&
           !waitsForPlanContinuation(delivery) &&
-          (message.taskId ? this.#isThreadRequest(agentId, message) : !isAnswer(message))
+          (message.taskId ? this.#isThreadRequest(agentId, message) && askedHere(message.id) : !isAnswer(message))
         );
       })
       .map((delivery) => delivery.id);

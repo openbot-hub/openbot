@@ -16,6 +16,7 @@ import type {
   ConversationMessageSender,
   ConversationNearPayment,
   CreditsHold,
+  CreditsHoldFree,
   LocalBrowserSecretResponse,
   MediaApprovalChoice,
   MediaApprovalOffer,
@@ -163,6 +164,7 @@ import {
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
+  exceededChoiceLimit,
   expiredPromptResult,
   healthAnswered,
   healthCardOpenNote,
@@ -427,7 +429,7 @@ function providerStopsCall(request: AppServerRequest): boolean {
   return request.detachAfterMs !== undefined || request.answerBeforeMs !== undefined;
 }
 
-function providerLimitMs({ detachAfterMs, answerBeforeMs }: AppServerRequest): number {
+export function providerLimitMs({ detachAfterMs, answerBeforeMs }: AppServerRequest): number {
   return Math.min(detachAfterMs ?? Number.POSITIVE_INFINITY, answerBeforeMs ?? Number.POSITIVE_INFINITY);
 }
 
@@ -543,15 +545,27 @@ export interface ApprovalResponder {
   person?: { id: string; canAdminister: boolean };
 }
 
-export interface CreditsHoldCall {
+interface CreditsHoldCall {
   kind: CreditMediaGenerationKind;
   cost: number;
+  paidOnlyModel: string | null;
+}
+
+export interface CreditsHoldFunds {
+  balance: number | null;
+  freeCredits: number;
+}
+
+export interface CreditsHoldOffer extends CreditsHoldFunds {
+  call: CreditsHoldCall;
+  own: number | null;
+  wallet: CreditsHoldWallet;
 }
 
 export interface CreditsHoldWallet {
   agentsAllowed: () => boolean;
   enableAgents: () => Effect.Effect<void, unknown>;
-  balance: () => Effect.Effect<number | null>;
+  funds: () => Effect.Effect<CreditsHoldFunds>;
   own: () => Effect.Effect<number | null>;
 }
 
@@ -600,11 +614,7 @@ export interface CreditsHoldAnswer {
   stopped?: boolean;
 }
 
-interface PendingCreditsHold {
-  call: CreditsHoldCall;
-  balance: number | null;
-  own: number | null;
-  wallet: CreditsHoldWallet;
+interface PendingCreditsHold extends CreditsHoldOffer {
   answer: (answer: CreditsHoldAnswer) => void;
 }
 
@@ -621,6 +631,13 @@ function requestAllowanceKey(approval: AgentApproval, appTool: string | undefine
   return appTool && approval.kind === "permissions"
     ? [approval.turnId, approval.agentId, appTool].join("\u0000")
     : null;
+}
+
+function unusableFreeCredits(credits: number, calls: readonly CreditsHoldCall[]): CreditsHoldFree | null {
+  const models = new Set(calls.map((call) => call.paidOnlyModel));
+  if (credits <= 0 || models.has(null)) return null;
+  const [model = null] = models;
+  return { credits, model: models.size === 1 ? model : null };
 }
 
 function creditsSum(values: readonly number[]): number {
@@ -1376,6 +1393,7 @@ export class AttentionRegistry {
     const reason = hold.wallet.agentsAllowed() ? "balance" : "agentsOff";
     const cost = creditsSum(calls.map((call) => call.cost));
     const own = owner && reason === "balance" && hold.own !== null && hold.own >= cost ? hold.own : null;
+    const free = reason === "balance" ? unusableFreeCredits(hold.freeCredits, calls) : null;
     return {
       reason,
       images: calls.filter((call) => call.kind === "image").length,
@@ -1384,6 +1402,7 @@ export class AttentionRegistry {
       balance: hold.balance,
       canEnable,
       ...(own === null ? {} : { own }),
+      ...(free === null ? {} : { free }),
     };
   }
 
@@ -1431,9 +1450,14 @@ export class AttentionRegistry {
     const group = this.#creditsHoldGroup(pending);
     const cost = creditsSum(group.flatMap((other) => (other.creditsHold ? [other.creditsHold.call.cost] : [])));
     const paying = input.action === "own" ? "own" : "balance";
-    const balance = yield* hold.wallet[paying]();
+    const funds = paying === "balance" ? yield* hold.wallet.funds() : null;
+    const balance = funds ? funds.balance : yield* hold.wallet.own();
     if ((paying === "own" && balance === null) || (balance !== null && balance < cost)) {
-      for (const other of group) if (other.creditsHold) other.creditsHold[paying] = balance;
+      for (const { creditsHold } of group) {
+        if (!creditsHold) continue;
+        creditsHold[paying] = balance;
+        if (funds) creditsHold.freeCredits = funds.freeCredits;
+      }
       return this.#creditsHoldSummary(pending, hold, canEnable, owner);
     }
     this.#resolveCreditsHolds(group, {
@@ -1795,6 +1819,12 @@ export class AttentionRegistry {
       const typedTarget = typedText ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
       if (typedOutsideChoices && !typedTarget)
         throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
+      const choiceLimit =
+        mcpAnswers === null || pending.detached
+          ? null
+          : exceededChoiceLimit(pending.params, pending.questions, mcpAnswers);
+      if (choiceLimit !== null)
+        throw new UnlistedPromptAnswer(sourceText("error.backend.promptTooManyChoices", { count: choiceLimit }));
       const uiBlockResponse = pending.uiBlock ? uiBlockAnswer(pending.uiBlock.spec, answers, responder) : null;
       const preview = uiBlockResponse ? edit.preview : undefined;
       this.#routines.markRunningForTurn(getString(pending.params, "turnId"));
@@ -2554,7 +2584,7 @@ export class AttentionRegistry {
     client: AgentClient,
     request: AppServerRequest,
     approval: AgentApproval,
-    hold: { call: CreditsHoldCall; balance: number | null; own: number | null; wallet: CreditsHoldWallet },
+    hold: CreditsHoldOffer,
   ) {
     if (request.signal?.aborted) return { action: "skip" } satisfies CreditsHoldAnswer;
     const answer = Deferred.makeUnsafe<CreditsHoldAnswer>();

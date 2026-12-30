@@ -703,32 +703,101 @@ export function createWebWorkspace(
     state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
     retry: wholeApprovalReads.retry,
   };
+  const MODEL_SOURCE_READ_INTERVAL_MS = 1_000;
   let hostStatus: AgentStatus | null = null;
   let hostStatusChanges = 0;
-  let hostSources: { hostId: string | null; sources: ProviderModelSourceEntry[] } = { hostId: null, sources: [] };
+  let hostSources: {
+    hostId: string | null;
+    sources: ProviderModelSourceEntry[];
+    inFlight: boolean;
+    dirty: boolean;
+    lastStartedAt: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  } = { hostId: null, sources: [], inFlight: false, dirty: false, lastStartedAt: 0, timer: null };
   let sourceRead = 0;
+  function sameModelSources(
+    left: readonly ProviderModelSourceEntry[],
+    right: readonly ProviderModelSourceEntry[],
+  ): boolean {
+    if (left === right) return true;
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      const a = left[i];
+      const b = right[i];
+      if (!a || !b || a.provider !== b.provider || a.source.kind !== b.source.kind) return false;
+      if (a.source.kind === "provider" && b.source.kind === "provider" && a.source.name !== b.source.name) return false;
+    }
+    return true;
+  }
+  function resetHostSources(nextHostId: string | null, keepSources = false): void {
+    if (hostSources.timer) clearTimeout(hostSources.timer);
+    sourceRead += 1;
+    hostSources = {
+      hostId: nextHostId,
+      sources: keepSources && hostSources.hostId === nextHostId ? hostSources.sources : [],
+      inFlight: false,
+      dirty: false,
+      lastStartedAt: 0,
+      timer: null,
+    };
+  }
   function showHostStatus(status: AgentStatus): void {
     setState((draft) => {
       draft.agentStatus = status;
     });
     hooks.onStatus?.(status);
   }
+  function runModelSourcesRead(current: string | null, readSources: () => Promise<ProviderModelSourceEntry[]>): void {
+    const read = sourceRead;
+    if (disposed || current !== hostId || !hostStatus || hostSources.hostId !== current) return;
+    hostSources.inFlight = true;
+    hostSources.dirty = false;
+    hostSources.lastStartedAt = Date.now();
+    readSources()
+      .then((sources) => {
+        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
+        const previous = hostSources.sources;
+        hostSources.sources = sources;
+        if (!sameModelSources(previous, sources)) showHostStatus(withModelSources(hostStatus, sources));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.inFlight = false;
+        if (hostSources.dirty && !disposed && current === hostId && hostStatus) {
+          scheduleModelSourcesRead(current, readSources);
+        }
+      });
+  }
+  function scheduleModelSourcesRead(
+    current: string | null,
+    readSources: () => Promise<ProviderModelSourceEntry[]>,
+  ): void {
+    if (hostSources.inFlight || hostSources.timer !== null) return;
+    const wait = hostSources.lastStartedAt + MODEL_SOURCE_READ_INTERVAL_MS - Date.now();
+    if (wait > 0) {
+      const read = sourceRead;
+      hostSources.timer = setTimeout(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.timer = null;
+        if (!disposed && current === hostId && hostStatus && hostSources.dirty) {
+          runModelSourcesRead(current, readSources);
+        }
+      }, wait);
+      return;
+    }
+    runModelSourcesRead(current, readSources);
+  }
   function applyHostStatus(status: AgentStatus): void {
     hostStatus = status;
     hostStatusChanges += 1;
     const current = hostId;
-    showHostStatus(withModelSources(status, hostSources.hostId === current ? hostSources.sources : []));
-    if (!runtime.modelSources) return;
-    const read = ++sourceRead;
-    runtime
-      .modelSources()
-      .then((sources) => {
-        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
-        const previous = hostSources.hostId === current ? hostSources.sources : [];
-        hostSources = { hostId: current, sources };
-        if (JSON.stringify(previous) !== JSON.stringify(sources)) showHostStatus(withModelSources(hostStatus, sources));
-      })
-      .catch(() => undefined);
+    if (hostSources.hostId !== current) resetHostSources(current, false);
+    showHostStatus(withModelSources(status, hostSources.sources));
+    const readSources = runtime.modelSources;
+    if (!readSources || !status.providers || status.providers.length === 0) return;
+    hostSources.dirty = true;
+    scheduleModelSourcesRead(current, readSources);
   }
   const runtime = (props.createRuntime ?? createWebWorkspaceRuntime)(
     props.accountId,
@@ -1076,7 +1145,16 @@ export function createWebWorkspace(
           });
         if (event.type === "agents-changed") {
           reconcileAgents(event.agents);
-          loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
+          loadQueues(
+            event.agents.flatMap((agent) =>
+              state.queues[agent.id] ||
+              queueLoads.get(agent.id)?.generation === generation ||
+              queueListPending.has(agent.id)
+                ? []
+                : [agent.id],
+            ),
+            false,
+          );
         }
         if (event.type === "queue-changed") {
           const { snapshot } = event;
@@ -1534,6 +1612,7 @@ export function createWebWorkspace(
         if (refreshHostId && !hosts.some((host) => host.hostId === refreshHostId)) {
           generation += 1;
           hostId = null;
+          resetHostSources(null, false);
           recovery.dispose();
           recovery = makeRecovery();
           hostLifecycle.endSleep();
@@ -1787,6 +1866,7 @@ export function createWebWorkspace(
     const previousSelected = (sameHost ? selectedId : null) ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
     hostId = host.hostId;
+    resetHostSources(host.hostId, sameHost);
     openedHostHeld = false;
     writeWebServerSelection(props.accountId, host.hostId);
     if (!keepWorkspace) selectedId = null;
@@ -2239,40 +2319,71 @@ export function createWebWorkspace(
     queuedDeltas.push(event);
     scheduleDeltaFlush();
   }
-  function loadQueue(id: string): void {
+  const QUEUE_LOAD_CONCURRENCY = 4;
+  const queueSinglePending: string[] = [];
+  const queueSingleQueued = new Set<string>();
+  const queueListForce = new Set<string>();
+  let queueSingleActive = 0;
+  function pumpQueueLoads(): void {
+    while (queueSingleActive < QUEUE_LOAD_CONCURRENCY && queueSinglePending.length > 0 && !disposed) {
+      const id = queueSinglePending.shift();
+      if (!id) continue;
+      queueSingleQueued.delete(id);
+      const load = queueLoads.get(id);
+      if (!load || load.generation !== generation) continue;
+      queueSingleActive += 1;
+      void (async () => {
+        try {
+          while (load.again && !disposed && load.generation === generation) {
+            load.again = false;
+            const revision = queueRevisions.get(id) ?? 0;
+            const queue = await runtime.queue(id);
+            if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
+            partialQueues.delete(id);
+            setState((draft) => {
+              draft.queues[id] = queue;
+            });
+          }
+        } catch (error) {
+          if (load.generation === generation) report(error);
+        } finally {
+          queueSingleActive -= 1;
+          if (queueLoads.get(id) === load) queueLoads.delete(id);
+          pumpQueueLoads();
+        }
+      })();
+    }
+  }
+  function loadQueue(id: string, force = true): void {
     const running = queueLoads.get(id);
     if (running?.generation === generation) {
-      running.again = true;
+      if (force) running.again = true;
       return;
     }
     const load = { generation, again: true };
     queueLoads.set(id, load);
-    void (async () => {
-      try {
-        while (load.again && !disposed && load.generation === generation) {
-          load.again = false;
-          const revision = queueRevisions.get(id) ?? 0;
-          const queue = await runtime.queue(id);
-          if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
-          partialQueues.delete(id);
-          setState((draft) => {
-            draft.queues[id] = queue;
-          });
-        }
-      } catch (error) {
-        if (load.generation === generation) report(error);
-      } finally {
-        if (queueLoads.get(id) === load) queueLoads.delete(id);
-      }
-    })();
+    if (!queueSingleQueued.has(id)) {
+      queueSingleQueued.add(id);
+      if (id === selectedId) queueSinglePending.unshift(id);
+      else queueSinglePending.push(id);
+    }
+    pumpQueueLoads();
   }
-  function loadQueues(ids: readonly string[]): void {
+  function loadQueues(ids: readonly string[], force = true): void {
     if (ids.length === 0) return;
     if (!state.capabilities.includes(AGENT_ACTIVE_QUEUES_CAPABILITY)) {
-      for (const id of ids) loadQueue(id);
+      const seen = new Set<string>();
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        loadQueue(id, force);
+      }
       return;
     }
-    for (const id of ids) queueListPending.add(id);
+    for (const id of ids) {
+      queueListPending.add(id);
+      if (force) queueListForce.add(id);
+    }
     if (queueListRunning === generation) return;
     const current = generation;
     queueListRunning = current;
@@ -2281,16 +2392,25 @@ export function createWebWorkspace(
         while (queueListPending.size > 0 && !disposed && current === generation) {
           const pending = [...queueListPending];
           queueListPending.clear();
-          const listed = pending.filter((id) => id !== selectedId).slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
-          const inList = new Set(listed);
-          for (const id of pending) if (!inList.has(id)) loadQueue(id);
+          const nonSelected: string[] = [];
+          for (const id of pending) {
+            if (id === selectedId) loadQueue(id, queueListForce.delete(id));
+            else nonSelected.push(id);
+          }
+          const listed = nonSelected.slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
+          for (let i = AGENT_ACTIVE_QUEUES_LIMIT; i < nonSelected.length; i += 1) {
+            const overflow = nonSelected[i];
+            if (overflow) queueListPending.add(overflow);
+          }
           if (listed.length === 0) continue;
+          const forced = new Set<string>();
+          for (const id of listed) if (queueListForce.delete(id)) forced.add(id);
           const revisions = new Map(listed.map((id) => [id, queueRevisions.get(id) ?? 0]));
           let answer: AgentActiveQueues;
           try {
             answer = await runtime.activeQueues(listed);
           } catch {
-            if (!disposed && current === generation) for (const id of listed) loadQueue(id);
+            if (!disposed && current === generation) for (const id of listed) loadQueue(id, forced.has(id));
             continue;
           }
           if (disposed || current !== generation) return;
@@ -2305,8 +2425,8 @@ export function createWebWorkspace(
             setState((draft) => {
               for (const queue of fresh) draft.queues[queue.agentId] = queue;
             });
-          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id);
-          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId);
+          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id, forced.has(id));
+          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId, forced.has(selectedId));
         }
       } finally {
         if (queueListRunning === current) queueListRunning = null;
@@ -2800,6 +2920,7 @@ export function createWebWorkspace(
       cancelDeltaFrame();
       queuedDeltas.length = 0;
       cancelSelectionSave();
+      resetHostSources(null, false);
       if (readsTimer) clearTimeout(readsTimer);
       readsTimer = null;
       recovery.dispose();

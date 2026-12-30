@@ -2,7 +2,12 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
-import { type AvatarFileAgent, agentAvatarFile, syncAvatarFolder } from "@/features/workspace/model/agent-avatar-file";
+import {
+  type AvatarFileAgent,
+  agentAvatarFile,
+  clearAvatarFolder,
+  syncAvatarFolder,
+} from "@/features/workspace/model/agent-avatar-file";
 
 const INDEX_FILE = "notification-avatars.json";
 const AVATAR_FOLDER = "notification-avatars";
@@ -86,8 +91,7 @@ export function resetNotificationAvatars(): void {
   try {
     const file = new File(Paths.document, INDEX_FILE);
     if (file.exists) file.delete();
-    const folder = new Directory(Paths.document, AVATAR_FOLDER);
-    if (folder.exists) folder.delete();
+    clearAvatarFolder(new Directory(Paths.document, AVATAR_FOLDER));
   } catch (error) {
     supportLog.add("warn", "app", `Notification avatars not removed: ${supportLogValue(error)}`);
   }

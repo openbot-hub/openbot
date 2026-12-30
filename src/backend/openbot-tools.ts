@@ -599,7 +599,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "interrupt_agent",
     description:
-      "Stop another agent's turn working on your message and cancel your queued requests for it (not user/routine/channel/other-agent work).",
+      "Stop another agent's turn on your message, this chat's threads in it and queued requests (not user/routine/channel/other-agent work).",
     shape: interruptAgentToolSchema.shape,
   },
   {

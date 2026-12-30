@@ -933,8 +933,10 @@ export class HostService extends EventEmitter<HostEvents> {
       if (this.#boundAccountId !== undefined) {
         this.#runtimeGeneration += 1;
         yield* this.#attemptTeardown(this.#stopRuntime());
-        yield* this.#attemptTeardown(this.#startOperation ? Fiber.join(this.#startOperation) : Effect.void);
-        yield* this.#attemptTeardown(this.#stopRuntime());
+        if (this.#startOperation) {
+          yield* this.#attemptTeardown(Fiber.join(this.#startOperation));
+          yield* this.#attemptTeardown(this.#stopRuntime());
+        }
       }
       let activated = false;
       return yield* Effect.gen({ self: this }, function* () {
@@ -1169,8 +1171,10 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #haltRuntime = Effect.fn("HostService.haltRuntime")(function* (this: HostService) {
     this.#runtimeGeneration += 1;
     yield* this.#stopRuntime();
-    if (this.#startOperation) yield* Fiber.join(this.#startOperation).pipe(Effect.ignore);
-    yield* this.#stopRuntime();
+    if (this.#startOperation) {
+      yield* Fiber.join(this.#startOperation).pipe(Effect.ignore);
+      yield* this.#stopRuntime();
+    }
   });
 
   readonly #uploadHostLook = Effect.fn("HostService.uploadHostLook")(
@@ -1595,8 +1599,10 @@ export class HostService extends EventEmitter<HostEvents> {
       this.#loggedStartFailure = null;
       this.#setStatus({ phase: "stopping", message: sourceText("status.host.stopping") });
       yield* this.#stopRuntime();
-      if (this.#startOperation) yield* Fiber.join(this.#startOperation);
-      yield* this.#stopRuntime();
+      if (this.#startOperation) {
+        yield* Fiber.join(this.#startOperation);
+        yield* this.#stopRuntime();
+      }
       if (this.#options.store.getIdentity()?.serverId !== serverId) return this.getStatus();
       if (persistPreference && serverId) yield* this.#options.store.setEnabledOnLaunch(serverId, false);
       this.#setStatus({

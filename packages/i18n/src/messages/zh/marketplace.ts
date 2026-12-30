@@ -2276,7 +2276,8 @@ export const messages = {
   "marketplace.skills.library.deleteTitle": "从技能库删除",
   "marketplace.skills.library.deleteDescription": "从技能库删除此技能。拥有它的助手也会失去它。",
   "marketplace.skills.library.confirmTitle": "删除“{name}”？",
-  "marketplace.skills.library.confirmDescription": "此操作会从技能库删除该技能，且无法撤销。",
+  "marketplace.skills.library.confirmDescription":
+    "此操作会从技能库删除该技能。如果工作流聊天拥有该技能，也会失去它。此操作无法撤销。",
   "marketplace.skills.library.confirm": "删除技能",
   "marketplace.skills.library.removedFrom": { one: "将从 {count} 个助手移除", other: "将从 {count} 个助手移除" },
   "marketplace.skills.library.unused": "不在任何助手上",
@@ -2285,7 +2286,8 @@ export const messages = {
   "marketplace.skills.library.select": "选择 {name}",
   "marketplace.skills.library.toDelete": "要删除的技能",
   "marketplace.skills.library.confirmManyTitle": { one: "删除 {count} 个技能？", other: "删除 {count} 个技能？" },
-  "marketplace.skills.library.confirmManyDescription": "没有助手拥有这些技能。此操作会从技能库删除它们，且无法撤销。",
+  "marketplace.skills.library.confirmManyDescription":
+    "此操作会从技能库删除这些技能。如果工作流聊天拥有其中的技能，也会失去它。此操作无法撤销。",
   "marketplace.skills.library.confirmMany": {
     other: "删除 {count} 项技能",
   },
