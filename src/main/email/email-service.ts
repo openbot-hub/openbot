@@ -146,7 +146,14 @@ import type {
 } from "./email-operations";
 import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences } from "./email-preferences";
 import { domainOf, microsoftPreset, OUTLOOK, presetForDomain, presetForHost } from "./email-presets";
-import { earlierRecipient, type InFolder, type ReadMessage, readArrivalMessage, readThread } from "./email-read";
+import {
+  earlierRecipient,
+  type InFolder,
+  isTextTruncated,
+  type ReadMessage,
+  readArrivalMessage,
+  readThread,
+} from "./email-read";
 import {
   appendSent,
   type ComposedMessage,
@@ -2096,7 +2103,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       ),
       sender: incoming.message.replyTo?.length ? "" : incoming.message.from.address,
       receivedAt: incoming.message.at,
-      truncated: incoming.message.truncated,
+      truncated: isTextTruncated(incoming),
       ...((verifySender && (yield* earlierRecipient(inFolder, sent, incoming, access.account))) || { recipients: [] }),
     } as const;
   });

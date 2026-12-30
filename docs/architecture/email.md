@@ -606,14 +606,21 @@ their client sees.
   `EMAIL_LIMITS.html` characters, with comments, scripts and the title removed (`mailHtml`). The
   optional `EmailMessage.inline` lists the inline picture parts (`Content-ID`, part, size) that the
   HTML uses as `cid:` URLs, at most `EMAIL_LIMITS.inlinePictures`. It lists only the types in
-  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`) up to
-  `EMAIL_LIMITS.inlinePictureBytes`, so a client never downloads a part that it refuses. An older
-  peer ignores both fields.
+  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`, and `application/octet-stream`, which
+  some mail programs give a picture) up to `EMAIL_LIMITS.inlinePictureBytes`. The client checks the
+  bytes. A picture part of another type, such as SVG, or a larger one is in `attachments`, so the user
+  can save it. It does not count as a file in the message list or for a workflow. An older peer ignores
+  both fields.
+  When the HTML is longer than `EMAIL_LIMITS.html`, the message has no `html` and `truncated` is true,
+  so the reader shows "This message is too long to show in full". Workflows and follow-ups use
+  `isTextTruncated`, which stays false when the text is complete.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
-  each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
+  each link that is not `http`, `https` or `mailto`. The text and pictures in a form stay. An `img` with
+  no `src` gets the first `srcset` address of the `img` or its `picture`, so that "Show pictures"
+  applies to it. Each client shows the HTML in an `iframe` with
   `sandbox="allow-same-origin"` (no scripts), `srcdoc`, no referrer and its own Content Security
   Policy: `default-src 'none'`, `img-src data:`, inline styles only, no forms and no base URL. The
   parent frame policy also applies.
@@ -1035,7 +1042,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
   formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
-  also checks which drafts the desktop and the phone let the user change. It writes
+  also checks which drafts the desktop and the phone let the user change, a received email with HTML
+  that is too large, and which embedded pictures are shown or listed as files. It writes
   `.openbot-build/email-draft-formatting-e2e/report.json`.
 - `scripts/workflow-email-secrets-e2e.ts` runs real workflows with the real Vault and mail service against
   local IMAP and SMTP servers: a held reply and its draft, ordinary text that equals a password, a value
