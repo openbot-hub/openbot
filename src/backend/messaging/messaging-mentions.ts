@@ -1,4 +1,5 @@
 import { Effect, Fiber, Option } from "effect";
+import { includesWords, requestWords } from "../agent/live-voice-lines";
 import { cleanAgentName } from "../agent/openbot-personality";
 import type { MessagingAdapterError } from "./messaging-types";
 
@@ -36,21 +37,14 @@ export function withMentionNames(text: string, names: ReadonlyMap<string, string
 
 const NAMED_AGENTS = 3;
 
-function spacedWords(text: string): string {
-  return ` ${text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
-    .trim()} `;
-}
-
 export function namedAgents(text: string, agentNames: readonly string[]): string[] {
-  let words = spacedWords(text);
+  let words = requestWords(text);
   const named: string[] = [];
   for (const name of [...new Set(agentNames.map(cleanAgentName))].sort((a, b) => b.length - a.length)) {
-    const spaced = spacedWords(name);
-    if (spaced.trim() === "" || !words.includes(spaced)) continue;
+    const wanted = requestWords(name);
+    if (!wanted || !includesWords(words, wanted)) continue;
     named.push(name);
-    words = words.replaceAll(spaced, " | ");
+    words = words.replaceAll(wanted, " ");
   }
   return named.slice(0, NAMED_AGENTS);
 }
