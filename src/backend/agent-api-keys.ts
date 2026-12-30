@@ -23,7 +23,7 @@ export interface SavedApiKey {
 }
 
 const SHARED_KEY_NOTE =
-  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete.";
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 
 export type UnreadableOwnKeys = "fail" | "skip";
 

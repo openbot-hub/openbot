@@ -1014,6 +1014,8 @@ interface WorkflowRequest {
   reportedRunIds?: readonly string[];
 }
 
+const REMOVE_OWN_KEY = "only mine";
+
 export class OpenBotToolRouter {
   readonly #history: HistoryTools;
   readonly #store: AgentStore;
@@ -2071,15 +2073,15 @@ export class OpenBotToolRouter {
       const parsed = removeApiKeyToolSchema.safeParse(params.arguments);
       if (!parsed.success)
         return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-      const { name, ownKey } = parsed.data;
+      const { name, confirm } = parsed.data;
       return yield* Effect.gen({ self: this }, function* () {
-        if (ownKey !== true && apiKeys.hasShared(name) && (yield* apiKeys.has(agentId, name))) return null;
+        if (confirm !== REMOVE_OWN_KEY && apiKeys.hasShared(name) && (yield* apiKeys.has(agentId, name))) return null;
         return yield* apiKeys.remove(agentId, name);
       }).pipe(
         Effect.map((removed) => {
           if (removed === null)
             return openBotToolFailure(
-              `Nothing was deleted, because two keys have the name ${name}: your own key, and a Vault key for all agents. If it is not clear which key the user means, ask. You can delete only your own key, and nobody can restore it: call remove_api_key again with ownKey: true only if the user means that key. Only the user can delete the key for all agents, in Server settings > Vault.`,
+              `Nothing was deleted, because two keys have the name ${name}: your own key, and a Vault key for all agents. If the user did not say which of the two keys they mean, ask them and wait for the answer. You can delete only your own key, and nobody can restore it: call remove_api_key again with confirm: "${REMOVE_OWN_KEY}" only if the user means that key. Only the user can delete the key for all agents, in Server settings > Vault.`,
             );
           const inVault = this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name) === true;
           if (removed)
@@ -2433,7 +2435,7 @@ export class OpenBotToolRouter {
         error: toLogValue(removed.failure.cause),
       });
       return openBotToolFailure(
-        `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name} ownKey=true.`,
+        `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name} confirm="${REMOVE_OWN_KEY}".`,
       );
     }
     const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));

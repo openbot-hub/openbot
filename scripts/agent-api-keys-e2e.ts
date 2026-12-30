@@ -42,7 +42,7 @@ const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
 const NEW_VAULT_KEY = "e2e-vault-key-changed-c3f8";
 const SHARED_KEY_NOTE =
-  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete.";
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 const REVERSING_CIPHER = {
   encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
   decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
