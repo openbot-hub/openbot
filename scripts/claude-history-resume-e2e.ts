@@ -479,6 +479,14 @@ async function checkSavedIndex(): Promise<void> {
     editSavedIndex("DROP TRIGGER derived_key_cleared; DELETE FROM history_meta WHERE key = 'derived_key';");
     await matchesFreshIndex("index of an older release");
 
+    editSavedIndex(
+      `CREATE TEMP TABLE saved_key AS SELECT value FROM history_meta WHERE key = 'derived_key';
+       UPDATE turn_metadata SET final_answer_uuid = NULL;
+       INSERT OR REPLACE INTO history_meta (key, value)
+       SELECT 'derived_key', '[2' || substr(value, instr(value, ',')) FROM saved_key;`,
+    );
+    await matchesFreshIndex("final answers that v0.97.0 saved");
+
     truncateSync(transcript, Math.floor(readFileSync(transcript).length / 2));
     await matchesFreshIndex("truncated transcript");
 
