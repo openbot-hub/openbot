@@ -1066,25 +1066,33 @@ export function createHostRequestActions({
     const firstPage = await calendarPage(serverId, input, kind, null, request);
     return { overview: overviewOfKind(firstPage.overview, request.kind), firstPage };
   };
-  const channelsWithAgents = async (serverId: string, wanted: ReadonlySet<string> | null): Promise<Set<string>> => {
-    if (!wanted || !has(serverId, CHANNEL_CHATS_CAPABILITY)) return new Set();
-    const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
-    const channels = await reads("GET", CHANNEL_ROUTES.list, decodeChannelSummaries);
-    return new Set(
+  const ownersOfAgents = async (serverId: string, agentIds: readonly string[] | undefined) => {
+    if (!agentIds) return { owners: undefined, keeps: null };
+    const agents = new Set(agentIds);
+    const channels = has(serverId, CHANNEL_CHATS_CAPABILITY)
+      ? await sharedRoutineReads(queryScope, serverId, teamApi(serverId))(
+          "GET",
+          CHANNEL_ROUTES.list,
+          decodeChannelSummaries,
+        )
+      : [];
+    const channelIds = new Set(
       channels
-        .filter(({ archived, members }) => !archived && members.some(({ agentId }) => wanted.has(agentId)))
+        .filter(({ archived, members }) => !archived && members.some(({ agentId }) => agents.has(agentId)))
         .map(({ id }) => id),
     );
+    return {
+      owners: [
+        ...[...agents].map((agentId): RoutineCalendarOwner => ({ kind: "agent", agentId })),
+        ...[...channelIds].map((channelId): RoutineCalendarOwner => ({ kind: "channel", channelId })),
+      ],
+      keeps: (owner: RoutineCalendarOwner) =>
+        owner.kind === "agent" ? agents.has(owner.agentId) : channelIds.has(owner.channelId),
+    };
   };
   const olderHostFilter = async (serverId: string, filter: RoutineCalendarFilter): Promise<OlderHostFilter> => {
-    const wanted = filter.agentIds ? new Set(filter.agentIds) : null;
-    const channels = await channelsWithAgents(serverId, wanted);
-    return {
-      ...calendarFilter(filter),
-      keeps: wanted
-        ? (owner) => (owner.kind === "agent" ? wanted.has(owner.agentId) : channels.has(owner.channelId))
-        : null,
-    };
+    const { keeps } = await ownersOfAgents(serverId, filter.agentIds);
+    return { ...calendarFilter(filter), keeps };
   };
   const visitOlderHostCalendar = async (
     serverId: string,
@@ -1094,13 +1102,7 @@ export function createHostRequestActions({
     visit: (row: CalendarRow) => void,
   ) => {
     const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
-    const wanted = agentIds ? new Set(agentIds) : null;
-    const wantedChannels = await channelsWithAgents(serverId, wanted);
-    const visitWanted = (row: CalendarRow) => {
-      const { owner } = row.routine;
-      if (!wanted || (owner.kind === "agent" ? wanted.has(owner.agentId) : wantedChannels.has(owner.channelId)))
-        visit(row);
-    };
+    const { owners, keeps } = await ownersOfAgents(serverId, agentIds);
     const input = { from: range.from.toISOString(), to: range.to.toISOString() };
     const pastEnd = Math.max(range.from.getTime() + 1, Math.min(range.to.getTime(), now.getTime()));
     const past = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
@@ -1108,24 +1110,15 @@ export function createHostRequestActions({
       : null;
     if (past) {
       const history = calendarRunHistory(past.runs);
-      for (const routine of past.routines) visitWanted({ routine, history: history.get(routine.id) ?? [] });
+      for (const routine of past.routines)
+        if (!keeps || keeps(routine.owner)) visit({ routine, history: history.get(routine.id) ?? [] });
       return;
     }
     await runTeamRequest(
       visitRoutineCalendar(
         range,
         now,
-        routineCalendarSource(
-          reads,
-          has(serverId, CHANNEL_CHATS_CAPABILITY),
-          onceRoutines(serverId),
-          wanted
-            ? [
-                ...[...wanted].map((agentId): RoutineCalendarOwner => ({ kind: "agent", agentId })),
-                ...[...wantedChannels].map((channelId): RoutineCalendarOwner => ({ kind: "channel", channelId })),
-              ]
-            : undefined,
-        ),
+        routineCalendarSource(reads, has(serverId, CHANNEL_CHATS_CAPABILITY), onceRoutines(serverId), owners),
         (row) => {
           visit(row);
           return true;

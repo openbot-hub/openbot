@@ -19,8 +19,13 @@ const SCHEDULE_WEEK_STARTS_ON = 1;
 type LoadRoutineMonth = MobileWorkspaceContextValue["loadRoutineMonth"];
 type LoadRoutineDay = MobileWorkspaceContextValue["loadRoutineDay"];
 
-export function phoneTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+const TIME_ZONE_TTL_MS = 60_000;
+let phoneTimeZoneCache: { timeZone: string; readAt: number } | null = null;
+
+export function phoneTimeZone(now = Date.now()): string {
+  if (!phoneTimeZoneCache || now - phoneTimeZoneCache.readAt >= TIME_ZONE_TTL_MS)
+    phoneTimeZoneCache = { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, readAt: now };
+  return phoneTimeZoneCache.timeZone;
 }
 
 export function daysBetween(from: CalendarDay, to: CalendarDay): number {

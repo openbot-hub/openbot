@@ -1,23 +1,13 @@
 import { isRoutineCalendar, type RoutineCalendar } from "../ipc-routines";
 import { isDynamicRecord, isNumber, isString } from "../runtime-values";
-import {
-  adminRoute,
-  count,
-  fields,
-  identifier,
-  list,
-  nullable,
-  type OptionalRouteCodec,
-  oneOf,
-  string,
-} from "./admin-wire";
+import { adminRoute, count, fields, list, nullable, type OptionalRouteCodec, oneOf, string } from "./admin-wire";
 import {
   calendarOverviewRequest,
   calendarOverviewResponse,
   isRoutineCalendarOverview,
   type RoutineCalendarOverview,
 } from "./routine-calendar-overview-v1";
-import { calendarRoutine } from "./routine-calendar-v1";
+import { calendarRoutine, calendarRun } from "./routine-calendar-v1";
 
 export const ROUTINE_CALENDAR_PAGES_CAPABILITY = "routine-calendar-pages-v1";
 export const ROUTINE_CALENDAR_PAGE_ROUTE = "/v1/routine-calendar/page";
@@ -34,13 +24,6 @@ export interface RoutineCalendarPage extends RoutineCalendar {
   overview?: RoutineCalendarOverview;
 }
 
-const run = fields({
-  id: string(256),
-  routineId: identifier,
-  at: string(40),
-  status: oneOf("scheduled", "queued", "running", "needs-attention", "succeeded", "failed", "interrupted", "cancelled"),
-});
-
 export const ROUTINE_CALENDAR_PAGE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     ROUTINE_CALENDAR_PAGE_ROUTE,
@@ -52,7 +35,7 @@ export const ROUTINE_CALENDAR_PAGE_CODECS: ReadonlyMap<string, OptionalRouteCode
       fields(
         {
           routines: list(calendarRoutine, 2048),
-          runs: list(run, 20000),
+          runs: list(calendarRun, 20000),
           total: count,
           days: list(fields({ day: string(10), count }), 12),
           next: nullable(string(1024)),

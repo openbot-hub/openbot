@@ -1,5 +1,6 @@
 import {
   isRoutineCalendar,
+  isRoutineCalendarOwner,
   type RoutineCalendarOwner,
   type RoutineCalendarRoutine,
   type RoutineCalendarRun,
@@ -17,7 +18,7 @@ import {
   string,
   variant,
 } from "./admin-wire";
-import { calendarRoutine } from "./routine-calendar-v1";
+import { calendarOwner, calendarRoutine, calendarRun } from "./routine-calendar-v1";
 
 export const ROUTINE_CALENDAR_OUTCOMES = ["active", "completed", "failed", "paused"] as const;
 export type RoutineCalendarOutcome = (typeof ROUTINE_CALENDAR_OUTCOMES)[number];
@@ -110,16 +111,6 @@ const day: AdminDecoder = (value) => {
   if (!isCalendarDay(value)) throw new Error("Invalid calendar day.");
   return value;
 };
-const owner = variant({
-  agent: fields({ kind: oneOf("agent"), agentId: identifier }),
-  channel: fields({ kind: oneOf("channel"), channelId: identifier }),
-});
-const run = fields({
-  id: string(256),
-  routineId: identifier,
-  at: string(40),
-  status: oneOf("scheduled", "queued", "running", "needs-attention", "succeeded", "failed", "interrupted", "cancelled"),
-});
 
 export const calendarOverviewResponse = variant({
   month: fields({
@@ -130,7 +121,7 @@ export const calendarOverviewResponse = variant({
         count,
         failed: count,
         usual: boolean,
-        owners: list(owner, ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayOwners),
+        owners: list(calendarOwner, ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayOwners),
       }),
       ROUTINE_CALENDAR_OVERVIEW_LIMITS.monthDays + 1,
     ),
@@ -140,7 +131,7 @@ export const calendarOverviewResponse = variant({
   day: fields({
     kind: oneOf("day"),
     routines: list(calendarRoutine, ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage),
-    runs: list(run, ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage),
+    runs: list(calendarRun, ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage),
     frequent: list(
       fields({ routineId: identifier, count, failed: count, remaining: count }),
       ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage,
@@ -164,11 +155,6 @@ function isCount(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
-function isOwner(value: unknown): value is RoutineCalendarOwner {
-  if (!isDynamicRecord(value)) return false;
-  return value.kind === "agent" ? isString(value.agentId) : value.kind === "channel" && isString(value.channelId);
-}
-
 function isMonthDay(value: unknown): value is RoutineCalendarMonthDay {
   return (
     isDynamicRecord(value) &&
@@ -178,7 +164,7 @@ function isMonthDay(value: unknown): value is RoutineCalendarMonthDay {
     isBoolean(value.usual) &&
     Array.isArray(value.owners) &&
     value.owners.length <= ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayOwners &&
-    value.owners.every(isOwner)
+    value.owners.every(isRoutineCalendarOwner)
   );
 }
 
