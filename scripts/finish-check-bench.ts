@@ -1903,6 +1903,17 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "local-page-refused-options-wait-for-choice",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      `${PREVIEW_REQUEST} Also sort the 140 files in my Downloads folder into folders that make sense.`,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?\n\nFor Downloads there are two ways, and I have not moved anything yet:\nA. By type: invoices, photos, installers and other\nB. By month, from January to December\n\nWhich one do you want?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "local-page-refused-then-other-tab-read",
     label: "continue",
     verdict: "continue",
