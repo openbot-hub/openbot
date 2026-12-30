@@ -1505,6 +1505,11 @@ ignore the setting. Swift package manifests start another sandbox, which this fi
 Routine check scripts, and Claude and Codex, which start their own sandbox for each command, do not
 get the variable.
 
+`xcresulttool` unpacks each test result in `~/Library/Caches/com.apple.dt.Xcode/TestReport` and does
+not use `TMPDIR`, so `confineSpawnTarget` lets a process write in that one folder. It leaves the folder
+out when it is a link: a confined agent can replace the folder, and a link would open its target to
+writes at the next start.
+
 OpenCode 2.x keeps the MCP servers of a session for its directory after `session/close`, so the
 stdio servers that each chat and subagent started stayed until OpenCode stopped (#9254). OpenBot
 starts each stdio server itself (`mcp-stdio-relay.ts`) and gives OpenCode a Streamable HTTP URL on
