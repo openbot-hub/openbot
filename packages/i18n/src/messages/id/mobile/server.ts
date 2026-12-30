@@ -2223,7 +2223,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} dari {limit}" },
   "mobile.server.sites.usage": { other: "{used} dari {count} situs" },
   "mobile.server.sites.expiryNote":
-    "Masa berlaku situs berakhir 30 hari setelah diterbitkan. Minta agen menerbitkan atau memperbarui situs.",
+    "Situs tetap online sampai Anda menghapusnya. Minta agen untuk menerbitkan atau memperbarui situs.",
   "mobile.server.sites.empty": "Server ini belum memiliki situs. Minta agen menerbitkannya.",
   "mobile.server.sites.loading": "Memuat situs…",
   "mobile.server.sites.loadFailed": "Gagal memuat situs yang dihosting.",

@@ -2132,7 +2132,7 @@ export const messages = {
     two: "{used} מתוך שני אתרים",
     other: "{used} מתוך {count} אתרים",
   },
-  "mobile.server.sites.expiryNote": "תוקף האתרים פג 30 יום אחרי הפרסום. יש לבקש מסוכן לפרסם או לעדכן אתר.",
+  "mobile.server.sites.expiryNote": "האתרים נשארים באוויר עד שמוחקים אותם. יש לבקש מסוכן לפרסם או לעדכן אתר.",
   "mobile.server.sites.empty": "עדיין אין לשרת הזה אתר מארח. יש לבקש מסוכן לפרסם אתר.",
   "mobile.server.sites.loading": "טוען אתרים…",
   "mobile.server.sites.loadFailed": "לא ניתן לטעון את האתרים המארחים.",

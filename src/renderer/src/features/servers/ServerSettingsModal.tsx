@@ -26,6 +26,8 @@ import "@openbot/ui/features/servers/server-links.css";
 import "@openbot/ui/features/import/agent-import.css";
 import "@openbot/ui/features/transfer/instance-transfer.css";
 import "@openbot/ui/features/settings/settings-hosted-sites.css";
+import "@openbot/ui/features/game-studio/site-modal.css";
+import "@openbot/ui/features/game-studio/studio-explore-cover.css";
 import "@openbot/ui/features/settings/github-connector.css";
 import "@openbot/ui/features/settings/onepassword-connector.css";
 import "./server-mcp.css";
@@ -79,6 +81,7 @@ import {
 import { SettingsHostedSitesTab } from "@openbot/ui/features/settings/SettingsHostedSitesTab";
 import {
   createSettingsHostedSitesStore,
+  type HostedSiteApps,
   type HostedSiteDeleteResult,
 } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { useText } from "@openbot/ui/text";
@@ -250,7 +253,9 @@ export interface ServerSettingsModalProps {
 }
 
 export interface ServerHostedSitesOptions {
-  api: Pick<HostedSitesDesktopApi, "list" | "delete">;
+  api: Pick<HostedSitesDesktopApi, "list" | "delete"> &
+    Partial<Pick<HostedSitesDesktopApi, "setLiveCreditCap" | "buySiteSlots">>;
+  apps?: HostedSiteApps | undefined;
   onOpenSite: (url: string) => void;
   trackDelete?: () => (result: HostedSiteDeleteResult) => void;
   onSeePlans?: (() => void) | undefined;
@@ -706,6 +711,9 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       get hostedSitesApi() {
         return props.hostedSites?.api;
       },
+      get apps() {
+        return props.hostedSites?.apps;
+      },
       get trackDelete() {
         return props.hostedSites?.trackDelete;
       },
@@ -754,6 +762,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         roles.resetForServer();
         audit.resetForServer();
         agents.resetForServer();
+        hostedSites.resetForServer();
       }
       if (!editing) general.syncFromServer(name, logoUrl);
     },

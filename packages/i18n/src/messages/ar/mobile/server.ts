@@ -2351,7 +2351,7 @@ export const messages = {
     many: "{used} من {count} موقعًا",
     other: "{used} من {count} موقع",
   },
-  "mobile.server.sites.expiryNote": "تنتهي صلاحية المواقع بعد 30 يومًا من النشر. اطلب من وكيل نشر موقع أو تحديثه.",
+  "mobile.server.sites.expiryNote": "تبقى المواقع متاحة حتى تحذفها. اطلب من وكيل نشر موقع أو تحديثه.",
   "mobile.server.sites.empty": "لا يضم هذا الخادم موقعًا مستضافًا بعد. اطلب من وكيل نشر موقع.",
   "mobile.server.sites.loading": "جارٍ تحميل المواقع…",
   "mobile.server.sites.loadFailed": "تعذّر تحميل المواقع المستضافة.",

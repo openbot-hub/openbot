@@ -10,6 +10,7 @@ import { hostListResponse } from "../src/server/host-list-route";
 import { replicaD1, replicaShowsClientWrites } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import {
+  enforceMarketplaceMutationRateLimit,
   hostedServerErrorResponse,
   requestAccountAttribution,
   requestAccountDeletion,
@@ -26,6 +27,7 @@ import {
   requestReferrals,
   requestRemoteControlPlane,
   requestSessionStartTicketOn,
+  requestStudioExplore,
   requestTeamInviteEmailDelivery,
   schedule,
 } from "../src/server/request-auth";
@@ -207,6 +209,8 @@ const hostList = createWorkerHandler((request) => {
       accountDeletion: requestAccountDeletion,
       avatarBucket: requestAvatarBucket,
       hostedSites: requestHostedSiteService,
+      studioExplore: requestStudioExplore,
+      enforceRemixRateLimit: (userId) => enforceMarketplaceMutationRateLimit("mutation", userId),
       sourceIp: requestSourceIp,
       errorResponse: hostedServerErrorResponse,
     });

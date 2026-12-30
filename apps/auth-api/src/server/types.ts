@@ -76,6 +76,7 @@ export interface WorkerBindings {
   MEDIA_GATEWAY?: Fetcher;
   NEAR_INTENTS_PARTNER_KEY?: string;
   SITE_OPERATIONS_ADMIN_TOKEN?: string;
+  LIVE_CREDITS_SECRET?: string;
   SERVER_CLAIMS_ADMIN_TOKEN?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_ADMIN_AUD?: string;

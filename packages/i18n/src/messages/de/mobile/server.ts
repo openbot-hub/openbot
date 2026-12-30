@@ -1869,7 +1869,7 @@ export const messages = {
     other: "{used} von {count} Websites",
   },
   "mobile.server.sites.expiryNote":
-    "Websites laufen 30 Tage nach der Veröffentlichung ab. Bitte einen Agenten, eine Website zu veröffentlichen oder zu aktualisieren.",
+    "Websites bleiben online, bis du sie löschst. Bitte einen Agenten, eine Website zu veröffentlichen oder zu aktualisieren.",
   "mobile.server.sites.empty":
     "Dieser Server hat noch keine gehostete Website. Bitte einen Agenten, eine zu veröffentlichen.",
   "mobile.server.sites.loading": "Websites werden geladen…",

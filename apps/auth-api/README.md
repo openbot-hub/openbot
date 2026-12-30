@@ -449,6 +449,12 @@ GitHub Actions reads the remote-control secrets, `SKILLS_ADMIN_TOKEN`, `SITE_REP
 `SITE_OPERATIONS_ADMIN_TOKEN` and `SERVER_CLAIMS_ADMIN_TOKEN` from the `cloudflare-production` Environment. It includes
 them in Wrangler's temporary runtime secrets file.
 
+`LIVE_CREDITS_SECRET` lets the site router spend credits for shared apps (`POST /v1/internal/live-credits`).
+Set the same value as a Worker secret on this Worker and on the site router
+(`bunx wrangler secret put LIVE_CREDITS_SECRET` in `apps/auth-api` and in `apps/site-router`). Deploys keep
+the values. Without it, or with two different values, a shared app stops at the free monthly allowance and
+spends no credits, also when its owner set a monthly limit.
+
 Cloudflare Access also protects the admin routes (`/v1/skills/admin/`, `/v1/marketplace/agents/admin/`,
 `/v1/sites/admin/` and `/v2/admin/`). When the Worker variables `CF_ACCESS_TEAM_DOMAIN` (for example
 `<team>.cloudflareaccess.com`) and `CF_ACCESS_ADMIN_AUD` (the AUD tag of the Access application) are

@@ -771,6 +771,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Tüm bilgisayar ve telefonlardaki oturumlarınız",
   "settings.profile.deletion.dialog.deletedServers":
     "Sunucularınızın OpenBot bağlantısı, üyelikleriniz ve açık davetleriniz",
+  "settings.profile.deletion.dialog.deletedSites": "Web siteleriniz ve “Keşfet” bölümündeki uygulamalarınız",
   "settings.profile.deletion.dialog.kept": "Kalanlar",
   "settings.profile.deletion.dialog.keptLocal":
     "Bilgisayarlarınızdaki ve sunucularınızdaki ajanlar, sohbetler ve dosyalar. Bunlar oradan hiç ayrılmadı.",
@@ -845,13 +846,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Oturum açmış tüm sunucu üyeleri, bu bilgisayar boştayken güncelleme isteyebilir. Sahipler ve yöneticiler yeniden başlatmayı da zorlayabilir.",
   "settings.hostedSites.title": "Yayımlanan siteler",
+  "settings.hostedSites.edits": "Yeni düzenlemeler",
+  "settings.hostedSites.paused": "Duraklatıldı",
+  "settings.hostedSites.manage": "Yönet",
+  "settings.hostedSites.manageLabel": "{title} sitesini yönet",
+  "settings.hostedSites.delete": "Siteyi sil",
   "settings.hostedSites.unavailable": "Site barındırma şu an yapılamıyor.",
   "settings.hostedSites.usage": { one: "{count} siteden {used} tanesi", other: "{count} siteden {used} tanesi" },
-  "settings.hostedSites.expiryNote":
-    "Siteler yayımlandıktan 30 gün sonra sona erer. Bir ajandan siteyi yayımlamasını veya güncellemesini isteyin.",
   "settings.hostedSites.empty": "Bu sunucunun henüz barındırılan bir sitesi yok. Bir ajandan yayımlamasını isteyin.",
-  "settings.hostedSites.expires": "{date} tarihinde sona erer",
-  "settings.hostedSites.expiryUnavailable": "Bitiş tarihi kullanılamıyor",
+  "settings.hostedSites.limitSaveFailed": "Sınır kaydedilemedi.",
+  "settings.hostedSites.slotBuyFailed": "Site yeri eklenemedi.",
   "settings.hostedSites.blocked": "Erişime kapalı",
   "settings.hostedSites.unlinked": "Bir sunucuya bağlı değil",
   "settings.hostedSites.openLabel": "Aç: {hostname}",
@@ -964,7 +968,7 @@ export const messages = {
     "OpenBot konuşmanızın bittiğini bu bilgisayarda algılar. Sözlerinizi aşağıdaki duraklama süresi dolmadan gönderebilir.",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
-    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex ve Gemini canlı ses sonu kendisi bulur.",
+    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. GPT ve Gemini canlı ses sonu kendisi bulur.",
   "settings.voice.pause.seconds": "{seconds} sn",
   "settings.voice.pause.custom": "Özel",
   "settings.voice.pause.range": "{min} ile {max} saniye arasında bir değer girin.",
@@ -989,11 +993,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Yanıtları sesli oku",
   "settings.voice.speech.readReplies.description":
     "Bir mesajı dikte ettiğinizde yanıt sesli okunur. Durdurmak için yeniden dikte edin.",
-  "settings.voice.speech.codexLive.title": "Codex canlı ses",
+  "settings.voice.speech.codexLive.title": "GPT canlı ses",
   "settings.voice.speech.codexLive.description":
-    "Herhangi bir ajanla sesli konuşmalar, Codex oturumunla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+    "Herhangi bir ajanla sesli konuşmalar, ChatGPT oturumunla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Herhangi bir ajanla sesli konuşmalar, sunucunun Codex oturumuyla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+    "Herhangi bir ajanla sesli konuşmalar, sunucunun ChatGPT oturumuyla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
   "settings.voice.geminiLive.title": "Gemini canlı ses",
   "settings.voice.geminiLive.description":
     "Herhangi bir ajanla sesli konuşmalar, Gemini API anahtarınla Gemini 4 Live'ı kullanır. Sesin, isteklerin ve ajanın yanıtları Google'a gider.",
@@ -1129,10 +1133,10 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Konuştuğunuz dilleri seçin. TinyASR İngilizce ve buradaki her dil için küçük bir paket yükler ve bunları otomatik algılar.",
   "settings.voice.languages.description":
-    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
+    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. GPT canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
   "settings.voice.languages.dialogDescription":
-    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. Codex canlı ses de bu dilleri duymayı bekler.",
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. GPT canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.search": "Dil ara",
   "settings.voice.languages.chosen": "Dilleriniz",
   "settings.voice.languages.all": "Tüm diller",

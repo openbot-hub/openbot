@@ -129,6 +129,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "聽寫預設安裝英語和您選擇的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
   "composer.voice.languageNotice.action": "我說其他語言",
+  "composer.voice.gptLiveNotice":
+    "這次語音對話使用本機的聲音。GPT 即時語音可以透過你的 ChatGPT 登入與你即時對話。這時你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT 即時語音已關閉。它會透過伺服器的 ChatGPT 登入與你即時對話。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.action": "使用 GPT 即時語音",
+  "composer.voice.gptLiveNotice.saved": "GPT 即時語音已開啟。將從下一次語音對話開始使用。",
   "composer.send.saveQueued": "儲存排隊中的訊息",
   "composer.send.voice": "發出語音訊息",
   "composer.send.message": "發出訊息",
