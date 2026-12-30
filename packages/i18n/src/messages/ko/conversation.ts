@@ -206,6 +206,8 @@ export const messages = {
   "conversation.voice.wordsKept": "에이전트가 마지막 말을 받지 못했어요. 그 말은 해당 채팅의 메시지 입력란에 있어요.",
   "conversation.voice.notSent": "메시지를 보내지 못했어요. 다시 말씀해 주세요.",
   "conversation.voice.openSettings": "음성 설정",
+  "conversation.voice.settingsPath": "설정 → 음성",
+  "conversation.voice.providersPath": "서버 설정 → 제공자",
   "conversation.voice.replyFailed": "에이전트가 답하지 못했어요. 채팅에서 이유를 확인하세요.",
   "conversation.voice.offline": "서버에 연결되지 않았어요. 다시 연결되면 대화를 이어갈게요.",
   "conversation.speech.label": "{name}이(가) 답변을 소리 내어 읽어요",

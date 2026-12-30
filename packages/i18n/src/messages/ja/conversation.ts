@@ -207,6 +207,8 @@ export const messages = {
     "最後の言葉はエージェントに届きませんでした。そのチャットのメッセージ欄に残っています。",
   "conversation.voice.notSent": "メッセージを送信できませんでした。もう一度話してください。",
   "conversation.voice.openSettings": "音声設定",
+  "conversation.voice.settingsPath": "設定 → 音声",
+  "conversation.voice.providersPath": "サーバー設定 → プロバイダー",
   "conversation.voice.replyFailed": "エージェントが応答できませんでした。理由はチャットに表示されています。",
   "conversation.voice.offline": "サーバーに接続していません。再接続すると会話を続けます。",
   "conversation.speech.label": "{name} が返信を読み上げています",

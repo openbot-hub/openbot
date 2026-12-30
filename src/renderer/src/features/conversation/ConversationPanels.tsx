@@ -21,6 +21,7 @@ import { MCP_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-acce
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-command-v1";
 import { SPREADSHEET_CELLS_CAPABILITY } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
+import { sourceText } from "@openbot/i18n/source";
 import type { MeetAction } from "@openbot/team-client/meet-transcript";
 import { classifyFailure } from "@openbot/telemetry";
 import { PanelResizer } from "@openbot/ui/components/PanelResizer";
@@ -53,7 +54,7 @@ import type {
 import { SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
 import { agentThreadHoldText } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { ThreadsPane } from "@openbot/ui/features/conversation/threads/ThreadsPane";
-import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
+import { type VoiceErrorLink, VoicePill } from "@openbot/ui/features/conversation/VoicePill";
 import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
 import { actionToast } from "../../action-toast";
@@ -343,6 +344,16 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     "settingsHelp" in conversation && conversation.settingsHelp()
       ? props.appSettingOpener?.("voice.dictation")
       : undefined;
+  const { t, sourceText: localizeSourceText } = useText();
+  const errorLinks = createMemo<readonly VoiceErrorLink[]>(() => {
+    if (conversation.error() !== localizeSourceText(sourceText("error.voice.live.chooseAccount"))) return [];
+    const openVoice = props.appSettingOpener?.("voice.codex-live");
+    const openProviders = props.onManageProviders;
+    return [
+      ...(openVoice ? [{ text: t("conversation.voice.settingsPath"), onOpen: openVoice }] : []),
+      ...(openProviders ? [{ text: t("conversation.voice.providersPath"), onOpen: openProviders }] : []),
+    ];
+  });
   return (
     <Show when={pillAgent()}>
       {(agent) => (
@@ -352,6 +363,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
           muted={conversation.muted()}
           levels={conversation.levels()}
           error={conversation.error()}
+          errorLinks={errorLinks()}
           onOpenVoiceSettings={openVoiceSettings()}
           downloadProgress={conversation.downloadProgress()}
           onToggleMute={conversation.toggleMute}

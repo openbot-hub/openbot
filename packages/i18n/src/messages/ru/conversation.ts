@@ -219,6 +219,8 @@ export const messages = {
   "conversation.voice.wordsKept": "Агент не получил ваши последние слова. Они в поле сообщения его чата.",
   "conversation.voice.notSent": "Сообщение не отправлено. Скажите ещё раз.",
   "conversation.voice.openSettings": "Настройки голоса",
+  "conversation.voice.settingsPath": "Настройки → Голос",
+  "conversation.voice.providersPath": "Настройки сервера → Провайдеры",
   "conversation.voice.replyFailed": "Агент не смог ответить. Причина указана в чате.",
   "conversation.voice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "conversation.speech.label": "{name} читает ответ вслух",

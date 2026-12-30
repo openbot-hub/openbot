@@ -200,6 +200,8 @@ export const messages = {
   "conversation.voice.wordsKept": "助手没有收到你最后说的话。这些话在其聊天的消息框中。",
   "conversation.voice.notSent": "消息未发送。请再说一遍。",
   "conversation.voice.openSettings": "语音设置",
+  "conversation.voice.settingsPath": "设置 → 语音",
+  "conversation.voice.providersPath": "服务器设置 → 服务商",
   "conversation.voice.replyFailed": "助手无法回答。聊天中显示了原因。",
   "conversation.voice.offline": "服务器未连接。重新连接后，对话将继续。",
   "conversation.speech.label": "{name} 会朗读回复",

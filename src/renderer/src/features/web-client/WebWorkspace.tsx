@@ -1302,11 +1302,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let keyboardFocusNonce = 0;
   const [followUpsFocusRequest, setFollowUpsFocusRequest] = createSignal<number | null>(null);
   let followUpsFocusNonce = 0;
+  const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
+  let liveVoiceFocusNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
+    setLiveVoiceFocusRequest(null);
   });
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
@@ -4182,7 +4185,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       openAccountSettings();
     },
   });
+  const openLiveVoiceSettings = () => {
+    setLiveVoiceFocusRequest(++liveVoiceFocusNonce);
+    openAccountSettings();
+  };
   const webSettingOpener = (id: string) => {
+    if (id === "voice.codex-live") return openLiveVoiceSettings;
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
     return () => followUps.search()?.open();
@@ -5198,6 +5206,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         notificationFocusRequest={notificationFocusRequest()}
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
+                        liveVoiceFocusRequest={liveVoiceFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}

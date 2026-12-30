@@ -206,6 +206,8 @@ export const messages = {
     "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "conversation.voice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "conversation.voice.openSettings": "Pengaturan suara",
+  "conversation.voice.settingsPath": "Pengaturan → Suara",
+  "conversation.voice.providersPath": "Pengaturan server → Penyedia",
   "conversation.voice.replyFailed": "Agen tidak dapat menjawab. Alasannya ada di obrolan.",
   "conversation.voice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "conversation.speech.label": "{name} membacakan balasan",

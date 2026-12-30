@@ -211,6 +211,8 @@ export const messages = {
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "conversation.voice.notSent": "Het bericht is niet verstuurd. Spreek opnieuw.",
   "conversation.voice.openSettings": "Spraakinstellingen",
+  "conversation.voice.settingsPath": "Instellingen → Spraak",
+  "conversation.voice.providersPath": "Serverinstellingen → Aanbieders",
   "conversation.voice.replyFailed": "De agent kon niet antwoorden. De chat toont de reden.",
   "conversation.voice.offline": "De server is niet verbonden. Het gesprek gaat verder zodra hij weer verbonden is.",
   "conversation.speech.label": "{name} leest het antwoord voor",

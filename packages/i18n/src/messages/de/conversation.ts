@@ -210,6 +210,8 @@ export const messages = {
     "Der Agent hat deine letzten Worte nicht erhalten. Sie stehen im Nachrichtenfeld seines Chats.",
   "conversation.voice.notSent": "Die Nachricht wurde nicht gesendet. Sprich noch einmal.",
   "conversation.voice.openSettings": "Diktateinstellungen",
+  "conversation.voice.settingsPath": "Einstellungen → Sprache",
+  "conversation.voice.providersPath": "Servereinstellungen → Anbieter",
   "conversation.voice.replyFailed": "Der Agent konnte nicht antworten. Der Chat zeigt den Grund.",
   "conversation.voice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",

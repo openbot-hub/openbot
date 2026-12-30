@@ -205,6 +205,8 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.wordsKept": "The agent did not get your last words. They are in the message box of its chat.",
   "conversation.voice.notSent": "The message was not sent. Speak again.",
   "conversation.voice.openSettings": "Voice settings",
+  "conversation.voice.settingsPath": "Settings → Voice",
+  "conversation.voice.providersPath": "Server settings → Providers",
   "conversation.voice.replyFailed": "The agent could not answer. The chat shows the reason.",
   "conversation.voice.offline": "The server is not connected. The conversation continues when it connects again.",
   "conversation.speech.label": "{name} reads the reply aloud",

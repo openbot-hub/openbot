@@ -144,6 +144,7 @@ export interface WebAccountSettingsProps {
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
   keyboardFocusRequest?: number | null | undefined;
   followUpsFocusRequest?: number | null | undefined;
+  liveVoiceFocusRequest?: number | null | undefined;
   extensionSignInReloadKey?: unknown;
   server: ServerSummary | undefined;
   usage: UsagePort;
@@ -242,6 +243,16 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => (props.open ? props.followUpsFocusRequest : null),
     (request) => {
       if (request) setActiveTab("proactivity");
+    },
+  );
+  let liveVoiceCard: HTMLDivElement | undefined;
+  createEffect(
+    () => (props.open ? props.liveVoiceFocusRequest : null),
+    (request) => {
+      if (!request) return;
+      setActiveTab("preferences");
+      const frame = requestAnimationFrame(() => liveVoiceCard?.scrollIntoView({ block: "center" }));
+      return () => cancelAnimationFrame(frame);
     },
   );
   createEffect(
@@ -459,7 +470,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             </ItemGroup>
           </SettingsSection>
           <SettingsSection title={t("settings.voice.live.section")}>
-            <ItemGroup class="settings-modal-card">
+            <ItemGroup
+              ref={(element: HTMLDivElement) => {
+                liveVoiceCard = element;
+              }}
+              class="settings-modal-card"
+            >
               <SwitchField
                 checked={webLiveVoice()}
                 onChange={(checked) => setWebLiveVoice(checked)}
