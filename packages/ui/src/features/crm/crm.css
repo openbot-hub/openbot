@@ -121,7 +121,7 @@
   display: inline-flex;
 }
 
-.crm-review-avatars > * + * {
+.crm-review-avatars > .agent-avatar + .agent-avatar {
   margin-left: calc(var(--openbot-space-1-5) * -1);
 }
 
