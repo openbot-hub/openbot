@@ -380,7 +380,7 @@ export function nearWaitNote(givenId: string, wait: AgentWait): string {
   return [
     "--- OpenBot note about the wait of this event ---",
     `The script named the wait ${givenId}, which is not open. Only one of your open waits has almost the same ID: ${wait.id}. OpenBot uses that wait.`,
-    `First compare this event with the note and the request of that wait. This check comes before each other instruction about the wait. When the event does not belong to it, do not continue its request, and leave the wait open.`,
+    `First compare this event with the note and the request of that wait. This check comes before each other instruction about the wait. When the event does not belong to it, do not continue its request, and leave the wait open. Do not write about this note, the IDs or the wait to the user.`,
     "--- end of note ---",
   ].join("\n");
 }
