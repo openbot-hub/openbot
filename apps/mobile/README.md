@@ -607,9 +607,11 @@ conversation settings, GPT live voice and Gemini live voice. Only one live voice
   phone, cloud), and a native search bar searches them. The first table holds the models with a
   grade of B or better for each preferred language; the second holds the rest. A row shows the
   description, the grades (one grade for each language, or the weakest one for 3 or more
-  languages), and the speed. Tapping a row shows the size and where the model runs, with Use,
-  Download, Stop, Remove (not for the model in use) or Set up (a cloud model with no key, or a
-  voice server that is not set up).
+  languages), and the speed. Tapping a row shows one line with "In use", the size and where the model
+  runs, with the actions as ghost buttons on the right of the same line (they wrap below it when there is no
+  room): Remove, Set up of a ready model, and then the next step, which is Use, Download, Stop, or Set up (a
+  cloud model with no key, or a voice server that is not set up). The model in use shows only its size, or its
+  place when it has no size.
 - The models on the phone come from `@openbot/contracts/speech-models` with pinned revisions and
   SHA-256: Parakeet v3, Parakeet Ultra (the sherpa-onnx int8 conversion
   `tpmaerk/parakeet-ultra-sherpa-onnx-int8` of `moondream/parakeet-ultra`, loaded like Parakeet v3),
@@ -618,7 +620,7 @@ conversation settings, GPT live voice and Gemini live voice. Only one live voice
   saved under the Whisper turbo file names and loaded with `loadWhisperRecognizer`) and SenseVoice
   Small (`loadSenseVoiceRecognizer`, automatic language, digits for numbers).
 - Settings > Voice shows no settings of one model. Supertonic 3 (voice and Listen) and the phone
-  recognizer (its language) have a Set up link on the model page when they are ready, which opens
+  recognizer (its language) have a Set up button on the model page when they are ready, which opens
   `settings/voice-model-setup?model=supertonic|phone-recognizer`.
 - Only my voice (`settings/voice-profile`) downloads the CAM++ speaker model
   (`voice-profile.ts`, pinned revision and SHA-256), records about 10 s of the user reading a text
@@ -635,7 +637,7 @@ conversation settings, GPT live voice and Gemini live voice. Only one live voice
   start sound plays with `playPcm` when the microphone is open and listening for the first time, so the
   echo canceller removes it from the capture. The end sound plays with `playCue`, so the stop of the
   capture engine does not cut it.
-- Cloud and server models have a Set up link on the model page: ElevenLabs (`settings/elevenlabs`:
+- Cloud and server models have a Set up button on the model page: ElevenLabs (`settings/elevenlabs`:
   key, voice, Listen, remove key), Groq (`settings/groq`: key, remove key) and the voice server
   (`settings/voice-server`). Groq Whisper large-v3 turbo records the turn and sends it as one WAV
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
