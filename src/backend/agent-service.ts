@@ -4983,9 +4983,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.agent.automationPayloadTooLong", { limit: INPUT_LIMITS.automationPayload }));
       }
     });
-    return yield* this.#routines
-      .runWithPayload({ ...input, source: "script" })
-      .pipe(toLifecycleFailed("run routine from automation"));
+    return yield* this.#routines.runForScript(input).pipe(toLifecycleFailed("run routine from automation"));
   }).bind(this);
 
   automationRunCommand(input: TestRoutineInput): string {
