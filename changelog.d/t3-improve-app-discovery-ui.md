@@ -16,8 +16,8 @@
 - App Studio has a new icon and a new cover picture that show an app, not a game controller.
 - App Studio has browser-style tabs again: each open app has a tab that you can move and close. **Explore** is
   always the first tab. **New app** and **Explore** are also at the top of the app list.
-- Each app in App Studio has its own icon and color. The app list shows **Live** or **Paused**
-  next to an app that you share.
+- Each app in App Studio has its own icon and color. The apps that you share are in a **Live** section at the top of
+  the app list.
 - The right side of App Studio opens only while your app runs. The rest of the time the chat gets the full width.
 - Shared App Studio apps and other sites on `openbot.site` no longer expire. They stay online until you stop
   sharing them, delete the app or delete your account.

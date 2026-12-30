@@ -225,14 +225,14 @@ export function GameStudioScreen(props: StudioScreenProps) {
   const narrow = createNarrowWindow();
   const [listHidden, setListHidden] = createSignal(readStudioListHidden());
   const [exploreRefresh, setExploreRefresh] = createSignal(0);
-  const [sharedStates, setSharedStates] = createSignal<Readonly<Record<string, StudioSharedProjectState>>>({});
   let sharedRefreshToken = 0;
   function refreshSharedStates() {
     const firstId = props.projects[0]?.id;
     const host = props.port.exploreHost;
     const token = ++sharedRefreshToken;
-    if (!firstId || !host || !supportsExploreHost()) {
-      setSharedStates({});
+    if (!props.ready || !firstId) return;
+    if (!host || !supportsExploreHost()) {
+      draft.setSharedStates({});
       return;
     }
     void host({ kind: "statuses", agentId: firstId })
@@ -248,7 +248,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
             liveCreditsUsed: item.liveCreditsUsed ?? 0,
           };
         }
-        setSharedStates(next);
+        draft.setSharedStates(next);
       })
       .catch(() => undefined);
   }
@@ -474,7 +474,14 @@ export function GameStudioScreen(props: StudioScreenProps) {
     props.projects.map((project) => `${project.id}:${props.states?.[project.id]?.kind ?? ""}`).join(","),
   );
   const sharedStatesKey = createMemo(() =>
-    JSON.stringify([supportsExploreHost(), props.projects[0]?.id, props.server?.id, workingKey(), selected()]),
+    JSON.stringify([
+      props.ready,
+      supportsExploreHost(),
+      props.projects[0]?.id,
+      props.server?.id,
+      workingKey(),
+      selected(),
+    ]),
   );
   createEffect(sharedStatesKey, () => untrack(refreshSharedStates));
   return (
@@ -482,7 +489,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
       projects={projects()}
       selected={selected()}
       states={props.states}
-      sharedStates={sharedStates()}
+      sharedStates={draft.state.sharedStates}
       panels={panels()}
       narrow={narrow()}
       listHidden={listHidden()}

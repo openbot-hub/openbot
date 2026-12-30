@@ -11,7 +11,7 @@ import {
   Plus,
   Trash2,
 } from "@openbot/ui";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { TypingDots } from "../../components/TypingDots";
 import { useText } from "../../text";
 import { SidebarWaitIcon } from "../sidebar/SidebarAgentIndicator";
@@ -129,11 +129,9 @@ function StudioProjectRow(props: {
           <Show when={props.shared}>
             {(shared) => (
               <span class="studio-row-site" data-state={sharedSiteState(shared())} title={sharedLabel()}>
-                <span aria-hidden="true">
-                  {t(
-                    sharedSiteState(shared()) === "paused" ? "settings.hostedSites.paused" : "app.gameStudio.shareLive",
-                  )}
-                </span>
+                <Show when={sharedSiteState(shared()) === "paused"}>
+                  <span aria-hidden="true">{t("settings.hostedSites.paused")}</span>
+                </Show>
                 <span class="sr-only">{sharedLabel()}</span>
               </span>
             )}
@@ -205,6 +203,27 @@ export function StudioProjectList(
   const { t } = useText();
   const newCurrent = () => (!props.exploreOpen && props.selected === null ? "page" : undefined);
   const exploreCurrent = () => (props.exploreOpen ? "page" : undefined);
+  const liveTitle = createUniqueId();
+  const othersTitle = createUniqueId();
+  const live = createMemo(() => props.projects.filter((project) => props.sharedStates?.[project.id]));
+  const others = createMemo(() => props.projects.filter((project) => !props.sharedStates?.[project.id]));
+  const rows = (projects: () => readonly StudioListProject[], title: string) => (
+    <ul aria-labelledby={live().length ? title : undefined}>
+      <For each={projects()} keyed={(project) => project.id}>
+        {(project) => (
+          <StudioProjectRow
+            project={project()}
+            selected={!props.exploreOpen && props.selected === project().id}
+            state={props.states?.[project().id]}
+            shared={props.sharedStates?.[project().id]}
+            onSelect={() => props.onSelect(project().id)}
+            onRename={props.onRename && (() => props.onRename?.(project().id))}
+            onDelete={props.onDelete && (() => props.onDelete?.(project().id))}
+          />
+        )}
+      </For>
+    </ul>
+  );
   return (
     <nav id={STUDIO_LIST_ID} class="studio-side" aria-label={t("app.gameStudio.projects")}>
       <div class="studio-side-links">
@@ -235,21 +254,22 @@ export function StudioProjectList(
           </div>
         </Show>
       </div>
-      <ul class="studio-rows">
-        <For each={props.projects} keyed={(project) => project.id}>
-          {(project) => (
-            <StudioProjectRow
-              project={project()}
-              selected={!props.exploreOpen && props.selected === project().id}
-              state={props.states?.[project().id]}
-              shared={props.sharedStates?.[project().id]}
-              onSelect={() => props.onSelect(project().id)}
-              onRename={props.onRename && (() => props.onRename?.(project().id))}
-              onDelete={props.onDelete && (() => props.onDelete?.(project().id))}
-            />
-          )}
-        </For>
-      </ul>
+      <div class="studio-rows" data-settling={props.sharedStates ? undefined : ""}>
+        <Show when={live().length}>
+          <h2 id={liveTitle} class="studio-rows-title" data-live="">
+            {t("app.gameStudio.shareLive")}
+          </h2>
+          {rows(live, liveTitle)}
+        </Show>
+        <Show when={others().length}>
+          <Show when={live().length}>
+            <h2 id={othersTitle} class="studio-rows-title">
+              {t("app.gameStudio.projects")}
+            </h2>
+          </Show>
+          {rows(others, othersTitle)}
+        </Show>
+      </div>
     </nav>
   );
 }

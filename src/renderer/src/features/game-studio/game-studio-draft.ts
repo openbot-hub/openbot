@@ -1,6 +1,7 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import type { CreationModelChoice } from "@openbot/ui/features/agents/agent-creation-model";
+import type { StudioSharedProjectState } from "@openbot/ui/features/game-studio/GameStudio";
 import type { StudioChatSize } from "@openbot/ui/features/game-studio/StudioProjectView";
 import { createEffect, createMemo, createRoot, createStore, getOwner, runWithOwner, untrack } from "solid-js";
 import { createStudioFiles } from "./studio-files";
@@ -42,6 +43,7 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     hide: string | null;
     model: StudioModelChoice | undefined;
     sending: boolean;
+    sharedStates: Record<string, StudioSharedProjectState> | undefined;
   }>({
     tabs: readStudioTabs(tabsKey, savedProject),
     projectId: savedProject,
@@ -55,6 +57,7 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     hide: null,
     model: undefined,
     sending: false,
+    sharedStates: undefined,
   });
   if (key) {
     createEffect(
@@ -155,6 +158,11 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       draft.chatSizes[id] = next;
     });
   }
+  function setSharedStates(states: Record<string, StudioSharedProjectState>) {
+    setState((draft) => {
+      draft.sharedStates = states;
+    });
+  }
   function changeProjectDraft(id: string, value: string) {
     setState((draft) => {
       if (value) draft.drafts[id] = value;
@@ -245,6 +253,7 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     finishHideRequest,
     forgetProject,
     resizeChat,
+    setSharedStates,
     changeProjectDraft,
     changePointed,
   };
