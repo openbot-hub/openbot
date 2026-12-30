@@ -4,13 +4,13 @@ import { detectAll } from "tinyld";
 const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "none" });
 
 const uzbekWords =
-  /(?<![\p{L}\p{N}])(?:ertaga|bugun|kecha|soat|daqiqa|keyin|oldin|bilan|uchun|poyezd\p{L}*|samolyot\p{L}*|uchrash\p{L}*|yetib|qoʻna\p{L}*|qo['’]na\p{L}*|ehtimol|balki|mening|sizning|bizning|boshlan\p{L}*|olamizmi|kerak|kutyap\p{L}*|yigʻilish\p{L}*|bekor|qoldiril\p{L}*|oʻzgartir\p{L}*|toshkent\p{L}*)(?![\p{L}\p{N}])/giu;
+  /(?<![\p{L}\p{N}])(?:ertaga|bugun|kecha|soat|daqiqa|keyin|oldin|bilan|uchun|poyezd\p{L}*|samolyot\p{L}*|uchrash\p{L}*|yetib|qo[\u02bb\u2018\u2019']na\p{L}*|ehtimol|balki|mening|sizning|bizning|boshlan\p{L}*|olamizmi|kerak|kutyap\p{L}*|yig[\u02bb\u2018\u2019']ilish\p{L}*|bekor|qoldiril\p{L}*|o[\u02bb\u2018\u2019']zgartir\p{L}*|toshkent\p{L}*)(?![\p{L}\p{N}])/giu;
 
 function looksUzbek(text: string): boolean {
   const matches = text.match(uzbekWords);
   if (!matches) return false;
-  if (matches.length >= 2) return true;
-  return /[og][\u02bb\u2018']/iu.test(text);
+  if (new Set(matches.map((word) => word.toLowerCase())).size >= 2) return true;
+  return /[og]\u02bb/iu.test(text);
 }
 
 export function languageOf(text: string, minimum = 0, expected?: string) {

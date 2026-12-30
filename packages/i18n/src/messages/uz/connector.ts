@@ -438,7 +438,7 @@ export const messages = {
     "Faqat “Oʻzingizga xabar” chatingiz va siz ruxsat bergan odamlar yoza oladi. Boshqa odamlar javob olmaydi. U oʻchirilganida, OpenBot notanish odamlarga kod bilan javob beradi.",
   "connector.whatsapp.workingMessage": "“Bajarilmoqda…” xabari",
   "connector.whatsapp.workingMessageDescription":
-    "Agent ishlayotganda OpenBot uni joylaydi, soʻng javob bilan almashtiradi. Oldingi soʻrovni kutayotgan soʻrov ham kutish xabarini oladi. Bu xabarlarni faqat “Oʻzingizga xabar” chatingiz oladi. Boshqa chatlar va guruhlar ularni olmaydi. “Shaxsiy raqam” oʻchirilganida, shaxsiy chat hali ham sizning “Jamoa aʼzosiga biriktirildi” matningizni va soʻrov toʻxtaganda yoki javobsiz tugaganda qisqa xabarni oladi. Faqat javobni joylash uchun oʻchiring.",
+    "Agent ishlayotganda OpenBot uni joylaydi, soʻng javob bilan almashtiradi. Oldingi soʻrovni kutayotgan soʻrov ham kutish xabarini oladi. Bu xabarlarni faqat “Oʻzingizga xabar” chatingiz oladi. Boshqa chatlar va guruhlar ularni olmaydi. “Shaxsiy raqam” oʻchirilganida, shaxsiy chat hali ham sizning “Jamoa aʼzosiga tayinlandi” matningizni va soʻrov toʻxtaganda yoki javobsiz tugaganda qisqa xabarni oladi. Faqat javobni joylash uchun oʻchiring.",
   "connector.whatsapp.statusReactions": "Holat reaksiyalari",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot xabar kelganda 👀 va javob tayyor boʻlganda ✅ reaksiyasini qoʻyadi. Reaksiyalar yubormaslik uchun oʻchiring.",
