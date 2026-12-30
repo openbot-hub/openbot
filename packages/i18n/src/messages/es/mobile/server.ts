@@ -1840,7 +1840,7 @@ export const messages = {
     other: "{used} de {count} sitios",
   },
   "mobile.server.sites.expiryNote":
-    "Los sitios caducan 30 días después de su publicación. Pide a un agente que publique o actualice un sitio.",
+    "Los sitios siguen en línea hasta que los elimines. Pide a un agente que publique o actualice un sitio.",
   "mobile.server.sites.empty": "Este servidor aún no tiene un sitio alojado. Pide a un agente que publique uno.",
   "mobile.server.sites.loading": "Cargando sitios…",
   "mobile.server.sites.loadFailed": "No se pudieron cargar los sitios alojados.",

@@ -77,7 +77,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         serverId={serverId}
         serverKind={serverId === LOCAL_SERVER_ID ? "local" : "remote"}
         revision={revision()}
-        previewOpen
+        alwaysOpen
         downloading={engine().downloading}
         building={engine().building.includes(agentId)}
         problem={engine().problems[agentId]}

@@ -143,6 +143,8 @@ const THREAD_CLOSING_LIMIT = 64;
 const CODEX_STOP_GRACE_MS = 10_000;
 const NEWEST_TURN_PAGE_SIZE = 5;
 const CODEX_STEER_GRACE_MS = 1_000;
+
+const SILENT_CODEX_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "reasoning", "contextCompaction"]);
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
 const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;
@@ -338,6 +340,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #threadEfforts = new Map<string, { model: string | null; effort: string }>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
   readonly #steers = new Map<string, SteerInFlight[]>();
+  readonly #unansweredSteers = new Map<string, SteerInFlight[]>();
   readonly #hearingModels = new Set<string>();
   readonly #turnModels = new Map<string, string>();
   readonly #userInputs = new Map<string, Set<string>>();
@@ -1736,6 +1739,25 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       clock.commands.messageAccepted();
       if (steer.input) this.#scheduleCommandWake(clock);
     }
+    this.#reportUnreadSteer(steer);
+  }
+
+  #steersLostAtExit(): SteerInFlight[] {
+    const unanswered = [...this.#unansweredSteers].flatMap(([turnKey, steers]) =>
+      this.#interruptedTurns.has(turnKey) ? [] : steers.map((steer) => ({ ...steer, turnEnd: "unread" as const })),
+    );
+    const unread = [...this.#steers].flatMap(([turnKey, steers]) => {
+      const turnEnd = this.#interruptedTurns.has(turnKey) ? ("stopped" as const) : ("unread" as const);
+      return steers.filter((steer) => steer.accepted).map((steer) => ({ ...steer, turnEnd }));
+    });
+    return [...unanswered, ...unread];
+  }
+
+  #noteSteerTaken(turnKey: string, steers: readonly SteerInFlight[]): void {
+    this.#unansweredSteers.set(turnKey, [...(this.#unansweredSteers.get(turnKey) ?? []), ...steers]);
+  }
+
+  #reportUnreadSteer(steer: SteerInFlight): void {
     if (steer.turnEnd === "running") return;
     const params = { threadId: steer.threadId, turnId: steer.turnId };
     this.emit(
@@ -1928,7 +1950,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #takeSteer(method: string, params: unknown, turnKey: string | null): void {
     if ((method !== "item/started" && method !== "item/completed") || turnKey === null || !isRecord(params)) return;
     const item = params.item;
-    if (!isRecord(item) || item.type !== "userMessage" || !isString(item.id)) return;
+    if (!isRecord(item)) return;
+    if (item.type === "agentMessage" || (method === "item/started" && !SILENT_CODEX_ITEMS.has(item.type)))
+      this.#unansweredSteers.delete(turnKey);
+    if (item.type !== "userMessage" || !isString(item.id)) return;
     const inputs = this.#userInputs.get(turnKey) ?? new Set<string>();
     if (inputs.has(item.id)) return;
     inputs.add(item.id);
@@ -1944,19 +1969,21 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (!steers) return;
     const continuation = isString(params.threadId) ? this.#continuations.get(params.threadId) : undefined;
     if (continuation?.deliveries) {
+      this.#noteSteerTaken(turnKey, continuation.deliveries);
       for (const delivery of continuation.deliveries) this.#dropSteer(delivery);
       delete continuation.deliveries;
       return;
     }
     const matched = steers.findIndex((steer) => steer.text === text);
     const taken = matched >= 0 ? matched : inputs.size > 1 ? 0 : -1;
-    if (taken >= 0) steers.splice(taken, 1);
+    if (taken >= 0) this.#noteSteerTaken(turnKey, steers.splice(taken, 1));
   }
 
   #withUnreadSteers(params: unknown, turnKey: string | null): unknown {
     if (turnKey === null) return params;
     const steers = this.#steers.get(turnKey) ?? [];
     this.#steers.delete(turnKey);
+    this.#unansweredSteers.delete(turnKey);
     this.#userInputs.delete(turnKey);
     this.#hostNotes.delete(turnKey);
     const stopped = this.#interruptedTurns.has(turnKey);
@@ -2778,6 +2805,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#turnModels.clear();
     this.#hostRequests.clear();
     this.#steers.clear();
+    this.#unansweredSteers.clear();
     this.#userInputs.clear();
     this.#hostNotes.clear();
     this.#failedMcpServers.clear();
@@ -2829,6 +2857,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #fail(error: Error, child: StreamedProcess): void {
     if (this.#process !== child) return;
+    const lostSteers = this.#stopping ? [] : this.#steersLostAtExit();
     this.#cancelToolRequests();
     this.#process = null;
     this.#resendOpenTurns();
@@ -2846,7 +2875,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         discard: true,
       }),
     );
-    if (!this.#stopping) this.emit("exit", error);
+    if (this.#stopping) return;
+    for (const steer of lostSteers) this.#reportUnreadSteer(steer);
+    this.emit("exit", error);
   }
 }
 

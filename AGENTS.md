@@ -84,5 +84,6 @@ Do not run broad checks locally (`bun run lint`, `bun run typecheck`, `bun run f
 ## Pull requests
 
 - Open a PR only when asked. Write `gh` comments as the developer (never mention AI/agents/skills or unmade decisions). Use `.github/PULL_REQUEST_TEMPLATE.md`. Never sign or send the CLA for an author.
+- A PR that fixes a reported bug closes its issue: write `Closes #<number>`, not `Refs`, also when it fixes only the part that was reproduced or the reporter's cause is not confirmed. Say in the PR what it does not fix. If the rest still occurs, someone opens a new issue. A planned stage of a larger feature can keep its issue open.
 - For UI changes, include before/after and state model and harness; never commit review screenshots. Report focused checks only.
 - Any PR adding `biome-ignore`, `@ts-expect-error`, `@ts-ignore`, rule overrides, boundary widening to `any`/`unknown`, or type assertions requires a named reason and is not auto-approvable.

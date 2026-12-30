@@ -59,7 +59,7 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "Nie udało się zrozumieć tego nagrania. Powiedz to jeszcze raz. Jeśli to się powtarza, właściciel lub administrator tego serwera może wybrać inny model w Ustawienia serwera → Agenci → Rozpoznawanie mowy.",
   "webClient.voice.liveTimedOut":
-    "Głos na żywo Codex nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie.",
+    "Głos na żywo GPT nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie.",
   "webClient.settings.preferences.title": "Preferencje",
   "webClient.settings.preferences.description": "Wybierz język i dźwięki OpenBot w tej przeglądarce.",
   "webClient.error.checkConversation": "Sprawdź rozmowę, zanim wyślesz ponownie.",

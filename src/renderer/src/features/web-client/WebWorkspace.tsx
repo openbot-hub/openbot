@@ -164,6 +164,9 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-explore-v1";
+import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
@@ -193,6 +196,7 @@ import {
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
+  buyHostedSiteSlots,
   cancelHostUpdate,
   checkHostForUpdate,
   checkHostRelease,
@@ -242,6 +246,7 @@ import {
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
   setHostContextCompactionSize,
+  setHostedSiteLiveBudget,
   setHostGoogleAppsLimit,
   setHostMediaApprovalCredits,
   setHostMemoryReview,
@@ -496,6 +501,7 @@ import { trackConnectionBar } from "../servers/connection-bar";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
+import { createHostedSiteApps } from "../servers/hosted-site-apps";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { type HostMediaApprovalCreditsCalls, saveMediaApprovalCredits } from "../servers/media-approval-credits-store";
 import { OwnerTransferPrompt } from "../servers/OwnerTransferPrompt";
@@ -2366,9 +2372,34 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => serverSettings.state.open,
     () => machineCalls,
   );
-  const hostedSiteCalls: ServerHostedSitesOptions["api"] = {
-    list: async (serverId) => runTeamRequest(listHostedSites(hostRequest(serverId))),
-    delete: async ({ siteId }, serverId) => runTeamRequest(deleteHostedSite(hostRequest(serverId), siteId)),
+  const hostedSiteCalls = (): ServerHostedSitesOptions["api"] => {
+    const canManageBudget = workspace.state.capabilities.includes(STUDIO_EXPLORE_CAPABILITY);
+    return {
+      list: async (serverId) => runTeamRequest(listHostedSites(hostRequest(serverId))),
+      delete: async ({ siteId }, serverId) => runTeamRequest(deleteHostedSite(hostRequest(serverId), siteId)),
+      ...(canManageBudget
+        ? {
+            setLiveCreditCap: async ({ siteId, liveCreditCap }, serverId) =>
+              runTeamRequest(setHostedSiteLiveBudget(hostRequest(serverId), siteId, liveCreditCap)),
+            buySiteSlots: async (input, serverId) => runTeamRequest(buyHostedSiteSlots(hostRequest(serverId), input)),
+          }
+        : {}),
+    };
+  };
+  const hostedSiteApps = () => {
+    const { capabilities } = workspace.state;
+    if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY) || !capabilities.includes(STUDIO_SHARE_CAPABILITY))
+      return undefined;
+    return createHostedSiteApps(
+      () => workspace.state.studioProjects[0]?.id,
+      capabilities.includes(STUDIO_APPS_CAPABILITY),
+      server()?.kind,
+      {
+        share: (input) => workspace.runtime.studioShare(input),
+        exploreHost: (input) => workspace.runtime.studioExplore(input),
+        app: (input) => workspace.runtime.studioApp(input),
+      },
+    );
   };
   const ownerTransferCalls = (): OwnerTransferCalls | undefined => {
     const transfers = workspace.runtime.ownerTransfers;
@@ -4729,6 +4760,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             const port = webStudioProjectPort(
                               workspace,
                               serverId,
+                              props.accountFetch,
                               mediaApproval,
                               (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
                               (id) =>
@@ -5258,7 +5290,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostedSites={
                           workspace.state.capabilities.includes(HOSTED_SITES_CAPABILITY)
                             ? {
-                                api: hostedSiteCalls,
+                                api: hostedSiteCalls(),
+                                apps: hostedSiteApps(),
                                 onOpenSite: (url) => void openWebLink(url),
                                 onSeePlans: canOfferServerPlans() ? openServerPlans : undefined,
                               }

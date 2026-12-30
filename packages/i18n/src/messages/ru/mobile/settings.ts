@@ -540,6 +540,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Здесь нет модели, которая хорошо знает все ваши языки.",
   "mobile.settings.voice.models.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice включён. Если сервер его поддерживает, в голосовых разговорах с агентом используется GPT Live Voice, а не этот голос ответов. Чтобы там звучал голос ответов, выключите GPT Live Voice в Настройки > Голос.",
   "mobile.settings.voice.models.gradeUnknown": "зависит от сервера",
   "mobile.settings.voice.models.notSupported": "не поддерживается",
   "mobile.settings.voice.models.allLanguages": "Все",

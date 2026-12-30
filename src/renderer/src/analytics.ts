@@ -27,6 +27,7 @@ import {
   type WorkflowNodeKind,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { STUDIO_EXPLORE_CATEGORIES, type StudioExploreCategory } from "@openbot/contracts/studio-explore";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
 import {
@@ -196,6 +197,11 @@ const GAME_STUDIO_ACTIONS = [
   "stop_share",
   "save_app",
   "delete",
+  "explore_open",
+  "explore_play",
+  "explore_remix",
+  "explore_publish",
+  "explore_unpublish",
 ] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
@@ -203,6 +209,9 @@ const GAME_STUDIO_PROBLEMS = [
   "changed",
   "closed",
   "copied",
+  "cover",
+  "credits",
+  "description",
   "empty",
   "engine",
   "failed",
@@ -311,6 +320,7 @@ interface DesktopAnalyticsEvents {
     server_kind: ServerKind;
     result: AnalyticsResult;
     problem?: (typeof GAME_STUDIO_PROBLEMS)[number] | undefined;
+    category?: StudioExploreCategory;
     duration_ms?: number;
   };
   first_morning_action: {
@@ -585,7 +595,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   credits_card_action: ["card", "action", "server_kind", "media_kind", "still_short", "result", "failure_code"],
   routine_action: ["action", "trigger_type", "duration_ms", "result", "failure_code"],
   workflow_action: ["action", "node_kind", "duration_ms", "result", "failure_code"],
-  game_studio_action: ["action", "server_kind", "result", "problem", "duration_ms"],
+  game_studio_action: ["action", "server_kind", "result", "problem", "category", "duration_ms"],
   first_morning_action: ["action", "group", "server_kind", "result"],
   team_action: ["action", "result", "server_kind", "role", "email_bound", "entry_point", "failure_code"],
   server_opened: ["server_kind", "connection_state", "result", "duration_ms", "saved_ms"],
@@ -834,7 +844,7 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   rail_page_opened: { page: PAGE_RAIL_PINNABLE_PAGES, source: PAGE_RAIL_OPEN_SOURCES },
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
-  game_studio_action: { problem: GAME_STUDIO_PROBLEMS },
+  game_studio_action: { problem: GAME_STUDIO_PROBLEMS, category: STUDIO_EXPLORE_CATEGORIES },
   first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
   glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS },

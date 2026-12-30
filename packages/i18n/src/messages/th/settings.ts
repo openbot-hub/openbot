@@ -722,6 +722,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "การลงชื่อเข้าใช้ของคุณบนคอมพิวเตอร์และโทรศัพท์ทุกเครื่อง",
   "settings.profile.deletion.dialog.deletedServers":
     "การเชื่อมต่อเซิร์ฟเวอร์ของคุณกับ OpenBot การเป็นสมาชิก และคำเชิญที่ยังเปิดอยู่ของคุณ",
+  "settings.profile.deletion.dialog.deletedSites": "เว็บไซต์และแอปของคุณใน “สำรวจ”",
   "settings.profile.deletion.dialog.kept": "เก็บไว้",
   "settings.profile.deletion.dialog.keptLocal":
     "เอเจนต์ แชท และไฟล์บนคอมพิวเตอร์และเซิร์ฟเวอร์ของคุณ ข้อมูลเหล่านี้ไม่เคยออกจากเครื่องเหล่านั้น",
@@ -794,12 +795,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "สมาชิกเซิร์ฟเวอร์ทุกคนที่ลงชื่อเข้าใช้สามารถขออัปเดตได้เมื่อคอมพิวเตอร์นี้ว่าง เจ้าของและผู้ดูแลยังบังคับรีสตาร์ตได้ด้วย",
   "settings.hostedSites.title": "เว็บไซต์ที่เผยแพร่",
+  "settings.hostedSites.edits": "การแก้ไขใหม่",
+  "settings.hostedSites.paused": "หยุดชั่วคราว",
+  "settings.hostedSites.manage": "จัดการ",
+  "settings.hostedSites.manageLabel": "จัดการ {title}",
+  "settings.hostedSites.delete": "ลบเว็บไซต์",
   "settings.hostedSites.unavailable": "ไม่สามารถใช้การโฮสต์เว็บไซต์",
   "settings.hostedSites.usage": { other: "{used} จาก {count} เว็บไซต์" },
-  "settings.hostedSites.expiryNote": "เว็บไซต์จะหมดอายุ 30 วันหลังเผยแพร่ ขอให้เอเจนต์เผยแพร่หรืออัปเดตเว็บไซต์",
   "settings.hostedSites.empty": "เซิร์ฟเวอร์นี้ยังไม่มีเว็บไซต์ที่โฮสต์ ขอให้เอเจนต์เผยแพร่สักเว็บไซต์",
-  "settings.hostedSites.expires": "หมดอายุ {date}",
-  "settings.hostedSites.expiryUnavailable": "ไม่ทราบวันหมดอายุ",
+  "settings.hostedSites.limitSaveFailed": "บันทึกขีดจำกัดไม่ได้",
+  "settings.hostedSites.slotBuyFailed": "เพิ่มช่องเว็บไซต์ไม่ได้",
   "settings.hostedSites.blocked": "ถูกบล็อก",
   "settings.hostedSites.unlinked": "ไม่ได้ลิงก์กับเซิร์ฟเวอร์",
   "settings.hostedSites.openLabel": "เปิด {hostname}",
@@ -902,7 +907,7 @@ export const messages = {
     "OpenBot ตรวจจับบนคอมพิวเตอร์เครื่องนี้ว่าคุณพูดจบเมื่อใด และส่งข้อความได้ก่อนสิ้นสุดช่วงหยุดพูดที่กำหนดด้านล่าง",
   "settings.voice.pause.title": "หยุดชั่วครู่ก่อนส่ง",
   "settings.voice.pause.description":
-    "ในบทสนทนาด้วยเสียง OpenBot จะส่งคำพูดของคุณเมื่อคุณหยุดพูดนานเท่านี้ เลือกช่วงหยุดที่นานขึ้นหากคุณพูดช้าหรือหยุดคิด เสียงสดของ Codex และ Gemini จะตรวจหาจุดจบเอง",
+    "ในบทสนทนาด้วยเสียง OpenBot จะส่งคำพูดของคุณเมื่อคุณหยุดพูดนานเท่านี้ เลือกช่วงหยุดที่นานขึ้นหากคุณพูดช้าหรือหยุดคิด เสียงสดของ GPT และ Gemini จะตรวจหาจุดจบเอง",
   "settings.voice.pause.seconds": "{seconds} วินาที",
   "settings.voice.pause.custom": "กำหนดเอง",
   "settings.voice.pause.range": "ป้อนระยะเวลาตั้งแต่ {min} ถึง {max} วินาที",
@@ -948,11 +953,11 @@ export const messages = {
   "settings.voice.speech.model.description": "อ่านคำตอบออกเสียงบนคอมพิวเตอร์นี้ ใน 31 ภาษา",
   "settings.voice.speech.readReplies.title": "อ่านคำตอบออกเสียง",
   "settings.voice.speech.readReplies.description": "เมื่อคุณพิมพ์ข้อความด้วยเสียง คำตอบจะถูกอ่านออกเสียง พูดอีกครั้งเพื่อหยุด",
-  "settings.voice.speech.codexLive.title": "เสียงสดของ Codex",
+  "settings.voice.speech.codexLive.title": "เสียงสดของ GPT",
   "settings.voice.speech.codexLive.description":
-    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ Codex ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ ChatGPT ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
   "settings.voice.speech.codexLive.serverDescription":
-    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ Codex ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+    "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้เสียงสดของ OpenAI ผ่านการลงชื่อเข้าใช้ ChatGPT ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
   "settings.voice.geminiLive.title": "เสียงสดของ Gemini",
   "settings.voice.geminiLive.description":
     "บทสนทนาด้วยเสียงกับเอเจนต์ใดก็ได้จะใช้ Gemini 4 Live ผ่าน Gemini API key ของคุณ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง Google",
@@ -1108,10 +1113,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "เลือกภาษาที่คุณพูด TinyASR จะติดตั้งภาษาอังกฤษและแพ็กขนาดเล็กสำหรับแต่ละภาษาที่เลือกที่นี่ และตรวจจับโดยอัตโนมัติ",
   "settings.voice.languages.description":
-    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+  "settings.voice.languages.liveDescription": "เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
   "settings.voice.languages.dialogDescription":
-    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
+    "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด เสียงสดของ GPT จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.search": "ค้นหาภาษา",
   "settings.voice.languages.chosen": "ภาษาของคุณ",
   "settings.voice.languages.all": "ทุกภาษา",

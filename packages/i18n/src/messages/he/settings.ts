@@ -782,6 +782,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "ההתחברויות שלך בכל המחשבים והטלפונים",
   "settings.profile.deletion.dialog.deletedServers":
     "החיבור של השרתים שלך ל-OpenBot, החברויות שלך וההזמנות הפתוחות שלך",
+  "settings.profile.deletion.dialog.deletedSites": "האתרים שלך והאפליקציות שלך ב„גילוי”",
   "settings.profile.deletion.dialog.kept": "נשמר",
   "settings.profile.deletion.dialog.keptLocal": "סוכנים, צ'אטים וקבצים במחשבים ובשרתים שלך. הם אף פעם לא יצאו מהם.",
   "settings.profile.deletion.dialog.keptInvoices": "חשבוניות, כי החוק מחייב אותן.",
@@ -852,16 +853,20 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "כל חברי השרת המחוברים יכולים לבקש עדכון כשהמחשב הזה במצב סרק. בעלים ומנהלים יכולים גם לכפות הפעלה מחדש.",
   "settings.hostedSites.title": "אתרים שפורסמו",
+  "settings.hostedSites.edits": "שינויים חדשים",
+  "settings.hostedSites.paused": "מושהה",
+  "settings.hostedSites.manage": "ניהול",
+  "settings.hostedSites.manageLabel": "ניהול {title}",
+  "settings.hostedSites.delete": "מחיקת האתר",
   "settings.hostedSites.unavailable": "אירוח אתרים אינו זמין.",
   "settings.hostedSites.usage": {
     one: "{used} מתוך אתר אחד",
     two: "{used} מתוך שני אתרים",
     other: "{used} מתוך {count} אתרים",
   },
-  "settings.hostedSites.expiryNote": "תוקף אתרים פג 30 יום אחרי הפרסום. אפשר לבקש מסוכן לפרסם או לעדכן אתר.",
   "settings.hostedSites.empty": "עדיין אין אתר מתארח בשרת הזה. אפשר לבקש מסוכן לפרסם אחד.",
-  "settings.hostedSites.expires": "תוקף עד {date}",
-  "settings.hostedSites.expiryUnavailable": "תוקף אינו זמין",
+  "settings.hostedSites.limitSaveFailed": "לא ניתן לשמור את המגבלה.",
+  "settings.hostedSites.slotBuyFailed": "לא ניתן להוסיף מקום לאתר.",
   "settings.hostedSites.blocked": "חסום",
   "settings.hostedSites.unlinked": "לא מקושר לשרת",
   "settings.hostedSites.openLabel": "פתיחת {hostname}",
@@ -969,7 +974,7 @@ export const messages = {
     "‏OpenBot מזהה במחשב הזה מתי סיימת לדבר. הוא יכול לשלוח את דבריך לפני תום ההשהיה שלמטה.",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
-    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex ושל Gemini מזהה את הסוף בעצמו.",
+    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של GPT ושל Gemini מזהה את הסוף בעצמו.",
   "settings.voice.pause.seconds": "{seconds} שנ'",
   "settings.voice.pause.custom": "מותאם אישית",
   "settings.voice.pause.range": "יש להזין ערך בין {min} ל־{max} שניות.",
@@ -994,11 +999,11 @@ export const messages = {
   "settings.voice.speech.model.description": "מקריא תשובות בקול במחשב הזה, ב-31 שפות.",
   "settings.voice.speech.readReplies.title": "הקראת תשובות בקול",
   "settings.voice.speech.readReplies.description": "כשמכתיבים הודעה, התשובה מוקראת בקול. הכתבה נוספת עוצרת אותה.",
-  "settings.voice.speech.codexLive.title": "קול חי של Codex",
+  "settings.voice.speech.codexLive.title": "קול חי של GPT",
   "settings.voice.speech.codexLive.description":
-    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות שלך ל-Codex. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
+    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות שלך ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות של השרת ל-Codex. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
+    "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות של השרת ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",
   "settings.voice.geminiLive.title": "קול חי של Gemini",
   "settings.voice.geminiLive.description":
     "שיחות קוליות עם כל סוכן משתמשות ב-Gemini 4 Live עם מפתח Gemini API שלך. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-Google.",
@@ -1157,10 +1162,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "אפשר לבחור את השפות המדוברות. TinyASR מתקין אנגלית וחבילה קטנה לכל שפה כאן, ומזהה אותן אוטומטית.",
   "settings.voice.languages.description":
-    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
+    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של GPT מצפה לשמוע את השפות האלה.",
+  "settings.voice.languages.liveDescription": "הקול החי של GPT מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
   "settings.voice.languages.dialogDescription":
-    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
+    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של GPT מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.search": "חיפוש שפות",
   "settings.voice.languages.chosen": "השפות שלך",
   "settings.voice.languages.all": "כל השפות",

@@ -120,6 +120,7 @@ export interface ConversationRuntime {
   sideQuestionThreads?: boolean | undefined;
   dictation?: boolean | undefined;
   liveVoice?: CodexLivePort | undefined;
+  enableLiveVoice?: (() => void) | undefined;
   geminiLive?: GeminiLivePort | undefined;
   liveVoiceThreads?: boolean | undefined;
   skillCatalog?: SkillCatalogCalls | undefined;

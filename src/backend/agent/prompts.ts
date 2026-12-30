@@ -1662,7 +1662,11 @@ export function savedLoginStoppedNote(loginId: string, reason: string): string {
 export interface TakeoverWaitNotes {
   vaultSkipped?: string;
   secureInput?: string;
+  message?: string;
 }
+
+export const TAKEOVER_RELEASED_BY_MESSAGE =
+  "The user sent a new message while this card was open. Read that message and answer it first.";
 
 export function browserTakeoverWaitingResult(
   tool: string,

@@ -802,6 +802,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Tus inicios de sesión en todos los ordenadores y teléfonos",
   "settings.profile.deletion.dialog.deletedServers":
     "La conexión de tus servidores con OpenBot, tus membresías y tus invitaciones pendientes",
+  "settings.profile.deletion.dialog.deletedSites": "Tus sitios web y tus apps en «Explorar»",
   "settings.profile.deletion.dialog.kept": "Se conserva",
   "settings.profile.deletion.dialog.keptLocal":
     "Agentes, chats y archivos en tus ordenadores y servidores. Nunca salieron de ellos.",
@@ -880,16 +881,19 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Todos los miembros con sesión iniciada pueden solicitar una actualización cuando este equipo esté inactivo. Los propietarios y administradores también pueden forzar un reinicio.",
   "settings.hostedSites.title": "Sitios publicados",
+  "settings.hostedSites.edits": "Cambios nuevos",
+  "settings.hostedSites.paused": "En pausa",
+  "settings.hostedSites.manage": "Gestionar",
+  "settings.hostedSites.manageLabel": "Gestionar {title}",
+  "settings.hostedSites.delete": "Eliminar sitio",
   "settings.hostedSites.unavailable": "El alojamiento de sitios no está disponible.",
   "settings.hostedSites.usage": {
     one: "{used} de {count} sitio",
     other: "{used} de {count} sitios",
   },
-  "settings.hostedSites.expiryNote":
-    "Los sitios caducan 30 días después de su publicación. Pide a un agente que publique o actualice un sitio.",
   "settings.hostedSites.empty": "Este servidor aún no tiene un sitio alojado. Pide a un agente que publique uno.",
-  "settings.hostedSites.expires": "Caduca el {date}",
-  "settings.hostedSites.expiryUnavailable": "Fecha de caducidad no disponible",
+  "settings.hostedSites.limitSaveFailed": "No se pudo guardar el límite.",
+  "settings.hostedSites.slotBuyFailed": "No se pudo añadir un espacio para sitio.",
   "settings.hostedSites.blocked": "Bloqueado",
   "settings.hostedSites.unlinked": "Sin vincular a un servidor",
   "settings.hostedSites.openLabel": "Abrir {hostname}",
@@ -1000,7 +1004,7 @@ export const messages = {
     "OpenBot detecta en este equipo cuándo terminas de hablar. Puede enviar tus palabras antes de que termine la pausa indicada abajo.",
   "settings.voice.pause.title": "Pausa antes de enviar",
   "settings.voice.pause.description":
-    "En una conversación de voz, OpenBot envía tus palabras cuando dejas de hablar durante este tiempo. Elige una pausa más larga si hablas despacio o te detienes a pensar. La voz en directo de Codex y Gemini detecta el final por sí misma.",
+    "En una conversación de voz, OpenBot envía tus palabras cuando dejas de hablar durante este tiempo. Elige una pausa más larga si hablas despacio o te detienes a pensar. La voz en directo de GPT y Gemini detecta el final por sí misma.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizada",
   "settings.voice.pause.range": "Introduce un valor de {min} a {max} segundos.",
@@ -1025,11 +1029,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Leer las respuestas en voz alta",
   "settings.voice.speech.readReplies.description":
     "Cuando dictas un mensaje, la respuesta se lee en voz alta. Dicta otra vez para detenerla.",
-  "settings.voice.speech.codexLive.title": "Voz en directo de Codex",
+  "settings.voice.speech.codexLive.title": "Voz en directo de GPT",
   "settings.voice.speech.codexLive.description":
-    "Las conversaciones de voz con cualquier agente usan la voz en directo de OpenAI con tu inicio de sesión de Codex. Tu voz, tus peticiones y las respuestas del agente se envían a OpenAI.",
+    "Las conversaciones de voz con cualquier agente usan la voz en directo de OpenAI con tu inicio de sesión de ChatGPT. Tu voz, tus peticiones y las respuestas del agente se envían a OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Las conversaciones de voz con cualquier agente usan la voz en directo de OpenAI con el inicio de sesión de Codex del servidor. Tu voz, tus peticiones y las respuestas del agente se envían a OpenAI.",
+    "Las conversaciones de voz con cualquier agente usan la voz en directo de OpenAI con el inicio de sesión de ChatGPT del servidor. Tu voz, tus peticiones y las respuestas del agente se envían a OpenAI.",
   "settings.voice.geminiLive.title": "Voz en directo de Gemini",
   "settings.voice.geminiLive.description":
     "Las conversaciones de voz con cualquier agente usan Gemini 4 Live con tu clave de API de Gemini. Tu voz, tus peticiones y las respuestas del agente se envían a Google.",
@@ -1167,10 +1171,11 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Elige los idiomas que hablas. TinyASR instala inglés y un paquete pequeño para cada idioma aquí y los detecta automáticamente.",
   "settings.voice.languages.description":
-    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos. La voz en directo de Codex también espera oír estos idiomas.",
+    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos. La voz en directo de GPT también espera oír estos idiomas.",
+  "settings.voice.languages.liveDescription": "La voz en directo de GPT espera oír estos idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription":
-    "OpenBot sugiere los modelos de voz que mejor conocen estos idiomas. La voz en directo de Codex también espera oír estos idiomas.",
+    "OpenBot sugiere los modelos de voz que mejor conocen estos idiomas. La voz en directo de GPT también espera oír estos idiomas.",
   "settings.voice.languages.search": "Buscar idiomas",
   "settings.voice.languages.chosen": "Tus idiomas",
   "settings.voice.languages.all": "Todos los idiomas",

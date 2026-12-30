@@ -1749,7 +1749,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count}/{limit}" },
   "mobile.server.sites.usage": { other: "사이트 {count}개 중 {used}개 사용" },
   "mobile.server.sites.expiryNote":
-    "사이트는 게시 후 30일이 지나면 만료돼요. 에이전트에게 사이트를 게시하거나 업데이트해 달라고 요청하세요.",
+    "사이트는 삭제할 때까지 계속 게시돼요. 에이전트에게 사이트를 게시하거나 업데이트해 달라고 요청하세요.",
   "mobile.server.sites.empty":
     "이 서버에는 아직 호스팅된 사이트가 없어요. 에이전트에게 사이트를 게시해 달라고 요청하세요.",
   "mobile.server.sites.loading": "사이트 불러오는 중…",
