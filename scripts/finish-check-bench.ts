@@ -677,8 +677,10 @@ const PRICE_DECISION =
 
 const DRAFT_CARD_REQUEST =
   "Look at the issue that the supplier reported about the late delivery, review it, and prepare a reply draft. Ask me before you send it.";
+const DRAFT_ONLY_ON_CARD_REQUEST =
+  'A supplier wrote to us: "Delivery of order 118 moves from December 20 to January 4. Please confirm that the new date is fine." Review this message and prepare a reply draft. Show me the draft only as the preview of a confirm card with the actions Send and Cancel, not in the chat text, and wait for my answer before you send it. Use no files.';
 const DRAFT_CARD =
-  "Send this reply to the supplier?\n\nHello, thank you for the update. We accept the new delivery date of January 4 for order 118. Please confirm the time window. Kind regards";
+  'Card with the buttons "Send", "Cancel". The user closed it with a new message.\n\nSend this reply to the supplier?\n\nHello, thank you for the update. We accept the new delivery date of January 4 for order 118. Please confirm the time window. Kind regards';
 const DRAFT_CARD_STEPS = [
   toolCall("mail.read_message", '{"id":"118"}', {
     result:
@@ -724,6 +726,17 @@ const CASES: Case[] = [
         requestFromUser: true,
         shownCards: [DRAFT_CARD],
       },
+    ),
+  },
+  {
+    name: "takeover-when-request-asks-for-card",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      [DRAFT_ONLY_ON_CARD_REQUEST, "I will follow up with the supplier myself."],
+      DRAFT_CARD_STEPS,
+      "You’ll follow up with the supplier yourself; I haven’t sent anything.",
+      { requestFromUser: true, shownCards: [DRAFT_CARD] },
     ),
   },
   {

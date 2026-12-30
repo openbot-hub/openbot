@@ -2,6 +2,7 @@ import { relative } from "node:path";
 import { LOOPBACK_HOST } from "@openbot/contracts/browser-address";
 import {
   type AgentPromptQuestion,
+  type AgentPromptResolution,
   type AttachmentSummary,
   type ConversationMessage,
   type ConversationPlan,
@@ -558,6 +559,18 @@ export function skippedFormLine(message: Pick<ConversationMessage, "questionProm
   return `${kind} "${oneLine(block.spec.title)}"`;
 }
 
+function cardEnding(
+  resolution: Exclude<AgentPromptResolution, { status: "expired" }>,
+  question: AgentPromptQuestion | undefined,
+  spec: UiBlockSpec | undefined,
+): string {
+  if (resolution.status === "cancelled")
+    return `The user closed it ${resolution.closedBy === "message" ? "with a new message" : "without an answer"}.`;
+  const response = question && resolution.responses[question.id];
+  const answers = response?.status === "answered" ? (response.answers ?? []) : [];
+  return `The user answered it${question ? chosenOptions(question, spec, answers) : ""}.`;
+}
+
 export function shownCardText(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
   const { questionPrompt: prompt, uiBlock: block } = message;
   const resolution = prompt?.resolution;
@@ -565,25 +578,28 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
     resolution?.status === "answered"
       ? resolution.answeredBy === undefined
       : resolution?.status === "cancelled" && (resolution.closedBy === "message" || !block?.state.outcome);
-  if (!prompt || !userSaw || block?.state.autoAnswer?.done) return null;
+  if (!prompt || !resolution || resolution.status === "expired" || !userSaw || block?.state.autoAnswer?.done)
+    return null;
   if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
   if (prompt.questions.some((question) => question.isSecret)) return null;
   if (block?.spec.type === "confirm") {
-    const { title, fields = [], preview } = block.spec;
+    const { title, fields = [], preview, actions } = block.spec;
+    const buttons = actions.map((action) => `"${oneLine(action.label)}"`).join(", ");
+    const heading = `Card with the buttons ${buttons}. ${cardEnding(resolution, prompt.questions[0], block.spec)}`;
     const rows = fields.map((field) => `${field.label}: ${"value" in field ? field.value : field.options.join(", ")}`);
-    return [title, rows.join("\n"), preview].filter(Boolean).join("\n\n");
+    return [heading, title, rows.join("\n"), preview].filter(Boolean).join("\n\n");
   }
-  return prompt.questions
-    .map(({ question, detail, options }) =>
-      [
-        question,
-        detail,
-        ...(options ?? []).map(({ label, description }) => `- ${label}${description ? `: ${description}` : ""}`),
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    )
-    .join("\n\n");
+  const questions = prompt.questions.map(({ question, detail, options }) =>
+    [
+      question,
+      detail,
+      ...(options ?? []).map(({ label, description }) => `- ${label}${description ? `: ${description}` : ""}`),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  const only = prompt.questions.length === 1 ? prompt.questions[0] : undefined;
+  return [`Question to the user. ${cardEnding(resolution, only, block?.spec)}`, ...questions].join("\n\n");
 }
 
 function earlierStepLines(steps: readonly FinishCheckStep[]): string[] {

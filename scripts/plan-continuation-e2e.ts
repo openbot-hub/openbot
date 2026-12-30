@@ -9107,12 +9107,16 @@ try {
     const text = ran[0]?.text ?? "";
     const shown = [...text.matchAll(/<shown-message>\n([\s\S]*?)\n<\/shown-message>/g)].map((match) => match[1]);
     assert.equal(shown.length, 4);
-    assert.match(shown[0] ?? "", /^Keep the first reply\?\n\nFirst draft\./);
+    const buttons = 'Card with the buttons "Send", "Keep draft".';
+    assert.ok(
+      shown[0]?.startsWith(`${buttons} The user answered it: "Keep draft".\n\nKeep the first reply?\n\nFirst draft.`),
+      shown[0],
+    );
     assert.ok(!text.includes(ROUTINE_TOKEN), "The check gets no key from a card.");
     assert.deepEqual(shown.slice(1), [
-      "Which tone fits the note?",
-      "Book the delivery?\n\nDay: Monday, Friday",
-      `Send this reply?\n\n${draft}`,
+      "Question to the user. The user answered it.\n\nWhich tone fits the note?",
+      'Card with the buttons "Book". The user closed it without an answer.\n\nBook the delivery?\n\nDay: Monday, Friday',
+      `${buttons} The user closed it with a new message.\n\nSend this reply?\n\n${draft}`,
     ]);
     const answered = /<completed-forms>[\s\S]*<\/completed-forms>/.exec(text)?.[0] ?? "";
     assert.ok(!shown.join().includes(typed) && !answered.includes(typed), "The check gets no typed answer.");
