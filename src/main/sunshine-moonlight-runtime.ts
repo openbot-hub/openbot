@@ -802,6 +802,13 @@ export class SunshineMoonlightRuntime {
           if (forceSoftwareEncoder) {
             yield* this.#persistSoftwareEncoderEffect(
               "OpenBot: Sunshine did not start with the hardware encoder. Sunshine uses the software encoder for 7 days.\n",
+            ).pipe(
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => {
+                  const message = cause instanceof Error ? cause.message : String(cause);
+                  this.#options.onDiagnostic?.("sunshine", `OpenBot: the encoder choice was not saved: ${message}\n`);
+                }),
+              ),
             );
           }
           succeeded = true;
@@ -820,8 +827,6 @@ export class SunshineMoonlightRuntime {
         if (
           sunshine !== null &&
           this.canSwitchToSoftwareEncoder() &&
-          !this.#windowsCaptureDenied &&
-          !this.#stopRequested &&
           (hung || this.#hardwareEncoderProbeStarted || nextIsFinalAttempt)
         ) {
           forceSoftwareEncoder = true;
