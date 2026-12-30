@@ -1731,7 +1731,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.mercury.prompt.receipts": "Which transactions this month are missing a receipt or a note?",
   "marketplace.plugin.metaAds.tagline": "Facebook and Instagram ad campaigns",
   "marketplace.plugin.metaAds.description":
-    "If Facebook shows “App inactive”, your account cannot connect through this sign-in app. Ask your server administrator if your organization has an approved Meta app. With access, agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
+    "Agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
   "marketplace.plugin.metaAds.app":
     "Campaign reporting and campaign management, over Meta's MCP server with browser sign-in.",
   "marketplace.plugin.metaAds.prompt.performance":

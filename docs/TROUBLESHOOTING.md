@@ -272,12 +272,11 @@ below, and keep the folder where it is until then.
 
 ## Facebook shows "App inactive" when you connect Meta Ads
 
-Facebook cannot give your account access through that sign-in app. A new password or a
-reinstallation of OpenBot will not change the app status. Check the
-[Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
+Older versions of OpenBot use a sign-in app or permissions that Facebook does not accept for every account.
+Update OpenBot, and the server if you connect from a joined server. Then connect Meta Ads again.
 
-If your organization has its own approved Meta app, ask its administrator to check the
-[sign-in app and callback address](architecture/integrations.md#add-an-application).
+If you see "Feature unavailable", Meta possibly has not turned on this feature for your ad account.
+Check the [Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
 Do not post a sign-in link, code or access token in the issue.
 
 ## Use a site where you already signed in to Chrome

@@ -1824,7 +1824,7 @@ export const messages = {
     "Bij welke transacties van deze maand ontbreekt een bonnetje of een notitie?",
   "marketplace.plugin.metaAds.tagline": "Advertentiecampagnes op Facebook en Instagram",
   "marketplace.plugin.metaAds.description":
-    "Als Facebook “App inactive” toont, kan je account niet verbinden via deze login-app. Vraag je serverbeheerder of je organisatie een goedgekeurde Meta-app heeft. Met toegang kunnen agents de resultaten van campagnes, advertentiesets en advertenties lezen en conceptwijzigingen voor campagnes schrijven in de advertentieaccounts die je beheert.",
+    "Agents kunnen de resultaten van campagnes, advertentiesets en advertenties lezen en conceptwijzigingen voor campagnes schrijven in de advertentieaccounts die je beheert.",
   "marketplace.plugin.metaAds.app":
     "Campagnerapportage en campagnebeheer, via de MCP-server van Meta met browserlogin.",
   "marketplace.plugin.metaAds.prompt.performance":
