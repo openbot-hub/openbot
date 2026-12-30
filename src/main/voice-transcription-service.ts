@@ -901,17 +901,17 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   ): Effect.Effect<HostAnswer | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#shuttingDown) return null;
-      const fiber = yield* this.#checkQueue
-        .withPermitsIfAvailable(1)(
-          this.#liveCheck
-            .ask(
-              { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
-              null,
-              SPEECH_CHECK_TIMEOUT_MS,
-            )
-            .pipe(Effect.orElseSucceed(() => null)),
+      const asked = this.#liveCheck
+        .ask(
+          { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
+          null,
+          SPEECH_CHECK_TIMEOUT_MS,
         )
-        .pipe(Effect.map(Option.getOrNull), Effect.forkIn(this.#scope, { startImmediately: true }));
+        .pipe(Effect.orElseSucceed(() => null));
+      const answered = check.smartTurn
+        ? this.#checkQueue.withPermit(asked)
+        : this.#checkQueue.withPermitsIfAvailable(1)(asked).pipe(Effect.map(Option.getOrNull));
+      const fiber = yield* answered.pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
       return yield* Fiber.join(fiber).pipe(
         Effect.onInterrupt(() => Fiber.interrupt(fiber)),
         Effect.orElseSucceed(() => null),

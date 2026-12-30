@@ -66,7 +66,8 @@ const SPEECH_DETECTOR_CONFIG = {
   maxSpeechDuration: 20,
 };
 const CLEAR_SPEECH_THRESHOLD = 0.9;
-const CLEAR_SPEECH_PEAK = 0.3;
+const CLEAR_SPEECH_LEVEL = 0.2;
+const CLEAR_SPEECH_LEVEL_SHARE = 0.99;
 const CLEAR_SPEECH_MAXIMUM_GAIN = 20;
 const SPEECH_BUFFER_SECONDS = 30;
 
@@ -285,11 +286,13 @@ function hasClearSpeech(addonPath: string, speechDetector: string, samples: Floa
 }
 
 function raiseToSpeechLevel(samples: Float32Array): void {
-  let peak = 0;
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  if (peak === 0 || peak >= CLEAR_SPEECH_PEAK) return;
-  const gain = Math.min(CLEAR_SPEECH_MAXIMUM_GAIN, CLEAR_SPEECH_PEAK / peak);
-  for (let index = 0; index < samples.length; index += 1) samples[index] = (samples[index] ?? 0) * gain;
+  const loudness = samples.map(Math.abs).sort();
+  const level = loudness[Math.floor(loudness.length * CLEAR_SPEECH_LEVEL_SHARE)] ?? 0;
+  loudness.fill(0);
+  if (level === 0 || level >= CLEAR_SPEECH_LEVEL) return;
+  const gain = Math.min(CLEAR_SPEECH_MAXIMUM_GAIN, CLEAR_SPEECH_LEVEL / level);
+  for (let index = 0; index < samples.length; index += 1)
+    samples[index] = Math.max(-1, Math.min(1, (samples[index] ?? 0) * gain));
 }
 
 function providerFor(addonPath: string, sessionConfig: string): string {

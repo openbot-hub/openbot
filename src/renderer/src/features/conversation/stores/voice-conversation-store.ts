@@ -98,6 +98,7 @@ function currentRecording(turn: Recording): Recording {
     startedAt: turn.startedAt,
     interrupted: turn.interrupted,
     heldCheck: turn.heldCheck,
+    openMicrophone: turn.openMicrophone,
   };
 }
 
@@ -160,6 +161,7 @@ interface Recording {
   startedAt: number;
   interrupted: boolean;
   heldCheck: Promise<void> | undefined;
+  openMicrophone: boolean;
   utterance?: { id: number; ended: boolean };
 }
 
@@ -763,6 +765,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       quietSpeechAt: Number.NEGATIVE_INFINITY,
       roomNoise: false,
       heldCheck: undefined,
+      openMicrophone: !talk.push(),
     };
     turn = current;
     for (const track of stream.getAudioTracks())
@@ -819,6 +822,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     current.recorder = recorder;
     current.chunks = chunks;
     current.startedAt = performance.now();
+    current.openMicrophone = !talk.push();
     current.quietSpeechAt = Number.NEGATIVE_INFINITY;
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) chunks.push(event.data);
@@ -1059,7 +1063,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     if (!audio) return undefined;
     const heard = needsHeardRecording() ? heardRecordingWav(audio.slice()) : Promise.resolve(undefined);
     const text = deps.voice
-      .transcribe({ audio, ...clearSpeechOnly(true) })
+      .transcribe({ audio, ...clearSpeechOnly(current.openMicrophone) })
       .then((result) => result.text.trim())
       .finally(() => audio.fill(0));
     text.catch(() => undefined);
@@ -1071,7 +1075,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     heldAt = undefined;
     if (WORD.test(state.heard)) return;
     const recorder = current.recorder;
-    const check = transcribe(new Blob(current.chunks, { type: recorder.mimeType }), true)
+    const check = transcribe(new Blob(current.chunks, { type: recorder.mimeType }), current.openMicrophone)
       .then((text) => {
         if (!held || turn !== current || current.recorder !== recorder || !current.spoke || step !== "listening")
           return;
@@ -1223,7 +1227,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             if (!current.interrupted && needsHeardRecording() && !earlyHeard)
               heard = heardRecordingWav(wavAudio.slice());
             if (deps.screenCommand && (own !== generation || disposed)) return;
-            text = (await deps.voice.transcribe({ audio: wavAudio, ...clearSpeechOnly(!fromHold) })).text.trim();
+            text = (
+              await deps.voice.transcribe({ audio: wavAudio, ...clearSpeechOnly(current.openMicrophone) })
+            ).text.trim();
           }
         }
       } catch (error) {
@@ -1381,7 +1387,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     try {
       await current.heldCheck;
       if (current.chunks.length === 0) return;
-      const text = await transcribe(new Blob(current.chunks, { type: current.recorder.mimeType }), !talk.push());
+      const text = await transcribe(
+        new Blob(current.chunks, { type: current.recorder.mimeType }),
+        current.openMicrophone,
+      );
       if (WORD.test(text) && !voiceCallEnding(text, deps.agentName())) deps.keepWords(text);
     } catch (error) {
       deps.showFailure(voiceTranscriptionError(error));
