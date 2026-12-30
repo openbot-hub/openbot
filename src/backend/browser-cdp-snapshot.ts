@@ -61,7 +61,42 @@ const OVERSIZED_DOM_PROBE = `(() => {
   return false;
 })()`;
 
-const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = () => {
+const VIEWPORT_PROBE_HELPERS = `const deepElementFromPoint = (x, y) => {
+  let hit = document.elementFromPoint(x, y);
+  while (hit?.shadowRoot) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  return hit;
+};
+const viewportPointHits = (points) => {
+  const view = document.defaultView;
+  const width = view?.innerWidth ?? 0;
+  const height = view?.innerHeight ?? 0;
+  if (width <= 0 || height <= 0) return [];
+  const hits = [];
+  for (const [fx, fy] of points) {
+    const x = Math.min(width - 1, Math.max(0, Math.floor(width * fx)));
+    const y = Math.min(height - 1, Math.max(0, Math.floor(height * fy)));
+    const hit = deepElementFromPoint(x, y);
+    if (hit) hits.push(hit);
+  }
+  return hits;
+};
+const bodyEdgeChildren = (count = 50) => {
+  const children = document.body?.children;
+  if (!children) return [];
+  const result = [];
+  const total = children.length;
+  const headEnd = Math.min(count, total);
+  for (let i = 0; i < headEnd; i += 1) result.push(children[i]);
+  for (let i = Math.max(headEnd, total - count); i < total; i += 1) result.push(children[i]);
+  return result;
+};`;
+
+const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = (visitedElements) => {
+  ${VIEWPORT_PROBE_HELPERS}
   const view = document.defaultView;
   const width = view?.innerWidth ?? 0;
   const height = view?.innerHeight ?? 0;
@@ -71,30 +106,29 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = () => {
     const rect = element.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < height && rect.left < width;
   };
+  const hasLargeSibling = (parent, current) => {
+    for (const child of parent.children) {
+      if (child === current) continue;
+      if (child.childElementCount > 40 || child.scrollHeight > height * 2.5) return true;
+    }
+    return false;
+  };
   const climb = (hit) => {
     let node = hit;
     while (node && node.parentElement && node.parentElement !== document.body && node.parentElement !== document.documentElement) {
       const parent = node.parentElement;
-      if (parent.childElementCount > 40) break;
-      const rect = parent.getBoundingClientRect();
-      if (rect.height > height * 2.5) break;
+      if (visitedElements.has(parent) || parent.childElementCount > 40) break;
+      if (parent.scrollHeight > height * 2.5 || parent.getBoundingClientRect().height > height * 2.5) break;
+      if (hasLargeSibling(parent, node)) break;
       node = parent;
     }
     return node;
   };
   const raw = new Set();
-  for (const [fx, fy] of points) {
-    const x = Math.min(width - 1, Math.max(0, Math.floor(width * fx)));
-    const y = Math.min(height - 1, Math.max(0, Math.floor(height * fy)));
-    let hit = document.elementFromPoint(x, y);
-    while (hit?.shadowRoot) {
-      const inner = hit.shadowRoot.elementFromPoint(x, y);
-      if (!inner || inner === hit) break;
-      hit = inner;
-    }
-    if (!hit || hit === document.documentElement || hit === document.body) continue;
+  for (const hit of viewportPointHits(points)) {
+    if (hit === document.documentElement || hit === document.body || visitedElements.has(hit)) continue;
     const root = climb(hit);
-    if (root && root !== document.documentElement && root !== document.body) raw.add(root);
+    if (root && root !== document.documentElement && root !== document.body && !visitedElements.has(root)) raw.add(root);
   }
   const expanded = new Set(raw);
   let siblingSteps = 0;
@@ -102,14 +136,14 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = () => {
     if (siblingSteps >= 80) break;
     for (let prev = root.previousElementSibling; prev && siblingSteps < 80; prev = prev.previousElementSibling) {
       if (!intersects(prev)) break;
-      if (!expanded.has(prev)) {
+      if (!visitedElements.has(prev) && !expanded.has(prev)) {
         expanded.add(prev);
         siblingSteps += 1;
       }
     }
     for (let next = root.nextElementSibling; next && siblingSteps < 80; next = next.nextElementSibling) {
       if (!intersects(next)) break;
-      if (!expanded.has(next)) {
+      if (!visitedElements.has(next) && !expanded.has(next)) {
         expanded.add(next);
         siblingSteps += 1;
       }
@@ -131,6 +165,7 @@ const VIEWPORT_HIT_ROOTS_HELPER = `const viewportHitRoots = () => {
 };`;
 
 const HIDDEN_OVERLAY_ROOTS = `(() => {
+  ${VIEWPORT_PROBE_HELPERS}
   const selector = '[role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i], dialog[open]';
   const matchesOverlay = node => {
     try { return node.matches(selector + ', [popover]:popover-open'); } catch { return node.matches(selector); }
@@ -153,31 +188,11 @@ const HIDDEN_OVERLAY_ROOTS = `(() => {
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
     collectAncestors(active);
-    const bodyChildren = document.body?.children;
-    if (bodyChildren) {
-      const total = bodyChildren.length;
-      const headEnd = Math.min(50, total);
-      for (let i = 0; i < headEnd; i += 1) {
-        if (matchesOverlay(bodyChildren[i])) candidates.add(bodyChildren[i]);
-      }
-      for (let i = Math.max(headEnd, total - 50); i < total; i += 1) {
-        if (matchesOverlay(bodyChildren[i])) candidates.add(bodyChildren[i]);
-      }
+    for (const child of bodyEdgeChildren(50)) {
+      if (matchesOverlay(child)) candidates.add(child);
     }
-    if (width > 0 && height > 0) {
-      const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
-      for (const [fx, fy] of points) {
-        const x = Math.min(width - 1, Math.max(0, Math.floor(width * fx)));
-        const y = Math.min(height - 1, Math.max(0, Math.floor(height * fy)));
-        let hit = document.elementFromPoint(x, y);
-        while (hit?.shadowRoot) {
-          const inner = hit.shadowRoot.elementFromPoint(x, y);
-          if (!inner || inner === hit) break;
-          hit = inner;
-        }
-        collectAncestors(hit);
-      }
-    }
+    const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+    for (const hit of viewportPointHits(points)) collectAncestors(hit);
     found = [...candidates];
   } else {
     try { found = document.querySelectorAll(selector + ', [popover]:popover-open'); } catch { found = document.querySelectorAll(selector); }
@@ -967,7 +982,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         if (${pass !== "hidden-overlays"} && scanned >= maxNodes && inView.chars < maxText) {
           ${elementRules(pass === "strict")}
           ${VIEWPORT_HIT_ROOTS_HELPER}
-          const viewRoots = viewportHitRoots();
+          const viewRoots = viewportHitRoots(visitedElements);
           const viewSeen = new Set();
           scanned = 0;
           veiledRoom = ${VIEWPORT_RECOVERY_NODES};
@@ -1873,7 +1888,7 @@ function actionableNodesExpression(
     }, ${MAX_SNAPSHOT_SCANNED_NODES}, true);
     if (listsPage && scanned >= ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
       ${VIEWPORT_HIT_ROOTS_HELPER}
-      const viewRoots = viewportHitRoots();
+      const viewRoots = viewportHitRoots(visitedElements);
       const viewSeen = new Set();
       scanned = 0;
       veiledRoom = ${VIEWPORT_RECOVERY_NODES};
@@ -1893,8 +1908,47 @@ function actionableNodesExpression(
         walk(queue, viewSeen, () => inView.length >= limit, addInViewOnly, ${VIEWPORT_RECOVERY_NODES});
       }
     }
-    if (!oversizedDom) {
-      const fieldRoots = new Set([...[...seenInOverlays].filter(root => root.nodeType !== 1), ...seenRoots]);
+    const fieldRoots = new Set([...[...seenInOverlays].filter(root => root.nodeType !== 1), ...seenRoots]);
+    if (oversizedDom) {
+      for (const root of fieldRoots) {
+        const needsFiles = hiddenFileInputs.length < ${MAX_HIDDEN_FILE_INPUTS};
+        const needsSecrets = ${listSecretFields} && hiddenSecretFields.length < ${MAX_HIDDEN_SECRET_FIELDS};
+        if (!needsFiles && !needsSecrets) break;
+        const inputs = typeof root.getElementsByTagName === 'function' ? root.getElementsByTagName('input') : root.querySelectorAll('input');
+        for (const input of inputs) {
+          const type = input.type;
+          if (type === 'file') {
+            if (
+              hiddenFileInputs.length < ${MAX_HIDDEN_FILE_INPUTS} &&
+              !hiddenFileSet.has(input) &&
+              !input.disabled &&
+              hides(input) &&
+              ancestorsShown(input) &&
+              !parentVeiled(input) &&
+              !outsideModal(input)
+            ) {
+              hiddenFileSet.add(input);
+              hiddenFileInputs.push(input);
+            }
+          } else if (
+            ${listSecretFields} &&
+            hiddenSecretFields.length < ${MAX_HIDDEN_SECRET_FIELDS} &&
+            ['password', 'text', 'tel', 'number'].includes(type) &&
+            !hiddenSecretSet.has(input) &&
+            concealedSecretField(input)
+          ) {
+            hiddenSecretSet.add(input);
+            hiddenSecretFields.push(input);
+          }
+          if (
+            hiddenFileInputs.length >= ${MAX_HIDDEN_FILE_INPUTS} &&
+            (!${listSecretFields} || hiddenSecretFields.length >= ${MAX_HIDDEN_SECRET_FIELDS})
+          ) {
+            break;
+          }
+        }
+      }
+    } else {
       for (const root of fieldRoots) {
         for (const input of root.querySelectorAll('input[type=file]')) {
           if (hiddenFileInputs.length >= ${MAX_HIDDEN_FILE_INPUTS}) break;
@@ -1951,6 +2005,7 @@ function openOverlayRootsFunction(): string {
       addControlledPopups(node);
     }
     if (oversizedDom) {
+      ${VIEWPORT_PROBE_HELPERS}
       const checkOpen = node => {
         if (!node || node.nodeType !== 1) return false;
         if (node.localName === 'dialog' && node.open) return true;
@@ -1964,34 +2019,11 @@ function openOverlayRootsFunction(): string {
           addControlledPopups(node);
         }
       };
-      const bodyChildren = document.body?.children;
-      if (bodyChildren) {
-        const total = bodyChildren.length;
-        const headEnd = Math.min(50, total);
-        for (let i = 0; i < headEnd; i += 1) {
-          if (checkOpen(bodyChildren[i])) found.push(bodyChildren[i]);
-        }
-        for (let i = Math.max(headEnd, total - 50); i < total; i += 1) {
-          if (checkOpen(bodyChildren[i])) found.push(bodyChildren[i]);
-        }
+      for (const child of bodyEdgeChildren(50)) {
+        if (checkOpen(child)) found.push(child);
       }
-      const view = document.defaultView;
-      const width = view?.innerWidth ?? 0;
-      const height = view?.innerHeight ?? 0;
-      if (width > 0 && height > 0) {
-        const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
-        for (const [fx, fy] of points) {
-          const x = Math.min(width - 1, Math.max(0, Math.floor(width * fx)));
-          const y = Math.min(height - 1, Math.max(0, Math.floor(height * fy)));
-          let hit = document.elementFromPoint(x, y);
-          while (hit?.shadowRoot) {
-            const inner = hit.shadowRoot.elementFromPoint(x, y);
-            if (!inner || inner === hit) break;
-            hit = inner;
-          }
-          inspectAncestors(hit);
-        }
-      }
+      const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+      for (const hit of viewportPointHits(points)) inspectAncestors(hit);
     } else {
       for (const control of document.querySelectorAll('[aria-expanded="true"][aria-controls], [aria-expanded="true"][aria-owns]')) {
         addControlledPopups(control);

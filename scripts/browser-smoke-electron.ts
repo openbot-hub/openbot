@@ -72,7 +72,8 @@ const server = createServer((request, response) => {
     response.setHeader("content-type", "text/html; charset=utf-8");
     const turns = Number(url.searchParams.get("turns") || "40000");
     const scrollBottom = url.searchParams.get("scroll") === "bottom";
-    response.end(largeChatPage(turns, scrollBottom));
+    const appShell = url.searchParams.get("shell") === "1";
+    response.end(largeChatPage(turns, scrollBottom, appShell));
     return;
   }
   if (answerLateDraw(url.pathname, response)) return;
@@ -6951,9 +6952,22 @@ async function waitFor(check: () => Promise<boolean>, waitedFor: string, timeout
   });
 }
 
-function largeChatPage(turns: number, scrollBottom: boolean): string {
+function largeChatPage(turns: number, scrollBottom: boolean, appShell = false): string {
   const chunks: string[] = [
-    `<!doctype html><html><head><title>Large chat (${turns} turns)</title><style>
+    appShell
+      ? `<!doctype html><html><head><title>Large chat shell (${turns} turns)</title><style>
+      html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 sans-serif; }
+      #root { display: flex; height: 100vh; overflow: hidden; }
+      #sidebar { width: 120px; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; flex: none; }
+      #pane { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; }
+      #chat { flex: 1; overflow-y: auto; }
+      #composer { height: 48px; background: #fafafa; border-top: 1px solid #ddd; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box; flex: none; }
+      .turn { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #eee; align-items: center; }
+      .turn-body { flex: 1; }
+      .turn-actions { display: flex; gap: 4px; }
+      #status { position: fixed; top: 4px; right: 4px; background: #fff; padding: 2px 6px; border: 1px solid #ccc; }
+    </style></head><body><div id="root"><aside id="sidebar" role="menu"><button type="button">Channels</button></aside><div id="pane"><div id="status">idle</div><main id="chat">`
+      : `<!doctype html><html><head><title>Large chat (${turns} turns)</title><style>
       body { margin: 0; font: 14px/1.4 sans-serif; }
       #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 120px; background: #f5f5f5; border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box; }
       #composer { position: fixed; left: 120px; right: 0; bottom: 0; height: 48px; background: #fafafa; border-top: 1px solid #ddd; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box; }
@@ -6970,7 +6984,20 @@ function largeChatPage(turns: number, scrollBottom: boolean): string {
       `<article class="turn" data-turn="${i}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><div class="turn-body"><span class="author">Speaker ${i}</span><p>Message body for turn ${i} with conversation history.</p></div><div class="turn-actions"><button type="button" data-reply="${i}">Reply ${i}</button><button type="button" data-copy="${i}">Copy ${i}</button></div></article>`,
     );
   }
-  chunks.push(`</main><script>
+  chunks.push(
+    appShell
+      ? `</main><div id="composer"><input id="late-upload" type="file" aria-label="Late upload" style="display:none"><button type="button">Send</button></div></div></div><script>
+    window.lastClicked = "";
+    const chat = document.getElementById("chat");
+    chat.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      window.lastClicked = button.textContent.trim();
+      document.getElementById("status").textContent = window.lastClicked;
+    });
+    ${scrollBottom ? "chat.scrollTop = chat.scrollHeight;" : ""}
+  </script></body></html>`
+      : `</main><input id="late-upload" type="file" aria-label="Late upload" style="display:none"><script>
     window.lastClicked = "";
     document.getElementById("chat").addEventListener("click", (event) => {
       const button = event.target.closest("button");
@@ -6979,7 +7006,8 @@ function largeChatPage(turns: number, scrollBottom: boolean): string {
       document.getElementById("status").textContent = window.lastClicked;
     });
     ${scrollBottom ? "window.scrollTo(0, document.body.scrollHeight);" : ""}
-  </script></body></html>`);
+  </script></body></html>`,
+  );
   return chunks.join("");
 }
 
@@ -7011,11 +7039,14 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
       topError = error instanceof Error ? error.message : String(error);
     }
     topSnapshotMs = Date.now() - topSnapStart;
-    topElements = topSnap?.elements.length ?? 0;
-    topHasTurn1Text = topSnap?.text.includes("Message body for turn 1") ?? false;
-    const pinElement = topSnap?.elements.find((element) => element.name === "PIN");
-    const maskedNoteElement = topSnap?.elements.find((element) => element.name === "Masked note");
-    const attachElement = topSnap?.elements.find((element) => element.name === "Attach");
+    if (topError) throw new Error(`Top snapshot failed: ${topError}`);
+    if (!topSnap) throw new Error("Top snapshot returned no result.");
+    topElements = topSnap.elements.length;
+    topHasTurn1Text = topSnap.text.includes("Message body for turn 1");
+    const pinElement = topSnap.elements.find((element) => element.name === "PIN");
+    const maskedNoteElement = topSnap.elements.find((element) => element.name === "Masked note");
+    const attachElement = topSnap.elements.find((element) => element.name === "Attach");
+    const lateUploadElement = topSnap.elements.find((element) => element.name === "Late upload");
     if (pinElement?.value !== "••••••") {
       throw new Error(`Oversized DOM did not mask -webkit-text-security input: ${JSON.stringify(pinElement)}`);
     }
@@ -7027,12 +7058,15 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     if (!attachElement || attachElement.value !== null) {
       throw new Error(`Oversized DOM file input had unexpected value: ${JSON.stringify(attachElement)}`);
     }
-    if (topSnap?.elementsNote) {
+    if (!lateUploadElement) {
+      throw new Error("Oversized DOM dropped hidden file input after turn 40,000.");
+    }
+    if (topSnap.elementsNote) {
       throw new Error(`Non-modal role="menu" sidebar falsely triggered elementsNote: ${topSnap.elementsNote}`);
     }
-    const reply1 = topSnap?.elements.find((element) => element.role === "button" && element.name === "Reply 1");
+    const reply1 = topSnap.elements.find((element) => element.role === "button" && element.name === "Reply 1");
     topHasReply1 = Boolean(reply1);
-    if (topSnap && reply1) {
+    if (reply1) {
       const clickStart = Date.now();
       await runCauseEffect(browser.act(top.tab.id, topSnap.revision, { type: "click", ref: reply1.ref }));
       topClickMs = Date.now() - clickStart;
@@ -7056,12 +7090,14 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
       bottomError = error instanceof Error ? error.message : String(error);
     }
     const bottomSnapshotMs = Date.now() - bottomSnapStart;
-    const replyLast = bottomSnap?.elements.find(
+    if (bottomError) throw new Error(`Bottom snapshot failed: ${bottomError}`);
+    if (!bottomSnap) throw new Error("Bottom snapshot returned no result.");
+    const replyLast = bottomSnap.elements.find(
       (element) => element.role === "button" && element.name === `Reply ${TURNS}`,
     );
     let bottomClickMs: number | null = null;
     let bottomClickResult: unknown = null;
-    if (bottomSnap && replyLast) {
+    if (replyLast) {
       const clickStart = Date.now();
       await runCauseEffect(browser.act(bottom.tab.id, bottomSnap.revision, { type: "click", ref: replyLast.ref }));
       bottomClickMs = Date.now() - clickStart;
@@ -7095,8 +7131,8 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
       bottomOpenMs,
       bottomSnapshotMs,
       bottomError,
-      bottomElements: bottomSnap?.elements.length ?? 0,
-      bottomHasLastTurnText: bottomSnap?.text.includes(`Message body for turn ${TURNS}`) ?? false,
+      bottomElements: bottomSnap.elements.length,
+      bottomHasLastTurnText: bottomSnap.text.includes(`Message body for turn ${TURNS}`),
       bottomHasReplyLast: Boolean(replyLast),
       bottomClickMs,
       bottomClickResult,
@@ -7106,12 +7142,10 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     };
     process.stdout.write(`LargePageBenchmark: ${JSON.stringify(metrics)}\n`);
 
-    if (topError) throw new Error(`Top snapshot failed: ${topError}`);
     if (topElements === 0) throw new Error("Top snapshot returned no elements.");
     if (!topHasTurn1Text) throw new Error("Top snapshot missed turn 1 text.");
     if (!topHasReply1 || topClickResult !== "Reply 1") throw new Error("Top Reply 1 click failed.");
-    if (bottomError) throw new Error(`Bottom snapshot failed: ${bottomError}`);
-    if (!bottomSnap || bottomSnap.elements.length === 0) throw new Error("Bottom snapshot returned no elements.");
+    if (bottomSnap.elements.length === 0) throw new Error("Bottom snapshot returned no elements.");
     if (!metrics.bottomHasLastTurnText) throw new Error(`Bottom snapshot missed turn ${TURNS} text.`);
     if (!replyLast || bottomClickResult !== `Reply ${TURNS}`) throw new Error(`Bottom Reply ${TURNS} click failed.`);
     if (overlayError || !metrics.overlayHasConfirm) {
@@ -7119,6 +7153,35 @@ async function runLargePageScenario(browser: BrowserHost, origin: string): Promi
     }
   } finally {
     await runCauseEffect(browser.close(bottom.tab.id));
+  }
+
+  const shell = await openTabWithContents(
+    browser,
+    `${origin}/large-chat-page?turns=${TURNS}&scroll=bottom&shell=1`,
+    {},
+  );
+  await waitRendered(shell.contents);
+  try {
+    const shellSnap = await runCauseEffect(browser.snapshot(shell.tab.id));
+    if (!shellSnap.text.includes(`Message body for turn ${TURNS}`)) {
+      throw new Error(`Nested scroll app shell snapshot missed turn ${TURNS} text.`);
+    }
+    const shellReplyLast = shellSnap.elements.find(
+      (element) => element.role === "button" && element.name === `Reply ${TURNS}`,
+    );
+    if (!shellReplyLast) {
+      throw new Error(`Nested scroll app shell snapshot missed Reply ${TURNS}.`);
+    }
+    if (!shellSnap.elements.some((element) => element.name === "Late upload")) {
+      throw new Error("Nested scroll app shell snapshot missed late hidden file input.");
+    }
+    await runCauseEffect(browser.act(shell.tab.id, shellSnap.revision, { type: "click", ref: shellReplyLast.ref }));
+    const shellClickResult = await shell.contents.executeJavaScript("window.lastClicked", true);
+    if (shellClickResult !== `Reply ${TURNS}`) {
+      throw new Error(`Nested scroll app shell Reply ${TURNS} click failed: ${String(shellClickResult)}`);
+    }
+  } finally {
+    await runCauseEffect(browser.close(shell.tab.id));
   }
 }
 
