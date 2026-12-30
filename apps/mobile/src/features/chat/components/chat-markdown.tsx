@@ -1821,7 +1821,7 @@ function sameTokens(left: readonly Token[], right: readonly Token[]): boolean {
   return true;
 }
 
-export function stabilizeBlockGroups(previous: BlockGroup[], next: BlockGroup[]): BlockGroup[] {
+function stabilizeBlockGroups(previous: BlockGroup[], next: BlockGroup[]): BlockGroup[] {
   if (previous.length === 0) return next;
   let reusedAll = previous.length === next.length;
   const merged = next.map((group, index) => {
@@ -1841,7 +1841,7 @@ export function stabilizeBlockGroups(previous: BlockGroup[], next: BlockGroup[])
   return reusedAll ? previous : merged;
 }
 
-export function blockGroups(tokens: Token[]): BlockGroup[] {
+function blockGroups(tokens: Token[]): BlockGroup[] {
   const groups: BlockGroup[] = [];
   for (const { value: token, offset } of sourceEntries(tokens, (entry) => entry.raw)) {
     const last = groups.at(-1);

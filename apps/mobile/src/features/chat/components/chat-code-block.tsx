@@ -218,7 +218,7 @@ function useCodeHighlightMemoryWarning() {
   }, []);
 }
 
-export function appendStreamingCodeTail(baseRuns: CodeRun[], tail: string, offset: number): CodeRun[] {
+function appendStreamingCodeTail(baseRuns: CodeRun[], tail: string, offset: number): CodeRun[] {
   if (!tail) return baseRuns;
   if (baseRuns.length === 0) return [{ offset, text: tail, color: undefined }];
   const last = baseRuns[baseRuns.length - 1];

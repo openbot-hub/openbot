@@ -149,10 +149,6 @@ export function clearCodeHighlightCache(): void {
   highlightBytes = 0;
 }
 
-export function codeHighlightCacheStats(): { entries: number; bytes: number } {
-  return { entries: highlights.size, bytes: highlightBytes };
-}
-
 export function cachedHighlight(text: string, info?: string): CodeToken[] | undefined {
   const key = highlightKey(text, info);
   const cached = highlights.get(key);

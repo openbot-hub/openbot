@@ -151,10 +151,6 @@ export function clearParsedChatMarkdownCache(): void {
   streamingBodies.length = 0;
 }
 
-export function parsedChatMarkdownCacheStats(): { entries: number; bytes: number } {
-  return { entries: parsedBodies.size, bytes: parsedBodyBytes };
-}
-
 export function preloadChatMarkdown(body: string, agentReply: boolean): boolean {
   if (parsedBodies.has(cacheKey(body, true, agentReply))) return false;
   parseFinishedChatMarkdown(body, true, agentReply);
