@@ -91,10 +91,13 @@ export const messages = {
   "composer.voice.textAfterStop": "Teks Anda muncul di sini saat Anda menghentikan rekaman.",
   "composer.voice.start": "Buat prompt dengan suara",
   "composer.voice.blocked": "Akses mikrofon diblokir. Izinkan OpenBot menggunakan mikrofon di pengaturan sistem.",
-  "composer.voice.noMicrophone": "Tidak ada mikrofon yang tersedia.",
+  "composer.voice.noMicrophone":
+    "OpenBot tidak menemukan mikrofon. Hubungkan mikrofon dan pilih di pengaturan suara. Jika mikrofon berfungsi di aplikasi lain, izinkan OpenBot di perangkat lunak keamanan Anda, lalu coba lagi.",
   "composer.voice.startFailed": "OpenBot tidak dapat memulai rekaman suara.",
   "composer.voice.microphoneUnavailable":
     "OpenBot tidak dapat mengakses mikrofon. Tutup aplikasi lain yang menggunakannya, pastikan mikrofon terhubung dan diizinkan di pengaturan sistem, lalu coba lagi.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara komputer ini, lalu coba lagi.",
   "composer.voice.transcribeFailed": "OpenBot tidak dapat mentranskripsikan rekaman ini.",
   "composer.reply.toYou": "Membalas pesan Anda",
   "composer.reply.toAgent": "Membalas Agen",
@@ -141,6 +144,14 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
+  "composer.voice.liveLanguageNotice":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
+  "composer.voice.gptLiveNotice":
+    "Percakapan suara ini menggunakan suara komputer ini. Suara langsung GPT dapat berbicara dengan Anda secara langsung melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen kemudian dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Suara langsung GPT nonaktif. Fitur ini berbicara dengan Anda secara langsung melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gunakan suara langsung GPT",
+  "composer.voice.gptLiveNotice.saved": "Suara langsung GPT aktif. Fitur ini dimulai pada percakapan suara berikutnya.",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
   "composer.send.message": "Kirim pesan",

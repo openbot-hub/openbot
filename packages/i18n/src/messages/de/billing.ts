@@ -369,8 +369,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} von {total}",
   "billing.credits.explainer.pages": "Seiten",
   "billing.credits.explainer.mediaTitle": "Credits bezahlen Medien",
-  "billing.credits.explainer.mediaText":
-    "Wenn ein Agent ein Bild, ein Video oder eine Stimme erstellt, verbraucht er Credits.",
+  "billing.credits.explainer.mediaText": "Wenn ein Agent ein Bild oder ein Video erstellt, verbraucht er Credits.",
   "billing.credits.explainer.chatTitle": "Chats bleiben kostenlos",
   "billing.credits.explainer.chatText":
     "Chats nutzen deinen eigenen KI-Anbieter. Gespräche mit deinen Agents kosten keine Credits.",

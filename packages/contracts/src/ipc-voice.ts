@@ -53,6 +53,7 @@ export interface VoiceTranscriptionContext {
 export interface VoiceTranscriptionInput {
   audio: Uint8Array;
   context?: VoiceTranscriptionContext;
+  clearSpeechOnly?: boolean;
 }
 
 export interface VoiceTranscriptionResult {
@@ -913,6 +914,7 @@ export interface GeminiLiveKeyInput {
 export interface GeminiLiveStart {
   agentId: string;
   taskId?: string;
+  languages?: string[];
 }
 
 export interface GeminiLiveSession {

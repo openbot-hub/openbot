@@ -260,7 +260,7 @@ export class AgentWaits {
         : {}),
       wakes: this.#wakesText(wait),
       scriptEvent: `A local script names the wait with "waitId": "${wait.id}" next to "payload" in the body of its routine run request.`,
-      next: "Say in one short sentence what you wait for, then end your turn. The run that wakes the wait repeats the request and your note in the chat where you opened the wait. When the request is done, close the wait with openbot.close_wait before you write your final answer.",
+      next: "First finish the work of this request that does not need this event. This request needs no second wait for the event; a later request needs its own. Then say in one short sentence what you wait for, and end your turn. The run that wakes the wait repeats the request and your note in the chat where you opened the wait. When the request is done, close the wait with openbot.close_wait before you write your final answer.",
     });
   }
 

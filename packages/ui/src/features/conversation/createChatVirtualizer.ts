@@ -44,6 +44,8 @@ const STATIC_CHAT_RETURN = 6;
 const LATEST_ROWS_FIRST = 10;
 const EARLIER_ROWS_PER_FRAME = 5;
 const SCROLL_END_THRESHOLD = 80;
+const SMOOTH_JUMP_SETTLE_FRAMES = 4;
+const NEXT_JUMP_START_MS = 150;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
   options: ChatVirtualizerOptions<TScrollElement, TItemElement>,
@@ -129,6 +131,44 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
+  let smoothJumpPending = false;
+  let wasScrolling = false;
+  let settleFrame: number | undefined;
+  let settleNotBefore = 0;
+  const measureRenderedRows = (): void => {
+    syncScrollEndThreshold(virtualizer);
+    const sizes = [...virtualizer.elementsCache.values()]
+      .filter((element) => element.isConnected)
+      .map((element) => [virtualizer.indexFromElement(element), element.getBoundingClientRect().height] as const);
+    for (const [index, size] of sizes) virtualizer.resizeItem(index, Math.round(size));
+  };
+  const settleSmoothJump = (frames: number): void => {
+    settleFrame = requestAnimationFrame(() => {
+      settleFrame = undefined;
+      if (virtualizer.isScrolling) return;
+      if (frames > 1 || performance.now() < settleNotBefore) {
+        settleSmoothJump(frames - 1);
+        return;
+      }
+      smoothJumpPending = false;
+      virtualizer.cancelScroll();
+      if (untrack(virtualized)) measureRenderedRows();
+    });
+  };
+  const restartPendingSettle = (): void => {
+    if (settleFrame === undefined) return;
+    cancelAnimationFrame(settleFrame);
+    settleNotBefore = performance.now() + NEXT_JUMP_START_MS;
+    settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
+  const measureRowsAfterSmoothJump = (): void => {
+    const ended = wasScrolling && !virtualizer.isScrolling;
+    wasScrolling = virtualizer.isScrolling;
+    if (smoothJumpPending && ended && settleFrame === undefined) settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
+  onCleanup(() => {
+    if (settleFrame !== undefined) cancelAnimationFrame(settleFrame);
+  });
 
   const stopDrawingEarlierRows = (): void => {
     if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
@@ -612,6 +652,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           scrollMargin,
           rangeExtractor: (range) => drawnIndexes(range),
           onChange: (instance) => {
+            measureRowsAfterSmoothJump();
             scheduleRefresh();
             untrack(() => options.onChange?.(instance));
           },
@@ -690,7 +731,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
             return;
           }
         }
+        if (scroll?.smooth) smoothJumpPending = true;
         virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" });
+        restartPendingSettle();
       }),
     scrollToOffset: (offset) => {
       if (!untrack(virtualized)) {
@@ -701,6 +744,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         }
       }
       virtualizer.scrollToOffset(offset, { align: "start", behavior: "auto" });
+      restartPendingSettle();
     },
     firstDrawnIndex: () => drawFrom,
     drawAllRows: () => drawAllRows(),

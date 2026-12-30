@@ -623,6 +623,14 @@ export function newAssistantMessage(id: string, turnId: string): ConversationMes
   };
 }
 
+export function isWrittenAnswer(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    (message.itemType === "final_answer" || message.itemType === "agentMessage") &&
+    message.text.trim() !== ""
+  );
+}
+
 export function normalizeCompletionStatus(status: string): ConversationMessage["status"] {
   if (status === "failed") return "failed";
   if (status === "interrupted") return "interrupted";

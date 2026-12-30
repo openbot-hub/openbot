@@ -13,7 +13,7 @@ import {
   antigravityModelRefused,
   shownFailureDetail,
 } from "./acp-flavor";
-import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
+import { googleTokenRequestUnreachable, type LoggedSignIn, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_ACCOUNT_DISABLED,
@@ -270,15 +270,13 @@ const GOOGLE_FIELD_STEP = /\.(\w+)(?:\[([^\]]*)\])?/gu;
 const GEMINI_LOG_RECENT_MS = 10 * 60_000;
 const GEMINI_LOG_TAIL_BYTES = 256 * 1024;
 
-const GEMINI_SIGN_IN_FAILED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=error\b[^\n]*)\n/gu;
+const GEMINI_SIGN_IN_ENDED = /\[auth-login\] attempt=\d+ done\b([^\n]*\boutcome=(error|success)\b[^\n]*)\n/gu;
 const GEMINI_SIGN_IN_REFUSED = /\bfailure_kind=(verification_required|ineligible|tos_violation)\b/u;
 const GEMINI_SIGN_IN_FAILED_AFTER_GOOGLE =
   /\berror_stage=(?:token_exchange|user_status|load_code_assist|onboard_user|validate)\b/u;
 const GEMINI_SIGN_IN_NETWORK_ERROR = /\berror_kind=(?:net_error|deadline_exceeded)\b/u;
 
-function geminiSignInFailure(log: string) {
-  const fields = [...log.matchAll(GEMINI_SIGN_IN_FAILED)].at(-1)?.[1];
-  if (!fields) return null;
+function geminiSignInFailure(fields: string) {
   const refused = GEMINI_SIGN_IN_REFUSED.exec(fields)?.[1];
   if (refused === "verification_required") return "error.provider.geminiSignInVerifyAccount";
   if (refused) return "error.provider.geminiSignInAccountRefused";
@@ -329,7 +327,7 @@ function existingLogNames(folder: string): Set<string> | null {
   }
 }
 
-export function antigravitySignInRefusal(argv: readonly string[]): () => Promise<string | null> {
+export function antigravitySignInLog(argv: readonly string[]): () => Promise<LoggedSignIn | null> {
   const folder = antigravityLogFolder(argv);
   const before = folder ? existingLogNames(folder) : null;
   if (!folder || !before) return () => Promise.resolve(null);
@@ -337,8 +335,11 @@ export function antigravitySignInRefusal(argv: readonly string[]): () => Promise
     const names = await readdir(folder).catch(() => []);
     for (const name of names) {
       if (!name.endsWith(".log") || before.has(name)) continue;
-      const failure = geminiSignInFailure(await readFile(join(folder, name), "utf8").catch(() => ""));
-      if (failure) return sourceText(failure);
+      const log = await readFile(join(folder, name), "utf8").catch(() => "");
+      const [, fields, outcome] = [...log.matchAll(GEMINI_SIGN_IN_ENDED)].at(-1) ?? [];
+      if (outcome === "success") return { state: "completed" };
+      const failure = fields ? geminiSignInFailure(fields) : null;
+      if (failure) return { state: "failed", message: sourceText(failure) };
     }
     return null;
   };

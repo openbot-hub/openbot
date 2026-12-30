@@ -1618,6 +1618,9 @@ a paused workflow.
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
   approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
+  An approval passes its input on unchanged, so the prompt of an agent step says when a person approved that input
+  (`approvedInputNote`), directly or through conditions that read only approved text. The note stands before the input block, names the approved inputs when
+  only some of them are, and covers only that text: no attached file and no other value that the task holds. The agent step after that one gets no note, because the person did not see the answer that it reads.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with
@@ -2532,6 +2535,14 @@ run opened counts for the main chat and for the thread of the routine, because t
 the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
+The request that opened the wait gets the finish check too, also in its later turns (`openedWait`, #45914). Before, an
+open wait stopped each continuation of that request, so an agent that opened a wait for a fallback run stopped with
+other work open. Only a "continue" verdict goes on here: with no verdict, or with no finish check, the request stays
+stopped with no stop line, also with an open plan step. A routine run, a turn that a wait woke, a teammate's reply, the
+second turn after an acknowledgement and the recovery after a failure still stop on an open wait. The result of
+`await_event` tells the agent to finish the other work first, and that this request needs no second wait but a later
+request needs its own. A routine run can close a wait in its own thread, and the chat is not told. With the text "the
+wait stays open", the agent opened no wait for the next request.
 The finish check does not know the active routines of the agent. Before, the agent said that a routine does the rest
 later, the check continued it again and again, and the chat showed the stop line while the routine did the work
 (#40479). So when the check wants to continue a request from a person, or an open plan step, and the agent has active
@@ -3109,6 +3120,13 @@ chat or thread carries them once, also after a restart (#45712). A message that 
 as `/compact`, goes without the note, and the message after it carries the note (`handoffOnlyHasStoppedSteers`). The note is not saved when the note of removed pictures
 has the text already. Antigravity, Devin and Pi do not report `stoppedSteers`.
 `scripts/claude-stop-queued-steer-e2e.ts` and `scripts/codex-lost-steer-e2e.ts` check this.
+When the provider process ends during a turn, the accepted steers that have no answer yet go back to the queue and run
+in a turn of their own. For Codex, this is also a steer that the model took (`#unansweredSteers`), until the agent writes
+text or starts a step: reasoning and a compaction do not count. Codex and the ACP clients report them with
+`openbot/unread-steers` before `exit`, and an ACP session process reports them in `unreadSteers` of its failed turn.
+Antigravity and Devin steer with a second prompt. For them, `unansweredPromptSteers` holds a message until the earlier
+prompt ended and then text or a tool call came, or until its own prompt ended. OpenBot uses it only when the process ends.
+`scripts/codex-lost-steer-e2e.ts` and `scripts/antigravity-steer-e2e.ts` check this.
 When OpenBot runs a turn again by itself (a refused
 session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
 (`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered

@@ -3313,7 +3313,7 @@ export class ProviderRuntime implements ProviderPort {
               env: { ...cliPathEnvironment(cli), ...signIn.env, ...this.#signInVariables(provider) },
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
-              refusal: signIn.refusal,
+              signInLog: signIn.signInLog,
               folder: signIn.folder,
               ...(fresh
                 ? {

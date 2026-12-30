@@ -195,6 +195,16 @@ finds that reply by the same separator. A follow-up that is only a silent marker
 the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
+Gemini (Antigravity) sends no event when it reads a message that joined the turn, but it sends one `usage_update` for
+each model response. A message that arrives while no tool holds the turn and the last response has not ended is read by
+the response after the one in progress (`#responseInProgress` in `acp-client.ts`). The notes of the response in progress
+get the id `<turn>:before:<messages>:assistant:<n>`, with the same `<messages>` as above, so the Classic style does not
+take them for the reply. The mark ends at the next tool call, or at the first new text or thought after the
+`usage_update`. When the response in progress ended with no tool call, its text is the answer to the earlier request and
+stays a reply of its own. A CLI before 1.5.28 sends no message ids, so OpenBot cannot know where a text ends: its notes get
+no mark, and the Classic style shows the first note. Released clients read the end of the id and show the first note, as before. Other ACP agents
+and Codex do not get this mark.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
@@ -2663,21 +2673,28 @@ its local page without `useWebSocket=false`, so that tab is black, and OpenBot c
 address. 1.6.2 keeps the parameter, and that tab then shows the welcome page after a failure. A good
 sign-in still completes. When the setup fails, only the first tab shows the reason, and
 the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
-during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
-and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
+during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInLog`)
+and acts on the last `[auth-login] attempt=N done` line with `outcome=error` or `outcome=success`. `failure_kind` gives a
 refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
 login (`token_exchange`, `user_status`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
 or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.4) gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
 
+`outcome=success` means that the token file is saved. The CLI then reads the experiments list before it answers
+`authenticate`, and holds the answer when Google does not answer `loadCodeAssist`, `fetchAvailableModels` or
+`listExperiments` (checked with 1.5.30, 1.6.1, 1.6.3 and 1.6.6, #29998). So 15 s after OpenBot reads that line, it stops
+the sign-in process and continues as after a good answer: the normal account check then decides the state.
+A new session waits for the same list. When the check of a new account gets no answer before the long start limit, also
+after a code sign-in, the account stays in the list with the error (`checkFailed`), and a later check connects it.
+
 When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
 (#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
 reason, also after OpenBot starts again: the accounts file keeps it (`refusedSignIn`) until the account signs
 in. The next refused new account updates that row and is not kept, so refused tries do not add more rows, and
 an agent on that row keeps its account ID. The row does not count as an added account (`hasAddedAccounts`):
-if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure, and
-Cancel, removes a new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure
+and Cancel remove a new account, but a check with no answer does not. `scripts/antigravity-accounts-e2e.ts` checks these cases.
 
 CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
 "Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never

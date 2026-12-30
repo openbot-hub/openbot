@@ -153,6 +153,9 @@ export const messages = {
     "Kendiniz veya bir sunucu için paket satın almak üzere uygulamada Krediler bölümünü açın. Lisansı olan her kişi her ay {amount} kredi alır. Kullanılmayan lisans kredilerinin süresi her ay dolar.",
   "sitePage.credits.googleAppsBody":
     "OpenBot üzerinden Google’da oturum açtığınızda Gmail, Google Takvim ve Google Drive her sunucuda ayda {free} ücretsiz çağrıyı paylaşır. Sonrasında 1 krediyle {perCredit} çağrı yapabilirsiniz. Gmail’de her ileti dizisi araması veya taslakları listeleme isteği {search} çağrı sayılır.",
+  "sitePage.credits.hosting": "Uygulama barındırma ve canlı veri",
+  "sitePage.credits.hostingBody":
+    "Yayınlanan web siteleri ve uygulamalar süre sınırı olmadan çevrimiçi kalır ve statik sayfalar için kredi harcamaz. Canlı özellikler (çok oyunculu, anketler, skor tabloları ve paylaşılan durum) hesap başına küçük bir aylık başlangıç kotası içerir. Ardından uygulama başına aylık sınırla kredi açabilirsiniz: 1 kredi yaklaşık 50 dakika çok oyunculu veya 2.000 kayıt ve yanıtı karşılar. Ek site yuvaları tanesi {slotCredits} kredidir.",
   "sitePage.credits.unavailable": "Model fiyatları geçici olarak kullanılamıyor.",
   "sitePage.credits.search": "Model veya sağlayıcı ara",
   "sitePage.credits.categories": "Model türleri",

@@ -176,6 +176,9 @@ export const messages = defineMessages("sitePage", {
     "Open Credits in the app to buy a pack for yourself or a server. Each month, each person with a license gets {amount} credits. Unused license credits expire each month.",
   "sitePage.credits.googleAppsBody":
     "With OpenBot’s Google sign-in, Gmail, Google Calendar and Google Drive share {free} free calls per server each month. After that, 1 credit pays for {perCredit} calls. In Gmail, each thread search or request to list drafts counts as {search} calls.",
+  "sitePage.credits.hosting": "App hosting and live data",
+  "sitePage.credits.hostingBody":
+    "Published websites and apps stay online with no expiry and use no credits for static pages. Live features (multiplayer, surveys, leaderboards and shared state) include a small monthly starter allowance per account. After that, turn on credits per app with a monthly cap: 1 credit pays for about 50 minutes of multiplayer or 2,000 saves and answers. Extra site slots cost {slotCredits} credits each.",
   "sitePage.credits.unavailable": "Model prices are temporarily unavailable.",
   "sitePage.credits.search": "Search models or makers",
   "sitePage.credits.categories": "Model types",

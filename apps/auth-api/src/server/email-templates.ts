@@ -4,8 +4,10 @@ import {
   WEB_APP_BILLING_PARAM,
   WEB_APP_BILLING_PAYMENT,
 } from "@openbot/contracts/billing";
+import type { FIRST_TOUCH_CAMPAIGN_FIELDS, FirstTouch } from "@openbot/contracts/first-touch";
 import { LICENSE_DEVICES_PER_USER, type LicensePlan, type LicenseTier } from "@openbot/contracts/license";
 import { sourceText } from "@openbot/i18n/source-english";
+import { type AudienceSlug, audiencePath } from "../lib/audience-paths";
 import { OPENBOT_DOWNLOAD_PAGE_LINKS, OPENBOT_LINKS } from "../lib/landing-links";
 
 export interface RenderedEmail {
@@ -39,6 +41,11 @@ export interface ContactMessageEmailInput {
   company: string | null;
   topic: string;
   message: string;
+}
+
+export interface AudienceLinkEmailInput {
+  audience: AudienceSlug;
+  campaign: Pick<FirstTouch, (typeof FIRST_TOUCH_CAMPAIGN_FIELDS)[number]>;
 }
 
 export interface WelcomeEmailInput {
@@ -353,6 +360,47 @@ export function renderComputerLinkEmail(): RenderedEmail {
       footer,
     }),
   };
+}
+
+export function renderAudienceLinkEmail(input: AudienceLinkEmailInput): RenderedEmail {
+  const page = `${SITE_URL}${audiencePath(input.audience)}`;
+  const link = audienceLink(page, input.campaign);
+  const subject = "Your link to OpenBot";
+  const intro = "Open this email on your computer. OpenBot is an app for Mac, Windows and Linux.";
+  const next = "The page has the download and shows what to do first.";
+  const footer = "You asked for this link on openbot.run. If you did not ask for it, you can ignore this email.";
+  return {
+    subject,
+    preheader: intro,
+    text: textBody([intro, "", next, "", link], footer),
+    html: renderLayout({
+      title: subject,
+      preheader: intro,
+      body: [
+        heading("Get OpenBot on your computer"),
+        paragraph(intro),
+        paragraph(next),
+        button("Open the page", link),
+        linkFallback(page),
+      ].join(""),
+      footer,
+    }),
+  };
+}
+
+function audienceLink(page: string, campaign: AudienceLinkEmailInput["campaign"]): string {
+  const url = new URL(page);
+  const parameters = [
+    ["utm_source", campaign.utmSource],
+    ["utm_medium", campaign.utmMedium],
+    ["utm_campaign", campaign.utmCampaign],
+    ["utm_content", campaign.utmContent],
+    ["utm_term", campaign.utmTerm],
+  ] as const;
+  for (const [name, value] of parameters) {
+    if (value !== undefined) url.searchParams.set(name, value);
+  }
+  return url.toString();
 }
 
 export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {

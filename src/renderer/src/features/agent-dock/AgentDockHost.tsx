@@ -449,7 +449,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     if (draftShown(agentId)) return [];
     const thread = openThread(agentId);
     const messages = (thread ? threadMessages(agentId, thread) : (conversations[agentId]?.messages ?? [])).map(asOwn);
-    const provider = agentList().find((agent) => agent.id === agentId)?.provider;
+    const provider = thread?.model?.provider ?? agentList().find((agent) => agent.id === agentId)?.provider;
     const asking = promptOf({ kind: "agent", id: agentId })?.turnId;
     const running = runningTurn(agentId);
     if (responseStyle() === "natural") {
@@ -1359,7 +1359,7 @@ function withStepAnswers(
 function naturalDockRows(
   messages: AgentMessage[],
   provider: AgentProviderRef | undefined,
-  held: (message: AgentMessage) => boolean,
+  held: (message: AgentMessage, provider: AgentProviderRef | undefined) => boolean,
   showAcpNotes: boolean,
   askingTurnId: string | undefined,
 ): AgentMessage[] {

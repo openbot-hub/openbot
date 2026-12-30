@@ -484,6 +484,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return this.#hasSpeech(pcm);
   }
 
+  hasClearSpeech(audio: Uint8Array): Effect.Effect<boolean> {
+    return this.#hasSpeech(audio.slice(WAV_HEADER_BYTES), true);
+  }
+
   readonly checkSpeech = Effect.fn("VoiceTranscription.checkSpeech")(function* (
     this: VoiceTranscriptionService,
     pcm: Uint8Array,
@@ -897,17 +901,17 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   ): Effect.Effect<HostAnswer | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#shuttingDown) return null;
-      const fiber = yield* this.#checkQueue
-        .withPermitsIfAvailable(1)(
-          this.#liveCheck
-            .ask(
-              { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
-              null,
-              SPEECH_CHECK_TIMEOUT_MS,
-            )
-            .pipe(Effect.orElseSucceed(() => null)),
+      const asked = this.#liveCheck
+        .ask(
+          { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
+          null,
+          SPEECH_CHECK_TIMEOUT_MS,
         )
-        .pipe(Effect.map(Option.getOrNull), Effect.forkIn(this.#scope, { startImmediately: true }));
+        .pipe(Effect.orElseSucceed(() => null));
+      const answered = check.smartTurn
+        ? this.#checkQueue.withPermit(asked)
+        : this.#checkQueue.withPermitsIfAvailable(1)(asked).pipe(Effect.map(Option.getOrNull));
+      const fiber = yield* answered.pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
       return yield* Fiber.join(fiber).pipe(
         Effect.onInterrupt(() => Fiber.interrupt(fiber)),
         Effect.orElseSucceed(() => null),
@@ -915,9 +919,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     });
   }
 
-  #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
+  #hasSpeech(pcm: Uint8Array, clear = false): Effect.Effect<boolean> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
-    return speechUnlessRefused(this.#checkQueue.withPermit(this.#askSpeech(pcm)));
+    return speechUnlessRefused(this.#checkQueue.withPermit(this.#askSpeech(pcm, clear)));
   }
 
   #runLiveSpeechCheck(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
@@ -958,11 +962,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     });
   }
 
-  #askSpeech(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
+  #askSpeech(pcm: Uint8Array, clear = false): Effect.Effect<boolean, VoiceOperationError> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
     return this.#liveCheck
       .ask(
-        { addonPath: this.#addonPath, speechDetector: this.#speechDetector, pcm },
+        { addonPath: this.#addonPath, speechDetector: this.#speechDetector, clear, pcm },
         null,
         Math.max(
           SPEECH_CHECK_TIMEOUT_MS,

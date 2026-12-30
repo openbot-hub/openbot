@@ -65,6 +65,10 @@ const SPEECH_DETECTOR_CONFIG = {
   windowSize: SPEECH_WINDOW_SAMPLES,
   maxSpeechDuration: 20,
 };
+const CLEAR_SPEECH_THRESHOLD = 0.9;
+const CLEAR_SPEECH_LEVEL = 0.2;
+const CLEAR_SPEECH_LEVEL_SHARE = 0.99;
+const CLEAR_SPEECH_MAXIMUM_GAIN = 20;
 const SPEECH_BUFFER_SECONDS = 30;
 
 interface RecognizerConfig {
@@ -166,7 +170,7 @@ class HostFailure extends Error {
 let loading: { key: string; promise: Promise<LoadedRecognizer> } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let loadedAddon: LoadedAddon | null = null;
-let loadedDetector: { key: string; detector: unknown } | null = null;
+const loadedDetectors = new Map<string, { detector: unknown }>();
 
 function isAddon(value: unknown): value is SherpaOnnxAddon {
   return (
@@ -225,17 +229,17 @@ function loadAddon(path: string): LoadedAddon {
   return loadedAddon;
 }
 
-function useDetector(addon: SpeechDetectorAddon, key: string, model: string): { detector: unknown } {
-  if (loadedDetector?.key === key) {
-    addon.voiceActivityDetectorReset(loadedDetector.detector);
-    addon.voiceActivityDetectorClear(loadedDetector.detector);
-    return loadedDetector;
+function useDetector(addon: SpeechDetectorAddon, key: string, model: string, threshold: number): { detector: unknown } {
+  const loaded = loadedDetectors.get(key);
+  if (loaded) {
+    addon.voiceActivityDetectorReset(loaded.detector);
+    addon.voiceActivityDetectorClear(loaded.detector);
+    return loaded;
   }
-  loadedDetector = {
-    key,
+  const created = {
     detector: addon.createVoiceActivityDetector(
       {
-        sileroVad: { ...SPEECH_DETECTOR_CONFIG, model },
+        sileroVad: { ...SPEECH_DETECTOR_CONFIG, threshold, model },
         sampleRate: SAMPLE_RATE,
         numThreads: 1,
         provider: "cpu",
@@ -244,15 +248,22 @@ function useDetector(addon: SpeechDetectorAddon, key: string, model: string): { 
       SPEECH_BUFFER_SECONDS,
     ),
   };
-  return loadedDetector;
+  loadedDetectors.set(key, created);
+  return created;
 }
 
-function detectSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean | null {
+function detectSpeech(
+  addonPath: string,
+  speechDetector: string,
+  samples: Float32Array,
+  threshold = SPEECH_DETECTOR_CONFIG.threshold,
+): boolean | null {
   if (!speechDetector || !existsSync(speechDetector)) return null;
   try {
     const addon = loadAddon(addonPath).speechDetector;
     if (!addon) return null;
-    const { detector } = useDetector(addon, `${addonPath}\n${speechDetector}`, speechDetector);
+    const key = `${addonPath}\n${speechDetector}\n${threshold}`;
+    const { detector } = useDetector(addon, key, speechDetector, threshold);
     for (let start = 0; start < samples.length; start += SPEECH_WINDOW_SAMPLES) {
       addon.voiceActivityDetectorAcceptWaveform(detector, samples.slice(start, start + SPEECH_WINDOW_SAMPLES));
       if (!addon.voiceActivityDetectorIsEmpty(detector)) return true;
@@ -260,13 +271,28 @@ function detectSpeech(addonPath: string, speechDetector: string, samples: Float3
     addon.voiceActivityDetectorFlush(detector);
     return !addon.voiceActivityDetectorIsEmpty(detector);
   } catch {
-    loadedDetector = null;
+    loadedDetectors.clear();
     return null;
   }
 }
 
 function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
   return detectSpeech(addonPath, speechDetector, samples) ?? true;
+}
+
+function hasClearSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
+  raiseToSpeechLevel(samples);
+  return detectSpeech(addonPath, speechDetector, samples, CLEAR_SPEECH_THRESHOLD) ?? true;
+}
+
+function raiseToSpeechLevel(samples: Float32Array): void {
+  const loudness = samples.map(Math.abs).sort();
+  const level = loudness[Math.floor(loudness.length * CLEAR_SPEECH_LEVEL_SHARE)] ?? 0;
+  loudness.fill(0);
+  if (level === 0 || level >= CLEAR_SPEECH_LEVEL) return;
+  const gain = Math.min(CLEAR_SPEECH_MAXIMUM_GAIN, CLEAR_SPEECH_LEVEL / level);
+  for (let index = 0; index < samples.length; index += 1)
+    samples[index] = Math.max(-1, Math.min(1, (samples[index] ?? 0) * gain));
 }
 
 function providerFor(addonPath: string, sessionConfig: string): string {
@@ -707,7 +733,8 @@ function isSpeechCheck(value: unknown): value is VoiceSpeechCheckRequest {
     "pcm" in value &&
     value.pcm instanceof Uint8Array &&
     (!("smartTurn" in value) || value.smartTurn === undefined || typeof value.smartTurn === "boolean") &&
-    (!("strict" in value) || value.strict === undefined || typeof value.strict === "boolean")
+    (!("strict" in value) || value.strict === undefined || typeof value.strict === "boolean") &&
+    (!("clear" in value) || value.clear === undefined || typeof value.clear === "boolean")
   );
 }
 
@@ -729,6 +756,7 @@ function checkSpeech(request: VoiceSpeechCheckRequest): VoiceTranscriptionRespon
   const samples = toSamples(pcm, 0, 0);
   try {
     if (!request.smartTurn) {
+      if (request.clear) return { id, speech: hasClearSpeech(addonPath, request.speechDetector, samples) };
       if (!request.strict) return { id, speech: hasSpeech(addonPath, request.speechDetector, samples) };
       const speech = detectSpeech(addonPath, request.speechDetector, samples);
       return speech === null ? { id, error: "inference-failed" } : { id, speech };

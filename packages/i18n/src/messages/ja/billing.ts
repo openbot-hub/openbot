@@ -351,7 +351,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} / {total}",
   "billing.credits.explainer.pages": "ページ",
   "billing.credits.explainer.mediaTitle": "クレジットはメディアの支払いに使います",
-  "billing.credits.explainer.mediaText": "エージェントが画像、動画、音声を作ると、クレジットを使います。",
+  "billing.credits.explainer.mediaText": "エージェントが画像や動画を作ると、クレジットを使います。",
   "billing.credits.explainer.chatTitle": "チャットは無料です",
   "billing.credits.explainer.chatText":
     "チャットはご自身の AI プロバイダーを使います。エージェントとの会話でクレジットは減りません。",

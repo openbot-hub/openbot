@@ -63,6 +63,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
@@ -687,7 +688,12 @@ const CASES: readonly CheckCase[] = [
           const qualified = `${namespace.name}.${tool.name}`;
           const catalogEntry = catalogByName.get(qualified);
           if (!catalogEntry) continue;
-          assert.equal(tool.description, catalogEntry.description);
+          assert.equal(
+            tool.description,
+            qualified === "openbot.list_api_keys"
+              ? `${catalogEntry.description} ${MISSING_KEY_FOLDER_RULE}`
+              : catalogEntry.description,
+          );
           for (const essay of toolGuidance(namespace.name, tool.name)) {
             assert.equal(tool.description.includes(essay), false);
           }

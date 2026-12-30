@@ -342,7 +342,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} / {total}",
   "billing.credits.explainer.pages": "페이지",
   "billing.credits.explainer.mediaTitle": "크레딧은 미디어 비용을 냅니다",
-  "billing.credits.explainer.mediaText": "에이전트가 사진, 동영상, 음성을 만들면 크레딧을 사용해요.",
+  "billing.credits.explainer.mediaText": "에이전트가 사진이나 동영상을 만들면 크레딧을 사용해요.",
   "billing.credits.explainer.chatTitle": "채팅은 계속 무료예요",
   "billing.credits.explainer.chatText": "채팅은 내 AI 제공업체를 사용해요. 에이전트와 대화해도 크레딧은 쓰이지 않아요.",
   "billing.credits.explainer.chatFree": "0 크레딧",

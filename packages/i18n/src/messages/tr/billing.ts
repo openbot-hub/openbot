@@ -359,7 +359,7 @@ export const messages = {
   "billing.credits.explainer.page": "{page} / {total}",
   "billing.credits.explainer.pages": "Sayfalar",
   "billing.credits.explainer.mediaTitle": "Krediler medya için ödeme yapar",
-  "billing.credits.explainer.mediaText": "Bir ajan resim, video veya ses oluşturduğunda kredi kullanır.",
+  "billing.credits.explainer.mediaText": "Bir ajan resim veya video oluşturduğunda kredi kullanır.",
   "billing.credits.explainer.chatTitle": "Sohbetler ücretsiz kalır",
   "billing.credits.explainer.chatText":
     "Sohbetler kendi yapay zekâ sağlayıcınızı kullanır. Ajanlarınızla konuşmak kredi harcamaz.",
