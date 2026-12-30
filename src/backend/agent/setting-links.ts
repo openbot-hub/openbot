@@ -235,6 +235,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     words: "realtime live conversation talk openai chatgpt codex gpt cloud speech to speech",
     phonePlace: `On the phone app: Settings > Voice > GPT live voice. ${PHONE_VOICE_PATH}`,
   },
+  "voice.gemini-live": {
+    title: "Gemini live voice",
+    place: `On a computer: ${APP} > Voice > Live voice. The phone app does not have it.`,
+    about:
+      "Voice conversations with any agent use Gemini 4 Live with a Gemini API key. The voice, the requests and the replies go to Google. For agents on this computer, the user adds the key below the switch when the switch is on. For agents on a joined server, the key of that server is used: an owner or an admin adds it in Server settings > Agent defaults.",
+    words: "realtime live conversation talk gemini api key cloud speech to speech",
+  },
   "voice.server": {
     title: "Voice server",
     place: `On a computer: ${APP} > Voice.`,
@@ -373,6 +380,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: AGENT,
     about: "The scheduled and webhook routines of this agent.",
     words: "schedule cron recurring every day reminder automation webhook",
+  },
+  "agent.check-in": {
+    title: "Check in on its own",
+    place: `${AGENT} > Does, above Routines. The phone app has no switch: it shows the check-in as a routine in Routines.`,
+    about:
+      "On: one routine of this agent runs at 09:00, 13:00, 17:00 and 21:00. It reads memories, past chats and reachable apps, and writes to the user only when something needs the user. It does nothing outside OpenBot. Off removes the routine.",
+    words: "checkin checkins proactive initiative unprompted nudge followup",
   },
   "agent.notification-level": {
     title: "Notify me",
@@ -588,13 +602,15 @@ const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[])
 };
 
 const SETTING_LINK_RESULTS = 5;
+const FILLER_WORDS = terms("an and as at by for from in is it its me my of on or own the to with");
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
   const queryTerms = terms(query);
   const ids = isUsagePageQuery(queryTerms)
     ? USAGE_SETTINGS
     : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
-  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
+  const namedTerms = queryTerms.filter((term) => !FILLER_WORDS.includes(term));
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], namedTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
@@ -721,6 +737,9 @@ const GOOGLE_APP_USE_WORDS = [
 ];
 const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
 const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+const GEMINI_LIVE_KEY_WORDS = ["live", "voice", "realtime", "conversation", "api", "key", "keys"];
+const VOICE_AUDIO_WORDS = ["audio", "recording", "recordings", "transcript", "transcripts"];
+const VOICE_AUDIO_USE_WORDS = ["voice", "speech", "spoken", "send", "hear", "hears", "listen", "model", "models"];
 
 function asksAboutGoogleAppUse(query: readonly string[]): boolean {
   return (
@@ -728,6 +747,12 @@ function asksAboutGoogleAppUse(query: readonly string[]): boolean {
     (query.some((term) => GOOGLE_APP_WORDS.includes(term)) &&
       query.some((term) => GOOGLE_APP_USE_WORDS.includes(term))) ||
     (query.includes("server") && query.some((term) => CREDIT_WORDS.includes(term)))
+  );
+}
+
+function asksAboutVoiceAudio(query: readonly string[]): boolean {
+  return (
+    query.some((term) => VOICE_AUDIO_WORDS.includes(term)) && query.some((term) => VOICE_AUDIO_USE_WORDS.includes(term))
   );
 }
 
@@ -870,6 +895,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["claude"],
   },
   {
+    title: "Send voice as audio",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider > Voice > Send voice as audio.`,
+    about:
+      "Only the owner or an admin, for each provider; a member asks the owner. Off by default. On: in a voice conversation, the model gets the voice recording with the transcript, so it can correct errors in the transcript. The switch shows only for a provider that has a model that can hear audio.",
+    words: [...VOICE_AUDIO_WORDS, ...VOICE_AUDIO_USE_WORDS].join(" "),
+    matchesQuery: asksAboutVoiceAudio,
+    shownBesideOthers: true,
+  },
+  {
     title: "Suggest the next message",
     section: PROVIDERS_SECTION,
     place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
@@ -920,6 +955,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin changes these rows; a member asks the owner. How many threads of an agent run at the same time; the others wait. An agent's Parallel threads on Default uses the server's Parallel threads per agent, which is 4 until it is changed. Parallel threads per agent applies to each agent with no limit of its own, and Threads at the same time limits all agent threads of the server; more threads use more memory. A provider that runs one turn at a time runs one thread at a time.",
     words: "parallel concurrent concurrency simultaneous simultaneously threads task tasks",
     foundWithoutServerWord: ["parallel", "concurrent", "concurrency", "simultaneous", "simultaneously"],
+  },
+  {
+    title: "Gemini live voice key of a server",
+    section: AGENT_DEFAULTS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Agent defaults > Gemini live voice.`,
+    about:
+      "Only the owner or an admin, and only for a server on another computer; a member asks the owner. The Gemini API key that voice conversations with Gemini 4 Live use on that server. The voice, the requests and the replies go to Google. For the server on this computer, the key is in Settings > Voice > Gemini live voice.",
+    words: ["gemini", ...GEMINI_LIVE_KEY_WORDS].join(" "),
+    matchesQuery: (query) => query.includes("gemini") && query.some((term) => GEMINI_LIVE_KEY_WORDS.includes(term)),
+    shownBesideOthers: true,
   },
   {
     title: "Skill learning",

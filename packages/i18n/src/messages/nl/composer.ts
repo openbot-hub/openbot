@@ -98,6 +98,8 @@ export const messages = {
   "composer.voice.startFailed": "OpenBot kan de spraakopname niet starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot kan de microfoon niet openen. Sluit andere apps die hem gebruiken, controleer of hij is aangesloten en is toegestaan in de systeeminstellingen, en probeer het opnieuw.",
+  "composer.voice.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze computer aanpassen, en probeer het opnieuw.",
   "composer.voice.transcribeFailed": "OpenBot kan deze opname niet uitschrijven.",
   "composer.reply.toYou": "Antwoord op je bericht",
   "composer.reply.toAgent": "Antwoord aan agent",

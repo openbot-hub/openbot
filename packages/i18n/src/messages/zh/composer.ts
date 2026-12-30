@@ -85,6 +85,7 @@ export const messages = {
   "composer.voice.startFailed": "OpenBot 无法开始语音录制。",
   "composer.voice.microphoneUnavailable":
     "OpenBot 无法打开麦克风。请关闭正在使用麦克风的其他应用，确认麦克风已连接并在系统设置中允许使用，然后重试。",
+  "composer.voice.microphoneDidNotStart": "麦克风没有启动。请关闭正在使用麦克风或更改此电脑声音的其他应用，然后重试。",
   "composer.voice.transcribeFailed": "OpenBot 无法转写此录音。",
   "composer.reply.toYou": "正在回复你的消息",
   "composer.reply.toAgent": "正在回复助手",

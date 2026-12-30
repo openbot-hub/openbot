@@ -4413,6 +4413,7 @@ const geminiVoice = new GeminiLiveVoice({
   inFinishCheck: (deliveryId) => geminiInFinishCheck.has(deliveryId),
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
+  textsBeforeAnswer: () => [],
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
   waitingApprovals: () => geminiWaitingApprovals,
   emit: (event, memberId) => {

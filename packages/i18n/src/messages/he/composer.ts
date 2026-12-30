@@ -89,6 +89,8 @@ export const messages = {
   "composer.voice.startFailed": "OpenBot לא הצליח להתחיל הקלטת קול.",
   "composer.voice.microphoneUnavailable":
     "OpenBot לא הצליח לפתוח את המיקרופון. יש לסגור אפליקציות אחרות שמשתמשות בו, לוודא שהוא מחובר ומותר בהגדרות המערכת, ולנסות שוב.",
+  "composer.voice.microphoneDidNotStart":
+    "המיקרופון לא הופעל. יש לסגור אפליקציות אחרות שמשתמשות במיקרופון או משנות את הצליל של המחשב הזה, ולנסות שוב.",
   "composer.voice.transcribeFailed": "OpenBot לא הצליח לתמלל את ההקלטה הזו.",
   "composer.reply.toYou": "משיב להודעה שלך",
   "composer.reply.toAgent": "משיב לסוכן",

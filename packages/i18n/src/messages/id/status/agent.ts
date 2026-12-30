@@ -279,6 +279,8 @@ export const messages = {
   "status.agent.meetGap": "Sebagian ucapan gagal ditranskripsikan.",
   "status.agent.meetGuestBlocked":
     "Google Meet tidak mengizinkan {guest} meminta untuk bergabung. Google dapat memblokir tamu yang dianggap otomatis.",
+  "status.agent.meetRefused":
+    "Google Meet menolak tamu tanpa memberikan alasan. Pilih Hubungkan kembali untuk mencoba lagi.",
   "status.agent.meetAdmitTimeout": "Tidak ada yang mengizinkan {guest} masuk dalam 3 menit.",
   "status.agent.meetModel": "Model transkripsi Google Meet — {modelId}",
   "status.agent.meetModelFallback":
@@ -303,6 +305,8 @@ export const messages = {
   "status.agent.meetSwitching": "Beralih ke {target}…",
   "status.agent.meetUpdating": "Saya akan menggunakan koreksi Anda…",
   "status.agent.meetCancelled": "Saya telah membatalkan permintaan itu.",
+  "status.agent.meetMentionNeeded":
+    "Saya sudah menjawab beberapa pesan berturut-turut. Untuk jawaban berikutnya, awali pesan Anda dengan @{name}.",
   "status.agent.meetReviewing": "Membaca catatan rapat…",
   "status.agent.meetThinking": "Saya sedang menyiapkan jawaban untuk pertanyaan Anda…",
   "status.agent.meetSending": "Mengirim balasan ke Meet…",

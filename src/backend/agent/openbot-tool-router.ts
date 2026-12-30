@@ -406,6 +406,7 @@ import {
   widensAgentSettings,
 } from "./profile-tools";
 import {
+  apiKeyAlreadySavedResult,
   apiKeyFormSpec,
   browserUserControlResult,
   healthFormSpec,
@@ -2097,19 +2098,20 @@ export class OpenBotToolRouter {
     const parsed = requestApiKeyToolSchema.safeParse(params.arguments);
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    const keys = yield* apiKeys.list(agentId, "skip").pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
+    const saved = keys.find((key) => key.name === parsed.data.name);
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId))) {
-      const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
-      const vaultKey = keys.find((key) => key.name === parsed.data.name && key.source === "vault");
-      if (vaultKey)
+      if (saved?.source === "vault")
         return openBotToolResult({
           status: "already_saved",
-          ...vaultKey,
+          ...saved,
           next: `This external chat cannot show the form, so nobody entered a key and nothing changed. The path has the ${parsed.data.name} that was saved before. When it must change, tell the user to ask you for the form in your OpenBot chat, or to change the key in Server settings > Vault.`,
         });
       return openBotToolFailure(
         "request_api_key does not work in an external chat. Ask the user to give you the key in OpenBot.",
       );
     }
+    if (saved && parsed.data.replace !== true) return apiKeyAlreadySavedResult(saved);
     const vault = this.#vaultItems?.ready() === true;
     const spec = apiKeyFormSpec({ ...parsed.data, vault });
     if (!spec) return openBotToolFailure("OpenBot could not show this form. Use a shorter title and retry.");
@@ -2388,12 +2390,12 @@ export class OpenBotToolRouter {
           .pipe(Effect.catch(() => Effect.succeed(false))))
       )
         return openBotToolFailure(
-          "In a channel, you can save only a key that this computer's user wrote in the request that started your task. Call request_api_key: the user types the key in a form.",
+          "In a channel, you can save only a key that this computer's user wrote in the request that started your task. Call request_api_key (with replace: true to change a saved key): the user types the key in a form.",
         );
       const existing = yield* Effect.result(apiKeys.list(agentId));
       if (Result.isFailure(existing) || existing.success.some((entry) => entry.name === name))
         return openBotToolFailure(
-          `In a channel, you can only add a key with a new name, and ${name} is saved already. Call request_api_key: the user types the new key in a form.`,
+          `In a channel, you can only add a key with a new name, and ${name} is saved already. Call request_api_key with replace: true: the user types the new key in a form.`,
         );
     } else if (!this.#requestedByPerson(agentId, params.turnId, threadId))
       return openBotToolFailure(

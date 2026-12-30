@@ -3784,6 +3784,22 @@ export class MailboxStore {
     return delivery?.steeredAt !== undefined && delivery.turnId !== delivery.id;
   }
 
+  joinedOtherWorkAt(deliveryId: string): string | null {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery?.joinedAt ?? (this.steeredIntoOtherWork(deliveryId) ? delivery?.steeredAt : null) ?? null;
+  }
+
+  joinTimesOfTurn(agentId: string, turnId: string): string[] {
+    return deliveriesForTurn(this.#deliveriesByTurnIndex(), turnId)
+      .flatMap((delivery) =>
+        delivery.recipientAgentId === agentId &&
+        (delivery.turnId === turnId || delivery.planContinuation?.turnIds.includes(turnId))
+          ? (this.joinedOtherWorkAt(delivery.id) ?? [])
+          : [],
+      )
+      .sort();
+  }
+
   findDeliveryByTurn(turnId: string): DeliveryContext | null {
     const index = this.#deliveriesByTurnIndex();
     const candidates = deliveriesForTurn(index, turnId);

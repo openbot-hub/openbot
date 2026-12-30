@@ -123,6 +123,15 @@ export function meetLine(itemType: string | undefined, text: string, guest: stri
   return { speaker: at > 0 ? text.slice(0, at) : undefined, text: text.slice(at + 1), notice: false };
 }
 
+export function isMeetFailureReason(text: string | undefined) {
+  return (
+    text === sourceText("error.backend.browserLowMemory") ||
+    text === sourceText("error.backend.browserLowMemoryComputer") ||
+    text === sourceText("error.backend.browserNoMemory") ||
+    text === sourceText("error.backend.browserNoMemoryComputer")
+  );
+}
+
 function isJoinStep(text: string) {
   return (
     text === sourceText("status.agent.meetStepCamera") ||
@@ -133,8 +142,14 @@ function isJoinStep(text: string) {
   );
 }
 
-function failureNotice({ phase, progress }: Pick<MeetTranscript<unknown>, "phase" | "progress">, text: string) {
-  if (phase !== "joining" || text !== sourceText("status.agent.meetFailed")) return text;
+function failureNotice(
+  { phase, progress, notice }: Pick<MeetTranscript<unknown>, "phase" | "progress" | "notice">,
+  text: string,
+) {
+  if (sourceTextValues(text, "status.agent.meetGuestBlocked")) return sourceText("status.agent.meetRefused");
+  if (text !== sourceText("status.agent.meetFailed")) return text;
+  if (isMeetFailureReason(notice)) return notice;
+  if (phase !== "joining") return text;
   if (!progress) return sourceText("status.agent.meetNotStarted");
   if (!isJoinStep(progress)) return text;
   const guest = sourceTextValues(progress, "status.agent.meetStepAdmit")?.guest;
@@ -167,6 +182,7 @@ function meetEvent(message: MeetMessage, body: string) {
     sourceTextValues(body, "status.agent.meetFileKept")
   )
     return { kind: "legacy-file" as const };
+  if (isMeetFailureReason(body)) return "reason";
   if (body === sourceText("status.agent.meetLeaving")) return "leaving";
   if (body === sourceText("status.agent.meetEnded")) return "ended";
   if (
@@ -247,6 +263,9 @@ export function appendMeetMessage<Line extends MeetMessage>(
   } else if (event === "line") {
     call.lines.push(message);
     if (message.itemType === "call-status" && text !== sourceText("status.agent.meetGap")) call.progress = undefined;
+  } else if (event === "reason") {
+    call.notice = text;
+    call.progress = undefined;
   } else if (event === "responding") {
     call.progress = text;
   } else if (event === "progress") {

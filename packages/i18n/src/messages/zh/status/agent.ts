@@ -182,6 +182,7 @@ export const messages = {
   "status.agent.meetNotStarted": "Google Meet 通话未能开始。请几分钟后重试。",
   "status.agent.meetStoppedAt": "Google Meet 在此步骤停止：{detail}",
   "status.agent.meetStoppedWaiting": "{guest} 等待加入时，Google Meet 已停止。",
+  "status.agent.meetRefused": "Google Meet 拒绝了访客，且未说明原因。请选择“Reconnect”重试。",
   "status.agent.browserOpening": "正在打开网页…",
   "status.agent.browserReading": "正在读取网页…",
   "status.agent.browserClicking": "正在点击网页…",
