@@ -1,3 +1,4 @@
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import {
   type AgentSummary,
   type AgentTaskOutcome,
@@ -803,6 +804,7 @@ export class BootRecovery {
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
         if (stoppedLine) snapshot.messages.push(stoppedLine);
+        sortConversationMessages(snapshot.messages);
         snapshot.activeTurnId = activeTurnId;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);
