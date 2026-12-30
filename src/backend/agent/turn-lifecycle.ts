@@ -734,7 +734,6 @@ export interface TurnHooks {
     sent: string | undefined,
     note: string | null,
   ): Effect.Effect<void, { readonly cause: unknown }>;
-  addHandoffNote(externalThreadId: string, note: string): Effect.Effect<void, { readonly cause: unknown }>;
   forgetKeptToolPromises(agentId: string, externalThreadId: string): void;
   keepRefusedSound(agentId: string, externalThreadId: string): void;
   forgetRefusedInput(agentId: string, externalThreadId: string): void;
@@ -8238,7 +8237,7 @@ export class TurnLifecycle {
     });
     if (messages.length === 0) return;
     yield* this.#hooks
-      .addHandoffNote(threadId, stoppedSteersNote(messages))
+      .restoreHandoff(threadId, undefined, stoppedSteersNote(messages))
       .pipe(
         Effect.catch((error) =>
           Effect.sync(() =>

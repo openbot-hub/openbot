@@ -524,6 +524,17 @@ try {
   });
   await nextPrompt("the message after a later picture", [REMOVED, "Read ROBIN.", "Read FINCH.", "receipt.png"], []);
 
+  await stopTurn("a stopped turn with an unread message", "Read WREN.", {
+    control: {},
+    pictures: [],
+    steered: "Read LARK.",
+    reverts: 1,
+  });
+  const command = await stopTurn("a stopped command with a picture", "/check RAVEN.", removed);
+  assert.ok(!command.includes("Read LARK."), "a typed command got the unread message");
+  await nextPrompt("the message after a stopped command", [REMOVED, "Read LARK.", "/check RAVEN."], ["Read WREN."]);
+  await nextPrompt("the message after both notes", [], [REMOVED, "Read LARK."]);
+
   const history = await stopTurn("a stopped picture with the chat history", "Read SWAN.", {
     ...removed,
     control: { revert: true, missing: true },

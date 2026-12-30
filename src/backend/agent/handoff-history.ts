@@ -257,7 +257,7 @@ export function restoredHandoff(
   note: string | null,
 ): string | undefined {
   if (sent === undefined && note === null) return pending;
-  const before = handoffParts(sent);
+  const before = handoffParts(sent ?? pending);
   const history = note === null ? before.history : [before.history, redactSecrets(note)].join("\n\n");
   return handoffPacket(history, [...new Set([...before.digests, ...handoffParts(pending).digests])]);
 }

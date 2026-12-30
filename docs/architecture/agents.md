@@ -3068,7 +3068,7 @@ delivery id, so this does not cover it. OpenCode can still give its kept copy to
 it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
 of the race and that a read steer does not run again. When a person stops the turn, Codex, Claude and the ACP agents
 with a steer request list the accepted steers that the turn did not read in `stoppedSteers`. Nothing runs them. The turn
-end saves the text and file paths of each message from a person with `addHandoffNote`, and the next message of the same
+end saves the text and file paths of each message from a person with `restoreHandoff`, and the next message of the same
 chat or thread carries them once, also after a restart (#45712). A message that the agent runs as a typed command, such
 as `/compact`, goes without the note, and the message after it carries the note (`handoffOnlyHasStoppedSteers`). The note is not saved when the note of removed pictures
 has the text already. Antigravity, Devin and Pi do not report `stoppedSteers`.
