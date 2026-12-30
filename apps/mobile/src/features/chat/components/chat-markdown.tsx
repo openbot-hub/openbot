@@ -547,7 +547,9 @@ function AgentMention({ agent, presentation }: { agent: MobileAgent; presentatio
         seed={agent.avatarSeed}
         size={chip.mark}
       />
-      <Text style={chip.label}>{agent.name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {agent.name}
+      </Text>
     </View>
   );
 }
@@ -561,7 +563,9 @@ function SkillMention({ name, app, presentation }: { name: string; app: boolean;
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </View>
   );
 }
@@ -592,7 +596,9 @@ function DashboardPageLink({
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </Pressable>
   );
 }
@@ -641,7 +647,9 @@ function TabMention({ id, name, presentation }: { id: string; name: string; pres
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </>
   );
   const { className } = chip;
