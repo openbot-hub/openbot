@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Effect, JsonSchema, Result, Schema, SchemaRepresentation } from "effect";
 import { z } from "zod";
@@ -38,11 +39,19 @@ const LOOP_RULE = "The title needs one more pass.";
 const CALLER = "agent-builder";
 const REQUESTER_TIMEZONE = "Europe/Warsaw";
 
-function strictClientRefusal(provider: "acp" | "opencode" | "kimi", input: unknown): string | null {
+function toolCallSchema(provider: AgentProviderId) {
   const tools = visibleDynamicTools(provider).find((namespace) => namespace.name === "openbot")?.tools ?? [];
   const inputSchema = tools.find((tool) => tool.name === "tool_call")?.inputSchema;
   assert.ok(inputSchema, `${provider} has no tool_call`);
-  const document = JsonSchema.fromSchemaDraft07(inputSchema);
+  return inputSchema;
+}
+
+const freeFormArguments = z.object({
+  properties: z.object({ arguments: z.object({ additionalProperties: z.literal(true) }) }),
+});
+
+function strictClientRefusal(provider: "acp" | "opencode" | "kimi", input: unknown): string | null {
+  const document = JsonSchema.fromSchemaDraft07(toolCallSchema(provider));
   const codec = Schema.make<Schema.Codec<unknown>>(SchemaRepresentation.fromJsonSchemaDocument(document).ast);
   const decoded = Schema.decodeUnknownResult(codec)(input, { errors: "all" });
   return Result.isSuccess(decoded) ? null : String(decoded.failure);
@@ -355,6 +364,14 @@ try {
   for (const provider of ["acp", "opencode", "kimi"] as const) {
     const refusal = strictClientRefusal(provider, { name: "openbot.read_agent" });
     check(`a strict ${provider} client accepts a tool_call with only a name`, refusal === null, refusal);
+  }
+  for (const provider of ["pi", "opencode", "codex", "claude", "grok", "acp"] as const) {
+    const schema = toolCallSchema(provider);
+    check(
+      `the ${provider} tool_call schema says that arguments take any field`,
+      freeFormArguments.safeParse(schema).success,
+      schema,
+    );
   }
   const bareName = params("tool_call", { name: "list_workflows", arguments: {} });
   const bareError = resolveDeferredTool(bareName, "acp") ? null : deferredCallArgumentsError(bareName, "acp");
