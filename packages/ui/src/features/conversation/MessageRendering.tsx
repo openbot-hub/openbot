@@ -94,6 +94,7 @@ const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const STREAMED_LINE_END_CHARACTERS = 2_000;
 const IMAGE_SCAN_CHARACTERS = 100_000;
 const MESSAGE_STATE_SET_LIMIT = 500;
+const FAILED_MARK_MIN_STEPS = 10;
 const expandedLongMessages = new Set<string>();
 const streamedMessages = new Set<string>();
 
@@ -1330,7 +1331,7 @@ export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined 
   const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
   const label = () => t("chat.steps.failed", { count: failed() });
   return (
-    <Show when={failed() > 0}>
+    <Show when={failed() >= FAILED_MARK_MIN_STEPS}>
       <LabelTooltip content={label()}>
         <LabelTooltipTrigger
           as={Button}
