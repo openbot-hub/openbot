@@ -23,6 +23,7 @@ import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } f
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import type { AgentClient } from "../agent-client";
+import { isWrittenAnswer } from "../conversation-snapshots";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -134,14 +135,6 @@ function shortAnswer(text: string): string | null {
   const speech = speechTextFromMarkdown(text);
   if (!speech) return short ? text : null;
   return speech === `${text}.` ? text : speech;
-}
-
-export function isWrittenAnswer(message: ConversationMessage): boolean {
-  return (
-    message.author === "assistant" &&
-    (message.itemType === "final_answer" || message.itemType === "agentMessage") &&
-    message.text.trim() !== ""
-  );
 }
 
 function isAnswerBeforeMoreText(messages: readonly ConversationMessage[], index: number): boolean {

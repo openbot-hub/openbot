@@ -390,7 +390,6 @@ import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import {
-  isWrittenAnswer,
   LiveVoice,
   type LiveVoiceOwner,
   type LiveVoiceRelayed,
@@ -626,6 +625,7 @@ import {
   type ConversationSearchHandle,
   mainThreadConversationSearch,
 } from "./conversation-search";
+import { isWrittenAnswer } from "./conversation-snapshots";
 import type { CrmHandle } from "./crm/crm";
 import { crmChangedEvent } from "./crm/crm-changed-event";
 import type { CustomAgentSource } from "./custom-acp-agents-client";
@@ -11127,7 +11127,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const threadId = taskId === null ? undefined : (this.#tasks.threadId(taskId) ?? undefined);
     const messages = this.#turnMessages(agentId, turnId, threadId);
     const last = messages.findLast(isAnswer);
-    const earlier = messages.filter((message) => message !== last && !this.#turn.isUnfinishedText(message.id));
+    const earlier = messages.filter(
+      (message) => message !== last && message.status === "completed" && !this.#turn.isUnfinishedText(message.id),
+    );
     const joinedAt = this.#mailbox.joinedOtherWorkAt(deliveryId);
     if (joinedAt === null) {
       const answers = earlier.filter(isWrittenAnswer);
@@ -11145,7 +11147,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (isWrittenAnswer(message) ||
             (message.author === "assistant" &&
               message.itemType === "commentary" &&
-              message.status === "completed" &&
               isNarrationItemId(message.id, provider) &&
               showsNarration(message.text, updates))),
       )

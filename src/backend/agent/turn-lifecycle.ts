@@ -60,7 +60,12 @@ import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
 import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait } from "../browser-tool-actions";
-import { CLAUDE_REASONING_SUFFIX, newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
+import {
+  CLAUDE_REASONING_SUFFIX,
+  isWrittenAnswer,
+  newAssistantMessage,
+  normalizeCompletionStatus,
+} from "../conversation-snapshots";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
@@ -5578,12 +5583,11 @@ export class TurnLifecycle {
     if (!this.#runningTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const lastItemId = this.#lastTurnItems.get(turnId);
-    const answer = this.#turnAnswers(snapshot, turnId).find(
-      (message) => message.id === lastItemId && (isReplyAnswer(message) || isCutAnswer(message)),
-    );
+    const answer = this.#turnAnswers(snapshot, turnId).find((message) => message.id === lastItemId);
     if (!answer) return;
+    if (isWrittenAnswer(answer)) this.#noteUnfinishedText(answer.id);
+    if (!isReplyAnswer(answer) && !isCutAnswer(answer)) return;
     this.#retriedAnswers.set(turnId, (this.#retriedAnswers.get(turnId) ?? new Set<string>()).add(answer.id));
-    this.#noteUnfinishedText(answer.id);
   }
 
   isUnfinishedText(messageId: string): boolean {
@@ -6801,7 +6805,7 @@ export class TurnLifecycle {
       for (const message of snapshot.messages) {
         if (message.status !== "streaming") continue;
         if (message.turnId !== turnId && this.#itemTurns.get(message.id) !== turnId) continue;
-        if (isCutAnswer(message) || isCutUpdate(message)) this.#noteUnfinishedText(message.id);
+        if (isCutText(message)) this.#noteUnfinishedText(message.id);
         message.status = normalizeCompletionStatus(
           repeatable ||
             resumed ||
@@ -8014,7 +8018,7 @@ export class TurnLifecycle {
           stopRunningSubagents(rows, now, { background: false });
         if (message.subagents && this.#trackSubagents(agentId, turnId, message.subagents))
           this.#hooks.emitRuntimeSnapshot();
-        if (isCutAnswer(message) || isCutUpdate(message)) this.#noteUnfinishedText(message.id);
+        if (isCutText(message)) this.#noteUnfinishedText(message.id);
         message.status = status;
         markIncompleteMediaGeneration(message, status);
         changedIds.add(message.id);
@@ -10191,8 +10195,8 @@ function isCutAnswer(message: ConversationMessage): boolean {
   );
 }
 
-function isCutUpdate(message: ConversationMessage): boolean {
-  return message.author === "assistant" && message.itemType === "commentary" && message.status === "streaming";
+function isCutText(message: ConversationMessage): boolean {
+  return message.status === "streaming" && (isWrittenAnswer(message) || message.itemType === "commentary");
 }
 
 function hasText(item: { text?: unknown }): boolean {

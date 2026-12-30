@@ -24,7 +24,7 @@ const LONG_TRELLO = `Your Trello board has 3 overdue cards. ${"One card waits fo
 
 interface Reply {
   readonly text: string;
-  readonly phase: "commentary" | "final_answer";
+  readonly phase?: "commentary" | "final_answer";
   readonly retried?: boolean;
   readonly cut?: boolean;
   readonly visual?: boolean;
@@ -160,6 +160,27 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     asks: [WEATHER, TRAIN],
     weather: [cut("Lisbon tomorrow: sun")],
     train: [note(`${LISBON} ${TRAIN_TIME}`)],
+    spoken: [GEMINI_LIVE_ANSWERED_MARK, `${LISBON} ${TRAIN_TIME} ${TRELLO}`],
+  },
+  "gemini-joined-reply-cut-without-phase": {
+    voice: "gemini",
+    asks: [WEATHER, TRAIN],
+    weather: [{ text: "Lisbon tomorrow: sun", cut: true }],
+    train: [{ text: `${LISBON} ${TRAIN_TIME}` }],
+    spoken: [GEMINI_LIVE_ANSWERED_MARK, `${LISBON} ${TRAIN_TIME} ${TRELLO}`],
+  },
+  "gpt-joined-reply-cut-without-phase": {
+    voice: "gpt",
+    asks: [WEATHER, TRAIN],
+    weather: [{ text: "Lisbon tomorrow: sun", cut: true }],
+    train: [{ text: `${LISBON} ${TRAIN_TIME}` }],
+    spoken: [`${LISBON} ${TRAIN_TIME}`, TRELLO],
+  },
+  "gemini-retried-reply-without-phase": {
+    voice: "gemini",
+    asks: [WEATHER, TRAIN],
+    weather: [{ text: "Lisbon tomorrow: rain.", retried: true }],
+    train: [{ text: `${LISBON} ${TRAIN_TIME}` }],
     spoken: [GEMINI_LIVE_ANSWERED_MARK, `${LISBON} ${TRAIN_TIME} ${TRELLO}`],
   },
   "gemini-joined-update-cut": {
