@@ -3619,6 +3619,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               checkRoutineReport: (agentId: string, input: RoutineReportCheckInput) =>
                 this.#checkRoutineReport(agentId, input),
               skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
+              repeatsSpokenPart: (deliveryId: string) =>
+                this.#liveVoiceRelayed.get(deliveryId)?.repeats === "sent-part",
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
               activeRoutines: (agentId: string) => this.#routines.workingRoutines(agentId),
               checkRoutineRest: (agentId: string, input: RoutineRestCheckInput) =>

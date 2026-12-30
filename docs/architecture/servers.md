@@ -655,6 +655,8 @@ changed or withdrew. In all other calls, the agent uses the user's words only fo
 request, because the voice can split one sentence into two requests. When no new line of the user has the
 words of a request, but the previous request had them, the request is the rest of a sentence that the agent
 already got (`repeats: "sent-part"`). The prompt then tells the agent to do it only if it is not done yet.
+When both messages are in one turn, the finish check of the turn gets these words only one time, because it could
+take them for a second task.
 The host keeps the newest 80 lines of a GPT live voice call, and the prompt holds the newest 16,000
 characters (`promptCall` in `src/backend/agent/live-voice-lines.ts`).
 

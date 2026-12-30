@@ -168,6 +168,7 @@ import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
+import { hasNewWords } from "./live-voice-lines";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
 import {
@@ -759,6 +760,7 @@ export interface TurnHooks {
     input: RoutineReportCheckInput,
   ): Effect.Effect<RoutineReportCheckResult | null, unknown>;
   skipsFinishCheck?(agentId: string): boolean;
+  repeatsSpokenPart?(deliveryId: string): boolean;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   activeRoutines?(agentId: string): readonly ActiveRoutine[];
   checkRoutineRest?(agentId: string, input: RoutineRestCheckInput): Effect.Effect<boolean, unknown>;
@@ -2428,7 +2430,11 @@ export class TurnLifecycle {
       contexts.map(({ delivery }) => redact(delivery.text)).filter((text) => text.trim().length > 0);
     const originRequest = origin ? texts([origin]) : [];
     const linked = originRequest.length > 0;
-    const request = linked ? originRequest : texts(deliveries);
+    const isSpokenPart = ({ delivery }: DeliveryContext) => this.#hooks.repeatsSpokenPart?.(delivery.id) === true;
+    const spoken = deliveries.flatMap((context) => (isSpokenPart(context) ? [] : [context.delivery.text])).join("\n");
+    const isInOtherMessage = (context: DeliveryContext) =>
+      isSpokenPart(context) && !hasNewWords(context.delivery.text, spoken);
+    const request = linked ? originRequest : texts(deliveries.filter((context) => !isInOtherMessage(context)));
     if (request.length === 0) return Effect.succeed(NO_VERDICT);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");

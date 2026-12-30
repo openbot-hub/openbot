@@ -632,15 +632,16 @@ export class LiveVoice {
   ) {
     const isOpen = lineAtHandoff !== null && !lineAtHandoff.given;
     const key = requestWords(text);
-    const late = key !== "" && !isOpen && !session.lastAsk?.words.has(key) && !userSaid(session, text);
+    const late = key !== "" && !isOpen && !session.lastAsk?.words.has(key) && !userSaid(session, text, linesAtHandoff);
     if (late) yield* userSays(session, text).pipe(Effect.timeoutOption(USER_LINE_WAIT_MS));
     const inOtherWords = late && !userSaid(session, text);
     if (inOtherWords) yield* lastTranscript(session).pipe(Effect.timeoutOption(USER_LINE_WAIT_MS));
     const isLastHandoff = session.unsentRequests.at(-1) === text;
     const hasArrived =
       late && (!inOtherWords || (isLastHandoff && !session.userLine && session.userLines > linesAtHandoff));
-    const userLines = hasArrived ? session.userLines : linesAtHandoff;
-    const pending = hasArrived ? session.userLine : lineAtHandoff;
+    const userLines = hasArrived ? linesWhenSaid(session, text, linesAtHandoff) : linesAtHandoff;
+    const arrivedLine = userLines === session.userLines ? session.userLine : null;
+    const pending = hasArrived ? arrivedLine : lineAtHandoff;
     const expected = transcriptKey(text);
     const matched = pending && !pending.given && transcriptKey(pending.text) === expected;
     if (pending && !pending.given)
@@ -1160,12 +1161,21 @@ const userSays = Effect.fn("LiveVoice.userSays")(function* (session: LiveSession
   while (session.threadId && !userSaid(session, text)) yield* Deferred.await(session.userSpoke);
 });
 
-function userSaid(session: LiveSession, text: string): boolean {
-  const { lastAsk, unsentLines, heard, userLine } = session;
-  const begun = joinedWords(userLine?.text ?? "");
+function userSaid(session: LiveSession, text: string, userLines = session.userLines): boolean {
+  const { lastAsk, unsentLines, heard } = session;
+  const open = session.userLines <= userLines ? (session.userLine?.text ?? "") : "";
+  const begun = joinedWords(open);
   if (begun && joinedWords(text).startsWith(begun)) return true;
-  const lines = [...unsentLines, ...spokenWords(heard)].map((line) => line.text);
-  return includesWords([lastAsk?.spoken ?? "", ...lines, userLine?.text ?? ""].join(" "), text);
+  const lines = [...unsentLines, ...spokenWords(heard)].flatMap((line) =>
+    line.userLines <= userLines ? [line.text] : [],
+  );
+  return includesWords([lastAsk?.spoken ?? "", ...lines, open].join(" "), text);
+}
+
+function linesWhenSaid(session: LiveSession, text: string, after: number): number {
+  let userLines = after + 1;
+  while (userLines < session.userLines && !userSaid(session, text, userLines)) userLines += 1;
+  return Math.min(userLines, session.userLines);
 }
 
 function lastUserWords(heard: readonly LiveVoiceLine[]): string {

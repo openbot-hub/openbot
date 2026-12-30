@@ -16,15 +16,16 @@ export const requestWords = (text: string) =>
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
-export const includesWords = (text: string, words: string) =>
-  ` ${requestWords(text)} `.includes(` ${requestWords(words)} `);
+export function includesWords(text: string, words: string): boolean {
+  const known = requestWords(text);
+  const wanted = requestWords(words);
+  return SCRIPT_WITHOUT_SPACES.test(wanted) ? known.includes(wanted) : ` ${known} `.includes(` ${wanted} `);
+}
 
 function newWordShare(text: string, known: string): number {
   const knownWords = requestWords(known);
   const words = requestWords(text).split(" ");
-  const added = words.filter((word) =>
-    SCRIPT_WITHOUT_SPACES.test(word) ? !knownWords.includes(word) : !` ${knownWords} `.includes(` ${word} `),
-  );
+  const added = words.filter((word) => !includesWords(knownWords, word));
   return added.length / words.length;
 }
 

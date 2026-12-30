@@ -6739,6 +6739,38 @@ try {
     };
   };
 
+  await check("a finish check gets a part of a voice request one time", async () => {
+    const call = await geminiCall("Voiceparts", false);
+    const work = {
+      steps: [],
+      commands: ["save red and blue"],
+      answer: "Red and blue are in the log.",
+      delayMs: 3_000,
+      takesSteer: true,
+    };
+    const first = `Save red to the log. ${verdicts({ verdict: "done" })} ${plan(work)}`;
+    const part = "Save blue to the log.";
+    const checksBefore = loggedChecks().length;
+    await runCauseEffect(
+      current.service.askGeminiLive({
+        sessionId: call.sessionId,
+        callId: "parts-1",
+        request: first,
+        heard: [{ role: "user", text: `${first} ${part}` }],
+      }),
+    );
+    await waitFor("the turn of the voice request", () => call.turns().length === 1);
+    await call.ask("parts-2", part);
+    const requests = () =>
+      loggedChecks()
+        .slice(checksBefore)
+        .flatMap(({ text }) => /<request>\n([\s\S]*?)\n<\/request>/.exec(text)?.[1] ?? []);
+    await waitFor("the finish check of the voice request", () => requests().length > 0);
+    await call.hangUp();
+    assert.equal(requests()[0]?.split(part).length, 2, "The part is in the request one time.");
+    return { requests: requests() };
+  });
+
   await check(
     "a Gemini live voice that takes no early answers gets them once, after the finish check and the continuation",
     async () => {

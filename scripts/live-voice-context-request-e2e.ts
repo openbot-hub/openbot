@@ -986,6 +986,33 @@ try {
   await deliver("no-spaces-first", "买牛奶");
   assert.match(await deliver("no-spaces-second", "给安娜打电话"), SENT_PART, "A script without spaces has a rest too.");
 
+  answer = { success: true, text: "The milk is on the list." };
+  await server.speechAfter(queueChanged);
+  server.userSays("关上窗户然后打开台灯");
+  await deliver("no-spaces-answered", "关上窗户");
+  await deliver("no-spaces-after-answer", "打开台灯");
+  assert.equal(delivered.at(-1)?.shown, "打开台灯", "A part of a sentence without spaces is the user's words.");
+  answer = null;
+
+  const gate = Deferred.makeUnsafe<void>();
+  sendGate = gate;
+  server.userSays("Feed the cat.");
+  await deliver("gated-first", "Feed the cat.");
+  server.handoff("gated-second", "Walk the dog.");
+  server.userSays("Walk the dog.");
+  sendGate = null;
+  const secondSent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+  Deferred.doneUnsafe(gate, Effect.void);
+  await secondSent;
+  await setImmediate();
+  assert.equal(delivered.at(-1)?.shown, "Walk the dog.");
+  server.userSays("Lock the shed.");
+  assert.doesNotMatch(
+    await deliver("after-gated", "Lock the shed."),
+    /Walk the dog/,
+    "A line that comes while an earlier request is sent belongs to its own request.",
+  );
+
   const points = Array.from({ length: 40 }, (_, at) => `Point ${at + 1}: page ${at + 1} needs its own totals row.`);
   const long = promptCall(await pausedRequest("long", [points.join(" "), "And send it to Anna."], "Okay."));
   for (const point of points) assert.ok(long.includes(point), `The agent gets "${point}".`);
