@@ -477,6 +477,8 @@ export const messages = {
     "{provider} executou alguns passos, mas não respondeu. Pergunte ao agente o que ele fez antes de tentar de novo.",
   "error.provider.routineNoReport":
     "{provider} executou alguns passos, mas não enviou nenhum relatório. Abra a execução para ver o que o agente fez antes de executar a rotina de novo.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} fez parte do trabalho, mas não escreveu nenhuma resposta para esta etapa. Abra o chat do agente para ver o que ele fez antes de executar a etapa novamente.",
   "error.provider.acpRefusedNoReason": "{provider} parou sem resposta. Envie a mensagem novamente.",
   "error.provider.channelNoAnswer":
     "{provider} encerrou o turno sem resposta. No canal, clique em Continuar para executar a tarefa novamente, ou em Reatribuir para passá-la a outro membro.",

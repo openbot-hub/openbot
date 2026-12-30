@@ -3707,6 +3707,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         routineRunFailed: (turnId) => this.#tools.endFailedRoutineRun(turnId),
         startedRoutineRun: (deliveryId) => this.#routines.runForDelivery(deliveryId) !== null,
+        workflowStepOwesAnswer: (deliveryId) => this.#routines.workflowStepOwesAnswer(deliveryId),
         routineRunFailureCause: (deliveryId, cause) => this.#routines.noteFailureCause(deliveryId, cause),
         closeRoutineSession: (externalThreadId, archive) => this.#threads.closeRoutineThread(externalThreadId, archive),
         followUpMessages: (agentId, messages) => this.followUps.completed(agentId, messages),

@@ -467,6 +467,8 @@ export const messages = {
     "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. 다시 시도하기 전에 에이전트에게 무엇을 했는지 물어보세요.",
   "error.provider.routineNoReport":
     "{provider}이(가) 몇 가지 단계를 실행했지만 보고서를 보내지 않았어요. 루틴을 다시 실행하기 전에 이 실행을 열어 에이전트가 무엇을 했는지 확인하세요.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider}이(가) 작업을 했지만 이 단계의 답변을 쓰지 않았어요. 단계를 다시 실행하기 전에 에이전트의 채팅을 열어 무엇을 했는지 확인하세요.",
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",

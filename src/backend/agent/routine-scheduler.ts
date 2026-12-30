@@ -63,6 +63,7 @@ import type {
   RoutineRecordInput,
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
+import { answerFields } from "../workflows/workflow-answers";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
@@ -536,6 +537,15 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!run) return false;
     const step = this.#workflowStepOf(run.id, delivery.recipientAgentId, deliveryId);
     return step !== undefined && feedsWorkingStep(run.graph, step.nodeId);
+  }
+
+  workflowStepOwesAnswer(deliveryId: string): boolean {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.sender.kind !== "routine") return false;
+    const { runId } = delivery.sender;
+    if (this.#workflowRuns.handoffSource(runId) === null) return false;
+    const step = this.#workflowStepOf(runId, delivery.recipientAgentId, deliveryId) ?? this.#workflowRuns.step(runId);
+    return step !== null && answerFields(step.settings).length === 0;
   }
 
   workflowStepOfTurn(turnId: string): string | null {

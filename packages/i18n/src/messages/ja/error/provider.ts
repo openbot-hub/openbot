@@ -481,6 +481,8 @@ export const messages = {
     "{provider} はいくつかのステップを実行しましたが、回答しませんでした。もう一度試す前に、エージェントに何をしたか尋ねてください。",
   "error.provider.routineNoReport":
     "{provider} はいくつかのステップを実行しましたが、レポートを送信しませんでした。ルーティンをもう一度実行する前に、この実行を開いてエージェントが何をしたか確認してください。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} は作業をしましたが、このステップの回答を書きませんでした。ステップをもう一度実行する前に、エージェントのチャットを開いて何をしたか確認してください。",
   "error.provider.acpRefusedNoReason": "{provider} は回答せずに停止しました。メッセージをもう一度送信してください。",
   "error.provider.channelNoAnswer":
     "{provider} が回答なしでターンを終了しました。チャンネルで「続行」をクリックするとタスクをもう一度実行し、「再割り当て」をクリックすると別のメンバーに渡します。",

@@ -473,6 +473,8 @@ export const messages = {
     "{provider} voerde enkele stappen uit, maar gaf geen antwoord. Vraag de agent wat hij deed voordat je het opnieuw probeert.",
   "error.provider.routineNoReport":
     "{provider} voerde enkele stappen uit, maar stuurde geen rapport. Open de run om te zien wat de agent deed voordat je de routine opnieuw start.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} heeft iets gedaan, maar schreef geen antwoord voor deze stap. Open de chat van de agent om te zien wat die deed voordat je de stap opnieuw uitvoert.",
   "error.provider.acpRefusedNoReason": "{provider} stopte zonder antwoord. Stuur het bericht opnieuw.",
   "error.provider.channelNoAnswer":
     "{provider} beëindigde de beurt zonder antwoord. Klik in het kanaal op Doorgaan om de taak opnieuw uit te voeren, of op Opnieuw toewijzen om hem aan een ander lid te geven.",
