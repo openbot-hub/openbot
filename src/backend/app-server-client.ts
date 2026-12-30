@@ -137,6 +137,8 @@ const decodeThreadMcpServers = Schema.decodeUnknownSync(
 );
 const decodeTerminateResponse = Schema.decodeUnknownSync(Schema.Struct({ terminated: Schema.Boolean }));
 const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resumeAgent", "sendInput"]);
+const THREAD_EFFORT_LIMIT = 512;
+const THREAD_CLOSING_LIMIT = 64;
 const CODEX_STOP_GRACE_MS = 10_000;
 const CODEX_STEER_GRACE_MS = 1_000;
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
@@ -333,7 +335,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #turnModels = new Map<string, string>();
   readonly #userInputs = new Map<string, Set<string>>();
   readonly #hostNotes = new Map<string, string[]>();
-  readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
+  readonly #threadClosings = new Map<string, { deferred: Deferred.Deferred<void>; resumes: boolean }>();
+  readonly #threadClosingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, McpRetry>();
   readonly #closedMcpServers = new Map<string, Map<string, McpRetry>>();
@@ -517,12 +520,15 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#forgetThreadMcpFailures(threadId);
     const relays = this.#threadMcpRelays.get(threadId) ?? null;
     if (!this.running) {
+      this.#forgetThreadState(threadId);
       if (relays) yield* this.#closeMatchingThreadMcpRelays(threadId, relays);
       return;
     }
+    if (!resumes) this.#forgetThreadState(threadId);
     const pending = this.#threadClosings.get(threadId);
-    const closing = pending ?? Deferred.makeUnsafe<void>();
-    this.#threadClosings.set(threadId, closing);
+    const closing = pending ?? { deferred: Deferred.makeUnsafe<void>(), resumes };
+    if (pending && !resumes) pending.resumes = false;
+    this.#setThreadClosing(threadId, closing);
     const response = yield* this.request("thread/unsubscribe", { threadId }, decodeRecordResponse).pipe(
       Effect.onError(() =>
         Effect.sync(() => {
@@ -530,8 +536,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
+    const stillPending = this.#threadClosings.get(threadId) === closing;
+    if (stillPending) {
+      const keep = closing.resumes && this.running && response.status !== "notLoaded";
+      this.#forgetThreadState(threadId, { keepEffort: keep, keepSubagents: keep });
+    }
     if (response.status === "notLoaded" || (response.status === "notSubscribed" && !pending)) {
-      const stillPending = this.#threadClosings.get(threadId) === closing;
       if (stillPending) this.#clearThreadClosing(threadId);
       const keptByResume = relays !== null && this.#threadMcpRelays.get(threadId) === relays && !stillPending;
       if (relays && !keptByResume) yield* this.#closeMatchingThreadMcpRelays(threadId, relays);
@@ -539,15 +549,94 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   });
 
   #threadClosed(threadId: string): void {
+    const keep = this.#threadClosings.get(threadId)?.resumes === true && this.running;
+    this.#forgetThreadState(threadId, { keepEffort: keep, keepSubagents: keep });
     const relays = this.#threadMcpRelays.get(threadId);
     if (relays) {
       this.#threadMcpRelays.delete(threadId);
       Effect.runFork(this.#closeRelayEntry(relays));
     }
-    const closing = this.#threadClosings.get(threadId);
-    if (!closing) return;
+    this.#clearThreadClosing(threadId);
+  }
+
+  #setThreadClosing(threadId: string, closing: { deferred: Deferred.Deferred<void>; resumes: boolean }): void {
+    const existingTimer = this.#threadClosingTimers.get(threadId);
+    if (existingTimer) clearTimeout(existingTimer);
     this.#threadClosings.delete(threadId);
-    Deferred.doneUnsafe(closing, Effect.void);
+    this.#threadClosings.set(threadId, closing);
+    const timer = setTimeout(() => {
+      if (this.#threadClosings.get(threadId) === closing) this.#clearThreadClosing(threadId);
+    }, CODEX_THREAD_CLOSE_WAIT_MS);
+    timer.unref?.();
+    this.#threadClosingTimers.set(threadId, timer);
+    for (const oldest of [...this.#threadClosings.keys()]) {
+      if (this.#threadClosings.size <= THREAD_CLOSING_LIMIT) break;
+      if (oldest !== threadId) this.#clearThreadClosing(oldest);
+    }
+  }
+
+  #hasRunningDescendant(threadId: string): boolean {
+    return [...this.#liveTurns].some((key) => {
+      const [running] = JSON.parse(key);
+      return isString(running) && running !== threadId && this.#isSubagentOf(running, threadId);
+    });
+  }
+
+  #forgetThreadState(threadId: string, options: { keepEffort?: boolean; keepSubagents?: boolean } = {}): void {
+    const prefix = threadKeyPrefix(threadId);
+    const hasRunningDescendant = this.#hasRunningDescendant(threadId);
+    const keepSubagents = options.keepSubagents === true || hasRunningDescendant;
+    for (const key of [...this.#turnClocks.keys()]) if (key.startsWith(prefix)) this.#forgetTurnClock(key);
+    for (const [key, watch] of [...this.#stopWatches]) {
+      if (!key.startsWith(prefix)) continue;
+      clearTimeout(watch.timer);
+      this.#stopWatches.delete(key);
+    }
+    for (const keys of [
+      this.#interruptedTurns,
+      this.#liveTurns,
+      this.#unsandboxedTurns,
+      this.#linuxSandboxTurns,
+      this.#abandonedTurns,
+      this.#steers,
+      this.#userInputs,
+      this.#hostNotes,
+    ]) {
+      for (const key of [...keys.keys()]) if (key.startsWith(prefix)) keys.delete(key);
+    }
+    for (const [id, request] of [...this.#hostRequests]) {
+      if (request.threadId === threadId) this.#hostRequests.delete(id);
+    }
+    const continuation = this.#continuations.get(threadId);
+    if (continuation) {
+      if (continuation.moving) {
+        Deferred.doneUnsafe(continuation.moving.interrupted, Effect.succeed(null));
+        Deferred.doneUnsafe(continuation.moving.ready, Effect.void);
+      }
+      this.#continuations.delete(threadId);
+    }
+    this.#forgetThreadCommands(threadId, keepSubagents);
+    this.#openTurns.delete(threadId);
+    this.#lastEndedTurns.delete(threadId);
+    this.#silentThreads.delete(threadId);
+    this.#persistentThreads.delete(threadId);
+    if (!options.keepEffort) this.#threadEfforts.delete(threadId);
+    this.#turnModels.delete(threadId);
+    this.#sandboxWarnings.delete(threadId);
+    this.#sandboxFolders.delete(threadId);
+    this.#autoCompactLimits.delete(threadId);
+    if (!keepSubagents) {
+      const descendants = [...this.#subagentParents.keys()].filter((child) => this.#isSubagentOf(child, threadId));
+      for (const child of descendants) {
+        this.#subagentParents.delete(child);
+        this.#stoppedParents.delete(child);
+      }
+      for (const [stoppedThreadId, stop] of [...this.#stoppedParents]) {
+        if (stop.key.startsWith(prefix)) this.#stoppedParents.delete(stoppedThreadId);
+      }
+      const hasTrackedChild = [...this.#subagentParents.values()].includes(threadId);
+      if (!hasTrackedChild) this.#subagentParents.delete(threadId);
+    }
   }
 
   #forgetThreadMcpFailures(threadId: string): void {
@@ -996,13 +1085,15 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #forgetThreadCommands(threadId: string): void {
-    this.#stoppedParents.delete(threadId);
+  #forgetThreadCommands(threadId: string, preserveStopPropagation = false): void {
+    if (!preserveStopPropagation) this.#stoppedParents.delete(threadId);
     const prefix = threadKeyPrefix(threadId);
     for (const keys of [this.#turnCommands, this.#commandStops, this.#stoppedSubagentTurns, this.#linuxSandboxCommands])
       for (const key of [...keys.keys()]) if (key.startsWith(prefix)) keys.delete(key);
-    for (const [key, child] of [...this.#stoppedSubagentTurns])
-      if (child.stop.key.startsWith(prefix)) this.#stoppedSubagentTurns.delete(key);
+    if (!preserveStopPropagation) {
+      for (const [key, child] of [...this.#stoppedSubagentTurns])
+        if (child.stop.key.startsWith(prefix)) this.#stoppedSubagentTurns.delete(key);
+    }
   }
 
   readonly replaceForNextTurn = Effect.fn("CodexAppServer.replaceForNextTurn")(function* (
@@ -1294,7 +1385,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (!prepared.reused && prepared.relays) yield* this.#closeRelayEntry(prepared.relays);
     if (!isThreadClosing(resumed.failure.cause, threadId)) return yield* resumed.failure;
     const closing = this.#threadClosings.get(threadId);
-    if (closing) yield* Deferred.await(closing).pipe(Effect.timeoutOption(CODEX_THREAD_CLOSE_WAIT_MS));
+    if (closing) yield* Deferred.await(closing.deferred).pipe(Effect.timeoutOption(CODEX_THREAD_CLOSE_WAIT_MS));
     this.#forgetThreadMcpFailures(threadId);
     const retriedPrepared = yield* this.#prepareMcpRelays(params);
     const response = yield* this.#send(method, retriedPrepared.params, decoder, timeoutMs).pipe(
@@ -1307,10 +1398,15 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   });
 
   #clearThreadClosing(threadId: string): void {
+    const timer = this.#threadClosingTimers.get(threadId);
+    if (timer) {
+      clearTimeout(timer);
+      this.#threadClosingTimers.delete(threadId);
+    }
     const closing = this.#threadClosings.get(threadId);
     if (!closing) return;
     this.#threadClosings.delete(threadId);
-    Deferred.doneUnsafe(closing, Effect.void);
+    Deferred.doneUnsafe(closing.deferred, Effect.void);
   }
 
   readonly #prepareMcpRelays = Effect.fn("CodexAppServer.prepareMcpRelays")(function* (
@@ -1557,7 +1653,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #noteThreadEffort(threadId: string, params: DynamicRecord): void {
     const effort = sentEffort(params);
-    if (effort !== null) this.#threadEfforts.set(threadId, { model: getString(params, "model"), effort });
+    if (effort === null) return;
+    this.#threadEfforts.delete(threadId);
+    this.#threadEfforts.set(threadId, { model: getString(params, "model"), effort });
+    for (const oldest of this.#threadEfforts.keys()) {
+      if (this.#threadEfforts.size <= THREAD_EFFORT_LIMIT) break;
+      this.#threadEfforts.delete(oldest);
+    }
   }
 
   #noteOpenedEffort(method: string, params: DynamicRecord, response: unknown): void {
@@ -1963,13 +2065,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     } else if (method === "thread/archive" || method === "thread/delete") {
       this.#turnContext.forget(params.threadId);
       this.#forgetThreadMcpFailures(params.threadId);
-      this.#persistentThreads.delete(params.threadId);
-      this.#threadEfforts.delete(params.threadId);
-      this.#turnModels.delete(params.threadId);
-      this.#lastEndedTurns.delete(params.threadId);
-      this.#silentThreads.delete(params.threadId);
-      this.#sandboxFolders.delete(params.threadId);
-      this.#autoCompactLimits.delete(params.threadId);
+      this.#forgetThreadState(params.threadId);
     } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
     else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
@@ -2258,7 +2354,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#observeMcpCall(message.method, message.params);
         if (message.method === "thread/closed" && isRecord(message.params) && isString(message.params.threadId)) {
           this.#forgetThreadMcpFailures(message.params.threadId);
-          this.#forgetThreadCommands(message.params.threadId);
           this.#threadClosed(message.params.threadId);
         }
         this.emit("notification", { method: message.method, params });
@@ -2629,8 +2724,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#autoCompactLimits.clear();
     for (const watch of this.#stopWatches.values()) clearTimeout(watch.timer);
     this.#stopWatches.clear();
+    this.#openTurns.clear();
     this.#liveTurns.clear();
     this.#unsandboxedTurns.clear();
+    this.#sandboxWarnings.clear();
     this.#sandboxFolders.clear();
     this.#linuxSandboxTurns.clear();
     this.#linuxSandboxCommands.clear();
@@ -2640,11 +2737,18 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#turnCommands.clear();
     this.#commandStops.clear();
     this.#stoppedSubagentTurns.clear();
-    for (const key of this.#turnClocks.keys()) this.#forgetTurnClock(key);
+    for (const key of [...this.#turnClocks.keys()]) this.#forgetTurnClock(key);
+    for (const continuation of this.#continuations.values()) {
+      if (!continuation.moving) continue;
+      Deferred.doneUnsafe(continuation.moving.interrupted, Effect.succeed(null));
+      Deferred.doneUnsafe(continuation.moving.ready, Effect.void);
+    }
+    this.#continuations.clear();
     this.#lastEndedTurns.clear();
     this.#silentThreads.clear();
     this.#persistentThreads.clear();
     this.#threadEfforts.clear();
+    this.#turnModels.clear();
     this.#hostRequests.clear();
     this.#steers.clear();
     this.#userInputs.clear();

@@ -289,6 +289,8 @@ const PHOTO_CAPTURE_MIN_PNG_TO_JPEG_BYTES = 3;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
 const PREVIEW_STALE_AFTER_MS = 1_000;
 const PAGE_CHANGE_INTERVAL_MS = 250;
+const PERSIST_STATE_DEBOUNCE_MS = 1_000;
+const PERSIST_STATE_MAX_WAIT_MS = 5_000;
 const VIEW_FRAME_QUALITY = 85;
 const VIEW_FRAME_MAX_WIDTH = 1_280;
 const VIEW_FRAME_MAX_HEIGHT = 800;
@@ -965,6 +967,8 @@ export class BrowserHost {
   readonly #idleTabSweep: NodeJS.Timeout;
   #pageChangeTimer: NodeJS.Timeout | null = null;
   #pageChangePending = false;
+  #persistTimer: NodeJS.Timeout | null = null;
+  #persistScheduledAt: number | null = null;
   readonly #awakeTabGraceMs: number;
   readonly #lowMemoryTabSleepMs: number;
   readonly #idleTabFreezeMs: number;
@@ -1738,6 +1742,12 @@ export class BrowserHost {
     );
   }
 
+  #releaseTabBuffers(tab: BrowserHostTab): void {
+    tab.preview = undefined;
+    tab.delivered = undefined;
+    tab.engine.invalidateReferences();
+  }
+
   #setIdleFocus(tab: BrowserHostTab, enabled: boolean): void {
     if (tab.closing) return;
     Effect.runFork(
@@ -1825,6 +1835,7 @@ export class BrowserHost {
 
   readonly #closeRenderer = Effect.fn("BrowserHost.closeRenderer")(function* (this: BrowserHost, tab: BrowserHostTab) {
     const { view, contents, engine } = tab;
+    this.#releaseTabBuffers(tab);
     engine.releaseDialogs();
     this.#forgetLocation(tab.id);
     this.#endHeldSignIn(tab);
@@ -2669,6 +2680,8 @@ export class BrowserHost {
     this.#syncAttachedView();
     this.#emitChanged();
     tab.closing = true;
+    this.#releaseTabBuffers(tab);
+    if (tab.sleeping) tab.sleeping.preview = null;
     tab.engine.releaseDialogs();
     const destroy = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
@@ -3440,7 +3453,7 @@ export class BrowserHost {
     const saved = caches.get(origin);
     caches.delete(origin);
     caches.set(origin, { state: "dirty", deletedWorkers: [] });
-    if (!saved || saved.state === "cleared") this.#schedulePersist();
+    if (!saved || saved.state === "cleared") this.#schedulePersist(true);
     if (!saved && caches.size > SCRIPTED_SITE_LIMIT) this.#forgetOldestScriptedSite(target, caches);
   }
 
@@ -3681,7 +3694,7 @@ export class BrowserHost {
     if (this.#agentCodeReaches(tab, origins)) return true;
     if (!servedByWorker) {
       for (const origin of clean) if (!this.#originOpen(target, origin, tab)) tainted.delete(origin);
-      this.#schedulePersist();
+      this.#schedulePersist(true);
       return false;
     }
     for (const origin of dirty) markWorkerExposedOrigin(tab, origin);
@@ -3725,7 +3738,7 @@ export class BrowserHost {
     }
     cache.state = "cleared";
     for (const tab of this.#sessionTabs(target)) tab.scriptedCacheOrigins?.delete(origin);
-    this.#schedulePersist();
+    this.#schedulePersist(true);
   }
 
   #noteCacheKept(target: Session, origin: string): void {
@@ -4171,6 +4184,7 @@ export class BrowserHost {
 
   #invalidateViews(tab: BrowserHostTab): void {
     tab.captureGeneration += 1;
+    tab.preview = undefined;
     for (const invalidate of [...tab.viewInvalidations]) invalidate();
   }
 
@@ -5436,6 +5450,7 @@ export class BrowserHost {
     for (const timer of this.#downloadStallTimers) clearTimeout(timer);
     this.#downloadStallTimers.clear();
     this.#stopPageChanges();
+    this.#cancelPendingPersist();
     this.#closeBackgroundWindow();
     const result = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
@@ -5444,6 +5459,8 @@ export class BrowserHost {
         for (const target of this.#persistentSessions()) target.flushStorageData();
         for (const tab of this.#tabs.values()) {
           tab.closing = true;
+          this.#releaseTabBuffers(tab);
+          if (tab.sleeping) tab.sleeping.preview = null;
           settleHeldSignIn(tab, null);
           tab.engine.releaseDialogs();
           this.#unmountView(tab.view);
@@ -6509,18 +6526,20 @@ export class BrowserHost {
       if (isPersistableBrowserUrl(url)) tab.requestedUrl = persistentBrowserUrl(url);
       this.#noteSiteVisit(tab, url);
       tab.revision += 1;
+      if (tab.preview && !showsCurrentPage(tab, tab.preview)) tab.preview = undefined;
       changed();
-      this.#schedulePersist();
+      if (!tab.privateSession) this.#schedulePersist();
     });
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
       if (this.#tabs.get(tab.id) !== tab) return;
       if (isMainFrame && isPersistableBrowserUrl(url) && !keptSecretIn(tab, url))
         tab.requestedUrl = persistentBrowserUrl(url);
       tab.revision += 1;
+      if (tab.preview && !showsCurrentPage(tab, tab.preview)) tab.preview = undefined;
       if (isMainFrame) tab.chargedCardFill = undefined;
       if (isMainFrame) this.#elementNotes.pageChanged(tab);
       this.#emitPageChange();
-      if (isMainFrame) this.#schedulePersist();
+      if (isMainFrame && !tab.privateSession) this.#schedulePersist();
     });
     contents.on("will-navigate", (event, url) => {
       if (isAllowedMainUrl(url)) return;
@@ -7668,11 +7687,37 @@ export class BrowserHost {
     this.#pageChangePending = false;
   }
 
-  #schedulePersist(): void {
+  #cancelPendingPersist(): void {
+    if (this.#persistTimer) clearTimeout(this.#persistTimer);
+    this.#persistTimer = null;
+    this.#persistScheduledAt = null;
+  }
+
+  #schedulePersist(immediate = false): void {
     if (this.#destroying) return;
-    void runCauseEffect(
-      Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+    if (immediate) {
+      this.#cancelPendingPersist();
+      void runCauseEffect(
+        Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+      );
+      return;
+    }
+    const now = Date.now();
+    this.#persistScheduledAt ??= now;
+    const delay = Math.max(
+      0,
+      Math.min(PERSIST_STATE_DEBOUNCE_MS, PERSIST_STATE_MAX_WAIT_MS - (now - this.#persistScheduledAt)),
     );
+    if (this.#persistTimer) clearTimeout(this.#persistTimer);
+    this.#persistTimer = setTimeout(() => {
+      this.#persistTimer = null;
+      this.#persistScheduledAt = null;
+      if (this.#destroying) return;
+      void runCauseEffect(
+        Effect.forkIn(this.#persistLatestState(), this.#scope, { startImmediately: true, uninterruptible: true }),
+      );
+    }, delay);
+    this.#persistTimer.unref();
   }
 
   readonly #persistLatestState = coalescedPasses(() =>
@@ -7686,6 +7731,7 @@ export class BrowserHost {
   );
 
   readonly #persistState = Effect.fn("BrowserHost.persistState")(function* (this: BrowserHost) {
+    this.#cancelPendingPersist();
     const savedTabs: StoredBrowserStateV2<StoredBrowserEnvironment>["tabs"] = [];
     for (const id of this.#tabOrder) {
       const tab = this.#tabs.get(id);
