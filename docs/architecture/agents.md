@@ -2438,7 +2438,9 @@ gets the card as the user left it, so a draft that the user edited has the edite
 first line names the card, its buttons and how it ended: without it, a request that asked for a draft only on a card
 still got a "continue", because the draft looked like chat text. A card
 counts only when the user answered it, skipped it or closed it with a new message, and when the request is from the
-user. Cards for keys, Vault, location, health data and secret fields are left out.
+user. Cards for keys, Vault, location, health data and secret fields are left out. A card or a question that the user
+skipped is also in `<skipped-forms>`, as a skipped form: without it, a request to wait for the answer on the card got a
+"continue", and the agent opened the same card again.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"

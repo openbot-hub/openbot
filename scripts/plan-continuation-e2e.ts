@@ -9062,6 +9062,7 @@ try {
       actions: [{ id: "book", label: "Book" }],
     };
     const questions = [{ id: "tone", header: "Tone", question: "Which tone fits the note?" }];
+    const skippedQuestions = [{ id: "color", header: "Color", question: "Which color fits?" }];
     const secretQuestions = [{ id: "pin", header: "PIN", question: "Which private PIN opens it?", isSecret: true }];
     const id = await send(
       agent.id,
@@ -9072,6 +9073,7 @@ try {
           { tool: "ask_user", arguments: { questions } },
           { tool: "ask_user", arguments: { questions: secretQuestions } },
           { tool: "ask_ui", arguments: { block: menu } },
+          { tool: "ask_user", arguments: { questions: skippedQuestions } },
           { tool: "ask_ui", arguments: { block: confirm("Send this reply?", draft) } },
         ],
         takesSteer: true,
@@ -9087,6 +9089,7 @@ try {
       { tone: [typed] },
       { pin: ["4711-45249"] },
       {},
+      { color: [] },
     ];
     for (const answers of replies) {
       const { requestId } = await prompt();
@@ -9106,7 +9109,7 @@ try {
     assert.equal(ran.length, 1);
     const text = ran[0]?.text ?? "";
     const shown = [...text.matchAll(/<shown-message>\n([\s\S]*?)\n<\/shown-message>/g)].map((match) => match[1]);
-    assert.equal(shown.length, 4);
+    assert.equal(shown.length, 5);
     const buttons = 'Card with the buttons "Send", "Keep draft".';
     assert.ok(
       shown[0]?.startsWith(`${buttons} The user answered it: "Keep draft".\n\nKeep the first reply?\n\nFirst draft.`),
@@ -9116,8 +9119,15 @@ try {
     assert.deepEqual(shown.slice(1), [
       "Question to the user. The user answered it.\n\nWhich tone fits the note?",
       'Card with the buttons "Book". The user closed it without an answer.\n\nBook the delivery?\n\nDay: Monday, Friday',
+      "Question to the user. The user closed it without an answer.\n\nWhich color fits?",
       `${buttons} The user closed it with a new message.\n\nSend this reply?\n\n${draft}`,
     ]);
+    const skipped = /<skipped-forms>\n([\s\S]*?)\n<\/skipped-forms>/.exec(text)?.[1];
+    assert.equal(
+      skipped,
+      '- card "Book the delivery?"\n- question "Color"',
+      "Only what the user skipped is dismissed.",
+    );
     const answered = /<completed-forms>[\s\S]*<\/completed-forms>/.exec(text)?.[0] ?? "";
     assert.ok(!shown.join().includes(typed) && !answered.includes(typed), "The check gets no typed answer.");
     await runCauseEffect(current.service.deleteAgent(agent.id));

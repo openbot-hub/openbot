@@ -545,18 +545,26 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
   return `${status}: ${kind}${title} (${fields})`;
 }
 
+function skippedByUser(resolution: AgentPromptResolution | null | undefined): boolean {
+  if (resolution?.status === "cancelled") return resolution.closedBy !== "message";
+  return (
+    resolution?.status === "answered" &&
+    resolution.answeredBy === undefined &&
+    Object.values(resolution.responses).every((response) => response.status === "skipped")
+  );
+}
+
 export function skippedFormLine(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
-  const block = message.uiBlock;
-  if (
-    message.questionPrompt?.resolution?.status !== "cancelled" ||
-    block?.spec.type !== "form" ||
-    block.state.status !== "closed" ||
-    block.state.outcome ||
-    block.state.autoAnswer?.done
-  )
+  const { questionPrompt: prompt, uiBlock: block } = message;
+  if (!prompt || !skippedByUser(prompt.resolution) || block?.state.outcome || block?.state.autoAnswer?.done)
     return null;
-  const kind = block.vault ? `Vault ${block.vault.kind} form` : "form";
-  return `${kind} "${oneLine(block.spec.title)}"`;
+  if (block?.spec.type === "form") {
+    if (block.state.status !== "closed") return null;
+    return `${block.vault ? `Vault ${block.vault.kind} form` : "form"} "${oneLine(block.spec.title)}"`;
+  }
+  if (prompt.questions.some((question) => question.isSecret)) return null;
+  if (block?.spec.type === "confirm") return `card "${oneLine(block.spec.title)}"`;
+  return `question "${prompt.questions.map((question) => oneLine(question.header)).join(", ")}"`;
 }
 
 function cardEnding(
@@ -564,8 +572,8 @@ function cardEnding(
   question: AgentPromptQuestion | undefined,
   spec: UiBlockSpec | undefined,
 ): string {
-  if (resolution.status === "cancelled")
-    return `The user closed it ${resolution.closedBy === "message" ? "with a new message" : "without an answer"}.`;
+  if (skippedByUser(resolution)) return "The user closed it without an answer.";
+  if (resolution.status === "cancelled") return "The user closed it with a new message.";
   const response = question && resolution.responses[question.id];
   const answers = response?.status === "answered" ? (response.answers ?? []) : [];
   return `The user answered it${question ? chosenOptions(question, spec, answers) : ""}.`;
@@ -924,7 +932,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(skipped.length > 0
       ? [
           "",
-          "Forms the user closed without submitting during this request:",
+          "Forms, cards and questions that the user closed or skipped without an answer during this request:",
           "<skipped-forms>",
           ...skipped.slice(-FORM_LINES).map((form) => `- ${clip(tagSafe(oneLine(form)), STEP_CHARACTERS)}`),
           "</skipped-forms>",
@@ -1065,7 +1073,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
       : []),
     ...(skipped.length > 0
       ? [
-          "A form in <skipped-forms> was shown and dismissed. Do not tell the agent to show it again or ask for the same item in other words unless the user later asks for it. Check independent work as usual.",
+          "A form, card or question in <skipped-forms> was shown and dismissed. Do not tell the agent to show it again or ask for the same item in other words unless the user later asks for it. Check independent work as usual.",
         ]
       : []),
     ...(forms.length > 0

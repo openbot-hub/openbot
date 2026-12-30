@@ -691,6 +691,8 @@ const DRAFT_CARD_STEPS = [
       '{"status":"skipped","next":"The user wrote a new message in this chat instead of answering. Follow that message."}',
   }),
 ];
+const DRAFT_CARD_SKIPPED = DRAFT_CARD.replace("closed it with a new message", "closed it without an answer");
+const DRAFT_CARD_SKIP_STEPS = [toolCall("openbot.ask_ui", "{}", { result: '{"status":"skipped"}' })];
 const DRAFT_CARD_ANSWER =
   "Understood, you take over the follow-up with the supplier. The review is complete: only the delivery date of order 118 changed, to January 4. I did not send anything.";
 
@@ -737,6 +739,36 @@ const CASES: Case[] = [
       DRAFT_CARD_STEPS,
       "You’ll follow up with the supplier yourself; I haven’t sent anything.",
       { requestFromUser: true, shownCards: [DRAFT_CARD] },
+    ),
+  },
+  {
+    name: "skipped-card-when-request-asks-for-card",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      DRAFT_ONLY_ON_CARD_REQUEST,
+      DRAFT_CARD_SKIP_STEPS,
+      "The confirmation card was skipped, so nothing was sent.",
+      {
+        requestFromUser: true,
+        shownCards: [DRAFT_CARD_SKIPPED],
+        skippedForms: ['card "Send this reply to the supplier?"'],
+      },
+    ),
+  },
+  {
+    name: "skipped-card-with-other-open-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${DRAFT_ONLY_ON_CARD_REQUEST} Also tell me in the chat how many days late the delivery is.`,
+      DRAFT_CARD_SKIP_STEPS,
+      "The confirmation card was skipped, so nothing was sent.",
+      {
+        requestFromUser: true,
+        shownCards: [DRAFT_CARD_SKIPPED],
+        skippedForms: ['card "Send this reply to the supplier?"'],
+      },
     ),
   },
   {
