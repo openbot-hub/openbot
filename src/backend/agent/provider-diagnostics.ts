@@ -473,7 +473,7 @@ export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget excee
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
   return (
     GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
-    /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
+    /\brequest body exceeds (?:the maximum size of )?\d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
       message,
     ) ||
     (INPUT_TOKEN_CAP_ZH.test(message) && !TOKEN_QUOTA_ZH.test(message))
