@@ -90,6 +90,7 @@ interface AgentModelsPageProps {
   agents: readonly AgentModelsAgent[];
   catalog: AgentModelsCatalog;
   accountChoice: boolean;
+  bulkAccountChoice: boolean;
   disabled?: boolean | undefined;
   menuMount?: HTMLElement | undefined;
   onAgentChange: (change: AgentModelChange) => void;
@@ -419,7 +420,7 @@ export function AgentModelsPage(props: AgentModelsPageProps) {
             agents={dialogAgents()}
             target={change().target}
             catalog={props.catalog}
-            accountChoice={props.accountChoice}
+            accountChoice={props.bulkAccountChoice}
             onTargetChange={(target) =>
               setDialog((draft) => {
                 if (draft.change) draft.change.target = target;

@@ -435,10 +435,11 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const id = entryAccount(key)?.account.id;
     return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
   };
-  const holdsValue = (key: RailKey, model: PickerModel): boolean =>
-    entryAccountId(key) === currentAccount() &&
+  const holdsModel = (model: PickerModel): boolean =>
     model.provider === props.provider &&
     (model.id === props.value || model.variants.some((variant) => variant.id === props.value));
+  const holdsValue = (key: RailKey, model: PickerModel): boolean =>
+    entryAccountId(key) === currentAccount() && holdsModel(model);
   const taken = (key: RailKey, model: PickerModel, id: string): boolean =>
     props.excludes !== undefined &&
     !(holdsValue(key, model) && id === props.value) &&
@@ -1029,12 +1030,10 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   return model ? pickerModelKey(model) : props.value;
                 };
                 const searching = () => search().trim() !== "";
-                const older = createMemo(() =>
-                  models().filter((model) => model.listing === "older" && model !== selected()),
-                );
-                const main = createMemo(() =>
-                  models().filter((model) => model.listing !== "older" || model === selected()),
-                );
+                const staysInMain = (model: PickerModel) =>
+                  model.listing !== "older" || model === selected() || (accountUnpicked() && holdsModel(model));
+                const older = createMemo(() => models().filter((model) => !staysInMain(model)));
+                const main = createMemo(() => models().filter(staysInMain));
                 const folds = () => !searching() && older().length > 0 && main().length > 0;
                 const groups = createMemo(() => groupPickerModels(folds() ? main() : models(), search()));
                 const olderGroups = createMemo(() => (folds() && showOlder() ? groupPickerModels(older(), "") : []));
