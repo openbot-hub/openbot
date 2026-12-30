@@ -41,6 +41,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
     getDisplayNearestPoint(point: Point): WisperDisplay;
   };
   watchTalkKey: (talkKey: WisperConfiguration["talkKey"], excludeCode?: string | null) => ShortcutHold | null;
+  watchKeyDown: (code: string) => ShortcutHold | null;
   isGlideActive: () => boolean;
   getMainWindow: () => WisperMainWindow | null;
   presentMainWindow: () => void;
@@ -84,6 +85,7 @@ export class WisperController {
   #waitForRelease = false;
   #recording = false;
   #activeId = 0;
+  #pasteableId = 0;
   #nextId = 0;
   #startedAt = 0;
   #dismissTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,6 +104,8 @@ export class WisperController {
     if (this.#destroyed || !this.#options.available) return false;
     if (!config) {
       this.#config = null;
+      this.#activeId = 0;
+      this.#pasteableId = 0;
       this.#stopWatching();
       this.#destroyWindow();
       return true;
@@ -135,16 +139,20 @@ export class WisperController {
   }
 
   async paste(input: WisperPasteInput): Promise<WisperPasteResult> {
-    if (this.#destroyed || input.id !== this.#activeId || !this.#config) {
+    if (
+      this.#destroyed ||
+      this.#suspended.size > 0 ||
+      this.#pasteableId === 0 ||
+      input.id !== this.#pasteableId ||
+      !this.#config
+    ) {
       return { ok: false, reason: "empty" };
     }
+    this.#pasteableId = 0;
     const text = input.text.trim();
     if (!text) return { ok: false, reason: "empty" };
-    return this.#options.pasteText({
-      text,
-      pressEnter: this.#config.pressEnter,
-      keepInClipboard: this.#config.keepInClipboard,
-    });
+    const { pressEnter, keepInClipboard } = this.#config;
+    return this.#options.pasteText({ text, pressEnter, keepInClipboard });
   }
 
   dismissed(id: number): void {
@@ -179,6 +187,9 @@ export class WisperController {
   suspend(reason: "lock" | "sleep"): void {
     this.#suspended.add(reason);
     if (this.#recording) this.#cancelSession();
+    this.#activeId = 0;
+    this.#pasteableId = 0;
+    this.#pendingStart = null;
     this.#stopWatching();
     if (this.#windowReady) this.#sendEvent({ kind: "suspend", suspended: true });
     if (this.#window && !this.#window.isDestroyed() && this.#window.isVisible()) {
@@ -200,6 +211,8 @@ export class WisperController {
   destroy(): void {
     this.#destroyed = true;
     this.#config = null;
+    this.#activeId = 0;
+    this.#pasteableId = 0;
     this.#stopWatching();
     this.#destroyWindow();
   }
@@ -221,7 +234,7 @@ export class WisperController {
       idleBehavior: config.idleBehavior,
       doneHoldMs: config.doneHoldMs,
       keepMicWarm: config.keepMicWarm,
-      ...(bottomInset > 0 ? { bottomInset } : {}),
+      bottomInset,
     });
     if (config.idleBehavior === "hide" && !this.#recording && window.isVisible()) {
       this.#clearDismissTimer();
@@ -301,10 +314,7 @@ export class WisperController {
     const watcher = this.#options.watchTalkKey(this.#config.talkKey, null);
     if (watcher) {
       this.#holdWatcher = watcher;
-      this.#escapeWatcher = this.#options.watchTalkKey(
-        { ctrl: false, alt: false, shift: false, meta: false, code: "Escape" },
-        null,
-      );
+      this.#escapeWatcher = this.#options.watchKeyDown("Escape");
       this.#waitForRelease = watcher();
       this.#pollTimer = setInterval(() => this.#pollKey(), POLL_INTERVAL_MS);
       return;
@@ -389,6 +399,7 @@ export class WisperController {
     this.#clearDismissTimer();
     const id = ++this.#nextId;
     this.#activeId = id;
+    this.#pasteableId = id;
     this.#recording = true;
     this.#startedAt = Date.now();
 
@@ -403,7 +414,7 @@ export class WisperController {
       id,
       overlayStyle: config.overlayStyle,
       mode: config.mode,
-      ...(bottomInset > 0 ? { bottomInset } : {}),
+      bottomInset,
     };
     if (!this.#windowReady) {
       this.#pendingStart = event;
@@ -433,6 +444,7 @@ export class WisperController {
   #cancelSession(): void {
     if (!this.#recording) return;
     this.#recording = false;
+    this.#pasteableId = 0;
     if (!this.#windowReady) {
       this.#pendingStart = null;
       if (

@@ -27,9 +27,9 @@ const preferences = {
 
 export function defaultScopeTalkKey(platform: TalkKeyPlatform, scope: keyof typeof preferences): TalkKey {
   if (scope === "wisper") {
-    return platform === "darwin"
-      ? { ctrl: false, alt: true, shift: true, meta: false, code: null }
-      : { ctrl: true, alt: true, shift: false, meta: false, code: null };
+    if (platform === "darwin") return { ctrl: false, alt: true, shift: true, meta: false, code: null };
+    if (platform === "linux") return { ctrl: true, alt: true, shift: false, meta: false, code: "Space" };
+    return { ctrl: true, alt: true, shift: false, meta: false, code: null };
   }
   return defaultTalkKey(platform);
 }

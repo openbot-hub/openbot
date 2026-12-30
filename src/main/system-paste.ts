@@ -178,9 +178,9 @@ export async function pasteIntoActiveApp({
   }
 
   const saved = keepInClipboard ? null : await snapshotClipboard(clipboard);
-  await clipboard.writeText(text);
 
   try {
+    await clipboard.writeText(text);
     if (process.platform === "darwin") {
       const poster = getMacKeyPoster();
       poster.postKey(MAC_KEY_V, MAC_COMMAND_FLAG);
@@ -200,6 +200,7 @@ export async function pasteIntoActiveApp({
     }
   } catch (error) {
     logger.warn("Unable to trigger system paste for Wisper:", toLogValue(error));
+    if (saved) await restoreClipboard(clipboard, text, saved);
     return { ok: false, reason: "failed" };
   }
 

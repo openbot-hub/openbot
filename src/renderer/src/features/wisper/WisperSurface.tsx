@@ -62,6 +62,7 @@ function createWarmMic(): WarmMicController {
   const bands = new Float32Array(BAND_COUNT);
   let usingWorklet = false;
   let warmPromise: Promise<void> | null = null;
+  let openGeneration = 0;
 
   let activeCaptureId = 0;
   let recording = false;
@@ -110,8 +111,9 @@ function createWarmMic(): WarmMicController {
       return;
     }
     if (warmPromise) return warmPromise;
+    release();
+    const generation = openGeneration;
     warmPromise = (async () => {
-      release();
       const nextStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
@@ -120,10 +122,18 @@ function createWarmMic(): WarmMicController {
           autoGainControl: true,
         },
       });
+      if (generation !== openGeneration) {
+        for (const track of nextStream.getTracks()) track.stop();
+        return;
+      }
       stream = nextStream;
 
       try {
         const nextContext = new AudioContext({ sampleRate: VOICE_AUDIO_LIMITS.sampleRate });
+        if (generation !== openGeneration) {
+          void nextContext.close().catch(() => undefined);
+          return;
+        }
         audioContext = nextContext;
         const source = nextContext.createMediaStreamSource(nextStream);
         const nextAnalyser = nextContext.createAnalyser();
@@ -135,11 +145,12 @@ function createWarmMic(): WarmMicController {
         source.connect(nextAnalyser);
 
         if (nextContext.sampleRate === VOICE_AUDIO_LIMITS.sampleRate && nextContext.audioWorklet) {
+          let timedOut = false;
           const ready = await Promise.race([
             nextContext.audioWorklet
               .addModule(workletUrl)
               .then(() => {
-                if (audioContext !== nextContext) return false;
+                if (timedOut || generation !== openGeneration || audioContext !== nextContext) return false;
                 const node = new AudioWorkletNode(nextContext, "openbot-voice-tap", {
                   channelCount: 1,
                   channelCountMode: "explicit",
@@ -171,9 +182,14 @@ function createWarmMic(): WarmMicController {
                 return true;
               })
               .catch(() => false),
-            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PCM_READY_TIMEOUT_MS)),
+            new Promise<boolean>((resolve) =>
+              setTimeout(() => {
+                timedOut = true;
+                resolve(false);
+              }, PCM_READY_TIMEOUT_MS),
+            ),
           ]);
-          usingWorklet = ready;
+          usingWorklet = ready && generation === openGeneration;
         }
       } catch {
         usingWorklet = false;
@@ -188,6 +204,7 @@ function createWarmMic(): WarmMicController {
   }
 
   function release(): void {
+    openGeneration += 1;
     recording = false;
     flushResolve?.();
     flushResolve = undefined;
@@ -278,6 +295,11 @@ function createWarmMic(): WarmMicController {
 
   async function stopRecording(captureId: number, keepWarmAfter: boolean): Promise<Float32Array> {
     if (captureId !== activeCaptureId) return new Float32Array(0);
+    if (!recording && (!mediaRecorder || mediaRecorder.state === "inactive")) {
+      activeCaptureId += 1;
+      if (!keepWarmAfter) release();
+      return new Float32Array(0);
+    }
     if (warmPromise) await warmPromise.catch(() => undefined);
     if (captureId !== activeCaptureId) return new Float32Array(0);
 
@@ -652,11 +674,17 @@ export function WisperSurface() {
       if (event.kind === "suspend") {
         suspended = event.suspended;
         if (suspended) {
+          currentId += 1;
+          finishedId = currentId;
           clearHideTimer();
           stopTick();
+          mic.cancelRecording(activeCaptureId, false);
           mic.release();
           glideSync.set(false);
           pillHandle?.setActive(false);
+          setDoneStyle("normal");
+          setBarrelRoll(false);
+          setPhase("idle");
           setShown(false);
           setClosingId(undefined);
         } else {

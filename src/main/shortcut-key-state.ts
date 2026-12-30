@@ -153,6 +153,17 @@ export function holdShortcut(shortcut: GlobalShortcutKey): ShortcutHold | null {
   }
 }
 
+export function watchKeyDown(code: string): ShortcutHold | null {
+  try {
+    const states = readKeyStates();
+    if (!states) return null;
+    return () => states.keyDown(code);
+  } catch (error) {
+    logger.warn("Unable to read whether a key is held:", toLogValue(error));
+    return null;
+  }
+}
+
 export function watchTalkKey(talkKey: GlideTalkKey, excludeCode: string | null = null): ShortcutHold | null {
   try {
     const states = readKeyStates();

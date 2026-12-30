@@ -22,6 +22,7 @@ import {
 } from "@openbot/ui";
 import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { isWisperAvailable } from "../wisper/WisperHost";
 
 export type SettingsTab =
   | "general"
@@ -446,7 +447,7 @@ export function settingsTabShown(
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   if (tab === "glide") return !window.chatWindow && modeShortcut.available();
-  if (tab === "wisper") return window.platform !== undefined && !window.chatWindow;
+  if (tab === "wisper") return window.platform !== undefined && !window.chatWindow && isWisperAvailable();
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
 }
