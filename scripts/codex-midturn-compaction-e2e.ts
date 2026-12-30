@@ -25,6 +25,7 @@ const COMPACTION_TIMEOUT_MS = 200;
 const AUTO_COMPACT_LIMIT = 30_000;
 const CONTEXT_WINDOW = 100_000;
 const AUDIO_MODEL = "gpt-6.3-astra";
+const ACCOUNT_AUDIO_MODEL = "gpt-6.2-sol";
 const AUDIO_TRIMS = 6;
 
 process.env.HOME = home;
@@ -45,10 +46,6 @@ const turns = (...list: FakeTurn[]) => `<<TURNS${JSON.stringify(list)}TURNS>>`;
 const FAKE_CODEX = fakeCodexProgram({
   version: "0.167.0",
   logPath: fakeLog,
-  models: [
-    { model: "gpt-6-luna", displayName: "GPT-6 Luna", inputModalities: ["text", "image"] },
-    { model: AUDIO_MODEL, displayName: "GPT-6.3 Astra", inputModalities: ["text", "image", "audio"] },
-  ],
   setup: `const NOTE = ${JSON.stringify(NOTE_MARKER)};
 const CODEX_ERROR = ${JSON.stringify(CODEX_ERROR)};
 const scripts = new Map();
@@ -112,7 +109,12 @@ const run = (threadId, turnId, kind) => {
   }
   setTimeout(() => finish(threadId, turnId), 20);
 };`,
-  cases: `    case "config/read": {
+  cases: `    case "model/list": return reply(message, { data: [
+      { model: "gpt-6-luna", displayName: "GPT-6 Luna", inputModalities: ["text", "image"] },
+      { model: ${JSON.stringify(AUDIO_MODEL)}, displayName: "GPT-6.3 Astra", inputModalities: ["text", "image", "audio"] },
+      { model: ${JSON.stringify(ACCOUNT_AUDIO_MODEL)}, displayName: "GPT-6.2 Sol", inputModalities: account === "added" ? ["text", "audio"] : ["text"] },
+    ] });
+    case "config/read": {
       if (!params.cwd) return reply(message, config);
       const limited = { ...config, config: { ...config.config, model_auto_compact_token_limit: ${AUTO_COMPACT_LIMIT} } };
       return setTimeout(() => reply(message, limited), 50);
@@ -344,14 +346,24 @@ try {
   });
 
   await check("the audio turn of an agent on an added ChatGPT account does not stop either", async () => {
-    const agent = await newAgent("Added", AUDIO_MODEL);
-    await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: added.id }));
-    const result = await request("Added", ["audio"], agent);
-    assert.deepEqual(result.accounts, ["added"], "The turn did not run on the added account.");
-    assert.equal(result.status, "completed", "The audio turn did not complete.");
-    assert.equal(result.compactions, AUDIO_TRIMS, "OpenBot did not let each audio removal run.");
-    assert.deepEqual(result.errors, [], "An error showed.");
-    return result;
+    await waitFor("the models of the added account", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "codex")
+        ?.accounts?.some((row) => row.id === added.id && row.models),
+    );
+    const results = [];
+    for (const model of [AUDIO_MODEL, ACCOUNT_AUDIO_MODEL]) {
+      const agent = await newAgent("Added", model);
+      await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: added.id }));
+      const result = await request("Added", ["audio"], agent);
+      assert.deepEqual(result.accounts, ["added"], `${model}: the turn did not run on the added account.`);
+      assert.equal(result.status, "completed", `${model}: the audio turn did not complete.`);
+      assert.equal(result.compactions, AUDIO_TRIMS, `${model}: OpenBot did not let each audio removal run.`);
+      assert.deepEqual(result.errors, [], `${model}: an error showed.`);
+      results.push(result);
+    }
+    return results;
   });
 
   await check("slow compactions, and a model without audio, still stop at the third compaction", async () => {

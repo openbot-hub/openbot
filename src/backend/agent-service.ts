@@ -5384,9 +5384,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const model = this.#drain.modelForTurn(agentId, turnId);
     const run = this.#drain.accountForTurn(agentId, turnId);
     if (model === null || run === undefined) return false;
-    return this.agentModels({ provider: run.provider, providerAccountId: run.accountId ?? undefined }).some(
-      (option) => option.provider === run.provider && option.id === model && option.hearsAudio === true,
-    );
+    return [
+      ...this.#providers.accountModels(run.provider, run.accountId ?? undefined),
+      ...this.#providers.listModels(),
+    ].some((option) => option.provider === run.provider && option.id === model && option.hearsAudio === true);
   }
 
   #noteListedAfterStart(client: AgentClient | null): void {

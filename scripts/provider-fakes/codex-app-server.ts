@@ -20,7 +20,7 @@ export const readCodexRequests = (logPath: string): CodexRequestEntry[] =>
 
 export interface FakeCodexOptions {
   version?: string;
-  models?: readonly { model: string; displayName: string; inputModalities?: readonly string[] }[];
+  models?: readonly { model: string; displayName: string }[];
   logPath?: string;
   callMark?: string;
   setup?: string;
