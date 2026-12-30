@@ -1,6 +1,6 @@
-import type { AgentContextState, AgentTasksSnapshot, QueueSnapshot } from "@openbot/contracts/ipc";
+import type { AgentContextState } from "@openbot/contracts/ipc";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -13,7 +13,10 @@ import {
   usedShare,
 } from "@/features/chat/model/context-usage";
 import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
-import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  useMobileWorkspaceReader,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { useText } from "@/shared/lib/text";
@@ -52,11 +55,19 @@ export function useCompactBusy(
   taskId: string | undefined,
 ): "working" | "queued" | undefined {
   const queryScope = useQueryScope();
+  const workspace = useMobileWorkspaceReader();
   const activeTurnId = useAgentConversation(agentId)?.activeTurnId;
-  const queue = useQuery<QueueSnapshot>({ queryKey: queryKeys.chatQueue(serverId, agentId), queryFn: skipToken });
-  const tasks = useQuery<AgentTasksSnapshot>({
+  const queue = useQuery({
+    queryKey: queryKeys.chatQueue(serverId, agentId),
+    enabled: false,
+    retry: false,
+    queryFn: () => workspace().loadQueue(agentId, serverId),
+  });
+  const tasks = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
-    queryFn: skipToken,
+    enabled: false,
+    retry: false,
+    queryFn: () => workspace().loadAgentTasks(agentId, serverId),
   });
   if (taskId !== undefined) {
     const task = tasks.data?.tasks.find((candidate) => candidate.id === taskId);
