@@ -178,16 +178,16 @@ try {
       { APPDIR: mountDir, PATH: `${mountDir}/usr/bin:${siblingMountDir}/usr/bin:/usr/bin` },
       { mount: mountDir, parentPid: 4242, cwd: mountSubdir },
     );
-    assert.equal(built.command, "/bin/sh", "helper invokes POSIX /bin/sh directly");
+    assert.equal(built.command, "bash", "helper invokes bash so multi-digit descriptors close reliably");
     assert.equal(built.args[0], "-p");
     assert.equal(built.args[1], "-c");
     const script = built.args[2] ?? "";
-    assert.equal(built.args[3], "sh");
+    assert.equal(built.args[3], "bash");
     assert.equal(built.args[4], "4242");
     assert.equal(built.args[5], "/opt/OpenBot-2.0.0.AppImage");
     assert.equal(built.args[6], "--ozone-platform=x11");
     assert.ok(script.includes('exec -- "$@"'), "script guards exec with --");
-    assert.ok(!script.includes("SECONDS"), "script does not use bash-only SECONDS");
+    assert.ok(!script.includes("SECONDS"), "script uses deterministic tenths counter");
     assert.ok(script.includes('""|*[!0-9]*|[012]'), "script skips empty fd names");
     assert.ok(script.includes("cd / || :"), "script escapes mount cwd");
     assert.equal(built.env?.APPDIR, undefined);
@@ -204,7 +204,7 @@ try {
       { mount: mountDir, parentPid: 4242, cwd: siblingMountDir },
     );
     assert.ok(!(siblingCwdBuilt.args[2] ?? "").includes("cd / || :"), "sibling mount prefix cwd is not escaped");
-    logger.info("ok - POSIX /bin/sh helper uses exec --, skips empty fds, and spares sibling mount prefixes");
+    logger.info("ok - bash helper uses exec --, skips empty fds, and spares sibling mount prefixes");
   }
   for (const invalidWait of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
     const built = startOutsideOwnMount(
@@ -215,12 +215,12 @@ try {
     );
     const script = built.args[2] ?? "";
     assert.ok(
-      script.includes('while [ "$tenths" -lt 300 ]; do'),
-      `non-finite waitSeconds (${String(invalidWait)}) normalizes to default 300 tenths`,
+      script.includes('while [ "$tenths" -lt 1200 ]; do'),
+      `non-finite waitSeconds (${String(invalidWait)}) normalizes to default 1200 tenths`,
     );
     assert.ok(!script.includes("NaN") && !script.includes("Infinity"), "no NaN or Infinity emitted in shell script");
   }
-  logger.info("ok - non-finite waitSeconds normalize to the default 30 s bounded wait");
+  logger.info("ok - non-finite waitSeconds normalize to the default 120 s bounded wait");
 
   {
     const extractedDir = join(root, "appimage_extracted_abc123");
@@ -251,7 +251,7 @@ try {
       },
       { mount: resolvedMount, parentPid: 5151, cwd: join(extractedDir, "usr", "lib") },
     );
-    assert.equal(start.command, "/bin/sh");
+    assert.equal(start.command, "bash");
     assert.ok((start.args[2] ?? "").includes("cd / || :"), "extract-and-run escapes cwd inside APPDIR");
     assert.equal(start.env?.APPDIR, undefined, "extract-and-run strips APPDIR");
     assert.equal(start.env?.PATH, "/usr/bin", "extract-and-run strips stale PATH entry");
@@ -352,7 +352,7 @@ try {
     assert.equal(result.env.KEEP_VAR, "ok", "unrelated env vars preserved");
     assert.equal(result.env.APPIMAGE_SILENT_INSTALL, "true", "installer env var preserved");
     logger.info(
-      "ok - /bin/sh startOutsideOwnMount waits for parent exit, escapes mount cwd, strips mount env, preserves safe flags",
+      "ok - bash startOutsideOwnMount waits for parent exit, escapes mount cwd, strips mount env, preserves safe flags",
     );
   }
 
@@ -519,8 +519,8 @@ try {
     const first = recordedSpawns[0];
     const second = recordedSpawns[1];
     assert.ok(first && second);
-    const firstArgs = first.command === "/bin/sh" ? first.args.slice(6) : first.args;
-    const secondArgs = second.command === "/bin/sh" ? second.args.slice(6) : second.args;
+    const firstArgs = first.command === "bash" ? first.args.slice(6) : first.args;
+    const secondArgs = second.command === "bash" ? second.args.slice(6) : second.args;
     assert.deepEqual(firstArgs, [
       "--ozone-platform=x11",
       "--user-data-dir=/tmp/u",

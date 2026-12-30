@@ -8,7 +8,7 @@ import { runsFromOwnMount } from "./linux-appimage-crashpad";
 
 const logger = createOpenBotLogger("linux-appimage-relaunch");
 
-const PARENT_EXIT_WAIT_SECONDS = 30;
+const PARENT_EXIT_WAIT_SECONDS = 120;
 const TENTHS_PER_SECOND = 10;
 
 const CLOSE_INHERITED_DESCRIPTORS = `if [ -d /proc/self/fd ]; then for fd in /proc/self/fd/*; do fd=\${fd##*/}; case $fd in ""|*[!0-9]*|[012]) ;; *) command eval "exec $fd>&-" 2>/dev/null || : ;; esac; done; fi`;
@@ -160,8 +160,8 @@ function buildMountExitStart(
   const script = startAfterParentExitScript(leaveMountCwd, waitSeconds);
   const baseEnv = env ?? process.env;
   return {
-    command: "/bin/sh",
-    args: ["-p", "-c", script, "sh", String(parentPid), command, ...args],
+    command: "bash",
+    args: ["-p", "-c", script, "bash", String(parentPid), command, ...args],
     env: mount === null ? { ...baseEnv } : withoutMountEntries(baseEnv, mount),
   };
 }
