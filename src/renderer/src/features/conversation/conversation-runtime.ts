@@ -113,6 +113,7 @@ export interface ConversationRuntime {
     | "cancelStream"
     | "onStreamTranscript"
   >;
+  microphoneAllowed: OpenBotDesktopApi["microphoneAllowed"];
   openUrl: OpenBotDesktopApi["openUrl"];
   githubConnector?: Pick<OpenBotDesktopApi["githubConnector"], "hostStatus"> | undefined;
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;

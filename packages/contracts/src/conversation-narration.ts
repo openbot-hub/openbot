@@ -44,6 +44,11 @@ export function acpNoteIdBeforeSteers(itemId: string, unreadSteerIds: readonly s
   return itemId.replace(ACP_NOTE_PARTS, (_, turnId: string, end: string) => `${turnId}${before}${end}`);
 }
 
+export function wasSteerReadBeforeNote(noteId: string, steerId: string): boolean {
+  const unread = NOTE_BEFORE_STEERS_ID.exec(noteId)?.[1]?.split(".") ?? [];
+  return !unread.includes(MORE_UNREAD_STEERS) && !unread.includes(shortSteerId(steerId));
+}
+
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
   if (id === undefined) return false;
   if (NARRATION_ITEM_ID.test(id)) return true;
@@ -158,11 +163,9 @@ export function steerAnswerNoteIds(entries: Iterable<TurnTimelineEntry>): Readon
     const steers = sentDuringTurn(inputs.sort(byTime));
     const answered = new Set<TurnTimelineInput>();
     for (const note of notes.sort(byTime)) {
-      const unread = NOTE_BEFORE_STEERS_ID.exec(note.id)?.[1]?.split(".") ?? [];
-      if (unread.includes(MORE_UNREAD_STEERS)) continue;
       const newlyRead = steers.filter(
         (steer) =>
-          steer.createdAt <= note.createdAt && !answered.has(steer) && !unread.includes(shortSteerId(steer.id)),
+          steer.createdAt <= note.createdAt && !answered.has(steer) && wasSteerReadBeforeNote(note.id, steer.id),
       );
       if (newlyRead.length === 0) continue;
       for (const steer of newlyRead) answered.add(steer);

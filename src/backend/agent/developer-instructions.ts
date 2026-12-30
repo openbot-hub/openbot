@@ -62,7 +62,7 @@ import {
 } from "./workspace-sandbox";
 
 const OUTPUT_GUIDANCE =
-  "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
+  "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
 
 const THREE_LIBRARY = "Three.js r187";
 

@@ -90,6 +90,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.startFailed": "OpenBot could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "OpenBot could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
+  "composer.voice.microphoneDidNotStart":
+    "The microphone did not start. Close other apps that use the microphone or change the sound of this computer, then try again.",
   "composer.voice.transcribeFailed": "OpenBot could not transcribe this recording.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",

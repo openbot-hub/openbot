@@ -254,6 +254,9 @@ const voice = new LiveVoice({
       return String(delivered.length);
     }),
   reply: () => answer,
+  joinedAt: () => null,
+  turnJoined: () => false,
+  unfinished: () => false,
   turn: (id) => (queuedIds.has(id) ? null : deliveryTurn),
   questions: (agentId, turnId, requestId) =>
     agentId === agent.id && ["agent-turn", "card-behind"].includes(turnId)

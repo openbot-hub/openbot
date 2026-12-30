@@ -691,6 +691,12 @@ updates that it sent for each request, and does not send a final answer that sou
 still sends a failure, an answer that is too long for one update, and a long answer with a table,
 code, a picture or HTML, because an update leaves these out.
 
+A request that the user says while the agent works joins the running turn, so the reply can come before
+the last answer of the turn. In a turn that another message joined, the host also sends an answer that
+the agent wrote after the request before it wrote more, and does not send it again as the last answer
+(#26920). The first progress update after the request joined can be the reply to it, so a later update or
+the last answer does not replace it while the voice speaks.
+
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
 connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stops a session of the
@@ -898,6 +904,12 @@ when they are in the request, or in the newest user lines of an accepted `ask` t
 long speech at the end of a sentence, so the agent gets all of it when it fits. When the host cannot give the request to the agent, it sends the
 reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
+
+A request that joins a running turn gets the text that the agent wrote after the request: the replies,
+the progress updates and the last answer, in order (#26920). When another message joins the turn of a
+request, that request also gets the answer that the agent wrote before the join. A session gets each text of
+a turn once: when two requests have the same text, the later call gets it. Neither voice reads an answer or a
+progress update that the provider cut off, or an answer that it tries again, unless it is the last answer.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,

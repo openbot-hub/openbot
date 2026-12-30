@@ -52,6 +52,7 @@ const RELAY_INSTRUCTIONS =
   "The result is the agent's answer, and you say it aloud. " +
   `If the first line of the result is ${GEMINI_LIVE_LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
+  "If the answer covers more than one task, start with the reply to the user's request. " +
   "Then do what the second line of the result says. " +
   "If the result has no such first line, say the complete result word for word and nothing else: " +
   "do not shorten it, and do not change its form. " +
@@ -100,6 +101,7 @@ export interface GeminiLiveVoiceHooks {
   inFinishCheck(deliveryId: string): boolean;
   earlierTurns(deliveryId: string): readonly string[];
   answer(agentId: string, turnId: string): string | null;
+  textsBeforeAnswer(agentId: string, deliveryId: string, turnId: string): readonly string[];
   turn(deliveryId: string): string | null;
   waitingApprovals(agentId: string, taskId: string | null): readonly (string | number)[];
   emit(event: GeminiLiveEvent, memberId: string | null): void;
@@ -323,14 +325,20 @@ export class GeminiLiveVoice {
       const { agentId } = ask.session;
       const reply = ask.deliveryId === null ? null : this.#hooks.reply(agentId, ask.deliveryId);
       if (!reply || ask.deliveryId === null) return [];
+      const { deliveryId } = ask;
       const more = this.#hooks.inFinishCheck(ask.deliveryId);
       if (more && !(ask.session.earlyAnswers && isWholeAnswer(reply))) return [];
       if (!more) this.#asks.delete(ask);
-      const earlier = this.#hooks.earlierTurns(ask.deliveryId).flatMap((turnId) => {
+      const textsOf = (turnId: string) =>
+        this.#hooks.textsBeforeAnswer(agentId, deliveryId, turnId).map((text) => successfulAnswer(turnId, text));
+      const earlier = this.#hooks.earlierTurns(deliveryId).flatMap((turnId) => {
         const text = this.#keptTurns.has(turnId) ? this.#hooks.answer(agentId, turnId) : null;
-        return text === null || onlyAnnouncesNextStep(text) ? [] : [{ key: `${turnId}\n${text}`, success: true, text }];
+        const answer = text === null || onlyAnnouncesNextStep(text) ? [] : [successfulAnswer(turnId, text)];
+        return [...textsOf(turnId), ...answer];
       });
-      return [{ ask, more, answers: requestAnswers(earlier, reply, this.#hooks.turn(ask.deliveryId)) }];
+      const turnId = this.#hooks.turn(deliveryId);
+      const texts = reply.success && turnId !== null ? textsOf(turnId) : [];
+      return [{ ask, more, answers: requestAnswers([...earlier, ...texts], reply, turnId) }];
     });
     for (const [index, { ask, more, answers }] of settled.entries()) {
       const { session, callId, said } = ask;
@@ -481,6 +489,10 @@ function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
 
 function isWholeAnswer(reply: LiveVoiceReply): boolean {
   return reply.success && reply.note !== true && !onlyAnnouncesNextStep(reply.text);
+}
+
+function successfulAnswer(turnId: string, text: string): RequestAnswer {
+  return { key: `${turnId}\n${text}`, success: true, text };
 }
 
 function requestAnswers(

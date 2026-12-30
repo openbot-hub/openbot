@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
+import { isNarrationItemId, showsNarration, wasSteerReadBeforeNote } from "@openbot/contracts/conversation-narration";
 import {
   type AgentEvent,
   type AgentPromptQuestion,
@@ -8,6 +8,7 @@ import {
   type AgentReasoningEffort,
   type AgentSummary,
   type CodexLiveVoice,
+  type ConversationMessage,
   type ConversationMessageSender,
   type ConversationSnapshot,
   LIVE_VOICE_APPROVAL_NOTICE,
@@ -22,6 +23,7 @@ import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } f
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import type { AgentClient } from "../agent-client";
+import { isWrittenAnswer } from "../conversation-snapshots";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -135,6 +137,15 @@ function shortAnswer(text: string): string | null {
   return speech === `${text}.` ? text : speech;
 }
 
+function isAnswerBeforeMoreText(messages: readonly ConversationMessage[], index: number): boolean {
+  const message = messages[index];
+  if (!message || !isWrittenAnswer(message)) return false;
+  return messages.some(
+    (later, position) =>
+      position > index && later.turnId === message.turnId && later.author === "assistant" && later.text.trim() !== "",
+  );
+}
+
 const UNSPOKEN_MARKDOWN = /```|~~~|^\s*\||!\[[^\]]*\]\(|<[^>\n]+>/mu;
 
 function wholeSpeech(text: string): string | null {
@@ -157,6 +168,7 @@ const transcriptKey = (text: string) =>
     .replace(/[.!?…。！？]+$/u, "")
     .replace(/\s+/gu, " ")
     .toLowerCase();
+const answerKey = (text: string) => `answer:${text.trim()}`;
 const requestWords = (text: string) =>
   text
     .toLocaleLowerCase()
@@ -225,6 +237,9 @@ export interface LiveVoiceHooks {
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
   turn(deliveryId: string): string | null;
+  joinedAt(deliveryId: string): string | null;
+  turnJoined(agentId: string, turnId: string): boolean;
+  unfinished(messageId: string): boolean;
   questions(agentId: string, turnId: string, requestId: string | number): readonly AgentPromptQuestion[] | null;
   waitingApprovals(agentId: string, taskId: string | null): readonly (string | number)[];
   queued(deliveryId: string): boolean;
@@ -292,6 +307,7 @@ interface DeliveryUpdates {
   readonly texts: Set<string>;
   readonly said: Set<string>;
   readonly speech: Map<Fiber.Fiber<void>, { started: boolean; isUpdate?: true }>;
+  replied: boolean;
 }
 
 interface VoiceOutput {
@@ -704,7 +720,13 @@ export class LiveVoice {
           };
           keepUnsent(session, request, linesOutsidePrompt(heard));
           if (!session.threadId) return;
-          session.updates.set(deliveryId, { since, texts: new Set(), said: new Set(), speech: new Map() });
+          session.updates.set(deliveryId, {
+            since,
+            texts: new Set(),
+            said: new Set(),
+            speech: new Map(),
+            replied: false,
+          });
           this.#answerSettled(session);
           if (session.updates.has(deliveryId)) this.#sayWaitingApproval(session);
         },
@@ -771,12 +793,19 @@ export class LiveVoice {
     const { turnId } = reply;
     if (turnId && session.answeredTurns.has(turnId)) return;
     if (turnId) session.answeredTurns.add(turnId);
+    this.#say(session, this.#newSpeech(session, reply, turnId ? this.#turnUpdates(session, turnId) : []));
+  }
+
+  #newSpeech(
+    session: LiveSession,
+    reply: LiveVoiceReply,
+    updates: readonly DeliveryUpdates[],
+  ): Effect.Effect<SpokenLine> {
     const speech = this.#speech(session.agentId, reply);
-    const updates = turnId ? this.#turnUpdates(session, turnId) : [];
     const key = reply.success ? transcriptKey(wholeSpeech(this.#hooks.redact(reply.text)) ?? "") : "";
-    this.#say(
-      session,
-      Effect.suspend(() => (updates.some(({ said }) => said.has(key)) ? Effect.succeed({ text: "" }) : speech)),
+    const answer = reply.success ? answerKey(reply.text) : "";
+    return Effect.suspend(() =>
+      updates.some(({ said }) => said.has(key) || said.has(answer)) ? Effect.succeed({ text: "" }) : speech,
     );
   }
 
@@ -792,21 +821,29 @@ export class LiveVoice {
       for (const [deliveryId, updates] of session.updates) {
         const turnId = this.#hooks.turn(deliveryId);
         if (!turnId) continue;
-        for (const message of snapshot.messages) {
+        for (const [index, message] of snapshot.messages.entries()) {
           if (
             message.turnId !== turnId ||
             message.author !== "assistant" ||
-            message.itemType !== "commentary" ||
             message.status !== "completed" ||
-            session.readUpdates.has(message.id) ||
-            !isNarrationItemId(message.id, session.provider)
+            session.readUpdates.has(message.id)
           )
             continue;
+          const answersEarly =
+            isAnswerBeforeMoreText(snapshot.messages, index) && this.#hooks.turnJoined(session.agentId, turnId);
+          if (!answersEarly && (message.itemType !== "commentary" || !isNarrationItemId(message.id, session.provider)))
+            continue;
+          if (this.#hooks.unfinished(message.id)) continue;
           session.readUpdates.add(message.id);
-          if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
+          const writtenAt = Date.parse(message.createdAt);
+          if (writtenAt < updates.since) continue;
+          const isNew = showsNarration(message.text, updates.texts);
+          if (answersEarly) this.#sayEarlyAnswer(session, updates, message.text);
+          if (answersEarly || !isNew) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
           if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
           if (!text) continue;
+          const isReply = this.#repliesToJoined(session, turnId, message.id, writtenAt);
           const key = transcriptKey(text);
           for (const { speech } of this.#turnUpdates(session, turnId)) dropWaiting(speech, true);
           const request = { started: false, isUpdate: true as const };
@@ -822,11 +859,37 @@ export class LiveVoice {
             true,
             () => updates.said.delete(key),
           );
+          if (isReply) continue;
           updates.speech.set(fiber, request);
           fiber.addObserver(() => updates.speech.delete(fiber));
         }
       }
     }
+  }
+
+  #repliesToJoined(session: LiveSession, turnId: string, messageId: string, writtenAt: number): boolean {
+    let replies = false;
+    for (const [deliveryId, updates] of session.updates) {
+      if (updates.replied || this.#hooks.turn(deliveryId) !== turnId) continue;
+      if (!wasSteerReadBeforeNote(messageId, deliveryId)) continue;
+      const joinedAt = this.#hooks.joinedAt(deliveryId);
+      if (joinedAt === null || writtenAt < Date.parse(joinedAt)) continue;
+      updates.replied = true;
+      replies = true;
+    }
+    return replies;
+  }
+
+  #sayEarlyAnswer(session: LiveSession, updates: DeliveryUpdates, text: string): void {
+    const answer = answerKey(text);
+    this.#say(
+      session,
+      this.#newSpeech(session, { success: true, text }, [updates]).pipe(
+        Effect.tap(() => Effect.sync(() => updates.said.add(answer))),
+      ),
+      true,
+      () => updates.said.delete(answer),
+    );
   }
 
   #sayCard(agentId: string, turnId: string, requestId: string | number): void {
