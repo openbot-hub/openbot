@@ -229,6 +229,19 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    1,500 reads a second and 443 MB/s, the check of a 422 MB file took 1 second and not 55 seconds. A
    larger file gets the same check without this step. The worker and main threads never do this step:
    when a process closes a second descriptor of the database, it loses its SQLite locks.
+
+   Migrations run on the main thread, so a slow read there stops the app. Before a migration of an
+   existing database, the host process does the same read in order, with the same memory limit. On a
+   10 GB file that was not in the system cache, one migration stopped the main thread for 22 seconds
+   without this step. When the host process cannot start, the migration runs without the read.
+
+   On a desktop app, a small window (`src/main/database-start-window.ts`) shows the step when one
+   takes more than a second: read, update, check. It stays open until the last step ends. A migration
+   blocks the main thread, so no timer can open the window then. Thus the window opens before the
+   migration of a database of 1 GB or more, and the start waits at most 2 seconds for it. The host
+   process reports the read bytes. A migration and the check report no progress, so the bar only
+   moves. The page has no script of its own and no preload: the main process sends it the text and
+   the percentage.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count
@@ -286,6 +299,18 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    "leave the subscription past-due", Stripe moves the period end at each renewal and the server
    runs with no payment. A cancel at the period end (`cancel_at_period_end` or `cancel_at`)
    shows the end date and keeps the server running until then.
+
+   Failed payment emails. The Worker emails the owner when a renewal payment fails, for a server
+   plan with or without added storage, a configured server, a custom server offer and a license. It
+   sends one more email 5 days after the failure and a last one after 11 days. The 14-day Smart Retries
+   default of Stripe is the reason for these times: check them when you change the retry setting. The Stripe webhook
+   stores one row for each subscription in `billing_payment_reminders`, and the check that runs each
+   minute sends the emails (`payment-reminders.ts`). Before each send, the Worker reads the
+   subscription from Stripe again. It sends nothing after a payment, a cancel or the end of the
+   subscription. A failed first payment makes no row. The first email of a license still comes from
+   the webhook. The desktop app and the web app show the owner a notice while the payment is past due
+   (`GET /v1/me/billing/payment-due`). `bun run test:payment-reminder` checks this with a fake Stripe
+   and a local mail relay.
 
    Refunds and disputes. A refund alone (`refund.created` or `refund.updated` with `succeeded`) changes
    no plan, so an operator can give back part of a payment and keep the server. To end a plan with a
@@ -356,20 +381,26 @@ a Claude subscription on a server, read [provider terms](provider-terms.md#claud
 ## Members
 
 The plan sets the number of active members, owner included: Starter 1, Standard 5 and Pro 25
-(`BILLING_PLANS`). A host with no plan, such as a self-hosted server, takes the users of its owner's
-license (`ownerLicenseForHost`): Starter 1, Team 2 to 25. Only a license that is `active`, `trialing`, or
-`past_due` until the end of its period gives these seats. A host with no plan and no such license has 3
-(`DEFAULT_TEAM_MEMBER_LIMIT`). The Worker reads the limit in this order: a `server_member_limits` row,
-a hosted plan, the license, the default. A self-hosted host can keep a plan from before the license; it
-takes the larger of that plan and the license users. When an account has two open licenses, an
-entitled one comes first. When the limit comes from the license, a full server refuses a
-join with `409 license_users_full`. When a license ends, its servers go back to 3; members who are
-active stay. Any open license, also an `unpaid` one, refuses a join after its users, so the host list
-shows the lower of the limit and those users. When a license opens or closes, changes its users, or
-starts or stops giving them, the Worker sends `account-servers-changed` to each active member of the
-owner's servers, so their devices read the new limit. A renewal sends nothing. A `past_due` license that
-passes its period end sends it when the lapse sweep reads the license. A server made before
+(`BILLING_PLANS`). A host with no hosted plan, such as a self-hosted server, takes one member for each
+seat of its owner's [license](architecture/servers.md#licensed-seats), and at least 3
+(`DEFAULT_TEAM_MEMBER_LIMIT`). The Worker reads the limit in this order: a `server_member_limits` row, a
+hosted plan, the owner's license. A self-hosted host can keep a plan from before the license; it takes
+the largest of that plan, the license and 3. On a hosted server, a free server, or a Starter server,
+each active member counts, with or without a license.
+When a license opens or closes, changes its seats, or starts or stops being valid,
+the Worker sends `account-servers-changed` to each active member of the owner's servers. When a person
+gets or loses a seat, the Worker sends it to that person. A renewal sends nothing. A `past_due` license
+that passes its period end sends it when the lapse sweep reads the license. A server made before
 these limits keeps the old limits of `LEGACY_MEMBER_LIMITS`: Starter 3, Standard 10 and Pro 25.
+
+A Team license buyer has an organization. Servers owned by the buyer without a custom member limit belong
+to that organization and show the organization name. A person can join those servers as an organization
+member when the buyer's organization has that person's license. A person with a license from another
+organization can join as a guest. A guest does not use a place on a self-hosted organization server.
+Hosted plan limits count guests. Removing an organization license removes that person from the
+organization's servers, and losing the last external license removes a guest from organization servers.
+Existing people stay when this rule ships. Free servers without an organization keep the existing
+three-person limit and invite flow.
 Migration `0041` sets `hosted_servers.legacy_member_limits` to 1 for each existing row, and the
 Worker writes 0 for a new server. A self-hosted host with a plan has no hosted row, so it also keeps
 the old limits. `getServerEntitlement` returns the
@@ -404,10 +435,8 @@ self-hosted host that has a plan.
   mobile member screens show it. They use 3 when an older Worker sends no limit.
 - `planRaisesMemberLimit` of the host list is `true` only when a larger plan raises the limit of the
   plan: the plan of a hosted server sets the limit, is `active` and renews, and is not a configured server. It is
-  `false` on Pro, with a custom limit, and when the license has fewer users than the plan. A full server
-  then names the plan, and the owner gets **Change plan** in the desktop app and the web client when
-  Billing offers a larger plan. When the license has as many users as the plan, the owner needs both, so
-  the section also says that a new person adds a license user. An older Worker does not send the field, and the clients keep the
+  `false` on Pro and with a custom limit. A full server then names the plan, and the owner gets
+  **Change plan** in the desktop app and the web client when Billing offers a larger plan. An older Worker does not send the field, and the clients keep the
   "Remove a member" text.
 - After each subscription sync, the Worker sends `account-servers-changed` to each active member,
   so their devices read the host list, and the new limit, again.
@@ -649,7 +678,7 @@ On a server, root runs `openbot-hosted-update`:
    all hosting files, installs the packages in the `packages.txt` and `optional-packages.txt` of
    that release, and copies it to `/opt/OpenBot/staged`. The packages install with `--no-remove`.
    A package of `optional-packages.txt` is skipped when a command with its name already exists,
-   or when it needs a removal. `stage` runs the installed
+   when it needs a removal, or when its download or install fails. `stage` runs the installed
    script with the list of the new release, so a package that conflicts with a host package must
    not be in `packages.txt`: an older script would remove the host package or stop.
    `staged.ready` comes after the last file. OpenBot keeps running. The download and unpack use
@@ -674,7 +703,9 @@ On a server, root runs `openbot-hosted-update`:
    agents do not. Each background task holds the update for at most
    4 hours, and after the maximum wait the update ignores it. While the restart waits only for
    background work, routines run. A process that an agent starts with `setsid` or `nohup` is not
-   background work: the restart stops it with the unit (#18631).
+   background work: the restart stops it with the unit (#18631). After the start, OpenBot tells the
+   agent which work and which programs stopped
+   ([Work that a restart stops](architecture/providers.md#work-that-a-restart-stops)).
 
 boat saves `/opt` by the paths that change, and it does not look into a directory that a rename
 moves. After the next stop, such a directory is empty or has its old files. So a release gets to
@@ -954,8 +985,16 @@ or unwritable record, and a shutdown before the check.
 One systemd unit holds OpenBot, its browser tabs and every agent process: one `claude` process for
 each thread, one set of MCP servers for each ACP session, and one set for each loaded Codex thread.
 A Starter server has 4 GB. The guards are on a hosted server, a
-[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory); the desktop
-app does not change.
+[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory). The desktop
+app on Linux does not use them. When it runs under a systemd user manager, it moves each provider
+process into its own scope, `app.slice/openbot-agent-<pid>-<id>.scope`, with `OOMPolicy=continue`
+(`src/backend/agent-process-scope.ts`). An OOM kill in that scope then does not stop the scope of the
+app, which has the default `OOMPolicy=stop`. Scopes take `OOMPolicy` from systemd 253; on an older
+systemd, or when `busctl` fails, the provider stays in the app scope. When a provider stops with
+SIGKILL and its scope counted a new OOM kill in the 10 s before (OpenBot watches the scope's
+`memory.events`), the chat says that the computer was low on memory. A `busctl` timeout skips only that
+process; other failures keep all later providers in the app scope for the session. A child that a
+provider starts before the move (about 10 to 30 ms) stays in the app scope.
 
 The unit (`openbot.service`):
 
@@ -977,10 +1016,16 @@ The unit (`openbot.service`):
   | `main` | `cpu.weight` 100, `io.weight` 100, `memory.low` 15% of `MemoryMax` (at least 1 GiB) |
   | `agents` | `cpu.weight` 20, `io.weight` 20, `memory.max` `MemoryMax` minus the `memory.low` of `main` (at least half of `MemoryMax`), `memory.swap.max` the swap minus the `memory.low` of `main` (at least half of the swap) |
 
-  A background loop of the launcher (`follow_memory_limits`) reads the `memory.max` of the unit
-  every 60 s. When it changed, for example after `systemctl set-property openbot.service
-  MemoryMax=...`, the loop writes the three memory values again with the same formula, so the
-  agents do not keep the limit of the old `MemoryMax`. When a write fails, the next round tries again.
+  For these values, the launcher uses the smaller of the `memory.max` of the unit and the `MemTotal` of
+  the machine (`memory_ceiling`). In a Proxmox container, systemd cannot see the memory limit of the
+  container, so `MemoryMax=90%` is 90% of the memory of the Proxmox host. `MemTotal` shows the memory of
+  the container (LXCFS). Without it, the limit of the agents can be higher than the container, and a
+  leaking agent process fills the container.
+
+  A background loop of the launcher (`follow_memory_limits`) reads both values every 60 s. When the
+  smaller one changed, for example after `systemctl set-property openbot.service MemoryMax=...` or
+  after a new memory size of the container, the loop writes the three memory values again with the
+  same formula, so the agents do not keep the old limit. When a write fails, the next round tries again.
 
   The weights act only when the two children want more than the machine has. An idle server gives
   a build all of the CPU. At the `memory.max` of the agents, the kernel moves memory of the agents
@@ -1090,7 +1135,9 @@ plus `inactive_file`, half of `active_file` and `slab_reclaimable` from `memory.
 takes that file cache and the reclaimable dentry and inode cache back before the OOM killer acts.
 The other half of the active cache counts as used, because it can
 be program code that runs). Each turn that started in the last 60 s counts 300 MB more, so routines that start together
-do not all pass the check before their processes grow. A start that fails counts nothing.
+do not all pass the check before their processes grow. A start that fails counts nothing. A turn that
+ended stops counting at the next reading, because that reading includes the memory that its process
+still holds.
 
 | Level | When | What happens |
 | --- | --- | --- |
@@ -1802,13 +1849,13 @@ and the cancel terms of a 12-month order.
 
 #### Automatic refill
 
-The production Worker keeps 3 free machines of `VPS01` (Starter) and of `VPS03` (Pro) in the pool. It
+The production Worker keeps 3 free machines of `VPS01` (Starter) and 1 free machine of `VPS03` (Pro) in the pool. It
 counts each free machine of the product that is ready at any provider (it asked for a server in the
 last 150 seconds) in a location of a euro purchase (`poolLocations("eur")`), and each of its own Contabo
 machines that Contabo shows alive and that has not asked for a server since its self-prepare. A free machine that is neither, such as a Leaseweb VPS that waits for `prepare` or
 a Contabo machine that is `stopped` or in `error`, does not count, and a dead Contabo machine of the
 Worker is named in a pool alert once an hour. It never buys `VPS02`. Decided by the developer on
-2026-12-02, with no daily limit on orders. Each run of the 5-minute cron (`refillContaboPool` in
+2026-12-02 (no daily limit on orders) and on 2026-12-29 (1 `VPS03` instead of 3). Each run of the 5-minute cron (`refillContaboPool` in
 `apps/auth-api/src/server/contabo-pool-refill.ts`) holds a 10-minute lease in
 `hosted_pool_refill_lease`, so two runs never buy at the same time, and:
 

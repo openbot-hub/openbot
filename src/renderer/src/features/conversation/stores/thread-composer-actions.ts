@@ -14,6 +14,7 @@ import {
 import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { actionToast } from "../../../action-toast";
+import { serverAttachmentLimit } from "../attachment-limit";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
@@ -38,6 +39,10 @@ export interface ThreadImport {
   end: () => void;
 }
 
+interface NewThreadCallSend extends Pick<ConversationThreads, "onSend"> {
+  draftKey: () => string;
+}
+
 export interface ThreadComposerActionsDeps {
   props: ConversationProps;
   draftThreads: (key: string | undefined) => ConversationThreads | undefined;
@@ -50,11 +55,14 @@ export interface ThreadComposerActionsDeps {
   draftLocked: (key: string) => boolean;
   keepsAttachment: (id: string) => boolean;
   uploadFailed: (key: string) => boolean;
+  moveUploads: (from: string, to: string) => void;
+  newThreadCall: (key: string) => NewThreadCallSend | undefined;
   refuseUpload: AttachmentUploadStore["refuse"];
 }
 
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   const { imports, sendingDrafts } = deps;
+  const attachmentLimit = () => serverAttachmentLimit(deps.props.server);
 
   function trackImport(requestId: string, key: string): void {
     let end = () => {};
@@ -115,6 +123,22 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       if (!(key in current)) return current;
       const { [key]: _removed, ...rest } = current;
       return rest;
+    });
+  }
+
+  function moveDraft(from: string, to: string): void {
+    if (from === to || sendingDrafts.has(from)) return;
+    for (const entry of imports.values()) if (entry.key === from) entry.key = to;
+    deps.moveUploads(from, to);
+    deps.setPastePreviews((current) =>
+      current.map((preview) => (preview.draftKey === from ? { ...preview, draftKey: to } : preview)),
+    );
+    deps.setThreadDrafts((current) => {
+      const { [from]: moved, ...rest } = current;
+      if (!moved) return current;
+      const there = rest[to] ?? EMPTY_DRAFT;
+      const text = [there.text, moved.text].filter(Boolean).join("\n");
+      return { ...rest, [to]: { ...moved, text, attachments: [...there.attachments, ...moved.attachments] } };
     });
   }
 
@@ -187,12 +211,12 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     at?: { before: string; selection: ComposerSelection },
   ): ComposerPasteResult | undefined {
     dropUnreferenced(key, serverId);
-    const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
+    const available = Math.max(0, attachmentLimit() - draft(key).attachments.length);
     const accepted = imported.slice(0, available);
     discard(imported.slice(available), serverId);
     if (imported.length > accepted.length) {
       const target = currentConversationTarget(deps.props);
-      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      const exceeded = t("composer.error.attachmentLimit", { limit: attachmentLimit() });
       if (target) deps.refuseUpload(target, imported.slice(available), exceeded, key);
       else actionToast.error(exceeded);
     }
@@ -232,8 +256,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   ): Promise<ComposerPasteResult | undefined> {
     const target = currentConversationTarget(deps.props);
     if (!key || !target) return;
+    const requestId = crypto.randomUUID();
+    const currentKey = () => imports.get(requestId)?.key ?? key;
     const fallback = (before: string) =>
-      text === undefined ? undefined : insertText(key, text, { before, selection });
+      text === undefined ? undefined : insertText(currentKey(), text, { before, selection });
     if (!deps.draftThreads(key)?.acceptsFiles) {
       if (text !== undefined) return fallback(draft(key).text);
       refuseFiles();
@@ -243,20 +269,20 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (!added.length) return;
     dropUnreferenced(key, target.serverId);
     const before = draft(key).text;
-    const requestId = crypto.randomUUID();
     trackImport(requestId, key);
     const previews = pastePreviewTracker(key, deps.setPastePreviews);
     try {
       const imported = await importPastedFiles(
         added,
-        () => draft(key).attachments.length,
+        () => draft(currentKey()).attachments.length,
         (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
+        attachmentLimit(),
       );
-      return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);
+      return addFiles(currentKey(), target.serverId, imported, { before, selection }) ?? fallback(before);
     } catch (error) {
       if (error instanceof AttachmentLimitError && text === undefined)
-        deps.refuseUpload(target, error.files, error.message, key);
+        deps.refuseUpload(target, error.files, error.message, currentKey());
       else actionToast.error(errorMessage(error, t("composer.error.keepAttachments")));
       return fallback(before);
     } finally {
@@ -280,7 +306,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   ): Promise<boolean> {
     const target = currentConversationTarget(deps.props);
     const acceptsReplies = deps.draftThreads(key)?.acceptsReplies === true;
-    return afterUploads(key, () => sendDraft(threads, typed, key, target, acceptsReplies));
+    const call = key ? deps.newThreadCall(key) : undefined;
+    const sent = await afterUploads(key, () => sendDraft(call ?? threads, typed, key, target, acceptsReplies));
+    if (call && key) moveDraft(key, call.draftKey());
+    return sent;
   }
 
   async function sendDraft(
@@ -299,11 +328,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const replyToMessageId = key && acceptsReplies ? draft(key).replyToMessageId : null;
     const referenced = attachmentReferenceIds(text);
     for (const image of images) referenced.add(image.id);
-    const sent = await threads.onSend(
-      text,
-      attachments.filter((attachment) => referenced.has(attachment.id)).map((attachment) => attachment.id),
-      replyToMessageId,
-    );
+    const attachmentIds = attachments
+      .filter((attachment) => referenced.has(attachment.id))
+      .map((attachment) => attachment.id);
+    const sent = await threads.onSend(text, attachmentIds, replyToMessageId);
     if (!sent || !key) return sent;
     const known = new Set(attachments.map((attachment) => attachment.id));
     updateDraft(key, (current) => ({
@@ -347,6 +375,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     openDraftKey,
     sideDraftKey,
     draft,
+    moveDraft,
     rowImages,
     pendingImages,
     removeAttachment,

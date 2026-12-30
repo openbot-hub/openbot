@@ -4,6 +4,8 @@ import { DOWNLOAD_URL } from "./download-url";
 import { leaveUnusableWorkingDirectory } from "./launch-working-directory";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
 
+performance.mark("openbot:main-entry");
+
 function isDamagedInstallation(error: unknown): boolean {
   if (!app.isPackaged || !(error instanceof Error)) return false;
   if (error instanceof SyntaxError) return true;

@@ -3,13 +3,18 @@ import { isCanonicalInviteUrl } from "@openbot/contracts/invite-links";
 import { isValidHostname as isSharedValidHostname } from "@openbot/contracts/validation";
 import { Effect, Fiber, Option, Result, Schema } from "effect";
 import {
+  type AudienceLinkEmailInput,
   type ContactMessageEmailInput,
   type LicenseEmailInput,
   type OwnerTransferEmailInput,
+  type PaymentFailedEmailInput,
   type RenderedEmail,
+  renderAudienceLinkEmail,
+  renderComputerLinkEmail,
   renderContactMessageEmail,
   renderLicenseEmail,
   renderOwnerTransferEmail,
+  renderPaymentFailedEmail,
   renderServerReadyEmail,
   renderSignInCodeEmail,
   renderTeamInviteEmail,
@@ -192,8 +197,32 @@ export function prepareServerReadyEmail(email: string, serverName: string) {
   return prepareServerEmail(email, serverName, () => renderServerReadyEmail(serverName));
 }
 
+export function prepareComputerLinkEmail(email: string) {
+  return smtpValidate((): PreparedEmailMessage => {
+    validateEmail(email, "recipient");
+    return { email, content: renderComputerLinkEmail() };
+  });
+}
+
+export function prepareAudienceLinkEmail(message: AudienceLinkEmailInput & { email: string }) {
+  return smtpValidate((): PreparedEmailMessage => {
+    validateEmail(message.email, "recipient");
+    return { email: message.email, content: renderAudienceLinkEmail(message) };
+  });
+}
+
 export function prepareLicenseEmail(message: SmtpLicenseMessage): Effect.Effect<PreparedEmailMessage> {
   return Effect.sync(() => ({ email: message.email, content: renderLicenseEmail(message) }));
+}
+
+export function preparePaymentFailedEmail(
+  email: string,
+  message: PaymentFailedEmailInput,
+): Effect.Effect<PreparedEmailMessage, SmtpFailure> {
+  return smtpValidate(() => {
+    validateEmail(email, "recipient");
+    return { email, content: renderPaymentFailedEmail(message) };
+  });
 }
 
 export function prepareContactMessage(

@@ -580,7 +580,7 @@ function MoveMenu(props: { view: EmailViewState; item: EmailListItem }) {
               <DropdownMenu.Item
                 class="email-move-item"
                 style={{ "--email-depth": String(entry.depth) }}
-                disabled={here(entry.folder.path) || !entry.folder.selectable}
+                disabled={entry.group || here(entry.folder.path) || !entry.folder.selectable}
                 onSelect={() => pick(entry.folder.path)}
               >
                 <FolderMark icon={entry.folder.icon} />
@@ -1068,7 +1068,12 @@ export function ReadingPane(props: { view: EmailViewState; item: EmailListItem }
               >
                 <Show
                   when={editableDraft(newestDraft(list()) ?? list().at(-1))}
-                  fallback={<ThreadMessages messages={list()} pictureUrl={threadPictures(view)} rich={rich} />}
+                  fallback={
+                    <>
+                      <p class="email-message-note">{t("email.thread.draftNotEditable")}</p>
+                      <ThreadMessages messages={list()} pictureUrl={threadPictures(view)} rich={rich} />
+                    </>
+                  }
                 >
                   <For each={[props.item.key]} keyed>
                     {() => <DraftEditor view={view} item={props.item} messages={list()} />}

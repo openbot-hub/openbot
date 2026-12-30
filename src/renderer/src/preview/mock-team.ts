@@ -216,6 +216,7 @@ export function createMockTeam(
       permanent: false,
     }),
     takePendingInvite: async () => null,
+    accountServerIds: async () => servers.map((server) => server.id),
     login: async (input) => {
       const server = servers.find((candidate) => candidate.id === input.serverId);
       if (!server) throw new Error("Server not found");
@@ -472,6 +473,7 @@ export function createMockTeam(
   let deletedDefault: ServerSummary | undefined;
   const localServersApi: OpenBotDesktopApi["localServers"] = {
     recoveryAvailable: async () => !!deletedDefault,
+    leftDefault: async () => false,
     restoreDefault: async () => {
       if (!deletedDefault) throw new Error("Server not found");
       servers = [{ ...deletedDefault, active: true }, ...servers.map((server) => ({ ...server, active: false }))];

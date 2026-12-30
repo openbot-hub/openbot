@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "تتوفر النماذج بعد اتصال واجهة CLI لوكيل.",
   "conversation.header.modelNextTurn": "بعد هذا الدور",
   "conversation.header.modelNextTurnDetail": "يُنهي {running} هذا الدور. يبدأ {next} مع الدور التالي.",
-  "conversation.header.modelAfterThreads": "بعد السلاسل الجانبية",
-  "conversation.header.modelAfterThreadsDetail":
-    "يبدأ {next} عندما تنتهي السلاسل الجانبية. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
+  "conversation.header.modelAfterWork": "بعد العمل الآخر",
+  "conversation.header.modelAfterWorkDetail":
+    "يبدأ {next} عندما ينتهي عمل الوكيل الآخر، مثل سلسلة جانبية أو مهمة في قناة. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
+  "conversation.header.modelAfterBackground": "بعد العمل في الخلفية",
+  "conversation.header.modelAfterBackgroundDetail":
+    "يبدأ {next} عندما ينتهي العمل في الخلفية. حتى ذلك الحين، يرد {running} على الرسائل الجديدة.",
   "conversation.header.modelKeepRunning": "الإبقاء على {running}",
   "conversation.header.modelSwitching": "جارٍ التبديل…",
   "conversation.sidePanel.label": "اللوحة الجانبية",
@@ -195,9 +198,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "الضغط للتحدث",
   "conversation.voice.holdToTalk": "اضغط مع الاستمرار للتحدث",
   "conversation.voice.downloading": "جارٍ التجهيز {progress}%",
-  "conversation.voice.liveCodexMissing.title": "لا يمكن بدء صوت Codex المباشر",
+  "conversation.voice.liveCodexMissing.title": "لا يمكن بدء صوت GPT المباشر",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT غير منزَّل على الكمبيوتر الذي يشغّل هذا الوكيل. تستخدم هذه المحادثة صوت OpenBot.",
+  "conversation.voice.geminiFallback.title": "تستخدم هذه المحادثة صوت OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "لا يدعم هذا الخادم صوت Gemini المباشر في السلاسل. حدّث OpenBot على الحاسوب الذي يشغّله.",
+  "conversation.voice.geminiFallback.unchecked":
+    "تعذّر على OpenBot التحقق مما إذا كان بإمكان هذا الوكيل استخدام صوت Gemini المباشر. حاول مرة أخرى لاحقًا.",
   "conversation.voice.spaceKey": "المسافة",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -216,6 +224,8 @@ export const messages = {
   "conversation.voice.wordsKept": "لم يتلقَّ الوكيل كلماتك الأخيرة. ستجدها في مربع الرسالة في محادثته.",
   "conversation.voice.notSent": "لم تُرسَل الرسالة. تحدّث مرة أخرى.",
   "conversation.voice.openSettings": "إعدادات الصوت",
+  "conversation.voice.chooseAccountLink": "اختر حسابًا آخر",
+  "conversation.voice.signInAgainLink": "سجّل الدخول مرة أخرى",
   "conversation.voice.replyFailed": "تعذّر على الوكيل الرد. تعرض الدردشة السبب.",
   "conversation.voice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "conversation.speech.label": "{name} يقرأ الرد بصوت عالٍ",

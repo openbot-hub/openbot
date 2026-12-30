@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modele będą dostępne po połączeniu CLI agenta.",
   "conversation.header.modelNextTurn": "Po tej turze",
   "conversation.header.modelNextTurnDetail": "{running} kończy tę turę. {next} zacznie od następnej.",
-  "conversation.header.modelAfterThreads": "Po bocznych wątkach",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterWork": "Po innej pracy",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} zacznie, gdy agent skończy inną pracę, na przykład boczny wątek lub zadanie na kanale. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterBackground": "Po pracy w tle",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} zacznie, gdy praca w tle się skończy. Do tego czasu na nowe wiadomości odpowiada {running}.",
   "conversation.header.modelKeepRunning": "Zostaw {running}",
   "conversation.header.modelSwitching": "Przełączanie…",
   "conversation.sidePanel.label": "Panel boczny",
@@ -190,9 +193,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Naciśnij i mów",
   "conversation.voice.holdToTalk": "Przytrzymaj i mów",
   "conversation.voice.downloading": "Przygotowanie {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo Codex",
+  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT nie jest pobrany na komputerze, na którym działa ten agent. Ta rozmowa używa głosu OpenBot.",
+  "conversation.voice.geminiFallback.title": "Ta rozmowa używa głosu OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Ten serwer nie obsługuje głosu na żywo Gemini w wątkach. Zaktualizuj OpenBot na komputerze, na którym działa.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot nie mógł sprawdzić, czy ten agent może używać głosu na żywo Gemini. Spróbuj ponownie później.",
   "conversation.voice.spaceKey": "Spacja",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -211,6 +219,8 @@ export const messages = {
   "conversation.voice.wordsKept": "Agent nie otrzymał Twoich ostatnich słów. Są w polu wiadomości na jego czacie.",
   "conversation.voice.notSent": "Wiadomość nie została wysłana. Powiedz to jeszcze raz.",
   "conversation.voice.openSettings": "Ustawienia głosu",
+  "conversation.voice.chooseAccountLink": "Wybierz inne",
+  "conversation.voice.signInAgainLink": "zaloguj się ponownie",
   "conversation.voice.replyFailed": "Agent nie mógł odpowiedzieć. Powód jest widoczny na czacie.",
   "conversation.voice.offline": "Serwer nie jest połączony. Rozmowa będzie kontynuowana po ponownym połączeniu.",
   "conversation.speech.label": "{name} czyta odpowiedź na głos",

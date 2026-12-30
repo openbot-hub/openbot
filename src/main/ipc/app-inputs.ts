@@ -1,3 +1,5 @@
+import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
+import { imageSizeFromBytes } from "@openbot/contracts/image-size";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentDefaults,
@@ -7,6 +9,7 @@ import type {
   AgentDockInputRect,
   AgentDockPresentation,
   AgentMemoryLimitPreference,
+  AgentPictureReply,
   AgentProviderId,
   AgentSkillLimitPreference,
   AppBehaviorPreferenceChange,
@@ -23,6 +26,7 @@ import type {
   DeleteHostedSiteInput,
   DeleteLibrarySkillsInput,
   DynamicIslandAction,
+  DynamicIslandDragPhase,
   DynamicIslandPreference,
   DynamicIslandPresentation,
   DynamicIslandPublishWake,
@@ -53,14 +57,18 @@ import type {
   SetAppLogoColorPreferenceInput,
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
+  SetHostedSiteLiveBudgetInput,
   SetupHistoryProvider,
   TelemetryPreference,
   UninstallSkillInput,
+  UnsavedWorkKind,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
 } from "@openbot/contracts/ipc";
 import {
+  AGENT_PICTURE_PIXELS,
   decodeExternalLinkTarget,
+  defaultAgentAutomationLevel,
   EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
   IDLE_RESTART_TARGETS,
@@ -90,6 +98,7 @@ import {
   isBusyMessageMode,
   isChatBackgroundColor,
   isDynamicIslandAction,
+  isDynamicIslandDragPhase,
   isDynamicIslandInteractive,
   isDynamicIslandPreference,
   isDynamicIslandPresentation,
@@ -103,7 +112,9 @@ import {
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
   SETUP_HISTORY_PROVIDERS,
+  UNSAVED_WORK_KINDS,
 } from "@openbot/contracts/ipc";
+import { isLiveCreditCap } from "@openbot/contracts/live-apps";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
   type DynamicRecord,
@@ -176,8 +187,10 @@ export function parseBusyMessageModePreference(input: unknown): BusyMessageModeP
 
 export function parseAgentDefaults(input: unknown): AgentDefaults {
   if (!isAgentDefaults(input)) throw new Error("Agent defaults are required.");
+  const level = defaultAgentAutomationLevel(input);
   return {
-    allowAutomation: input.allowAutomation,
+    allowAutomation: level === "full",
+    ...(level === "view" ? { automationLevel: "view" } : {}),
     allowNewChat: input.allowNewChat,
     quickAcknowledgement: input.quickAcknowledgement,
     planStartAfterMs: input.planStartAfterMs,
@@ -294,12 +307,22 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
   return input;
 }
 
+export function parseUnsavedWork(input: unknown): UnsavedWorkKind[] {
+  if (!Array.isArray(input) || input.length > UNSAVED_WORK_KINDS.length)
+    throw new Error("A list of unsaved work is required.");
+  return input.map((kind) => {
+    if (!isOneOf(UNSAVED_WORK_KINDS, kind)) throw new Error("A kind of unsaved work is required.");
+    return kind;
+  });
+}
+
 const APP_BEHAVIOR_SWITCHES = [
   "launchAtLogin",
   "keepRunningInBackground",
   "showInDock",
   "keepAwake",
   "keepAwakeOnBattery",
+  "keepAwakeOfferAnswered",
   "useGpu",
 ] as const;
 
@@ -350,6 +373,18 @@ export function parseNotificationPreference(input: unknown): NotificationPrefere
     throw new Error("Notification preference is required.");
   }
   return { desktopNotifications: input.desktopNotifications, messagePreview: input.messagePreview };
+}
+
+export function parseAgentPictureReply(input: unknown): AgentPictureReply {
+  if (!isDynamicRecord(input)) throw new Error("Agent picture is required.");
+  const requestId = requireString(input.requestId, "Agent picture request");
+  if (input.png === null) return { requestId, png: null };
+  if (!(input.png instanceof Uint8Array) || !isValidAvatarImage("image/png", input.png))
+    throw new Error("Agent picture is invalid.");
+  const size = imageSizeFromBytes(input.png);
+  if (size?.width !== AGENT_PICTURE_PIXELS || size.height !== AGENT_PICTURE_PIXELS)
+    throw new Error("Agent picture size is invalid.");
+  return { requestId, png: input.png };
 }
 
 export function parseDynamicIslandPreference(input: unknown): DynamicIslandPreference {
@@ -439,6 +474,11 @@ export function parseDynamicIslandXWayland(input: unknown): SetAgentDockXWayland
 export function parseDynamicIslandInputRegion(input: unknown): AgentDockInputRect[] {
   if (isAgentDockInputRegion(input)) return input;
   throw new Error("Dynamic Island input region is invalid.");
+}
+
+export function parseDynamicIslandDrag(input: unknown): DynamicIslandDragPhase {
+  if (isDynamicIslandDragPhase(input)) return input;
+  throw new Error("Dynamic Island drag phase is invalid.");
 }
 
 export function parseAgentDockDragPhase(input: unknown): AgentDockDragPhase {
@@ -581,6 +621,16 @@ export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {
 export function parseDeleteHostedSite(input: unknown): DeleteHostedSiteInput {
   if (!isObject(input)) throw new Error("Invalid site deletion.");
   return { siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier) };
+}
+
+export function parseSetHostedSiteLiveBudget(input: unknown): SetHostedSiteLiveBudgetInput {
+  if (!isObject(input)) throw new Error("Invalid live credit cap.");
+  const liveCreditCap = input.liveCreditCap;
+  if (!isLiveCreditCap(liveCreditCap)) throw new Error("Invalid live credit cap.");
+  return {
+    siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier),
+    liveCreditCap,
+  };
 }
 
 export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplaceAgentInput {

@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
   "conversation.header.modelNextTurn": "אחרי התור הזה",
   "conversation.header.modelNextTurnDetail": "{running} מסיים את התור הזה. {next} מתחיל מהתור הבא.",
-  "conversation.header.modelAfterThreads": "אחרי השרשורים הצדדיים",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} מתחיל כשהשרשורים הצדדיים מסתיימים. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterWork": "אחרי העבודה האחרת",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} מתחיל כשהעבודה האחרת של הסוכן מסתיימת, כמו שרשור צדדי או משימה בערוץ. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterBackground": "אחרי העבודה ברקע",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} מתחיל כשהעבודה ברקע מסתיימת. עד אז {running} עונה להודעות חדשות.",
   "conversation.header.modelKeepRunning": "להשאיר את {running}",
   "conversation.header.modelSwitching": "מחליף…",
   "conversation.sidePanel.label": "פאנל צד",
@@ -182,9 +185,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "לחיצה כדי לדבר",
   "conversation.voice.holdToTalk": "להחזיק לחוץ כדי לדבר",
   "conversation.voice.downloading": "מתכונן {progress}%",
-  "conversation.voice.liveCodexMissing.title": "קול חי של Codex לא יכול להתחיל",
+  "conversation.voice.liveCodexMissing.title": "קול חי של GPT לא יכול להתחיל",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT לא הורד במחשב שמריץ את הסוכן הזה. השיחה הזו משתמשת בקול של OpenBot.",
+  "conversation.voice.geminiFallback.title": "השיחה הזו משתמשת בקול של OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "השרת הזה אינו תומך בקול החי של Gemini בשרשורים. יש לעדכן את OpenBot במחשב שמריץ אותו.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot לא הצליח לבדוק אם הסוכן הזה יכול להשתמש בקול החי של Gemini. יש לנסות שוב מאוחר יותר.",
   "conversation.voice.spaceKey": "מקש רווח",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -203,6 +211,8 @@ export const messages = {
   "conversation.voice.wordsKept": "הסוכן לא קיבל את המילים האחרונות שלך. הן נמצאות בתיבת ההודעה בצ'אט שלו.",
   "conversation.voice.notSent": "ההודעה לא נשלחה. יש לדבר שוב.",
   "conversation.voice.openSettings": "הגדרות קול",
+  "conversation.voice.chooseAccountLink": "לבחור חשבון אחר",
+  "conversation.voice.signInAgainLink": "להתחבר מחדש",
   "conversation.voice.replyFailed": "הסוכן לא הצליח לענות. הצ׳אט מציג את הסיבה.",
   "conversation.voice.offline": "השרת לא מחובר. השיחה תמשיך כשהוא יתחבר שוב.",
   "conversation.speech.label": "{name} מקריא את התשובה",

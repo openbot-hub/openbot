@@ -4,8 +4,10 @@ import {
   type AppVariant,
   type CentralAuthState,
   type ChatWindowTarget,
+  type ComputerUseCursorPoint,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
+  type DynamicIslandNotchSize,
   type EmailWindowTarget,
   type HostStatus,
   IPC_ENDPOINTS,
@@ -50,7 +52,6 @@ import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
-import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { filePreviewPages } from "./file-preview-pages";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
@@ -63,7 +64,8 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
-import { isMacDockHidden, keepDockWhileWindowShows, showMacDock } from "./mac-dock";
+import { keepX11WindowOffTaskbar } from "./linux-x11-activation";
+import { isMacDockHidden, keepDockWhileWindowShows, showMacDock, startMacDockWithoutWindow } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
   keepPanelStationary,
@@ -78,14 +80,16 @@ import {
   resolveMainWindowBounds,
   writeMainWindowBounds,
 } from "./main-window-state";
+import { fitPdfPasswordPrompt } from "./pdf-password-prompt";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
+import type { StartWindowState } from "./unattended-update-policy";
 import type { UpdateService } from "./update-service";
-import { followWindowGlass, glassWindowOptions } from "./window-appearance";
+import { followNativeFrameTheme, followWindowGlass, glassWindowOptions } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#0b0d0e";
@@ -195,6 +199,7 @@ export interface MainWindowController {
   toggleGameFullScreen: (contents: WebContents) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
+  closeWindowsOfMissingServers: (serverIds: ReadonlySet<string>) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
@@ -393,13 +398,16 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followNativeFrameTheme(window);
 
     window.once("ready-to-show", async () => {
       await earlyEntryHold?.released;
       if (window.isDestroyed()) return;
       performance.mark("openbot:window-ready");
+      const startState = takeQuietStart();
       if (startWindowsShow(developmentRemoteRole, developmentTestClientEnabled)) {
-        if (backgroundWindows) window.showInactive();
+        if (startState) presentQuietly(window, startState);
+        else if (backgroundWindows) window.showInactive();
         else window.show();
       }
     });
@@ -464,6 +472,7 @@ export function createMainWindowController({
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
     if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
@@ -578,6 +587,7 @@ export function createMainWindowController({
     });
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
+    followNativeFrameTheme(window);
     window.once("ready-to-show", () => window.show());
     window.on("closed", options.onClosed);
     keepDockWhileWindowShows(window);
@@ -594,6 +604,7 @@ export function createMainWindowController({
     });
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: false, quitShortcut });
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     return window;
   }
@@ -680,6 +691,19 @@ export function createMainWindowController({
     });
     windows.set(serverId, window);
     loadSecondaryWindow(window, { window: kind, server: serverId }, `Could not load the ${kind} window`);
+  }
+
+  function closeWindowsOfMissingServers(serverIds: ReadonlySet<string>): void {
+    const missing = (serverId: string) => serverId !== LOCAL_SERVER_ID && !serverIds.has(serverId);
+    const windowsOfMissing = [
+      ...[...chatWindows.values(), ...gameWindows.values()].flatMap(({ target, window }) =>
+        missing(target.serverId) ? [window] : [],
+      ),
+      ...[...serverWindows.email, ...serverWindows.dashboard].flatMap(([serverId, window]) =>
+        missing(serverId) ? [window] : [],
+      ),
+    ];
+    for (const window of windowsOfMissing) if (!window.isDestroyed()) window.close();
   }
 
   function openMainWindow(): BrowserWindow {
@@ -784,6 +808,7 @@ export function createMainWindowController({
       [...chatWindows.values(), ...gameWindows.values()].find((entry) => entry.window === window)?.target ?? null,
     chatWindowTargets,
     openChatWindow,
+    closeWindowsOfMissingServers,
     gameWindowTargets,
     isGameWindow: (contents) => gameWindowOf(contents) !== undefined,
     openGameWindow,
@@ -879,7 +904,7 @@ function attachAppInput(
       return;
     }
     event.preventDefault();
-    setImmediate(() => void Effect.runPromise(services.browser.close(tabId)).catch(() => undefined));
+    setImmediate(() => void Effect.runPromise(services.browser.close(tabId, "person")).catch(() => undefined));
   });
   window.webContents.on("context-menu", (event, params) => {
     const items = chatContextMenuItems({
@@ -943,6 +968,14 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+function separateLinuxOverlay(window: BrowserWindow, label: string): void {
+  if (process.platform !== "linux") return;
+  window.setTitle(`${app.name} — ${label}`);
+  window.on("page-title-updated", (event) => event.preventDefault());
+  if (usesX11Windows()) window.on("show", () => keepX11WindowOffTaskbar(window));
+  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -974,11 +1007,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTrans
   });
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
-  keepOverlayOnAllHyprlandWorkspaces(
-    window,
-    process.env,
-    `${app.name} — ${translate("settings.tab.dynamicIsland.title")}`,
-  );
+  separateLinuxOverlay(window, translate("settings.tab.dynamicIsland.title"));
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1021,7 +1050,7 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env, `${app.name} — ${label}`);
+  separateLinuxOverlay(window, label);
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1040,6 +1069,18 @@ export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTra
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
   showPanelWithoutAnimation(window);
+  window.webContents.setZoomFactor(1);
+  return window;
+}
+
+export function createWisperWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "speech", translate("settings.tab.wisper.title"));
+  window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  keepPanelStationary(window);
+  showPanelWithoutAnimation(window);
+  window.setMovable(false);
+  window.setIgnoreMouseEvents(true);
   window.webContents.setZoomFactor(1);
   return window;
 }
@@ -1094,8 +1135,8 @@ export function createComputerUseHighlightWindow(bounds: Rectangle): BrowserWind
   return window;
 }
 
-const HELP_WIDTH = 356;
-const HELP_HEIGHT = 164;
+const HELP_WIDTH = 368;
+const HELP_HEIGHT = 196;
 const SETTINGS_LIST_LEFT = 243;
 const SETTINGS_LIST_RIGHT = 20;
 const SETTINGS_LIST_TOP = { "screen-recording": 112, accessibility: 88 };
@@ -1313,8 +1354,20 @@ export function computerUseDisplays(): HighlightDisplay[] {
   return screen.getAllDisplays().map((display) => ({ id: display.id, bounds: display.bounds }));
 }
 
+function rectThroughCorners({ x, y, width, height }: Rectangle, convert: (point: Point) => Point): Rectangle {
+  const start = convert({ x, y });
+  const end = convert({ x: x + width, y: y + height });
+  return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
+}
+
 export function computerUseDesktopRect(rect: Rectangle): Rectangle {
-  return process.platform === "win32" ? screen.screenToDipRect(null, rect) : rect;
+  if (process.platform === "win32") return screen.screenToDipRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.screenToDipPoint(point)) : rect;
+}
+
+export function computerUseScreenRect(rect: Rectangle): Rectangle {
+  if (process.platform === "win32") return screen.dipToScreenRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.dipToScreenPoint(point)) : rect;
 }
 
 export function computerUseCoveringWindowIds(): Set<number> {
@@ -1327,8 +1380,14 @@ export function computerUseCoveringWindowIds(): Set<number> {
   return ids;
 }
 
-export function computerUseDesktopPoint<P extends Point>(point: P): P {
-  return process.platform === "win32" ? { ...point, ...screen.screenToDipPoint(point) } : point;
+export function computerUseDesktopPoint(point: ComputerUseCursorPoint): ComputerUseCursorPoint {
+  if (process.platform === "darwin") return point;
+  const { dragFrom } = point;
+  return {
+    ...point,
+    ...screen.screenToDipPoint(point),
+    ...(dragFrom ? { dragFrom: { ...dragFrom, ...screen.screenToDipPoint(dragFrom) } } : {}),
+  };
 }
 
 export function sendComputerUseHighlightPlacement(
@@ -1340,6 +1399,7 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
+let quietStart: StartWindowState | null = null;
 const pendingFullScreenHides = new WeakMap<BrowserWindow, () => void>();
 
 function cancelFullScreenHide(window: BrowserWindow): void {
@@ -1354,7 +1414,30 @@ export function openWindowsInBackground(): void {
 }
 
 export function windowsOpenInBackground(): boolean {
-  return backgroundWindows;
+  return backgroundWindows || quietStart !== null;
+}
+
+export function startQuietly(window: StartWindowState): void {
+  quietStart = window;
+}
+
+function presentQuietly(window: BrowserWindow, state: StartWindowState): void {
+  if (window.isVisible() || window.isMinimized()) return;
+  if (state === "hidden") startMacDockWithoutWindow();
+  else if (state === "minimized") window.minimize();
+  else window.showInactive();
+}
+
+function takeQuietStart(): StartWindowState | null {
+  const window = quietStart;
+  quietStart = null;
+  return window;
+}
+
+export function describeWindowState(window: BrowserWindow | null): StartWindowState {
+  if (!window || window.isDestroyed()) return "hidden";
+  if (window.isMinimized()) return "minimized";
+  return window.isVisible() ? "visible" : "hidden";
 }
 
 export function startWindowsShow(
@@ -1417,23 +1500,38 @@ export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void
   return window.loadURL(url.toString());
 }
 
+export function loadWisperRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("wisper");
+  return window.loadURL(url.toString());
+}
+
+export function loadScreenInkRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("screen-ink");
+  return window.loadURL(url.toString());
+}
+
 export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl("screen-ask");
   return window.loadURL(url.toString());
 }
 
-export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
+export function loadAgentDockRenderer(window: BrowserWindow, fitWindow: boolean): Promise<void> {
   const url = helperRendererUrl("agent-dock");
+  if (fitWindow) url.searchParams.set("fit-window", "true");
   return window.loadURL(url.toString());
 }
 
-export function loadDynamicIslandRenderer(window: BrowserWindow, display: Display, variant: AppVariant): Promise<void> {
+export function loadDynamicIslandRenderer(
+  window: BrowserWindow,
+  display: Display,
+  variant: AppVariant,
+  notch: DynamicIslandNotchSize | undefined,
+): Promise<void> {
   const displayMode = process.platform === "darwin" && display.internal ? "notch" : "island";
   const url = helperRendererUrl("dynamic-island");
   url.searchParams.set("display", displayMode);
   if (display.internal) url.searchParams.set("built-in", "true");
   url.searchParams.set("variant", variant);
-  const notch = dynamicIslandNotchSizeForDisplay(display, process.platform);
   if (notch) {
     url.searchParams.set("notch-width", String(notch.width));
     url.searchParams.set("notch-height", String(notch.height));
@@ -1512,6 +1610,7 @@ export function configureApplicationMenu(
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
   askScreen: (() => void) | null,
+  screenMode: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1569,6 +1668,9 @@ export function configureApplicationMenu(
       {
         role: "viewMenu",
         submenu: [
+          ...(screenMode
+            ? [{ id: "screen-mode", label: translate("agent.screenAsk.live.title"), click: screenMode }]
+            : []),
           ...(askScreen
             ? [{ label: translate("agent.screenAsk.title"), click: askScreen }, { type: "separator" as const }]
             : []),

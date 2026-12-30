@@ -34,6 +34,16 @@ export const messages = {
   "mobile.emailCompose.send": "Wyślij",
   "mobile.emailCompose.envelopeTo": "Do {name}",
   "mobile.emailCompose.envelopeNoSubject": "Bez tematu",
+  "mobile.emailCompose.senderReplaced": "Wysłano z adresu {address}",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail nie użył adresu {alias}. Sprawdź w Gmailu, czy jest dodany i zweryfikowany: Ustawienia > Konta > Wyślij pocztę jako.",
+  "mobile.emailCompose.notInSent": "Nie zapisano w folderze Wysłane",
+  "mobile.emailCompose.notInSentHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Kopia jest w folderze Archiwum.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Ostatnia zapisana wersja robocza jest w folderze Archiwum.",
   "mobile.emailCompose.failed": "Nie udało się wysłać e-maila.",
   "mobile.emailCompose.saving": "Zapisywanie…",
   "mobile.emailCompose.saved": "Wersja robocza zapisana",
@@ -104,5 +114,5 @@ export const messages = {
   "mobile.emailCompose.unavailable": "Połącz się z tym serwerem, aby pisać e-maile.",
   "mobile.emailCompose.noAccount": "Połącz konto e-mail na tym serwerze, aby pisać e-maile.",
   "mobile.emailCompose.notEditable":
-    "Tej wersji roboczej nie można zmienić na telefonie, bo ma załączniki albo jest za długa.",
+    "Tej wersji roboczej nie można zmienić na telefonie, bo ma formatowanie lub załączniki albo jest za długa. Zmień ją w aplikacji pocztowej, w której powstała.",
 } as const satisfies PartialTranslation<typeof source>;

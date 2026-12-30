@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Chat-Tabs",
   "sidebar.tabs.all": "Alle",
   "sidebar.tabs.edit": "Tabs bearbeiten",
+  "sidebar.tabs.show": "Tabs anzeigen",
   "sidebar.order.title": "Chats sortieren",
   "sidebar.order.manual": "Manuell",
   "sidebar.order.recent": "Letzte Aktivität",
@@ -140,6 +141,11 @@ export const messages = {
   "sidebar.waiting.label": {
     one: "Braucht dich, {count} Chat",
     other: "Brauchen dich, {count} Chats",
+  },
+  "sidebar.openRequests.title": "Offene Anfragen",
+  "sidebar.openRequests.label": {
+    one: "Braucht dich, {count} offene Anfrage",
+    other: "Braucht dich, {count} offene Anfragen",
   },
   "sidebar.unread.title": "Ungelesen",
   "sidebar.unread.label": { one: "Ungelesen, {count} Chat", other: "Ungelesen, {count} Chats" },

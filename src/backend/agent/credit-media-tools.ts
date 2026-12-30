@@ -31,7 +31,13 @@ import { z } from "zod";
 import { imageSizeOfBytes } from "../image-size";
 import type { DynamicToolResult } from "../protocol";
 import type { CreditMediaInputRead, CreditMediaWorkflows } from "../workflows/credit-media";
-import type { CreditAnswerVia, CreditsHoldAnswer, CreditsHoldCall, CreditsHoldWallet } from "./attention-registry";
+import type {
+  CreditAnswerVia,
+  CreditsHoldAnswer,
+  CreditsHoldFunds,
+  CreditsHoldOffer,
+  CreditsHoldWallet,
+} from "./attention-registry";
 import { generatedImageName, generatedVideoName } from "./image-generation";
 import type { ImageFitter } from "./image-reader";
 import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
@@ -87,10 +93,10 @@ const generateVideoToolSchema = z.strictObject({
   images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).describe("Local reference pictures.").optional(),
 });
 
-const PAID_RULE = "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask yourself.";
+const PAID_RULE = "It spends OpenBot credits. Else do not ask: OpenBot asks above a price limit.";
 
 const OWN_TOOL_RULE =
-  "only when you have no such tool of your own, when the user asks for OpenBot credits, or when the user names a model that your own tool cannot make.";
+  "only if you have no such tool, the user asks for credits or a model yours lacks, or yours fails for balance, sign-in or usage limit and the user, asked once, agrees.";
 
 export const CREDIT_MEDIA_TOOL_DEFINITIONS = [
   {
@@ -129,10 +135,7 @@ export interface CreditMediaToolCall {
   closeCard: () => void;
   readInputs: (paths: readonly string[]) => Effect.Effect<readonly Uint8Array[], CreditMediaToolInputFailed>;
   approve: (reason: string, offer: MediaApprovalOffer) => Effect.Effect<CreditMediaApproval>;
-  hold: (
-    reason: string,
-    hold: { call: CreditsHoldCall; balance: number | null; own: number | null; wallet: CreditsHoldWallet },
-  ) => Effect.Effect<CreditsHoldAnswer>;
+  hold: (reason: string, hold: CreditsHoldOffer) => Effect.Effect<CreditsHoldAnswer>;
   requesters: readonly string[];
   show: (media: CreditMediaShown) => Effect.Effect<string | null, unknown>;
   answerBefore?: CreditMediaAnswerBefore;
@@ -190,6 +193,26 @@ export interface CreditMediaReport {
   durationMs: number;
 }
 
+export interface StoppedMediaJob {
+  kind: CreditMediaGenerationKind;
+  cost: number;
+  agentKnows: boolean;
+}
+
+export interface StoppedMediaNotMade {
+  agentId: string;
+  threadId: string;
+  turnId: string;
+  others: readonly StoppedMediaJob[];
+  creditsUsed: boolean;
+  reason: string;
+}
+
+interface MediaStop {
+  jobs: Map<RunningJob, StoppedMediaJob>;
+  missing: Pick<StoppedMediaNotMade, "creditsUsed" | "reason">[];
+}
+
 interface CallWindow {
   startedAt: number;
   limitAt: number | null;
@@ -215,6 +238,7 @@ export interface CreditMediaToolsOptions {
   fitImage: ImageFitter | null;
   scope: () => Scope.Scope;
   report?: (report: CreditMediaReport) => void;
+  stoppedNotMade?: (job: StoppedMediaNotMade) => void;
 }
 
 interface Inputs {
@@ -294,9 +318,8 @@ function lateText(kind: CreditMediaGenerationKind, result: DynamicToolResult): s
     : shown;
 }
 
-interface Blocked {
+interface Blocked extends CreditsHoldFunds {
   reason: "balance" | "agentsOff";
-  balance: number | null;
 }
 
 const NOT_AGAIN = "Nothing was spent. Do not try again with credits in this turn.";
@@ -307,21 +330,39 @@ function blockedText(blocked: Blocked, cost: number): string {
     : `This costs ${cost} credits, and the balance is ${blocked.balance ?? 0}.`;
 }
 
+function unusableFreeText(freeCredits: number, model: CreditMediaModel): string {
+  if (freeCredits <= 0 || model.welcome === true) return "";
+  return ` The ${freeCredits} free credits do not pay for ${model.id}, only for models with takesFreeCredits in ${LIST_MEDIA_MODELS_TOOL}.`;
+}
+
+function fundsFor(media: CreditMediaWorkflows, model: CreditMediaModel) {
+  return media.balance().pipe(
+    Effect.map(
+      (balance): CreditsHoldFunds => ({
+        balance: balance ? creditMediaSpendable(balance, model.welcome === true) : null,
+        freeCredits: balance?.welcome ?? 0,
+      }),
+    ),
+  );
+}
+
 function spendableFor(media: CreditMediaWorkflows, model: CreditMediaModel) {
-  return media
-    .balance()
-    .pipe(Effect.map((balance) => (balance ? creditMediaSpendable(balance, model.welcome === true) : null)));
+  return fundsFor(media, model).pipe(Effect.map(({ balance }) => balance));
 }
 
 function ownSpendable(media: CreditMediaWorkflows, model: CreditMediaModel) {
   return media.own?.available() ? spendableFor(media.own, model) : Effect.succeed(null);
 }
 
+function modelName(model: CreditMediaModel): string {
+  return model.variant ? `${model.name} · ${model.variant}` : model.name;
+}
+
 function listedModel(model: CreditMediaModel) {
   return {
     id: model.id,
     kind: model.kind,
-    name: model.variant ? `${model.name} · ${model.variant}` : model.name,
+    name: modelName(model),
     maker: model.maker,
     aspects: model.aspects,
     defaultAspect: model.defaultAspect,
@@ -629,6 +670,9 @@ interface UnfinishedJob {
 type Delivery = Pick<UnfinishedJob, "jobId" | "planned" | "roles"> & { files: readonly Uint8Array[]; key: string };
 
 interface RunningJob {
+  threadId: string;
+  turnIds: Set<string>;
+  kind: CreditMediaGenerationKind;
   window: CallWindow;
   key: string;
   digest: string;
@@ -636,6 +680,11 @@ interface RunningJob {
   fiber: Fiber.Fiber<DynamicToolResult>;
   retries: number;
   lateNoted: boolean;
+  stops: Map<string, MediaStop>;
+}
+
+function stoppedMediaJob({ kind, planned, lateNoted }: RunningJob): StoppedMediaJob {
+  return { kind, cost: planned.cost, agentKnows: lateNoted };
 }
 
 interface WaitingCall {
@@ -918,6 +967,39 @@ export class CreditMediaTools {
     });
   });
 
+  showStop(threadId: string, turnId: string): StoppedMediaJob[] {
+    const running = [...this.#running].filter((job) => job.threadId === threadId && job.turnIds.has(turnId));
+    const stop: MediaStop = { jobs: new Map(running.map((job) => [job, stoppedMediaJob(job)])), missing: [] };
+    for (const job of running) job.stops.set(turnId, stop);
+    return [...stop.jobs.values()];
+  }
+
+  #reportNotMade = Effect.fn("CreditMediaTools.reportNotMade")(function* (
+    this: CreditMediaTools,
+    media: CreditMediaWorkflows,
+    { agentId, threadId }: CreditMediaToolCall,
+    jobId: string,
+    running: RunningJob,
+  ) {
+    const result = yield* Fiber.join(running.fiber);
+    if (result.success || running.stops.size === 0) return;
+    const open = yield* Effect.result(media.unfinished(jobId));
+    const creditsUsed = open._tag === "Failure" || open.success;
+    const reason = lateResult(result).error ?? sourceText("error.agent.creditMediaNotSaved");
+    for (const [turnId, stop] of running.stops) {
+      stop.jobs.delete(running);
+      stop.missing.push({ creditsUsed, reason });
+      const told = stop.missing.find((job) => job.creditsUsed) ?? { creditsUsed, reason };
+      this.#options.stoppedNotMade?.({
+        agentId,
+        threadId,
+        turnId,
+        others: [...stop.jobs.values()],
+        ...told,
+      });
+    }
+  });
+
   #report(run: CreditMediaRun, outcome: CreditMediaOutcome) {
     const report = this.#options.report;
     if (!report) return Effect.void;
@@ -1098,6 +1180,7 @@ export class CreditMediaTools {
   #joinJob(call: CreditMediaToolCall, run: CreditMediaRun, running: RunningJob) {
     run.delivering = true;
     running.retries += 1;
+    running.turnIds.add(call.turnId);
     return this.#answer(call, run, running).pipe(Effect.map((result) => joinedResult(run.facts.kind, result)));
   }
 
@@ -1120,10 +1203,25 @@ export class CreditMediaTools {
       Effect.onExit((exit) => this.#report(run, exitOutcome(exit, run.facts.outcome))),
       Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       Effect.flatMap((fiber) => {
-        const running: RunningJob = { window, key, digest, planned, fiber, retries: 0, lateNoted: false };
+        const running: RunningJob = {
+          threadId: call.threadId,
+          turnIds: new Set([call.turnId]),
+          kind: run.facts.kind,
+          window,
+          key,
+          digest,
+          planned,
+          fiber,
+          retries: 0,
+          lateNoted: false,
+          stops: new Map(),
+        };
         this.#running.add(running);
         fiber.addObserver(() => this.#running.delete(running));
-        return this.#answer(call, run, running);
+        return this.#reportNotMade(media, call, delivery.jobId, running).pipe(
+          Effect.forkIn(this.#options.scope(), { startImmediately: true }),
+          Effect.andThen(this.#answer(call, run, running)),
+        );
       }),
     );
     return Effect.suspend(() => {
@@ -1245,10 +1343,10 @@ export class CreditMediaTools {
     model: CreditMediaModel,
     cost: number,
   ) {
-    if (!this.#options.agentsAllowed()) return { reason: "agentsOff", balance: null } satisfies Blocked;
-    const spendable = yield* spendableFor(media, model);
-    if (spendable === null || cost <= spendable) return null;
-    return { reason: "balance", balance: spendable } satisfies Blocked;
+    if (!this.#options.agentsAllowed()) return { reason: "agentsOff", balance: null, freeCredits: 0 } satisfies Blocked;
+    const funds = yield* fundsFor(media, model);
+    if (funds.balance === null || cost <= funds.balance) return null;
+    return { reason: "balance", ...funds } satisfies Blocked;
   });
 
   #freeInstead = Effect.fn("CreditMediaTools.freeInstead")(function* (
@@ -1285,31 +1383,49 @@ export class CreditMediaTools {
       via: null,
     };
     run.facts.hold = hold;
+    const freeText = unusableFreeText(blocked.freeCredits, model);
     if (!this.#options.askWhenBlocked() || this.#options.asksMuted(call.requesters)) {
       hold.answer = "not_asked";
       run.facts.outcome = "not_asked";
-      return `${blockedText(blocked, cost)} The user turned off credit requests, so OpenBot did not ask. ${NOT_AGAIN} Tell the user once, in a few words, that you skipped this step.`;
+      return `${blockedText(blocked, cost)}${freeText} The user turned off credit requests, so OpenBot did not ask. ${NOT_AGAIN} Tell the user once, in a few words, that you skipped this step.`;
     }
     const reason =
       blocked.reason === "agentsOff"
         ? sourceText("status.agent.creditsHoldAgentsOff")
-        : sourceText("status.agent.creditsHoldBalance", { credits: cost, balance: blocked.balance ?? 0 });
+        : freeText === ""
+          ? sourceText("status.agent.creditsHoldBalance", { credits: cost, balance: blocked.balance ?? 0 })
+          : sourceText("status.agent.creditsHoldPaidOnly", {
+              credits: cost,
+              balance: blocked.balance ?? 0,
+              free: blocked.freeCredits,
+              model: modelName(model),
+            });
     const wallet: CreditsHoldWallet = {
       agentsAllowed: () => this.#options.agentsAllowed(),
       enableAgents: () => this.#options.enableAgents(),
-      balance: () => spendableFor(media, model),
+      funds: () => fundsFor(media, model),
       own: () => ownSpendable(media, model),
     };
     const own = blocked.reason === "balance" ? yield* ownSpendable(media, model) : null;
-    const answer = yield* call.hold(reason, { call: { kind, cost }, balance: blocked.balance, own, wallet });
+    const answer = yield* call.hold(reason, {
+      call: { kind, cost, paidOnlyModel: model.welcome === true ? null : modelName(model) },
+      balance: blocked.balance,
+      freeCredits: blocked.freeCredits,
+      own,
+      wallet,
+    });
     hold.answer = holdOutcome(answer);
     hold.via = answer.via ?? null;
     if (answer.action === "continue") return answer.own ? media.own : null;
     run.facts.outcome = answer.stopped ? "stopped" : answer.action === "skip" ? "skipped" : "muted";
-    if (answer.action === "skip") return `The user skipped this step. ${NOT_AGAIN}`;
+    const told =
+      blocked.reason === "agentsOff" && this.#options.agentsAllowed()
+        ? unusableFreeText((yield* fundsFor(media, model)).freeCredits, model)
+        : freeText;
+    if (answer.action === "skip") return `The user skipped this step.${told} ${NOT_AGAIN}`;
     const person = answer.responder?.person ?? null;
     yield* this.#options.muteAsks(person).pipe(Effect.ignore);
-    return `The user skipped this step and asked OpenBot not to ask about credits again. ${NOT_AGAIN}`;
+    return `The user skipped this step and asked OpenBot not to ask about credits again.${told} ${NOT_AGAIN}`;
   });
 
   #funded = Effect.fn("CreditMediaTools.funded")(function* (media: CreditMediaWorkflows, planned: PlannedJob) {

@@ -431,6 +431,10 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot non vede {repository} su GitHub.",
   "workflow.github.alert.readOnly": "OpenBot non può modificare issue e pull request in {repository}.",
   "workflow.github.alert.eventsOff": "GitHub non invia ancora eventi da {repository}.",
+  "workflow.github.alert.hostRemoved":
+    "Questo OpenBot è stato rimosso dal tuo account, quindi non riceve eventi GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Ora non arrivano eventi da {repository}. OpenBot prova a riconnettersi da solo.",
   "workflow.github.alert.notReceiving":
     "OpenBot non riceve eventi da {repository} in questo momento. I nuovi eventi non avviano esecuzioni finché non si riconnette.",
   "workflow.github.alert.noEvent":
@@ -544,6 +548,8 @@ export const messages = {
   "workflow.canvas.label": "Canvas del flusso di lavoro: {name}",
   "workflow.canvas.untitled": "Flusso di lavoro senza titolo",
   "workflow.canvas.opening": "Apertura del flusso di lavoro…",
+  "workflow.canvas.failed.title": "Impossibile aprire questo flusso di lavoro",
+  "workflow.canvas.failed.open": "Apri {name}",
   "workflow.canvas.updating": "Aggiornamento…",
   "workflow.canvas.copyOf": "Copia di {name}",
   "workflow.canvas.step": "Passo",
@@ -775,11 +781,6 @@ export const messages = {
   "workflow.canvas.deleteConfirm.title": "Eliminare {name}?",
   "workflow.canvas.deleteConfirm.body":
     "Il flusso di lavoro e le sue esecuzioni vengono eliminati per ogni membro del server.",
-  "workflow.canvas.none.lead": "Configura i passaggi una volta.",
-  "workflow.canvas.none.title": "Lascialo {run}.",
-  "workflow.canvas.none.run": "girare",
-  "workflow.canvas.none.trigger": "Un trigger avvia il flusso di lavoro.",
-  "workflow.canvas.none.handoff": "Ogni passaggio passa il suo risultato al successivo.",
   "workflow.builder.minimize": "Riduci la chat del flusso di lavoro",
   "workflow.builder.expand": "Espandi la chat del flusso di lavoro",
   "workflow.builder.title": "Chat del flusso di lavoro",
@@ -801,7 +802,9 @@ export const messages = {
   "workflow.builder.change.linked": "Collegato",
   "workflow.page.failed": "OpenBot non è riuscito a completare l'operazione. Riprova.",
   "workflow.page.needsNewerApp":
-    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna OpenBot per modificarlo.",
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna l’app OpenBot su questo computer per modificarlo.",
+  "workflow.page.needsReload":
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Ricarica questa pagina per modificarlo.",
   "workflow.page.manageOnly":
     "Per modificare questo flusso di lavoro, ti serve l'accesso Gestione a ciascuno dei suoi agenti.",
 } as const satisfies PartialTranslation<typeof source>;

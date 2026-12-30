@@ -1,4 +1,4 @@
-import type { ChatWindowTarget } from "@openbot/contracts/ipc";
+import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
@@ -6,24 +6,24 @@ import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/curren
 import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
-import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
-import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
-import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
-import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
+import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
 import { DirectConversation } from "../../lazy-views";
+import { chatLinkAddress } from "../../link-source-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
+import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
+import { turnsPort } from "../../turns-port";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
@@ -36,6 +36,8 @@ import {
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
+  threadIdsOnScreen,
+  threadToOpenFromShownRow,
   threadWaitsOf,
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -43,6 +45,8 @@ import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from 
 import { useChannels, useChannelThreadTabs } from "../channels/channels-context";
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
+import { useConversationController } from "../conversation/conversation-controller-context";
+import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useServerActions } from "../servers/server-actions";
@@ -57,14 +61,19 @@ import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
 import { createNeighborAgentShortcuts, createNumberedShortcuts } from "../window/workspace-shortcuts";
 import { useWrapped } from "../wrapped/wrapped-context";
-import { createCardVisibility, createCommunityCardVisibility } from "./community-card";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
+import { createOpenRequests, type OpenAnswerDrafts } from "./open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
+import { SidebarPromoSlot } from "./SidebarPromoSlot";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
 
-export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?: SidebarPrimaryAgent | undefined }) {
-  const { t } = useText();
+export function WorkspaceSidebar(props: {
+  peopleEnabled: boolean;
+  primaryAgent?: SidebarPrimaryAgent | undefined;
+  answerDrafts: OpenAnswerDrafts;
+}) {
+  const { t, errorMessage } = useText();
   const layout = useLayout();
   const platform = usePlatform();
   const channels = useChannels();
@@ -121,13 +130,15 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals } = useTurns();
+  const { pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest, wholeApproval } = useTurns();
+  const mediaApproval = useDesktopMediaApproval();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
   const { directPeople, teamPresence } = usePresence();
   const { activeDirectMember, activeDirectMemberId, directThreads } = useDirectMessages();
   const { selectAgent, selectDirectMember, openSearchFromSidebar, chatHistory } = useNavigation();
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
+  const conversationController = useConversationController();
   const unreadAgentIds = createMemo(
     () => new Set(agentList().flatMap((agent) => ((agentUnreadReplies()[agent.id] ?? 0) > 0 ? [agent.id] : []))),
   );
@@ -170,7 +181,6 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
     reorderSidebarPeople,
   } = useSidebar();
   const folderPinsSupported = () => activeServerSupportsCapability(SIDEBAR_FOLDER_PINS_CAPABILITY);
-  const mobileAppVisibility = createCardVisibility("openbot:mobile-app-card-dismissed");
   const orderedAgents = createMemo(() =>
     sidebarAgentOrder(agentList(), {
       layout: sidebarLayout(),
@@ -179,57 +189,9 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
       hiddenAgentIds: userHiddenAgentIds(),
     }).filter((agent) => !userHiddenAgentIds().has(agent.id)),
   );
-  const chromeExtensionVisibility = createCardVisibility("openbot:chrome-extension-card-dismissed");
   const { centralAuth } = useAuth();
-  const chromeExtensionCard: SidebarPromoCard = {
-    id: "chrome-extension",
-    get label() {
-      return t("sidebar.chromeExtension.title");
-    },
-    content: () => (
-      <SidebarChromeExtensionCard
-        agents={orderedAgents()}
-        onAdd={() => void appPort().openExternal("chrome-extension")}
-        onDismiss={chromeExtensionVisibility.dismiss}
-      />
-    ),
-  };
-  const mobileAppPromoCard: SidebarPromoCard = {
-    id: "mobile-app",
-    get label() {
-      return t("sidebar.mobileApp.pocketTitle");
-    },
-    content: () => (
-      <SidebarMobileAppCard
-        agents={orderedAgents()}
-        onInstall={(phone) => openMobileInstall(phone)}
-        onDismiss={mobileAppVisibility.dismiss}
-      />
-    ),
-  };
   const wrapped = useWrapped();
   const setup = useSetup();
-  const wrappedPromoCard: SidebarPromoCard = {
-    id: "wrapped",
-    get label() {
-      return t("wrapped.title");
-    },
-    content: () => (
-      <Show when={wrapped.entry()}>
-        {(entry) => (
-          <WrappedPromoCard
-            year={entry().year}
-            onOpen={() => entry().onOpen()}
-            onDismiss={wrapped.dismissPromo}
-            onSeen={wrapped.markPromoSeen}
-          />
-        )}
-      </Show>
-    ),
-  };
-  const chromeExtensionCardShown = createMemo(
-    () => centralAuth().status === "signed_in" && !chromeExtensionVisibility.dismissed(),
-  );
   const firstChatOpen = () => {
     const target = setup.firstChat();
     const auth = centralAuth();
@@ -237,17 +199,18 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
       return false;
     return !agentListSettled() || agentList().some((agent) => agent.id === target.agentId);
   };
-  const promoted = () => !platform.landingPreview && !alertCards.shown() && !firstChatOpen();
-  const promoCards = createMemo(() => [
-    ...(wrapped.promoShown() ? [wrappedPromoCard] : []),
-    ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
-    ...(!mobileAppVisibility.dismissed() &&
-    serverActions.allServers().some((server) => server.kind === "local" || server.mobileConnectAvailable)
-      ? [mobileAppPromoCard]
-      : []),
-  ]);
-  const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer, serverSettingsOpen);
+  const promoBlocked = () =>
+    platform.landingPreview ||
+    platform.secondaryWindow ||
+    alertCards.shown() ||
+    firstChatOpen() ||
+    agentList().length === 0;
+  const mobileConnectAvailable = () =>
+    serverActions.allServers().some((server) => server.kind === "local" || server.mobileConnectAvailable);
+  const readPromoStats = (serverId: string) =>
+    serverId === LOCAL_SERVER_ID ? appPort().getSentMessageStats() : appPort().agent.getMemberMessageStats(serverId);
+  const promoReadStats = () => (platform.landingPreview ? undefined : readPromoStats);
 
   const sidebarChannels = () =>
     !channels.state.listed && (!serverScope.loaded() || channels.supported()) && serverScope.frameChannels().length > 0
@@ -268,6 +231,27 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   createSideThreadWaitLoading({ tasks: () => agentTasks, agents: agentList, waits });
   createNewestThreadLoading({ tasks: () => agentTasks, agents: agentList });
   const channelWaits = createMemo(() => sidebarChannelWaits({ channels: visibleChannels(), ...waits() }));
+  const activeServerReachable = () => {
+    const server = activeServer();
+    return server?.kind !== "remote" || server.state === "online";
+  };
+  const openRequests = createOpenRequests({
+    serverId: () => (activeServerReachable() ? activeServerId() : undefined),
+    waits,
+    agents: agentList,
+    channels: visibleChannels,
+    channelThreads: () => channels.state.threads,
+    tasksOf: (agentId) => agentTasks.snapshot(agentId)?.tasks ?? [],
+    canAnswer: (agentId) => activeServerReachable() && agentThreads.canChat(agentId),
+    readTimes: (serverId) => turnsPort().agent.listOpenRequestTimes(serverId),
+  });
+  const showAnswerFailure = (error: unknown) =>
+    void actionToast.error(errorMessage(error, t("uiBlock.error.answerFailed")));
+  const openRequestChat = (request: SidebarOpenRequest) => {
+    const place = openRequests.placeOf(request);
+    if (place?.kind === "channel") void channels.open(place.channelId);
+    else void selectAgent(request.agent.id, place?.taskId ?? MAIN_THREAD_ID);
+  };
   const activeAgentId = () => (activeDirectMember() || channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
   const agentChatShown = (agentId: string) => agentId === activeAgentId() && !windowPage.conversationCovered();
   const openAgent = (agentId: string) =>
@@ -282,6 +266,19 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
             sidebarAgentStates()[agentId],
           )?.id,
     );
+  const openAgentFromRow = (agentId: string) => {
+    const threadId = agentChatShown(agentId)
+      ? threadToOpenFromShownRow(
+          agentTasks,
+          activeAgent(),
+          waits(),
+          sidebarAgentStates()[agentId],
+          threadIdsOnScreen(agentId, agentThreads, conversationController),
+        )
+      : undefined;
+    if (threadId) selectAgent(agentId, threadId);
+    else openAgent(agentId);
+  };
   const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
   const channelThreads = createMemo(() =>
     platform.secondaryWindow
@@ -392,6 +389,31 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         activeDirectMemberId={activeDirectMemberId()}
         agentStates={sidebarAgentStates()}
         channelWaits={channelWaits()}
+        openRequests={
+          platform.secondaryWindow || platform.landingPreview
+            ? undefined
+            : {
+                items: openRequests.items(),
+                answerDraft: props.answerDrafts,
+                media: mediaApproval,
+                wholeApproval,
+                sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
+                onAnswer: (request, answers) =>
+                  answerPromptRequest(
+                    request.agent.id,
+                    request.threadId,
+                    request.requestId,
+                    answers,
+                    showAnswerFailure,
+                  ),
+                onRespond: (request, decision) =>
+                  respondToApprovalRequest(request.agent.id, request.requestId, decision, {
+                    onError: showAnswerFailure,
+                  }),
+                onOpen: openRequestChat,
+                onOpenLink: (url) => void appPort().openUrl(chatLinkAddress(url)),
+              }
+        }
         channelPreviewsPending={!channels.state.listed}
         agentMoods={agentMoods()}
         layout={sidebarLayout()}
@@ -418,7 +440,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         onFolderUnpin={folderPinsSupported() ? unpinSidebarItemFromFolder : undefined}
         onReorderPinned={reorderPinnedSidebarItems}
         onReorderPeople={reorderSidebarPeople}
-        onSelectAgent={openAgent}
+        onSelectAgent={openAgentFromRow}
         onSelectPerson={(memberId) => void selectDirectMember(memberId)}
         onPreloadDirectConversation={props.peopleEnabled ? () => void DirectConversation.preload() : undefined}
         onCreateAgent={() => {
@@ -467,16 +489,18 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <Show when={promoted()}>
-              <SidebarPromoDeck cards={promoCards()} />
-            </Show>
-            <Show when={promoted() && promoCards().length === 0 && !communityCard.dismissed()}>
-              <SidebarCommunityCard
-                onJoinDiscord={() => void appPort().openExternal("discord")}
-                onFollowX={() => void appPort().openExternal("x")}
-                onDismiss={communityCard.dismiss}
-              />
-            </Show>
+            <SidebarPromoSlot
+              surface="desktop"
+              serverId={activeServerId()}
+              agents={orderedAgents()}
+              signedIn={centralAuth().status === "signed_in"}
+              mobileConnectAvailable={mobileConnectAvailable()}
+              blocked={promoBlocked()}
+              wrapped={wrapped}
+              readStats={promoReadStats()}
+              openExternal={(destination) => void appPort().openExternal(destination)}
+              openMobileInstall={(phone) => openMobileInstall(phone)}
+            />
             <SidebarUpdateIsland />
           </>
         }

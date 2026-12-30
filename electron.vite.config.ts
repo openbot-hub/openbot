@@ -19,7 +19,7 @@ const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 delete process.env.MIMALLOC_PURGE_DELAY;
 delete process.env.MIMALLOC_ALLOW_THP;
 
-const BUNDLED_COPIES_OF_PACKAGED_LIBRARIES = ["effect", "ws"];
+const BUNDLED_COPIES_OF_PACKAGED_LIBRARIES = ["@norbert_bodziony/bloub", "effect", "ws"];
 
 const bundledLicenses = thirdPartyLicenses(resolve("."));
 
@@ -46,6 +46,7 @@ export default defineConfig({
       pdfCMapFiles(),
       languageCatalogsOnDisk(),
       databaseHostImportsEffect(),
+      fflateRequireBinding(),
       latin1Source(),
       externalizeDepsPlugin({ exclude: BUNDLED_COPIES_OF_PACKAGED_LIBRARIES }),
       bundledLicenses(),
@@ -54,6 +55,9 @@ export default defineConfig({
       watch: devWatch,
       rollupOptions: {
         external: ["jimp", "sharp", "audio-decode", "link-preview-js", "x11"],
+        treeshake: {
+          moduleSideEffects: [{ test: /^(?:solid-js|@solidjs\/web)$/u, external: true, sideEffects: false }],
+        },
         input: {
           start: resolve("src/main/start.ts"),
           index: resolve("src/main/index.ts"),
@@ -157,6 +161,29 @@ function databaseHostImportsEffect(): Plugin {
       source === "effect" && importer !== undefined && normalizePath(importer) === host
         ? { id: source, external: true }
         : null,
+  };
+}
+
+function fflateRequireBinding(): Plugin {
+  const declaration = "var require = createRequire('/');";
+  const workerLoad = "(_a = require('worker_threads'),";
+  return {
+    name: "openbot:fflate-require-binding",
+    apply: "build",
+    transform: {
+      filter: { id: /[/\\]node_modules[/\\]fflate[/\\]esm[/\\]index\.mjs(?:\?.*)?$/u },
+      handler(code) {
+        if (!code.includes(declaration) || !code.includes(workerLoad)) {
+          this.error("Unexpected fflate ESM require binding; update openbot:fflate-require-binding.");
+        }
+        return {
+          code: code
+            .replace(declaration, "var __fflate_require__ = createRequire('/');")
+            .replace(workerLoad, "(_a = __fflate_require__('worker_threads'),"),
+          map: null,
+        };
+      },
+    },
   };
 }
 

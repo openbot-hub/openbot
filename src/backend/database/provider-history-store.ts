@@ -42,6 +42,12 @@ export interface ProviderHistoryCompactionBatch {
   bytes: number;
 }
 
+export interface RetiredProviderHistory {
+  sessionId: string;
+  threadId: string;
+  replaced: boolean;
+}
+
 export interface ProviderHistoryItemCursor {
   itemIndex: number;
   itemKey: string;
@@ -71,9 +77,22 @@ export interface ProviderHistoryStagedItem {
   imported: boolean;
 }
 
-const COMPACTED_PROVIDERS_SQL = "('codex', 'claude')";
+const COMPACTED_PROVIDERS: readonly string[] = ["codex", "claude"];
+const COMPACTED_PROVIDERS_SQL = `(${COMPACTED_PROVIDERS.map((provider) => `'${provider}'`).join(", ")})`;
 const COMPACTED_PREFIX = '"sha256:';
-const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}'`;
+const SHA256_HEX_LENGTH = 64;
+const COMPACTED_BYTES = COMPACTED_PREFIX.length + SHA256_HEX_LENGTH + '"'.length;
+const compactedSql = (column: string) =>
+  `(octet_length(${column}) = ${COMPACTED_BYTES} AND substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}')`;
+const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
+  JOIN projection_provider_sessions session ON session.id = i.session_id
+  WHERE i.provider NOT IN ${COMPACTED_PROVIDERS_SQL} AND i.state = 'complete'
+    AND session.state = 'inactive' AND i.updated_at >= session.updated_at`;
+const REPLACED_SESSION_SQL = `EXISTS (
+  SELECT 1 FROM projection_provider_sessions newer
+  WHERE newer.thread_id = session.thread_id
+    AND (newer.created_at, newer.last_event_sequence) > (session.created_at, session.last_event_sequence)
+)`;
 const COMPACTION_SCHEMA_VERSION = compactionMigration.version;
 const COMPACTION_BATCH_ROWS = 256;
 const COMPACTION_BATCH_BYTES = 4 * 1024 * 1024;
@@ -145,7 +164,9 @@ export class ProviderHistoryStore {
       const itemOffset = input.fragment.itemOffset ?? (maxItemIndex === null ? 0 : maxItemIndex + 1);
       const turnWasImported = existingTurn !== null && requiredNumberColumn(existingTurn, "imported") === 1;
       const compactedBefore =
-        existingTurn !== null && this.#hasCompactedItems(db, input.sessionId, input.fragment.turnId);
+        existingTurn !== null &&
+        COMPACTED_PROVIDERS.includes(existing.provider) &&
+        this.#hasCompactedItems(db, input.sessionId, input.fragment.turnId);
       let changed =
         !existingTurn ||
         requiredNumberColumn(existingTurn, "complete") !==
@@ -209,7 +230,7 @@ export class ProviderHistoryStore {
         const itemKey = item.id ?? `${item.type}:${absoluteIndex}`;
         const storedItem =
           previous && !previousCompacted && item.id && input.fragment.itemOffset === undefined
-            ? mergeHistoryItem(previous.itemJson, item)
+            ? mergeHistoryItem(previous.itemJson, item, input.fragment.replayTextOffset)
             : item;
         const itemJson = JSON.stringify(storedItem);
         const write = () =>
@@ -469,6 +490,49 @@ export class ProviderHistoryStore {
     return { rows, lastRowId };
   }
 
+  retiredHistory(): RetiredProviderHistory[] {
+    return databaseRows(
+      this.#core.connection
+        .prepare(
+          `SELECT session.id AS session_id, session.thread_id, ${REPLACED_SESSION_SQL} AS replaced
+           ${RETIRED_HISTORY_SQL}
+             AND EXISTS (SELECT 1 FROM provider_history_staging s WHERE s.session_id = i.session_id)`,
+        )
+        .all(),
+    ).map((row) => ({
+      sessionId: requiredStringColumn(row, "session_id"),
+      threadId: requiredStringColumn(row, "thread_id"),
+      replaced: requiredNumberColumn(row, "replaced") === 1,
+    }));
+  }
+
+  deleteRetiredItems(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number } {
+    return this.#transaction((db) => {
+      const deleted = { rows: 0, bytes: 0 };
+      const unread = cachedStatement(
+        db,
+        `SELECT 1 AS found ${RETIRED_HISTORY_SQL} AND session.id = ? AND (? = 1 OR ${REPLACED_SESSION_SQL})`,
+      ).get(sessionId, workStepsSaved ? 1 : 0);
+      if (!unread) return deleted;
+      const rows = databaseRows(
+        cachedStatement(
+          db,
+          `SELECT rowid AS row_id, octet_length(item_json) AS bytes
+           FROM provider_history_staging WHERE session_id = ? LIMIT ?`,
+        ).all(sessionId, COMPACTION_BATCH_ROWS),
+      );
+      const remove = cachedStatement(db, "DELETE FROM provider_history_staging WHERE rowid = ?");
+      const deadline = performance.now() + COMPACTION_PHASE_MS;
+      for (const row of rows) {
+        remove.run(requiredNumberColumn(row, "row_id"));
+        deleted.rows += 1;
+        deleted.bytes += requiredNumberColumn(row, "bytes");
+        if (compactionBatchFull(deleted.rows, deleted.bytes, deadline)) break;
+      }
+      return deleted;
+    });
+  }
+
   dropCompactedItems(sessionId: string, turnId: string): void {
     this.#transaction((db) => {
       db.prepare(
@@ -590,7 +654,7 @@ function boundedLimit(value: number): number {
   return Math.max(1, Math.min(500, Math.floor(value)));
 }
 
-function mergeHistoryItem(previousJson: string, next: ThreadItem): ThreadItem {
+function mergeHistoryItem(previousJson: string, next: ThreadItem, replayTextOffset?: number): ThreadItem {
   let previous: ThreadItem;
   try {
     previous = decodeStoredThreadItem(JSON.parse(previousJson));
@@ -598,6 +662,36 @@ function mergeHistoryItem(previousJson: string, next: ThreadItem): ThreadItem {
     return next;
   }
   if (typeof previous.text !== "string" || typeof next.text !== "string") return { ...previous, ...next };
+  if (replayTextOffset !== undefined) {
+    const gap = previous.devinReplayGap;
+    const saved = previous.text;
+    let replay = saved;
+    let prefixLength = saved.length;
+    if (
+      Array.isArray(gap) &&
+      Number.isSafeInteger(gap[0]) &&
+      Number.isSafeInteger(gap[1]) &&
+      gap[0] >= 0 &&
+      gap[0] < gap[1] &&
+      gap[1] <= saved.length
+    ) {
+      prefixLength = gap[0];
+      replay = saved.slice(0, prefixLength) + saved.slice(gap[1]);
+    }
+    if (replay.startsWith(next.text, replayTextOffset)) return { ...previous, ...next, text: saved };
+    const tail = replay.slice(replayTextOffset);
+    if (next.text.startsWith(tail)) return { ...previous, ...next, text: saved + next.text.slice(tail.length) };
+    let matched = 0;
+    while (matched < next.text.length && tail[matched] === next.text[matched]) matched++;
+    const divergence = replayTextOffset + matched;
+    const prefix = Math.min(divergence, prefixLength);
+    return {
+      ...previous,
+      ...next,
+      devinReplayGap: [prefix, saved.length],
+      text: saved + replay.slice(prefix, divergence) + next.text.slice(matched),
+    };
+  }
   const text = next.text.startsWith(previous.text)
     ? next.text
     : previous.text.startsWith(next.text) || previous.text.endsWith(next.text)

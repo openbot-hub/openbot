@@ -13,6 +13,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppFormat, MobileTextKey } from "@openbot/i18n/mobile";
 import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
+import type { EmailSort } from "@openbot/team-client/email-tag-order";
 
 export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
@@ -43,6 +44,11 @@ export const EMAIL_FILTER_NAMES = {
   unread: "mobile.email.filter.unread",
   attachments: "mobile.email.filter.attachments",
 } as const satisfies Record<EmailFilter, MobileTextKey>;
+
+export const EMAIL_SORT_NAMES = {
+  date: "mobile.email.sort.date",
+  tags: "mobile.email.sort.tags",
+} as const satisfies Record<EmailSort, MobileTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",
@@ -289,18 +295,19 @@ export interface EmailFolderEntry {
   folder: EmailFolder;
   parent: string | null;
   depth: number;
+  group: boolean;
 }
 
 export function folderTree(overview: EmailOverview | null, accountId: string, withDrafts: boolean): EmailFolderEntry[] {
   const folders = (overview?.folders ?? []).filter((folder) => folder.accountId === accountId);
   const byPath = new Map(folders.map((folder) => [folder.path, folder]));
   const drafts = withDrafts ? emailDraftsFolder(folders, accountId)?.path : undefined;
-  const custom = folders.filter((folder) => folder.role === null && folder.path !== drafts);
+  const isGroup = (folder: EmailFolder) => folder.role !== null || folder.path === drafts;
   const shown = new Set<string>();
-  for (const folder of custom) {
-    if (!folder.selectable) continue;
+  for (const folder of folders) {
+    if (!folder.selectable || isGroup(folder)) continue;
     let current: EmailFolder | undefined = folder;
-    while (current && current.role === null && !shown.has(current.path)) {
+    while (current && current.role !== "inbox" && !shown.has(current.path)) {
       shown.add(current.path);
       current = current.parentPath === null ? undefined : byPath.get(current.parentPath);
     }
@@ -314,7 +321,7 @@ export function folderTree(overview: EmailOverview | null, accountId: string, wi
     return null;
   };
   const childrenByParent = new Map<string | null, EmailFolder[]>();
-  for (const folder of custom) {
+  for (const folder of folders) {
     if (!shown.has(folder.path)) continue;
     const parent = parentOf(folder);
     const children = childrenByParent.get(parent);
@@ -334,8 +341,8 @@ export function folderTree(overview: EmailOverview | null, accountId: string, wi
       (folder) => folder.path,
       (folder) => folder.name,
     );
-    for (const folder of children) {
-      list.push({ folder, parent, depth });
+    for (const folder of [...children.filter((child) => !isGroup(child)), ...children.filter(isGroup)]) {
+      list.push({ folder, parent, depth, group: isGroup(folder) });
       walk(folder.path, depth + 1);
     }
   };
@@ -359,7 +366,7 @@ export function folderLabel(overview: EmailOverview | null, accountId: string, p
   const names: string[] = [];
   let current = folders.find((folder) => folder.accountId === accountId && folder.path === path);
   while (current) {
-    if (current.role === null || current.role === "inbox") names.unshift(current.name);
+    if (current.role === null || current.role === "inbox" || names.length > 0) names.unshift(current.name);
     const parent: string | null = current.parentPath;
     current =
       parent === null ? undefined : folders.find((folder) => folder.accountId === accountId && folder.path === parent);
@@ -529,13 +536,6 @@ export function senderPictures(avatars: ReadonlyMap<string, string>, remoteConte
     known.set(wanted, pictures);
     return pictures;
   };
-}
-
-export function folderDeletable(overview: EmailOverview | null, folder: EmailFolder, withDrafts: boolean): boolean {
-  return (
-    folder.total === 0 &&
-    !folderTree(overview, folder.accountId, withDrafts).some((entry) => entry.parent === folder.path)
-  );
 }
 
 export function refsParam(refs: readonly EmailMessageRef[]): string {

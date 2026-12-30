@@ -4,6 +4,7 @@ import {
   decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
+  decodeNotionWebhookVerificationState,
   decodeSaveEventRoutineResult,
   decodeWebhookDomainSettings,
   decodeWebhookSecret,
@@ -22,6 +23,10 @@ import {
   ROUTINE_END_TIMES_ROUTES,
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_CAPABILITY,
@@ -46,11 +51,13 @@ import {
   WEBHOOK_AGENT_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY, WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import {
   WEBHOOK_SENDER_SECRET_CAPABILITY,
   WEBHOOK_SENDER_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY, WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-tests-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import {
@@ -64,6 +71,7 @@ import {
   routineEndTimeInput,
   withRoutineEndTime,
   withRoutineEndTimes,
+  withRoutineFailureHolds,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "@openbot/team-client/team-api-requests";
@@ -77,6 +85,7 @@ import {
   parseListEventRoutines,
   parseLocalSaveEventRoutine,
   parseSetWebhookSecret,
+  parseVerifyNotionWebhook,
   parseWebhookDomainSettings,
 } from "../host-events-inputs";
 import { acceptEmpty } from "../remote-host-decoding";
@@ -125,8 +134,12 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
       input.owner.kind === "agent" && remoteServers.supportsCapability(serverId, ROUTINE_END_TIMES_CAPABILITY)
         ? input.owner.id
         : null;
-    if (agentId === null && pausedAgentId === null && endAgentId === null) return routines;
-    const [list, places, reasons, endTimes] = await Promise.all([
+    const heldAgentId =
+      input.owner.kind === "agent" && remoteServers.supportsCapability(serverId, WORK_RECOVERY_CAPABILITY)
+        ? input.owner.id
+        : null;
+    if (agentId === null && pausedAgentId === null && endAgentId === null && heldAgentId === null) return routines;
+    const [list, places, reasons, endTimes, holds] = await Promise.all([
       routines,
       agentId === null ? [] : remote(serverId, ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId }),
       pausedAgentId === null
@@ -137,8 +150,16 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
         : remote(serverId, ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId: endAgentId }).catch(
             () => [],
           ),
+      heldAgentId === null
+        ? []
+        : remote(serverId, ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, {
+            agentId: heldAgentId,
+          }).catch(() => []),
     ]);
-    return withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), endTimes);
+    return withRoutineFailureHolds(
+      withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), endTimes),
+      holds,
+    );
   }
   function runPlaceAgent(serverId: string, owner: EventRoutineOwner): string | null {
     return owner.kind === "agent" && remoteServers.supportsCapability(serverId, ROUTINE_RUN_PLACE_CAPABILITY)
@@ -268,6 +289,14 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
           if (!remoteServers.supportsCapability(serverId, WEBHOOK_SENDER_SECRET_CAPABILITY))
             throw new Error(sourceText("error.backend.eventsUnavailable"));
           return remote(serverId, WEBHOOK_SENDER_SECRET_ROUTES.set, acceptEmpty, input);
+        },
+      }),
+      verifyNotionWebhook: scopedHandler(parseVerifyNotionWebhook, {
+        local: (input) => runCauseEffect(events.verifyNotionWebhook(input)),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, EVENTS_CAPABILITY))
+            throw new Error(sourceText("error.backend.eventsUnavailable"));
+          return remote(serverId, WEBHOOK_NOTION_ROUTES.verify, decodeNotionWebhookVerificationState, input);
         },
       }),
       giveSecretToAgent: scopedHandler(parseEventRoutineRef, {

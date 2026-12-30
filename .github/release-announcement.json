@@ -1,10 +1,10 @@
 {
-  "version": "0.96.8",
+  "version": "0.98.0",
   "highlights": [
-    "Update your joined server to 0.96.8 to use the server fixes.",
-    "OpenBot no longer stops when an agent closes a browser tab that crashed.",
-    "A Gemini agent moves to its backup model when a usage limit comes after a background command.",
-    "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps.",
-    "Long agent replies use less CPU while they arrive."
+    "Update your joined server to 0.98.0, and check the usage size of each app that you share with rooms, a shared list, a leaderboard or a survey.",
+    "Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux, and talk or type to get answers, drawings and help with clicks.",
+    "Find apps that other people made in App Studio, play them, and make your own version when the maker permits it.",
+    "Keep your shared App Studio apps online with no end date, and publish new edits or stop sharing from one window.",
+    "Dictate into any app on your computer with Wisper. Turn it on in Settings > Wisper, where you also find the talk key."
   ]
 }

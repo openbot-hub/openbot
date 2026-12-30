@@ -11,7 +11,7 @@ import { z } from "zod";
 import {
   AttentionRegistry,
   type CreditsHoldAnswer,
-  type CreditsHoldCall,
+  type CreditsHoldOffer,
   type CreditsHoldWallet,
 } from "../src/backend/agent/attention-registry";
 import {
@@ -23,6 +23,7 @@ import {
   CreditMediaToolInputFailed,
   CreditMediaTools,
   DEFAULT_MEDIA_APPROVAL_CREDITS,
+  type StoppedMediaNotMade,
 } from "../src/backend/agent/credit-media-tools";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { claudeAnswerBeforeMs, claudeTimeoutSignal, isClaudeMediaCall } from "../src/backend/claude-client";
@@ -109,6 +110,7 @@ let catalogModels = MODELS;
 let walletWelcome: number | undefined;
 const submits: { request: CreditMediaJobRequest; inputs: readonly CreditMediaUpload[] }[] = [];
 const runningJobs = new Map<string, boolean>();
+const failedJobs = new Set<string>();
 let heldJob: Deferred.Deferred<string> | null = null;
 let signedIn = true;
 let walletBalance = 100;
@@ -157,6 +159,17 @@ function jobNotFound() {
   return Effect.fail(new CreditMediaGatewayFailed({ message: "Not found.", status: 404, code: "not_found" }));
 }
 function jobLookup(jobId: string) {
+  if (failedJobs.has(jobId))
+    return Effect.succeed({
+      jobId,
+      model: "video-both",
+      status: "failed" as const,
+      credits: 0,
+      pollAfterSeconds: 0,
+      outputs: [],
+      failure: "failed" as const,
+      reason: null,
+    });
   const finished = runningJobs.get(jobId);
   if (finished === undefined) return jobNotFound();
   return Effect.succeed({
@@ -193,6 +206,8 @@ const mutes: (CreditAsksPerson | null)[] = [];
 const toolScope = Scope.makeUnsafe();
 const reports: CreditMediaReport[] = [];
 let nextReport: Deferred.Deferred<CreditMediaReport> | null = null;
+const notMade: StoppedMediaNotMade[] = [];
+let nextNotMade: Deferred.Deferred<StoppedMediaNotMade> | null = null;
 const tools = new CreditMediaTools({
   media: () => activeWorkflows,
   scope: () => toolScope,
@@ -221,6 +236,10 @@ const tools = new CreditMediaTools({
   report: (report) => {
     reports.push(report);
     if (nextReport) Deferred.doneUnsafe(nextReport, Effect.succeed(report));
+  },
+  stoppedNotMade: (job) => {
+    notMade.push(job);
+    if (nextNotMade) Deferred.doneUnsafe(nextNotMade, Effect.succeed(job));
   },
 });
 let creditsChanges = 0;
@@ -267,7 +286,7 @@ interface CallOutcome {
   text: string;
   error: string | undefined;
   approvals: string[];
-  holds: { reason: string; call: CreditsHoldCall; balance: number | null; own: number | null }[];
+  holds: (Omit<CreditsHoldOffer, "wallet"> & { reason: string })[];
   offers: MediaApprovalOffer[];
   shown: CreditMediaShown[];
   reads: string[][];
@@ -324,8 +343,9 @@ async function call(
         }),
       hold: (reason, hold) =>
         Effect.sync(() => {
-          holds.push({ reason, call: hold.call, balance: hold.balance, own: hold.own });
-          return options.hold?.(hold.wallet) ?? { action: "skip" as const };
+          const { wallet, ...offer } = hold;
+          holds.push({ reason, ...offer });
+          return options.hold?.(wallet) ?? { action: "skip" as const };
         }),
       requesters: options.requesters ?? ["member-1"],
       show: (media) =>
@@ -361,6 +381,14 @@ async function flow() {
     "the openbot namespace lists list_media_models, generate_image and generate_video",
     CREDIT_MEDIA_TOOL_DEFINITIONS.every((definition) =>
       OPENBOT_TOOL_DEFINITIONS.some((tool) => tool.name === definition.name),
+    ),
+  );
+
+  check(
+    "an agent whose own media tool has no balance may use credits only when the user agrees",
+    CREDIT_MEDIA_TOOL_DEFINITIONS.filter((definition) => definition.name !== "list_media_models").every(
+      ({ description }) =>
+        description.includes("yours fails for balance, sign-in or usage limit and the user, asked once, agrees"),
     ),
   );
 
@@ -890,6 +918,8 @@ async function stoppedCall() {
   );
   const jobId = await Effect.runPromise(Deferred.await(submitted));
   const stopped = await Effect.runPromise(Fiber.interrupt(running).pipe(Effect.andThen(Fiber.await(running))));
+  const stopJobs = tools.showStop("thread-1", "turn-2");
+  const otherJobs = [tools.showStop("thread-1", "turn-1"), tools.showStop("thread-2", "turn-2")].flat();
   runningJobs.set(jobId, true);
   const shown = await Effect.runPromise(Deferred.await(delivered));
   const stoppedReport = await Effect.runPromise(Deferred.await(report));
@@ -908,6 +938,84 @@ async function stoppedCall() {
     Exit.hasInterrupts(stopped) && shown.itemType === "video_generation" && submits.length === before + 1,
     { jobId, interrupted: Exit.hasInterrupts(stopped), shown: shown.name },
   );
+  check(
+    "a stop names the running paid job and its price, only for its own turn and chat",
+    stopJobs.length === 1 &&
+      stopJobs[0]?.kind === "video" &&
+      stopJobs[0].cost === 28 &&
+      !stopJobs[0].agentKnows &&
+      otherJobs.length === 0 &&
+      notMade.length === 0,
+    { stopJobs, otherJobs, notMade },
+  );
+}
+
+async function stoppedJobNotMade() {
+  const submitted = Deferred.makeUnsafe<string>();
+  heldJob = submitted;
+  const told = Deferred.makeUnsafe<StoppedMediaNotMade>();
+  nextNotMade = told;
+  const shown: CreditMediaShown[] = [];
+  const running = Effect.runFork(tools.handle(stoppableCall("turn-3", shown)));
+  const jobId = await Effect.runPromise(Deferred.await(submitted));
+  await Effect.runPromise(Fiber.interrupt(running));
+  tools.showStop("thread-1", "turn-3");
+  failedJobs.add(jobId);
+  const failed = await Effect.runPromise(Deferred.await(told));
+  nextNotMade = null;
+  check(
+    "a paid job that fails after the stop is told once, with no credits used",
+    failed.turnId === "turn-3" && !failed.creditsUsed && notMade.length === 1 && shown.length === 0,
+    notMade,
+  );
+}
+
+async function oneOfTwoStoppedJobsNotMade() {
+  const jobIds: string[] = [];
+  const shown: CreditMediaShown[] = [];
+  const calls = [];
+  for (const prompt of ["First waves", "Second waves"]) {
+    const submitted = Deferred.makeUnsafe<string>();
+    heldJob = submitted;
+    const call = { ...stoppableCall("turn-4", shown), arguments: { prompt, duration: 4 } };
+    calls.push(Effect.runFork(tools.handle(call)));
+    jobIds.push(await Effect.runPromise(Deferred.await(submitted)));
+  }
+  for (const running of calls) await Effect.runPromise(Fiber.interrupt(running));
+  const stopped = tools.showStop("thread-1", "turn-4");
+  const outcomes: StoppedMediaNotMade[] = [];
+  for (const jobId of jobIds) {
+    const told = Deferred.makeUnsafe<StoppedMediaNotMade>();
+    nextNotMade = told;
+    failedJobs.add(jobId);
+    outcomes.push(await Effect.runPromise(Deferred.await(told)));
+  }
+  nextNotMade = null;
+  check(
+    "when one of two stopped jobs fails, the other job stays in the stop line until it fails too",
+    stopped.length === 2 && outcomes[0]?.others.length === 1 && outcomes[1]?.others.length === 0,
+    { stopped, outcomes },
+  );
+}
+
+function stoppableCall(turnId: string, shown: CreditMediaShown[]) {
+  return {
+    agentId: "agent-1",
+    threadId: "thread-1",
+    turnId,
+    tool: "generate_video",
+    arguments: { prompt: `Slow waves of ${turnId}`, duration: 4 },
+    closeCard: () => undefined,
+    readInputs: (paths: readonly string[]) => Effect.succeed(paths.map(() => PNG)),
+    approve: () => Effect.succeed({ accepted: true, choice: null, via: "remote" as const }),
+    hold: () => Effect.succeed({ action: "skip" as const }),
+    requesters: ["member-1"],
+    show: (media: CreditMediaShown) =>
+      Effect.sync(() => {
+        shown.push(media);
+        return savedPath(media);
+      }),
+  };
 }
 
 function answerBeforeCall(
@@ -1471,6 +1579,69 @@ function claudeMediaLimit() {
   );
 }
 
+async function freeCreditsOfGroupedHolds() {
+  const hold = (id: number, paidOnlyModel: string | null, turnId: string) => {
+    const offer: CreditsHoldOffer = {
+      call: { kind: "video", cost: 4, paidOnlyModel },
+      balance: 0,
+      freeCredits: 4.7,
+      own: null,
+      wallet: {
+        agentsAllowed: () => true,
+        enableAgents: () => Effect.void,
+        funds: () => Effect.succeed({ balance: 1, freeCredits: 3 }),
+        own: () => Effect.succeed(null),
+      },
+    };
+    const request = { id, method: "item/tool/call", params: {} };
+    const approval = {
+      requestId: id,
+      agentId: "agent-1",
+      threadId: "thread-1",
+      turnId,
+      kind: "permissions" as const,
+      command: null,
+      cwd: null,
+      reason: null,
+      grantRoot: null,
+      permissions: null,
+    };
+    return Effect.runFork(cardRegistry.awaitCreditsHold(cardClient, request, approval, offer));
+  };
+  const read = (id: number) => cardRegistry.pendingCreditsHold("agent-1", id, true, true)?.free;
+  const fibers = [hold(9101, "Wan 3.0", "turn-free-1")];
+  await Effect.runPromise(Effect.yieldNow);
+  const one = read(9101);
+  fibers.push(
+    hold(9102, "MAGI-2", "turn-free-1"),
+    hold(9103, "Wan 3.0", "turn-free-2"),
+    hold(9104, null, "turn-free-2"),
+  );
+  await Effect.runPromise(Effect.yieldNow);
+  const two = read(9101);
+  const mixed = read(9103);
+  const still = await Effect.runPromise(
+    cardRegistry.respondToCreditsHold({ agentId: "agent-1", requestId: 9101, action: "continue" }),
+  );
+  const other = read(9102);
+  for (const requestId of [9101, 9103])
+    await Effect.runPromise(cardRegistry.respondToCreditsHold({ agentId: "agent-1", requestId, action: "skip" }));
+  await Promise.all(fibers.map((fiber) => Effect.runPromise(Fiber.join(fiber))));
+  check(
+    "a credits card names the paid-only model of one call, no model for different ones, nothing when a call takes free credits, and reads the free credits again with the balance",
+    JSON.stringify([one, two, mixed, still?.free, still?.balance, other]) ===
+      JSON.stringify([
+        { credits: 4.7, model: "Wan 3.0" },
+        { credits: 4.7, model: null },
+        undefined,
+        { credits: 3, model: null },
+        1,
+        { credits: 3, model: null },
+      ]),
+    { one, two, mixed, still, other },
+  );
+}
+
 async function freeFlow() {
   catalogModels = [...MODELS, ...FREE_MODELS];
   activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
@@ -1557,6 +1728,59 @@ async function freeFlow() {
       namedFree.error.includes("paid balance") === false,
     { text: namedFree.text },
   );
+
+  const fixedVideo = { prompt: "A slow river", model: "video-both", duration: 4, resolution: "720p", audio: false };
+  walletBalance = 4.7;
+  walletWelcome = 4.7;
+  const paidOnly = await call("generate_video", fixedVideo);
+  const paidOnlyMuted = await call(
+    "generate_video",
+    { ...fixedVideo, prompt: "A fast river" },
+    { hold: () => ({ action: "mute", responder: { owner: false, person: { id: "member-1", canAdminister: false } } }) },
+  );
+  mutedMembers.clear();
+  agentsAllowed = false;
+  const paidOnlyTurnedOn = await call(
+    "generate_video",
+    { ...fixedVideo, prompt: "A calm river" },
+    {
+      hold: () => {
+        agentsAllowed = true;
+        return { action: "skip" };
+      },
+    },
+  );
+  mutedMembers.add("member-1");
+  const paidOnlyNotAsked = await call("generate_video", { ...fixedVideo, prompt: "A wide river" });
+  mutedMembers.clear();
+  const freeReason = "The 4.7 free credits do not pay for video-both";
+  check(
+    "when no free setting fits a paid-only model, the hold and the skipped, muted and not-asked results, also after agents were turned on from the card, say that the free credits do not pay for it",
+    paidOnly.holds[0]?.balance === 0 &&
+      paidOnly.holds[0].freeCredits === 4.7 &&
+      paidOnly.holds[0].call.paidOnlyModel === "video-both" &&
+      paidOnly.holds[0].reason ===
+        sourceText("status.agent.creditsHoldPaidOnly", { credits: 12, balance: 0, free: 4.7, model: "video-both" }) &&
+      [paidOnly, paidOnlyMuted, paidOnlyTurnedOn, paidOnlyNotAsked].every(
+        ({ error, submitted }) =>
+          error?.includes(freeReason) === true && error.includes("Do not try again") && submitted === undefined,
+      ) &&
+      paidOnlyNotAsked.holds.length === 0,
+    { holds: paidOnly.holds, texts: [paidOnly.text, paidOnlyMuted.text, paidOnlyTurnedOn.text, paidOnlyNotAsked.text] },
+  );
+
+  walletBalance = 1;
+  walletWelcome = 1;
+  const freeShort = await call("generate_video", { prompt: "A slow river", model: "video-free" });
+  check(
+    "a model that takes free credits, with too few of them, holds with no word about free credits",
+    freeShort.holds[0]?.balance === 1 &&
+      freeShort.holds[0].call.paidOnlyModel === null &&
+      freeShort.holds[0].reason === sourceText("status.agent.creditsHoldBalance", { credits: 19.2, balance: 1 }) &&
+      freeShort.error?.includes("free credits") === false,
+    { holds: freeShort.holds, text: freeShort.text },
+  );
+  await freeCreditsOfGroupedHolds();
 
   walletBalance = 100;
   const paid = await call("generate_image", { prompt: "A green kite" });
@@ -1700,6 +1924,8 @@ let passed = false;
 try {
   await flow();
   await stoppedCall();
+  await stoppedJobNotMade();
+  await oneOfTwoStoppedJobsNotMade();
   await answeredBeforeProviderLimit();
   await retryJoinsRunningJob();
   await nextCallWaitsForSlowJob();
