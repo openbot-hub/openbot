@@ -548,7 +548,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot n’a pas pu renouveler la connexion à ce serveur MCP pour le moment. La connexion est conservée, et la prochaine requête réessaiera. Si cette erreur persiste, l’utilisateur peut se déconnecter du serveur dans OpenBot, puis se reconnecter.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion Google d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
+    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot n’a pas pu joindre le serveur. Vérifiez l’URL et votre réseau.",
   "error.backend.mcpServerUnreachableAt":
     "L’ordinateur qui exécute OpenBot n’a pas pu se connecter à {host}. Vérifiez qu’un pare-feu, un VPN, un proxy ou un filtre DNS de cet ordinateur ne bloque pas cette adresse.",

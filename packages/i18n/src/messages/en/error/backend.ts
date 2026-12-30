@@ -543,7 +543,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleItemsWithheld":
     "Google withheld one or more items from this result because of a data protection rule, and no approval released them. This does not mean that nothing matched. Tell the user that items are missing. Do not try again unless the user asks. In an OpenBot chat, Google can ask the user for approval, but it can still withhold items because of a rule of their organization. The user can open the items in the Google app.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
+    "The MCP server needs more access for this request than the OpenBot sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpCallNoAnswer":
     "The server did not answer in {seconds} seconds. The action may already have run. Check the result before you call the tool again.",
   "error.backend.mcpApprovalUnavailable":

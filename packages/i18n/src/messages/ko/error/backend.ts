@@ -512,7 +512,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot이 지금 이 MCP 서버의 로그인을 갱신하지 못했어요. 로그인은 유지되며 다음 요청에서 다시 시도해요. 이 오류가 계속되면 사용자는 OpenBot에서 이 서버에서 로그아웃한 다음 다시 로그인할 수 있어요.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "이 요청에는 OpenBot Google 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
+    "이 요청에는 OpenBot 로그인이 줄 수 있는 것보다 더 많은 접근 권한이 MCP 서버에 필요해요. 로그인은 다른 도구를 위해 유지되며, 다시 로그인해도 이 권한을 받을 수 없어요. 사용자는 앱 자체(예: 해당 웹 페이지)에서 이 작업을 하거나, OpenBot에서 이 서버용 자체 로그인 앱을 저장할 수 있어요.",
   "error.backend.mcpServerUnreachable": "OpenBot이 서버에 연결할 수 없었어요. URL과 네트워크를 확인하세요.",
   "error.backend.mcpServerUnreachableAt":
     "OpenBot을 실행하는 컴퓨터가 {host}에 연결할 수 없었어요. 그 컴퓨터의 방화벽, VPN, 프록시, DNS 필터가 이 주소를 차단하지 않는지 확인하세요.",

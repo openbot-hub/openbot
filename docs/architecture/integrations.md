@@ -540,7 +540,16 @@ replaces the built-in client, but it keeps the built-in client's redirect: Meta 
 address for every app (#13663). The "Sign-in app" section shows that redirect as its callback URL.
 The Meta app must list the relay address in "Valid OAuth Redirect URIs", and a user who has no role on the app can sign in only after Meta's
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
-the relay, and that another server that names Meta's issuer does not get the app.
+the permissions, the relay, a server that gets no metadata from Facebook, and that another server that
+names Meta's issuer does not get the app.
+
+A built-in client has a fixed `scope`: only the permissions that the provider approved for the app.
+The Meta Ads server lists ten permissions, and Meta approved five of them for other people's accounts:
+`ads_management`, `ads_read`, `business_management`, `pages_show_list` and `ads_mcp_management`. A
+page that asks for a permission without approval can fail for a user who has no role on the app. When
+a tool needs a permission outside the list, OpenBot says that the sign-in cannot give it, and does
+not ask for a new sign-in. After Meta approves one more permission, add it to `scope`. A sign-in app
+that the admin saves does not use this list.
 
 TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
 `openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a

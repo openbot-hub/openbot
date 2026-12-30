@@ -48,6 +48,7 @@ import {
   type GoogleSignIn,
   grantableScope,
   isGoogleSignInApp,
+  scopesWithin,
   withGoogleDiscoveryFallback,
   withGoogleTokenBroker,
 } from "./google-mcp-sign-in";
@@ -96,6 +97,7 @@ interface BuiltInMcpClient {
   issuer: string;
   clientId: string;
   redirectUrl: string;
+  scope: string;
 }
 
 const BUILT_IN_MCP_CLIENTS: readonly BuiltInMcpClient[] = [
@@ -104,6 +106,7 @@ const BUILT_IN_MCP_CLIENTS: readonly BuiltInMcpClient[] = [
     issuer: "https://www.facebook.com/ads",
     clientId: "1139966428441871",
     redirectUrl: MCP_OAUTH_RELAY_URL,
+    scope: "ads_management ads_read business_management pages_show_list ads_mcp_management",
   },
 ];
 
@@ -437,7 +440,7 @@ export class McpOAuth implements McpOAuthAuthority {
   ): Effect.fn.Return<McpScopeRefusal, McpOperationError> {
     const key = mcpOAuthAccountKey(url);
     const stored = key === null ? null : yield* mcpSync(() => this.#options.storage.read(key));
-    const appScope = key === null ? undefined : this.#googleSignInAppScope(mcpOAuthServerUrl(key), stored?.app);
+    const appScope = key === null ? undefined : this.#ownAppScope(mcpOAuthServerUrl(key), stored);
     const named =
       scope !== null && appScope !== undefined ? grantableScope(scope, appScope, stored?.tokens?.scope) : scope;
     if (named === "") return "unavailable";
@@ -448,6 +451,11 @@ export class McpOAuth implements McpOAuthAuthority {
     if (neededScope !== stored.neededScope) yield* this.#options.storage.write(key, { ...stored, neededScope });
     return "sign-in";
   }).bind(this);
+
+  #ownAppScope(server: string, stored: McpOAuthRecord | null | undefined): string | undefined {
+    if (stored?.app) return this.#googleSignInAppScope(server, stored.app);
+    return builtInMcpClient(server, stored?.discovery?.authorizationServerUrl)?.scope;
+  }
 
   #googleSignInAppScope(server: string, app: McpOAuthApp | undefined): string | undefined {
     if (!this.#options.googleSignIn || !app || !isGoogleSignInApp(server, app)) return undefined;
@@ -1834,11 +1842,14 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInNotWebPage")));
         const { app, neededScope, tokens } = this.#record();
         const serverPromptUrl = withServerPrompt(authorizationUrl);
-        const scoped = app?.scope
-          ? withAppScope(serverPromptUrl, app)
+        const builtIn = app ? undefined : builtInMcpClient(this.#options.resource, this.#activeIssuer);
+        const ownScope = app?.scope ?? builtIn?.scope;
+        const scoped = ownScope
+          ? withAppScope(serverPromptUrl, ownScope)
           : withOfflineAccess(serverPromptUrl, this.#discoveryState?.authorizationServerMetadata);
         const prompted = serverPublishesPrompt(authorizationUrl) ? scoped : withMicrosoftAccountChoice(scoped);
-        const url = withGoogleOfflineAccess(withNeededScope(prompted, neededScope, tokens?.scope));
+        const needed = builtIn && neededScope ? scopesWithin(neededScope, builtIn.scope) : neededScope;
+        const url = withGoogleOfflineAccess(withNeededScope(prompted, needed, tokens?.scope));
         const clientId = url.searchParams.get("client_id");
         const google = this.#options.googleSignIn;
         if (google && clientId === google.clientId) {
@@ -2218,11 +2229,10 @@ function withServerPrompt(authorizationUrl: URL): URL {
   return url;
 }
 
-function withAppScope(authorizationUrl: URL, app: McpOAuthApp | undefined): URL {
-  if (!app?.scope) return authorizationUrl;
+function withAppScope(authorizationUrl: URL, scope: string): URL {
   const url = new URL(authorizationUrl);
-  url.searchParams.set("scope", app.scope);
-  if (app.scope.split(/\s+/).includes("offline_access") && !url.searchParams.has("prompt"))
+  url.searchParams.set("scope", scope);
+  if (scope.split(/\s+/).includes("offline_access") && !url.searchParams.has("prompt"))
     url.searchParams.set("prompt", "consent");
   return url;
 }
