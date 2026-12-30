@@ -34,7 +34,6 @@ $textPattern = [System.Windows.Automation.TextPattern]::Pattern
 $rangeStart = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start
 $rangeEnd = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End
 function Get-Anchor($element, $ranges) {
-  if (!$element -or !$ranges) { return '' }
   foreach ($range in $ranges) {
     if ($range.CompareEndpoints($rangeStart, $range, $rangeEnd) -eq 0) { continue }
     $identity = $element.GetRuntimeId() -join '.'

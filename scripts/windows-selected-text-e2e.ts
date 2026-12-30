@@ -141,7 +141,6 @@ function createFakeInputState() {
 
 function assertPowerShellScriptHardening(script: string, kind: "watch" | "read"): void {
   assert.ok(!script.includes("pscustomobject"), `${kind} script does not allocate pscustomobject.`);
-  assert.ok(script.includes("if (!$element -or !$ranges) { return '' }"), `${kind} script guards Get-Anchor.`);
   if (kind === "watch") {
     assert.ok(script.includes("finally {"), "watch script cleans references in finally.");
     assert.ok(script.includes("$focused = $null"), "watch script nulls $focused.");
@@ -307,11 +306,11 @@ async function testDebounceMouseMovesAndButtonRelease(): Promise<{
 
 async function testPeriodicRecycleByCheckCountAndLifetime(): Promise<void> {
   const inputState = createFakeInputState();
-  const spawns: SpawnRecord[] = [];
-  const anchors: (SelectionAnchor | null)[] = [];
+  const countSpawns: SpawnRecord[] = [];
+  const countAnchors: (SelectionAnchor | null)[] = [];
   let nowMs = 10_000;
 
-  const stop = watchWindowsSelection(fakeScreen, (anchor) => anchors.push(anchor), {
+  const stopCount = watchWindowsSelection(fakeScreen, (anchor) => countAnchors.push(anchor), {
     api: () => inputState.api,
     powershellPath: () => "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
     now: () => nowMs,
@@ -324,7 +323,7 @@ async function testPeriodicRecycleByCheckCountAndLifetime(): Promise<void> {
       const child = new FakeWatchChild(command, args, options, (record) => {
         record.child.respond("7.1,20,40,60,20");
       });
-      spawns.push(child.record);
+      countSpawns.push(child.record);
       return child;
     },
   });
@@ -332,24 +331,63 @@ async function testPeriodicRecycleByCheckCountAndLifetime(): Promise<void> {
   try {
     await waitFor(
       "worker #1 recycles after 3 checks and worker #2 spawns",
-      () => spawns.length >= 2 && (spawns[1]?.checks ?? 0) >= 1,
+      () => countSpawns.length >= 2 && (countSpawns[1]?.checks ?? 0) >= 1,
     );
-    assert.equal(spawns[0]?.checks, 3, "First worker stops after reaching maxWorkerChecks.");
-    assert.equal(spawns[0]?.ended, true, "First worker closes stdin cleanly on recycle.");
+    assert.equal(countSpawns[0]?.checks, 3, "First worker stops after reaching maxWorkerChecks.");
+    assert.equal(countSpawns[0]?.ended, true, "First worker closes stdin cleanly on recycle.");
     assert.equal(
-      anchors.includes(null),
+      countAnchors.includes(null),
       false,
       "Intentional recycle does not close the watcher or emit a spurious null anchor.",
     );
+  } finally {
+    stopCount();
+  }
+  assert.equal(countAnchors.at(-1), null, "Explicit stop emits null.");
+
+  const lifetimeSpawns: SpawnRecord[] = [];
+  const lifetimeAnchors: (SelectionAnchor | null)[] = [];
+  nowMs = 20_000;
+
+  const stopLifetime = watchWindowsSelection(fakeScreen, (anchor) => lifetimeAnchors.push(anchor), {
+    api: () => inputState.api,
+    powershellPath: () => "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    now: () => nowMs,
+    pollIntervalMs: 8,
+    activeRecheckTicks: 1,
+    maxWorkerChecks: 100,
+    maxWorkerLifetimeMs: 60_000,
+    idleTimeoutMs: 60_000,
+    spawnWorker: (command, args, options) => {
+      const child = new FakeWatchChild(command, args, options, (record) => {
+        record.child.respond("7.2,20,40,60,20");
+      });
+      lifetimeSpawns.push(child.record);
+      return child;
+    },
+  });
+
+  try {
+    await waitFor(
+      "single worker handles multiple checks before lifetime expires",
+      () => (lifetimeSpawns[0]?.checks ?? 0) >= 5,
+    );
+    assert.equal(lifetimeSpawns.length, 1, "Worker stays single while below maxWorkerLifetimeMs and maxWorkerChecks.");
 
     nowMs += 65_000;
-    const countBeforeLifetime = spawns.length;
-    await waitFor("worker recycles when maxWorkerLifetimeMs elapses", () => spawns.length > countBeforeLifetime);
-    assert.equal(anchors.includes(null), false, "Lifetime recycle keeps the watcher alive without spurious null.");
+    await waitFor(
+      "worker recycles when maxWorkerLifetimeMs elapses",
+      () => lifetimeSpawns.length === 2 && (lifetimeSpawns[1]?.checks ?? 0) >= 1,
+    );
+    assert.equal(lifetimeSpawns[0]?.ended, true, "Expired worker closes stdin cleanly.");
+    assert.equal(
+      lifetimeAnchors.includes(null),
+      false,
+      "Lifetime recycle keeps the watcher alive without spurious null.",
+    );
   } finally {
-    stop();
+    stopLifetime();
   }
-  assert.equal(anchors.at(-1), null, "Explicit stop emits null.");
 }
 
 async function testIdleTeardownLazyRespawnAndGraceKill(): Promise<void> {
