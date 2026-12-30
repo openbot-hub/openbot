@@ -95,7 +95,13 @@ import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
-import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
+import {
+  codexKnownMissing,
+  forgetGeminiFallback,
+  type GeminiFallback,
+  noticeGeminiFallback,
+  rememberCodexMissing,
+} from "./live-voice-fallback";
 import { ownChatColor } from "./own-chat-color";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
@@ -162,8 +168,14 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const usesOwnVoice = createMemo<boolean>((was) => was === true || controller.voiceSessions.ownVoice(chat));
   const shownKind = (): VoiceConversationKind | null => (usesOwnVoice() ? "transcribed" : kind());
   if (!running)
-    void chooseVoiceKind(server, chat, codexReady, ports).then(setKind, () =>
-      setKind(ports.codex ? "codex-live" : "transcribed"),
+    void chooseVoiceKind(server, chat, codexReady, ports).then(
+      (choice) => {
+        setKind(choice.kind);
+        if (!choice.geminiFallback) forgetGeminiFallback(serverId);
+        else if (choice.kind === "transcribed" && controller.voiceSessions.active(chat))
+          noticeGeminiFallback(serverId, choice.geminiFallback);
+      },
+      () => setKind(ports.codex ? "codex-live" : "transcribed"),
     );
   return (
     <Show when={shownKind()} keyed>
@@ -177,25 +189,44 @@ interface LivePorts {
   gemini?: GeminiLivePort | undefined;
 }
 
+interface VoiceChoice {
+  kind: VoiceConversationKind;
+  geminiFallback?: GeminiFallback | null;
+}
+
 async function chooseVoiceKind(
   server: ServerSummary | undefined,
   chat: VoiceChat,
   codexReady: boolean,
   ports: LivePorts,
-): Promise<VoiceConversationKind> {
-  const serverId = server?.id ?? LOCAL_SERVER_ID;
-  if (ports.gemini) return "gemini-live";
-  if (ports.codex) return "codex-live";
-  const remote = server?.kind === "remote";
-  if (remote && chat.taskId !== null && !serverSupportsCapability(server, "live-voice-threads-v1"))
-    return "transcribed";
-  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexReady;
-  const gemini = !remote || serverSupportsCapability(server, "gemini-live-voice-v1");
-  if (!codex && !gemini) return "transcribed";
+): Promise<VoiceChoice> {
+  if (ports.gemini) return { kind: "gemini-live" };
+  if (ports.codex) return { kind: "codex-live" };
   const settings = await speechPort().voice.getSpeechSettings();
-  if (gemini && settings.geminiLive && (await speechPort().voice.getGeminiLiveStatus(serverId)).available)
-    return "gemini-live";
-  return codex && settings.codexLive ? "codex-live" : "transcribed";
+  const geminiFallback = settings.geminiLive ? await findGeminiFallback(server, chat) : null;
+  if (settings.geminiLive && !geminiFallback) return { kind: "gemini-live" };
+  const codex =
+    codexReady &&
+    (server?.kind !== "remote" ||
+      (serverSupportsCapability(server, "live-voice-v1") && liveVoiceSupportsChat(server, chat)));
+  return { kind: codex && settings.codexLive ? "codex-live" : "transcribed", geminiFallback };
+}
+
+function liveVoiceSupportsChat(server: ServerSummary, chat: VoiceChat): boolean {
+  return chat.taskId === null || serverSupportsCapability(server, "live-voice-threads-v1");
+}
+
+async function findGeminiFallback(server: ServerSummary | undefined, chat: VoiceChat): Promise<GeminiFallback | null> {
+  const remote = server?.kind === "remote";
+  if (remote && !serverSupportsCapability(server, "gemini-live-voice-v1")) return "serverOutdated";
+  if (remote && !liveVoiceSupportsChat(server, chat)) return "threadsUnsupported";
+  try {
+    const { available } = await speechPort().voice.getGeminiLiveStatus(server?.id ?? LOCAL_SERVER_ID);
+    if (available) return null;
+    return remote ? "serverKey" : "localKey";
+  } catch {
+    return "unchecked";
+  }
 }
 
 interface VoicePillPresence {

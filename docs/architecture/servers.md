@@ -799,8 +799,11 @@ comma or other clause end, or at most 48 characters.
 host by Gemini 4 Live (`gemini-4-live`), with a Gemini API key of the host. An owner or admin saves the
 key in Server Settings → Agent defaults (`/v1/admin/gemini-live-voice/key`); on the host computer it is in
 Settings → Voice. The key is encrypted in `gemini-live-key.json` and never leaves the host.
-`/v1/gemini-live-voice/status` tells each member if the host has a key. When the host has no key, the
-desktop app uses Codex live voice or the normal voice conversation. The web client has no other voice
+`/v1/gemini-live-voice/status` tells each member if the host has a key. When Gemini live voice is on but
+cannot start, the desktop app uses the normal voice conversation and shows a notice with the reason: the host
+has no `gemini-live-voice-v1`, the chat is a thread and the host has no `live-voice-threads-v1`, there is no
+key, or the status check failed. The same reason shows once for each server until it changes, until Gemini
+live voice starts there, or until the app restarts (`live-voice-fallback.ts`). The web client has no other voice
 kind while Gemini live voice is on (its switch turns Codex live voice off), so the voice pill shows
 `error.voice.geminiLive.serverKeyRequired`, which names the next step.
 
