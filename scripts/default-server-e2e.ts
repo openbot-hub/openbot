@@ -605,20 +605,59 @@ await runCauseEffect(online.service.recoverDefault("restore"));
 assert.equal(restarts, 2);
 const rejoined = await sharedDesktop();
 assert.equal(rejoined.list.localServerGone, false);
-await runCauseEffect(rejoined.team.configureWithAccount("Second again", other));
-await runCauseEffect(rejoined.service.delete(LOCAL_SERVER_ID));
+assert.deepEqual(rejoined.team.getIdentity(), secondHost, "a restored server must keep its identity");
+assert.ok(rejoined.state.shouldRegister(other.id, secondHost.serverId));
+assert.equal(rejoined.state.deleted, false);
+user = owner;
+const beside = await sharedDesktop();
+assert.equal(beside.team.sharedWithAnotherAccount, true, "a restored account must keep its data safe");
+user = other;
+const again = await sharedDesktop();
+await runCauseEffect(again.service.delete(LOCAL_SERVER_ID));
+removals.length = 0;
 user = owner;
 const last = await sharedDesktop();
 await runCauseEffect(last.service.delete(LOCAL_SERVER_ID));
 const gone = await sharedDesktop();
 assert.equal(gone.state.deleted, true);
 assert.equal(existsSync(sharedDb), false);
-await runCauseEffect(gone.service.recoverDefault("restore"));
+user = other;
+const goneForOther = await sharedDesktop();
+assert.equal(goneForOther.state.leftHost(other.id)?.serverId, secondHost.serverId);
+await runCauseEffect(goneForOther.service.accountChanged());
+assert.deepEqual(removals, [secondHost.serverId], "a full deletion must keep the removal that still waits");
+assert.equal(goneForOther.state.leftHost(other.id), null);
+user = owner;
+const goneForOwner = await sharedDesktop();
+await runCauseEffect(goneForOwner.service.recoverDefault("restore"));
 assert.equal(await readFile(sharedDb, "utf8"), "both accounts");
 const returned = await sharedDesktop();
 assert.equal(returned.team.getIdentity()?.serverId, firstHost.serverId);
 assert.notEqual(returned.team.leftHost(other.id), null);
-for (const { service } of [firstOwner, leaving, left, stays, online, rejoined, last, gone, returned])
+const sharedTeamFile = join(sharedProfile, TEAM_STORE_FILE);
+const olderRelease = JSON.parse(await readFile(sharedTeamFile, "utf8"));
+olderRelease.hosts.push(olderRelease.leftHosts[0].host);
+await writeFile(sharedTeamFile, JSON.stringify(olderRelease));
+user = other;
+const upgraded = await sharedDesktop();
+assert.equal(upgraded.team.leftHost(other.id), null);
+assert.equal(upgraded.team.getIdentity()?.serverId, secondHost.serverId);
+for (const { service } of [
+  firstOwner,
+  leaving,
+  left,
+  stays,
+  online,
+  rejoined,
+  beside,
+  again,
+  last,
+  gone,
+  goneForOther,
+  goneForOwner,
+  returned,
+  upgraded,
+])
   await runCauseEffect(service.stop());
 const accountServersFile = join(root, "account-servers.json");
 const addressServer = {

@@ -6059,7 +6059,7 @@ export async function createApplicationServices({
           defaultServerDeleted,
           getLocalHostId: () => teamStore.getIdentity()?.serverId ?? null,
           removedLocalHostId: defaultServer?.removedHostId ?? null,
-          leftHost: (accountId) => teamStore.leftHost(accountId),
+          leftHost: (accountId) => teamStore.leftHost(accountId) ?? defaultServer?.leftHost(accountId) ?? null,
           localServerShared: () => teamStore.sharedWithAnotherAccount,
           isOwnerSignedOutHere: (serverId) => teamStore.isInactiveHost(serverId),
           hostedServers: {

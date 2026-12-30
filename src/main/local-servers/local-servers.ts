@@ -438,6 +438,8 @@ export class LocalServers {
     if (operation === "restore" && this.leftDefault()) {
       yield* this.#assertDefaultIdle(primary.owner);
       const { id } = yield* remoteDecode(primary.owner.user).pipe(toLocalServerFailure);
+      const serverId = primary.owner.team.leftServerId(id);
+      if (serverId) yield* primary.state.registerAgain(id, serverId).pipe(toLocalServerFailure);
       yield* primary.owner.team.rejoinSharedHost(id).pipe(toLocalServerFailure);
       primary.restartApp();
       return;

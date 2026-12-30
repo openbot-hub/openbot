@@ -141,11 +141,15 @@ export interface LeftHost {
   serverId: string | null;
 }
 
+interface StoredLeftHost extends LeftHost {
+  host: StoredTeam | null;
+}
+
 interface StoredTeamFile {
   version: 2;
   activeAccountId: string | null;
   hosts: StoredTeam[];
-  leftHosts?: LeftHost[];
+  leftHosts?: StoredLeftHost[];
   legacyImport?: { fingerprint: string; record: StoredTeam };
   replacedHosts?: StoredTeam[];
 }
@@ -269,6 +273,10 @@ export class TeamStore {
         found = true;
         if (isStoredTeamFile(parsed)) {
           this.#file = parsed;
+          if (parsed.leftHosts)
+            parsed.leftHosts = parsed.leftHosts.filter(
+              (left) => !parsed.hosts.some((host) => ownerAccountId(host) === left.accountId),
+            );
         } else if (isStoredTeam(parsed)) {
           this.#file = { version: 2, activeAccountId: ownerAccountId(parsed), hosts: [parsed] };
           migrated = true;
@@ -452,7 +460,21 @@ export class TeamStore {
   }
 
   leftHost(accountId: string | null): LeftHost | null {
+    return this.#leftHost(accountId);
+  }
+
+  #leftHost(accountId: string | null): StoredLeftHost | null {
     return this.#file.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
+
+  get unremovedLeftHosts(): { accountId: string; serverId: string }[] {
+    return (this.#file.leftHosts ?? []).flatMap(({ accountId, serverId }) =>
+      serverId === null ? [] : [{ accountId, serverId }],
+    );
+  }
+
+  leftServerId(accountId: string): string | null {
+    return this.#leftHost(accountId)?.host?.serverId ?? null;
   }
 
   readonly leaveSharedHost = Effect.fn("TeamStore.leaveSharedHost")(
@@ -468,7 +490,7 @@ export class TeamStore {
       this.#file = { ...previous, hosts: previous.hosts.filter((host) => host !== state) };
       this.#state = null;
       this.#bumpAuthRevision();
-      yield* this.#saveLeftHost(user.id, { accountId: user.id, serverId: state?.serverId ?? null }).pipe(
+      yield* this.#saveLeftHost(user.id, { accountId: user.id, serverId: state?.serverId ?? null, host: state }).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             this.#file = previous;
@@ -484,7 +506,8 @@ export class TeamStore {
 
   readonly leftHostRemoved = Effect.fn("TeamStore.leftHostRemoved")(
     function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
-      if (this.leftHost(accountId)) yield* this.#saveLeftHost(accountId, { accountId, serverId: null });
+      const left = this.#leftHost(accountId);
+      if (left) yield* this.#saveLeftHost(accountId, { ...left, serverId: null });
     },
     Effect.provide(TeamStoreFiles.layer),
     Effect.uninterruptible,
@@ -492,7 +515,12 @@ export class TeamStore {
 
   readonly rejoinSharedHost = Effect.fn("TeamStore.rejoinSharedHost")(
     function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
-      yield* this.#saveLeftHost(accountId, null);
+      const host = this.#leftHost(accountId)?.host;
+      const previous = this.#file;
+      if (host) this.#file = { ...previous, hosts: [...previous.hosts, host] };
+      yield* this.#saveLeftHost(accountId, null).pipe(
+        Effect.tapError(() => Effect.sync(() => (this.#file = previous))),
+      );
     },
     Effect.provide(TeamStoreFiles.layer),
     Effect.uninterruptible,
@@ -501,7 +529,7 @@ export class TeamStore {
   readonly #saveLeftHost = Effect.fn("TeamStore.saveLeftHost")(function* (
     this: TeamStore,
     accountId: string,
-    left: LeftHost | null,
+    left: StoredLeftHost | null,
   ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
     const previous = this.#file.leftHosts ?? [];
     this.#file.leftHosts = [...previous.filter((entry) => entry.accountId !== accountId), ...(left ? [left] : [])];
@@ -2052,8 +2080,13 @@ function isStoredTeamFile(value: unknown): value is StoredTeamFile {
   );
 }
 
-function isLeftHost(value: unknown): value is LeftHost {
-  return isDynamicRecord(value) && isString(value.accountId) && (value.serverId === null || isString(value.serverId));
+function isLeftHost(value: unknown): value is StoredLeftHost {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.accountId) &&
+    (value.serverId === null || isString(value.serverId)) &&
+    (value.host === null || isStoredTeam(value.host))
+  );
 }
 
 function isStoredTeam(value: unknown): value is StoredTeam {

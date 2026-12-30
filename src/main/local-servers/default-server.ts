@@ -30,6 +30,7 @@ const deletion = Schema.Struct({
   host: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
   recovery: Schema.NullOr(recoverySchema),
   restored: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
+  leftHosts: Schema.optionalKey(Schema.Array(Schema.Struct({ accountId: Schema.String, serverId: Schema.String }))),
 });
 type Deletion = typeof deletion.Type;
 const decode = Schema.decodeUnknownSync(deletion);
@@ -42,6 +43,8 @@ export interface DefaultServerOwner {
     | "withDefaultServerDeletion"
     | "sharedWithAnotherAccount"
     | "leftHost"
+    | "leftServerId"
+    | "unremovedLeftHosts"
     | "leaveSharedHost"
     | "leftHostRemoved"
     | "rejoinSharedHost"
@@ -133,6 +136,21 @@ export class DefaultServer {
     (operation) => this.#writes.withPermit(operation),
   );
 
+  readonly registerAgain = Effect.fn("DefaultServer.registerAgain")(
+    function* (this: DefaultServer, accountId: string, serverId: string) {
+      const restored = { accountId, serverId };
+      yield* writeJsonFileAtomically(this.#path, { version: 1, host: null, recovery: null, restored }).pipe(
+        toRemoteWorkflowError,
+      );
+      this.#restored = restored;
+    },
+    (operation) => this.#writes.withPermit(operation),
+  );
+
+  leftHost(accountId: string | null): { accountId: string; serverId: string } | null {
+    return this.#deleted?.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
+
   get removedHostId(): string | null {
     return this.#deleted?.host?.serverId ?? null;
   }
@@ -220,6 +238,7 @@ export class DefaultServer {
         version: 1,
         host,
         restored: null,
+        leftHosts: actions.team.unremovedLeftHosts,
         recovery: {
           id: randomUUID(),
           accountId: owner.id,
@@ -408,7 +427,13 @@ export class DefaultServer {
       remove: (serverId: string) => Effect.Effect<void, RemoteWorkflowError>,
     ) {
       const state = this.#deleted;
-      if (this.#restarting || state?.host?.accountId !== accountId) return;
+      if (this.#restarting || !state) return;
+      const left = this.leftHost(accountId);
+      if (left) {
+        yield* remove(left.serverId);
+        yield* this.#save({ ...state, leftHosts: (state.leftHosts ?? []).filter((entry) => entry !== left) });
+      }
+      if (state.host?.accountId !== accountId) return;
       yield* remove(state.host.serverId);
       yield* this.#save({ ...state, host: null });
     },
