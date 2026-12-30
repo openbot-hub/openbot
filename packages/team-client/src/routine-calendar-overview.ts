@@ -55,7 +55,7 @@ function isFrequentSchedule(schedule: RoutineSchedule): boolean {
   );
 }
 
-function isUsualSchedule(schedule: RoutineSchedule): boolean {
+export function isUsualSchedule(schedule: RoutineSchedule): boolean {
   switch (schedule.kind) {
     case "hourly":
     case "daily":
@@ -91,7 +91,10 @@ interface MonthDay {
   marks: DayMark[];
 }
 
-function localDays({ from, to }: CalendarRange, timeZone: string): { day: CalendarDay; start: number; end: number }[] {
+export function localCalendarDays(
+  { from, to }: CalendarRange,
+  timeZone: string,
+): { day: CalendarDay; start: number; end: number }[] {
   const dayOf = dayFinder(timeZone);
   const last = to.getTime();
   const days: { day: CalendarDay; start: number; end: number }[] = [];
@@ -116,7 +119,7 @@ function wants(filter: CalendarOverviewFilter, outcome: RoutineCalendarOutcome):
   return filter.statuses === null || filter.statuses.has(outcome);
 }
 
-function sameOwner(left: RoutineCalendarOwner, right: RoutineCalendarOwner): boolean {
+export function sameCalendarOwner(left: RoutineCalendarOwner, right: RoutineCalendarOwner): boolean {
   return left.kind === "agent"
     ? right.kind === "agent" && left.agentId === right.agentId
     : right.kind === "channel" && left.channelId === right.channelId;
@@ -128,7 +131,7 @@ export function routineCalendarMonth(
   timeZone: string,
   filter: CalendarOverviewFilter,
 ) {
-  const days = localDays(range, timeZone).map(
+  const days = localCalendarDays(range, timeZone).map(
     (day): MonthDay => ({
       ...day,
       count: 0,
@@ -229,7 +232,7 @@ export function routineCalendarMonth(
 }
 
 function mark(marks: DayMark[], at: number, owner: RoutineCalendarOwner): void {
-  const known = marks.findIndex((item) => sameOwner(item.owner, owner));
+  const known = marks.findIndex((item) => sameCalendarOwner(item.owner, owner));
   if (known >= 0) {
     if ((marks[known]?.at ?? 0) <= at) return;
     marks.splice(known, 1);

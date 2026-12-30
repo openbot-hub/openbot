@@ -93,7 +93,7 @@ export async function routeRoutineCalendar(
   const pageInput = paged ? parseCalendarPage(body, input) : null;
   const owners = visibleOwners(context, agents, channels, hiddenAgentIds);
   if (paged && isDynamicRecord(body) && body.overview !== undefined) {
-    const overview = await calendarOverview(agents, owners, overviewRequest(body.overview, input, body.timeZone));
+    const overview = await calendarOverview(agents, owners, overviewRequest(body.overview, body.timeZone));
     const page: RoutineCalendarPage = {
       routines: [],
       runs: [],
@@ -283,11 +283,14 @@ interface OverviewRequest extends CalendarRange {
   cursor: CalendarDayCursor | null;
 }
 
-function overviewRequest(value: unknown, { from, to }: CalendarRange, timeZone: unknown = "UTC"): OverviewRequest {
+function overviewRequest(value: unknown, timeZone: unknown = "UTC"): OverviewRequest {
   try {
     if (!isDynamicRecord(value) || !isOneOf(["month", "day", "agents"] as const, value.kind))
       throw new Error("Invalid routine overview.");
     const { kind, agentIds, statuses, frequent, part, cursor } = value;
+    const range = parseRoutineCalendar(value);
+    const from = new Date(range.from);
+    const to = new Date(range.to);
     if (kind === "day" && to.getTime() - from.getTime() > LONGEST_DAY_MS) throw new Error("Invalid routine day.");
     if (!(isString(timeZone) && validTimezone(timeZone))) throw new Error("Invalid time zone.");
     if (

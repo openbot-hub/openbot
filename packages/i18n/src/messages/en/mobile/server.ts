@@ -434,6 +434,9 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.routines.inHoursMinutes": "In {hours} h {minutes} min",
   "mobile.server.routines.completedTitle": "Completed",
   "mobile.server.routines.frequentTitle": "Frequent",
+  "mobile.server.routines.filterNeedsUpdate": "This server has too many runs for filters. Update OpenBot on the host.",
+  "mobile.server.routines.partialDay":
+    "This server has more runs than its version can list here. Update OpenBot on the host to see all of them.",
   "mobile.server.routines.status.active": "Active",
   "mobile.server.routines.status.paused": "Paused",
   "mobile.server.routines.status.failed": "Failed",

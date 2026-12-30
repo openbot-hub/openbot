@@ -326,6 +326,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "{hours} 時間 {minutes} 分後",
   "mobile.server.routines.completedTitle": "完了",
   "mobile.server.routines.frequentTitle": "高頻度",
+  "mobile.server.routines.filterNeedsUpdate":
+    "このサーバーは実行が多すぎるため、フィルターを使えません。ホストの OpenBot を更新してください。",
+  "mobile.server.routines.partialDay":
+    "このサーバーには、現在のバージョンで表示できる数を超える実行があります。すべて表示するには、ホストの OpenBot を更新してください。",
   "mobile.server.routines.status.active": "有効",
   "mobile.server.routines.status.paused": "一時停止中",
   "mobile.server.routines.status.failed": "失敗",

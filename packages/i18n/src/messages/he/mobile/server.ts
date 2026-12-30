@@ -336,6 +336,9 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "בעוד {hours} שע׳ ו-{minutes} דק׳",
   "mobile.server.routines.completedTitle": "הושלמו",
   "mobile.server.routines.frequentTitle": "תכופות",
+  "mobile.server.routines.filterNeedsUpdate": "בשרת הזה יש יותר מדי הרצות בשביל מסננים. יש לעדכן את OpenBot במארח.",
+  "mobile.server.routines.partialDay":
+    "בשרת הזה יש יותר הרצות ממה שהגרסה שלו יכולה להציג כאן. כדי לראות את כולן, יש לעדכן את OpenBot במארח.",
   "mobile.server.routines.status.active": "פעילה",
   "mobile.server.routines.status.paused": "מושהית",
   "mobile.server.routines.status.failed": "נכשלה",

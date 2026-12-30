@@ -437,6 +437,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "Dalam {hours} jam {minutes} mnt",
   "mobile.server.routines.completedTitle": "Selesai",
   "mobile.server.routines.frequentTitle": "Sering",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Server ini memiliki terlalu banyak pelaksanaan untuk filter. Perbarui OpenBot di host.",
+  "mobile.server.routines.partialDay":
+    "Server ini memiliki lebih banyak pelaksanaan daripada yang dapat ditampilkan versinya di sini. Perbarui OpenBot di host untuk melihat semuanya.",
   "mobile.server.routines.status.active": "Aktif",
   "mobile.server.routines.status.paused": "Dijeda",
   "mobile.server.routines.status.failed": "Gagal",

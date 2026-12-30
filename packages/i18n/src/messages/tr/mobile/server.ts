@@ -329,6 +329,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "{hours} sa {minutes} dk sonra",
   "mobile.server.routines.completedTitle": "Tamamlanan",
   "mobile.server.routines.frequentTitle": "Sık",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Bu sunucuda filtreler için çok fazla çalıştırma var. Ana bilgisayardaki OpenBot'u güncelleyin.",
+  "mobile.server.routines.partialDay":
+    "Bu sunucuda, sürümünün burada listeleyebileceğinden fazla çalıştırma var. Tümünü görmek için ana bilgisayardaki OpenBot'u güncelleyin.",
   "mobile.server.routines.status.active": "Etkin",
   "mobile.server.routines.status.paused": "Duraklatıldı",
   "mobile.server.routines.status.failed": "Başarısız",

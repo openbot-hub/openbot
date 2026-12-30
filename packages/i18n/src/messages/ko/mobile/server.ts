@@ -321,6 +321,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "{hours}시간 {minutes}분 후",
   "mobile.server.routines.completedTitle": "완료",
   "mobile.server.routines.frequentTitle": "자주 실행",
+  "mobile.server.routines.filterNeedsUpdate":
+    "이 서버는 실행이 너무 많아 필터를 사용할 수 없어요. 호스트의 OpenBot을 업데이트하세요.",
+  "mobile.server.routines.partialDay":
+    "이 서버에는 현재 버전이 여기에 표시할 수 있는 것보다 많은 실행이 있어요. 모두 보려면 호스트의 OpenBot을 업데이트하세요.",
   "mobile.server.routines.status.active": "활성",
   "mobile.server.routines.status.paused": "일시 정지됨",
   "mobile.server.routines.status.failed": "실패",

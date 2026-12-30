@@ -30484,7 +30484,7 @@ try {
       call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
         token,
         ...onOverview,
-        json: { ...asked, kind: "records", timeZone: "UTC", overview: { kind, ...filter } },
+        json: { ...range(start, start + day), kind: "day", timeZone: "UTC", overview: { kind, ...asked, ...filter } },
       });
     const pageOf = (reply: Reply) => decodeRoutineCalendarPage(pageCodec.response(reply.status, reply.body));
     const monthOf = (reply: Reply) => {
@@ -30500,7 +30500,7 @@ try {
     const overviewUnsupported = await call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
       token: adaToken,
       ...onCalendar,
-      json: { ...future, kind: "records", overview: { kind: "month" } },
+      json: { ...future, kind: "week", overview: { kind: "month", ...future } },
     });
     const badOverviews = [
       await overview("year", adaToken),

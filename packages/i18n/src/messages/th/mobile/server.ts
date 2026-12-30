@@ -315,6 +315,9 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "ในอีก {hours} ชม. {minutes} นาที",
   "mobile.server.routines.completedTitle": "เสร็จแล้ว",
   "mobile.server.routines.frequentTitle": "บ่อย",
+  "mobile.server.routines.filterNeedsUpdate": "เซิร์ฟเวอร์นี้มีการรันมากเกินไปสำหรับตัวกรอง อัปเดต OpenBot บนโฮสต์",
+  "mobile.server.routines.partialDay":
+    "เซิร์ฟเวอร์นี้มีการรันมากกว่าที่เวอร์ชันของเซิร์ฟเวอร์จะแสดงที่นี่ได้ อัปเดต OpenBot บนโฮสต์เพื่อดูทั้งหมด",
   "mobile.server.routines.status.active": "ทำงานอยู่",
   "mobile.server.routines.status.paused": "หยุดชั่วคราว",
   "mobile.server.routines.status.failed": "ไม่สำเร็จ",

@@ -6,6 +6,7 @@ import {
   calendarDayOf,
   calendarMonthStart,
 } from "@openbot/team-client/routine-calendar-dates";
+import { HostUpdateNeededError } from "@openbot/team-client/routine-calendar-older-host";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -315,6 +316,7 @@ function Schedule({ serverId }: { serverId: string }) {
           noRoutines={monthQuery.data?.total === 0}
           hiddenBottom={range === "month" ? (grid.weeks - 1) * cellHeight : 0}
           monthFailed={monthQuery.isError}
+          monthNeedsUpdate={monthQuery.error instanceof HostUpdateNeededError}
           monthRetrying={monthQuery.isError && monthQuery.isFetching}
           onRetryMonth={retryMonth}
           filter={filter}

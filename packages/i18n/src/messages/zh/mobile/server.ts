@@ -325,6 +325,9 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "{hours} 小时 {minutes} 分钟后",
   "mobile.server.routines.completedTitle": "已完成",
   "mobile.server.routines.frequentTitle": "频繁",
+  "mobile.server.routines.filterNeedsUpdate": "此服务器的运行次数过多，无法使用筛选。请在主机上更新 OpenBot。",
+  "mobile.server.routines.partialDay":
+    "此服务器的运行次数超出其版本在此处可列出的数量。请在主机上更新 OpenBot 以查看全部。",
   "mobile.server.routines.status.active": "已启用",
   "mobile.server.routines.status.paused": "暂停中",
   "mobile.server.routines.status.failed": "未成功",

@@ -327,6 +327,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "Em {hours} h {minutes} min",
   "mobile.server.routines.completedTitle": "Concluídas",
   "mobile.server.routines.frequentTitle": "Frequentes",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Este servidor tem execuções demais para usar filtros. Atualize o OpenBot no host.",
+  "mobile.server.routines.partialDay":
+    "Este servidor tem mais execuções do que a versão dele consegue listar aqui. Atualize o OpenBot no host para ver todas.",
   "mobile.server.routines.status.active": "Ativa",
   "mobile.server.routines.status.paused": "Pausada",
   "mobile.server.routines.status.failed": "Falhou",

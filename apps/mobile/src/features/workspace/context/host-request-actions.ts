@@ -310,7 +310,6 @@ import {
   decodeRoutineCalendarPage,
   ROUTINE_CALENDAR_PAGE_ROUTE,
   ROUTINE_CALENDAR_PAGES_CAPABILITY,
-  type RoutineCalendarPage,
 } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import {
   decodeCompactRoutineCalendar,
@@ -421,9 +420,14 @@ import {
   type RoutineCalendarSource,
   readCalendarRecords,
   splitHostRoutineCalendar,
-  visitCalendarRecords,
   visitRoutineCalendar,
 } from "@openbot/team-client/routine-calendar";
+import {
+  calendarWeeks,
+  type OlderHostFilter,
+  olderHostDay,
+  olderHostMonth,
+} from "@openbot/team-client/routine-calendar-older-host";
 import {
   parseCalendarDayCursor,
   routineCalendarDay,
@@ -1054,46 +1058,48 @@ export function createHostRequestActions({
     );
   const calendarOverview = async <Kind extends RoutineCalendarOverviewKind>(
     serverId: string,
+    kind: CalendarPageKind,
     input: RoutineCalendarInput,
     request: RoutineCalendarOverviewRequest & { kind: Kind; timeZone?: string },
   ) => {
     if (!has(serverId, ROUTINE_CALENDAR_PAGES_CAPABILITY)) return { overview: null, firstPage: null };
-    const firstPage = await calendarPage(serverId, input, "records", null, request);
+    const firstPage = await calendarPage(serverId, input, kind, null, request);
     return { overview: overviewOfKind(firstPage.overview, request.kind), firstPage };
+  };
+  const channelsWithAgents = async (serverId: string, wanted: ReadonlySet<string> | null): Promise<Set<string>> => {
+    if (!wanted || !has(serverId, CHANNEL_CHATS_CAPABILITY)) return new Set();
+    const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
+    const channels = await reads("GET", CHANNEL_ROUTES.list, decodeChannelSummaries);
+    return new Set(
+      channels.filter(({ members }) => members.some(({ agentId }) => wanted.has(agentId))).map(({ id }) => id),
+    );
+  };
+  const olderHostFilter = async (serverId: string, filter: RoutineCalendarFilter): Promise<OlderHostFilter> => {
+    const wanted = filter.agentIds ? new Set(filter.agentIds) : null;
+    const channels = await channelsWithAgents(serverId, wanted);
+    return {
+      ...calendarFilter(filter),
+      keeps: wanted
+        ? (owner) => (owner.kind === "agent" ? wanted.has(owner.agentId) : channels.has(owner.channelId))
+        : null,
+    };
   };
   const visitOlderHostCalendar = async (
     serverId: string,
     range: CalendarRange,
     now: Date,
     agentIds: readonly string[] | undefined,
-    firstPage: RoutineCalendarPage | null,
     visit: (row: CalendarRow) => void,
   ) => {
     const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
     const wanted = agentIds ? new Set(agentIds) : null;
-    const wantedChannels = new Set<string>();
-    if (wanted && has(serverId, CHANNEL_CHATS_CAPABILITY))
-      for (const channel of await reads("GET", CHANNEL_ROUTES.list, decodeChannelSummaries))
-        if (channel.members.some(({ agentId }) => wanted.has(agentId))) wantedChannels.add(channel.id);
+    const wantedChannels = await channelsWithAgents(serverId, wanted);
     const visitWanted = (row: CalendarRow) => {
       const { owner } = row.routine;
       if (!wanted || (owner.kind === "agent" ? wanted.has(owner.agentId) : wantedChannels.has(owner.channelId)))
         visit(row);
     };
     const input = { from: range.from.toISOString(), to: range.to.toISOString() };
-    if (firstPage) {
-      await runTeamRequest(
-        visitCalendarRecords(
-          (cursor) =>
-            Effect.tryPromise({
-              try: async () => (cursor ? calendarPage(serverId, input, "records", cursor) : firstPage),
-              catch: (cause) => new TeamRequestError({ cause }),
-            }),
-          visitWanted,
-        ),
-      );
-      return;
-    }
     const pastEnd = Math.max(range.from.getTime() + 1, Math.min(range.to.getTime(), now.getTime()));
     const past = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
       ? await hostRoutineCalendar({ from: input.from, to: new Date(pastEnd).toISOString() }, serverId)
@@ -1974,38 +1980,57 @@ export function createHostRequestActions({
     },
     loadRoutineMonth: async ({ from, to, timeZone, ...filter }, serverId) => {
       await whenConnected(serverId);
+      const range = { from: new Date(from), to: new Date(to) };
       const { overview, firstPage } = await calendarOverview(
         serverId,
-        { from, to },
-        { ...filter, kind: "month", timeZone },
+        "week",
+        calendarWeeks(range, timeZone)[0] ?? { from, to },
+        { ...filter, kind: "month", from, to, timeZone },
       );
       if (overview) return overview;
-      const range = { from: new Date(from), to: new Date(to) };
-      const now = new Date(firstPage?.asOf ?? Date.now());
+      if (firstPage)
+        return olderHostMonth(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          timeZone,
+          await olderHostFilter(serverId, filter),
+          firstPage,
+        );
+      const now = new Date();
       const month = routineCalendarMonth(range, now, timeZone, calendarFilter(filter));
-      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, firstPage, month.add);
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, month.add);
       return month.result();
     },
     loadRoutineDay: async ({ from, to, part, cursor, ...filter }, serverId) => {
       await whenConnected(serverId);
+      const range = { from: new Date(from), to: new Date(to) };
       const { overview, firstPage } = await calendarOverview(
         serverId,
+        "day",
         { from, to },
-        { ...filter, kind: "day", ...(part ? { part } : {}), ...(cursor ? { cursor } : {}) },
+        { ...filter, kind: "day", from, to, ...(part ? { part } : {}), ...(cursor ? { cursor } : {}) },
       );
       if (overview) return overview;
-      const range = { from: new Date(from), to: new Date(to) };
       const start = cursor ? parseCalendarDayCursor(cursor) : null;
-      const now = new Date(start?.asOf ?? firstPage?.asOf ?? Date.now());
+      if (firstPage)
+        return olderHostDay(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          await olderHostFilter(serverId, filter),
+          part ?? null,
+          start,
+          firstPage,
+        );
+      const now = new Date(start?.asOf ?? Date.now());
       const day = routineCalendarDay(range, now, calendarFilter(filter));
-      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, firstPage, day.add);
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, day.add);
       return day.result(part ?? null, start);
     },
     loadRoutineAgentCounts: async (serverId) => {
       await whenConnected(serverId);
       const now = Date.now();
       const range = { from: new Date(now).toISOString(), to: new Date(now + 1).toISOString() };
-      const { overview } = await calendarOverview(serverId, range, { kind: "agents" });
+      const { overview } = await calendarOverview(serverId, "drawer", range, { kind: "agents", ...range });
       return overview?.agents ?? null;
     },
     loadHostAnalytics: (input, serverId) =>

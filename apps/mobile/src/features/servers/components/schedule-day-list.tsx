@@ -4,6 +4,7 @@ import {
   type RoutineCalendarDayPart,
 } from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import { type CalendarDay, calendarDayDate } from "@openbot/team-client/routine-calendar-dates";
+import { HostUpdateNeededError } from "@openbot/team-client/routine-calendar-older-host";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -87,6 +88,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
   noRoutines,
   hiddenBottom,
   monthFailed,
+  monthNeedsUpdate,
   monthRetrying,
   onRetryMonth,
   filter,
@@ -100,6 +102,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
   noRoutines: boolean;
   hiddenBottom: number;
   monthFailed: boolean;
+  monthNeedsUpdate: boolean;
   monthRetrying: boolean;
   onRetryMonth: () => void;
   filter: ScheduleFilter;
@@ -110,7 +113,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
   const queryScope = useQueryScope();
   const { loadRoutineDay } = useMobileWorkspaceActions();
   const { queryKey, queryFn } = scheduleDayQuery(queryScope, serverId, day, filter, loadRoutineDay);
-  const { data, isPending, isError, isFetching, refetch } = useQuery({
+  const { data, error, isPending, isError, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: () => queryFn({ pageParam: "" }),
     enabled: online && !empty,
@@ -183,6 +186,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
   };
 
   const filtered = scheduleFilterCount(filter) > 0;
+  const needsUpdate = monthNeedsUpdate || error instanceof HostUpdateNeededError;
   const longDay = format.date(calendarDayDate(day), {
     weekday: "long",
     month: "long",
@@ -208,7 +212,11 @@ export const ScheduleDayList = memo(function ScheduleDayList({
       onViewableItemsChanged={onViewableItemsChanged}
       ListHeaderComponent={
         <>
-          {monthFailed ? (
+          {needsUpdate ? (
+            <Typography.Paragraph className="px-5 pt-5 text-grouped-secondary" style={typeScale.body}>
+              {t("mobile.server.routines.filterNeedsUpdate")}
+            </Typography.Paragraph>
+          ) : monthFailed ? (
             <View className="px-5 pt-4">
               <RetryLine
                 message={t("mobile.server.routines.loadFailed")}
@@ -241,7 +249,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
               )}
             </Typography.Paragraph>
           )}
-          {ready && filtered ? (
+          {(ready || needsUpdate) && filtered ? (
             <Pressable
               accessibilityRole="button"
               className="min-h-11 justify-center"
@@ -256,7 +264,7 @@ export const ScheduleDayList = memo(function ScheduleDayList({
         </View>
       }
       ListFooterComponent={
-        isError && !monthFailed ? (
+        isError && !monthFailed && !needsUpdate ? (
           <View className="px-5 pt-4">
             <RetryLine
               message={t("mobile.server.routines.loadFailed")}
@@ -264,6 +272,10 @@ export const ScheduleDayList = memo(function ScheduleDayList({
               onRetry={() => void refetch()}
             />
           </View>
+        ) : data?.partial ? (
+          <Typography.Paragraph className="px-5 pt-6 text-grouped-secondary" style={typeScale.preview}>
+            {t("mobile.server.routines.partialDay")}
+          </Typography.Paragraph>
         ) : undefined
       }
     />

@@ -403,6 +403,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "بعد {hours} س و{minutes} د",
   "mobile.server.routines.completedTitle": "مكتملة",
   "mobile.server.routines.frequentTitle": "متكررة",
+  "mobile.server.routines.filterNeedsUpdate":
+    "يحتوي هذا الخادم على تشغيلات كثيرة جدًا لاستخدام التصفية. حدّث OpenBot على المضيف.",
+  "mobile.server.routines.partialDay":
+    "يحتوي هذا الخادم على تشغيلات أكثر مما يمكن لإصداره عرضه هنا. حدّث OpenBot على المضيف لرؤيتها كلها.",
   "mobile.server.routines.status.active": "نشطة",
   "mobile.server.routines.status.paused": "متوقفة مؤقتًا",
   "mobile.server.routines.status.failed": "فشلت",

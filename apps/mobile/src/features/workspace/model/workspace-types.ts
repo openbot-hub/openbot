@@ -863,7 +863,7 @@ export interface MobileWorkspaceContextValue {
   loadRoutineDay: (
     input: RoutineCalendarInput & RoutineCalendarFilter & { part?: RoutineCalendarDayPart; cursor?: string },
     serverId: string,
-  ) => Promise<RoutineCalendarDay>;
+  ) => Promise<RoutineCalendarDay & { partial?: true }>;
   loadRoutineAgentCounts: (serverId: string) => Promise<RoutineCalendarAgentCount[] | null>;
   loadAgentAnalytics: (input: AgentAnalyticsInput, serverId: string) => Promise<AgentAnalytics | null>;
   loadHostAnalytics: (input: HostAnalyticsInput, serverId: string) => Promise<HostAnalytics | null>;

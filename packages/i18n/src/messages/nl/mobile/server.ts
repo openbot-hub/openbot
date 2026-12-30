@@ -326,6 +326,10 @@ export const messages = {
   "mobile.server.routines.inHoursMinutes": "Over {hours} u {minutes} min",
   "mobile.server.routines.completedTitle": "Voltooid",
   "mobile.server.routines.frequentTitle": "Frequent",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Deze server heeft te veel runs voor filters. Werk OpenBot op de host bij.",
+  "mobile.server.routines.partialDay":
+    "Deze server heeft meer runs dan zijn versie hier kan tonen. Werk OpenBot op de host bij om ze allemaal te zien.",
   "mobile.server.routines.status.active": "Actief",
   "mobile.server.routines.status.paused": "Gepauzeerd",
   "mobile.server.routines.status.failed": "Mislukt",

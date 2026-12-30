@@ -84,6 +84,8 @@ export type RoutineCalendarOverviewKind = "month" | "day" | "agents";
 
 export interface RoutineCalendarOverviewRequest extends RoutineCalendarFilter {
   kind: RoutineCalendarOverviewKind;
+  from: string;
+  to: string;
   part?: RoutineCalendarDayPart;
   cursor?: string;
 }
@@ -94,7 +96,7 @@ export type RoutineCalendarOverview =
   | { kind: "agents"; agents: RoutineCalendarAgentCount[] };
 
 export const calendarOverviewRequest = fields(
-  { kind: oneOf("month", "day", "agents") },
+  { kind: oneOf("month", "day", "agents"), from: string(40), to: string(40) },
   {
     agentIds: list(identifier, ROUTINE_CALENDAR_OVERVIEW_LIMITS.filterAgents),
     statuses: list(oneOf(...ROUTINE_CALENDAR_OUTCOMES), ROUTINE_CALENDAR_OUTCOMES.length),
