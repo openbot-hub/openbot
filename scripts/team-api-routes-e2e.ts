@@ -3658,16 +3658,16 @@ const mailbox: TeamApiMailbox = {
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"
-        ? { path: attachmentPath, mimeType: "text/plain", name: "$report one.txt" }
-        : id === "att-asar"
-          ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+        ? { path: attachmentPath, mimeType: "text/plain", name: "$report's one.txt" }
         : id === "att-picture"
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
             : id === "att-video" || id === "att-video-no-picture"
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
-              : null,
+              : id === "att-asar"
+                ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+                : null,
     ),
 };
 
@@ -27727,7 +27727,7 @@ try {
       download.status === 200 &&
         download.text === attachmentBytes &&
         download.headers.get("content-type") === "text/plain" &&
-        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%20one.txt",
+        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%27s%20one.txt",
       { status: download.status, headers: Object.fromEntries(download.headers) },
     );
     const archive = await call("GET", TEAM_API_ROUTES.attachment("att-asar"), { token: bobToken });

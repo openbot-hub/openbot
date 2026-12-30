@@ -95,7 +95,7 @@ export async function routeFiles(
         (size) => ({
           "Content-Type": attachment.mimeType || "application/octet-stream",
           "Content-Length": String(size),
-          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileNameOutsideAsarArchives(attachment.name))}`,
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileNameOutsideAsarArchives(attachment.name)).replaceAll("'", "%27")}`,
         }),
         range,
         null,
