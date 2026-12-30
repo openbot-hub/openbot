@@ -2668,7 +2668,22 @@ try {
     false,
   );
   await reviewPlans([tashkentAirport, schedules.uz.another[1]], "uz", schedules.en, corrected("uz"));
-  pass("Compare Uzbek airports by city");
+  const tashkentIntlAirport = schedules.uz.another[0].replace("Toshkentga", "Toshkent xalqaro aeroportiga");
+  await reviewPlans(
+    [tashkentIntlAirport, schedules.uz.another[1].replace("Toshkentda", "Samarqand xalqaro aeroportida")],
+    "uz",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans([tashkentIntlAirport, schedules.uz.another[1]], "uz", schedules.en, corrected("uz"));
+  await reviewPlans(
+    ["Toshkentga ertaga soat 14:20 da yetib boraman.", schedules.uz.another[1]],
+    "uz",
+    schedules.en,
+    corrected("uz"),
+  );
+  pass("Compare Uzbek airports by city and keep a leading city before ertaga");
 
   await reviewPlans([schedules.uz.arrival, "Ertaga soat 13:35 da Berlinda uchrashuvim yoʻq."], "uz", null, null, false);
   await reviewPlans(

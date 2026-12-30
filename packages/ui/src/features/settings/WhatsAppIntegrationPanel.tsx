@@ -1,3 +1,4 @@
+import type { AppLanguage } from "@openbot/contracts/app-language";
 import type {
   MessagingConnection,
   StartWhatsAppLinkInput,
@@ -485,6 +486,8 @@ function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
   return agent ? [agent] : [];
 }
 
+const WITHOUT_UZBEK: readonly AppLanguage[] = ["uz"];
+
 function FailureNoticeSettings(props: {
   number: string;
   notices: WhatsAppFailureNotices;
@@ -495,6 +498,7 @@ function FailureNoticeSettings(props: {
 }) {
   const { t } = useText();
   const forNumber = (action: string) => t("connector.whatsapp.rowAction", { action, name: props.number });
+  const excluded = () => (props.languageUz !== true && props.notices.language !== "uz" ? WITHOUT_UZBEK : undefined);
   return (
     <>
       <SwitchField
@@ -523,7 +527,7 @@ function FailureNoticeSettings(props: {
           <LanguageSelect
             label={forNumber(t("connector.whatsapp.failureLanguage"))}
             value={props.notices.language}
-            exclude={props.languageUz !== true && props.notices.language !== "uz" ? ["uz"] : undefined}
+            exclude={excluded()}
             disabled={props.busy}
             onChange={(language) => {
               if (language !== props.notices.language) props.onChange({ language });

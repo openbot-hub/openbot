@@ -168,27 +168,34 @@ function places(text: string) {
       /^(?:soat|vaqt|bosh|xona|ofis|bekat|aeroport|uy|ish|men|sen|biz|siz|bir|yer|qayer|bun|shun|daqi|vokzal|mehmonxona|shahar|markaz)$/u;
     const facilityPlace =
       /^(?:aeroporti?|vokzali?|bekati?|stansiyasi?|ofisi?|markazi?|mehmonxonasi?|shahri?|uyi?|xonasi?)$/u;
-    for (const [full, before, place] of phrase.matchAll(
-      /(?:(?<=^|\s)([\p{L}\p{M}]{3,})\s+)?([\p{L}\p{M}]{3,})(?:ga|ka|qa|da)(?!\p{L})/gu,
-    )) {
+    const facilityModifier =
+      /^(?:xalqaro|yangi|eski|katta|kichik|markaziy|janubiy|shimoliy|sharqiy|g[\u02bb\u2018\u2019']arbiy)$/u;
+    for (const match of phrase.matchAll(/\b([\p{L}\p{M}]{3,})(?:ga|ka|qa|da)(?!\p{L})/gu)) {
+      const [full, place] = match;
       if (!place) continue;
       if (facilityPlace.test(place)) {
+        const wordsBefore = phrase
+          .slice(0, match.index ?? 0)
+          .trimEnd()
+          .split(/\s+/u);
+        while (wordsBefore.length && facilityModifier.test(wordsBefore[wordsBefore.length - 1] ?? ""))
+          wordsBefore.pop();
+        const before = wordsBefore[wordsBefore.length - 1];
         if (
           before &&
+          /^[\p{L}\p{M}]{3,}$/u.test(before) &&
           !calendarDayWord(before) &&
           !meeting.test(before) &&
           !arrival.test(before) &&
           !uzbekPlan.test(before) &&
           !genericPlace.test(before) &&
-          !/^(?:yangi|eski|katta|kichik|markaziy|janubiy|shimoliy|sharqiy|g[\u02bb\u2018\u2019']arbiy|bilan|uchun|mening|bizning)$/u.test(
-            before,
-          )
+          !/^(?:bilan|uchun|mening|bizning)$/u.test(before)
         )
           names.push(before);
         continue;
       }
       if (
-        calendarDayWord(full.slice(full.lastIndexOf(" ") + 1)) ||
+        calendarDayWord(full) ||
         calendarDayWord(place) ||
         meeting.test(place) ||
         arrival.test(place) ||

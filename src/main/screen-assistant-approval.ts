@@ -25,7 +25,7 @@ const YES = words(`
   ใช่ ใช่ครับ ใช่ค่ะ ได้ ได้เลย ได้ครับ ได้ค่ะ ตกลง ยืนยัน โอเค อนุมัติ
 `);
 
-const FAINT_YES = words("fine perfect exactly correct genau exactement prima yaxshi");
+const FAINT_YES = words("fine perfect exactly correct genau exactement prima ha bajar yaxshi");
 const DOUBTFUL_WORDS = words("so well oh right hmm um but maybe");
 
 const YES_PHRASES = [
