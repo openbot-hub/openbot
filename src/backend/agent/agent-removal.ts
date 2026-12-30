@@ -282,7 +282,8 @@ export class AgentRemoval {
       }));
     const archive = Effect.forEach(
       chats,
-      ({ agentId, sessions }) => this.#threads.archiveDeletedChat(sessions, this.#hooks.chatClient(agentId, "codex")),
+      ({ agentId, sessions }) =>
+        this.#threads.archiveLastCodexSession(sessions, this.#hooks.chatClient(agentId, "codex")),
       { discard: true },
     );
     yield* this.#providerStep(

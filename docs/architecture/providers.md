@@ -788,9 +788,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   Codex session (`ThreadLifecycle.archiveCodexSession`), so the session leaves the Codex list and its writer lock
   ends (#37080). Work in the agent's other threads does not delay it. A Codex archive ends the subagents and
   the background terminals of the thread. So a session with one of them stays open (`archiveEndsWork`), and the
-  idle release archives it after they end. `provider-archive-retries.json` keeps each archive with its time
-  until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
-  next Codex session start or resume tries again. It drops the archive if the session has a turn that started
+  idle release archives it after they end. A skill or MCP server change makes the session inactive, and only the next
+  session of the thread archives it. So for a thread with no active Codex session, the archive takes its last Codex
+  session, but not when another Codex app continued it (#45098). `provider-archive-retries.json` keeps each
+  archive until Codex does it: when Codex is not running or stops first, or another Codex app holds the session,
+  the next Codex session start or resume tries again. It drops the archive if the session has a turn that started
   later. A restore also drops it, and the next turn sends `thread/unarchive`. When Codex answers
   `no archived rollout found`, OpenBot tries the resume once more, because another Codex app can have restored
   the session. If Codex still says that the session is archived, it is a missing session: the thread gets a new
