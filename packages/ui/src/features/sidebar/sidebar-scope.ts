@@ -223,6 +223,19 @@ export function createSidebarScope(props: SidebarProps) {
         : `[data-chat-id="${CSS.escape(item.id)}"]`;
     onSettled(() => {
       let target = agentList?.querySelector<HTMLElement>(`${selector} .agent-row`);
+      if (!target?.isConnected && !(placement === "top" && pinned)) {
+        let sectionId: string | null = assignedSectionId(item.id);
+        while (sectionId) {
+          const toggle = agentList?.querySelector<HTMLElement>(
+            `[data-section-id="${CSS.escape(sectionId)}"] > header .sidebar-section-toggle`,
+          );
+          if (toggle?.isConnected) {
+            target = toggle;
+            break;
+          }
+          sectionId = sectionParent(sectionId);
+        }
+      }
       if (!target?.isConnected) return;
       let collapsed = target.closest(SIDEBAR_DRAG_SELECTORS.closedBody);
       while (collapsed) {

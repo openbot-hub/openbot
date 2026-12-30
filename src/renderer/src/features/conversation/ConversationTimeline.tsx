@@ -186,6 +186,20 @@ function routineMarkerAvailable(
 
 const REPLY_KINDS: ReadonlySet<MessageKind> = new Set(["text", "question"]);
 
+function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const value of left) if (!right.has(value)) return false;
+  return true;
+}
+
+function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const [key, value] of left) if (!right.has(key) || right.get(key) !== value) return false;
+  return true;
+}
+
 export function ConversationTimeline() {
   const {
     activeChatSearchIndex,
@@ -417,28 +431,32 @@ export function ConversationTimeline() {
       return;
     return { channels: target.channels, onSend: (channelId: string) => target.onSend(channelId, messageText(message)) };
   };
-  const branchPoints = createMemo(() =>
-    channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId),
+  const branchPoints = createMemo(
+    () => (channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId)),
+    { equals: sameSet },
   );
   const branchAction = (message: AgentMessage) => {
     if (channel || !props.threads?.onBranch || !branchPoints().has(message.id)) return;
     return () => void branchThread(null, message.id);
   };
-  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()));
-  const spokenReplyIds = createMemo(() => {
-    const ids = new Set<string>();
-    let spoken = false;
-    let reply: string | undefined;
-    for (const message of timelineMessages()) {
-      if (message.author === "you") {
-        if (reply) ids.add(reply);
-        spoken = message.voiceRecording !== undefined;
-        reply = undefined;
-      } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
-    }
-    if (reply) ids.add(reply);
-    return ids;
-  });
+  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()), { equals: sameSet });
+  const spokenReplyIds = createMemo(
+    () => {
+      const ids = new Set<string>();
+      let spoken = false;
+      let reply: string | undefined;
+      for (const message of timelineMessages()) {
+        if (message.author === "you") {
+          if (reply) ids.add(reply);
+          spoken = message.voiceRecording !== undefined;
+          reply = undefined;
+        } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
+      }
+      if (reply) ids.add(reply);
+      return ids;
+    },
+    { equals: sameSet },
+  );
   const voicePlayer = (message: AgentMessage | undefined) => {
     if (!message) return;
     const reading = speechReading();
@@ -596,8 +614,8 @@ export function ConversationTimeline() {
       chatColor: member?.chatColor,
     };
   };
-  const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
-  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)));
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameSet });
+  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameSet });
   const shownTeammateAnswer = (message: AgentMessage | undefined) => {
     if (!message) return undefined;
     return loadedMessageIds().has(message.id)
@@ -609,6 +627,7 @@ export function ConversationTimeline() {
       new Map(
         props.messages.flatMap((message) => (message.exchange ? [[message.exchange.messageId, message] as const] : [])),
       ),
+    { equals: sameMap },
   );
   const namedAgents = () => props.namedAgents ?? props.agents;
   const exchangeAuthor = (message: AgentMessage): ChatMessageAuthor => {
@@ -744,6 +763,7 @@ export function ConversationTimeline() {
   };
   const continuedAnswerIds = createMemo(
     () => new Set(channel ? [] : (props.threads?.tasks ?? []).flatMap((task) => task.continuedAnswerId ?? [])),
+    { equals: sameSet },
   );
   const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
   const openRoutineThread = (routineId: string) => {
@@ -883,7 +903,7 @@ export function ConversationTimeline() {
     return { chat, kept };
   });
   const compactActions = useCompactMessageActions();
-  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(timelineMessages()));
+  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(timelineMessages()), { equals: sameMap });
   const timedRow = (row: AgentMessage) => answersAboveFiles().get(row.id) ?? row;
   const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) =>
     answersAboveFiles().has(current.id)
@@ -1132,10 +1152,14 @@ export function ConversationTimeline() {
                   const row = current === undefined ? undefined : timelineMessages()[current];
                   return row ? withPendingReaction(row) : undefined;
                 });
-                const previousMessage = () => {
+                const previousMessage = createMemo(() => {
                   const current = index();
                   return current === undefined ? undefined : timelineMessages()[current - 1];
-                };
+                });
+                const nextMessage = createMemo(() => {
+                  const current = index();
+                  return current === undefined ? undefined : timelineMessages()[current + 1];
+                });
                 const initialMessage = untrack(message);
                 if (!initialMessage) return null;
                 const { arrives, initialActionMarker, animateEntrance } = untrack(() => {
@@ -1157,9 +1181,8 @@ export function ConversationTimeline() {
                 });
                 const nextGroupedEntry = createMemo(() => {
                   const current = message();
-                  const currentIndex = index();
-                  if (!current || currentIndex === undefined) return undefined;
-                  const next = timelineMessages()[currentIndex + 1];
+                  if (!current) return undefined;
+                  const next = nextMessage();
                   if (next) return nextRowGroupedEntry(current, next);
                   return liveCardContinuesRun() ? "agent" : undefined;
                 });
@@ -1879,7 +1902,7 @@ export function ConversationTimeline() {
                 const stepsInMenu = () => !message()?.questionPrompt && !hostless() && !turnStep();
                 const cardJoinsBelow = () => {
                   if (nextGroupedEntry() !== "agent") return false;
-                  const next = timelineMessages()[(index() ?? 0) + 1];
+                  const next = nextMessage();
                   return !next || next.questionPrompt !== undefined;
                 };
                 const actionsBeside = () =>

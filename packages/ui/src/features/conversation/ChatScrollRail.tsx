@@ -17,6 +17,8 @@ const MARKER_BUFFER = 5;
 
 const LABEL_LENGTH = 160;
 
+const CARD_CLOSE_FALLBACK_MS = 380;
+
 export interface ChatScrollSection {
   key: string;
   label: string;
@@ -225,6 +227,7 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   const [held, setHeld] = createSignal(false);
   const [near, setNear] = createSignal(false);
   const [card, setCard] = createSignal<CardPlace>();
+  const [cardMounted, setCardMounted] = createSignal(false);
   const [focusedIndex, setFocusedIndex] = createSignal(-1);
   const [viewport, setViewport] = createStore({ pitch: 0, height: 0, offset: 0 });
 
@@ -236,6 +239,14 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   let jump: { from: number; startedAt: number } | undefined;
   let update = () => {};
   let opened: string | undefined;
+  let cachedPitch = 0;
+  let cardCloseTimer: number | undefined;
+  const clearCardCloseTimer = () => {
+    if (cardCloseTimer !== undefined) {
+      window.clearTimeout(cardCloseTimer);
+      cardCloseTimer = undefined;
+    }
+  };
   const schedule = (layout: boolean) => {
     if (layout) relayout = true;
     if (frame) return;
@@ -248,32 +259,50 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   createEffect(
     () => props.scrollElement(),
     (element) => {
+      clearCardCloseTimer();
       setHeld(false);
       setNear(false);
       setCard(undefined);
+      setCardMounted(false);
       opened = undefined;
       drawn = undefined;
       jump = undefined;
+      cachedPitch = 0;
       relayout = true;
       if (!element) return;
       let inset: number | undefined;
 
       let nearBox: DOMRect | undefined;
+      let lastHeight = -1;
+      let lastContent = -1;
+      let lastSections: readonly ChatScrollSection[] | undefined;
+      let currentShown = untrack(() => rail.shown);
+      let currentHeight = untrack(() => rail.height);
+      let currentInset = untrack(() => rail.inset);
 
       let geometry: { starts: number[]; ends: number[]; lastScroll: number; height: number } | undefined;
       const layout = () => {
-        nearBox = undefined;
         const height = element.clientHeight;
         const content = element.scrollHeight;
-        const lastScroll = Math.max(0, content - height);
         const sections = untrack(props.sections);
+        if (height === lastHeight && content === lastContent && sections === lastSections && geometry !== undefined) {
+          return;
+        }
+        lastHeight = height;
+        lastContent = content;
+        lastSections = sections;
+        nearBox = undefined;
+        const lastScroll = Math.max(0, content - height);
         if (lastScroll === 0 || sections.length < MIN_SECTIONS) {
           geometry = undefined;
           setHeld(false);
           setCard(undefined);
-          setRail((state) => {
-            state.shown = false;
-          });
+          if (currentShown) {
+            currentShown = false;
+            setRail((state) => {
+              state.shown = false;
+            });
+          }
           return;
         }
         const starts: number[] = [];
@@ -285,11 +314,16 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
         geometry = { starts, ends, lastScroll, height };
         inset ??= Number.parseFloat(getComputedStyle(element).paddingInlineEnd) || 0;
         const railInset = inset;
-        setRail((state) => {
-          state.shown = true;
-          state.height = height;
-          state.inset = railInset;
-        });
+        if (!currentShown || currentHeight !== height || currentInset !== railInset) {
+          currentShown = true;
+          currentHeight = height;
+          currentInset = railInset;
+          setRail((state) => {
+            state.shown = true;
+            state.height = height;
+            state.inset = railInset;
+          });
+        }
       };
 
       update = () => {
@@ -351,12 +385,20 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
       const resizes = new ResizeObserver(() => {
         inset = undefined;
         nearBox = undefined;
+        cachedPitch = 0;
+        lastHeight = -1;
+        lastContent = -1;
         schedule(true);
       });
       resizes.observe(element);
       schedule(true);
 
       return () => {
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        clearCardCloseTimer();
         element.removeEventListener("scroll", onScroll);
         element.removeEventListener("wheel", onInput);
         element.removeEventListener("touchmove", onInput);
@@ -369,12 +411,10 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   );
 
   createEffect(
-    () => props.sections(),
-    () => schedule(true),
-  );
-
-  createEffect(
-    () => props.totalSize?.(),
+    () => {
+      props.sections();
+      props.totalSize?.();
+    },
     () => schedule(true),
   );
 
@@ -385,8 +425,11 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
         setFocusedIndex(-1);
         return;
       }
-      const pitch = Number.parseFloat(getComputedStyle(track).getPropertyValue("--chat-scroll-rail-pitch"));
-      if (!(pitch > 0)) return;
+      if (!(cachedPitch > 0)) {
+        cachedPitch = Number.parseFloat(getComputedStyle(track).getPropertyValue("--chat-scroll-rail-pitch")) || 0;
+      }
+      if (!(cachedPitch > 0)) return;
+      const pitch = cachedPitch;
       const trackHeight = track.clientHeight;
       const offset = track.scrollTop;
       setViewport(() => ({ pitch, height: trackHeight, offset }));
@@ -409,7 +452,11 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   );
 
   onSettled(() => () => {
-    if (frame) cancelAnimationFrame(frame);
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    clearCardCloseTimer();
   });
 
   const placeCard = (key: string) => {
@@ -444,12 +491,24 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   createEffect(
     () => card() !== undefined,
     (open) => {
-      if (!open) return;
-      const onKey = (event: KeyboardEvent) => {
-        if (event.key === "Escape") setCard(undefined);
-      };
-      document.addEventListener("keydown", onKey);
-      return () => document.removeEventListener("keydown", onKey);
+      clearCardCloseTimer();
+      if (open) {
+        setCardMounted(true);
+        const onKey = (event: KeyboardEvent) => {
+          if (event.key === "Escape") setCard(undefined);
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+      }
+      if (!untrack(cardMounted)) return;
+      if (prefersReducedMotion()) {
+        setCardMounted(false);
+        return;
+      }
+      cardCloseTimer = window.setTimeout(() => {
+        cardCloseTimer = undefined;
+        if (!untrack(card)) setCardMounted(false);
+      }, CARD_CLOSE_FALLBACK_MS);
     },
   );
   const shownCard = createMemo<(CardPlace & { label: string; reply: string | undefined }) | undefined>((last) => {
@@ -603,35 +662,44 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
             </ol>
           </div>
         </nav>
-        <Portal>
-          <div
-            class="chat-scroll-rail-card"
-            aria-hidden="true"
-            data-open={card() ? "" : undefined}
-            style={{
-              "--chat-scroll-rail-card-top": `${shownCard()?.top ?? 0}px`,
-              "--chat-scroll-rail-card-left": `${shownCard()?.left ?? 0}px`,
-              "--chat-scroll-rail-card-right": `${shownCard()?.right ?? 0}px`,
-            }}
-          >
-            <Show when={shownCard()}>
-              {(open) => (
-                <>
-                  <span class="chat-scroll-rail-card-title" dir="auto">
-                    {open().label}
-                  </span>
-                  <Show when={open().reply}>
-                    {(reply) => (
-                      <span class="chat-scroll-rail-card-reply" dir="auto">
-                        {reply()}
-                      </span>
-                    )}
-                  </Show>
-                </>
-              )}
-            </Show>
-          </div>
-        </Portal>
+        <Show when={cardMounted()}>
+          <Portal>
+            <div
+              class="chat-scroll-rail-card"
+              aria-hidden="true"
+              data-open={card() ? "" : undefined}
+              data-closing={card() ? undefined : ""}
+              style={{
+                "--chat-scroll-rail-card-top": `${shownCard()?.top ?? 0}px`,
+                "--chat-scroll-rail-card-left": `${shownCard()?.left ?? 0}px`,
+                "--chat-scroll-rail-card-right": `${shownCard()?.right ?? 0}px`,
+              }}
+              onTransitionEnd={(event) => {
+                if (event.target === event.currentTarget && event.propertyName === "opacity" && !card()) {
+                  clearCardCloseTimer();
+                  setCardMounted(false);
+                }
+              }}
+            >
+              <Show when={shownCard()}>
+                {(open) => (
+                  <>
+                    <span class="chat-scroll-rail-card-title" dir="auto">
+                      {open().label}
+                    </span>
+                    <Show when={open().reply}>
+                      {(reply) => (
+                        <span class="chat-scroll-rail-card-reply" dir="auto">
+                          {reply()}
+                        </span>
+                      )}
+                    </Show>
+                  </>
+                )}
+              </Show>
+            </div>
+          </Portal>
+        </Show>
       </div>
     </Show>
   );

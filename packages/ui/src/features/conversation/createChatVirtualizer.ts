@@ -342,20 +342,33 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let keptKeys: readonly [VirtualItem["key"], VirtualItem["key"]] | undefined;
   let keptPageIndexes: readonly number[] = [];
 
-  const drawnIndexes = (range: Range): number[] =>
-    withKeptIndexes(
-      keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range),
-      [...keptPageIndexes, ...focusedRow(range.count)],
-      range.count,
-    );
-
   let focusKeepsRow = false;
 
-  const focusedRow = (count: number): readonly number[] => {
+  const focusedRowIndex = (count: number): number | undefined => {
     const focused = document.activeElement;
-    const kept = [...virtualizer.elementsCache].find(([, element]) => element.contains(focused));
-    focusKeepsRow = kept !== undefined;
-    return (kept && untrack(() => rowsWithKeys([kept[0], kept[0]], count))?.slice(0, 1)) ?? [];
+    const scrollElement = virtualizer.scrollElement ?? options.getScrollElement();
+    if (!focused || !scrollElement || focused === scrollElement || !scrollElement.contains(focused)) {
+      focusKeepsRow = false;
+      return undefined;
+    }
+    let keptKey: VirtualItem["key"] | undefined;
+    for (const [key, element] of virtualizer.elementsCache) {
+      if (element.contains(focused)) {
+        keptKey = key;
+        break;
+      }
+    }
+    focusKeepsRow = keptKey !== undefined;
+    if (keptKey === undefined) return undefined;
+    return untrack(() => rowsWithKeys([keptKey, keptKey], count))?.[0];
+  };
+
+  const drawnIndexes = (range: Range): number[] => {
+    const base = keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range);
+    const focusedIndex = focusedRowIndex(range.count);
+    if (keptPageIndexes.length === 0 && focusedIndex === undefined) return base;
+    const kept = focusedIndex === undefined ? keptPageIndexes : [...keptPageIndexes, focusedIndex];
+    return withKeptIndexes(base, kept, range.count);
   };
 
   const updateKeptRows = (): void => {
@@ -686,6 +699,7 @@ export function calculateChatScrollMargin(
 }
 
 function withKeptIndexes(drawn: number[], kept: readonly number[], count: number): number[] {
+  if (kept.length === 0) return drawn;
   const added = new Set(kept.filter((index) => index >= 0 && index < count && !drawn.includes(index)));
   return added.size === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
 }
