@@ -84,12 +84,11 @@ export function setWebGeminiLive(enabled: boolean): void {
   if (enabled) codexLive.save(false);
 }
 
-function webStartText(cause: unknown): string | null {
-  if (!(cause instanceof Error)) return null;
-  if (cause.message === sourceText("error.voice.live.timedOut")) return currentText().t("webClient.voice.liveTimedOut");
-  if (cause.message === sourceText("error.voice.live.unavailable"))
+function webLiveText(hostText: string): string {
+  if (hostText === sourceText("error.voice.live.timedOut")) return currentText().t("webClient.voice.liveTimedOut");
+  if (hostText === sourceText("error.voice.live.unavailable"))
     return currentText().t("webClient.voice.liveUnavailable");
-  return null;
+  return hostText;
 }
 
 export function webLiveVoicePort(
@@ -112,9 +111,10 @@ export function webLiveVoicePort(
           ...(model ? { model } : {}),
           ...(hostTakesLanguages() ? { languages: spokenLiveLanguages() } : {}),
         }).pipe(
-          Effect.mapError((error) => {
-            const text = webStartText(error.cause);
-            return text === null ? error.cause : new Error(text);
+          Effect.mapError(({ cause }) => {
+            if (!(cause instanceof Error)) return cause;
+            const text = webLiveText(cause.message);
+            return text === cause.message ? cause : new Error(text);
           }),
         ),
       );
@@ -132,7 +132,7 @@ export function webLiveVoicePort(
         listener(
           event.kind === "transcript"
             ? { type: "transcript", sessionId: event.sessionId, role: event.role, text: event.text, final: event.final }
-            : { type: "ended", sessionId: event.sessionId, error: event.error },
+            : { type: "ended", sessionId: event.sessionId, error: event.error && webLiveText(event.error) },
         );
       }),
   };
