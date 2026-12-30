@@ -547,10 +547,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "同じ 25 のヨーロッパ言語で Parakeet v3 より誤りが少ない。",
   "mobile.settings.voice.models.description.zipformerThai": "タイ語のみ。小さくて速い。",
   "mobile.settings.voice.models.description.lomasubOpen": "タイ語のみ。Zipformer Thai より誤りが少ない。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 言語に対応し、言語ごとのダウンロードは軽量です。話された言語を自動で判別し、指定もできます。",
   "mobile.settings.voice.models.description.senseVoice": "中国語、広東語、日本語、韓国語、英語。速い。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 以上の言語。音声を ElevenLabs に送ります。",
   "mobile.settings.voice.models.description.serverListen": "あなたの音声サーバー（Whisper など）で動作します。",

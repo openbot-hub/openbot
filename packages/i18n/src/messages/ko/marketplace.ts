@@ -1626,7 +1626,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "이번 달 거래 중 영수증이나 메모가 빠진 건 뭐야?",
   "marketplace.plugin.metaAds.tagline": "Facebook 및 Instagram 광고 캠페인",
   "marketplace.plugin.metaAds.description":
-    "Facebook에 “App inactive”가 표시되면 이 로그인 앱으로는 계정을 연결할 수 없어요. 조직에 승인된 Meta 앱이 있는지 서버 관리자에게 문의하세요. 액세스 권한이 있으면 에이전트가 내가 관리하는 광고 계정에서 캠페인, 광고 세트, 광고 결과를 읽고 캠페인 변경 초안을 쓸 수 있어요.",
+    "에이전트는 내가 관리하는 광고 계정에서 캠페인, 광고 세트, 광고 결과를 읽고 캠페인 변경 초안을 쓸 수 있어요.",
   "marketplace.plugin.metaAds.app": "캠페인 리포트와 캠페인 관리를 브라우저 로그인 방식의 Meta MCP 서버로 제공해요.",
   "marketplace.plugin.metaAds.prompt.performance": "지난주 내 캠페인 성과는 어땠어? 지출, 결과, 결과당 비용을 보여 줘.",
   "marketplace.plugin.metaAds.prompt.underperform": "이번 달에 결과당 비용이 가장 높은 광고 세트는 뭐야?",

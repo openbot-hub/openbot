@@ -1837,7 +1837,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Transaksi mana bulan ini yang belum ada struk atau catatannya?",
   "marketplace.plugin.metaAds.tagline": "Kampanye iklan Facebook dan Instagram",
   "marketplace.plugin.metaAds.description":
-    "Jika Facebook menampilkan “App inactive”, akun Anda tidak dapat terhubung melalui aplikasi masuk ini. Tanyakan kepada administrator server Anda apakah organisasi Anda memiliki aplikasi Meta yang disetujui. Dengan akses, agen dapat membaca hasil kampanye, set iklan, dan iklan serta membuat draf perubahan kampanye di akun iklan yang Anda kelola.",
+    "Agen dapat membaca hasil kampanye, set iklan, dan iklan serta membuat draf perubahan kampanye di akun iklan yang Anda kelola.",
   "marketplace.plugin.metaAds.app":
     "Pelaporan dan pengelolaan kampanye melalui server MCP Meta dengan proses masuk di browser.",
   "marketplace.plugin.metaAds.prompt.performance":
