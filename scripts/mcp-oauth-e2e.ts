@@ -1381,11 +1381,22 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     const releasedResearch = releasedRoute("agent-research");
     assert.ok(releasedResearch.url.startsWith(directRoute.url));
     assert.notEqual(releasedResearch.bearer, researchRoute.bearer);
+    const heldBearer = `held ${releasedResearch.bearer}`;
+    for (const masked of [
+      redactText(heldBearer),
+      gateway.redact(heldBearer),
+      gateway.redactForAgent(heldBearer),
+      gateway.redactModelText(heldBearer),
+    ])
+      assert.ok(
+        !masked.includes(releasedResearch.bearer),
+        "The bearer of an older address showed before its first use.",
+      );
     assert.equal(await rawPost(releasedResearch.url, { authorization: `Bearer ${researchRoute.bearer}` }), 403);
     assert.equal(await rawPost(researchRoute.url, { authorization: `Bearer ${releasedResearch.bearer}` }), 403);
     assert.equal(await titleOf(releasedResearch), "Renamed Bot (OpenBot)");
     assert.equal(await titleOf(releasedRoute(null)), "OpenBot");
-    assert.ok(!redactText(`held ${releasedResearch.bearer}`).includes(releasedResearch.bearer));
+    assert.ok(!redactText(`held ${releasedRoute(null).bearer}`).includes(releasedRoute(null).bearer));
     const releasedAddress = { served: true, agent: "Renamed Bot (OpenBot)", otherBearer: 403, bearerRedacted: true };
 
     const hitsBeforeCross = resource.hits.length;

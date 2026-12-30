@@ -58,6 +58,7 @@ import {
   McpOAuthProxy,
   type McpOAuthProxyTarget,
   mcpOAuthProxyAgentKey,
+  mcpOAuthProxyReleasedPath,
   mcpOAuthProxyRoute,
 } from "../mcp-oauth-proxy";
 import {
@@ -283,13 +284,18 @@ export class McpGateway {
       return { url: withoutMcpAccountFragment(config.url), authorization: null, proxied: false };
     }
     const route = yield* this.#proxy
-      .route(mcpOAuthProxyRoute(config.id, config.url), agentId === null ? null : mcpOAuthProxyAgentKey(agentId))
+      .route(
+        mcpOAuthProxyRoute(config.id, config.url),
+        agentId === null ? null : mcpOAuthProxyAgentKey(agentId),
+        mcpOAuthProxyReleasedPath(config.id, config.url, agentId),
+      )
       .pipe(Effect.result);
     if (Result.isFailure(route)) {
       this.#logger.warn("The MCP sign-in proxy did not start.", { cause: toLogValue(route.failure.cause) });
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
+    if (route.success.releasedBearer !== null) this.#handoff.recordSecret(route.success.releasedBearer);
     return {
       url: route.success.url,
       authorization: route.success.bearer,
