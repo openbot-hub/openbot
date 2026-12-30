@@ -439,6 +439,12 @@ export const messages = {
   "mobile.agent.host.automation": "Mahalliy skriptlar",
   "mobile.agent.host.automationFooter":
     "Xostdagi skriptlarga xabar yuborish, muntazam vazifalarni ishga tushirish, savollarga javob berish hamda tasdiqlashlarni qabul qilish yoki rad etishga ruxsat berish",
+  "mobile.agent.host.automationOff": "Oʻchiq",
+  "mobile.agent.host.automationView": "Faqat koʻrish",
+  "mobile.agent.host.automationFull": "Toʻliq",
+  "mobile.agent.host.automationFooterOff": "Mahalliy skriptlar ushbu agentni koʻra olmaydi va boshqara olmaydi.",
+  "mobile.agent.host.automationFooterView":
+    "Mahalliy skriptlar ushbu agentning nomi, avatari va holatini oʻqiy oladi. Ular xabar yubora olmaydi, muntazam vazifalarni ishga tushira olmaydi va tasdiqlashlarni qabul qila olmaydi.",
   "mobile.agent.host.failed": "Bu sozlamani oʻzgartirib boʻlmadi.",
   "mobile.agent.host.unsupported": "Bu xost masofaviy qurilmadan ushbu sozlamalarni oʻzgartira olmaydi.",
   "mobile.agent.backupModels.title": "Zaxira modellar",

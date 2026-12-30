@@ -250,6 +250,8 @@ export const messages = {
     "{detail}\n\nHech qaysi zaxira model ishni olmadi: hozir birortasi mavjud emas. Agent sozlamalarida Zaxira modellarni tekshiring.",
   "error.agent.taskLimitLocalOnly": "Vazifa chegarasini faqat agent ishlayotgan kompyuterda belgilash mumkin.",
   "error.agent.localScriptsOff": "Ushbu agent mahalliy skriptlarga ruxsat bermaydi.",
+  "error.agent.localScriptsViewOnly":
+    "Ushbu agent mahalliy skriptlarga faqat uning nomi, avatari va holatini koʻrishga ruxsat beradi.",
   "error.agent.localScriptsRateLimited":
     "Mahalliy skriptlar oxirgi bir soatda ushbu agentga {limit} xabar yoki muntazam vazifa soʻrovini yubordi. Keyinroq qayta urinib koʻring.",
   "error.agent.automationOff":

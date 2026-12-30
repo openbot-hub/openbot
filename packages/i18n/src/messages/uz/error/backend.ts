@@ -532,6 +532,10 @@ export const messages = {
     "GitHub javob bermagani sababli {provider} GitHub vositalarini ololmadi. Marketplace, Ilovalar boʻlimida GitHubʼni oching va agar soʻrasa uni qayta ulang. Soʻng qayta urinish uchun yangi chat boshlang.",
   "error.backend.computerUseNotStarted":
     "{provider} Kompyuter boshqaruvini ishga tushira olmadi, shuning uchun agentlar hozir boshqa ilovalardan foydalana olmaydi. Qayta urinish uchun yangi chat boshlang. Agar yana xato bersa, OpenBotʼni qayta ishga tushiring va Sozlamalar, Kompyuter boshqaruvi boʻlimida sozlashni tekshiring.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Asosiy chatda {agent} uchun Kompyuter boshqaruvi ishga tushmadi, shuning uchun bu agent u yerda boshqa ilovalardan foydalana olmaydi. Qayta urinish uchun ushbu agent bilan yangi chat boshlang. Agar yana xato bersa, OpenBotʼni qayta ishga tushiring va Sozlamalar, Kompyuter boshqaruvi boʻlimini tekshiring.",
+  "error.backend.computerUseNotStartedInThread":
+    "“{thread}” ichida {agent} uchun Kompyuter boshqaruvi ishga tushmadi, shuning uchun bu agent u yerda boshqa ilovalardan foydalana olmaydi. Qayta urinish uchun yangi chat yoki tarmoq boshlang. Agar yana xato bersa, OpenBotʼni qayta ishga tushiring va Sozlamalar, Kompyuter boshqaruvi boʻlimini tekshiring.",
   "error.backend.mcpAppReconnect":
     "ChatGPTʼdagi {name} qayta kirishingizni soʻraydi. ChatGPTʼda {name}ʼni qayta ulang, soʻng agentdan qayta soʻrang.",
   "error.backend.mcpAppNeedsAccess":

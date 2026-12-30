@@ -534,6 +534,10 @@ export const messages = {
     "{provider} no pudo obtener las herramientas de GitHub, porque GitHub no respondió. Abre GitHub en Marketplace, Apps, y vuelve a conectarlo si te lo pide. Luego inicia un chat nuevo para intentarlo de nuevo.",
   "error.backend.computerUseNotStarted":
     "{provider} no pudo iniciar el uso del equipo, así que los agentes no pueden usar otras apps ahora. Inicia un chat nuevo para intentarlo de nuevo. Si vuelve a fallar, reinicia OpenBot y revisa la configuración en Ajustes, Uso del equipo.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "El uso del equipo no se inició para {agent} en el chat principal, así que este agente no puede usar otras apps ahí. Inicia un chat nuevo con él para intentarlo de nuevo. Si vuelve a fallar, reinicia OpenBot y revisa Ajustes, Uso del equipo.",
+  "error.backend.computerUseNotStartedInThread":
+    "El uso del equipo no se inició para {agent} en «{thread}», así que este agente no puede usar otras apps ahí. Inicia un chat o hilo nuevo para reintentarlo. Si vuelve a fallar, reinicia OpenBot y revisa Ajustes, Uso del equipo.",
   "error.backend.codexAutoReviewRequired":
     "La política de Codex de tu organización exige la revisión automática. Codex aprueba o rechaza las acciones de este agente, así que OpenBot no te pregunta antes.",
   "error.backend.mcpOAuthProxyUnavailable":

@@ -42,6 +42,7 @@ import {
   type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  mcpSessionChat,
   providerMcpServerName,
   sessionMcpScope,
   sessionMcpServers,
@@ -860,6 +861,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         handoff.dropped.map((drop) =>
           failedNames.has(drop.name) ? { name: drop.name, reason: "failed_to_start", detail: "" } : drop,
         ),
+        mcpSessionChat(sessionMcpScope(params)),
       );
       const mcpServers = Object.fromEntries(
         [

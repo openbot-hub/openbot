@@ -20,6 +20,7 @@ import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/mode
 import { speechNative } from "@/features/voice/model/speech-native";
 import { transcribeWithVoiceServer, useVoiceServer, VoiceServerError } from "@/features/voice/model/voice-server";
 import { readElevenLabsKey, useVoiceSettings } from "@/features/voice/model/voice-settings";
+import { showWatchVoiceNotice, watchAudioActive } from "@/features/voice/model/watch-audio";
 import { haptics } from "@/shared/lib/haptics";
 import { requestMicrophoneAccess, requestRecognitionAccess, speechRecognition } from "@/shared/lib/speech-recognition";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
@@ -134,6 +135,10 @@ interface CaptureSession {
 
 function showSpeechServiceNotice(error: VoiceServerError | GroqError, buttons?: AlertButton[]): void {
   const text = currentText();
+  if (watchAudioActive()) {
+    showWatchVoiceNotice(text.errorMessage(error, text.t("mobile.chat.dictation.tryAgain")));
+    return;
+  }
   showFailureAlert(
     error,
     "voice",
@@ -166,6 +171,10 @@ function scribeLanguage(): string | null {
 
 export function showNotice(notice: DictationNotice, error?: unknown, buttons?: AlertButton[]): void {
   const { t } = currentText();
+  if (watchAudioActive()) {
+    showWatchVoiceNotice(t(notice.message));
+    return;
+  }
   if (notice.openSettings) {
     reportMobileNotification(error, "voice", "alert");
     showPermissionSheet("microphone", t(notice.message));
@@ -217,6 +226,16 @@ function captureMode(engine: ModelRecognition): "transcribe" | "stream" | "speec
 async function transcribeSpeech(engine: ModelRecognition, pcm: Uint8Array, signal: AbortSignal): Promise<string> {
   const transcribe = engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer;
   return withoutRepeatLoop(await transcribe(pcm, voiceServerLanguage(), signal));
+}
+
+async function requestCaptureAccess(
+  recognizer: NonNullable<typeof speechRecognition>,
+  engine: ModelRecognition,
+): Promise<boolean> {
+  const permission = await (engine === "speech"
+    ? requestRecognitionAccess(recognizer)
+    : requestMicrophoneAccess(recognizer));
+  return permission.granted;
 }
 
 let owner: symbol | null = null;
@@ -487,11 +506,9 @@ export function useModelDictation({
       const stillCurrent = () => owner === id && session.current === current && phaseRef.current === "starting";
       void (async () => {
         try {
-          const permission = await (engine === "speech"
-            ? requestRecognitionAccess(recognizer)
-            : requestMicrophoneAccess(recognizer));
+          const granted = watchAudioActive() || (await requestCaptureAccess(recognizer, engine));
           if (!stillCurrent()) return;
-          if (!permission.granted) {
+          if (!granted) {
             current.ending = "permission_denied";
             settle();
             showNotice(microphoneOffNotice);

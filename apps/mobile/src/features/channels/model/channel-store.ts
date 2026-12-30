@@ -134,6 +134,7 @@ interface Entry {
   pending: Promise<void> | null;
   dirty: boolean;
   readList: boolean;
+  listReads: number;
   readChannels: Set<string>;
   valid: boolean;
   writes: number;
@@ -184,6 +185,7 @@ export class MobileChannelStore {
         pending: null,
         dirty: false,
         readList: false,
+        listReads: 0,
         readChannels: new Set(),
         valid: true,
         writes: 0,
@@ -404,6 +406,12 @@ export class MobileChannelStore {
     entry.readList = true;
     return this.readPages(serverId, entry, channelId);
   }
+  async readFreshList(serverId: string): Promise<boolean> {
+    const entry = this.entry(serverId);
+    const before = entry.listReads;
+    await this.refresh(serverId);
+    return entry.valid && entry.listReads > before;
+  }
   private readPage(serverId: string, channelId: string): Promise<void> {
     const entry = this.entry(serverId);
     if (!this.active || !entry.state.supported || !entry.observed.has(channelId)) return Promise.resolve();
@@ -478,6 +486,7 @@ export class MobileChannelStore {
               pages: pages.size === entry.state.pages.size ? entry.state.pages : pages,
               listed: true,
             });
+            entry.listReads += 1;
           };
           const read = async (id: string) => {
             const page = await this.latestPage(serverId, id);

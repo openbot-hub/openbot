@@ -73,6 +73,7 @@ import {
   type McpEndpoint,
   type McpEndpointRefusal,
   type McpServerDrop,
+  type McpSessionChat,
   type McpToolRuntimeSource,
   type McpToolRuntimes,
   mcpFingerprintValues,
@@ -112,6 +113,7 @@ export interface McpServiceSignIn {
 
 export interface McpGatewayHooks {
   emitError(code: string, error: unknown): void;
+  computerUseNotStarted?(provider: AgentProvider, chat: McpSessionChat | null): void;
   googleAppsStopped?(agentId: string, stop: GoogleAppsStopEvent): void;
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
   mcpToolCallLimitMs?(agentId: string): number | null;
@@ -1047,8 +1049,13 @@ export class McpGateway {
     return builtIn;
   }
 
-  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void {
+  reportDrops(provider: AgentProvider, drops: readonly McpServerDrop[], chat: McpSessionChat | null = null): void {
     for (const drop of drops) {
+      const computerUse =
+        drop.name === COMPUTER_USE_MCP_SERVER_NAME &&
+        drop.reason === "failed_to_start" &&
+        refusedTool(drop) === undefined;
+      if (computerUse) this.#hooks.computerUseNotStarted?.(provider, chat);
       if (!this.#claimDropReport(provider, drop)) continue;
       this.#logger.warn("An MCP server was not given to a provider.", {
         provider,
@@ -1060,6 +1067,7 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
+      if (computerUse) continue;
       const alert = this.#builtInStartAlert(provider, drop);
       const texts = alert ? [alert.text] : dropTexts(provider, drop);
       for (const text of texts) this.#hooks.emitError(alert?.code ?? "mcp_server_not_started", this.redact(text));
@@ -1069,11 +1077,6 @@ export class McpGateway {
   #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
     if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
     const label = { provider: agentProviderName(provider) };
-    if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
-      return {
-        code: `${provider}_computer_use_not_started`,
-        text: sourceText("error.backend.computerUseNotStarted", label),
-      };
     const connectsGitHub =
       drop.name === GITHUB_CONNECTOR_MCP_SERVER_NAME &&
       !this.#servers.listEnabled().some((config) => config.name === drop.name);

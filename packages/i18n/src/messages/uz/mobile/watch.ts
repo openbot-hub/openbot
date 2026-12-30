@@ -10,6 +10,7 @@ export const messages = {
   "mobile.watch.action.openOnPhone": "iPhone da ochish",
   "mobile.watch.action.dictate": "Aytib yozish",
   "mobile.watch.action.message": "Xabar",
+  "mobile.watch.action.talk": "Gapirish",
   "mobile.watch.action.listen": "Tinglash",
   "mobile.watch.action.stop": "Toʻxtatish",
   "mobile.watch.action.send": "Yuborish",
@@ -38,14 +39,23 @@ export const messages = {
   "mobile.watch.done.stopped": "Toʻxtatildi",
   "mobile.watch.done.onPhone": "iPhone qurilmangizga qarang",
   "mobile.watch.listen.reading": "Javob oʻqilmoqda",
+  "mobile.watch.voice.microphone":
+    "Soat sozlamalarida OpenBot uchun mikrofonga ruxsat bering. Soʻng qayta urinib koʻring.",
+  "mobile.watch.voice.phone.title": "Ovoz uchun iPhone kerak",
+  "mobile.watch.voice.phone.detail":
+    "iPhone qurilmangizni soatga yaqin tuting, Bluetooth yoki Wi-Fi yoqilgan boʻlsin. Soʻng qayta urinib koʻring.",
+  "mobile.watch.voice.phonePermission":
+    "Telefoningizdagi OpenBotʼda bir marta ovozli suhbat boshlang va soʻralgan ruxsatlarni bering. Soʻng qayta urinib koʻring.",
   "mobile.watch.reply.none": "Hali javob yoʻq.",
   "mobile.watch.offline.title": "iPhone bilan aloqa yoʻq",
   "mobile.watch.offline.detail": "iPhone qurilmangizni yaqin tuting, Bluetooth yoki Wi-Fi yoqilgan boʻlsin.",
   "mobile.watch.updated": "Yangilandi: {time}",
   "mobile.watch.offline.unlock":
     "iPhone qurilmangiz qayta ishga tushdi. Soat unga ulanishi uchun qulfini bir marta oching.",
+  "mobile.watch.offline.network": "Soat ulana olmayapti. Wi-Fi yoki mobil internetni tekshiring.",
+  "mobile.watch.offline.phoneUpdate": "Yangilash uchun soat yonida iPhoneʼda OpenBotʼni oching.",
   "mobile.watch.disconnected.title": "Serverlar oflayn",
-  "mobile.watch.disconnected.detail": "iPhone dagi OpenBot hozir serverlaringizga ulana olmayapti.",
+  "mobile.watch.disconnected.detail": "OpenBot hozir serverlaringizga ulana olmayapti.",
   "mobile.watch.locked.title": "OpenBot qulflangan",
   "mobile.watch.locked.detail":
     "Agentlaringizni bu yerda koʻrish uchun iPhone da OpenBot ilovasini ochib qulfdan chiqaring.",
@@ -73,7 +83,10 @@ export const messages = {
   "mobile.watch.android.offline.detail": "Telefoningizni yaqin tuting, Bluetooth yoki Wi-Fi yoqilgan boʻlsin.",
   "mobile.watch.android.offline.unlock":
     "Telefoningiz qayta ishga tushdi. Soat unga ulanishi uchun qulfini bir marta oching.",
-  "mobile.watch.android.disconnected.detail": "Telefondagi OpenBot hozir serverlaringizga ulana olmayapti.",
+  "mobile.watch.android.offline.phoneUpdate": "Yangilash uchun soat yonida telefoningizda OpenBotʼni oching.",
+  "mobile.watch.android.voice.phone.title": "Ovoz uchun telefon kerak",
+  "mobile.watch.android.voice.phone.detail":
+    "Telefoningizni soatga yaqin tuting, Bluetooth yoki Wi-Fi yoqilgan boʻlsin. Soʻng qayta urinib koʻring.",
   "mobile.watch.android.locked.detail":
     "Agentlaringizni bu yerda koʻrish uchun telefonda OpenBot ilovasini ochib qulfdan chiqaring.",
   "mobile.watch.android.empty": "Hali agentlar yoʻq. Telefondagi OpenBot ilovasida agent qoʻshing.",

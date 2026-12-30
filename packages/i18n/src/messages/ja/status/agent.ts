@@ -203,11 +203,11 @@ export const messages = {
   "status.agent.meetStepOpen": "会議を開いています。",
   "status.agent.meetStepName": "ゲスト名 {guest} を入力しています。",
   "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
+  "status.agent.meetRefused":
+    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
   "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
   "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",
-  "status.agent.meetRefused":
-    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",

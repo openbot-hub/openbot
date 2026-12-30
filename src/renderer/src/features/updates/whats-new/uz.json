@@ -17,6 +17,7 @@
           "Ulashilgan ilovani bitta oynada boshqaring. Havoladan nusxa oling, yangi oʻzgarishlaringizni nashr qiling, oylik foydalanish hajmini tanlang yoki ulashishni toʻxtating.",
           "Sozlamalar > Toʻlov boʻlimida Team litsenziyalarini elektron pochta orqali odamlarga biriktiring. Litsenziyani boshqa odamga oʻtkazishingiz va boshqa aʼzolarga litsenziyalarni boshqarishga ruxsat berishingiz mumkin.",
           "Kompyuteringizda ishlaydigan, 65 ta til uchun moʻljallangan kichik TinyASR nutq modeli bilan diktovka qiling. Yangi oʻrnatishlar undan standart sifatida foydalanadi, shuningdek uni Sozlamalar > Ovoz boʻlimida tanlashingiz mumkin.",
+          "Wisper bilan ushbu kompyuterdagi istalgan ilovaga diktovka qiling. Uni Sozlamalar > Wisper boʻlimida yoqing, gapirish tugmasini ham shu yerdan topasiz.",
           "Marketplace > Ilovalar boʻlimidan Notionʼni ulang. Agentlar Notion AI bilan ishlashi hamda Notion izohlari va vazifalariga javob berishi mumkin.",
           "Ishonchli agentingizga CRM mijozlarini tasdiqlashsiz oʻzgartirishga ruxsat bering. CRM sahifasidagi “Takliflar” boʻlimida agent uchun “Mijozlarni tahrirlash”ni tanlang."
         ]
@@ -38,7 +39,9 @@
           "Birinchi urinish muvaffaqiyatsiz tugaganda, yuborilgan xat endi “Yuborilganlar”da saqlanadi. OpenBot qayta urinadi va ayni xatni ikkinchi marta hech qachon yubormaydi.",
           "ChatGPT chati toʻxtatilgan xabardagi rasmlarni endi qayta yubormaydi. Avval keyingi javob juda uzoq kutilishi yoki umuman kelmasligi mumkin edi.",
           "Ovozli qoʻngʻiroq paytida mikrofoningiz toʻxtab qolsa, OpenBot uni qayta ochadi va qoʻngʻiroq davom etadi.",
-          "Qisqa tarmoq muammosidan soʻng ulangan server oʻzi qayta ulanadi. Avval “Qayta urinish”ni tanlash kerak edi."
+          "Qisqa tarmoq muammosidan soʻng ulangan server oʻzi qayta ulanadi. Avval “Qayta urinish”ni tanlash kerak edi.",
+          "Agentlar yana OpenBot brauzerida veb-saytlarni ochadi. 0.97.0 versiyasidan beri Kompyuter boshqaruviga ega agent brauzer mavjud emas deb aytishi mumkin edi.",
+          "Ovozli suhbatda klaviatura terish, bosishlar yoki boshqa shovqin gapirishni toʻxtatganingizdan keyin OpenBotʼni tinglashda ushlab turmaydi. Xabaringiz agentga tezroq yetib boradi."
         ]
       }
     ]

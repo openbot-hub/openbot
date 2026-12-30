@@ -278,6 +278,14 @@ export const messages = {
   "agentSettings.automation.title": "Mahalliy skriptlar",
   "agentSettings.automation.description":
     "Xostdagi skriptlarga xabar yuborish, muntazam vazifalarni ishga tushirish, savollarga javob berish hamda tasdiqlashlarni qabul qilish yoki rad etishga ruxsat berish",
+  "agentSettings.automation.levelOff": "Oʻchiq",
+  "agentSettings.automation.levelView": "Faqat koʻrish",
+  "agentSettings.automation.levelFull": "Toʻliq",
+  "agentSettings.automation.noteOff": "Mahalliy skriptlar ushbu agentni koʻra olmaydi va boshqara olmaydi.",
+  "agentSettings.automation.noteView":
+    "Mahalliy skriptlar ushbu agentning nomi, avatari va holatini oʻqiy oladi. Ular xabar yubora olmaydi, muntazam vazifalarni ishga tushira olmaydi va tasdiqlashlarni qabul qila olmaydi.",
+  "agentSettings.automation.noteFull":
+    "Mahalliy skriptlar holat va avatarni oʻqishi, xabar yuborishi, muntazam vazifalarni ishga tushirishi, savollarga javob berishi hamda tasdiqlashlarni qabul qilishi yoki rad etishi mumkin.",
   "agentSettings.agentNewChat.title": "Agent yangi chatlar boshlaydi",
   "agentSettings.agentNewChat.description":
     "Chat uzayib ketganda agentga yangi chat boshlashga ruxsat bering. U avval qaydlarini saqlaydi. Boshqa agentlar ham uning uchun yangi chat boshlashi mumkin.",

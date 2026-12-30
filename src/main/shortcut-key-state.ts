@@ -85,6 +85,16 @@ const WINDOWS_KEYS: ReadonlyMap<string, number> = new Map([
   ["IntlBackslash", 0xe2],
 ]);
 const WINDOWS_F1 = 0x70;
+const MAC_MODIFIER_KEY_CODES = new Set([0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f]);
+const MAC_NON_MODIFIER_KEY_CODES = Array.from({ length: 128 }, (_, code) => code).filter(
+  (code) => !MAC_MODIFIER_KEY_CODES.has(code),
+);
+const WINDOWS_MODIFIER_OR_LOCK_VKS = new Set([
+  0x10, 0x11, 0x12, 0x14, 0x5b, 0x5c, 0x90, 0x91, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5,
+]);
+const WINDOWS_NON_MODIFIER_VKS = Array.from({ length: 0xff - 0x08 }, (_, index) => 0x08 + index).filter(
+  (vk) => !WINDOWS_MODIFIER_OR_LOCK_VKS.has(vk),
+);
 const MODIFIERS = ["shift", "ctrl", "alt", "meta"] as const;
 
 type Modifier = (typeof MODIFIERS)[number];
@@ -92,6 +102,7 @@ type Modifier = (typeof MODIFIERS)[number];
 interface KeyStates {
   modifierDown: (modifier: Modifier) => boolean;
   keyDown: (code: string) => boolean;
+  anyNonModifierDown: () => boolean;
 }
 
 export type ShortcutHold = () => boolean;
@@ -108,6 +119,12 @@ function macKeyStates(): KeyStates {
     keyDown(code) {
       const key = LAYOUT_INDEPENDENT_KEY_CODES.get(code) ?? MAC_ANSI_KEY_CODES.get(code);
       return key !== undefined && Boolean(keyState(HID_SYSTEM_STATE, key));
+    },
+    anyNonModifierDown() {
+      for (const key of MAC_NON_MODIFIER_KEY_CODES) {
+        if (keyState(HID_SYSTEM_STATE, key)) return true;
+      }
+      return false;
     },
   };
 }
@@ -129,6 +146,12 @@ function windowsKeyStates(): KeyStates {
       const key = windowsKey(code);
       return key !== undefined && down(key);
     },
+    anyNonModifierDown() {
+      for (const vk of WINDOWS_NON_MODIFIER_VKS) {
+        if (down(vk)) return true;
+      }
+      return false;
+    },
   };
 }
 
@@ -149,6 +172,39 @@ export function holdShortcut(shortcut: GlobalShortcutKey): ShortcutHold | null {
     return held() ? held : null;
   } catch (error) {
     logger.warn("Unable to read whether the Glide shortcut is held:", toLogValue(error));
+    return null;
+  }
+}
+
+export function watchKeyDown(code: string): ShortcutHold | null {
+  try {
+    const states = readKeyStates();
+    if (!states) return null;
+    return () => states.keyDown(code);
+  } catch (error) {
+    logger.warn("Unable to read whether a key is held:", toLogValue(error));
+    return null;
+  }
+}
+
+export interface ModifierChordState {
+  anyModifierDown: () => boolean;
+  extraModifierDown: () => boolean;
+  anyNonModifierDown: () => boolean;
+}
+
+export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordState | null {
+  try {
+    const states = readKeyStates();
+    if (!states) return null;
+    const extraModifiers = MODIFIERS.filter((modifier) => !talkKey[modifier]);
+    return {
+      anyModifierDown: () => MODIFIERS.some(states.modifierDown),
+      extraModifierDown: () => extraModifiers.some(states.modifierDown),
+      anyNonModifierDown: () => states.anyNonModifierDown(),
+    };
+  } catch (error) {
+    logger.warn("Unable to read modifier chord state:", toLogValue(error));
     return null;
   }
 }

@@ -696,6 +696,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Oflayn",
   "mobile.settings.voice.gptLive.status.update": "Kompyuterida yangiroq OpenBot kerak",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT bilan Codex ga kiring",
+  "mobile.settings.voice.geminiLive.title": "Gemini jonli ovozi",
+  "mobile.settings.voice.geminiLive.footer":
+    "Agent bilan ovozli suhbatda ushbu telefon oʻrniga Gemini jonli ovozi tinglaydi va gapiradi. U serverning Gemini API kalitidan foydalanadi va Google toʻlovni kalit egasidan oladi. Ovozingiz ushbu telefon va Google oʻrtasida uzatiladi va agent javoblarini Google aytadi. Boshqa serverlar ushbu telefon ovozidan foydalanadi.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Ega yoki maʼmur Gemini API kalitini kompyuterdagi OpenBotʼning Server sozlamalarida saqlaydi.",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API kaliti kerak",
   "mobile.settings.voice.server.title": "Ovoz serveri",
   "mobile.settings.voice.server.footer":
     "Kompyuterdagidek OpenAI /v1/audio marshrutlariga ega oʻz serveringiz, masalan Speaches yoki Kokoro-FastAPI. OpenBot yozuvlaringiz va javob matnini faqat uning manziliga yuboradi va telefon unga ulana olishi kerak, masalan bir xil tarmoqda.",
@@ -727,6 +733,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Standartlar",
   "mobile.settings.agents.on": "Yoqiq",
   "mobile.settings.agents.off": "Oʻchiq",
+  "mobile.settings.agents.viewOnly": "Faqat koʻrish",
+  "mobile.settings.agents.full": "Toʻliq",
   "mobile.settings.agents.count": "{total} tadan {on} yoqiq",
   "mobile.settings.agents.followDefault": "Standart ({value})",
   "mobile.settings.agents.default": "Standart",

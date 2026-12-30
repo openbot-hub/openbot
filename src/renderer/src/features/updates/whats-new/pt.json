@@ -17,6 +17,7 @@
           "Gerencie um app compartilhado em uma só janela. Copie o link, publique suas novas edições, escolha um tamanho de uso mensal ou pare de compartilhar.",
           "Atribua licenças Team a pessoas por e-mail em Configurações › Faturamento. Você pode mover uma licença para outra pessoa e deixar outros membros gerenciarem as licenças.",
           "Dite com o TinyASR, um pequeno modelo de voz para 65 idiomas que roda no seu computador. Novas instalações o usam por padrão, e você pode selecioná-lo em Configurações › Voz.",
+          "Dite em qualquer aplicativo neste computador com o Wisper. Ative-o em Configurações › Wisper, onde você também encontra a tecla para falar.",
           "Conecte o Notion em Loja › Apps. Os agentes podem trabalhar com o Notion AI e responder a comentários e tarefas do Notion.",
           "Permita que um agente em que você confia altere clientes do CRM sem aprovação. Escolha “Editar clientes” para o agente em Sugestões na página do CRM."
         ]
@@ -38,7 +39,9 @@
           "Um e-mail enviado agora é salvo em Enviados quando a primeira tentativa falha. O OpenBot tenta de novo e nunca envia o e-mail uma segunda vez.",
           "Um chat do ChatGPT não envia mais novamente as imagens de uma mensagem interrompida. Antes, a próxima resposta podia demorar muito ou nem chegar.",
           "Quando o seu microfone para durante uma chamada de voz, o OpenBot o abre de novo e a chamada continua.",
-          "Um servidor em que você entrou se conecta de novo sozinho depois de um curto problema de rede. Antes, você precisava selecionar Repetir."
+          "Um servidor em que você entrou se conecta de novo sozinho depois de um curto problema de rede. Antes, você precisava selecionar Repetir.",
+          "Os agentes voltam a abrir sites no navegador do OpenBot. Desde a versão 0.97.0, um agente com Uso do computador podia dizer que nenhum navegador estava disponível.",
+          "Em uma conversa por voz, digitação, cliques ou outros ruídos não fazem mais o OpenBot continuar ouvindo depois que você para de falar. Sua mensagem chega mais rápido ao agente."
         ]
       }
     ]
