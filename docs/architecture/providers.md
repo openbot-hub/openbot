@@ -777,7 +777,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   with no turn and no held work, the next prompt to that session starts with a note
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
-  says not to ask the teammates for their status because of the notice (#40339).
+  says not to ask the teammates for their status because of the notice (#40339), and not to mention the
+  note or the notice in the reply (#45838). It says why the notice is wrong, so that an agent does not
+  confirm the restart when the user asks about it.
 - An ACP client keeps up to 4 idle sessions open for 15 minutes (`ACP_IDLE_SESSION_LIMIT`,
   `ACP_SESSION_IDLE_RELEASE_MS`). An OpenCode chat with Computer Use has its own process, so the
   OpenCode client counts these chats apart and keeps the last 3 open for the same 15 minutes
