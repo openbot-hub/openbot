@@ -11,9 +11,11 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
+import { MicrophoneStartTimeout, withMicrophoneStartLimit } from "@/features/voice/model/microphone-start";
 import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
+import { withoutRepeatLoop } from "@/features/voice/model/repeat-loop";
 import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/model/scribe-realtime";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { transcribeWithVoiceServer, useVoiceServer, VoiceServerError } from "@/features/voice/model/voice-server";
@@ -34,6 +36,7 @@ import {
   dictationLanguageCode,
   dictationNotice,
   emptyDictationTranscript,
+  microphoneNotStartedNotice,
   microphoneOffNotice,
   microphoneUnavailableNotice,
   noWordsNotice,
@@ -45,7 +48,9 @@ import type { VoiceDictation } from "./use-voice-dictation";
 export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server" | "groq" | "speech";
 
 const LOCAL_MODEL_THREADS = 4;
+const WHISPER_ENGINES: readonly ModelRecognition[] = ["whisper-turbo", "lomasub-open"];
 const STOP_TIMEOUT_MS = {
+  tinyasr: 8_000,
   parakeet: 8_000,
   "parakeet-unified": 8_000,
   "qwen3-asr": 20_000,
@@ -70,6 +75,7 @@ const groqKeyNotice: DictationNotice = {
 
 const SCRIBE_NOTICES: Record<ScribeFailure | ElevenLabsError["code"], DictationNotice> = {
   network: { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.networkNeeded" },
+  timeout: { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.elevenLabsTimeout" },
   "invalid-key": { title: "mobile.chat.dictation.stopped", message: "mobile.chat.liveVoice.elevenLabsKeyInvalid" },
   "missing-transcription-permission": {
     title: "mobile.chat.dictation.stopped",
@@ -126,7 +132,7 @@ interface CaptureSession {
   cutShort: boolean;
 }
 
-function showVoiceServerNotice(error: VoiceServerError, buttons?: AlertButton[]): void {
+function showSpeechServiceNotice(error: VoiceServerError | GroqError, buttons?: AlertButton[]): void {
   const text = currentText();
   showFailureAlert(
     error,
@@ -138,9 +144,10 @@ function showVoiceServerNotice(error: VoiceServerError, buttons?: AlertButton[])
 }
 
 function showTranscriptionFailure(failure: unknown, buttons?: AlertButton[]): void {
-  if (failure instanceof VoiceServerError) showVoiceServerNotice(failure, buttons);
+  if (failure instanceof VoiceServerError) showSpeechServiceNotice(failure, buttons);
   else if (failure instanceof GroqError && failure.code === "invalid-key")
     showNotice(groqKeyNotice, undefined, buttons);
+  else if (failure instanceof GroqError && failure.code === "refused") showSpeechServiceNotice(failure, buttons);
   else showNotice(dictationFailedNotice, failure, buttons);
 }
 
@@ -207,7 +214,10 @@ function captureMode(engine: ModelRecognition): "transcribe" | "stream" | "speec
   return engine === "elevenlabs" || engine === "voice-server" || engine === "groq" ? "stream" : "transcribe";
 }
 
-const transcriber = (engine: ModelRecognition) => (engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer);
+async function transcribeSpeech(engine: ModelRecognition, pcm: Uint8Array, signal: AbortSignal): Promise<string> {
+  const transcribe = engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer;
+  return withoutRepeatLoop(await transcribe(pcm, voiceServerLanguage(), signal));
+}
 
 let owner: symbol | null = null;
 
@@ -316,7 +326,7 @@ export function useModelDictation({
       onText: (text: string) => void,
       early: Promise<string> | null = null,
     ) => {
-      const transcribe = () => transcriber(current.engine)(audio, voiceServerLanguage(), current.abort.signal);
+      const transcribe = () => transcribeSpeech(current.engine, audio, current.abort.signal);
       void (early ? early.catch(transcribe) : transcribe()).then(
         (text) => {
           if (session.current === current) onText(text);
@@ -339,7 +349,7 @@ export function useModelDictation({
       const pcm = concatBytes(current.recording);
       if (pcm.byteLength === 0) return;
       current.earlyCount += 1;
-      const text = transcriber(current.engine)(pcm, voiceServerLanguage(), current.abort.signal);
+      const text = transcribeSpeech(current.engine, pcm, current.abort.signal);
       const early = { spokeAt, text };
       current.early = early;
       text.then(
@@ -386,7 +396,9 @@ export function useModelDictation({
           current.engine === "groq"
         )
           return;
-        current.transcript = applyDictationResult(current.transcript, { isFinal: final, text });
+        const heard = WHISPER_ENGINES.includes(current.engine) ? withoutRepeatLoop(text) : text;
+        if (heard !== text && !final) return;
+        current.transcript = applyDictationResult(current.transcript, { isFinal: final, text: heard });
         showText(current, spokenText(current.transcript), current.engine === "speech" ? settled : settled === true);
       }),
       module.addListener("onCaptureEnd", ({ error }) => {
@@ -524,7 +536,9 @@ export function useModelDictation({
           }
           current.native = true;
           const mode = captureMode(engine);
-          await (locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale));
+          await withMicrophoneStartLimit(
+            locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale),
+          );
           if (!stillCurrent()) return;
           current.listeningAt = performance.now();
           update("listening");
@@ -532,14 +546,16 @@ export function useModelDictation({
           void current.ready.then((failure) => failure && fail(current, modelLoadNotice, failure.error));
         } catch (error) {
           if (session.current !== current) return;
+          if (error instanceof MicrophoneStartTimeout) module.cancelCapture();
           current.native = false;
           current.scribe?.cancel();
           current.ending = "operation_failed";
           settle();
           if (error instanceof ElevenLabsError)
             showNotice(SCRIBE_NOTICES[error.code], { reference: referenceFrom("speech", error.code) });
-          else if (error instanceof VoiceServerError) showVoiceServerNotice(error);
+          else if (error instanceof VoiceServerError) showSpeechServiceNotice(error);
           else if (error instanceof GroqError && error.code === "invalid-key") showNotice(groqKeyNotice);
+          else if (error instanceof MicrophoneStartTimeout) showNotice(microphoneNotStartedNotice, error);
           else if (error instanceof CodedError && error.code === "ERR_CAPTURE_PERMISSION")
             showNotice(microphoneOffNotice);
           else if (engine !== "speech" && error instanceof Error && "code" in error && error.code === "ERR_CAPTURE")

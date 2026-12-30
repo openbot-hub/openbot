@@ -590,6 +590,18 @@ function scopeList(scope: SyncWriteScope | readonly SyncWriteScope[]): readonly 
   return typeof scope === "string" ? [scope] : scope;
 }
 
+export const CHAT_PAGE_BARRIER_LIMIT_MS = 1_500;
+
+function settledWithin(done: Promise<boolean>, limitMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), limitMs);
+    void done.then((settled) => {
+      clearTimeout(timer);
+      resolve(settled);
+    });
+  });
+}
+
 export class WriteBarrierTracker {
   readonly #writes = new Map<SyncWriteScope, number>();
   readonly #settled = new Map<string, number>();
@@ -611,6 +623,16 @@ export class WriteBarrierTracker {
   }
 
   async settle(
+    scope: SyncWriteScope | readonly SyncWriteScope[],
+    reader: string,
+    barrier: () => Promise<boolean>,
+    limitMs?: number,
+  ): Promise<boolean> {
+    const done = this.#settling(scope, reader, barrier);
+    return limitMs === undefined ? done : settledWithin(done, limitMs);
+  }
+
+  async #settling(
     scope: SyncWriteScope | readonly SyncWriteScope[],
     reader: string,
     barrier: () => Promise<boolean>,

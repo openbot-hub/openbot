@@ -40,6 +40,12 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  AGENTS_SYNC_COLLECTION,
+  HIDDEN_AGENTS_SYNC_COLLECTION,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION,
+  SIDEBAR_PINS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import { redactText } from "@openbot/logging";
 import {
@@ -66,6 +72,7 @@ import {
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { notificationRulesAllow, notificationTargetMuted } from "@openbot/team-client/notification-rules";
 import type { RequestReminder } from "@openbot/team-client/request-reminders";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
 import { BrowserWindow, type NativeImage, Notification } from "electron";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
@@ -114,6 +121,7 @@ export interface RendererForwarderDependencies {
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
     RemoteServerManager,
+    | "localServerGone"
     | "activeServerId"
     | "list"
     | "request"
@@ -147,6 +155,18 @@ const SELECTED_SERVER_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
   "sidebar-pins-changed",
   "sidebar-layout-changed",
   "hidden-agents-changed",
+]);
+const SIDEBAR_LIST_EVENTS: ReadonlySet<AgentEvent["type"]> = new Set([
+  "agents-changed",
+  "hidden-agents-changed",
+  "sidebar-layout-changed",
+  "sidebar-pins-changed",
+]);
+const SIDEBAR_LIST_COLLECTIONS: ReadonlySet<string> = new Set([
+  AGENTS_SYNC_COLLECTION.name,
+  HIDDEN_AGENTS_SYNC_COLLECTION.name,
+  SIDEBAR_LAYOUT_SYNC_COLLECTION.name,
+  SIDEBAR_PINS_SYNC_COLLECTION.name,
 ]);
 const WORKFLOW_NOTICE_LENGTH = 200;
 const CHANNEL_READ_GAP_MS = 250;
@@ -185,24 +205,58 @@ export function createRendererForwarders({
     return window.isFocused() || getSecondaryWindows().some((secondary) => secondary.isFocused());
   }
 
-  function windowShowsConversation(window: BrowserWindow, serverId: string, agentId: string | null): boolean {
-    if (agentId === null) return true;
-    const chat = chatWindowTarget(window);
-    if (chat === null) return window === getMainWindow();
-    return chat.serverId === serverId && chat.agentId === agentId;
+  function deliverAgentEvent(
+    target: BrowserWindow,
+    mainWindow: BrowserWindow,
+    serverId: string,
+    agentId: string | null,
+    selectedServerEvent: boolean,
+    activeServerId: string | null,
+    listKey: string | null,
+    scoped: { serverId: string; event: AgentEvent; bufferedLive?: boolean },
+  ): void {
+    const chat = agentId !== null || selectedServerEvent ? chatWindowTarget(target) : null;
+    const showsConversation =
+      agentId === null
+        ? true
+        : chat === null
+          ? target === mainWindow
+          : chat.serverId === serverId && chat.agentId === agentId;
+    const showsServer = !selectedServerEvent
+      ? true
+      : chat !== null
+        ? chat.serverId === serverId
+        : target !== mainWindow || activeServerId === serverId;
+    if (showsConversation && showsServer) {
+      if (listKey) {
+        sendNewestAfterLoad(target, listKey, () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped));
+      } else {
+        sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+      }
+    } else if (listKey) {
+      missedSends.get(target)?.delete(listKey);
+    }
   }
 
-  function windowServerId(window: BrowserWindow): string | null {
-    const chat = chatWindowTarget(window);
-    if (chat !== null) return chat.serverId;
-    if (window !== getMainWindow()) return null;
-    return getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID;
-  }
+  const missedSends = new WeakMap<BrowserWindow, Map<string, () => boolean>>();
 
-  function windowShowsServerEvent(window: BrowserWindow, serverId: string, event: AgentEvent): boolean {
-    if (!SELECTED_SERVER_EVENTS.has(event.type)) return true;
-    const selected = windowServerId(window);
-    return selected === null || selected === serverId;
+  function sendNewestAfterLoad(window: BrowserWindow, key: string, send: () => boolean): void {
+    if (send()) {
+      missedSends.get(window)?.delete(key);
+      return;
+    }
+    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
+    const waiting = missedSends.get(window);
+    if (waiting) {
+      waiting.set(key, send);
+      return;
+    }
+    const missed = new Map([[key, send]]);
+    missedSends.set(window, missed);
+    window.webContents.once("did-stop-loading", () => {
+      missedSends.delete(window);
+      for (const [missedKey, missedSend] of missed) sendNewestAfterLoad(window, missedKey, missedSend);
+    });
   }
 
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
@@ -211,9 +265,14 @@ export function createRendererForwarders({
     if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
     const agentId = conversationAgentId(event);
-    for (const target of appWindows()) {
-      if (windowShowsConversation(target, serverId, agentId) && windowShowsServerEvent(target, serverId, event)) {
-        sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+    const selectedServerEvent = SELECTED_SERVER_EVENTS.has(event.type);
+    const activeServerId = selectedServerEvent ? (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID) : null;
+    const listKey = SIDEBAR_LIST_EVENTS.has(event.type) ? `${serverId}\n${event.type}` : null;
+    deliverAgentEvent(window, window, serverId, agentId, selectedServerEvent, activeServerId, listKey, scoped);
+    const secondary = getSecondaryWindows();
+    if (secondary.length > 0) {
+      for (const target of secondary) {
+        deliverAgentEvent(target, window, serverId, agentId, selectedServerEvent, activeServerId, listKey, scoped);
       }
     }
     if (event.type === "browser-changed" && serverId !== LOCAL_SERVER_ID) {
@@ -498,6 +557,8 @@ export function createRendererForwarders({
 
   const requestNotifications = new Map<string, Notification | null>();
 
+  const teammateQuestions = new TeammateQuestionHold();
+
   const shownReminders = new Set<ShownReminder>();
 
   function withdrawReminder(key: string, current: ShownReminder | null = null): void {
@@ -523,6 +584,7 @@ export function createRendererForwarders({
   }
 
   function withdrawSettledNotifications(serverId: string, snapshot: AgentRuntimeSnapshot): void {
+    teammateQuestions.synced(serverId, snapshot);
     const reminded = [...shownReminders].flatMap((reminder) => [...reminder.keys]);
     for (const key of settledRequestKeys(serverId, snapshot, new Set([...requestNotifications.keys(), ...reminded])))
       withdrawRequestNotification(key);
@@ -561,6 +623,16 @@ export function createRendererForwarders({
       return;
     }
     withdrawResolvedNotification(serverId, received);
+    if (received.type === "runtime-snapshot" && serverId === LOCAL_SERVER_ID)
+      teammateQuestions.synced(serverId, received.snapshot);
+    if (
+      teammateQuestions.holds(
+        serverId,
+        received,
+        (question) => void notifyAgentEvent(serverId, question).catch(() => undefined),
+      )
+    )
+      return;
     if (teammateTurnCompleted(received)) return;
     const sideThread = received.type === "thread-turn-completed" && !received.routine;
     const taskId = received.type === "thread-turn-completed" ? received.taskId : null;
@@ -823,7 +895,7 @@ export function createRendererForwarders({
   }
 
   function forwardWorkflowNotice(notice: WorkflowNotice): void {
-    if (!desktopNotificationsEnabled()) return;
+    if (getRemoteServerManager()?.localServerGone || !desktopNotificationsEnabled()) return;
     const rules = ownNotificationRules();
     const target = {
       kind: notice.kind === "output" ? ("workflow" as const) : notice.kind,
@@ -888,33 +960,37 @@ export function createRendererForwarders({
     showRetainedNotification(notification);
   }
 
-  function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
-    if (serverId !== (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID)) return;
-    for (const window of BrowserWindow.getAllWindows()) {
-      sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
-    }
+  function isBrowserOverlayWindow(window: BrowserWindow): boolean {
+    if (window.isDestroyed()) return false;
+    const contents = window.webContents;
+    if (!contents || contents.isDestroyed()) return false;
+    const url = typeof contents.getURL === "function" ? contents.getURL() : "";
+    if (url.length === 0) return false;
+    const query = url.indexOf("?");
+    const hash = url.indexOf("#");
+    const end = query === -1 ? (hash === -1 ? url.length : hash) : hash === -1 ? query : Math.min(query, hash);
+    const path = end === url.length ? url : url.slice(0, end);
+    return path.endsWith("/browser-pip.html") || path.endsWith("/browser-window.html");
   }
 
-  const missedUpdateStatuses = new WeakMap<BrowserWindow, UpdateStatus>();
-
-  function sendUpdateStatus(window: BrowserWindow, status: UpdateStatus): void {
-    if (sendToRenderer(window, IPC_ENDPOINTS.update.event, status)) {
-      missedUpdateStatuses.delete(window);
-      return;
+  function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
+    if (serverId !== (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID)) return;
+    const main = getMainWindow();
+    const aliveMain = main && !main.isDestroyed() ? main : null;
+    const secondary = aliveMain ? getSecondaryWindows() : [];
+    if (aliveMain) {
+      sendToRenderer(aliveMain, IPC_ENDPOINTS.browser.displayState, state);
+      for (const window of secondary) sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
     }
-    if (window.isDestroyed() || window.webContents.isDestroyed() || !window.webContents.isLoadingMainFrame()) return;
-    const waiting = missedUpdateStatuses.has(window);
-    missedUpdateStatuses.set(window, status);
-    if (waiting) return;
-    window.webContents.once("did-stop-loading", () => {
-      const missed = missedUpdateStatuses.get(window);
-      missedUpdateStatuses.delete(window);
-      if (missed) sendUpdateStatus(window, missed);
-    });
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window === aliveMain || (secondary.length > 0 && secondary.includes(window))) continue;
+      if (isBrowserOverlayWindow(window)) sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
+    }
   }
 
   function forwardUpdateStatus(status: UpdateStatus): void {
-    for (const window of appWindows()) sendUpdateStatus(window, status);
+    for (const window of appWindows())
+      sendNewestAfterLoad(window, "update", () => sendToRenderer(window, IPC_ENDPOINTS.update.event, status));
   }
 
   function forwardComputerUseState(state: import("@openbot/contracts/ipc").ComputerUseState): void {
@@ -1010,7 +1086,11 @@ export function createRendererForwarders({
   }
 
   function forwardSyncChanged(serverId: string, name: string): void {
-    for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+    for (const target of appWindows()) {
+      const send = () => sendToRenderer(target, IPC_ENDPOINTS.agent.syncChanged, { serverId, name });
+      if (SIDEBAR_LIST_COLLECTIONS.has(name)) sendNewestAfterLoad(target, `${serverId}\nsync:${name}`, send);
+      else send();
+    }
   }
 
   function forwardTeamPresence(

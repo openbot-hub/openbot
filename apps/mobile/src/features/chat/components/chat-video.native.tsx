@@ -9,7 +9,6 @@ import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } fro
 import Animated, {
   type AnimatedRef,
   type CSSTransitionProperties,
-  cubicBezier,
   type SharedValue,
   useAnimatedRef,
   useAnimatedStyle,
@@ -19,6 +18,7 @@ import { supportLog } from "@/features/support/model/support-log";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { Play, VideoOff } from "@/shared/ui/icons";
@@ -40,11 +40,10 @@ import { VideoViewer } from "./video-viewer";
 
 const PLAY_OFFSET = { transform: [{ translateX: 1.5 }] };
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const SWAP_OUT: CSSTransitionProperties = {
   transitionProperty: ["opacity", "transform"],
   transitionDuration: 160,
-  transitionTimingFunction: EASE_OUT,
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 const SWAP_IN: CSSTransitionProperties = { ...SWAP_OUT, transitionDuration: 200, transitionDelay: 80 };
 
