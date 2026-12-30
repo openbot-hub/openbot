@@ -264,6 +264,9 @@ export function AgentAppearancePicker({
         </LookRow>
         <LookRow
           title={t("mobile.agent.appearance.shape")}
+          valueLabel={t("mobile.agent.appearance.shapeOption", {
+            number: SUPPORTED_AVATAR_SILHOUETTES.indexOf(shape) + 1,
+          })}
           value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="body" />}
           open={openPart === "shape"}
           onToggle={() => togglePart("shape")}
@@ -272,6 +275,7 @@ export function AgentAppearancePicker({
         </LookRow>
         <LookRow
           title={t("mobile.agent.appearance.eyes")}
+          valueLabel={t("mobile.agent.appearance.eyesOption", { number: AVATAR_EXPRESSIONS.indexOf(expression) + 1 })}
           value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="eyes" />}
           open={openPart === "eyes"}
           onToggle={() => togglePart("eyes")}

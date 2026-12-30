@@ -215,7 +215,9 @@ function NewAgentRuntimeFields({
   const action =
     automatic && changed ? (
       <HeadingAction
-        label={t("mobile.agent.runtime.useHostDefault")}
+        label={t(
+          readiness.state === "ready" ? "mobile.agent.runtime.useHostDefault" : "mobile.agent.appearance.automatic",
+        )}
         icon="reset"
         disabled={saving}
         onPress={() => onChange({ provider: undefined, model: undefined, reasoningEffort: undefined })}

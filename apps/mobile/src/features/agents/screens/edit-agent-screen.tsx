@@ -256,7 +256,8 @@ function AgentForm({
   const avatarHue = edits.avatarHue === undefined ? agent.avatarHue : edits.avatarHue;
   const avatarColor = edits.avatarColor === undefined ? agent.avatarColor : edits.avatarColor;
   const hasPhoto = usesPhoto ?? Boolean(agent.avatarUrl);
-  const photoChanged = hasPhoto ? photoDraft !== null : Boolean(agent.avatarUrl);
+  const photoChanged = usesPhoto === true || (usesPhoto === false && Boolean(agent.avatarUrl));
+  const shownDraftUri = usesPhoto ? photoDraft?.uri : undefined;
   const {
     choose: choosePhoto,
     picking: pickingPhoto,
@@ -295,7 +296,7 @@ function AgentForm({
 
   useDiscardGuard(dirty || saving || pickingPhoto, { busy: () => pending.current || pickingPhoto });
 
-  function showPhoto(shown: boolean) {
+  function showPhoto(shown: boolean | undefined) {
     setUsesPhoto(shown);
     clearPhotoFailure();
     clear();
@@ -367,11 +368,9 @@ function AgentForm({
         );
       }
       if (!accountChanged && edits.model !== undefined) void queryClient.invalidateQueries({ queryKey: accountsKey });
-      if (photoChanged) {
-        await setAgentAvatar(agent.id, hasPhoto ? photoDraft : null, agent.serverId);
-        setPhotoDraft(null);
-        setUsesPhoto(undefined);
-      }
+      if (photoChanged) await setAgentAvatar(agent.id, hasPhoto ? photoDraft : null, agent.serverId);
+      setPhotoDraft(null);
+      setUsesPhoto(undefined);
       void haptics.notification("success");
     } catch (cause) {
       fail(cause, errorMessage(cause, t("mobile.agent.edit.failed")));
@@ -495,7 +494,7 @@ function AgentForm({
         <AgentAppearancePicker
           agentId={agent.id}
           serverId={agent.serverId}
-          imageUrl={hasPhoto ? photoDraft?.uri : null}
+          imageUrl={hasPhoto ? shownDraftUri : null}
           seed={avatarSeed}
           hue={avatarHue}
           color={avatarColor}
@@ -504,11 +503,11 @@ function AgentForm({
           photo={{
             selected: hasPhoto,
             available: photoDraft !== null || Boolean(agent.avatarUrl),
-            draftUri: photoDraft?.uri,
+            draftUri: hasPhoto ? shownDraftUri : photoDraft?.uri,
             failure: photoFailure,
-            onSelect: () => showPhoto(true),
+            onSelect: () => showPhoto(photoDraft ? true : undefined),
             onChoose: choosePhoto,
-            onRemove: () => showPhoto(false),
+            onRemove: () => showPhoto(agent.avatarUrl ? false : undefined),
           }}
           disabled={saving || pickingPhoto}
           onSeedChange={changeAvatarSeed}
