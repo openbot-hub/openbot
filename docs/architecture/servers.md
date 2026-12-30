@@ -643,9 +643,20 @@ The host starts a temporary voice thread with Codex-managed handoffs. OpenBot su
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice
 must ask the agent for tasks, chat history, files, tools, private or current information, and any
-request that names the agent as the one to answer. The host gives the agent recent lines from the
-call as context. It masks secrets in the request and the context before it sends them to the agent.
-Only the new request appears as the member's message.
+request that names the agent as the one to answer. The host gives the agent the lines of the call
+since the previous request. It masks secrets in the request and the lines before it sends them to the
+agent. Only the user's words after the last words of the voice appear as the member's message.
+
+The voice can speak in a pause of the user. The handoff then holds only the user's words after that
+(#36862). Thus, when the voice spoke between two lines of the user, the agent's prompt
+(`liveVoicePrompt` in `src/backend/agent/delivery-content.ts`) says that the earlier tasks in the call
+belong to the request. It leaves out small talk that the voice already answered, and work that the user
+changed or withdrew. In all other calls, the agent uses the user's words only for the details of the
+request, because the voice can split one sentence into two requests. When no new line of the user has the
+words of a request, but the previous request had them, the request is the rest of a sentence that the agent
+already got (`repeats: "sent-part"`). The prompt then tells the agent to do it only if it is not done yet.
+The host keeps the newest 80 lines of a GPT live voice call, and the prompt holds the newest 16,000
+characters (`promptCall` in `src/backend/agent/live-voice-lines.ts`).
 
 The host sends each new `handoff_request` directly to the selected agent through the usual chat
 queue. Codex also starts a short relay turn on the temporary voice thread for each handoff. The
@@ -677,6 +688,15 @@ chat waits, because the agent cannot answer before the card is answered (#44526)
 while an announced card still waits gets no notice of its own. Just before it speaks,
 the host checks that the card still waits. The voice does not read the text of the card, and it does not
 say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
+
+The voice can invent an answer to a question of the agent and hand it over as a request (#39769). The
+host sends a handoff only when the transcript of the user has its words, in the lines since the
+previous request or in the lines of that request. While the previous request has no answer, the voice can
+also join the words of that request in a different way ("Add milk and eggs" becomes "Add eggs"). The host
+waits up to 2 seconds for a late transcript. When
+the user said something else, the user's own words go to the agent. When the user said nothing, the
+host sends nothing, and the voice asks the user one time to say it again. In 909 recorded calls, the
+transcript always had the words before the handoff.
 
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
@@ -716,10 +736,8 @@ make a handoff, and it can promise work without one (#39102). The client puts th
 chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
 lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
 goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
-(`promptCallLines`). When a request reaches the host before
-its transcript, the host removes it from the later transcript only when the line starts with exactly
-these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
-the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+(`promptCall`). A request that is not sent yet when the user ends the call is in the words when the transcript
+of the user has it, and does not go to the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
 The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
 (`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
 and only with chat access to the agent. The client asks the server of the call, also when the user
@@ -835,6 +853,13 @@ route. The new session does not know the earlier spoken turns.
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
 request. The host sends the request to the agent as the member's message, as Codex live voice does.
+When the previous request has its answer, the member said nothing since, and the request is not in the
+earlier words of the member, the host does not send it. The tool response then asks the member to say it
+again (#39769). When the previous request has no answer yet and it already had the words of the new
+request, the agent gets the rule for the rest of a sentence, as in Codex live voice. When the words of a
+request came after it, the next request tells the agent that its first words can repeat that request
+(`repeats: "late-words"`). A call that never had a transcript of the member is not checked, because Google can send
+transcripts late.
 When the delivery settles, the host sends the redacted answer in the `gemini-live-voice` event
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
@@ -894,7 +919,8 @@ to 2 seconds for the last transcript, because Google sends the text of a sentenc
 complete. The client keeps all words that the agent did not get, also when the voice said something after
 them: it cannot know if "Sure, I'll do that" is an answer. It leaves out a goodbye. Words count as sent only
 when they are in the request, or in the newest user lines of an accepted `ask` that fit the prompt of the agent
-(`liveVoicePrompt` in `delivery-content.ts`: 1,000 characters a line and 4,000 in total). The client splits a
+of a host in the 60-day window: 1,000 characters a line and 4,000 in total. A newer host gives its agent
+16,000 characters (`promptCall`), so the client can keep words that this agent has, but it never drops words. The client splits a
 long speech at the end of a sentence, so the agent gets all of it when it fits. When the host cannot give the request to the agent, it sends the
 reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.

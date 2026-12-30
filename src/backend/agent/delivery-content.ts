@@ -37,7 +37,7 @@ import { OPEN_CHROME_PANEL } from "./client-browser-tools";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations, shownFailureReason } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
-import { promptCallLines } from "./live-voice-lines";
+import { promptCall, voiceSpokeInPause } from "./live-voice-lines";
 import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
@@ -1352,7 +1352,27 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ];
 }
 
-function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
+const LIVE_VOICE_NO_WORDS = "The user's exact words are not available.";
+const LIVE_VOICE_REQUEST_ONLY =
+  "Do what the request below asks. The voice assistant can shorten what the user said or split it into more than one request, so use the user's words in the call for the details of this request only.";
+const LIVE_VOICE_EARLIER_TASKS =
+  "The request below can be only the last part of what the user said, because the voice assistant sometimes speaks in a pause of the user. Do the complete request: the request below, and each earlier task of the user in the call. An acknowledgement or a question of the voice assistant does not end the request, and it does not mean that a task is done. Leave out small talk and questions that the voice assistant already answered, and work that the user changed or withdrew later in the call.";
+const LIVE_VOICE_SENT_PART =
+  "The user said the request below as a part of an earlier message of this call. If you already did it for that message, do not do it again and only say that it is done. If you did not do it yet, do it now.";
+const LIVE_VOICE_LATE_WORDS =
+  "The first words of the user in the call can repeat the previous message of this call: do not do that work again.";
+
+function liveVoiceInstruction({ request, heard, repeats }: LiveVoiceRelayed): string {
+  if (!heard.some((line) => line.role === "user"))
+    return repeats === "sent-part" ? LIVE_VOICE_SENT_PART : LIVE_VOICE_NO_WORDS;
+  const paused = voiceSpokeInPause(request, heard);
+  const instruction = paused ? LIVE_VOICE_EARLIER_TASKS : LIVE_VOICE_REQUEST_ONLY;
+  if (repeats === "sent-part") return `${instruction} ${LIVE_VOICE_SENT_PART}`;
+  return repeats === "late-words" && paused ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
+}
+
+function liveVoicePrompt(relayed: LiveVoiceRelayed): string {
+  const { request, heard } = relayed;
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
       "This message comes from a live voice call. Do the work as usual and follow your instructions.",
@@ -1360,13 +1380,11 @@ function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
       "--- user's words ---",
       request,
     ].join("\n");
-  const call = promptCallLines(heard);
+  const call = promptCall(heard).lines;
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
     "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",
-    call.length
-      ? "Do what the request below asks. The voice assistant can shorten what the user said or split it into more than one request, so use the user's words in the call for the details of this request only."
-      : "The user's exact words are not available.",
+    liveVoiceInstruction(relayed),
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),
     "--- request from the voice assistant ---",
     request,

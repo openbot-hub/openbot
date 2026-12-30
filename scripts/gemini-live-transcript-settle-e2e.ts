@@ -1213,7 +1213,7 @@ async function longSpeech(text: string): Promise<{ kept: string; prompt: string;
       agentNames: new Map(),
       snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
       routineRun: null,
-      liveVoice: { shown: delivery.text, request: ask.request, heard: ask.heard },
+      liveVoice: { shown: delivery.text, request: ask.request, heard: ask.heard, repeats: null },
     },
   ).flatMap((item) => (item.type === "text" ? [item.text] : []));
   return { kept: words.join("|"), prompt: prompt.join("\n"), lines: ask.heard };
