@@ -8301,7 +8301,7 @@ export class TurnLifecycle {
         if (
           isEmptyAttemptText(message, turnId) ||
           (message && failureReports?.has(message.id)) ||
-          (onlyReasoned && message?.id === reasoningId)
+          (onlyReasoned && message?.id === reasoningId && !message.trace?.steps.some((step) => step.kind === "tool"))
         )
           snapshot.messages.splice(index, 1);
       }
