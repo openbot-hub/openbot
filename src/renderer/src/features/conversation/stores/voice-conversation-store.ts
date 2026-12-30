@@ -1381,7 +1381,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     try {
       await current.heldCheck;
       if (current.chunks.length === 0) return;
-      const text = await transcribe(new Blob(current.chunks, { type: current.recorder.mimeType }));
+      const text = await transcribe(new Blob(current.chunks, { type: current.recorder.mimeType }), !talk.push());
       if (WORD.test(text) && !voiceCallEnding(text, deps.agentName())) deps.keepWords(text);
     } catch (error) {
       deps.showFailure(voiceTranscriptionError(error));
@@ -1490,7 +1490,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     return openMicrophone && !deps.screenCommand ? { clearSpeechOnly: true } : {};
   }
 
-  async function transcribe(recording: Blob, openMicrophone = false, own = generation): Promise<string> {
+  async function transcribe(recording: Blob, openMicrophone: boolean, own = generation): Promise<string> {
     const audio = await recordingToWav(recording);
     try {
       if (deps.screenCommand && (own !== generation || disposed)) return "";
