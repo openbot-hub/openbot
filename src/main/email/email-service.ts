@@ -119,6 +119,7 @@ import {
 } from "./email-imap";
 import {
   type CachedListing,
+  exactMatch,
   type ListedPage,
   listMessages,
   locateThreadMessages,
@@ -148,7 +149,6 @@ import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences
 import { domainOf, microsoftPreset, OUTLOOK, presetForDomain, presetForHost } from "./email-presets";
 import {
   earlierRecipient,
-  findMessageUid,
   type InFolder,
   isTextTruncated,
   type ReadMessage,
@@ -1678,20 +1678,29 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   }
 
   const markOriginalAnswered = Effect.fn("EmailService.markOriginalAnswered")(function* (
-    session: ImapSession,
     accountId: string,
     messageId: string,
   ) {
-    const folders = foldersToSearch(yield* folderList(session, accountId, false));
-    for (const { path: folderPath } of folders) {
-      const uid = yield* findMessageUid(session, folderPath, messageId).pipe(
+    const folders =
+      sync.cachedFolders(accountId) ??
+      (yield* withSession(accountId, (session) => folderList(session, accountId, false)));
+    const markIn = (folderPath: string) =>
+      untrackedSession(
+        accountId,
+        (session) =>
+          Effect.gen(function* () {
+            const original = yield* session.withMailbox(folderPath, () => exactMatch(session, folderPath, messageId));
+            if (original) yield* markAnswered(session, { folderPath, uid: original.uid });
+            return original !== null;
+          }),
+        folderPath,
+      ).pipe(
         Effect.catchIf(
           (error) => LOCATE_FOLDER_ERRORS.has(error.code),
-          () => Effect.succeed(null),
+          () => Effect.succeed(false),
         ),
       );
-      if (uid !== null) return yield* markAnswered(session, { folderPath, uid });
-    }
+    for (const folder of foldersToSearch(folders)) if (yield* markIn(folder.path)) return;
   });
 
   const deliver = Effect.fn("EmailService.deliver")(function* (
@@ -1724,11 +1733,9 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const hostSaves = !access.account.savesSent && !sentThroughGraph;
     const markReplied = replyTo
       ? withSession(accountId, (session) => markAnswered(session, replyTo)).pipe(Effect.ignore)
-      : reply
-        ? withSession(accountId, (session) => markOriginalAnswered(session, accountId, reply.inReplyTo)).pipe(
-            Effect.ignore,
-          )
-        : Effect.void;
+      : Effect.void;
+    const markDraftOriginal =
+      reply && !replyTo ? markOriginalAnswered(accountId, reply.inReplyTo).pipe(Effect.ignore) : Effect.void;
     const draftKey = draft ? listedKey({ accountId, folderPath: draft.folderPath }, draft.uid) : null;
     const dropDraft = draft
       ? withSession(accountId, (session) =>
@@ -1790,8 +1797,9 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     });
     const tidyBeforeQuit = Effect.gen(function* () {
       const kept = Result.isSuccess(yield* Effect.result(saveBeforeQuit));
-      if (kept) yield* dropDraft;
       yield* markReplied;
+      if (kept) yield* dropDraft;
+      yield* markDraftOriginal;
     });
     const finish = Effect.gen(function* () {
       if (!saved) {
@@ -1810,6 +1818,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (outcome === "failed") yield* warnMissingCopy;
       }
       if (saved && mailInUse(accountId)) yield* dropDraft;
+      if (mailInUse(accountId)) yield* markDraftOriginal;
     });
     yield* Effect.forkIn(
       finish.pipe(

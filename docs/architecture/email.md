@@ -210,7 +210,8 @@ adapter: Graph only sends, and only when SMTP is off.
   The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
   that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. A
   draft that a client sends from Drafts has no `replyTo`. The host then takes the replied message from
-  the `In-Reply-To` of the draft and looks for it in the folders, the inbox first. Until the
+  the `In-Reply-To` of the draft and looks for it in the folders, the inbox first. This is the last
+  step, after the delete of the draft, so a long search cannot keep a sent draft. Until the
   draft is deleted, the host leaves it out of the lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain

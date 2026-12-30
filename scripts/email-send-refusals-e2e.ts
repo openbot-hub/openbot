@@ -562,6 +562,7 @@ class Mailbox {
   alwaysRefuse = false;
   saveTries = 0;
   searchFails = false;
+  looseSearch = false;
   silent = false;
   keepsDeleted = false;
   refusesMoves = false;
@@ -662,7 +663,9 @@ class Mailbox {
       if (command === "SEARCH") {
         if (this.searchFails) return end("NO not now");
         const id = /<[^>]+>/u.exec(line)?.[0];
-        const found = selected.filter(({ source }) => id === undefined || headerOf(source, "Message-ID") === id);
+        const found = selected.filter(
+          ({ source }) => this.looseSearch || id === undefined || headerOf(source, "Message-ID") === id,
+        );
         write(`* SEARCH${found.map((mail) => ` ${mail.uid}`).join("")}`);
       }
       if (command === "STORE") {
@@ -832,9 +835,12 @@ const SAVED_COPY_CASES: Readonly<
         [original, archived, other].map((mail) => mail.flags.has("\\Answered")),
         [false, false, false],
       );
+      mailbox.looseSearch = true;
       const toArchive = await draft({ replyTo: { folderPath: "Archive", uid: archived.uid } });
       assert.deepEqual(await send({ draft: toArchive, replyTo: null }), { ok: true });
       await until(() => archived.flags.has("\\Answered"), 5_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 0);
+      assert(!original.flags.has("\\Answered"));
       const toInbox = await draft();
       assert.deepEqual(await send({ draft: toInbox, replyTo: null }), { ok: true });
       await until(() => original.flags.has("\\Answered"), 5_000);

@@ -348,7 +348,7 @@ const listedOf = Effect.fn("EmailList.listedOf")(function* (
   return fetched.map((entry) => withFlags(entry.listing, entry.flags));
 });
 
-const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
+export const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
   session: ImapSession,
   folderPath: string,
   messageId: string,
