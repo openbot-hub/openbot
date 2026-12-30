@@ -65,6 +65,7 @@ import {
   knownProcessExitText,
   type QuietBackgroundRelease,
 } from "./../agent-client";
+import { agentScopeLowMemoryStopText } from "./../agent-process-scope";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
 import { CLAUDE_MODELS_LISTED } from "./../claude-client";
@@ -5463,6 +5464,14 @@ export class ProviderRuntime implements ProviderPort {
       });
     }
   });
+
+  noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
+    const cli = this.#cli.get(provider);
+    if (cli?.source !== "managed" || agentScopeLowMemoryStopText(exit, provider) !== null) return;
+    if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
+    noteManagedStartFailure(cli.executable);
+    this.#setStatus({});
+  }
 
   #startError(provider: AgentProvider, error: unknown): unknown {
     return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
