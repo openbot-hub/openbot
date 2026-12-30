@@ -2944,7 +2944,7 @@ export class BrowserHost {
         Effect.timeoutOrElse({
           duration: Math.min(waitMs, answerBeforeMs),
           orElse: () =>
-            Effect.sync((): BrowserUserControlWait => {
+            Effect.sync(() => {
               if (answerBeforeMs < waitMs) {
                 const turns = this.#userControlPausedTurns.get(tabId) ?? new Map<string, string>();
                 this.#userControlPausedTurns.set(tabId, turns.set(turn.threadId, turn.turnId));
