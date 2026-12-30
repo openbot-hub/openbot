@@ -316,6 +316,7 @@ function normalizeQuestions(questions: PromptEvent["questions"], text: DynamicIs
         };
       }) ?? null,
     ...(question.multiSelect ? { multiSelect: true } : {}),
+    ...(question.maxChoices === undefined ? {} : { maxChoices: question.maxChoices }),
   }));
 }
 

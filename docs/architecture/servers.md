@@ -1587,6 +1587,14 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+The same capability carries `maxChoices` beside the `detail` of a multi-select question of an app form
+that accepts fewer answers than it lists. `/v1/agent-prompts/list` always carries it. It has no capability
+of its own because a web client already sends 256 names, the most that a released host accepts, and a
+released client drops the field. The `detail` starts with the limit, so such a client also shows it. A client
+makes the other choices inactive at the limit, and a typed answer counts as one choice. The host refuses an
+answer above the limit with status 400 and keeps the question open. The watch apps get a question with a
+limit above one as a wait to answer on the phone.
+
 ### Prompt close reason
 
 `prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an

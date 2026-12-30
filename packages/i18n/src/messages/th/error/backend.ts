@@ -567,6 +567,7 @@ export const messages = {
   "error.backend.promptInactive": "คำถามนี้ไม่ได้ใช้งานอยู่แล้ว",
   "error.backend.promptAnswerMismatch": "คำตอบไม่ตรงกับคำถามที่ใช้งานอยู่",
   "error.backend.promptChoiceOnly": "คำถามนี้รับเฉพาะตัวเลือกที่แสดงไว้ ให้ตอบด้วยหนึ่งในตัวเลือกเหล่านั้น",
+  "error.backend.promptTooManyChoices": { other: "คำถามนี้เลือกได้ไม่เกิน {count} ข้อ เอาบางข้อออก แล้วส่งคำตอบอีกครั้ง" },
   "error.backend.uiBlockAnswerInvalid": "คำตอบนี้ไม่ตรงกับบล็อกของเอเจนต์",
   "error.backend.uiBlockActionNotAllowed": "เฉพาะเจ้าของเซิร์ฟเวอร์หรือผู้ดูแลเท่านั้นที่เลือกการดำเนินการนี้ได้",
   "error.backend.approvalInactive": "การอนุมัตินี้ไม่ได้ใช้งานอยู่แล้ว",

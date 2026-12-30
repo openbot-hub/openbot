@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Una comprobación de GitHub falló en el último commit.",
   "status.agent.followUpsMeetingReason": "Con {people}",
   "status.agent.mcpToolApproval": "Usar la app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Elige solo {count}.",
+    many: "Elige hasta {count}.",
+    other: "Elige hasta {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir una vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitud de {name}.",
   "status.agent.mcpConsentAllowAlways": "Permitir siempre",

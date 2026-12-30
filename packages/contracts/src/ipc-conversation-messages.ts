@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentInstructionsChange, isAgentInstructionsChange } from "./ipc-agent-instructions";
 import { type AttachmentSummary, isAttachmentSummary } from "./ipc-attachments";
-import { isBoundedString, isIdentifier, isRequestId } from "./ipc-bounded-values";
+import { integerInRange, isBoundedString, isIdentifier, isRequestId } from "./ipc-bounded-values";
 import { type ConversationMemoryChange, isConversationMemoryChanges } from "./ipc-conversation-memory-changes";
 import { CONVERSATION_PLAN_ITEM_TYPE, type ConversationPlan, isConversationPlan } from "./ipc-conversation-plan";
 import {
@@ -109,6 +109,24 @@ export interface AgentPromptQuestion {
   isSecret: boolean;
   options: Array<{ label: string; description: string }> | null;
   multiSelect?: boolean;
+  maxChoices?: number;
+}
+
+export function isPromptChoiceLimit(value: unknown): value is number {
+  return integerInRange(value, 1, Number.MAX_SAFE_INTEGER);
+}
+
+export function takesMoreChoices(question: AgentPromptQuestion, given: number): boolean {
+  return question.maxChoices === undefined || given < question.maxChoices;
+}
+
+export function promptQuestionDetail(
+  { detail, maxChoices }: AgentPromptQuestion,
+  translate: (text: string) => string,
+): string | undefined {
+  if (!detail || maxChoices === undefined) return detail;
+  const limitEnd = detail.indexOf(".") + 1;
+  return `${translate(detail.slice(0, limitEnd))}${detail.slice(limitEnd)}`;
 }
 
 export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuestion {
@@ -120,6 +138,7 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
     (value.detail === undefined || isBoundedString(value.detail, INPUT_LIMITS.promptQuestion)) &&
     isBoolean(value.isSecret) &&
     (value.multiSelect === undefined || isBoolean(value.multiSelect)) &&
+    (value.maxChoices === undefined || isPromptChoiceLimit(value.maxChoices)) &&
     (value.options === null ||
       (Array.isArray(value.options) &&
         value.options.length <= INPUT_LIMITS.promptOptions &&

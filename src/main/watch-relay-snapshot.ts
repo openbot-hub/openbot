@@ -208,6 +208,10 @@ function questionWait(prompt: AgentRuntimePrompt): WatchWait {
   if (secret) {
     return { kind: "phone", reason: "question", text: watchText(secret.question) ?? watchText(secret.header) };
   }
+  const limited = questions.find((question) => question.maxChoices !== undefined && question.maxChoices > 1);
+  if (limited) {
+    return { kind: "phone", reason: "question", text: watchText(limited.question) ?? watchText(limited.header) };
+  }
   return {
     kind: "question",
     requestId: String(prompt.requestId),
@@ -217,7 +221,7 @@ function questionWait(prompt: AgentRuntimePrompt): WatchWait {
         header: watchText(question.header, 80) ?? "",
         question: watchText(question.question) ?? question.header,
         options: (question.options ?? []).map((option) => option.label).slice(0, 8),
-        multiSelect: question.multiSelect === true,
+        multiSelect: question.multiSelect === true && question.maxChoices !== 1,
       }),
     ),
   };

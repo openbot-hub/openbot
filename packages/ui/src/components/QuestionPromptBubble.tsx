@@ -4,6 +4,8 @@ import {
   type AgentPromptResolution,
   answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
+  promptQuestionDetail,
+  takesMoreChoices,
 } from "@openbot/contracts/ipc";
 import { localeDirection } from "@openbot/i18n";
 import {
@@ -228,6 +230,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return typed ? [...labels, typed] : labels;
   }
 
+  const choicesFull = (question: AgentPromptQuestion) => !takesMoreChoices(question, answerOf(question).length);
+
   const currentQuestion = () => props.questions[index()];
   const canGoOn = () => {
     const question = currentQuestion();
@@ -420,6 +424,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     if (busy()) return;
     if (question.multiSelect) {
       const picked = state.picks[question.id] ?? [];
+      if (choicesFull(question) && !picked.includes(label)) return;
       const next = picked.includes(label) ? picked.filter((value) => value !== label) : [...picked, label];
       setState((draft) => {
         draft.picks[question.id] = next;
@@ -475,6 +480,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const picked = question.multiSelect
       ? (question.options ?? []).map((option) => option.label).filter((label) => answerOf(question).includes(label))
       : [];
+    if (!takesMoreChoices(question, picked.length)) return false;
     type(question, value);
     goOn(page, [...picked, value]);
     return true;
@@ -545,7 +551,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   }
 
   const detail = (question: AgentPromptQuestion) =>
-    question.detail ?? (question.multiSelect ? t("prompt.question.chooseAll") : undefined);
+    promptQuestionDetail(question, sourceText) ?? (question.multiSelect ? t("prompt.question.chooseAll") : undefined);
 
   function givenAnswer(question: AgentPromptQuestion): string {
     const values = answerOf(question);
@@ -661,7 +667,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                   showCheckbox={Boolean(props.optionIcon)}
                   data-avatar-hover={props.optionIcon ? "" : undefined}
                   checked={isPicked(question(), option.label)}
-                  disabled={locked()}
+                  disabled={locked() || (choicesFull(question()) && !isPicked(question(), option.label))}
                   onChange={(value) => choose(question(), pageProps.page, value)}
                 >
                   <Show
@@ -732,7 +738,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
         aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
         maxlength={answerLimit()}
-        disabled={locked()}
+        disabled={locked() || (choicesFull(question()) && !typedAnswer(question()))}
         onValueChange={(value) => type(question(), value)}
         onKeyDown={(event) => handleCustomKey(event, question(), inputProps.page)}
       />

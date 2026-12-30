@@ -3061,6 +3061,7 @@ const fakeAgents: TeamApiAgents = {
                             detail: PROMPT_DETAIL_E2E_TEXT,
                             isSecret: false,
                             options: null,
+                            maxChoices: 2,
                           },
                         ],
                         resolution: null,
@@ -13086,6 +13087,18 @@ try {
       "a client copies the question detail back after the frozen codec decodes the page",
       frozenDetail === undefined && restoredDetail === PROMPT_DETAIL_E2E_TEXT,
       { frozenDetail: frozenDetail ?? null, restoredDetail: restoredDetail ?? null },
+    );
+
+    const restoredLimit = field(pageQuestion(parseJson(JSON.stringify(decoded))), "maxChoices");
+    const frozenPage = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", detailPagePath, 200, withDetail.body);
+    check(
+      "the choice limit of a question goes with its detail, and a released client drops it",
+      field(pageQuestion(withDetail.body), "maxChoices") === 2 &&
+        restoredLimit === 2 &&
+        field(pageQuestion(withoutDetail.body), "maxChoices") === undefined &&
+        field(pageQuestion(parseJson(JSON.stringify(frozenPage))), "maxChoices") === undefined &&
+        field(pageQuestion(parseJson(JSON.stringify(frozenPage))), "question") === "Did the install work?",
+      [summary(withDetail), summary(withoutDetail)],
     );
 
     const promptEvent = {

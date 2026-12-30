@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "최근 커밋의 GitHub 검사가 실패했어요.",
   "status.agent.followUpsMeetingReason": "참석자: {people}",
   "status.agent.mcpToolApproval": "{app} 앱 사용: {tool}",
+  "status.agent.choiceLimit": { other: "최대 {count}개까지 선택하세요." },
   "status.agent.mcpConsentAllowOnce": "한 번만 허용",
   "status.agent.mcpConsentAllowOnceDetail": "이 {name} 요청을 허용해요.",
   "status.agent.mcpConsentAllowAlways": "항상 허용",

@@ -605,6 +605,9 @@ export const messages = {
   "error.backend.promptInactive": "이 프롬프트는 더 이상 활성 상태가 아니에요.",
   "error.backend.promptAnswerMismatch": "프롬프트 답변이 진행 중인 질문과 맞지 않아요.",
   "error.backend.promptChoiceOnly": "이 질문에는 목록에 있는 선택지로만 답할 수 있어요. 그중 하나로 답해 주세요.",
+  "error.backend.promptTooManyChoices": {
+    other: "이 질문에는 최대 {count}개까지 선택할 수 있어요. 일부를 해제한 다음 답변을 다시 보내 주세요.",
+  },
   "error.backend.uiBlockAnswerInvalid": "이 답변은 에이전트의 블록과 맞지 않아요.",
   "error.backend.uiBlockActionNotAllowed": "서버 소유자 또는 관리자만 이 작업을 선택할 수 있어요.",
   "error.backend.approvalInactive": "이 승인은 더 이상 활성 상태가 아니에요.",

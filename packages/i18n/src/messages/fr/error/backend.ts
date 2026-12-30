@@ -650,6 +650,11 @@ export const messages = {
   "error.backend.promptInactive": "Cette question n’est plus active.",
   "error.backend.promptAnswerMismatch": "Une réponse ne correspond à aucune question active.",
   "error.backend.promptChoiceOnly": "Cette question n’accepte que les choix proposés. Répondez par l’un d’eux.",
+  "error.backend.promptTooManyChoices": {
+    one: "Cette question n’accepte que {count} choix. Retirez les autres, puis renvoyez votre réponse.",
+    many: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+    other: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+  },
   "error.backend.approvalInactive": "Cette approbation n’est plus active.",
   "error.backend.feedbackNeedsPhone":
     "Seule l'app OpenBot du téléphone peut envoyer ce rapport, car elle ajoute la version et le journal d'assistance du téléphone. Ouvre cette discussion sur le téléphone. Si tu y vois ce message, mets à jour l'app du téléphone.",

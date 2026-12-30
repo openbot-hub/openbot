@@ -583,6 +583,11 @@ export const messages = {
   "error.backend.promptInactive": "ההנחיה הזו אינה פעילה עוד.",
   "error.backend.promptAnswerMismatch": "תשובה להנחיה אינה תואמת לשאלה פעילה.",
   "error.backend.promptChoiceOnly": "השאלה הזו מקבלת רק את האפשרויות שברשימה. יש לענות באחת מהן.",
+  "error.backend.promptTooManyChoices": {
+    one: "השאלה הזו מקבלת אפשרות אחת בלבד. יש להסיר את האחרות ולשלוח שוב את התשובה.",
+    two: "השאלה הזו מקבלת עד שתי אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+    other: "השאלה הזו מקבלת עד {count} אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+  },
   "error.backend.uiBlockAnswerInvalid": "התשובה הזו אינה מתאימה לבלוק של הסוכן.",
   "error.backend.uiBlockActionNotAllowed": "רק בעל השרת או מנהל יכולים לבחור בפעולה הזו.",
   "error.backend.approvalInactive": "האישור הזה אינו פעיל עוד.",

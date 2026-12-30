@@ -643,6 +643,10 @@ export const messages = {
   "error.backend.promptInactive": "Deze prompt is niet meer actief.",
   "error.backend.promptAnswerMismatch": "Een antwoord op de prompt past niet bij een actieve vraag.",
   "error.backend.promptChoiceOnly": "Deze vraag accepteert alleen de vermelde keuzes. Antwoord met een daarvan.",
+  "error.backend.promptTooManyChoices": {
+    one: "Deze vraag accepteert maar {count} keuze. Verwijder de andere en verstuur je antwoord opnieuw.",
+    other: "Deze vraag accepteert maximaal {count} keuzes. Verwijder er een paar en verstuur je antwoord opnieuw.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",
