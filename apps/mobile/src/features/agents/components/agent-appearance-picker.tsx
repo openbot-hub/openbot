@@ -70,7 +70,7 @@ export interface AgentColorValue {
   color: AvatarColor | null;
 }
 
-export interface AppearancePhoto {
+interface AppearancePhoto {
   selected: boolean;
   available: boolean;
   draftUri: string | undefined;
