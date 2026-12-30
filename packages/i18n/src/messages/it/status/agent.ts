@@ -351,6 +351,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Non inviare",
   "status.agent.gmailSend.sendAlways": "Invia, non chiedere più",
   "status.agent.gmailSend.automaticTitle": "Invio di questa email",
+  "status.agent.emailSend.held": "Non inviata automaticamente",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot ha sostituito una password o una chiave salvata con [redacted]. Controlla il testo prima di inviarlo.",
   "status.agent.emailSend.signature": "Firma",
   "status.agent.emailSend.noSignature": "Nessuna. Questa casella non ha una firma predefinita.",
   "status.agent.emailSend.signatureUnread": "Nessuna. OpenBot non ha potuto leggere le firme.",

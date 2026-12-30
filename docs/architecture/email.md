@@ -972,6 +972,25 @@ asking, as allowed" and not "nobody answered in time". At the end of the countdo
 consent again (`AgentEmailTools.sendWithoutAsking`). When the consent is off, the registry removes the
 countdown and the card waits for a person, with the time limit of a normal card.
 
+No person has to look at an automatic email, so OpenBot checks the finished subject and text first
+(`withNoPerson` in the plan of `email_send`), with the check of [workflow emails](#workflows)
+(`redactBeforeSend`). On a match there is no countdown. The normal card shows the email with `[redacted]`
+in place of the value and the field "Not sent automatically", which says why. The email waits until a
+person presses Send, and what the card shows is what goes out. The result of the send tells the agent
+that a value was replaced. The card does not name the item, and it has no "Send, don't ask again".
+
+- A saved value in a message of the conversation does not count when each recipient is in that message:
+  these people know the value already. This covers addresses, names, the subject, the text and the names of
+  files. The automatic email keeps such a value, also in the original message below the signature. If not,
+  a missing reply or a `[redacted]` would tell a stranger that a guess is a saved password. The chat keeps
+  the chat mask, so the card of such an email shows `[redacted]`. When a person presses Send during the
+  countdown, the email goes out as the card shows it.
+- A key format in the original message does not stop the email, because the recipients have that message.
+  OpenBot masks it there, as on a normal card.
+- A new email to a stranger, a value that is only in the content of a file, and a word that the agent puts
+  together from parts can still show that a guess is correct: that email waits for a person.
+- With the send mode `ask`, the card and the text stay as they were: a person reads each email.
+
 When the automatic send fails (`emailSendFailure`):
 
 - `busy`, `network` and `timeout` are temporary: the server surely did not get the message. The card
@@ -1004,7 +1023,7 @@ An id is a hash of the mailbox and the conversation; the router keeps up to 100,
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
-`redactPostText`. [Workflows](#workflows) have a stronger check. While Email is off, each tool gives the steps to turn it on.
+`redactPostText`. [Workflows](#workflows) and automatic emails have a stronger check. While Email is off, each tool gives the steps to turn it on.
 
 ## Not in v1
 
@@ -1021,7 +1040,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
   merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
   saved files, the moved ids, reply-all addresses, the signature, the original
-  message in a reply (also in the designs and in a changed draft), the send card for a member, a
+  message in a reply (also in the designs and in a changed draft), the automatic emails that wait because
+  of a saved secret, the guesses of a stranger, the send card for a member, a
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.

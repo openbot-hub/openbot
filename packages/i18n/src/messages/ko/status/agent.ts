@@ -327,6 +327,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "보내지 않음",
   "status.agent.gmailSend.sendAlways": "보내고 다시 묻지 않기",
   "status.agent.gmailSend.automaticTitle": "이 이메일을 보내는 중",
+  "status.agent.emailSend.held": "자동으로 보내지 않음",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot이 저장된 비밀번호나 키를 [redacted]로 바꿨어요. 보내기 전에 내용을 확인하세요.",
   "status.agent.emailSend.signature": "서명",
   "status.agent.emailSend.noSignature": "없음. 이 메일함에는 기본 서명이 없습니다.",
   "status.agent.emailSend.signatureUnread": "없음. OpenBot이 서명을 읽지 못했습니다.",

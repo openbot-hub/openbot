@@ -331,6 +331,8 @@ export const messages = {
   "status.agent.gmailSend.cancel": "不发送",
   "status.agent.gmailSend.sendAlways": "发送，不再询问",
   "status.agent.gmailSend.automaticTitle": "正在发送此邮件",
+  "status.agent.emailSend.held": "未自动发送",
+  "status.agent.emailSend.heldForSecret": "OpenBot 已将保存的密码或密钥替换为 [redacted]。发送前请检查内容。",
   "status.agent.emailSend.signature": "签名",
   "status.agent.emailSend.noSignature": "无。此邮箱没有默认签名。",
   "status.agent.emailSend.signatureUnread": "无。OpenBot 无法读取签名。",

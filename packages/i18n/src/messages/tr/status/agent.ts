@@ -330,6 +330,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Gönderme",
   "status.agent.gmailSend.sendAlways": "Gönder, bir daha sorma",
   "status.agent.gmailSend.automaticTitle": "Bu e-posta gönderiliyor",
+  "status.agent.emailSend.held": "Otomatik gönderilmedi",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot, kayıtlı bir parolayı veya anahtarı [redacted] ile değiştirdi. Göndermeden önce metni kontrol edin.",
   "status.agent.emailSend.signature": "İmza",
   "status.agent.emailSend.noSignature": "Yok. Bu posta kutusunun varsayılan imzası yok.",
   "status.agent.emailSend.signatureUnread": "Yok. OpenBot imzaları okuyamadı.",

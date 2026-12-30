@@ -336,6 +336,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Não enviar",
   "status.agent.gmailSend.sendAlways": "Enviar e não perguntar de novo",
   "status.agent.gmailSend.automaticTitle": "Enviando este e-mail",
+  "status.agent.emailSend.held": "Não enviado automaticamente",
+  "status.agent.emailSend.heldForSecret":
+    "O OpenBot substituiu uma senha ou chave salva por [redacted]. Confira o texto antes de enviar.",
   "status.agent.emailSend.signature": "Assinatura",
   "status.agent.emailSend.noSignature": "Nenhuma. Esta caixa de correio não tem uma assinatura padrão.",
   "status.agent.emailSend.signatureUnread": "Nenhuma. O OpenBot não conseguiu ler as assinaturas.",

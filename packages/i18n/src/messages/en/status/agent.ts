@@ -458,6 +458,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gmailSend.cancel": "Don't send",
   "status.agent.gmailSend.sendAlways": "Send, don't ask again",
   "status.agent.gmailSend.automaticTitle": "Sending this email",
+  "status.agent.emailSend.held": "Not sent automatically",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot replaced a saved password or key with [redacted]. Check the text before you send it.",
   "status.agent.emailSend.signature": "Signature",
   "status.agent.emailSend.noSignature": "None. This mailbox has no default signature.",
   "status.agent.emailSend.signatureUnread": "None. OpenBot could not read the signatures.",

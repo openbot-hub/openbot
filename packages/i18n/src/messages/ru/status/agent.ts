@@ -352,6 +352,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Не отправлять",
   "status.agent.gmailSend.sendAlways": "Отправить и больше не спрашивать",
   "status.agent.gmailSend.automaticTitle": "Отправка этого письма",
+  "status.agent.emailSend.held": "Не отправлено автоматически",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot заменил сохранённый пароль или ключ на [redacted]. Проверьте текст перед отправкой.",
   "status.agent.emailSend.signature": "Подпись",
   "status.agent.emailSend.noSignature": "Нет. У этого почтового ящика нет подписи по умолчанию.",
   "status.agent.emailSend.signatureUnread": "Нет. OpenBot не смог прочитать подписи.",

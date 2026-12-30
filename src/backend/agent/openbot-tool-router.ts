@@ -316,13 +316,8 @@ import type { DrainScheduler } from "./drain-scheduler";
 import {
   type AgentEmail,
   AgentEmailTools,
-  EMAIL_AUTO_SEND_AFTER_MS,
-  EMAIL_SEND_ACTION_ID,
-  EMAIL_SEND_ALWAYS_ACTION_ID,
   EMAIL_TOOL_NAMES,
   type EmailToolContext,
-  emailSendCardSpec,
-  emailSendFailure,
   writeWorkspaceFile,
 } from "./email-tool";
 import { handleExternalMemoryTool } from "./external-memory";
@@ -2140,39 +2135,13 @@ export class OpenBotToolRouter {
     );
     if (plan.kind === "result") return plan.response;
     const automatic = yield* this.#email.sendsWithoutAsking(agentId);
-    const spec = emailSendCardSpec(plan.card, automatic ? "automatic" : "ask");
-    if (!spec)
+    const card = this.#email.sendCard(agentId, plan, automatic);
+    if (!card)
       return openBotToolFailure(
         "The email is too long to show. Make the text or the list of recipients shorter, or save it as a draft.",
       );
-    const { letter, note } = plan;
-    this.#attention.surfaceUiBlock(
-      client,
-      request,
-      {
-        blockId: randomUUID(),
-        spec,
-        confirmed: {
-          sendsEmail: true,
-          actionId: EMAIL_SEND_ACTION_ID,
-          members: true,
-          run: (responder) =>
-            responder?.automatic
-              ? this.#email.sendWithoutAsking(agentId, letter, note)
-              : this.#email.send(letter, note),
-          failure: emailSendFailure,
-          ...(automatic
-            ? {}
-            : {
-                alternative: {
-                  actionId: EMAIL_SEND_ALWAYS_ACTION_ID,
-                  run: () => this.#email.sendAndStopAsking(agentId, letter, note),
-                },
-              }),
-        },
-      },
-      automatic ? { actionId: EMAIL_SEND_ACTION_ID, afterMs: EMAIL_AUTO_SEND_AFTER_MS, allowed: true } : undefined,
-    );
+    const { spec, confirmed, autoAnswer } = card;
+    this.#attention.surfaceUiBlock(client, request, { blockId: randomUUID(), spec, confirmed }, autoAnswer);
     return null;
   });
 

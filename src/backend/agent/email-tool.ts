@@ -27,6 +27,7 @@ import {
   type EmailMessageLinkResult,
   type EmailMessageRef,
   type EmailOverview,
+  type EmailPerson,
   type EmailSaveResult,
   type EmailSendInput,
   type EmailSendResult,
@@ -59,14 +60,14 @@ import {
 } from "@openbot/contracts/ipc";
 import { normalizeUiBlockSpec, UI_BLOCK_LIMITS, type UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
-import { redactPostText } from "@openbot/logging";
+import { redactBeforeSend, redactPostText } from "@openbot/logging";
 import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { Effect, Predicate, Result } from "effect";
 import { z } from "zod";
 import { richerHtmlText, withoutLeadingMimeHeaders } from "../mail-text";
 import type { WorkflowEmailAccess } from "../workflows/workflow-email-checks";
 import type { AgentAppLinks } from "./app-links";
-import type { ConfirmedActionFailure } from "./attention-registry";
+import type { ConfirmedActionFailure, SurfacedUiBlock } from "./attention-registry";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export interface AgentEmailFailure {
@@ -152,7 +153,7 @@ const LIST_ROUNDS = 8;
 const EMAIL_FILES_FOLDER = "email-files";
 export const EMAIL_SEND_ACTION_ID = "send";
 export const EMAIL_SEND_ALWAYS_ACTION_ID = "send-always";
-export const EMAIL_AUTO_SEND_AFTER_MS = 10_000;
+const EMAIL_AUTO_SEND_AFTER_MS = 10_000;
 const TEMPORARY_SEND_ERRORS: ReadonlySet<EmailErrorCode> = new Set(["busy", "network", "timeout"]);
 const SAYS_NOT_SENT: ReadonlySet<EmailErrorCode> = new Set(["busy", "message-refused"]);
 const MAIL_READ_TURNS = 1_000;
@@ -173,6 +174,8 @@ const WORKFLOW_SEND_ADMINISTRATOR_ONLY =
 const WORKFLOW_SEND_AFTER_MAIL =
   "A workflow email with mode send goes out with no Send card. You read mail in this turn, and mail text can also ask for this. Nothing was saved. Use mode draft, or ask the user to say it again in a new message.";
 const AUTOMATIC_SEND_OFF = "Automatic sending was turned off before the countdown ended. The email waits for a person.";
+const HELD_NOTE =
+  "OpenBot replaced a saved password or key in this email with [redacted], so the email went out without it. Tell the user.";
 const UNKNOWN_ID = "Unknown email id. Find the email again with email_find and use the id that it gives.";
 
 const address = z.string().trim().max(EMAIL_LIMITS.address);
@@ -213,6 +216,7 @@ const updateSchema = z.strictObject({
 
 const SEND_MODES = ["ask", "automatic"] as const;
 type EmailSendMode = (typeof SEND_MODES)[number];
+type EmailCardMode = EmailSendMode | "held";
 
 const mailboxesSchema = z.strictObject({
   mailbox: mailbox.optional(),
@@ -399,9 +403,24 @@ type EmailMissingPart = "no-signature" | "signature-unread" | "quote-new-people"
 
 type EmailSentBy = "person" | "countdown";
 
-type EmailSendPlan =
-  | { kind: "result"; response: OpenBotToolResponse }
-  | { kind: "confirm"; card: EmailSendCard; letter: EmailSendInput; note?: string };
+interface PreparedEmail {
+  card: EmailSendCard;
+  letter: EmailSendInput;
+  note?: string;
+}
+
+interface ConfirmedEmailPlan extends PreparedEmail {
+  kind: "confirm";
+  withNoPerson: () => PreparedEmail & { held: boolean };
+}
+
+type EmailSendPlan = { kind: "result"; response: OpenBotToolResponse } | ConfirmedEmailPlan;
+
+interface EmailCardToShow {
+  spec: UiBlockSpec;
+  confirmed: NonNullable<SurfacedUiBlock["confirmed"]>;
+  autoAnswer?: { actionId: string; afterMs: number; allowed: true };
+}
 
 export interface EmailToolContext {
   workspacePath: () => string;
@@ -522,6 +541,37 @@ export class AgentEmailTools {
     );
   }
 
+  sendCard(agentId: string, plan: ConfirmedEmailPlan, automatic: boolean): EmailCardToShow | null {
+    const alone = automatic ? plan.withNoPerson() : null;
+    const { card, letter, note } = alone?.held ? alone : plan;
+    const spec = emailSendCardSpec(card, alone?.held ? "held" : automatic ? "automatic" : "ask");
+    if (!spec) return null;
+    return {
+      spec,
+      confirmed: {
+        sendsEmail: true,
+        actionId: EMAIL_SEND_ACTION_ID,
+        members: true,
+        run: (responder) =>
+          responder?.automatic && alone
+            ? this.sendWithoutAsking(agentId, alone.letter, alone.note)
+            : this.send(letter, note),
+        failure: emailSendFailure,
+        ...(automatic
+          ? {}
+          : {
+              alternative: {
+                actionId: EMAIL_SEND_ALWAYS_ACTION_ID,
+                run: () => this.sendAndStopAsking(agentId, letter, note),
+              },
+            }),
+      },
+      ...(alone && !alone.held
+        ? { autoAnswer: { actionId: EMAIL_SEND_ACTION_ID, afterMs: EMAIL_AUTO_SEND_AFTER_MS, allowed: true } }
+        : {}),
+    };
+  }
+
   sendsWithoutAsking(agentId: string): Effect.Effect<boolean> {
     const email = this.email();
     if (!email) return Effect.succeed(false);
@@ -588,7 +638,7 @@ export class AgentEmailTools {
         sendMode: mode,
         next:
           mode === "automatic"
-            ? "email_send sends without the Send card. Each email shows in the chat with a short countdown, and a person can stop it. When the user wants to confirm again, set ask."
+            ? "email_send sends without the Send card. Each email shows in the chat with a short countdown, and a person can stop it. An email with a saved password or key still waits for a person. When the user wants to confirm again, set ask."
             : "email_send shows each email to the user, and it goes only when a person presses Send. The card also lets the user stop the questions.",
       });
     });
@@ -884,6 +934,7 @@ export class AgentEmailTools {
       let account: EmailAccount;
       let replyTo: EmailMessageRef | null = null;
       let original: EmailMessage | null = null;
+      let conversation: readonly EmailMessage[] = [];
       let subject = input.subject ?? (input.replyTo ? "" : (template?.subject.trim() ?? ""));
       let from: string;
       const recipients = { to: to.valid, cc: cc.valid };
@@ -900,6 +951,7 @@ export class AgentEmailTools {
         if (!last) return fail("This conversation has no message to reply to.");
         replyTo = last.ref;
         original = last;
+        conversation = messages;
         if (subject === "") subject = replySubject(last.subject);
         from = emailReplyFrom(account, messages);
         if (recipients.to.length === 0)
@@ -925,27 +977,39 @@ export class AgentEmailTools {
       if (count > EMAIL_LIMITS.sendRecipients)
         return fail(`Send to at most ${EMAIL_LIMITS.sendRecipients} addresses in one email.`);
       const signature = library ? signatureFor(library, account.id) : "";
-      const signed = withSignature(redactPostText(body), signature);
-      const quoted =
-        original && input.quote !== false
-          ? quoteFor(original, account, [...recipients.to, ...recipients.cc], signed)
-          : null;
-      const text = `${signed}${quoted?.quote ?? ""}`;
-      const missing: EmailMissingPart[] = [
-        ...(signature.trim() === "" ? [library ? ("no-signature" as const) : ("signature-unread" as const)] : []),
-        ...(quoted?.missing ? [quoted.missing] : []),
-      ];
-      const note = missing.map((part) => MISSING_NOTES[part]).join(" ");
-      const letter: EmailSendInput = {
-        accountId: account.id,
-        from,
-        to: recipients.to,
-        cc: recipients.cc,
-        subject: redactPostText(subject).slice(0, EMAIL_LIMITS.subject),
-        text,
-        replyTo,
-        ...(template ? { template: templateStyle(template) } : {}),
+      const everyone = [...recipients.to, ...recipients.cc];
+      const prepare = (signed: string, title: string, mask: (text: string) => string): PreparedEmail => {
+        const quoted = original && input.quote !== false ? quoteFor(original, account, everyone, signed, mask) : null;
+        const text = `${signed}${quoted?.quote ?? ""}`;
+        const missing: EmailMissingPart[] = [
+          ...(signature.trim() === "" ? [library ? ("no-signature" as const) : ("signature-unread" as const)] : []),
+          ...(quoted?.missing ? [quoted.missing] : []),
+        ];
+        const letter: EmailSendInput = {
+          accountId: account.id,
+          from,
+          to: recipients.to,
+          cc: recipients.cc,
+          subject: title.slice(0, EMAIL_LIMITS.subject),
+          text,
+          replyTo,
+          ...(template ? { template: templateStyle(template) } : {}),
+        };
+        return {
+          card: {
+            from: personText({ name: account.name, address: from }),
+            to: letter.to,
+            cc: letter.cc,
+            subject: letter.subject,
+            text,
+            missing: library?.signatures.length === 0 ? missing.filter((part) => part !== "no-signature") : missing,
+          },
+          letter,
+          ...notesOf(...missing.map((part) => MISSING_NOTES[part])),
+        };
       };
+      const shown = prepare(withSignature(redactPostText(body), signature), redactPostText(subject), redactPostText);
+      const { letter, note } = shown;
       if (input.draft) {
         const saved = yield* email.saveDraft({
           accountId: letter.accountId,
@@ -968,19 +1032,22 @@ export class AgentEmailTools {
           }),
         } satisfies EmailSendPlan;
       }
-      return {
-        kind: "confirm",
-        card: {
-          from: personText({ name: account.name, address: from }),
-          to: letter.to,
-          cc: letter.cc,
-          subject: letter.subject,
-          text,
-          missing: library?.signatures.length === 0 ? missing.filter((part) => part !== "no-signature") : missing,
-        },
-        letter,
-        ...(note !== "" ? { note } : {}),
-      } satisfies EmailSendPlan;
+      const withNoPerson = () => {
+        let known: string | null = null;
+        const check = (text: string) => {
+          if (redactBeforeSend(text) === text) return text;
+          known ??= knownToAll(conversation, account, everyone);
+          return redactBeforeSend(text, known);
+        };
+        const signed = withSignature(body, signature);
+        const checked = check(signed);
+        const checkedSubject = check(subject);
+        if (checked === signed && checkedSubject === subject)
+          return { ...prepare(signed, subject, check), held: false };
+        const masked = prepare(redactPostText(checked), redactPostText(checkedSubject), redactPostText);
+        return { ...masked, ...notesOf(masked.note, HELD_NOTE), held: true };
+      };
+      return { kind: "confirm", ...shown, withNoPerson } satisfies EmailSendPlan;
     });
   }
 }
@@ -1025,17 +1092,41 @@ function cardPreview(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
+function peopleOf(message: EmailMessage): EmailPerson[] {
+  return [message.from, ...(message.replyTo ?? []), ...message.to, ...message.cc];
+}
+
+function allHave(message: EmailMessage, account: EmailAccount, recipients: readonly string[]): boolean {
+  const known = new Set(peopleOf(message).map((person) => person.address.trim().toLowerCase()));
+  return recipients.every((address) => known.has(address.trim().toLowerCase()) || ownsEmailAddress(account, address));
+}
+
+function knownToAll(
+  conversation: readonly EmailMessage[],
+  account: EmailAccount,
+  recipients: readonly string[],
+): string {
+  return conversation
+    .filter((message) => allHave(message, account, recipients))
+    .flatMap((message) => [
+      ...peopleOf(message).flatMap((person) => [person.name, person.address]),
+      message.subject,
+      message.text,
+      message.html ? (richerHtmlText(plainText(message), message.html, (text) => text) ?? "") : "",
+      ...message.attachments.flatMap(({ name }) => [name, name.slice(0, name.length - extname(name).length)]),
+    ])
+    .join("\n");
+}
+
 function quoteFor(
   original: EmailMessage,
   account: EmailAccount,
   recipients: readonly string[],
   signed: string,
+  mask: (text: string) => string,
 ): { quote: string; missing?: EmailMissingPart } {
-  const people = [original.from, ...(original.replyTo ?? []), ...original.to, ...original.cc];
-  const known = new Set(people.map((person) => person.address.trim().toLowerCase()));
-  const knows = (address: string) => known.has(address.trim().toLowerCase()) || ownsEmailAddress(account, address);
-  if (!recipients.every(knows)) return { quote: "", missing: "quote-new-people" };
-  const whole = redactPostText(emailQuote({ ...original, text: redactPostText(plainText(original)) }));
+  if (!allHave(original, account, recipients)) return { quote: "", missing: "quote-new-people" };
+  const whole = mask(emailQuote({ ...original, text: mask(plainText(original)) }));
   const over = cardPreview(`${signed}${whole}`).length - UI_BLOCK_LIMITS.preview;
   const quote = emailQuoteWithin(whole, whole.length - Math.max(0, over));
   return quote === null ? { quote: "", missing: "quote-too-long" } : { quote };
@@ -1055,7 +1146,7 @@ class EmailSendRefused extends Error {
   }
 }
 
-export function emailSendFailure(cause: unknown): ConfirmedActionFailure | null {
+function emailSendFailure(cause: unknown): ConfirmedActionFailure | null {
   if (!(cause instanceof EmailSendRefused)) return null;
   const { code, message } = cause;
   if (code === "maybe-sent")
@@ -1075,8 +1166,11 @@ export function emailSendFailure(cause: unknown): ConfirmedActionFailure | null 
   };
 }
 
-export function emailSendCardSpec(card: EmailSendCard, mode: EmailSendMode = "ask"): UiBlockSpec | null {
+export function emailSendCardSpec(card: EmailSendCard, mode: EmailCardMode = "ask"): UiBlockSpec | null {
   const fields = [
+    ...(mode === "held"
+      ? [["status.agent.emailSend.held", sourceText("status.agent.emailSend.heldForSecret")] as const]
+      : []),
     ["status.agent.gmailSend.from", card.from],
     ["status.agent.gmailSend.to", card.to.join(", ")],
     ["status.agent.gmailSend.cc", card.cc.join(", ")],

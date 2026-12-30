@@ -348,6 +348,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "לא לשלוח",
   "status.agent.gmailSend.sendAlways": "לשלוח ולא לשאול שוב",
   "status.agent.gmailSend.automaticTitle": "האימייל הזה נשלח",
+  "status.agent.emailSend.held": "לא נשלח אוטומטית",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot החליף סיסמה או מפתח שמורים ב-[redacted]. יש לבדוק את הטקסט לפני השליחה.",
   "status.agent.emailSend.signature": "חתימה",
   "status.agent.emailSend.noSignature": "אין. לתיבת הדואר הזו אין חתימת ברירת מחדל.",
   "status.agent.emailSend.signatureUnread": "אין. OpenBot לא הצליח לקרוא את החתימות.",

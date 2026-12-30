@@ -372,6 +372,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Niet versturen",
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
+  "status.agent.emailSend.held": "Niet automatisch verstuurd",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot heeft een opgeslagen wachtwoord of sleutel vervangen door [redacted]. Controleer de tekst voordat je die verstuurt.",
   "status.agent.emailSend.signature": "Handtekening",
   "status.agent.emailSend.noSignature": "Geen. Deze mailbox heeft geen standaardhandtekening.",
   "status.agent.emailSend.signatureUnread": "Geen. OpenBot kon de handtekeningen niet lezen.",

@@ -363,6 +363,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Nie wysyłaj",
   "status.agent.gmailSend.sendAlways": "Wyślij i nie pytaj więcej",
   "status.agent.gmailSend.automaticTitle": "Wysyłanie tego e-maila",
+  "status.agent.emailSend.held": "Nie wysłano automatycznie",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot zastąpił zapisane hasło lub klucz tekstem [redacted]. Sprawdź treść przed wysłaniem.",
   "status.agent.emailSend.signature": "Podpis",
   "status.agent.emailSend.noSignature": "Brak. Ta skrzynka nie ma domyślnego podpisu.",
   "status.agent.emailSend.signatureUnread": "Brak. OpenBot nie mógł odczytać podpisów.",

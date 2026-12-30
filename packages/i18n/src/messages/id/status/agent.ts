@@ -464,6 +464,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Jangan kirim",
   "status.agent.gmailSend.sendAlways": "Kirim dan jangan tanya lagi",
   "status.agent.gmailSend.automaticTitle": "Mengirim email ini",
+  "status.agent.emailSend.held": "Tidak dikirim otomatis",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot mengganti kata sandi atau kunci yang tersimpan dengan [redacted]. Periksa teksnya sebelum mengirim.",
   "status.agent.emailSend.signature": "Tanda tangan",
   "status.agent.emailSend.noSignature": "Tidak ada. Kotak surat ini tidak punya tanda tangan bawaan.",
   "status.agent.emailSend.signatureUnread": "Tidak ada. OpenBot tidak dapat membaca tanda tangan.",

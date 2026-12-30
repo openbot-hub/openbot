@@ -343,6 +343,8 @@ export const messages = {
   "status.agent.gmailSend.cancel": "ไม่ส่ง",
   "status.agent.gmailSend.sendAlways": "ส่งและไม่ต้องถามอีก",
   "status.agent.gmailSend.automaticTitle": "กำลังส่งอีเมลนี้",
+  "status.agent.emailSend.held": "ไม่ได้ส่งโดยอัตโนมัติ",
+  "status.agent.emailSend.heldForSecret": "OpenBot แทนที่รหัสผ่านหรือคีย์ที่บันทึกไว้ด้วย [redacted] ตรวจสอบข้อความก่อนส่ง",
   "status.agent.emailSend.signature": "ลายเซ็น",
   "status.agent.emailSend.noSignature": "ไม่มี กล่องจดหมายนี้ไม่มีลายเซ็นเริ่มต้น",
   "status.agent.emailSend.signatureUnread": "ไม่มี OpenBot อ่านลายเซ็นไม่ได้",

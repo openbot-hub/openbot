@@ -369,6 +369,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "عدم الإرسال",
   "status.agent.gmailSend.sendAlways": "إرسال وعدم السؤال مرة أخرى",
   "status.agent.gmailSend.automaticTitle": "جارٍ إرسال هذه الرسالة",
+  "status.agent.emailSend.held": "لم تُرسل تلقائيًا",
+  "status.agent.emailSend.heldForSecret":
+    "استبدل OpenBot كلمة مرور أو مفتاحًا محفوظًا بـ [redacted]. راجع النص قبل الإرسال.",
   "status.agent.emailSend.signature": "التوقيع",
   "status.agent.emailSend.noSignature": "لا يوجد. ليس لصندوق البريد هذا توقيع افتراضي.",
   "status.agent.emailSend.signatureUnread": "لا يوجد. تعذّر على OpenBot قراءة التوقيعات.",

@@ -328,6 +328,9 @@ export const messages = {
   "status.agent.gmailSend.cancel": "送信しない",
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
+  "status.agent.emailSend.held": "自動送信していません",
+  "status.agent.emailSend.heldForSecret":
+    "OpenBot は保存済みのパスワードまたはキーを [redacted] に置き換えました。送信する前に本文を確認してください。",
   "status.agent.emailSend.signature": "署名",
   "status.agent.emailSend.noSignature": "なし。このメールボックスには既定の署名がありません。",
   "status.agent.emailSend.signatureUnread": "なし。OpenBot は署名を読み取れませんでした。",
