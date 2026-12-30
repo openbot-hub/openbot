@@ -109,7 +109,6 @@ import {
 import { channelHistoryScopeSchema } from "./channel-history-scope";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
 import { MESSAGING_TOOL_DEFINITIONS } from "./messaging/messaging-tools";
-import { MISSING_KEY_FOLDER_RULE } from "./missing-key-folder-rule";
 import { ROUTINE_FLOW_TOOL_DEFINITIONS } from "./routine-flows/routine-flow-tools";
 import {
   advertisedRoutineScheduleZodSchema,
@@ -958,7 +957,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_api_keys",
-    description: `List usable API keys (name and path; source "vault" for Vault keys). Never returns values. ${MISSING_KEY_FOLDER_RULE}`,
+    description: 'List usable API keys (name and path; source "vault" for Vault keys). Never returns values.',
     shape: {},
   },
   {

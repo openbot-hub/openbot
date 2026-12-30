@@ -2098,7 +2098,7 @@ export class OpenBotToolRouter {
     const parsed = requestApiKeyToolSchema.safeParse(params.arguments);
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-    const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
+    const keys = yield* apiKeys.list(agentId, "skip").pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
     const saved = keys.find((key) => key.name === parsed.data.name);
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId))) {
       if (saved?.source === "vault")

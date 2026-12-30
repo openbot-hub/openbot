@@ -236,8 +236,9 @@ secret field value. `list_api_keys` and `remove_api_key` are the reverse actions
 deletes its folder. The path is on the OpenBot server.
 The commands of an agent can run in a container or on another computer, for example with the Docker or
 SSH terminal of Hermes, and OpenBot cannot see that. `MISSING_KEY_FOLDER_RULE` tells the agent what to
-say then. It is in the tool guidance and in the description of `list_api_keys`, because Hermes gets the
-tools directly, without the guidance (#45938). The form is refused in Slack, Discord and Telegram chats. For a key
+say then. It is in the tool guidance. Hermes gets the tools directly, without the guidance, so `withCatalogTools`
+adds it to the description of `list_api_keys` there. It is not in the catalog description, because
+`tool_search` indexes each word of that text (#45938). The form is refused in Slack, Discord and Telegram chats. For a key
 that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
 entered a value (#38487).
 

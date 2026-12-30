@@ -973,6 +973,21 @@ try {
         );
         assert.ok(JSON.stringify(found.guidance).includes(MISSING_KEY_FOLDER_RULE), `${provider} ${tool}`);
       }
+    const folderSearch = discoverTools(
+      {
+        threadId: THREAD,
+        turnId: "turn-1",
+        callId: "call-1",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query: "read file in folder" },
+      },
+      "claude",
+    );
+    assert.ok(
+      !folderSearch.tools.some(({ name }) => name === "openbot.list_api_keys"),
+      "a folder search finds the keys",
+    );
     for (const provider of ["acp", "hermes"] as const) {
       const listed = withCatalogTools([{ ...OPENBOT_DYNAMIC_TOOLS, tools: [] }], provider).flatMap(
         ({ tools }) => tools,
