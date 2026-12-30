@@ -3,6 +3,7 @@ import type { AgentEvent, AgentWait, AgentWaitsSnapshot, RoutineRun } from "@ope
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { z } from "zod";
+import { isNearUuid } from "../agent/near-id";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { RunWaits } from "../agent-routine-store";
 import type { MailboxStore } from "../mailbox-store";
@@ -22,7 +23,7 @@ const waitOwnerSchema = z
   .trim()
   .min(1)
   .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .describe("Id from list_agents. Omit for your own.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),
@@ -113,6 +114,19 @@ export class AgentWaits {
   cancel(agentId: string, waitId: string): void {
     if (!this.#store.delete(agentId, waitId)) throw new AgentWaitError(sourceText("error.backend.agentWaitGone"));
     this.#changed(agentId);
+  }
+
+  isOpen(agentId: string, waitId: string): boolean {
+    return this.#store.get(agentId, waitId) !== null;
+  }
+
+  nearWait(agentId: string, waitId: string): AgentWait | null {
+    const [near, ...others] = this.#store.list(agentId).filter((wait) => isNearUuid(waitId, wait.id));
+    return near && others.length === 0 ? near : null;
+  }
+
+  wakeOf(agentId: string, waitId: string): string | null {
+    return this.#store.get(agentId, waitId)?.wakeDeliveryId ?? null;
   }
 
   chatOfWait(agentId: string, waitId: string): string | null | undefined {
@@ -360,6 +374,15 @@ function waitSummary(wait: AgentWait) {
     routineId: wait.routineId,
     wokenAt: wait.wokenAt,
   };
+}
+
+export function nearWaitNote(givenId: string, wait: AgentWait): string {
+  return [
+    "--- OpenBot note about the wait of this event ---",
+    `The script named the wait ${givenId}, which is not open. Only one of your open waits has almost the same ID: ${wait.id}. OpenBot uses that wait.`,
+    `First compare this event with the note and the request of that wait. This check comes before each other instruction about the wait. When the event does not belong to it, do not continue its request, and leave the wait open. Do not write about this note, the IDs or the wait to the user.`,
+    "--- end of note ---",
+  ].join("\n");
 }
 
 export function wokenWaitsPromptText(waits: readonly AgentWait[]): string | null {

@@ -11,6 +11,7 @@ import {
   type GeminiLiveEvent,
   type GeminiLiveLine,
   type GeminiLiveSession,
+  LIVE_VOICE_APPROVAL_NOTICE,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
 import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
@@ -93,6 +94,7 @@ function geminiVoice(refuseTurnEnd: boolean, hooks: Partial<GeminiLiveVoiceHooks
     earlierTurns: () => [],
     answer: () => null,
     turn: () => null,
+    waitingApprovals: () => [],
     emit: () => undefined,
     redact: (text) => text,
     fetch: async (_input, init) => {
@@ -197,7 +199,7 @@ class AudioContextStub {
   createBufferSource = () => Object.assign(new AudioNodeStub(), { start: () => undefined, stop: () => undefined });
   close = async () => undefined;
 }
-const track = { enabled: true, stop: () => undefined };
+const track = { enabled: true, stop: () => undefined, addEventListener(): void {} };
 Object.defineProperty(globalThis, "navigator", {
   value: {
     mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }) },
@@ -711,6 +713,9 @@ const longHeader = `${GEMINI_LIVE_LONG_ANSWER_MARK}\nSay that the full answer is
 askParts(wholeSocket, "refused-3");
 hostPart("refused-3", "I fixed c.ts.", true);
 hostPart("refused-3", `${longHeader}A long report.\nIts second line.`);
+askParts(wholeSocket, "refused-4");
+hostPart("refused-4", LIVE_VOICE_APPROVAL_NOTICE, true);
+hostPart("refused-4", "The agent is deleted.");
 check(
   "when Google refuses a call with more than one result, the call resumes and each answer goes out once, as one result",
   waitedForWhole &&
@@ -719,6 +724,7 @@ check(
       spokenResult("refused-1", "I fixed a.ts.\n\nI fixed b.ts."),
       spokenResult("refused-2", "You have two mails."),
       spokenResult("refused-3", `${longHeader}I fixed c.ts.\n\nA long report.\nIts second line.`),
+      spokenResult("refused-4", "The agent is deleted."),
     ]),
   { waitedForWhole, responses: toolResponses(wholeSocket) },
 );

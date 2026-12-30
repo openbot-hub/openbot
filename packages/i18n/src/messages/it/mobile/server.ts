@@ -3,14 +3,14 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Le richieste e le risposte passano da OpenBot. OpenBot non le memorizza.",
+  "mobile.server.incomingMcp.action.apps": "Usa le app collegate degli agenti",
+  "mobile.server.incomingMcp.short.apps": "App",
   "mobile.server.drawer.local": "In locale",
   "mobile.server.remoteDesktop.title": "Controlla computer",
   "mobile.server.remoteDesktop.unlockPrompt": "Sblocca per controllare il computer",
   "mobile.server.remoteDesktop.connecting": "Connessione al computer…",
   "mobile.server.remoteDesktop.unsupported":
     "Questo server non può condividere il suo schermo. Aggiorna OpenBot sul computer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Il desktop remoto non è configurato su questo computer. Configuralo in OpenBot sul computer, in Impostazioni.",
   "mobile.server.remoteDesktop.offline": "Il server non è connesso. Riprova quando è online.",
   "mobile.server.remoteDesktop.appUpdate": "Aggiorna l’app per controllare un computer.",
   "mobile.server.remoteDesktop.streamNotReady": "Il computer non ha inviato il suo schermo. Riprova.",
@@ -374,6 +374,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Annulla",
   "mobile.server.threads.reopen": "Ripristina",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
+  "mobile.server.threads.queuedCount": { one: "{count} messaggio in attesa", other: "{count} messaggi in attesa" },
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
   "mobile.server.threads.failedBody": "Il provider non ha indicato un motivo. Invia un messaggio per riprovare.",
   "mobile.server.threads.messagePlaceholder": "Messaggio al thread",
@@ -473,6 +474,16 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} di {limit} membri",
   },
+  "mobile.server.members.licensed": "Licenza OpenBot",
+  "mobile.server.organization.access":
+    "Questo server appartiene a {name}. Solo le persone con una licenza possono entrare.",
+  "mobile.server.organization.emailHint":
+    "Solo il proprietario o un admin dell’organizzazione può invitare una persona senza licenza. Riceve una licenza libera.",
+  "mobile.server.organization.linkHint":
+    "Con un link possono entrare solo le persone che hanno già una licenza. Per dare una licenza a una persona, invitala via email.",
+  "mobile.server.organization.guest": "Ospite",
+  "mobile.server.organization.noLicense": "Nessuna licenza",
+  "mobile.server.members.licensedCredits": { one: "{amount} credito al mese", other: "{amount} crediti al mese" },
   "mobile.server.members.loadFailedTitle": "Impossibile caricare i membri",
   "mobile.server.members.empty": "Non ci sono membri.",
   "mobile.server.members.loading": "Caricamento membri in corso…",
@@ -678,7 +689,7 @@ export const messages = {
     "Aggiorna OpenBot su questo server per cambiarne qui il limite di thread.",
   "mobile.server.settings.agentTaskLimit": "Thread in parallelo per agente",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
+    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio. Oltre 8, un agente può anche avviare da solo più thread.",
   "mobile.server.settings.agentTaskLimitDefault": "Predefinito ({count})",
   "mobile.server.settings.agentLimit": "Agenti su questo server",
   "mobile.server.settings.agentLimitDescription": {
@@ -856,6 +867,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "«Automatico» usa le impostazioni proxy del computer su cui gira il server. Una modifica chiude le schede aperte del profilo.",
   "mobile.server.browserProxies.shareHint": "Per usare il tuo computer, condividilo nell'app desktop di OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot su {host} non riesce a leggere il file del Vault. Su {host}, sblocca il portachiavi di sistema, poi esci da OpenBot e riaprilo. Reimposta il Vault lì solo se non basta.",
   "mobile.server.vault.importFailedTitle": "Impossibile importare le password",
   "mobile.server.vault.payWithoutAsking": "Paga senza chiedere",
   "mobile.server.vault.cardLimitPayment": "Limite per pagamento (USD)",

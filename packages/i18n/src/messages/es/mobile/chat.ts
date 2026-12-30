@@ -473,7 +473,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartir varias imágenes necesitas la versión más reciente de la app.",
   "mobile.chat.fileGallery.count": { one: "{count} archivo", other: "{count} archivos" },
-  "mobile.chat.fileGallery.seeAll": { one: "Ver {count} archivo", other: "Ver los {count} archivos" },
   "mobile.chat.fileGallery.position": "{current} de {total}",
   "mobile.chat.fileGallery.options": "Opciones de archivos",
   "mobile.chat.fileGallery.downloadAll": "Descargar todo",
@@ -720,6 +719,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Trabajando",
   "mobile.chat.queue.replyState.replied": "Respondida",
   "mobile.chat.queue.replyState.failed": "Fallida",
+  "mobile.chat.queue.replyState.interrupted": "Interrumpida",
   "mobile.chat.queue.repliesReadNext": "{name} leerá las respuestas a continuación.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leerá las respuestas cuando todos los compañeros hayan terminado.",
   "mobile.chat.queue.repliesHide": "Ocultar esta lista",
@@ -832,11 +832,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Compartir una vez",
   "mobile.chat.healthRequest.save": "Guardar una vez",
   "mobile.chat.healthRequest.alwaysAllow": "Permitir siempre",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Permitir siempre esta rutina",
   "mobile.chat.healthRequest.decline": "No compartir",
   "mobile.chat.healthRequest.declineSave": "No guardar",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Este agente lee tus datos de Salud sin preguntar mientras usas la app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Este agente guarda en Salud sin preguntar mientras usas la app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Esta rutina lee tus datos de Salud sin preguntar mientras este chat está abierto.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Esta rutina guarda en Salud sin preguntar mientras este chat está abierto.",
   "mobile.chat.healthRequest.askEveryTime": "Preguntar cada vez",
   "mobile.chat.healthRequest.reading": "Leyendo Salud…",
   "mobile.chat.healthRequest.loading": "Cargando la solicitud de Salud…",

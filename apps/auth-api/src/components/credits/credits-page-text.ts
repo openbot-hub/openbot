@@ -4,7 +4,7 @@ import {
   GOOGLE_APPS_FREE_CALLS,
   GOOGLE_APPS_SEARCH_CALLS,
 } from "@openbot/contracts/google-apps-usage";
-import { LICENSE_INCLUDED_USERS, LICENSE_MONTHLY_CREDITS, licenseMonthlyCredits } from "@openbot/contracts/license";
+import { LICENSE_SEAT_MONTHLY_CREDITS } from "@openbot/contracts/license";
 import type { AppTranslate } from "@openbot/i18n";
 
 export const CREDITS_QUERY_SLOT = "{query}";
@@ -21,12 +21,7 @@ export function creditsPageText(t: AppTranslate, locale: string) {
     welcome: t("sitePage.credits.welcome"),
     welcomeBody: t("sitePage.credits.welcomeBody"),
     license: t("sitePage.credits.license"),
-    licenseBody: t("sitePage.credits.licenseBody", {
-      starter: format(LICENSE_MONTHLY_CREDITS.starter.base),
-      team: format(licenseMonthlyCredits("team", LICENSE_INCLUDED_USERS)),
-      people: format(LICENSE_INCLUDED_USERS),
-      extra: format(LICENSE_MONTHLY_CREDITS.team.extraUser),
-    }),
+    licenseBody: t("sitePage.credits.licenseBody", { amount: format(LICENSE_SEAT_MONTHLY_CREDITS) }),
     googleApps: t("settings.googleApps.title"),
     googleAppsBody: t("sitePage.credits.googleAppsBody", {
       free: format(GOOGLE_APPS_FREE_CALLS),

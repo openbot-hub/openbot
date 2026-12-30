@@ -86,6 +86,8 @@ export const messages = {
   "composer.voice.starting": "Avvio della registrazione vocale",
   "composer.voice.requesting": "Richiesta dell’accesso al microfono",
   "composer.voice.transcribing": "Trascrizione del prompt vocale in corso",
+  "composer.voice.transcribingPlaceholder": "Trascrizione della registrazione…",
+  "composer.voice.textAfterStop": "Il testo compare qui quando interrompi la registrazione.",
   "composer.voice.start": "Crea un prompt a voce",
   "composer.voice.blocked":
     "L’accesso al microfono è bloccato. Consenti a OpenBot di usare il microfono nelle impostazioni di sistema.",
@@ -139,7 +141,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Il microfono si è fermato.",
   "composer.voice.stopped.left": "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando.",
   "composer.voice.languageNotice":
-    "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, scegli la tua lingua. La dettatura usa poi un modello più grande ({size}) e il testo appare dopo lo stop.",
+    "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Seleziona un’altra lingua per installare il suo piccolo pacchetto ({size}) tra 65 lingue, oppure passa a un modello più grande per altre lingue.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",
   "composer.send.saveQueued": "Salva il messaggio in coda",
   "composer.send.voice": "Invia il messaggio vocale",
@@ -175,7 +177,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
   "composer.voice.otherLanguageOffer":
-    "La dettatura conosce 25 lingue europee, come l’inglese. Se hai parlato un’altra lingua, selezionala. La dettatura usa poi un modello più grande ({size}).",
+    "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Se hai parlato un’altra lingua, selezionala per installare il suo pacchetto ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
   "composer.voice.silentMicrophone": "Il microfono «{microphone}» non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",

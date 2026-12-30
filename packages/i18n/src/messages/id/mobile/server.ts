@@ -97,6 +97,7 @@ export const messages = {
   "mobile.server.incomingMcp.action.tasks": "Kirim tugas dan baca balasan",
   "mobile.server.incomingMcp.action.control": "Hentikan, tutup, dan buka kembali tugas",
   "mobile.server.incomingMcp.action.files": "File tugas",
+  "mobile.server.incomingMcp.action.apps": "Gunakan aplikasi terhubung agen",
   "mobile.server.incomingMcp.action.publish": "Publikasikan alat yang ditentukan",
   "mobile.server.incomingMcp.action.delegate": "Delegasikan pekerjaan ke satu server lagi",
   "mobile.server.incomingMcp.action.routines": "Rutinitas",
@@ -112,6 +113,7 @@ export const messages = {
   "mobile.server.incomingMcp.action.crm": "CRM",
   "mobile.server.incomingMcp.short.tasks": "Tugas",
   "mobile.server.incomingMcp.short.control": "Kendali tugas",
+  "mobile.server.incomingMcp.short.apps": "Aplikasi",
   "mobile.server.incomingMcp.short.publish": "Alat yang ditentukan",
   "mobile.server.incomingMcp.short.delegate": "Delegasikan",
   "mobile.server.incomingMcp.short.admin": "Administrasi",
@@ -121,8 +123,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Menghubungkan ke komputer…",
   "mobile.server.remoteDesktop.unsupported":
     "Server ini tidak dapat membagikan layarnya. Perbarui OpenBot di komputer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Desktop jarak jauh belum disiapkan di komputer ini. Buka Pengaturan di OpenBot di komputer untuk menyiapkannya.",
   "mobile.server.remoteDesktop.offline": "Server tidak terhubung. Coba lagi saat server online.",
   "mobile.server.remoteDesktop.appUpdate": "Perbarui aplikasi untuk mengendalikan komputer.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer tidak mengirim tampilan layarnya. Coba lagi.",
@@ -468,6 +468,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Urungkan",
   "mobile.server.threads.reopen": "Pulihkan",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
+  "mobile.server.threads.queuedCount": { other: "{count} pesan menunggu" },
   "mobile.server.threads.failedTitle": "Utas gagal",
   "mobile.server.threads.failedBody": "Penyedia tidak memberi alasan. Kirim pesan untuk mencoba lagi.",
   "mobile.server.threads.messagePlaceholder": "Kirim pesan ke utas",
@@ -563,6 +564,15 @@ export const messages = {
   "mobile.server.members.linkHint": "Bagikan tautan sekali pakai untuk mengundang seseorang ke server ini.",
   "mobile.server.members.updateFailed": "Gagal memperbarui anggota ini. Coba lagi.",
   "mobile.server.members.limitCount": { other: "{count} dari {limit} anggota" },
+  "mobile.server.members.licensed": "Lisensi OpenBot",
+  "mobile.server.organization.access": "Server ini milik {name}. Hanya orang dengan lisensi yang dapat bergabung.",
+  "mobile.server.organization.emailHint":
+    "Hanya pemilik atau admin organisasi yang dapat mengundang orang tanpa lisensi. Mereka mendapat lisensi yang belum dipakai.",
+  "mobile.server.organization.linkHint":
+    "Hanya orang yang sudah punya lisensi yang dapat bergabung dengan tautan. Untuk memberi seseorang lisensi, undang lewat email.",
+  "mobile.server.organization.guest": "Tamu",
+  "mobile.server.organization.noLicense": "Tanpa lisensi",
+  "mobile.server.members.licensedCredits": { other: "{amount} kredit per bulan" },
   "mobile.server.members.loadFailedTitle": "Gagal memuat anggota",
   "mobile.server.members.empty": "Tidak ada anggota.",
   "mobile.server.members.loading": "Memuat anggota…",
@@ -770,7 +780,7 @@ export const messages = {
     "Perbarui OpenBot di server ini agar dapat mengubah batas utas dari sini.",
   "mobile.server.settings.agentTaskLimit": "Utas paralel per agen",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri.",
+    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri. Di atas 8, agen juga dapat memulai lebih banyak utas sendiri.",
   "mobile.server.settings.agentTaskLimitDefault": "Bawaan ({count})",
   "mobile.server.settings.agentLimit": "Agen di server ini",
   "mobile.server.settings.agentLimitDescription": {
@@ -951,7 +961,7 @@ export const messages = {
   "mobile.server.vault.statusUnavailable":
     "{host} tidak memiliki penyimpanan rahasia sehingga Brankas tidak dapat menyimpan item.",
   "mobile.server.vault.statusUnreadable":
-    "File Brankas di {host} tidak dapat dibaca. Reset Brankas di OpenBot di {host}.",
+    "OpenBot di {host} tidak dapat membaca file Brankas. Di {host}, buka kunci penyimpanan kunci sistem, lalu keluar dari OpenBot dan buka lagi. Reset Brankas di sana hanya jika cara itu tidak berhasil.",
   "mobile.server.vault.description":
     "Agen di {host} menggunakan item ini untuk masuk, membayar, dan mengisi formulir. Kata sandi, nomor kartu, dan kode keamanan tetap di {host}. Ponsel ini tidak dapat menampilkannya.",
   "mobile.server.vault.logins": "Data masuk",

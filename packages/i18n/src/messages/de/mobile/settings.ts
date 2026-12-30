@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Alle Guthaben anzeigen",
   "mobile.settings.credits.onServers": { one: "{amount} Server hat Credits", other: "{amount} Server haben Credits" },
   "mobile.settings.credits.yours": "Privates Konto",
+  "mobile.settings.credits.activity.license": "Lizenz-Credits",
+  "mobile.settings.credits.activity.licenseExpired": "Lizenz-Credits abgelaufen",
   "mobile.settings.credits.move.serverHas": { one: "{name} hat {amount} Credit", other: "{name} hat {amount} Credits" },
   "mobile.settings.credits.move.from": "Von",
   "mobile.settings.credits.move.to": "An",
@@ -90,6 +92,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Automatisch verwendet die Sprache der Tastatur, mit der du schreibst, und sonst die erste Sprache in den Telefoneinstellungen, die sie unterstützt.",
   "mobile.settings.dictation.serviceFooter": "Bei Automatisch erkennt der Sprachdienst die Sprache selbst.",
+  "mobile.settings.dictation.modelFooter":
+    "Bei Automatisch erkennt das Modell die Sprache selbst. Wenn du eine Sprache auswählst, kann auch Gesprochenes in anderen Sprachen in dieser Sprache geschrieben werden.",
   "mobile.settings.dictation.automatic": "Automatisch",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} wird für die Spracherkennung verwendet. Es verwendet die Diktiersprache nicht. Um in dieser Sprache zu diktieren, verwende die Erkennung des Telefons.",
@@ -562,11 +566,14 @@ export const messages = {
     "Weniger Fehler als Parakeet v3, in denselben 25 europäischen Sprachen.",
   "mobile.settings.voice.models.description.zipformerThai": "Nur Thai. Klein und schnell.",
   "mobile.settings.voice.models.description.lomasubOpen": "Nur Thai. Weniger Fehler als Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 Sprachen mit kleinem Download pro Sprache. Erkennt die gesprochene Sprache oder du legst eine fest.",
   "mobile.settings.voice.models.description.senseVoice":
     "Chinesisch, Kantonesisch, Japanisch, Koreanisch und Englisch. Schnell.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Mehr als 90 Sprachen. Sendet deine Sprache an ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Läuft auf deinem eigenen Sprachserver, etwa mit Whisper.",
@@ -817,7 +824,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Sprachgespräche in {car} bleiben aus, bis du deine Stimme mit dem Automikrofon aufnimmst. Das Automikrofon hört deine Stimme anders als das Telefon, deshalb speichert OpenBot eine eigene Aufnahme für das Auto.",
   "mobile.settings.voice.carPlay.connect":
-    "Verbinde dieses Telefon mit {car}, um mit dem Automikrofon aufzunehmen. Mach das, während das Auto steht.",
+    "Verbinde dieses Telefon mit {car} und öffne OpenBot auf dem Autodisplay. Nimm dann hier mit dem Automikrofon auf, während das Auto steht.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Sprachgespräche in {car} bleiben aus, bis du deine Stimme im Auto neu aufnimmst.",
 } as const satisfies PartialTranslation<typeof source>;

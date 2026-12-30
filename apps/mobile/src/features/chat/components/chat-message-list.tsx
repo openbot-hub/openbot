@@ -31,18 +31,23 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   AccessibilityInfo,
+  Dimensions,
   type GestureResponderEvent,
+  Keyboard,
   Pressable,
+  type ScaledSize,
+  type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
   Extrapolation,
@@ -152,9 +157,12 @@ import type { AroundLoad } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
+import { useSystemFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -327,29 +335,108 @@ const ADAPTIVE_RENDER = { enterVelocity: 1.5, exitVelocity: 0.5 };
 const FOLLOW_END = { animated: false, on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true } };
 
 const USER_MESSAGE_ENTRANCE = FadeInDown.duration(240)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .easing(EASE_OUT)
   .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })
   .reduceMotion(ReduceMotion.System);
-const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
-  .reduceMotion(ReduceMotion.System);
-const REPLY_APPEAR = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.Never };
+const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const REPLY_APPEAR = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 
-function ChatBubble({
-  children,
-  agent,
-  collapsed = false,
-  className,
-  style,
-  fill,
-}: PropsWithChildren<{
+const stableViewportHeightListeners = new Set<() => void>();
+let stableViewportHeightSubscriptions: { remove: () => void }[] = [];
+let stableViewportKeyboardVisible = false;
+let stableViewportHeightState = {
+  height: Dimensions.get("window").height,
+  width: Dimensions.get("window").width,
+  screenHeight: Dimensions.get("screen").height,
+};
+
+function syncStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): boolean {
+  const layoutChanged =
+    window.width !== stableViewportHeightState.width || screen.height !== stableViewportHeightState.screenHeight;
+  const keyboardHolding = isAndroid && (stableViewportKeyboardVisible || Keyboard.isVisible());
+  const nextHeight =
+    !layoutChanged && keyboardHolding ? Math.max(stableViewportHeightState.height, window.height) : window.height;
+  if (
+    nextHeight === stableViewportHeightState.height &&
+    window.width === stableViewportHeightState.width &&
+    screen.height === stableViewportHeightState.screenHeight
+  )
+    return false;
+  const heightChanged = nextHeight !== stableViewportHeightState.height;
+  stableViewportHeightState = { height: nextHeight, width: window.width, screenHeight: screen.height };
+  return heightChanged;
+}
+
+function notifyStableViewportHeight(window: { width: number; height: number }, screen: { height: number }): void {
+  if (!syncStableViewportHeight(window, screen)) return;
+  for (const notify of stableViewportHeightListeners) notify();
+}
+
+function subscribeStableViewportHeight(listener: () => void): () => void {
+  if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
+    syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+    const subscriptions: { remove: () => void }[] = [
+      Dimensions.addEventListener("change", ({ window, screen }: { window: ScaledSize; screen: ScaledSize }) => {
+        notifyStableViewportHeight(window, screen);
+      }),
+    ];
+    if (isAndroid) {
+      subscriptions.push(
+        KeyboardEvents.addListener("keyboardWillShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidShow", () => {
+          stableViewportKeyboardVisible = true;
+        }),
+        KeyboardEvents.addListener("keyboardDidHide", () => {
+          stableViewportKeyboardVisible = false;
+          notifyStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+        }),
+      );
+    }
+    stableViewportHeightSubscriptions = subscriptions;
+  }
+  stableViewportHeightListeners.add(listener);
+  return () => {
+    stableViewportHeightListeners.delete(listener);
+    if (stableViewportHeightListeners.size === 0) {
+      for (const subscription of stableViewportHeightSubscriptions) subscription.remove();
+      stableViewportHeightSubscriptions = [];
+      stableViewportKeyboardVisible = false;
+    }
+  };
+}
+
+function getStableViewportHeight(): number {
+  if (stableViewportHeightListeners.size === 0) {
+    stableViewportKeyboardVisible = Keyboard.isVisible();
+    syncStableViewportHeight(Dimensions.get("window"), Dimensions.get("screen"));
+  }
+  return stableViewportHeightState.height;
+}
+
+function useStableViewportHeight(): number {
+  return useSyncExternalStore(subscribeStableViewportHeight, getStableViewportHeight, getStableViewportHeight);
+}
+
+interface ChatBubbleProps {
   agent: boolean;
   fill: string | undefined;
   collapsed?: boolean;
   className: string;
-  style: ComponentProps<typeof Animated.View>["style"];
-}>) {
+  style: StyleProp<ViewStyle>;
+  animatedStyle?: ComponentProps<typeof Animated.View>["style"];
+}
+
+function AnimatedChatBubble({
+  children,
+  fill,
+  collapsed = false,
+  className,
+  style,
+}: PropsWithChildren<ChatBubbleProps>) {
   const shown = useSharedValue(collapsed ? 0 : 1);
   useLayoutEffect(() => {
     shown.set(collapsed ? 0 : withTiming(1, REPLY_APPEAR));
@@ -357,16 +444,47 @@ function ChatBubble({
   const background = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     <Animated.View className={className} style={[style, BUBBLE_CORNER]}>
-      {agent ? (
-        <Animated.View
-          pointerEvents="none"
-          className={fill ? undefined : "bg-control/60"}
-          style={[BUBBLE_CORNER, StyleSheet.absoluteFill, fill ? { backgroundColor: fill } : null, background]}
-        />
-      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        className={fill ? undefined : "bg-control/60"}
+        style={[BUBBLE_CORNER, StyleSheet.absoluteFill, fill ? { backgroundColor: fill } : null, background]}
+      />
       {children}
     </Animated.View>
   );
+}
+
+function StaticChatBubble({
+  children,
+  agent,
+  fill,
+  className,
+  style,
+  animatedStyle,
+}: PropsWithChildren<ChatBubbleProps>) {
+  if (animatedStyle) {
+    return (
+      <Animated.View className={className} style={[style, animatedStyle, BUBBLE_CORNER]}>
+        {children}
+      </Animated.View>
+    );
+  }
+  return (
+    <View
+      className={agent && !fill ? `${className} bg-control/60` : className}
+      style={[style, BUBBLE_CORNER, agent && fill ? { backgroundColor: fill } : null]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function ChatBubble(props: PropsWithChildren<ChatBubbleProps>) {
+  const { agent, collapsed = false } = props;
+  const wasCollapsed = useRef(collapsed);
+  if (collapsed) wasCollapsed.current = true;
+  if (agent && wasCollapsed.current) return <AnimatedChatBubble {...props} />;
+  return <StaticChatBubble {...props} />;
 }
 
 interface ChatMessageListProps {
@@ -420,6 +538,7 @@ interface ChatMessageListProps {
   olderLoading: boolean;
   olderError: boolean;
   onLoadOlder: () => void;
+  onLoadNewer?: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
   topInset: number;
@@ -541,16 +660,15 @@ function ContextResetMarkerRow({ muted }: { muted: ViewStyle["backgroundColor"] 
   );
 }
 
-const LINE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const UNREAD_BADGE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE_OUT },
 })
   .duration(200)
   .reduceMotion(ReduceMotion.System);
 const UNREAD_LINE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scaleX: 0 }] },
-  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: EASE_OUT },
 })
   .duration(340)
   .delay(60)
@@ -968,40 +1086,46 @@ const MessageRow = memo(function MessageRow({
     agentReply,
     remoteContent: shared.remoteContent,
   };
+  const messageKind = message.kind;
+  const messageAuthor = message.kind === "message" ? message.author : null;
+  const hasAttachments = message.kind === "message" && Boolean(message.attachments?.length);
   const bubbleFor = useCallback(
     (children: ReactNode, key?: string) =>
-      message.kind === "message" ? (
+      messageKind === "message" ? (
         <ChatBubble
           key={key}
-          agent={message.author === "agent"}
+          agent={messageAuthor === "agent"}
           fill={replyBubbleFill}
           collapsed={waiting}
           className={
-            message.author === "user"
+            messageAuthor === "user"
               ? `max-w-full self-end px-4 py-3 ${userBubbleStyle || memberColor || plainBubbleFill ? "" : "bg-control/60"}`
               : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
           }
           style={[
             { overflow: "hidden" },
-            message.author === "user" && message.attachments?.length
-              ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH }
-              : undefined,
-            message.author === "user"
+            messageAuthor === "user" && hasAttachments ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH } : undefined,
+            messageAuthor === "user"
               ? memberColor
                 ? {
                     backgroundColor:
                       (solidBubbleSurface && mixColor(solidBubbleSurface, memberColor, MEMBER_BUBBLE_SHARE)) ||
                       `${memberColor}38`,
                   }
-                : (userBubbleStyle ?? (plainBubbleFill ? { backgroundColor: plainBubbleFill } : undefined))
+                : plainBubbleFill && !userBubbleStyle
+                  ? { backgroundColor: plainBubbleFill }
+                  : undefined
               : undefined,
           ]}
+          animatedStyle={messageAuthor === "user" && !memberColor ? userBubbleStyle : undefined}
         >
           {children}
         </ChatBubble>
       ) : null,
     [
-      message,
+      messageKind,
+      messageAuthor,
+      hasAttachments,
       waiting,
       shared.listWidth,
       userBubbleStyle,
@@ -1096,6 +1220,8 @@ const MessageRow = memo(function MessageRow({
         serverId={serverId}
         prompt={message.prompt}
         uiBlock={message.uiBlock}
+        agentId={shared.fileAgentId}
+        routineId={message.routineId}
         controller={questionForm}
         canSend={canAnswer}
         onLoadPrompt={shared.loadPrompt}
@@ -1335,6 +1461,101 @@ const MessageRow = memo(function MessageRow({
   );
 });
 
+interface MessageLookup {
+  get(id: string): ChatMessage | undefined;
+}
+
+interface MessageIndexState {
+  messages: readonly ChatMessage[];
+  aliases: ReadonlyMap<string, string>;
+  references: readonly ChatMessage[];
+  base: Map<string, ChatMessage>;
+  aliasedLocalIds: ReadonlySet<string>;
+  single: ChatMessage | null;
+  overrides: ReadonlyMap<string, ChatMessage> | null;
+  lookup: MessageLookup;
+  changedIds: ReadonlySet<string> | null;
+}
+
+function nextMessageIndex(
+  previous: MessageIndexState | null,
+  messages: readonly ChatMessage[],
+  aliases: ReadonlyMap<string, string>,
+  references: readonly ChatMessage[],
+): MessageIndexState {
+  if (
+    previous &&
+    previous.messages === messages &&
+    previous.aliases === aliases &&
+    previous.references === references
+  ) {
+    return previous;
+  }
+  if (
+    previous &&
+    previous.aliases === aliases &&
+    previous.references === references &&
+    previous.messages.length === messages.length
+  ) {
+    const changed: ChatMessage[] = [];
+    let incremental = true;
+    for (let index = 0; index < messages.length; index += 1) {
+      const before = previous.messages[index];
+      const after = messages[index];
+      if (before === after) continue;
+      if (!before || !after || before.id !== after.id || previous.aliasedLocalIds.has(after.id)) {
+        incremental = false;
+        break;
+      }
+      changed.push(after);
+    }
+    if (incremental) {
+      if (changed.length === 0) return { ...previous, messages, changedIds: NO_IDS };
+      const tail = changed.length === 1 ? changed[0] : undefined;
+      if (tail && previous.overrides === null && (previous.single === null || previous.single.id === tail.id)) {
+        const base = previous.base;
+        return {
+          ...previous,
+          messages,
+          single: tail,
+          lookup: { get: (id) => (id === tail.id ? tail : base.get(id)) },
+          changedIds: new Set([tail.id]),
+        };
+      }
+      const nextOverrides = new Map(previous.overrides ?? undefined);
+      if (previous.single) nextOverrides.set(previous.single.id, previous.single);
+      const changedIds = new Set<string>();
+      for (const message of changed) {
+        nextOverrides.set(message.id, message);
+        changedIds.add(message.id);
+      }
+      if (nextOverrides.size <= 8) {
+        const base = previous.base;
+        return {
+          ...previous,
+          messages,
+          single: null,
+          overrides: nextOverrides,
+          lookup: { get: (id) => nextOverrides.get(id) ?? base.get(id) },
+          changedIds,
+        };
+      }
+    }
+  }
+  const base = indexChatMessages(messages, aliases, references);
+  return {
+    messages,
+    aliases,
+    references,
+    base,
+    aliasedLocalIds: aliases.size > 0 ? new Set(aliases.values()) : NO_IDS,
+    single: null,
+    overrides: null,
+    lookup: base,
+    changedIds: null,
+  };
+}
+
 interface RowContextValue {
   shared: MessageRowShared;
   rows: readonly VisibleMessage[];
@@ -1353,7 +1574,7 @@ interface RowContextValue {
   responseVisible: boolean;
   responseStyle: ComponentProps<typeof Animated.View>["style"];
   firstUserId: string | null;
-  messagesById: ReadonlyMap<string, ChatMessage>;
+  messagesById: MessageLookup;
   replyJumpOf: (replyId: string) => ReplyJumpState | undefined;
   promptController: QuestionPromptController | undefined;
   upload: ChatUpload | null | undefined;
@@ -1414,29 +1635,140 @@ function FocusHighlight({ color, run, shown }: RowHighlight) {
   );
 }
 
-const RowContext = createContext<RowContextValue | null>(null);
+interface RowStore {
+  get: () => RowContextValue;
+  stage: (next: RowContextValue) => void;
+  subscribe: (id: string, listener: () => void) => () => void;
+  publish: (next: RowContextValue, changedMessageIds: ReadonlySet<string> | null) => void;
+}
+
+function sameGlobalRowContext(previous: RowContextValue, next: RowContextValue): boolean {
+  return (
+    previous.shared === next.shared &&
+    previous.canSend === next.canSend &&
+    previous.keepWorkingRowId === next.keepWorkingRowId &&
+    previous.pinnedIds === next.pinnedIds &&
+    previous.stillWorkingIds === next.stillWorkingIds &&
+    previous.branchPoints === next.branchPoints &&
+    previous.animationActive === next.animationActive &&
+    previous.playbackActive === next.playbackActive &&
+    previous.playbackResumes === next.playbackResumes &&
+    previous.playbackPaused === next.playbackPaused &&
+    previous.arrivals === next.arrivals &&
+    previous.revealedIds === next.revealedIds &&
+    previous.responseIds === next.responseIds &&
+    previous.responseVisible === next.responseVisible &&
+    previous.responseStyle === next.responseStyle &&
+    previous.firstUserId === next.firstUserId &&
+    previous.replyJumpOf === next.replyJumpOf &&
+    previous.promptController === next.promptController &&
+    previous.upload === next.upload &&
+    previous.outboxStatuses === next.outboxStatuses &&
+    previous.selectingMessageId === next.selectingMessageId &&
+    previous.turnSummaries === next.turnSummaries &&
+    previous.onOpenTurn === next.onOpenTurn &&
+    previous.dayLabels === next.dayLabels &&
+    previous.branchDivider === next.branchDivider &&
+    previous.unreadLineRowId === next.unreadLineRowId &&
+    previous.unreadLine === next.unreadLine &&
+    previous.highlightedRowId === next.highlightedRowId &&
+    previous.highlight === next.highlight
+  );
+}
+
+function createRowStore(initial: RowContextValue): RowStore {
+  let committed = initial;
+  let latest = initial;
+  const listenersById = new Map<string, Set<() => void>>();
+  const notifyIds = (ids: Iterable<string>) => {
+    for (const id of ids) {
+      const listeners = listenersById.get(id);
+      if (listeners) for (const listener of [...listeners]) listener();
+    }
+  };
+  return {
+    get: () => latest,
+    stage: (next) => {
+      latest = next;
+    },
+    subscribe: (id, listener) => {
+      let listeners = listenersById.get(id);
+      if (!listeners) {
+        listeners = new Set();
+        listenersById.set(id, listeners);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && listenersById.get(id) === listeners) listenersById.delete(id);
+      };
+    },
+    publish: (next, changedMessageIds) => {
+      const previous = committed;
+      latest = next;
+      if (previous === next) return;
+      committed = next;
+      if (
+        changedMessageIds !== null &&
+        sameGlobalRowContext(previous, next) &&
+        previous.rows.length === next.rows.length
+      ) {
+        const dirtyIds = new Set<string>();
+        let sameRowIds = true;
+        for (let index = 0; index < next.rows.length; index += 1) {
+          const before = previous.rows[index];
+          const after = next.rows[index];
+          if (before === after) continue;
+          if (!before || !after || before.id !== after.id) {
+            sameRowIds = false;
+            break;
+          }
+          dirtyIds.add(after.id);
+        }
+        if (sameRowIds) {
+          if (changedMessageIds.size > 0) {
+            for (const row of next.rows) {
+              if (row.kind === "message" && row.replyToMessageId && changedMessageIds.has(row.replyToMessageId)) {
+                dirtyIds.add(row.id);
+              }
+            }
+          }
+          notifyIds(dirtyIds);
+          return;
+        }
+      }
+      for (const listeners of [...listenersById.values()]) {
+        for (const listener of [...listeners]) listener();
+      }
+    },
+  };
+}
+
+const RowStoreContext = createContext<RowStore | null>(null);
+
+interface TimeRevealStyles {
+  shift: ComponentProps<typeof Animated.View>["style"];
+  label: ComponentProps<typeof Animated.View>["style"];
+}
+
+const TimeRevealStylesContext = createContext<TimeRevealStyles | null>(null);
 
 const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
 
-function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
-  const mounted = useContext(ChatTimesMountedContext);
-  return mounted ? <MessageTimeLabel createdAt={createdAt} reveal={reveal} /> : null;
-}
-
-function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
-  const { offset, width } = reveal;
+function MessageTimeLabel({
+  createdAt,
+  width,
+  animatedStyle,
+}: {
+  createdAt: string;
+  width: number;
+  animatedStyle: ComponentProps<typeof Animated.View>["style"];
+}) {
   const { format } = useText();
   const label = useMemo(() => {
     const at = messageTime(createdAt);
     return Number.isNaN(at) ? null : format.date(new Date(at), MESSAGE_TIME);
   }, [createdAt, format]);
-  const style = useAnimatedStyle(() => {
-    const distance = offset.get();
-    return {
-      opacity: interpolate(distance, [width * 0.25, width], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: Math.max(0, width - distance) * END_X }],
-    };
-  });
   if (!label) return null;
   return (
     <Animated.View
@@ -1444,7 +1776,7 @@ function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: Ch
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       className="absolute top-0 bottom-0 items-end justify-center"
-      style={[{ end: -(LIST_PADDING - 12), width }, style]}
+      style={[{ end: -(LIST_PADDING - 12), width }, animatedStyle]}
     >
       <Typography.Paragraph
         type="body-xs"
@@ -1463,12 +1795,14 @@ function MessageWithTime({
   reveal,
   children,
 }: PropsWithChildren<{ createdAt: string | undefined; reveal: ChatTimeReveal }>) {
-  const { offset } = reveal;
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -offset.get() * END_X }] }));
+  const mounted = useContext(ChatTimesMountedContext);
+  const timeStyles = useContext(TimeRevealStylesContext);
   return (
     <View>
-      <Animated.View style={moved}>{children}</Animated.View>
-      {createdAt ? <MessageTime createdAt={createdAt} reveal={reveal} /> : null}
+      <Animated.View style={mounted ? timeStyles?.shift : undefined}>{children}</Animated.View>
+      {mounted && createdAt && timeStyles ? (
+        <MessageTimeLabel createdAt={createdAt} width={reveal.width} animatedStyle={timeStyles.label} />
+      ) : null}
     </View>
   );
 }
@@ -1587,50 +1921,96 @@ const ChatRowBody = memo(function ChatRowBody({
   );
 });
 
-function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
-  const row = useContext(RowContext);
-  if (!row) return null;
+function buildRowProps(row: RowContextValue, item: VisibleMessage, index: number): ChatRowBodyProps {
   const latest = row.rows[index];
   const message = latest?.id === item.id ? latest : item;
   const response = row.responseIds.has(message.id);
   const arriving = row.arrivals.has(message.id);
   const revealed = row.revealedIds.has(message.id);
+  return {
+    message,
+    hidden: response && !row.responseVisible,
+    responseStyle: response ? row.responseStyle : undefined,
+    highlight: message.id === row.highlightedRowId ? row.highlight : null,
+    day: row.dayLabels.get(message.id),
+    unreadLine: message.id === row.unreadLineRowId ? row.unreadLine : null,
+    turn: row.turnSummaries?.get(message.id),
+    onOpenTurn: row.onOpenTurn,
+    branchDivider: row.branchDivider?.rowId === message.id ? row.branchDivider : null,
+    isFirstUser: message.id === row.firstUserId,
+    source:
+      message.kind === "message" && message.replyToMessageId
+        ? row.messagesById.get(message.replyToMessageId)
+        : undefined,
+    replyJump: row.replyJumpOf(message.id),
+    questionForm: message.id === row.promptController?.messageId ? row.promptController : undefined,
+    upload: row.upload?.messageId === message.id ? row.upload : undefined,
+    outbox: row.outboxStatuses?.get(message.id),
+    selecting: message.id === row.selectingMessageId,
+    arriving,
+    animate: row.animationActive && (arriving || revealed),
+    playing: arriving && row.playbackActive,
+    playbackResumes: revealed && row.playbackResumes,
+    playbackPaused: revealed && row.playbackPaused,
+    revealed,
+    pinned: row.pinnedIds.has(message.id),
+    stillWorking: row.stillWorkingIds.has(message.id),
+    branchable: row.branchPoints.has(message.id),
+    canAnswer: (message.kind === "question" && row.canSend) || message.id === row.keepWorkingRowId,
+    shared: row.shared,
+  };
+}
+
+function sameRowProps(previous: ChatRowBodyProps, next: ChatRowBodyProps): boolean {
   return (
-    <ChatRowBody
-      message={message}
-      hidden={response && !row.responseVisible}
-      responseStyle={response ? row.responseStyle : undefined}
-      highlight={message.id === row.highlightedRowId ? row.highlight : null}
-      day={row.dayLabels.get(message.id)}
-      unreadLine={message.id === row.unreadLineRowId ? row.unreadLine : null}
-      turn={row.turnSummaries?.get(message.id)}
-      onOpenTurn={row.onOpenTurn}
-      branchDivider={row.branchDivider?.rowId === message.id ? row.branchDivider : null}
-      isFirstUser={message.id === row.firstUserId}
-      source={
-        message.kind === "message" && message.replyToMessageId
-          ? row.messagesById.get(message.replyToMessageId)
-          : undefined
-      }
-      replyJump={row.replyJumpOf(message.id)}
-      questionForm={message.id === row.promptController?.messageId ? row.promptController : undefined}
-      upload={row.upload?.messageId === message.id ? row.upload : undefined}
-      outbox={row.outboxStatuses?.get(message.id)}
-      selecting={message.id === row.selectingMessageId}
-      arriving={arriving}
-      animate={row.animationActive && (arriving || revealed)}
-      playing={arriving && row.playbackActive}
-      playbackResumes={revealed && row.playbackResumes}
-      playbackPaused={revealed && row.playbackPaused}
-      revealed={revealed}
-      pinned={row.pinnedIds.has(message.id)}
-      stillWorking={row.stillWorkingIds.has(message.id)}
-      branchable={row.branchPoints.has(message.id)}
-      canAnswer={(message.kind === "question" && row.canSend) || message.id === row.keepWorkingRowId}
-      shared={row.shared}
-    />
+    previous.message === next.message &&
+    previous.hidden === next.hidden &&
+    previous.responseStyle === next.responseStyle &&
+    previous.highlight === next.highlight &&
+    previous.day === next.day &&
+    previous.unreadLine === next.unreadLine &&
+    previous.turn === next.turn &&
+    previous.onOpenTurn === next.onOpenTurn &&
+    previous.branchDivider === next.branchDivider &&
+    previous.isFirstUser === next.isFirstUser &&
+    previous.source === next.source &&
+    previous.replyJump === next.replyJump &&
+    previous.questionForm === next.questionForm &&
+    previous.upload === next.upload &&
+    previous.outbox === next.outbox &&
+    previous.selecting === next.selecting &&
+    previous.arriving === next.arriving &&
+    previous.animate === next.animate &&
+    previous.playing === next.playing &&
+    previous.playbackResumes === next.playbackResumes &&
+    previous.playbackPaused === next.playbackPaused &&
+    previous.revealed === next.revealed &&
+    previous.pinned === next.pinned &&
+    previous.stillWorking === next.stillWorking &&
+    previous.branchable === next.branchable &&
+    previous.canAnswer === next.canAnswer &&
+    previous.shared === next.shared
   );
 }
+
+const ChatRow = memo(function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
+  const store = useContext(RowStoreContext);
+  const subscribe = useCallback(
+    (listener: () => void) => (store ? store.subscribe(item.id, listener) : () => undefined),
+    [store, item.id],
+  );
+  const kept = useRef<ChatRowBodyProps | null>(null);
+  const getSnapshot = useCallback(() => {
+    if (!store) return null;
+    const next = buildRowProps(store.get(), item, index);
+    const previous = kept.current;
+    if (previous && sameRowProps(previous, next)) return previous;
+    kept.current = next;
+    return next;
+  }, [store, item, index]);
+  const props = useSyncExternalStore(subscribe, getSnapshot);
+  return props ? <ChatRowBody {...props} /> : null;
+});
 
 function renderRow({ item, index }: { item: VisibleMessage; index: number }) {
   return <ChatRow item={item} index={index} />;
@@ -2246,6 +2626,7 @@ function sameListProps(previous: ChatMessageListProps, next: ChatMessageListProp
   return sameValues(previousRest, nextRest) && sameValues(previousMotion, nextMotion, SCREEN_MOTION);
 }
 
+const NEWER_PAGE_SCREENS = 2;
 const NO_APPROVALS: readonly PendingApproval[] = [];
 const NO_BROWSER_REQUESTS: readonly BrowserTakeoverRequest[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -2299,6 +2680,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   olderLoading,
   olderError,
   onLoadOlder,
+  onLoadNewer,
   muted,
   showStarter,
   outsideMainChat = false,
@@ -2343,6 +2725,18 @@ export const ChatMessageList = memo(function ChatMessageList({
   const timeOffset = useSharedValue(0);
   const timeWidth = useMessageTimeWidth();
   const [timesMounted, setTimesMounted] = useState(false);
+  const timeShiftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -timeOffset.get() * END_X }] }));
+  const timeLabelStyle = useAnimatedStyle(() => {
+    const distance = timeOffset.get();
+    return {
+      opacity: interpolate(distance, [timeWidth * 0.25, timeWidth], [0, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: Math.max(0, timeWidth - distance) * END_X }],
+    };
+  }, [timeWidth]);
+  const timeRevealStyles = useMemo<TimeRevealStyles | null>(
+    () => (timesMounted ? { shift: timeShiftStyle, label: timeLabelStyle } : null),
+    [timesMounted, timeShiftStyle, timeLabelStyle],
+  );
   const timeReveal = useMemo<ChatTimeReveal>(
     () => ({ offset: timeOffset, width: timeWidth, mount: () => setTimesMounted(true) }),
     [timeOffset, timeWidth],
@@ -2350,10 +2744,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);
   const rowAgentsById = useMemo(() => new Map(rowAgents.map((agent) => [agent.id, agent])), [rowAgents]);
-  const messagesById = useMemo(
-    () => indexChatMessages(messages, messageAliases, referenceMessages),
+  const messageIndexRef = useRef<MessageIndexState | null>(null);
+  const messageIndex = useMemo(
+    () => nextMessageIndex(messageIndexRef.current, messages, messageAliases, referenceMessages),
     [messages, messageAliases, referenceMessages],
   );
+  const messagesById = messageIndex.lookup;
   const screenReaderEnabled = useScreenReader();
   useEffect(() => stopReadAloud, []);
   const announcedPromptId = useRef<string | null>(null);
@@ -2544,6 +2940,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     focusIndex: focusId === null && soughtRowId ? chatRowIndex(rows, soughtRowId) : focusIndex,
     readerMoved: motion.readerMoved,
     showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
+    detached,
   });
   const { startPlacement, settleFocus, endOpeningFollow, arriveAtRow } = motion;
   const [placedKey, setPlacedKey] = useState<string | null>(null);
@@ -2589,12 +2986,13 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
   const header = topInset + 84;
-  const screen = useWindowDimensions();
+  const screenHeight = useStableViewportHeight();
+  const systemFontScale = useSystemFontScale();
   const tailRow = rows[tailIndex];
   const tailAttachments = tailRow?.kind === "message" ? (tailRow.attachments ?? []) : [];
   const tailHasStack =
     tailAttachments.some(isStackImage) || attachmentGroups(tailAttachments, false).documents.length > 0;
-  const anchorMaxSize = tailHasStack ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
+  const anchorMaxSize = tailHasStack ? undefined : Math.round(screenHeight * ANCHOR_SHOWN_SHARE);
   const { onAnchorReady, onEndSpaceChange } = motion;
   const anchored = tailIndex >= 0;
   const anchoredEndSpace = useMemo<AnchoredEndSpaceConfig | undefined>(
@@ -2618,10 +3016,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     [motion.scrollOffset, motion.atEnd],
   );
   const insets = useSafeAreaInsets();
-  const estimatedListSize = useMemo(
-    () => ({ width: columnWidth, height: screen.height }),
-    [columnWidth, screen.height],
-  );
+  const estimatedListSize = useMemo(() => ({ width: columnWidth, height: screenHeight }), [columnWidth, screenHeight]);
   const onListReady = motion.onListReady;
   const hasRows = rows.length > 0;
   const placedFrame = useRef<number | null>(null);
@@ -2989,26 +3384,21 @@ export const ChatMessageList = memo(function ChatMessageList({
     () => ({ color: highlightColor, run: highlightRun, shown: highlightShown }),
     [highlightColor, highlightRun, highlightShown],
   );
-  const placedFiles = useMemo(() => answersAbovePlacedFiles(messages), [messages]);
-  const lastMessage = messages.findLast(
-    (message) =>
-      !placedFiles.has(message.id) &&
-      message.kind !== "skill" &&
-      message.kind !== "skill-suggestion" &&
-      message.kind !== "site" &&
-      message.kind !== "notice" &&
-      message.kind !== "compaction",
-  );
-  const keepWorkingRowId =
-    onKeepWorking &&
-    canSend &&
-    !activeTurnId &&
-    !sending &&
-    !awaitingTurn &&
-    lastMessage &&
-    offersKeepWorking(lastMessage)
-      ? lastMessage.id
-      : null;
+  const canOfferKeepWorking = Boolean(onKeepWorking && canSend && !activeTurnId && !sending && !awaitingTurn);
+  const keepWorkingRowId = useMemo(() => {
+    if (!canOfferKeepWorking) return null;
+    const placedFiles = answersAbovePlacedFiles(messages);
+    const lastMessage = messages.findLast(
+      (message) =>
+        !placedFiles.has(message.id) &&
+        message.kind !== "skill" &&
+        message.kind !== "skill-suggestion" &&
+        message.kind !== "site" &&
+        message.kind !== "notice" &&
+        message.kind !== "compaction",
+    );
+    return lastMessage && offersKeepWorking(lastMessage) ? lastMessage.id : null;
+  }, [canOfferKeepWorking, messages]);
   const replyJumpOf = replyJump.stateOf;
   const rowContext = useMemo<RowContextValue>(
     () => ({
@@ -3078,6 +3468,12 @@ export const ChatMessageList = memo(function ChatMessageList({
       highlight,
     ],
   );
+  const [rowStore] = useState(() => createRowStore(rowContext));
+  rowStore.stage(rowContext);
+  useLayoutEffect(() => {
+    messageIndexRef.current = messageIndex;
+    rowStore.publish(rowContext, messageIndex.changedIds);
+  }, [rowStore, rowContext, messageIndex]);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const silenceProvider = target.kind === "agent" ? agentsById.get(target.id)?.provider : undefined;
   const silenceTurnId = activity?.turnId ?? activeTurnId;
@@ -3230,6 +3626,19 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (historyVisible && online && startListRef.current?.getState().isNearStart) startReached.current();
   }, [historyVisible, online, startListRef, startReached]);
+  const loadsNewer = historyVisible && online && detached;
+  const endReached = useLatest(() => {
+    if (loadsNewer && !motion.isJumping()) onLoadNewer?.();
+  });
+  const onEndReached = useCallback(() => endReached.current(), [endReached]);
+  useEffect(() => {
+    if (!loadsNewer || listRows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const left = startListRef.current?.getState().distanceFromEnd;
+      if (left !== undefined && left < screenHeight * NEWER_PAGE_SCREENS) endReached.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadsNewer, listRows, screenHeight, startListRef, endReached]);
   useNearbyMarkdown(rows, listRows, historyVisible && isFocused && appActive, startListRef);
   const olderPageFrom = useRef<string | number | null>(null);
   useEffect(() => {
@@ -3245,12 +3654,12 @@ export const ChatMessageList = memo(function ChatMessageList({
     });
     return () => cancelAnimationFrame(frame);
   }, [olderLoading, olderCursor, startListRef, startReached]);
-  const sizedFontScale = useRef(screen.fontScale);
+  const sizedFontScale = useRef(systemFontScale);
   useLayoutEffect(() => {
-    if (sizedFontScale.current === screen.fontScale) return;
-    sizedFontScale.current = screen.fontScale;
+    if (sizedFontScale.current === systemFontScale) return;
+    sizedFontScale.current = systemFontScale;
     startListRef.current?.clearCaches({ mode: "sizes" });
-  }, [screen.fontScale, startListRef]);
+  }, [systemFontScale, startListRef]);
   const contentContainerStyle = useMemo(
     () => ({
       paddingLeft: insets.left + LIST_PADDING,
@@ -3260,11 +3669,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     [insets.left, insets.right, header],
   );
   const estimatedItemSize = useMemo(
-    () => estimatedRowSize(listRows, columnWidth, screen.height),
-    [listRows, columnWidth, screen.height],
+    () => estimatedRowSize(listRows, columnWidth, screenHeight),
+    [listRows, columnWidth, screenHeight],
   );
   const drawDistance = Math.round(
-    screen.height * (listPlaced || placement.glides ? DRAW_SCREENS : OPENING_DRAW_SCREENS),
+    screenHeight * (listPlaced || placement.glides ? DRAW_SCREENS : OPENING_DRAW_SCREENS),
   );
   const {
     listRef,
@@ -3301,7 +3710,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (followsOpening) endOpeningFollow();
     followArrival(arrival.id, arrival.afterOwnMessage);
   }, [arrival, followsEnd, followsOpening, endOpeningFollow, followArrival]);
-  const arrivalDistance = placement.glides && !reducedMotion ? Math.round(screen.height * ARRIVAL_SCREENS) : 0;
+  const arrivalDistance = placement.glides && !reducedMotion ? Math.round(screenHeight * ARRIVAL_SCREENS) : 0;
   const initialScrollIndex = useMemo(
     () =>
       placement.index === null
@@ -3353,6 +3762,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         onReady={onReady}
         onStartReached={onStartReached}
         onStartReachedThreshold={0.5}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={NEWER_PAGE_SCREENS}
         style={LIST_STYLE}
         contentContainerStyle={contentContainerStyle}
         contentInsetAdjustmentBehavior="never"
@@ -3393,6 +3804,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       keyboardLiftBehavior,
       onReady,
       onStartReached,
+      onEndReached,
       contentContainerStyle,
       onContentSizeChange,
       onViewportLayout,
@@ -3558,25 +3970,27 @@ export const ChatMessageList = memo(function ChatMessageList({
                     <KeptOpenContext value={replySession.keptOpen}>
                       <FoldToggleContext value={motion.holdPosition}>
                         <ArrivalEntrancesContext value={entrances}>
-                          <RowContext value={rowContext}>
+                          <RowStoreContext value={rowStore}>
                             <ChatSwipeGestureContext value={swipeGesture ?? null}>
                               <ChatTimeRevealContext value={timeReveal}>
                                 <ChatTimesMountedContext value={timesMounted}>
-                                  <ListHeaderContext value={listHeader}>
-                                    <ListFooterContext value={listFooter}>
-                                      <RoutineOpenContext value={routineChat}>
-                                        <ChatEventActionsContext value={eventActions}>
-                                          <SkillSuggestionReplyContext value={skillSuggestionReply}>
-                                            <PreviewListContext value={listRef}>{list}</PreviewListContext>
-                                          </SkillSuggestionReplyContext>
-                                        </ChatEventActionsContext>
-                                      </RoutineOpenContext>
-                                    </ListFooterContext>
-                                  </ListHeaderContext>
+                                  <TimeRevealStylesContext value={timeRevealStyles}>
+                                    <ListHeaderContext value={listHeader}>
+                                      <ListFooterContext value={listFooter}>
+                                        <RoutineOpenContext value={routineChat}>
+                                          <ChatEventActionsContext value={eventActions}>
+                                            <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                              <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                            </SkillSuggestionReplyContext>
+                                          </ChatEventActionsContext>
+                                        </RoutineOpenContext>
+                                      </ListFooterContext>
+                                    </ListHeaderContext>
+                                  </TimeRevealStylesContext>
                                 </ChatTimesMountedContext>
                               </ChatTimeRevealContext>
                             </ChatSwipeGestureContext>
-                          </RowContext>
+                          </RowStoreContext>
                         </ArrivalEntrancesContext>
                       </FoldToggleContext>
                     </KeptOpenContext>
@@ -3587,7 +4001,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           </ChatImageViewerProvider>
         </ChatSolidSurfaceProvider>
       </ChatListStage>
-      {messageFiles.sheet}
+      {messageFiles.viewer}
     </Animated.View>
   );
   const pulled = pullGesture ? <GestureDetector gesture={pullGesture}>{body}</GestureDetector> : body;

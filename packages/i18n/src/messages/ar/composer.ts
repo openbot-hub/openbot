@@ -80,6 +80,8 @@ export const messages = {
   "composer.voice.starting": "جارٍ بدء التسجيل الصوتي",
   "composer.voice.requesting": "جارٍ طلب الوصول إلى الميكروفون",
   "composer.voice.transcribing": "جارٍ تحويل الطلب الصوتي إلى نص",
+  "composer.voice.transcribingPlaceholder": "جارٍ تحويل التسجيل إلى نص…",
+  "composer.voice.textAfterStop": "يظهر النص هنا عند إيقاف التسجيل.",
   "composer.voice.start": "إنشاء طلب بالصوت",
   "composer.voice.blocked": "الوصول إلى الميكروفون محظور. اسمح لـ OpenBot باستخدام الميكروفون في إعدادات النظام.",
   "composer.voice.noMicrophone": "لا يتوفر ميكروفون.",
@@ -129,7 +131,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "توقف الميكروفون.",
   "composer.voice.stopped.left": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها.",
   "composer.voice.languageNotice":
-    "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، اختر لغتك. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size})، ويظهر النص عندما تتوقف.",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. اختر لغة أخرى لتثبيت حزمتها الصغيرة ({size}) ضمن 65 لغة، أو انتقل إلى نموذج أكبر للغات الأخرى.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
   "composer.send.saveQueued": "حفظ الرسالة في قائمة الانتظار",
   "composer.send.voice": "إرسال رسالة صوتية",
@@ -163,7 +165,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
   "composer.voice.otherLanguageOffer":
-    "يعرف الإملاء الصوتي 25 لغة أوروبية مثل الإنجليزية. إذا تحدثت بلغة أخرى، فاخترها. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size}).",
+    "يثبّت الإملاء الإنجليزية ولغتك المختارة افتراضيًا. إذا تحدثت بلغة أخرى، فاخترها لتثبيت حزمتها ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",

@@ -20,7 +20,9 @@ import {
   parseLicenseCheckoutRequest,
   parseLicensePlanRequest,
   parseLicenseRenewalRequest,
+  parseLicenseSeatRequest,
   parseLicenseUsersRequest,
+  parseOrganizationRequest,
 } from "@openbot/contracts/license";
 import { parsePromotionCode } from "@openbot/contracts/promotion-code";
 import { isReferralCode } from "@openbot/contracts/referral";
@@ -48,6 +50,8 @@ import { randomToken, sha256 } from "./crypto";
 import type { CustomServerOffers } from "./custom-server-offers";
 import { runApiResponse } from "./effect-runtime";
 import { ExtensionSignInError, type ExtensionSignInService, extensionSignInSnooze } from "./extension-sign-in";
+import { type CopiedHostList, copiedListResponse, type HostListCopyFailed, requestBookmarks } from "./host-list-copy";
+import type { HostListClientBookmarks } from "./host-list-reads";
 import type { readHostLogo } from "./host-logo";
 import type { HostedServerService } from "./hosted-server-service";
 import { HostedSiteInputError, requireIdempotencyKey } from "./hosted-site-contract";
@@ -113,6 +117,10 @@ export interface BrowserApiServices {
     | "declineOwnerTransfer"
   >;
   sessionStartTicket: () => boolean;
+  copiedHostList?: (
+    user: AuthUser,
+    bookmarks: HostListClientBookmarks,
+  ) => Effect.Effect<CopiedHostList | null, RemoteControlPlaneError | HostListCopyFailed>;
   companySignIn: () => CompanySignInService;
   extensionSignIn: () => ExtensionSignInService;
   hostLogo: (hostId: string, version: string) => ReturnType<typeof readHostLogo>;
@@ -401,8 +409,11 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
       .unsnooze(user.id)
       .pipe(Effect.as(new Response(null, { status: 204 })), refuseWith(ExtensionSignInError));
   }
-  if (path === "v2/remote/hosts" && request.method === "GET")
+  if (path === "v2/remote/hosts" && request.method === "GET") {
+    const copied = services.copiedHostList ? yield* services.copiedHostList(user, requestBookmarks(request)) : null;
+    if (copied !== null) return copiedListResponse(copied);
     return json(yield* services.remote.listHostsWithTransfers(user));
+  }
   const [, removedHostId] = /^v2\/remote\/hosts\/([^/]+)$/u.exec(path) ?? [];
   if (removedHostId !== undefined && request.method === "DELETE") {
     yield* services.remote.removeOwnedHost(user.id, decodeURIComponent(removedHostId));
@@ -624,6 +635,16 @@ const handleBilling = Effect.fn("BrowserApi.handleBilling")(function* (
     const input = parseLicenseUsersRequest(body);
     if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
     return json(yield* billing.license.setUsers(user.id, input.users));
+  }
+  if (path === "v1/me/license/seats") {
+    const input = parseLicenseSeatRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.changeSeat(user, input));
+  }
+  if (path === "v1/me/license/organization") {
+    const input = parseOrganizationRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.renameOrganization(user.id, input));
   }
   if (path === "v1/me/license/plan") {
     const input = parseLicensePlanRequest(body);

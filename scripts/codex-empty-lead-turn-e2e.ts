@@ -13,6 +13,7 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   defaultProviderModel,
+  ownChannelTurns,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -69,7 +70,9 @@ type FakeCall =
   | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } }
   | { tool: "start_task"; arguments: { title: string; brief: string } };
 
-const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
+const calls = (
+  ...items: (FakeCall | { tool: "message_task"; arguments: { taskId: string; text: string; expectsReply?: boolean } })[]
+) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
 const FAKE_CODEX = fakeCodexProgram({
   logPath: fakeLog,
@@ -299,6 +302,7 @@ const decide = (text, model) => {
   }
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
+  if (text.includes("LIMITED-UPDATE")) return model === PRIMARY ? { kind: "limited", calls: [], empty: false, fail: true, usageLimit: true, reply: "" } : { kind: "empty", mode: "limited-update", calls: [], empty: true, reply: "" };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
   const file = /FILE:(\\S+)/.exec(text);
   if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
@@ -377,6 +381,7 @@ interface FakeTurn {
     | "empty"
     | "step-empty"
     | "step-fail"
+    | "limited"
     | "compact-empty"
     | "chat"
     | "narration"
@@ -2428,6 +2433,39 @@ try {
     return outcome;
   });
 
+  await check("in a channel, Stop frees an agent whose task end could not be saved (#32405)", async () => {
+    const { store: channelStore } = agents.channels;
+    const save = channelStore.update.bind(channelStore);
+    let refused = false;
+    channelStore.update = (channel, change, operationId) => {
+      if (!refused && change?.assignments?.some((assignment) => assignment.state === "failed")) {
+        refused = true;
+        throw new Error("database is locked");
+      }
+      return save(channel, change, operationId);
+    };
+    try {
+      const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+      await waitFor("the end of the task that is not saved", () => refused);
+      const assignment = () => channelStore.assignments(channel.channelId)[0];
+      const delivery = mailbox.getDelivery(assignment()?.deliveryId ?? "")?.delivery.status;
+      const task = await channel.task(lead.id, "running");
+      const before = { assignment: assignment()?.state, delivery };
+      await channel.end("stop", task.id);
+      const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+      await waitFor("the next message to complete", () => channel.state(next) === "completed");
+      const outcome = { before, after: assignment()?.state, stopped: channel.state(task.id) };
+      assert.deepEqual(
+        outcome,
+        { before: { assignment: "running", delivery: "failed" }, after: "failed", stopped: "paused" },
+        JSON.stringify(outcome),
+      );
+      return outcome;
+    } finally {
+      Reflect.deleteProperty(channelStore, "update");
+    }
+  });
+
   await check("in a channel, Stop on a waiting message ends the agent's own work (#43707)", async () => {
     const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
     const done = await channel.task(lead.id, "completed");
@@ -2439,6 +2477,25 @@ try {
     const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     await waitFor("the next message to complete", () => channel.state(next) === "completed");
     return { done: channel.state(done.id), stopped: channel.state(waiting), next: channel.state(next) };
+  });
+
+  await check("in a channel, a client can stop own work that goes on after its task completed (#43911)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    const ownTurn = await channel.ownTurn();
+    const shown = () =>
+      ownChannelTurns(agents.channels.page(channel.channelId), agents.getRuntimeSnapshot().channelTurns ?? []).map(
+        ({ turnId }) => turnId,
+      );
+    assert.deepEqual(shown(), [ownTurn], "The runtime snapshot names the own work.");
+    await runCauseEffect(agents.interrupt(lead.id, ownTurn, undefined, { dropsQueued: true }));
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    assert.deepEqual(shown(), []);
+    assert.equal(channel.state(done.id), "completed", "The task stays complete.");
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), next: channel.state(next) };
   });
 
   await check("in a channel, Stop keeps own work that continues another open task (#43707)", async () => {
@@ -2634,6 +2691,53 @@ try {
     return { steers };
   });
 
+  await check("only an informational task follow-up can end quietly without an answer or action", async () => {
+    const task = agents.listTasks(lead.id).tasks.find((item) => item.title === "REPORT-SILENT mode:report-quiet");
+    assert.ok(task);
+    const followUp = async (text: string, expectsReply?: boolean) => {
+      const since = events.length;
+      const before = fakeTurns().length;
+      await runCauseEffect(
+        agents.sendMessage({
+          agentId: lead.id,
+          text: calls({
+            tool: "message_task",
+            arguments: { taskId: task.id, text, ...(expectsReply === undefined ? {} : { expectsReply }) },
+          }),
+        }),
+      );
+      const turn = await waitFor("the task follow-up to start", () =>
+        fakeTurns()
+          .slice(before)
+          .find((item) => item.kind === "empty" || item.kind === "step-empty" || item.kind === "step-fail"),
+      );
+      const updated = await waitFor("the follow-up to finish", () =>
+        agents.listTasks(lead.id).tasks.find((item) => item.id === task.id && item.state === "idle"),
+      );
+      await waitFor("the lead to finish", () =>
+        agents.listQueue(lead.id).deliveries.every((item) => ended(item.status)),
+      );
+      const announced = events
+        .slice(since)
+        .some((event) => event.type === "thread-turn-completed" && event.turn.turnId === turn.turnId);
+      return { outcome: updated.outcome, error: updated.error, announced };
+    };
+    const quiet = await followUp("EMPTY-TURN", false);
+    assert.deepEqual(quiet, { outcome: "completed", error: null, announced: false });
+    const worked = await followUp("STEP-THEN-EMPTY", false);
+    assert.equal(worked.announced, true);
+    assert.ok(agents.readTask(lead.id, task.id).messages.some((message) => message.text === NO_ANSWER_AFTER_STEPS));
+    const failed = await followUp("STEP-THEN-FAIL", false);
+    assert.equal(failed.outcome, "failed");
+    assert.ok(failed.error?.includes(task.title));
+    assert.ok(failed.error?.includes("The upstream service refused the call."));
+    const required = await followUp("EMPTY-TURN");
+    assert.equal(required.outcome, "failed");
+    assert.ok(required.error?.includes(task.title));
+    assert.ok(required.error?.includes(NO_ANSWER));
+    return { quiet, worked, failed, required };
+  });
+
   await check("an empty turn for a task report that a teammate waits for does not end quietly", async () => {
     const outcome = await taskReportTurn(lead.id, "report-held", () =>
       runCauseEffect(
@@ -2786,6 +2890,56 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("an informational update at a usage limit sends no report and moves to the backup model", async () => {
+    const order = [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model }));
+    const prepare = async (name: string, automatic: boolean) => {
+      const { id: agentId } = await createAgent(name);
+      await runCauseEffect(agents.updateAgent({ agentId, backupModels: { automatic, order } }));
+      const outcome = await taskReportTurn(agentId, `${name}-task`, () =>
+        runCauseEffect(agents.sendMessage({ agentId, text: `ASK-LEAD-TASK mode:${name}-task` })),
+      );
+      const [task] = agents.listTasks(agentId).tasks;
+      assert.ok(task, JSON.stringify(outcome));
+      const known = new Set(agents.listQueue(agentId).deliveries.map(({ id }) => id));
+      const reports = () =>
+        agents.listQueue(agentId).deliveries.filter(({ id, sender }) => sender.kind === "agent" && !known.has(id))
+          .length;
+      const tell = () =>
+        runCauseEffect(
+          agents.sendMessage({
+            agentId,
+            text: calls({
+              tool: "message_task",
+              arguments: { taskId: task.id, text: "LIMITED-UPDATE", expectsReply: false },
+            }),
+          }),
+        );
+      return { agentId, task, reports, tell };
+    };
+    const held = await prepare("held", false);
+    const moved = await prepare("moved", true);
+    const limitedTurns = () => fakeTurns().filter((turn) => turn.kind === "limited");
+    const endOf = (turnId: string | undefined) =>
+      events.find((event) => event.type === "thread-turn-completed" && event.turn.turnId === turnId);
+    await moved.tell();
+    await waitFor("the update on the backup model", () =>
+      fakeTurns().some((turn) => turn.mode === "limited-update" && turn.model === BACKUP),
+    );
+    await waitFor("the thread to be idle", () =>
+      agents.listTasks(moved.agentId).tasks.every((task) => task.state === "idle" && task.outcome === "completed"),
+    );
+    assert.equal(moved.reports(), 0, "No report of the moved update shows.");
+    const before = limitedTurns().length;
+    await held.tell();
+    const limited = await waitFor("the update at the limit", () => limitedTurns()[before]);
+    await waitFor("the limited turn to end", () => endOf(limited.turnId));
+    await waitFor("the main chat to be idle", () =>
+      agents.listQueue(held.agentId).deliveries.every(({ status }) => ended(status)),
+    );
+    assert.equal(held.reports(), 0, "No report of the held update shows.");
+    return { limitedTurns: limitedTurns().length };
   });
 
   await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {

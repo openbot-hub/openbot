@@ -1,3 +1,5 @@
+import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
+import { imageSizeFromBytes } from "@openbot/contracts/image-size";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentDefaults,
@@ -7,6 +9,7 @@ import type {
   AgentDockInputRect,
   AgentDockPresentation,
   AgentMemoryLimitPreference,
+  AgentPictureReply,
   AgentProviderId,
   AgentSkillLimitPreference,
   AppBehaviorPreferenceChange,
@@ -62,6 +65,7 @@ import type {
   VerifyEmailCodeInput,
 } from "@openbot/contracts/ipc";
 import {
+  AGENT_PICTURE_PIXELS,
   decodeExternalLinkTarget,
   EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
@@ -364,6 +368,18 @@ export function parseNotificationPreference(input: unknown): NotificationPrefere
     throw new Error("Notification preference is required.");
   }
   return { desktopNotifications: input.desktopNotifications, messagePreview: input.messagePreview };
+}
+
+export function parseAgentPictureReply(input: unknown): AgentPictureReply {
+  if (!isDynamicRecord(input)) throw new Error("Agent picture is required.");
+  const requestId = requireString(input.requestId, "Agent picture request");
+  if (input.png === null) return { requestId, png: null };
+  if (!(input.png instanceof Uint8Array) || !isValidAvatarImage("image/png", input.png))
+    throw new Error("Agent picture is invalid.");
+  const size = imageSizeFromBytes(input.png);
+  if (size?.width !== AGENT_PICTURE_PIXELS || size.height !== AGENT_PICTURE_PIXELS)
+    throw new Error("Agent picture size is invalid.");
+  return { requestId, png: input.png };
 }
 
 export function parseDynamicIslandPreference(input: unknown): DynamicIslandPreference {

@@ -154,6 +154,8 @@ export const messages = {
     "Połączenie przerwało się, gdy agent kompaktował kontekst, więc zadanie się zatrzymało. Sprawdź połączenie z internetem, a potem wyślij wiadomość, aby kontynuować.",
   "error.agent.compactionConnectionLostAddress":
     "Połączenie przerwało się, gdy agent kompaktował kontekst, więc zadanie się zatrzymało. Sprawdź połączenie z internetem. Sprawdź też, czy {variable} w sekcji Zmienne w ustawieniach {provider} to adres API Twojej usługi modeli (często kończy się na /v1). Potem wyślij wiadomość.",
+  "error.agent.offlineRunsAgain":
+    "{provider} nie mógł odpowiedzieć, bo ten komputer nie ma połączenia z internetem. Wiadomość zostanie uruchomiona ponownie, gdy połączenie wróci.",
   "error.agent.compactionLoopStopped":
     "{provider} kompaktował kontekst raz za razem i za każdym razem był on zbyt pełny, aby kontynuować, więc OpenBot zatrzymał tę turę. Wybierz model z większym oknem kontekstu. Jeśli ty lub agent zmieniliście, kiedy {provider} kompaktuje, cofnij tę zmianę.",
   "error.agent.compactionLoopFreshSession":
@@ -302,6 +304,8 @@ export const messages = {
     "Obszar nie mieści się w jednym wyświetlaczu. Użyj punktów pulpitu w granicach jednego wyświetlacza z list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot nie ma uprawnienia do nagrywania ekranu. Poproś użytkownika, aby otworzył Ustawienia systemowe > Prywatność i ochrona > Nagrywanie ekranu i dźwięku systemowego, włączył OpenBot, a potem zamknął i ponownie otworzył OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "W ustawieniach systemowych zezwól aplikacji OpenBot na nagrywanie ekranu. Następnie zamknij OpenBot i otwórz go ponownie.",
   "error.agent.screenCaptureListPermission":
     "OpenBot nie ma jeszcze uprawnienia do nagrywania ekranu, więc nie może wyświetlić listy okien. Aby przechwycić ekran, wywołaj capture_screen z target screen. Użytkownik najpierw zatwierdza przechwycenie, a potem macOS może poprosić go o uprawnienie.",
   "error.agent.screenCaptureEmptyWindows":
@@ -319,4 +323,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Agent znowu pracuje. Wiadomość nie została wysłana ponownie.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
+  "error.agent.subagentTimedOut": "Przekroczono limit czasu subagenta.",
+  "error.agent.subagentStartFailed": "Nie udało się uruchomić wątku subagenta.",
+  "error.agent.subagentDisconnected": "Dostawca subagenta rozłączył się.",
+  "error.agent.subagentFailed": "Subagent zakończył się błędem.",
 } as const satisfies PartialTranslation<typeof source>;

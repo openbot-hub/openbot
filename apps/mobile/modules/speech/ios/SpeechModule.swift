@@ -137,8 +137,9 @@ private final class SupertonicVoice {
   }
 }
 
-private enum SpeechError: Error {
+enum SpeechError: Error {
   case modelLoadFailed
+  case unpackFailed
 }
 
 /// The files of the Parakeet TDT 0.6B v3 export, as `@openbot/contracts/speech-models` downloads them.
@@ -163,10 +164,15 @@ private let qwen3AsrFiles = (
   decoder: "decoder.int8.onnx"
 )
 
+protocol PhoneRecognizer: AnyObject {
+  var language: String { get set }
+  func decode(_ samples: [Float]) -> String
+}
+
 /// A speech model of the phone in sherpa-onnx. Parakeet TDT 0.6B v3 is the speech recognizer of
 /// desktop; Qwen3-ASR 0.6B also hears Chinese mixed with English. Both find the spoken language
 /// themselves. Only the recognition queue uses it.
-private final class OfflineSpeechRecognizer {
+private final class OfflineSpeechRecognizer: PhoneRecognizer {
   enum Model {
     case parakeet
     case qwen3Asr
@@ -175,9 +181,20 @@ private final class OfflineSpeechRecognizer {
     case senseVoice
   }
 
-  let directory: String
   let model: Model
   let recognizer: OpaquePointer
+  var language = "" {
+    didSet {
+      guard model == .whisper, language != oldValue else { return }
+      let strings = [strdup(language), strdup("transcribe")]
+      defer { strings.forEach { free($0) } }
+      var config = SherpaOnnxOfflineRecognizerConfig()
+      config.model_config.whisper.language = UnsafePointer(strings[0])
+      config.model_config.whisper.task = UnsafePointer(strings[1])
+      config.model_config.whisper.tail_paddings = -1
+      SherpaOnnxOfflineRecognizerSetConfig(recognizer, &config)
+    }
+  }
 
   init(directory: String, model: Model, threads: Int) throws {
     let file = { (name: String) in strdup((directory as NSString).appendingPathComponent(name)) }
@@ -257,7 +274,6 @@ private final class OfflineSpeechRecognizer {
     }
     defer { strings.forEach { free($0) } }
     guard let recognizer = SherpaOnnxCreateOfflineRecognizer(&config) else { throw SpeechError.modelLoadFailed }
-    self.directory = directory
     self.model = model
     self.recognizer = recognizer
   }
@@ -270,6 +286,7 @@ private final class OfflineSpeechRecognizer {
     guard !samples.isEmpty, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return "" }
     defer { SherpaOnnxDestroyOfflineStream(stream) }
     if model == .whisper { SherpaOnnxOfflineStreamSetOption(stream, "max_tokens_per_second", "15") }
+    if model == .qwen3Asr, !language.isEmpty { SherpaOnnxOfflineStreamSetOption(stream, "language", language) }
     samples.withUnsafeBufferPointer { buffer in
       SherpaOnnxAcceptWaveformOffline(stream, Int32(captureSampleRate), buffer.baseAddress, Int32(buffer.count))
     }
@@ -350,7 +367,7 @@ private final class SpeechCapture {
   private(set) var mode: String?
 
   private let recognition: DispatchQueue
-  private let recognizer: () -> OfflineSpeechRecognizer?
+  private let recognizer: () -> PhoneRecognizer?
   private let send: (String, [String: Any]) -> Void
   private let interrupt: () -> Void
   private let release: (AVAudioEngine) -> Void
@@ -358,7 +375,7 @@ private final class SpeechCapture {
 
   init(
     recognition: DispatchQueue,
-    recognizer: @escaping () -> OfflineSpeechRecognizer?,
+    recognizer: @escaping () -> PhoneRecognizer?,
     send: @escaping (String, [String: Any]) -> Void,
     interrupt: @escaping () -> Void,
     release: @escaping (AVAudioEngine) -> Void,
@@ -1359,12 +1376,18 @@ public class SpeechModule: Module {
   private let synthesis = DispatchQueue(label: "run.openbot.speech.synthesis", qos: .userInitiated)
   private var voice: SupertonicVoice?
   /// Only `recognitionQueue` reads and writes it.
-  private var recognizer: OfflineSpeechRecognizer?
+  private var recognizer: PhoneRecognizer?
+  private var recognizerKey = ""
+  private var recognizerLanguage = ""
   private let recognitionQueue = DispatchQueue(label: "run.openbot.speech.recognition", qos: .userInitiated)
   private var observers: [NSObjectProtocol] = []
   private lazy var capture: SpeechCapture = SpeechCapture(
     recognition: recognitionQueue,
-    recognizer: { [weak self] in self?.recognizer },
+    recognizer: { [weak self] in
+      guard let self, let recognizer = self.recognizer else { return nil }
+      recognizer.language = self.recognizerLanguage
+      return recognizer
+    },
     send: { [weak self] name, body in self?.sendEvent(name, body) },
     interrupt: { [weak self] in
       guard let self else { return }
@@ -1404,14 +1427,21 @@ public class SpeechModule: Module {
 
   /// Loads a recognizer on the recognition queue. The same directory and model keep the loaded one.
   private func loadRecognizer(_ directory: URL, model: OfflineSpeechRecognizer.Model, threads: Int, promise: Promise) {
+    useRecognizer("\(model) \(directory.path)", promise: promise) {
+      try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+    }
+  }
+
+  private func useRecognizer(_ key: String, promise: Promise, open: @escaping () throws -> PhoneRecognizer) {
     recognitionQueue.async {
-      if self.recognizer?.directory == directory.path && self.recognizer?.model == model {
+      if self.recognizer != nil && self.recognizerKey == key {
         promise.resolve(nil)
         return
       }
       self.recognizer = nil
       do {
-        self.recognizer = try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+        self.recognizer = try open()
+        self.recognizerKey = key
         promise.resolve(nil)
       } catch {
         promise.reject("ERR_SPEECH_MODEL", "The speech recognition model could not load.")
@@ -1539,6 +1569,28 @@ public class SpeechModule: Module {
 
     AsyncFunction("loadSenseVoiceRecognizer") { (directory: URL, threads: Int, promise: Promise) in
       self.loadRecognizer(directory, model: .senseVoice, threads: threads, promise: promise)
+    }
+
+    AsyncFunction("loadTinyAsrRecognizer") {
+      (
+        directory: URL, codes: [String], packs: [String], paragraphs: String, languageDetector: String,
+        speechDetector: String, threads: Int, promise: Promise
+      ) in
+      let files = TinyAsrFiles(
+        directory: directory, codes: codes, packs: packs, paragraphs: paragraphs, languageDetector: languageDetector,
+        speechDetector: speechDetector
+      )
+      self.useRecognizer("tinyasr \(directory.path) \(codes) \(packs)", promise: promise) {
+        try TinyAsrRecognizer(files: files, threads: threads)
+      }
+    }
+
+    AsyncFunction("unpackGzip") { (source: URL, destination: URL) in
+      try unpackGzip(source, to: destination)
+    }
+
+    Function("setRecognizerLanguage") { (language: String) in
+      self.recognitionQueue.async { self.recognizerLanguage = language }
     }
 
     /// Frees the recognizer, such as before its files are deleted.

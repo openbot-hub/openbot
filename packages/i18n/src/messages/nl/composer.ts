@@ -88,6 +88,8 @@ export const messages = {
   "composer.voice.starting": "Spraakopname starten",
   "composer.voice.requesting": "Toegang tot microfoon vragen",
   "composer.voice.transcribing": "Gesproken prompt uitschrijven",
+  "composer.voice.transcribingPlaceholder": "Opname uitschrijven…",
+  "composer.voice.textAfterStop": "De tekst verschijnt hier als je de opname stopt.",
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef OpenBot toegang tot de microfoon in de systeeminstellingen.",
@@ -139,7 +141,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "De microfoon is gestopt.",
   "composer.voice.stopped.left": "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde.",
   "composer.voice.languageNotice":
-    "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, kies je je taal. Dicteren gebruikt dan een groter model ({size}), en de tekst verschijnt pas na het stoppen.",
+    "Dicteren installeert standaard Engels en je gekozen taal. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
@@ -174,7 +176,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
   "composer.voice.otherLanguageOffer":
-    "Dicteren kent 25 Europese talen, zoals Engels. Als je een andere taal hebt gesproken, selecteer je die. Dicteren gebruikt dan een groter model ({size}).",
+    "Dicteren installeert standaard Engels en je gekozen taal. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
   "composer.voice.silentMicrophone": "De microfoon ‘{microphone}’ stuurde geen geluid.",
   "composer.voice.silentMicrophoneUnnamed": "De microfoon stuurde geen geluid.",

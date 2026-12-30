@@ -80,6 +80,8 @@ export const messages = {
   "composer.voice.starting": "מתחיל הקלטה קולית",
   "composer.voice.requesting": "מבקש גישה למיקרופון",
   "composer.voice.transcribing": "מתמלל הנחיה קולית",
+  "composer.voice.transcribingPlaceholder": "מתמלל את ההקלטה…",
+  "composer.voice.textAfterStop": "הטקסט יופיע כאן כשתעצרו את ההקלטה.",
   "composer.voice.start": "יצירת הנחיה בקול",
   "composer.voice.blocked": "הגישה למיקרופון חסומה. יש לאפשר ל-OpenBot להשתמש במיקרופון בהגדרות המערכת.",
   "composer.voice.noMicrophone": "אין מיקרופון זמין.",
@@ -129,7 +131,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
   "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
-    "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
   "composer.voice.languageNotice.action": "שפה אחרת",
   "composer.send.saveQueued": "שמירת ההודעה בתור",
   "composer.send.voice": "שליחת הודעה קולית",
@@ -163,7 +165,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
   "composer.voice.otherLanguageOffer":
-    "ההכתבה מכירה 25 שפות אירופיות, כמו אנגלית. אם דיברת בשפה אחרת, יש לבחור אותה. ההכתבה תשתמש אז במודל גדול יותר ({size}).",
+    "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. אם דיברת בשפה אחרת, בחר אותה כדי להתקין את החבילה שלה ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",

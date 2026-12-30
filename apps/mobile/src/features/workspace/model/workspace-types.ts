@@ -270,9 +270,12 @@ import type {
   EventRoutine,
   EventRoutineOwner,
   EventRoutineRef,
+  EventStatus,
   ListEventActivityInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
+  VerifyNotionWebhookInput,
   WebhookSecret,
 } from "@openbot/contracts/ipc-events";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
@@ -363,6 +366,7 @@ export interface MobileServer {
   role: "owner" | "admin" | "member";
   memberLimit?: number;
   planRaisesMemberLimit?: boolean;
+  organization?: string;
   hosted?: boolean;
   hidden?: true;
   storageGb?: number;
@@ -517,6 +521,7 @@ export interface MobileWorkspaceContextValue {
   reconnectServer: (serverId: string) => Promise<void>;
   hostedServerStarting: (serverId: string) => void;
   knownServerChecks: (serverId: string) => ServerChecks | null;
+  savedRemoteChatContent: (serverId: string) => boolean;
   canEditServerIdentity: (serverId: string) => boolean;
   canEditServerAppearance: (serverId: string) => boolean;
   canSendNotifications: (serverId: string) => boolean;
@@ -816,11 +821,16 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<RoutineResultDestination | null>;
   listEventRoutines: (owner: EventRoutineOwner, serverId: string) => Promise<EventRoutine[]>;
+  getEventStatus: (serverId: string) => Promise<EventStatus>;
   saveEventRoutine: (input: SaveEventRoutineInput, serverId: string) => Promise<SaveEventRoutineResult>;
   deleteEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   testEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   rotateEventRoutineSecret: (input: EventRoutineRef, serverId: string) => Promise<WebhookSecret>;
   giveEventRoutineSecretToAgent: (input: EventRoutineRef, serverId: string) => Promise<AgentWebhookSecret>;
+  verifyNotionEventRoutineWebhook: (
+    input: VerifyNotionWebhookInput,
+    serverId: string,
+  ) => Promise<NotionWebhookVerificationState>;
   listEventActivity: (input: ListEventActivityInput, serverId: string) => Promise<EventActivity[]>;
   loadAgentModels: (serverId: string) => Promise<AgentModelOption[]>;
   loadAgentStatus: (serverId: string) => Promise<AgentStatus>;
@@ -1122,6 +1132,7 @@ export interface MobileWorkspaceContextValue {
     stillFocused: () => boolean,
   ) => Promise<AroundLoad>;
   loadLatestMessages: (agentId: string, serverId?: string) => Promise<void>;
+  loadNewerMessages: (agentId: string, serverId: string) => Promise<void>;
   loadOlderMessages: (agentId: string, serverId?: string) => Promise<void>;
   respondToPrompt: (agentId: string, input: RespondToPromptInput) => Promise<void>;
   sendMessage: (
@@ -1156,7 +1167,12 @@ export interface MobileWorkspaceContextValue {
   prioritizeAttachmentDownload: (serverId: string, attachmentId: string) => void;
   cancelAttachmentDownload: (serverId: string, attachmentId: string) => void;
   whenServerBack: (serverId: string, stop: Error) => Promise<void>;
-  downloadMessageFile: (serverId: string, file: MessageFileTarget) => Promise<RemoteFileUpload>;
+  downloadMessageFile: (
+    serverId: string,
+    file: MessageFileTarget,
+    saved?: { uri: string; size: number },
+  ) => Promise<RemoteFileUpload>;
+  cancelMessageFileDownload: (serverId: string, uri: string) => void;
   findWorkspacePath: (serverId: string, agentId: string, path: string) => Promise<string | null>;
   discardAttachment: (agentId: string, attachmentId: string, serverId?: string) => Promise<void>;
   hidesAgentsOnServer: (serverId: string) => boolean;
@@ -1174,6 +1190,7 @@ export interface MobileWorkspaceContextValue {
 interface McpSignInRelay {
   hostedReturn: boolean;
   start: (config: McpServerConfig) => Promise<string>;
+  startEmail: (address: string) => Promise<string>;
   status: (flowId: string) => Promise<SignInRelayStatus>;
   complete: (flowId: string, query: string) => Promise<SignInRelayStatus>;
   cancel: (flowId: string) => Promise<void>;
@@ -1366,6 +1383,7 @@ type MobileWorkspaceStateKey =
   | MobileWorkspaceCapabilityCheck
   | ServerCheckKey
   | "knownServerChecks"
+  | "savedRemoteChatContent"
   | "sidebarByServer"
   | "servers"
   | "memberCountByServer"

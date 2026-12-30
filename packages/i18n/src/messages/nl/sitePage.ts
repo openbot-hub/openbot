@@ -153,7 +153,7 @@ export const messages = {
     "Let op het cadeaupictogram. Je moet de hele aanvraag met je welkomstcredits kunnen betalen. Je kunt ze niet combineren met gekochte credits of overzetten naar een server.",
   "sitePage.credits.license": "Pakketten en licenties",
   "sitePage.credits.licenseBody":
-    "Open Credits in de app om een pakket voor jezelf of voor een server te kopen. Met Starter krijg je elke maand {starter} credits. Met Team krijg je {team} voor {people} personen en {extra} per extra persoon. Ongebruikte licentiecredits vervallen elke maand.",
+    "Open Credits in de app om een pakket voor jezelf of voor een server te kopen. Elke persoon met een licentie krijgt elke maand {amount} credits. Ongebruikte licentiecredits vervallen elke maand.",
   "sitePage.credits.googleAppsBody":
     "Als je via OpenBot bij Google inlogt, delen Gmail, Google Agenda en Google Drive elke maand {free} gratis aanroepen per server. Daarna krijg je voor 1 credit {perCredit} aanroepen. In Gmail telt elke zoekopdracht naar gesprekken of elk verzoek om de lijst met concepten als {search} aanroepen.",
   "sitePage.credits.unavailable": "De modelprijzen zijn tijdelijk niet beschikbaar.",

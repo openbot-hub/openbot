@@ -111,6 +111,22 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
   because a row is opaque.
 - Home shows no server name. The drawer shows the servers.
 
+### Shared motion values
+
+`src/shared/lib/motion-values.ts` holds the house ease (`EASE_OUT`, `EASE_OUT_CSS` for CSS transitions,
+`EASE_OUT_FN` in a worklet), the durations (`MOTION_MS`) and `PANEL_SPRING`. Use them for new motion. Do
+not write the curve again.
+
+- A release after a drag uses `PANEL_SPRING` with the velocity of the finger. The drawer, a swiped row and
+  the split pane use it.
+- Content that opens below a row uses `Disclosure` (`src/shared/components/disclosure.tsx`), and its icon uses
+  `DisclosureChevron` or `DisclosureToggle`. Set `gap` to the gap of the parent, so nothing jumps when the
+  closed content leaves the layout.
+- A Home section adds or removes its rows in one list change (`section-motion.tsx`). The rows fade, and the
+  rows below move with the layout transition of the list. Do not animate the height of each row. Give the
+  list a layout transition from its first render (`listLayoutMotion`): a later one mounts all rows again.
+- A swiped row starts its action at release. An archived row leaves in the direction of the swipe.
+
 ### Drawer motion
 
 One shared value (`drawerProgress` in `features/servers/components/app-drawer-shell.tsx`, 0 closed, 1 open)
@@ -203,9 +219,9 @@ motion are the same. One file keeps its own card. An audio file always keeps its
 - The front card of a file stack shows its position, such as "1 of 6", at the top start corner. A
   document cover hides the names of the cards behind it, so the position tells the user to swipe. The
   image stack has no position, because its pictures show behind the front card.
-- Under a file stack, a "See all 6 files" button opens the gallery page (`image-gallery-screen.tsx`).
-  Under an image stack, the count opens it. The page has the same covers in a grid, and a native menu
-  with Download all, Save all to Files and Share all.
+- Under each stack, a small count opens the gallery page (`image-gallery-screen.tsx`): "3 images", or
+  "6 files · 2 MB" with the total size (`ChatStackCount`). The page has the same covers in a grid, and
+  a native menu with Download all, Save all to Files and Share all.
 
 ## Wide windows and foldables
 
@@ -258,6 +274,11 @@ layout as an iPad.
 - On a wide window, `connected` shows the empty detail, the pane draws its own bar (the native bar
   belongs to the stack), a chat opens in place of the chat before it, and a chat beside the pane has
   no Back and no edge swipe (`useSplitDetailRoot`).
+- A server change in the drawer closes the page of another server (`shownServerId`), so the pane and
+  the detail show the same server. A page that already belongs to the new server stays open. The
+  same applies when the user hides, leaves or removes the server of the open page in the drawer.
+- The pane marks the row of the open chat or channel. An open thread marks the row of its agent, but
+  only an open chat or channel ignores a tap on its row (`ChatListPaneProvider`).
 - Each column has its own `SafeAreaProvider`. Use `useSafeAreaInsets()` for the column insets, and
   `useColumnWidth()` in place of the window width for a view that sizes itself.
 - Pad content by `insets.left` and `insets.right`, not only top and bottom. The iPhone Duo rail
@@ -639,7 +660,8 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   screen with chat messages takes its color from `useChatScreenBackground` and draws
   `ChatBackdropLayer`.
 - With a backdrop, Home shows the backdrop behind the big header and the pinned agents, and the
-  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). The backdrop is a
+  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). "Needs you" is
+  the first part of the card, so its text never lies on the backdrop. The backdrop is a
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the
   scroll moves nothing in it. The title, the pinned agents and the card scroll together, with no
   parallax: a layer that moves back by the scroll each frame jumps when React renders during the

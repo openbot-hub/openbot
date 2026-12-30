@@ -369,6 +369,17 @@ export const messages = defineMessages("routine", {
   "routine.webhook.senderSecretLabel": "Sender's secret",
   "routine.webhook.senderSecretConfirm": "Use secret",
   "routine.webhook.senderSecretFailed": "Could not save the sender's secret.",
+  "routine.webhook.verifyNotion": "Verify Notion webhook",
+  "routine.webhook.notionTitle": "Verify a Notion webhook",
+  "routine.webhook.notionWaiting":
+    "Create the webhook subscription in Notion with this routine's endpoint. OpenBot waits here for Notion's verification token.",
+  "routine.webhook.notionReady":
+    "Paste this token in Notion to finish verification. OpenBot saved it as the signing secret.",
+  "routine.webhook.notionToken": "Verification token",
+  "routine.webhook.notionCopyToken": "Copy verification token",
+  "routine.webhook.notionFailed": "Could not start Notion webhook verification.",
+  "routine.webhook.notionExpired": "Verification timed out. Start again to wait for Notion.",
+  "routine.webhook.notionRetry": "Try again",
   "routine.webhook.giveSecret": "Give a new secret to {name}",
   "routine.webhook.giveSecretTitle": "Give a new signing secret to {name}?",
   "routine.webhook.giveSecretDescription":
@@ -409,6 +420,7 @@ export const messages = defineMessages("routine", {
   "routine.settings.limitPolicy.wait": "Wait and run after the reset",
   "routine.settings.limitPolicy.skip": "Skip this run",
   "routine.settings.missedPolicy": "If OpenBot was closed at the scheduled time",
+  "routine.settings.missedPolicyBusy": "If OpenBot was closed or busy at the scheduled time",
   "routine.settings.missedPolicy.skip": "Skip this run",
   "routine.settings.missedPolicy.runOnce": "Run once when OpenBot opens",
   "routine.settings.runInThread": "Run in a separate thread",

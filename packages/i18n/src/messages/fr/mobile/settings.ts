@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} serveurs ont des crédits",
   },
   "mobile.settings.credits.yours": "Compte personnel",
+  "mobile.settings.credits.activity.license": "Crédits de licence",
+  "mobile.settings.credits.activity.licenseExpired": "Crédits de licence expirés",
   "mobile.settings.credits.move.serverHas": { one: "{name} a {amount} crédit", other: "{name} a {amount} crédits" },
   "mobile.settings.credits.move.from": "De",
   "mobile.settings.credits.move.to": "Vers",
@@ -89,6 +91,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "« Automatique » utilise la langue du clavier avec lequel vous écrivez, sinon la première langue des réglages de votre téléphone qu’elle prend en charge.",
   "mobile.settings.dictation.serviceFooter": "Avec « Automatique », le service vocal détecte la langue.",
+  "mobile.settings.dictation.modelFooter":
+    "Avec « Automatique », le modèle détecte la langue. Si vous choisissez une langue, ce que vous dites dans d’autres langues peut aussi être écrit dans celle-ci.",
   "mobile.settings.dictation.automatic": "Automatique",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} est utilisé pour la reconnaissance vocale. Il n’utilise pas la langue de dictée. Pour dicter dans cette langue, utilisez la reconnaissance du téléphone.",
@@ -563,10 +567,13 @@ export const messages = {
     "Moins d’erreurs que Parakeet v3, dans les mêmes 25 langues européennes.",
   "mobile.settings.voice.models.description.zipformerThai": "Thaï uniquement. Petit et rapide.",
   "mobile.settings.voice.models.description.lomasubOpen": "Thaï uniquement. Moins d’erreurs que Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 langues, avec un téléchargement léger pour chacune. Détecte la langue parlée, ou vous pouvez en choisir une.",
   "mobile.settings.voice.models.description.senseVoice": "Chinois, cantonais, japonais, coréen et anglais. Rapide.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Plus de 90 langues. Envoie votre voix à ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen":
@@ -820,7 +827,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Les conversations vocales dans {car} restent désactivées tant que vous n’avez pas enregistré votre voix avec le micro de la voiture. Ce micro entend votre voix autrement que le téléphone, donc OpenBot garde un enregistrement séparé pour la voiture.",
   "mobile.settings.voice.carPlay.connect":
-    "Connectez ce téléphone à {car} pour enregistrer avec le micro de la voiture. Faites-le à l’arrêt.",
+    "Connectez ce téléphone à {car} et ouvrez OpenBot sur l’écran de la voiture. Enregistrez ensuite ici avec le micro de la voiture, à l’arrêt.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Les conversations vocales dans {car} restent désactivées jusqu’à ce que vous enregistriez à nouveau votre voix dans la voiture.",
 } as const satisfies PartialTranslation<typeof source>;

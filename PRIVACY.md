@@ -18,6 +18,9 @@ if a file conflict prevents recovery. If you start a restore, OpenBot keeps the 
 finish the restore or move them to the Trash. The system controls when
 it empties the Trash.
 
+When another account on this computer also uses that server, the deletion only removes the server from
+your account. The files stay on this computer for the other account.
+
 The optional browser client at `/app` connects to the computer that runs OpenBot. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
 account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;
@@ -125,7 +128,7 @@ changes: a Checkout starts or expires, a plan starts, changes, is cancelled or e
 succeeds or fails, a payment is refunded or disputed, the Customer Portal opens, or a hosted server is set up, fails to set up, stops
 after no use, starts, becomes ready after a start, changes its machine, stops at the end of its plan, is renewed or is deleted.
 It also sends these events for a license: a Checkout starts, the license starts, its number of
-users goes up or down, its renewal is cancelled or resumed, it ends, or its payment succeeds, fails,
+licenses goes up or down, its renewal is cancelled or resumed, it ends, or its payment succeeds, fails,
 is refunded or is disputed.
 It also sends an event when your OpenBot credits change: a credits Checkout starts, is paid or
 expires, a refund or a lost dispute takes credits back, you move credits to or from a server, you
@@ -140,7 +143,7 @@ too many tries), the limit that stopped it, whether the code is for one account 
 campaign name that OpenBot gave the code. It does not have the prompt, the pictures, the result, the
 job, the credit code, your network address, or the server ID.
 Each event has your account ID and only fixed values: the action, whether it is a server plan or a
-license, the plan, the number of license users, the billing period, the currency, the amount that
+license, the plan, the number of licenses, the billing period, the currency, the amount that
 Stripe reports, the place in the app where the plans were opened, the server size, the start reason,
 how long a start took, and an error code. When you cancel a renewal and choose a reason, the event has that reason and if you
 wrote a comment, but not the text of the comment. It has
@@ -172,7 +175,7 @@ The service stores payment facts and a delivery ledger in D1 to prevent duplicat
 It does not send server identifiers or Checkout return tokens to OpenPanel. It sends Stripe
 identifiers only in the payment history event: for each payment, failed payment, refund, dispute and
 plan change, and once for each plan and license, this event has your account ID, the Stripe
-subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of license users,
+subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of licenses,
 the billing period, the currency, the amount and its USD amount, the subscription status, the end of
 the paid period, whether the renewal is cancelled, the reason that a payment failed or a plan
 ended, and whether the plan ended before its first payment. It has no email, name, card data or server ID.
@@ -291,14 +294,21 @@ metadata, and no clinical record. **Save once** asks iOS for write access to the
 the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
 allow** does the same and saves on that phone that the agent may read, or save, without a tap while
 the app is in use and the chat is open, when this person's own message started the request, until the
-person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+person taps **Ask every time**. This choice does not cover routines. On the card of a routine run,
+**Always allow this routine** saves on that phone that this one routine may read, or save, without a
+tap while the app is in use and the chat of the run is open, until the person taps **Ask every time**
+on a card of that routine. This choice stays when somebody changes the routine. A run that another
+person's message joined asks again. Automatic answers never open the Apple Health permission sheet.
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the
-SQLite database: the card keeps only that the data was shared or saved. The agent's reply, which can
-name the values, is stored like any other message. The phone does not keep a copy of the values, read
-Apple Health in the background, or send health data to the account service or analytics. OpenBot can
-only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
+SQLite database: the card keeps only that the data was shared or saved. When the person answers after
+the agent stopped waiting, the chat gets a message that the data was shared, or which entry types were
+saved, with no values. The server then keeps the read values in memory only, until the agent asks for
+them again, for at most 30 minutes. A restart, a new chat, or the end of the thread or the agent
+deletes them. The agent's reply, which can name the values, is stored like any other message. The
+phone does not keep a copy of the values, read Apple Health in the background, or send health data to
+the account service or analytics. OpenBot can only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
 tell OpenBot which read types the person turned off.
 A page in the OpenBot browser can ask for the location. The browser asks the person first, and a page
 gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the
@@ -341,7 +351,9 @@ changes to data. API keys and peer credentials stay valid until the owner or an 
 Later requests for the connection list do not return the key.
 
 The host stores messages and attachments as it does for other agent tasks. The agent's provider
-processes the input. Depending on the grant, an app can get replies, files, chat messages,
+processes the input. When an app creates an agent through MCP, the host can select a different
+connected provider if the default cannot run with Workspace only. Check the returned provider
+and model before you share the agent. Depending on the grant, an app can get replies, files, chat messages,
 memories, channel history, records, agent settings and member information. It can keep or forward
 what it gets. A grant with delegation can also send work to another host. OpenBot masks known
 secrets in text responses. Only share files that you have checked. A file can contain private
@@ -436,10 +448,12 @@ approval, queue, routine, workflow, Proactivity, team, server opening time, brow
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
-permission, help link, channel, server export and import, Usage view, and confirmed
-application-version-change actions. Plans and license events send the plan, billing interval,
-currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. Onboarding events send which of the offered
+permission, Glide session, Glide request, Glide settings, help link, channel, server export and import, Usage view, page rail, and confirmed
+application-version-change actions. Page rail events send only which page you opened,
+such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
+currency, where the plans were opened, whether the number of licenses went up or down, and that
+a license was given to a person, removed, changed role, or that an organization was renamed; they do
+not send a price, a payment detail, a Stripe ID, an organization name, or the email address of the person. Onboarding events send which of the offered
 tasks you selected, whether you typed your own task, the kind of weekly task you chose, and how many
 suggested agents you added. They never send the text that you typed, your name, or anything from your
 coding history. The app records when it shows the license
@@ -457,7 +471,11 @@ the text of an item, a name, a mailbox or a calendar, and it records nothing for
 model, reasoning effort, application version, operating system, and coarse failure codes. Voice events
 send only lengths, times, counts, the chosen voice (for example `F1`), whether the server is local or
 remote, and whether speech recognition runs on the computer or in the cloud. They never send what
-the user said, the reply, a transcript, or audio.
+the user said, the reply, a transcript, or audio. Glide events send only session entry point, close
+reason, consent and approval outcomes, input mode, display and action counts, step timings, handling
+kind, allowlisted provider and model, coarse cause codes, and setting names. They never send speech,
+typed requests, prompts, replies, screenshots, app names, window titles, URLs, coordinates, shortcut
+keys, or local IDs.
 
 The production browser client at `/app` on `https://openbot.run` records the same product events
 as the desktop app, with the same limits, and labels them as web. When its **Link analytics to my
@@ -783,8 +801,18 @@ The service stores:
 - billing records when the account starts a paid plan: the Stripe customer ID, and for
   each subscription the Stripe subscription ID, plan, billing period, currency, price, status, period end,
   and whether it ends at the period end. For a license, it keeps the same fields and the number of
-  users in place of the plan. The service also keeps the ID, type and receive time of each
+  licenses in place of the plan. For each license that the buyer or an organization admin assigns to a person,
+  it keeps that email address, the account of the buyer and the time, also when no account uses that
+  address. Existing licenses were assigned automatically to current server members, using their account email.
+  It deletes this record when the buyer or an organization admin removes the person, 28 days after the last license of the
+  buyer ends, or when the account of the buyer or of the person is deleted. The buyer and organization admins see the email address of each license, but not if an account uses it. The person
+  sees the name and email address of the buyer. The service also keeps the ID, type and receive time of each
   Stripe webhook event for 7 days, to ignore a repeated event. These records hold no card data.
+  For a Team license, it also keeps the organization name (deleted when the buyer closes their account)
+  and the role of each assigned license. It keeps the organization membership of each joined server,
+  including whether a member is a guest. Removing a Team license removes the person's membership in
+  the buyer's organization servers, and losing the last external license removes a guest from
+  organization servers.
 - OpenBot credits: for each credit purchase, the Stripe Checkout Session ID, the account, the server
   that gets the credits (when one is selected), the number of credits, the currency, the amount, the
   Stripe payment ID, the status and the times. For each purchase, move, reversal, use, free monthly
@@ -1084,10 +1112,10 @@ the sections, the server's capabilities, the latest page (up to 50 messages) of 
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
 the thread and workflow counts, the name and last run of each pinned workflow, and the Signal
-servers of the server with their last latency and the chosen one), up to 4 MB for
-each server. It also keeps the last server list that the account service gave: for each server its
-ID, name, logo version, public key and the time of its last key change, membership ID, role, member
-limit, and hosted status. So after a start the app connects and shows them at once, while the
+servers of the server with their last latency and the chosen one), and the last "Load remote content
+in chats" setting, up to 4 MB for each server. It also keeps the last server list that the account
+service gave: for each server its ID, name, logo version, public key and the time of its last key
+change, membership ID, role, member limit, and hosted status. So after a start the app connects and shows them at once, while the
 account service and the server answer. The copy is in the phone's system cache (`Library/Caches` on
 iOS), which is not in a device backup and which the system can delete when the phone is low on
 storage. Each file is encrypted with AES-256-GCM and bound to the account and the server, or to the
@@ -1318,7 +1346,7 @@ the TXT record `_openbot.<domain>` of each domain.
 
 A person who signs in this way gets an OpenBot account for the email address, or the account that
 already has it, and joins the server as a member with no invitation, while the server has a free
-seat. A person whom the owner removed, or who left, stays out.
+place. A person whom the owner removed, or who left, stays out.
 
 The web app at `/app` keeps the state and the verifier of a sign-in in an HttpOnly cookie
 (`__Host-openbot-company`) for 10 minutes. The return removes it.
@@ -1343,17 +1371,21 @@ the account service stores the server ID, owner ID, queue and retry times, attem
 delivery status in D1. It deletes these records when you close your account. License messages go to the
 account address from `no_reply@openbot.run` through the same provider, and a reply goes to
 `licenses@openbot.run`. When a license has its first
-payment, the message contains the license tier, the number of users, the list price when no discount
+payment, the message contains the license tier, the number of licenses, the list price when no discount
 applies, the currency, the billing period, and the date of the next payment. When a renewal payment fails, the message contains
-the license tier, the number of users, the amount due, the currency, the date of the next payment
+the license tier, the number of licenses, the amount due, the currency, the date of the next payment
 try, and the link to the Stripe page of the invoice. When a paid license ends, the message contains
-the license tier, the number of users, and whether it ended after a failed payment.
+the license tier, the number of licenses, and whether it ended after a failed payment.
+When a buyer or an organization admin gives a license to a person, a message goes to the email address
+that they typed. When a buyer or an organization admin removes the license from a person who has an
+OpenBot account, a message goes to that person. Both messages contain the email address of the buyer. To not send them again in the next 7 days,
+the account service stores a hash of the address with the Stripe subscription ID for that time.
 
 When a renewal payment of a server plan fails, a message goes to the account address. It contains the plan
 name, the server name, the storage size when you bought more storage or a custom size, the amount due, the
 currency, the date of the next payment try, and a link to Billing in the web app. While the payment stays
 open, the service sends one reminder after 5 days and a last one after 11 days, for a server plan and for a
-license. A license reminder contains the license tier, the number of users, the amount due, the currency
+license. A license reminder contains the license tier, the number of licenses, the amount due, the currency
 and the date of the next payment try. To send each message one time, the account service stores the Stripe
 subscription ID, the account ID, the Stripe invoice ID, the kind of product, the current reminder, the
 failure, read and next send times, the attempt count and whether the payment is open in D1. It deletes this
@@ -1437,7 +1469,7 @@ account and server IDs that the subscription names, never the card number. When 
 for a new hosted server, the account service sends Stripe your account email and account ID (to
 make the Stripe customer), and the server ID, the plan, the billing period and the currency (to
 open Stripe Checkout, `checkout.stripe.com`). When you buy or change a license, it sends Stripe
-your account ID, the number of users and the currency, and no names or emails of the users. Before the payment page opens, you give
+your account ID, the number of licenses and the currency, and no names or emails of the people who have the licenses. Before the payment page opens, you give
 your billing country and, for a company in the EU, an optional EU VAT ID. The account service saves
 them on your Stripe customer, because they decide the VAT. When the VAT ID is of an EU country other
 than Poland, the account service first sends only that VAT ID to the EU VAT check service (VIES,
@@ -1456,7 +1488,7 @@ Billing is off, and Stripe receives nothing, when the account service has no Str
 When a server plan or a license starts or ends, when you cancel or resume its renewal, and when a
 payment for it succeeds, fails, or goes back (a refund or a dispute), the account service sends one
 message to a private Discord channel of the OpenBot team, through a Discord webhook. The message has
-your account email, the plan or the license tier and its number of users, the billing period, the
+your account email, the plan or the license tier and its number of licenses, the billing period, the
 currency, and the list amount or the amount of the payment. For a custom server, messages about the
 subscription also include the full server ID, location, hardware, and storage. Other purchase
 messages omit the server ID. When you give a reason or a comment for the cancel, in OpenBot or in the Customer Portal, the
@@ -1478,7 +1510,8 @@ it in your Settings. A connected client sends your settings to each supported se
 save settings, it uses your device time zone. A disconnected server can use the last settings until
 a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
 also sends up to 500 characters of the agent message directly before it, so that the check knows what
-you answered. OpenBot sends the agent's
+you answered, and up to 500 characters of the agent's answer after it, with your short replies, so that
+the check skips finished work. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of
@@ -1507,7 +1540,9 @@ If you assign a mailbox to the same agent, it can compare an incoming reply with
 It can check the sender address against an earlier recipient in Sent. The model provider can receive
 redacted excerpts of both the message and the plan. A second request can include a longer excerpt
 of that plan if a fact is missing. The review has no tools. The server does not send another
-request to announce a result.
+request to announce a conflict or an approval. Before it suggests a next step, it can ask the model if the work
+is still open, again after a newer message, and at most three times without a usable answer. This request has the
+plan, the suggestion and redacted excerpts of up to 40 later messages from you and the agent in that chat.
 If the model does not finish a review of your chat messages, the server can try again two times.
 That request can include redacted excerpts of up to 40 messages that you sent later in the same chat.
 
@@ -2135,8 +2170,8 @@ open a new tab there, with your sign-ins, and use only the tabs that it opened; 
 the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. When an
-agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
+look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts
@@ -2155,7 +2190,7 @@ display. It is off by default, and you turn it on for each server in Server Sett
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
 the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
 a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
-asks you before each action (Deny, Allow, Always allow this agent); "Always allow this agent" lasts until the app quits.
+asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command
 output, file contents, folder lists and screenshots. Text that an agent writes goes from your server
@@ -2168,6 +2203,10 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- a provider reports that it cannot find or reach its server (such as `ENOTFOUND`) for an agent with
+  backup models. OpenBot looks up the addresses of `openbot.run` and `github.com` through the system's
+  DNS to learn whether this computer is offline, and does it again while it waits for the connection.
+  The lookups send only these two names. When a proxy is set, OpenBot does not wait for the connection;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the
@@ -2180,7 +2219,8 @@ Network traffic can also occur when:
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and
   a server on a version before 0.81.0, which does not have the setting, counts as on. The
   server owner or an admin can turn it off for everyone on the server. While a device has no connection
-  to the server, it uses the last setting that it received since the app started. When the setting is on, the
+  to the server, it uses the last setting that it received since the app started. The mobile app also keeps
+  this setting over a restart, in its encrypted copy of the server. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
   the link's site), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user
@@ -2200,8 +2240,9 @@ Network traffic can also occur when:
   OpenBot version and the title `<agent name> (OpenBot)`, so the server can show which agent made a
   change. Nothing else about the user's agents, conversations or files is sent in those requests. The
   registration names OpenBot's logo at `openbot.run`; an authorization service that shows it on its
-  sign-in page can make the browser load it from `openbot.run`. Meta Ads takes no loopback address,
-  and the firewall of TradingView blocks a sign-in page that names one, so each of these pages sends
+  sign-in page can make the browser load it from `openbot.run`. Meta Ads and Found take no loopback address,
+  the firewall of TradingView blocks a sign-in page that names one, and the firewall of NoCFO blocks each
+  sign-in request that names one, so each of these pages sends
   the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
@@ -2250,14 +2291,18 @@ Network traffic can also occur when:
   pins from `cache.agilebits.com`, checks its SHA-256, and keeps it in
   `~/Library/Application Support/OpenBot/provider-state/1password-cli`. The request carries no user
   data;
-- the user dictates or starts a voice conversation for the first time, or presses Download in **Settings →
-  Voice**. OpenBot downloads the speech model that it pins, Parakeet TDT, Parakeet Unified EN,
-  Underdog Bark 3.0 Plus, Whisper turbo, Cohere Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes` in
-  the application data folder. When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot
-  downloads them in the background the next time it recognizes speech, and uses the files that it has
-  until then. The request carries no user data. Dictation audio from these models
-  stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
-  the same folder;
+- the user finishes the onboarding language step (or opens an existing desktop installation with
+  TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
+  or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
+  TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
+  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
+  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
+  app or preferred language packs automatically in the background unless the user cancels or removes
+  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
+  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
+  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Dictation audio from these models stays on the computer, and the chosen model and language are
+  saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
@@ -3086,7 +3131,7 @@ Click **Stop reading** or press the shortcut again to stop.
 
 When you start **Ask about the screen**, the desktop app takes one picture of the display under
 the pointer. It finds highlights on your computer. The picture stays in memory while you select
-an area. If you cancel or switch to another app before you send, OpenBot discards the picture.
+an area. If you cancel or switch apps before you send or start Glide, OpenBot discards the picture.
 If the selection loses focus, OpenBot keeps the question text in memory for up to 60 seconds. It can restore the
 text when you start a new selection for the same agent on the same server. Cancel clears the text.
 
@@ -3096,6 +3141,119 @@ It draws all marks into the image. **Hide details** replaces the covered pixels 
 A highlight leaves the text visible. Check the selection for sensitive information before you send it.
 The host of the chat stores the attachment. The agent’s provider can receive it. On a joined server,
 the picture comes from your computer and the selected area goes to that server.
+
+When you open **Glide** directly, the microphone and screen control are on by default.
+The first time, Glide tells you what it hears, sees and sends. The microphone and screen control
+start only after you select **Start Glide**.
+In **Settings > Glide**, select the input mode and choose whether to share the screen.
+These settings and the push-to-talk key stay on this computer. In push-to-talk mode,
+hold the key or the microphone button to record. Release it to send your request.
+On Mac and Windows, Glide checks the key state while the panel is open. You can use
+the key in another app. If the panel loses focus, it discards a recording that you
+started with a panel control. A global key hold continues until you release the key.
+Typing mode stops microphone capture and discards pending recordings. A typed request
+does not start the microphone. Screen access is a separate setting.
+
+Glide uses the active server and its default provider account. You can choose a model
+for Glide. With the automatic choice, Glide uses Claude, Codex or Gemini on that server. If one
+of them fails, OpenBot can send the same request and picture to another available one. If you
+choose a model, OpenBot uses only the provider of that model. It does not need a chat agent. The server records usage separately for Glide.
+OpenBot can prepare an empty session on the Codex or Claude account. A preparation request to a
+joined server identifies Glide and can include the model and Fast mode setting. It
+contains no chat agent ID, request text, audio or picture.
+You can type a request or turn on only the microphone. OpenBot can show its pointer,
+check that it heard you and change the size or color of a reply without a model request.
+For drawings without screen access, the model gets a virtual canvas size. It shows the
+approximate aspect ratio of your display. OpenBot sends no screen picture or resolution.
+
+With screen access and the microphone on, OpenBot reads the mouse position when you
+pause. It keeps the position in memory on this computer to match it to your words.
+For a request such as “What does this button do?”, the model can receive the point
+and a picture of the display. OpenBot discards the saved position after it matches
+the recording to the transcript.
+
+With screen access, OpenBot can scroll, switch tabs, change the zoom or undo an edit
+on your computer without asking the model. If Mos 3 runs on your Mac, a local
+check reads its scroll direction settings for the target app. It does not change
+those settings or send them to the model. On Mac, OpenBot can read button names and
+positions through Accessibility to check a target before a click. The Accessibility
+tree stays on your computer. The model can use a picture to find a control.
+A request to point at a control does not click it.
+
+A joined server can send replies, marks and drawing edits to your session before
+the final answer. Other members do not receive the preview. Glide can start a drawing
+in an editor while the model completes its answer.
+Glide can edit a document in the active app. The storage and sharing settings
+of that document apply. On a Mac, a click that uses a modifier key moves your pointer.
+For tasks that need a model, OpenBot sends the request and recent session context to the selected
+server and its model provider. With screen control on, the request can also include the
+position and size of the active window in the picture. When **Use signed-in browser profiles**
+is on and a Chromium browser is in front, Glide can also read the active web URL, up to 12 tab
+titles and, when requested, up to 4,000 characters of visible text from an `http` or `https`
+page through `cua-driver`. OpenBot redacts saved secrets before it sends that text to the model
+provider. The client can compare small areas of the screen before and after input. The comparison
+stays on this computer.
+A follow-up or a check can send a new picture. Session context includes text and drawing
+instructions from earlier steps. OpenBot uses a temporary model session for each task and can
+reuse it for up to 8 steps of that task. It does
+not add the conversation or pictures to your main chat. OpenBot keeps the current instructions,
+drawings and replies in memory until you close the control or change screen access. The server
+records model usage. The provider and its local software can keep data under their own policies.
+
+Waiting requests stay in memory on this computer. Clearing the queue cancels waiting
+requests. It cannot recall a request that OpenBot already sent to a provider.
+
+After you select **Start Glide** the first time, Glide uses your **Share the screen**
+setting each time it opens. With this setting on, screen control starts without another
+prompt, even when the microphone is off. To disable it, turn off **Share the screen**
+in **Settings > Glide**. If Glide has screen access, this closes Glide.
+
+With screen control on, Glide can see the entire display, open apps, click and type
+on this computer. Glide takes pictures on demand during a task. It masks the area
+behind the panel. Pictures can include other apps, private text, notifications and
+camera previews. A task can send several pictures as resized JPEGs to the active
+server and its model provider. Glide takes no pictures between tasks.
+
+The server uses a temporary file for each picture and removes it after the step.
+If OpenBot or the computer stops suddenly during a step, the file can stay in the
+temporary folder of the server until the operating system or you delete it.
+
+Say “Only this app” to limit input to the app in front. Glide crops pictures for the
+model to that app's window. Say “Unlock” to end the restriction. Say “Switch display”
+to move Glide to another display. Glide can also move to the display of an app that
+it opens or brings to the front.
+
+Glide asks for approval before a final action such as sending a message or making
+a payment. You can answer with a button or by voice. To interpret an answer, the model
+can receive the confirmation text and your words. Say “Stop” to interrupt a task.
+Close Glide to end access. An action or request already sent can still finish.
+
+When you start **Glide** from a selection, OpenBot asks for confirmation before it
+starts the microphone and includes pictures of that area. The area and the black covers
+stay in the same positions if you change apps. Each request sends one new picture of that
+area to the main chat. The same attachment storage and provider rules apply.
+This option leaves the agent’s Computer Use permissions unchanged.
+
+Both ways to start Glide use the dictation service you selected in **Settings > Voice**.
+A cloud service or your own voice server can receive the audio, including “Stop” and “Close Glide”.
+OpenBot handles these commands on your computer. For other spoken requests, OpenBot
+sends the text to the model without the recording when a model is necessary.
+With an open microphone, the quick panel listens during work and transcription.
+It keeps up to 12 more spoken requests in memory for transcription in order.
+Stop clears pending audio. Mute and Close also stop microphone capture.
+An audio request already sent to a dictation service can still finish. You can type while muted.
+When you turn on **Speak replies** in **Settings > Glide**, OpenBot sends each completed Glide
+reply to the read-aloud voice provider chosen in **Settings > Voice** (local, cloud or a voice
+server) and stops playback as soon as you speak or start a new request.
+
+While Glide has an open microphone, it always keeps up to the last 20 seconds of audio in memory on
+this computer, also when Smart Turn is off. It checks this audio on this computer for speech. This
+check sends no audio to a server or provider. With local dictation, OpenBot can use the same audio to
+transcribe a short request. OpenBot clears it when you mute the microphone or close Glide.
+
+**Smart Turn** is off by default. When you turn it on, the desktop app can use up to the last
+eight seconds of microphone audio to detect the end of a request. The model runs on your computer.
+It keeps this audio in memory only. Your settings for dictation and chat recordings still apply.
 
 Computer Use is provided by `cua-driver`, a local binary that OpenBot ships and starts as its own
 child process. It starts only when you open the Computer Use panel or an agent uses the function, and
@@ -3294,7 +3452,8 @@ environment that started OpenBot. OpenBot gives that key only to the local CLI, 
 and does not store it. The CLI keeps its login and session files in `~/.cline`, or in `$CLINE_DIR`.
 OpenBot does not read, copy, or upload these files. When OpenBot reads the Cline model list, it
 also sends `GET https://api.cline.bot/api/v1/ai/cline/recommended-models` to read Cline's free
-models, which the CLI does not list. The request has no account, key, or prompt in it, and Cline
+models, which the CLI does not list, and `GET https://api.cline.bot/api/v1/ai/cline/models` to hide
+free models that Cline does not offer now. The requests have no account, key, or prompt in them, and Cline
 sees the IP address of this computer. Cline's terms apply:
 <https://cline.bot/tos>. Team members see the host's Cline agents, as
 for the other providers, when their app supports Cline.

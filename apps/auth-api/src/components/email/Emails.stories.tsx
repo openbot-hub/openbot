@@ -79,6 +79,9 @@ const ENDED_CANCELED: LicenseEmailInput = {
   reason: "canceled",
 };
 
+const LICENSED_ASSIGNED: LicenseEmailInput = { kind: "assigned", buyerEmail: "ana@example.com" };
+const LICENSE_REMOVED: LicenseEmailInput = { kind: "removed", buyerEmail: "ana@example.com" };
+
 interface EmailPreviewProps {
   email: RenderedEmail;
   width: number;
@@ -275,4 +278,16 @@ export const PlainTextBodies: Story = {
       <PlainTextPreview email={renderLicenseEmail(ENDED_UNPAID)} />
     </div>
   ),
+};
+
+export const LicensedAssigned: Story = {
+  args: { email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicensedAssignedDark: Story = {
+  args: { scheme: "dark", email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicenseRemoved: Story = {
+  args: { email: renderLicenseEmail(LICENSE_REMOVED) },
 };

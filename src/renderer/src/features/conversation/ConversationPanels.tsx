@@ -3,8 +3,10 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   githubConnectorAccountsState,
   isAgentMemoryAppServerId,
+  isRoutineRun,
   LOCAL_SERVER_ID,
   type McpServerAccess,
+  type RoutineRunFields,
   type ServerSummary,
   type SpreadsheetFileTarget,
 } from "@openbot/contracts/ipc";
@@ -48,6 +50,7 @@ import type {
   SpreadsheetCellEditing,
 } from "@openbot/ui/features/conversation/SpreadsheetFilePreview";
 import { SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
+import { agentThreadHoldText } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { ThreadsPane } from "@openbot/ui/features/conversation/threads/ThreadsPane";
 import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
 import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
@@ -241,7 +244,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
-  const talkLost = transcribed ? conversation.stopTalking : undefined;
+  const talkLost = "interruptTalking" in conversation ? conversation.interruptTalking : undefined;
   const openVoiceSettings = () =>
     "settingsHelp" in conversation && conversation.settingsHelp()
       ? props.appSettingOpener?.("voice.dictation")
@@ -784,6 +787,17 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const opened = (await props.threads?.onOpenRoutineThread(routineId)) ?? false;
     if (opened) setActiveRightPanel("none");
     return opened;
+  };
+  const queuedRoutineRunNote = (run: RoutineRunFields): string | null => {
+    const threads = props.threads;
+    const deliveryId = isRoutineRun(run) ? run.deliveryId : null;
+    if (!threads || !deliveryId) return null;
+    const task = threads.tasks.find((candidate) =>
+      candidate.queuedMessages.some((message) => message.deliveryId === deliveryId),
+    );
+    if (!task) return null;
+    const compacting = threads.side.thread(task.id)?.contextState?.compaction?.status === "running";
+    return agentThreadHoldText(task, threads.limit, t, compacting);
   };
   const sidePanelResizer = (controls: string) => (
     <PanelResizer
@@ -1345,6 +1359,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onRoutineSelectionRequestHandled={handleRoutineSettingsRequest}
               onOpenRoutineRun={props.onOpenSearchMessage ? openRoutineRunMessage : undefined}
               onOpenRoutineThread={props.threads ? openRoutineThread : undefined}
+              queuedRoutineRunNote={props.threads ? queuedRoutineRunNote : undefined}
               files={agentFiles(props.server, agent().id)}
               eventRoutines={desktopChatEventRoutinesApi(props.server, props.runtime)}
               routines={props.runtime?.routines}

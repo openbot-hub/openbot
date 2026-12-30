@@ -136,8 +136,8 @@ also sets the allow list from `HOSTED_SERVERS_TEST_ALLOW_LIST` and the developer
 failed renewal, cancel at the period end, plan change, self-serve plan change (`plan-change-self-serve`), renew, delete, another account's server, a
 deleted customer, a refund, a dispute, the welcome email of a first plan, and the storage tiers
 (`storage-tier`, which needs the storage Prices of the bootstrap). The `license-*`
-scenarios check the license: buy, Checkout, one open Checkout page, change users, the user count,
-renewal, failed renewal, currency, isolation from the server plans, and the user limit at a join. The `credits`
+scenarios check the license: buy, Checkout, one open Checkout page, change seats, assign seats,
+renewal, failed renewal, currency, isolation from the server plans, and the member limit at a join. The `credits`
 scenario buys the smallest credit pack and checks the invoice: Polish VAT for PL and DE, the OSS amount for DE, and no VAT
 for US. Each scenario uses a Stripe
 test clock and deletes it at the end. Start the Worker
@@ -323,7 +323,8 @@ each send, so two checks send one email. `read_at` is the time of the last Strip
 that ends later does not change the row. It tries one email up to three times and does not retry an
 uncertain send. The Worker needs migration `0118_billing_payment_reminders.sql` before it starts.
 
-License emails (the first payment, a failed renewal payment, and the end of a license) go from
+License emails (the first payment, a failed renewal payment, the end of a license, a seat for a person,
+and removing a seat from a person) go from
 `EMAIL_LICENSE_FROM`. The SMTP account must be allowed to send as that address: on Private Email,
 make it an alias of the `EMAIL_SMTP_USERNAME` mailbox. An empty value uses `EMAIL_FROM`, as production
 does. A reply goes to `EMAIL_LICENSE_REPLY_TO` (`licenses@openbot.run` in production), or to the
@@ -655,7 +656,7 @@ unknown name stops the deploy job with an error, and CI deploys nothing. The hol
 `/v1/sites` takes two optional headers: `OpenBot-Host-Id` and `OpenBot-Host-Token`, the machine token
 of a registered server. With them, a request sees only that server's sites, and a new site counts
 against the server's limit: a `server_site_limits` row, else its plan's limit, else the account's shared
-pool (3 sites for each license user, else 3), within an account cap of 300. A wrong token gets 401
+pool (3 sites, or more for a license from before the seats), within an account cap of 300. A wrong token gets 401
 `host_unauthorized`. Without them, a new site goes into the account's unlinked bucket of 3 sites;
 `GET /v1/sites?scope=unlinked` lists only that bucket. `GET /v1/sites` returns `{ sites, limit, used }`, plus an optional `limitReason`: `shared` for a
 server in the shared pool, `account` when the account cap is full.

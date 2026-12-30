@@ -77,6 +77,8 @@ export const messages = {
   "composer.voice.starting": "กำลังเริ่มบันทึกเสียง",
   "composer.voice.requesting": "กำลังขอสิทธิ์เข้าถึงไมโครโฟน",
   "composer.voice.transcribing": "กำลังถอดความพรอมต์เสียง",
+  "composer.voice.transcribingPlaceholder": "กำลังถอดความการบันทึก…",
+  "composer.voice.textAfterStop": "ข้อความจะแสดงที่นี่เมื่อคุณหยุดบันทึก",
   "composer.voice.start": "สร้างพรอมต์ด้วยเสียง",
   "composer.voice.blocked": "การเข้าถึงไมโครโฟนถูกบล็อก อนุญาตให้ OpenBot ใช้ไมโครโฟนในการตั้งค่าระบบ",
   "composer.voice.noMicrophone": "ไม่มีไมโครโฟนให้ใช้",
@@ -126,7 +128,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "ไมโครโฟนหยุดทำงาน",
   "composer.voice.stopped.left": "การบันทึกหยุดเพราะคุณออกจากข้อความที่กำลังพูดอยู่",
   "composer.voice.languageNotice":
-    "การพิมพ์ด้วยเสียงตรวจหาภาษาเองได้ใน 25 ภาษายุโรป เช่น ภาษาอังกฤษ สำหรับภาษาอื่น หรือเมื่อคำพูดของคุณออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณ จากนั้นการพิมพ์ด้วยเสียงจะใช้โมเดลที่ใหญ่ขึ้น ({size}) และข้อความจะแสดงหลังจากหยุดพูด",
+    "การป้อนด้วยเสียงจะติดตั้งภาษาอังกฤษและภาษาที่คุณเลือกไว้โดยค่าเริ่มต้น เลือกภาษาอื่นเพื่อติดตั้งแพ็กขนาดเล็ก ({size}) จาก 65 ภาษา หรือสลับไปใช้โมเดลที่ใหญ่ขึ้นสำหรับภาษาอื่น",
   "composer.voice.languageNotice.action": "ฉันพูดภาษาอื่น",
   "composer.send.saveQueued": "บันทึกข้อความในคิว",
   "composer.send.voice": "ส่งข้อความเสียง",
@@ -159,7 +161,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "ไม่ได้บันทึกเสียงพูด",
   "composer.voice.noSpeechDetected": "ไม่พบเสียงพูด",
   "composer.voice.otherLanguageOffer":
-    "การพิมพ์ด้วยเสียงรู้จัก 25 ภาษายุโรป เช่น ภาษาอังกฤษ หากคุณพูดภาษาอื่น ให้เลือกภาษานั้น จากนั้นการพิมพ์ด้วยเสียงจะใช้โมเดลที่ใหญ่ขึ้น ({size})",
+    "การป้อนด้วยเสียงจะติดตั้งภาษาอังกฤษและภาษาที่คุณเลือกไว้โดยค่าเริ่มต้น หากคุณพูดภาษาอื่น ให้เลือกภาษานั้นเพื่อติดตั้งแพ็ก ({size})",
   "composer.voice.transcriptTooShort": "ถอดความได้เพียงส่วนเล็ก ๆ ของการบันทึกนี้",
   "composer.voice.silentMicrophone": "ไมโครโฟน “{microphone}” ไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneUnnamed": "ไมโครโฟนไม่ได้ส่งเสียงมา",

@@ -83,6 +83,8 @@ export const messages = {
   "composer.voice.starting": "Iniciando la grabación de voz",
   "composer.voice.requesting": "Solicitando acceso al micrófono",
   "composer.voice.transcribing": "Transcribiendo instrucción de voz",
+  "composer.voice.transcribingPlaceholder": "Transcribiendo la grabación…",
+  "composer.voice.textAfterStop": "El texto aparece aquí cuando detienes la grabación.",
   "composer.voice.start": "Crear instrucción con la voz",
   "composer.voice.blocked":
     "El acceso al micrófono está bloqueado. Permite que OpenBot use el micrófono en los ajustes del sistema.",
@@ -135,7 +137,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "El micrófono se detuvo.",
   "composer.voice.stopped.left": "La grabación se detuvo porque saliste del mensaje que estabas dictando.",
   "composer.voice.languageNotice":
-    "El dictado detecta el idioma por sí mismo, en 25 idiomas europeos como el inglés. Para otro idioma, o si tus palabras salen en el idioma equivocado, elige tu idioma. El dictado usa entonces un modelo más grande ({size}) y el texto aparece cuando te detienes.",
+    "El dictado instala inglés y tu idioma elegido de forma predeterminada. Selecciona otro idioma para instalar su paquete pequeño ({size}) entre 65 idiomas, o cambia a un modelo más grande para otros idiomas.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",
   "composer.send.saveQueued": "Guardar mensaje en cola",
   "composer.send.voice": "Enviar mensaje de voz",
@@ -171,7 +173,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "No se grabó ninguna voz.",
   "composer.voice.noSpeechDetected": "No se detectó ninguna voz.",
   "composer.voice.otherLanguageOffer":
-    "El dictado conoce 25 idiomas europeos, como el inglés. Si hablaste en otro idioma, selecciónalo. El dictado usa entonces un modelo más grande ({size}).",
+    "El dictado instala inglés y tu idioma elegido de forma predeterminada. Si hablaste en otro idioma, selecciónalo para instalar su paquete ({size}).",
   "composer.voice.transcriptTooShort": "Solo se transcribió una pequeña parte de esta grabación.",
   "composer.voice.silentMicrophone": "El micrófono «{microphone}» no envió sonido.",
   "composer.voice.silentMicrophoneUnnamed": "El micrófono no envió sonido.",

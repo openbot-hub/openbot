@@ -64,7 +64,7 @@ import {
 import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import { ComposerVoiceControls, voicePlaceholder } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import {
@@ -84,7 +84,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
-import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
+import { ensureMarketplacePlugins, marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
@@ -193,6 +193,7 @@ export function ConversationComposer() {
     dismissVoiceLanguageNotice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase: sharedVoicePhase,
     voiceThreadKey,
     voiceModelProgress,
@@ -217,19 +218,26 @@ export function ConversationComposer() {
     startNewMainChat,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
-  const connectableApps = createMemo(() =>
-    props.onOpenMarketplaceApp && !channel
-      ? appsToConnect({
-          connectors: props.connectors,
-          plugins: marketplacePluginsForServer(props.server),
-          mcpServers: mcpServers(),
-          macAppsUnavailable: conversationMacAppsUnavailable(props),
-          t,
-        })
-      : [],
+  const connectableApps = createMemo(
+    () => {
+      if (!props.onOpenMarketplaceApp || channel) return [];
+      void ensureMarketplacePlugins();
+      return appsToConnect({
+        connectors: props.connectors,
+        plugins: marketplacePluginsForServer(props.server),
+        mcpServers: mcpServers(),
+        macAppsUnavailable: conversationMacAppsUnavailable(props),
+        t,
+      });
+    },
+    { lazy: true },
   );
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), voiceLivePreview());
+    return key ? t(key) : undefined;
+  };
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
     channel
@@ -240,6 +248,7 @@ export function ConversationComposer() {
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
   const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
+  const screenMode = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id, "quick"));
   const askScreen = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id));
   const askSideQuestion = () => {
     if (channel || !sideQuestionAvailable()) return undefined;
@@ -466,7 +475,7 @@ export function ConversationComposer() {
   };
   const otherLanguageOfferText = () =>
     currentKeptRecording()?.otherLanguage?.phase === "offered"
-      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) })
+      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("tinyasr")) })
       : undefined;
   const errorBannerAction = () => {
     if (currentChatErrorRetry()) return retryActions(currentRetryModels());
@@ -782,6 +791,7 @@ export function ConversationComposer() {
                 items={items()}
                 title={channel ? t("chat.awaiting.subtasks") : undefined}
                 onDismiss={dismissAwaitingReplies}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={openWaitingAgent}
                 onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onOpenThread={channel ? undefined : props.onSelectAgent}
@@ -980,7 +990,7 @@ export function ConversationComposer() {
               <ComposerNotice
                 tone="info"
                 body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
+                  size: format.fileSize(localVoiceModelBytes("tinyasr")),
                 })}
                 action={
                   <VoiceLanguageChoice
@@ -1141,7 +1151,8 @@ export function ConversationComposer() {
               draftSaved
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
               placeholder={
-                !agentReady()
+                voiceStatusText() ??
+                (!agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
                     : props.runtime || props.server?.kind === "remote"
@@ -1159,7 +1170,7 @@ export function ConversationComposer() {
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
                       ? t("composer.placeholder.answer")
-                      : messageLabel()
+                      : messageLabel())
               }
               suggestion={promptSuggestion()}
               onDismissSuggestion={dismissPromptSuggestion}
@@ -1214,6 +1225,7 @@ export function ConversationComposer() {
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
               onAttach={openAttachmentPicker}
+              onScreenMode={screenMode()}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
               onTeach={teachTask()}

@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "すべての残高を表示",
   "mobile.settings.credits.onServers": { other: "{amount}台のサーバーにクレジットがあります" },
   "mobile.settings.credits.yours": "個人アカウント",
+  "mobile.settings.credits.activity.license": "ライセンスのクレジット",
+  "mobile.settings.credits.activity.licenseExpired": "ライセンスのクレジット終了",
   "mobile.settings.credits.move.serverHas": { other: "{name} に{amount}クレジットあります" },
   "mobile.settings.credits.move.from": "移動元",
   "mobile.settings.credits.move.to": "移動先",
@@ -87,6 +89,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "「自動」は、入力に使っているキーボードの言語を使い、なければスマートフォンの設定の言語のうち、対応している最初の言語を使います。",
   "mobile.settings.dictation.serviceFooter": "「自動」では、音声サービスが言語を判別します。",
+  "mobile.settings.dictation.modelFooter":
+    "「自動」では、モデルが言語を判別します。言語を選ぶと、ほかの言語で話した内容もその言語で書かれることがあります。",
   "mobile.settings.dictation.automatic": "自動",
   "mobile.settings.dictation.otherEngineInUse":
     "音声認識には {model} を使用中です。このモデルは音声入力の言語を使いません。この言語で音声入力するには、端末の音声認識を使ってください。",
@@ -545,10 +549,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "同じ 25 のヨーロッパ言語で Parakeet v3 より誤りが少ない。",
   "mobile.settings.voice.models.description.zipformerThai": "タイ語のみ。小さくて速い。",
   "mobile.settings.voice.models.description.lomasubOpen": "タイ語のみ。Zipformer Thai より誤りが少ない。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 言語に対応し、言語ごとのダウンロードは軽量です。話された言語を自動で判別し、指定もできます。",
   "mobile.settings.voice.models.description.senseVoice": "中国語、広東語、日本語、韓国語、英語。速い。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 以上の言語。音声を ElevenLabs に送ります。",
   "mobile.settings.voice.models.description.serverListen": "あなたの音声サーバー（Whisper など）で動作します。",
@@ -796,6 +803,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "車のマイクで声を録音するまで、{car} の音声会話はオフのままです。車のマイクは電話とは違うふうにあなたの声を拾うため、OpenBot は車用の録音を別に保存します。",
   "mobile.settings.voice.carPlay.connect":
-    "車のマイクで録音するには、このスマートフォンを {car} に接続してください。車を停めているときに行ってください。",
+    "このスマートフォンを {car} に接続し、車の画面で OpenBot を開いてください。その後、車を停めた状態で、ここから車のマイクで録音してください。",
   "mobile.settings.voice.carPlay.deleteBody": "車内でもう一度声を録音するまで、{car} の音声会話はオフのままです。",
 } as const satisfies PartialTranslation<typeof source>;
