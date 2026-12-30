@@ -150,6 +150,7 @@
     "mobile:android:build:local": "bun run --cwd apps/mobile android:build:local",
     "mobile:android:release:play": "bun run --cwd apps/mobile android:release:play",
     "mobile:ios": "bun run --cwd apps/mobile ios",
+    "mobile:simulator:slim": "bun scripts/mobile-simulator-slim.ts",
     "mobile:ios:rocketsim": "bun run --cwd apps/mobile ios:rocketsim",
     "mobile:ios:build:local": "bun run --cwd apps/mobile ios:build:local",
     "mobile:ios:release:testflight": "bun run --cwd apps/mobile ios:release:testflight",
