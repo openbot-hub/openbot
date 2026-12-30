@@ -11,6 +11,7 @@ const USAGE_SOON_RETRY_MAX_MS = USAGE_READ_INTERVAL_MS;
 export class UsageReadGate {
   #nextReadAt = 0;
   #readAt = 0;
+  #completedReads = 0;
   #observedAt = 0;
   #askedAt = 0;
   #failures = 0;
@@ -54,41 +55,47 @@ export class UsageReadGate {
     force?: boolean;
     outerGate?: UsageReadGate;
   }): Effect.Effect<A, E, R> {
-    return this.#lock.withPermit(
-      Effect.suspend(() => {
-        if (options.outerGate?.waitsAfterFailure) return Effect.succeed(options.kept());
-        const due = options.force === true ? true : this.isDue(options);
-        if (!due) return Effect.succeed(options.kept());
-        if (options.asked) this.#askedAt = Date.now();
-        const generation = this.#generation;
-        const failureGeneration = this.#failureGeneration;
-        const startedAt = Date.now();
-        const liveRead = options.outerGate
-          ? options.outerGate.unlessWaiting({
-              read: options.read,
-              waiting: options.kept,
-              ...(options.retriesSoon ? { retriesSoon: options.retriesSoon } : {}),
-              ...(options.startsNoWait ? { startsNoWait: options.startsNoWait } : {}),
-            })
-          : options.read;
-        return liveRead.pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              if (generation === this.#generation && options.shouldRecord?.() !== false) this.succeeded(startedAt);
-            }),
-          ),
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              if (options.startsNoWait?.(error)) {
-                if (this.#failures === 0) this.#nextReadAt = 0;
-                return;
-              }
-              this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true);
-            }),
-          ),
-        );
-      }),
-    );
+    return Effect.suspend(() => {
+      const requestedAt = Date.now();
+      const completedBefore = this.#completedReads;
+      return this.#lock.withPermit(
+        Effect.suspend(() => {
+          if (options.outerGate?.waitsAfterFailure) return Effect.succeed(options.kept());
+          const forceDue =
+            options.force === true && (this.#completedReads === completedBefore || this.#readAt < requestedAt);
+          const due = forceDue || this.isDue(options);
+          if (!due) return Effect.succeed(options.kept());
+          if (options.asked) this.#askedAt = Date.now();
+          const generation = this.#generation;
+          const failureGeneration = this.#failureGeneration;
+          const startedAt = Date.now();
+          const liveRead = options.outerGate
+            ? options.outerGate.unlessWaiting({
+                read: options.read,
+                waiting: options.kept,
+                ...(options.retriesSoon ? { retriesSoon: options.retriesSoon } : {}),
+                ...(options.startsNoWait ? { startsNoWait: options.startsNoWait } : {}),
+              })
+            : options.read;
+          return liveRead.pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (generation === this.#generation && options.shouldRecord?.() !== false) this.succeeded(startedAt);
+              }),
+            ),
+            Effect.tapError((error) =>
+              Effect.sync(() => {
+                if (options.startsNoWait?.(error)) {
+                  if (this.#failures === 0) this.#nextReadAt = 0;
+                  return;
+                }
+                this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true);
+              }),
+            ),
+          );
+        }),
+      );
+    });
   }
 
   unlessWaiting<A, E, R>(options: {
@@ -137,6 +144,7 @@ export class UsageReadGate {
 
   succeeded(startedAt = Date.now()): void {
     this.#failures = 0;
+    this.#completedReads += 1;
     this.#readAt = startedAt;
     this.#nextReadAt = Date.now() + USAGE_READ_INTERVAL_MS;
   }

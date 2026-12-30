@@ -978,8 +978,7 @@ export class ProviderRuntime implements ProviderPort {
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
           changed: (provider) => {
-            if (provider) this.#inFlightAccountUsage.delete(provider);
-            else this.#inFlightAccountUsage.clear();
+            this.#inFlightAccountUsage.delete(provider);
             this.#setStatus({});
             this.#hooks.onAccountsChanged?.();
           },

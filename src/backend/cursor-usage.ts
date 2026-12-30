@@ -70,13 +70,9 @@ let darwinKeychainRead: {
 const darwinKeychainLock = Semaphore.makeUnsafe(1);
 const inFlightCursorUsage = new Map<string, Deferred.Deferred<AccountRateLimitsReadResult, CursorUsageFailed>>();
 
-function invalidateCachedAccessToken(): void {
+export function forgetCursorUsageCache(): void {
   darwinKeychainRead = null;
   storedSecretRead = null;
-}
-
-export function forgetCursorUsageCache(): void {
-  invalidateCachedAccessToken();
 }
 
 const readDarwinKeychainToken = (authFile: string, bypassCache: boolean) =>
@@ -180,7 +176,7 @@ const readDpapiSecret = Effect.fn("Cursor.readDpapiSecret")(function* (dpapiFile
 });
 
 const readAccessToken = Effect.fn("Cursor.readAccessToken")(function* (bypassCache = false) {
-  if (bypassCache) invalidateCachedAccessToken();
+  if (bypassCache) forgetCursorUsageCache();
   const authFile = cursorAuthFile();
   if (platform() === "darwin") {
     const keychain = yield* readDarwinKeychainToken(authFile, bypassCache);
@@ -292,13 +288,13 @@ const readCursorUsageUncoalesced = Effect.fn("Cursor.readUsageUncoalesced")(func
   if (!first.token) return NO_USAGE;
   const initial = yield* fetchCursorUsage(endpoint, first.token);
   if (initial !== null) return initial;
-  invalidateCachedAccessToken();
+  forgetCursorUsageCache();
   if (!first.fromCache) return NO_USAGE;
   const refreshed = yield* readAccessToken(true);
   if (!refreshed.token || refreshed.token === first.token) return NO_USAGE;
   const retried = yield* fetchCursorUsage(endpoint, refreshed.token);
   if (retried === null) {
-    invalidateCachedAccessToken();
+    forgetCursorUsageCache();
     return NO_USAGE;
   }
   return retried;

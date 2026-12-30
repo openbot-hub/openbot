@@ -180,7 +180,7 @@ export interface ProviderAccountsHost {
   readModels(client: AgentClient, newProcess?: true): Effect.Effect<AgentModelOption[] | null>;
   resetCredits(client: AgentClient): number | null | undefined;
   consumeUsageReset(client: AgentClient): Effect.Effect<ProviderUsageResetOutcome, ProviderAccountFailed>;
-  changed(provider?: AgentProviderId): void;
+  changed(provider: AgentProviderId): void;
   modelsListed(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   signedIn(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   usageChanged(limit: AccountUsageLimit): void;
