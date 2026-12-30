@@ -680,13 +680,18 @@ writes the skill (`agent/skill-learning.ts`, after the Hermes skill review): the
 pitfalls on their steps, general rules only, in the user's language. It reads the lesson, the
 redacted reviewed chat and its work steps, and for an update the current description and
 instructions; it keeps every part that the chat does not show is wrong. It answers
-`{description, instructions}` as JSON, at most 500 and 12,000 characters. Main's
+`{description, instructions}` as JSON, at most 500 and 12,000 characters. For a current text of more
+than 10,000 characters it answers `{edits: [{oldText, newText}]}` instead, as the skill patches of
+Hermes and OpenClaw do, and the description stays. The host applies the edits only when the
+words of each `oldText` occur exactly once and no two edits overlap; else it saves nothing. Spaces and
+line breaks can differ, because small models join wrapped lines. A text of more than
+100,000 characters gets no writer. Main's
 `localSkillLearner` saves it in the local library: a new skill gets a YAML-safe `SKILL.md`, and an
 update keeps the other files and frontmatter keys of the current revision, at that revision. The new
 revision is installed for the agent only; when the install fails, the revision is withdrawn. The
 chat then shows a "Created skill" or "Revised skill" line with the review's turn id, and a later
 review reads it as an earlier skill line, so it does not save the same lesson again. The review
-does not rewrite a skill whose text the redaction changes. When that is the case, when no
+does not change a skill whose text the redaction changes. When that is the case, when no
 profile-client slot is free, or when the writer, the save or the install fails, the review shows
 the question instead, so the lesson is not lost.
 
