@@ -127,7 +127,9 @@ type OpenCodePermissionLayer = Readonly<Record<string, "allow" | "ask" | "deny">
 
 interface OpenCodePluginEntry {
   readonly package: string;
-  readonly options: { readonly savedLimits: Readonly<Record<string, boolean>> };
+  readonly options:
+    | { readonly savedLimits: Readonly<Record<string, boolean>> }
+    | { readonly configFiles: readonly string[] };
 }
 
 interface OpenCodeConfig {
@@ -350,6 +352,7 @@ interface OpenCodePluginAddresses {
   readonly nulText?: string | null;
   readonly thinkingLimit?: string | null;
   readonly mediaProvider?: string | null;
+  readonly discoveredModels?: OpenCodePluginEntry | null;
 }
 
 function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
@@ -380,7 +383,9 @@ function mergeOpenCodeConfig(
   const thinkingLimit = plugins.thinkingLimit
     ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
     : null;
-  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider].filter((plugin) => plugin != null);
+  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider, plugins.discoveredModels].filter(
+    (plugin) => plugin != null,
+  );
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,

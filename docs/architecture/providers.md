@@ -2088,6 +2088,27 @@ OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-mod
 The first message in such a process still waits for the 4 tries. When OpenCode keeps this list between
 processes, the plugin can go. `scripts/opencode-saved-go-key-e2e.ts` covers it.
 
+A provider with `discovery` in the user's own OpenCode config has the same gap (#45543, OpenCode 2.7.0).
+OpenCode reads its model list in the background when a process starts. Until the list is there, and for
+10 minutes after a failed read, it refuses the model in less than 0.3 s, so the wait for a loading model
+does not apply. The message failed, and the second refusal moved the agent to another model. The plugin
+`openbot-discovered-models` (`opencode-discovered-models-plugin.ts`) keeps the last list:
+
+- It saves only models that a read gave and that stay for 2 s. It leaves out models that the config names
+  and models that OpenCode knows itself. A `model.transform` sees the read list apart from the models that
+  the plugin added, so an added model never counts as read, and each good read replaces the saved list.
+- One file in its `saved` folder holds one list. The file name is a hash of the provider ID, address,
+  `discovery` settings, sign-in and headers. So a project folder with its own address, or a changed key,
+  does not get the list of another one. The file has no key and no headers.
+- It adds models only to a provider that has `discovery` in the config of that folder now. It cannot add a
+  provider, and OpenCode applies its rules after the plugin.
+- When a list is still missing after 30 s, the plugin asks the endpoint itself one time. A refused key
+  deletes the saved list, and an answer without a model removes that model. A failed request changes nothing.
+
+The first start of a new provider has no saved list and works as before. When OpenCode keeps this list
+between processes, the plugin can go. `scripts/opencode-discovered-models-e2e.ts` covers it with a real
+OpenCode (checked with 2.6.7 and 2.7.0).
+
 When OpenBot cannot write the plugin, the client's `savedKeyShadowed` option reads the newest active
 row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key differs from the saved
 key, a refused turn shows `error.provider.opencodeOwnGoKeyRefused` (#15988). In all other cases a
