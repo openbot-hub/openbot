@@ -8,18 +8,14 @@ export function createSpeechLevel() {
   let peakDb = Number.NEGATIVE_INFINITY;
   let lastingDb = Number.NEGATIVE_INFINITY;
   let peakLasted = false;
-  let endedDb = Number.NEGATIVE_INFINITY;
   let voiceDb = Number.NEGATIVE_INFINITY;
 
   const turnLoudestDb = () => (peakLasted ? Math.min(peakDb, lastingDb + LASTING_HEADROOM_DB) : peakDb);
 
   return {
     turnLoudestDb,
-    endTurn(): void {
-      endedDb = turnLoudestDb();
-    },
-    keepVoice(): void {
-      voiceDb = Math.max(voiceDb, endedDb);
+    keepVoice(db: number): void {
+      voiceDb = Math.max(voiceDb, db);
     },
     startTurn(loudSamples: number): void {
       levels = loudSamples > 0 ? levels.slice(-loudSamples) : [];

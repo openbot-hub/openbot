@@ -89,13 +89,14 @@ function createRecorder(stream: MediaStream): MediaRecorder {
     : new MediaRecorder(stream);
 }
 
-function currentRecording(turn: Recording): Recording {
+function currentRecording(turn: Turn): Recording {
   return {
     recorder: turn.recorder,
     chunks: turn.chunks,
     startedAt: turn.startedAt,
     interrupted: turn.interrupted,
     heldCheck: turn.heldCheck,
+    voiceDb: turn.level.turnLoudestDb(),
   };
 }
 
@@ -158,6 +159,7 @@ interface Recording {
   startedAt: number;
   interrupted: boolean;
   heldCheck: Promise<void> | undefined;
+  voiceDb?: number;
   utterance?: { id: number; ended: boolean };
 }
 
@@ -1156,7 +1158,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     const spoken = earlySpoken?.text;
     const earlyHeard = earlySpoken?.heard;
     current.spoke = false;
-    current.level.endTurn();
     forgetSound(current);
     current.heldCheck = undefined;
     if (keepRecording) record(current, createRecorder(current.stream));
@@ -1329,7 +1330,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (!quick && fromHold && !silent && !nextHoldWaits) showNoSpeechAfterHold();
       return;
     }
-    turn?.level.keepVoice();
+    if (current.voiceDb !== undefined) turn?.level.keepVoice(current.voiceDb);
     if (deps.screenCommand) {
       const sent = await (current.utterance
         ? deps.screenCommand(text, current.utterance.id)
