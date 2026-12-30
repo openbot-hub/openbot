@@ -107,7 +107,7 @@ interface ToolAnswer {
   readonly name: string;
   readonly response: Readonly<Record<string, string>>;
   readonly silent?: boolean;
-  readonly answers?: string;
+  readonly outcome?: { readonly words: string; readonly isAnswered: boolean };
   readonly willContinue?: boolean;
 }
 
@@ -418,12 +418,13 @@ export function createGeminiLiveConversation(
     if (request === undefined) return;
     if (event.more) openCalls.set(event.callId, request);
     const words = comparableWords(request);
-    if (!event.success) answeredRequests.delete(words);
+    const stillWaits =
+      event.text === LIVE_VOICE_APPROVAL_NOTICE || [...asking.values()].some((waiting) => sameWords(waiting, request));
     const answer = {
       id: event.callId,
       name: ASK_TOOL,
       ...(event.more || open ? { willContinue: event.more === true } : {}),
-      ...(event.success && words && event.text !== LIVE_VOICE_APPROVAL_NOTICE ? { answers: words } : {}),
+      ...(words && !stillWaits ? { outcome: { words, isAnswered: event.success } } : {}),
     };
     respond(
       event.text === GEMINI_LIVE_ANSWERED_MARK
@@ -464,9 +465,12 @@ export function createGeminiLiveConversation(
 
   function sendAnswers(given: readonly ToolAnswer[]): void {
     const answers = continueRefused ? given.flatMap(joinedParts) : given;
-    for (const { answers: request } of given) if (request) answeredRequests.add(request);
+    for (const { outcome } of given) {
+      if (outcome?.isAnswered) answeredRequests.add(outcome.words);
+      else if (outcome) answeredRequests.delete(outcome.words);
+    }
     if (answers.length === 0) return;
-    const functionResponses = answers.map(({ silent, answers: _request, ...answer }) =>
+    const functionResponses = answers.map(({ silent, outcome: _outcome, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
     if (answersToResend.length > 0 || answers.some((answer) => answer.silent || answer.willContinue !== undefined))
@@ -756,7 +760,7 @@ export function createGeminiLiveConversation(
       .catch((error: unknown) => {
         if (!answered.has(callId)) refuse(current, { request, words: sentWords, lines });
         if (lastCall?.callId === callId) lastCall = null;
-        answeredRequests.delete(comparableWords(request));
+        if (current === sessionId && !answered.has(callId)) answeredRequests.delete(comparableWords(request));
         if (current !== sessionId || !asking.delete(callId)) return;
         const { t, errorMessage } = currentText();
         respond({

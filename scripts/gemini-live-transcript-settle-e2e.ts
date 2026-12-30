@@ -1826,6 +1826,62 @@ check(
   { repeatAfterFirstPart, repeatDuringApproval, failsAfterFirstPart },
 );
 
+const failsWhileReconnecting = await requestsOf(async (call) => {
+  call.receive({ sessionResumptionUpdate: { newHandle: "resume-5", resumable: true } });
+  say(call, mail);
+  await handOver(call, "call-121", mail);
+  const next = new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+  call.emit("close", { code: 1011, reason: "" });
+  answersPart("call-121", "You have two letters.");
+  answers("call-121", false);
+  const again = await next;
+  again.open();
+  again.receive({ setupComplete: {} });
+  await handOver(again, "call-122", mail);
+});
+const rejectedAfterAnswer = await requestsOf(async (call) => {
+  let rejectAsk: () => void = () => undefined;
+  holdAsk = new Promise((resolveAsk) => {
+    rejectAsk = resolveAsk;
+  });
+  refuseAsk = true;
+  say(call, mail);
+  await handOver(call, "call-123", mail);
+  answers("call-123");
+  rejectAsk();
+  await Bun.sleep(5);
+  holdAsk = undefined;
+  refuseAsk = false;
+  await handOver(call, "call-124", mail);
+});
+const joinedDuringApproval = await requestsOf(async (call) => {
+  say(call, mail);
+  await handOver(call, "call-125", mail);
+  await handOver(call, "call-126", mail);
+  hostEvent({
+    type: "answer",
+    sessionId: session.sessionId,
+    callId: "call-125",
+    success: true,
+    text: GEMINI_LIVE_ANSWERED_MARK,
+  });
+  answersPart("call-126", LIVE_VOICE_APPROVAL_NOTICE);
+  await handOver(call, "call-127", mail);
+  answers("call-126");
+  answers("call-127");
+  await handOver(call, "call-128", mail);
+});
+const lateOutcomes = { failsWhileReconnecting, rejectedAfterAnswer, joinedDuringApproval };
+check(
+  "only the last outcome of a request decides if a repeat is sent",
+  failsWhileReconnecting.sent === `${mail}|${mail}` &&
+    rejectedAfterAnswer.sent === mail &&
+    joinedDuringApproval.sent === `${mail}|${mail}|${mail}`,
+  lateOutcomes,
+);
+
 const callBeforeSpeechEnds: string[] = [];
 for (const [first, rest] of [
   [mail, ""],
