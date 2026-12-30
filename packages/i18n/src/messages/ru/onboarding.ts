@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.devinAccount": "Много моделей с аккаунтом Devin",
   "onboarding.provider.copilotAccount": "Много моделей с планом Copilot",
   "onboarding.provider.mistralAccount": "Модели Mistral с аккаунтом Mistral",
+  "onboarding.provider.kiroAccount": "Claude и другие модели по вашему тарифу Kiro",
   "onboarding.provider.hermesNous": "Подписка Nous Portal или ваша настройка Hermes",
   "onboarding.provider.museCodePlan": "Тариф Muse Code или ключ API Meta",
   "onboarding.provider.inceptionKey": "Модели Mercury с ключом API Inception",

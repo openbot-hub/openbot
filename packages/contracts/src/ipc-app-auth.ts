@@ -603,6 +603,7 @@ export const EXTERNAL_DESTINATION_IDS = [
   "agent-setup",
   "claude-install",
   "hermes-install",
+  "kiro-install",
   "feedback",
   "report-problem",
   "message",

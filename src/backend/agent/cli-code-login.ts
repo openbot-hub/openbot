@@ -221,9 +221,12 @@ function pastePage(url: URL): string {
 
 function codeAfterConfirmLine(text: string): string | null {
   const lines = text.split("\n").map((line) => line.trim());
-  const confirm = lines.findIndex((line) => /confirm this code|enter this one-time code/i.test(line));
+  const confirm = lines.findIndex((line) => /confirm (?:this|the following) code|enter this one-time code/i.test(line));
   if (confirm < 0) return null;
-  const code = lines.slice(confirm + 1, -1).find(Boolean);
+  const code = lines
+    .slice(confirm + 1, -1)
+    .find(Boolean)
+    ?.replace(/^Code:[ \t]*/iu, "");
   return code && /^[A-Z0-9]{3,12}(?:-[A-Z0-9]{3,12})*$/.test(code) ? code : null;
 }
 

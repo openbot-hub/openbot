@@ -1,6 +1,8 @@
 import {
+  type AccountPlanCredits,
   type AccountUsageMoney,
   type AgentProviderId,
+  isAccountPlanCredits,
   isAgentProvider,
   PROVIDER_USAGE_RESET_OUTCOMES,
   type ProviderUsageResetOutcome,
@@ -165,6 +167,7 @@ export interface AccountRateLimitsReadResult {
   groups?: AccountRateLimitGroupResult[] | undefined;
   modelWindows?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
+  planCredits?: AccountPlanCredits | undefined;
   money?: AccountUsageMoney[] | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
@@ -354,6 +357,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
   if (sharedQuotaWith !== undefined && !isAgentProvider(sharedQuotaWith))
     throw new Error("Invalid rate limit shared quota provider.");
   return {
+    ...(isAccountPlanCredits(record.planCredits) ? { planCredits: record.planCredits } : {}),
     ...(rateLimits === undefined ? {} : { rateLimits }),
     ...(tertiary ? { tertiary } : {}),
     ...(rateLimitsByLimitId === undefined ? {} : { rateLimitsByLimitId }),

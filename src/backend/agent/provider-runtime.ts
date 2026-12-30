@@ -439,6 +439,7 @@ const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "copilot",
   "mistral",
   "hermes",
+  "kiro",
   "acp",
 ];
 
@@ -5498,21 +5499,21 @@ export class ProviderRuntime implements ProviderPort {
     ) {
       const driver = requireProviderDriver(provider);
       const credentials = agentId === undefined ? this.#credentials : agentEnvironmentFor(this.#credentials, agentId);
+      const clientContext = confinedProcessContext(
+        accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
+        confinement,
+      );
+      if (driver.checkOwnSignIn && !(yield* driver.checkOwnSignIn(cli, clientContext).pipe(toProviderOperationFailed)))
+        return yield* new ProviderOperationFailed({
+          cause: new ProviderSignInError({ message: this.#signInRequiredMessage(provider) }),
+        });
       if (provider === "codex") yield* refreshCodexProxyExceptions(cli);
       let transferred = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>
           this.#clientFactory
             ? this.#clientFactory(provider, cli, confinement, accountEnvironment)
-            : driver.createClient(
-                cli,
-                this.#requestTimeoutMs,
-                confinedProcessContext(
-                  accountEnvironment ? { ...credentials, accountEnvironment } : credentials,
-                  confinement,
-                ),
-                confinement,
-              ),
+            : driver.createClient(cli, this.#requestTimeoutMs, clientContext, confinement),
         ),
         (client) =>
           Effect.gen({ self: this }, function* () {
@@ -5630,7 +5631,11 @@ export class ProviderRuntime implements ProviderPort {
         const ownWasSignedOut = this.#ownSignedOut.has(provider);
         const ownWithoutModels = this.#ownWithoutModels(provider);
         this.#setOwnAccount(provider, account);
-        if (previousAccount && accountChanged(previousAccount, account)) this.#forgetUsage(provider);
+        if (
+          previousAccount &&
+          (accountChanged(previousAccount, account) || (provider === "kiro" && previousClient !== client))
+        )
+          this.#forgetUsage(provider);
         const restorePrevious = Effect.gen({ self: this }, function* () {
           if (ownWasSignedOut) this.#ownSignedOut.set(provider, ownWithoutModels);
           if (previousClient) this.#clients.set(provider, previousClient);
@@ -6209,6 +6214,17 @@ export class ProviderRuntime implements ProviderPort {
           });
           stage = "initialize";
           stageStartedAt = performance.now();
+          if (
+            driver.checkOwnSignIn &&
+            !(yield* unlessEnded(
+              agentEnd,
+              driver.checkOwnSignIn(resolvedCli, this.#credentials).pipe(toProviderOperationFailed),
+            ))
+          ) {
+            return yield* new ProviderOperationFailed({
+              cause: new ProviderSignInError({ message: this.#signInRequiredMessage(provider) }),
+            });
+          }
           yield* providerStep(() => this.#watchModelFiles(provider));
           const candidate = yield* providerStep(() =>
             this.#clientFactory
@@ -7587,6 +7603,23 @@ export class ProviderRuntime implements ProviderPort {
       .pipe(
         toProviderOperationFailed,
         Effect.catch((failure) => this.#checkRefusedSignIn(client, failure, released)),
+        Effect.tapError((failure) =>
+          Effect.sync(() => {
+            const provider = client.provider;
+            const current = this.#clients.get(provider);
+            if (
+              provider === "kiro" &&
+              asksForAccountVerification(failure) &&
+              (current === client || (released && !current)) &&
+              (this.#usageForgets.get(provider) ?? 0) === forgets
+            ) {
+              this.#forgetUsage(provider);
+              const failed = usageReadFailure(failure);
+              this.#usageReadFailed.set(provider, failed);
+              this.#emit({ type: "usage-changed", usage: { limits: [readFailedUsageLimit(provider, failed)] } });
+            }
+          }),
+        ),
       );
     const rateLimits = readsCodexAccount
       ? (yield* Effect.all(
@@ -7614,6 +7647,11 @@ export class ProviderRuntime implements ProviderPort {
     }
     const isOwnCurrent =
       this.#clients.get(client.provider) === client && (this.#usageForgets.get(client.provider) ?? 0) === forgets;
+    if (
+      client.provider === "kiro" &&
+      ((startedAsOwn && !isOwnCurrent) || (this.#usageForgets.get(client.provider) ?? 0) !== forgets)
+    )
+      return { limits: [] } satisfies AccountUsage;
     if (client.provider === "codex" && (!startedAsOwn || isOwnCurrent))
       this.#lastCodexRateLimits.set(client, { rateLimits, readAt: Date.now() });
     if (rateLimits.rateLimitResetCredits !== undefined) {

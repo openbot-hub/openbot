@@ -6,12 +6,12 @@ import {
   CUSTOM_AGENT_ID_PATTERN,
   CUSTOM_AGENT_LIMITS,
   type CustomAgentSummary,
+  isCustomAgentId,
   isCustomAgentUsagePrompt,
   isNewCustomAgentId,
   type SaveCustomAgentInput,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
-import { currentText } from "../../text";
 
 export interface CustomAcpEnvDraft {
   name: string;
@@ -88,15 +88,18 @@ function keepsValue(row: CustomAcpEnvDraft): boolean {
 
 export function validateCustomAcpAgent(
   draft: CustomAcpAgentDraft,
-  takenAgentIds: readonly string[] = [],
-  t: AppTranslate = currentText().t,
+  takenAgentIds: readonly string[],
+  t: AppTranslate,
+  savedId?: string,
 ): CustomAcpAgentErrors {
   const agentId = draft.agentId.trim();
   const errors: CustomAcpAgentErrors = { envRows: draft.env.map(() => undefined) };
 
   if (!agentId) errors.agentId = t("customProvider.acp.error.agentIdRequired");
   else if (!CUSTOM_AGENT_ID_PATTERN.test(agentId)) errors.agentId = t("customProvider.acp.error.agentIdPattern");
-  else if (!isNewCustomAgentId(agentId) || takenAgentIds.includes(agentId)) {
+  else if (
+    agentId === savedId ? !isCustomAgentId(agentId) : !isNewCustomAgentId(agentId) || takenAgentIds.includes(agentId)
+  ) {
     errors.agentId = t("customProvider.acp.error.agentIdTaken", { id: agentId });
   }
 

@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.devinAccount": "Beragam model dengan akun Devin",
   "onboarding.provider.copilotAccount": "Beragam model dengan paket Copilot",
   "onboarding.provider.mistralAccount": "Model Mistral dengan akun Mistral",
+  "onboarding.provider.kiroAccount": "Claude dan model lain dengan paket Kiro Anda",
   "onboarding.provider.hermesNous": "Paket Nous Portal atau konfigurasi Hermes Anda",
   "onboarding.provider.museCodePlan": "Paket Muse Code atau kunci API Meta",
   "onboarding.provider.inceptionKey": "Model Mercury dengan kunci API Inception",

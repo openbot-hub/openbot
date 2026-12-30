@@ -86,6 +86,7 @@ export type ProviderLogoVariant =
   | "devin"
   | "copilot"
   | "mistral"
+  | "kiro"
   | "acp"
   | "pi"
   | "muse"
@@ -136,6 +137,16 @@ export function providerLogoShape(provider: ProviderLogoVariant): ProviderLogoSh
       return { viewBox: "0 0 425 425", paths: [{ d: DEVIN_PATH }] };
     case "copilot":
       return { viewBox: GRID_24, paths: [{ d: COPILOT_PATH }] };
+    case "kiro":
+      return {
+        viewBox: GRID_24,
+        paths: [
+          {
+            d: "M12 2a8 8 0 0 1 8 8v7c0 3-1.4 5-3 5-1.4 0-2-1-3-2-1.2 2-3.3 2.7-5 1-.6.6-1.4 1-2.2 1C4.4 22 4 19.7 4 17v-7a8 8 0 0 1 8-8Zm-3 6c-.9 0-1.4.9-1.4 2s.5 2 1.4 2 1.4-.9 1.4-2S9.9 8 9 8Zm6 0c-.9 0-1.4.9-1.4 2s.5 2 1.4 2 1.4-.9 1.4-2S15.9 8 15 8Z",
+            evenOdd: true,
+          },
+        ],
+      };
     case "mistral":
       return { viewBox: GRID_24, paths: [{ d: MISTRAL_PATH }] };
     case "deepseek":

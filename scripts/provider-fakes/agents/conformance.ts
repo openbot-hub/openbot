@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import type { SessionUpdate } from "@agentclientprotocol/sdk";
+import { existsSync, readFileSync } from "node:fs";
+import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   type AcpError,
   type AcpParams,
@@ -10,11 +10,37 @@ import {
   serveFakeAcpAgent,
 } from "../acp-agent";
 
+const kiro = process.env.FAKE_MISSING === "kiro";
 if (process.argv.includes("--version")) {
-  process.stdout.write("99.0.0\n");
+  process.stdout.write(kiro ? (process.env.FAKE_KIRO_VERSION ?? "kiro-cli 99.0.0\n") : "99.0.0\n");
   process.exit(0);
 }
 if (process.argv[2] === "login") process.exit(0);
+if (kiro && process.argv[2] === "whoami") {
+  if (process.env.FAKE_SIGNED_OUT === "1") {
+    process.stderr.write("You are not logged in\n");
+    process.exit(1);
+  }
+  const identityFile = process.env.FAKE_KIRO_IDENTITY_FILE;
+  const identity = identityFile ? readFileSync(identityFile, "utf8").trim() : null;
+  process.stdout.write(
+    process.env.FAKE_KIRO_WHOAMI ??
+      (process.argv.includes("--format")
+        ? JSON.stringify({
+            accountType: "BuilderId",
+            email: "fixture@example.invalid",
+            ...(identity ? { userId: identity } : {}),
+          })
+        : "Logged in with Builder ID\nEmail: fixture@example.invalid\n"),
+  );
+  process.exit(0);
+}
+if (
+  kiro &&
+  (!/^acp --agent-engine(?:=| )v3(?: |$)/u.test(process.argv.slice(2).join(" ")) ||
+    !process.argv.includes("--workspace-trust=untrusted"))
+)
+  process.exit(2);
 
 const SEND_STEPS = "send steps: ";
 const SEND_STEPS_AND_WAIT = "send steps and wait: ";
@@ -24,6 +50,7 @@ const MODELS = [
 ];
 
 const MISSING_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpError>>> = {
+  kiro: (sessionId) => ({ code: -32002, message: "Resource not found", data: { uri: sessionId } }),
   protocol: (sessionId) => ({ code: -32002, message: "Resource not found", data: { uri: sessionId } }),
   opencode: (sessionId) => ({
     code: -32602,
@@ -90,6 +117,7 @@ Node.js v24.16.0
 `;
 const asksClient = new Set<string>();
 const models = new Map<string, string>();
+const efforts = new Map<string, string>();
 const waiting = new Map<string, () => void>();
 let count = 0;
 
@@ -104,13 +132,28 @@ function setup(sessionId: string) {
       {
         id: "model",
         name: "Model",
-        category: "model",
-        type: "select",
+        category: "model" as const,
+        type: "select" as const,
         currentValue: current,
         options: MODELS.map((model) => ({ value: model.modelId, name: model.name })),
       },
+      ...(kiro
+        ? [
+            {
+              id: "effortLevel",
+              name: "Effort",
+              category: "thought_level" as const,
+              type: "select" as const,
+              currentValue: efforts.get(sessionId) ?? "low",
+              options: [
+                { value: "low", name: "Low" },
+                { value: "high", name: "High" },
+              ],
+            },
+          ]
+        : []),
     ],
-    models: state,
+    models: kiro ? undefined : state,
     modes: hermes ? { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } : undefined,
   };
 }
@@ -178,10 +221,28 @@ serveFakeAcpAgent(
         agentInfo: { name: "conformance", version: "1.0.0" },
         agentCapabilities: {
           loadSession: true,
+          ...(kiro ? { _meta: { kiro: { extensionMethods: ["_kiro/account/getUsage"] } } } : {}),
           ...(hermes || antigravity ? { sessionCapabilities: { resume: {} } } : {}),
         },
         authMethods: hermes ? HERMES_AUTH_METHODS.filter((method) => !signedOut || method.id === "hermes-setup") : [],
       }),
+    "_kiro/account/getUsage": (request, peer) => {
+      if (!kiro || signedOut) {
+        peer.fail(request, {
+          code: signedOut ? -32000 : -32601,
+          message: signedOut ? "Authentication required" : "Method not found",
+        });
+        return;
+      }
+      logEntry({ event: "account-usage" });
+      peer.reply(request, {
+        data: {
+          billingCycleReset: "2027-02-01",
+          overagesEnabled: false,
+          usageBreakdowns: [{ displayName: "Credits", resourceType: "CREDIT", used: 25, limit: 100, hasLimit: true }],
+        },
+      });
+    },
     "session/new": (request, peer) => {
       if (missingGitBash === "crash") {
         process.stderr.write(GIT_BASH_CRASH, () => process.exit(1));
@@ -227,19 +288,37 @@ serveFakeAcpAgent(
       const { sessionId = "", configId, value = "" } = request.params;
       logEntry({ event: "set", sessionId, configId, value });
       if (configId === "model") models.set(sessionId, value);
+      if (kiro && configId === "effortLevel") efforts.set(sessionId, value);
       if (mistralModelSet)
         peer.fail(request, {
           code: -32602,
           message: "Layer 'user-toml': cannot write config file at /home/user/.vibe/config.toml",
           data: null,
         });
-      else peer.reply(request, { configOptions: setup(sessionId).configOptions });
+      else if (kiro && configId === "model" && value === "fake-beta") {
+        const next: SessionConfigOption[] = setup(sessionId).configOptions ?? [];
+        const stale = next.map((option) =>
+          option.id === "effortLevel" && option.type === "select"
+            ? {
+                ...option,
+                currentValue: "low",
+                options: [
+                  { value: "low", name: "Low" },
+                  { value: "medium", name: "Medium" },
+                ],
+              }
+            : option,
+        );
+        peer.reply(request, { configOptions: stale });
+        setTimeout(() => peer.update(sessionId, { sessionUpdate: "config_option_update", configOptions: next }), 35);
+      } else peer.reply(request, { configOptions: setup(sessionId).configOptions });
     },
     "session/set_model": (request, peer) => {
       const { sessionId = "", modelId = "" } = request.params;
       logEntry({ event: "set_model", sessionId, value: modelId });
       models.set(sessionId, modelId);
-      if (!kimiModelSet) peer.reply(request, {});
+      if (kiro) peer.fail(request, { code: -32601, message: "V3 uses session/set_config_option" });
+      else if (!kimiModelSet) peer.reply(request, {});
       else
         peer.fail(request, {
           code: -32603,

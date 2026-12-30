@@ -552,6 +552,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "סכום הביקורת של הרישיון של Kimi אינו תואם.",
   "error.provider.kimiMissing": "Kimi לא הורד. יש להוריד אותו ב-OpenBot כדי להמשיך.",
   "error.provider.kimiOutdated": "Kimi CLI {version} ישן מדי. OpenBot דורש גרסה 1.52.0 ומעלה.",
+  "error.provider.kiroOutdated": "Kiro CLI {version} ישן מדי. OpenBot דורש גרסה 3.12.0 ומעלה.",
   "error.provider.kimiNotStarted": "Kimi לא הצליח לפעול. יש להריץ `kimi --version` בטרמינל.",
   "error.provider.kimiNeedsGit":
     "Kimi לא התחיל כי הוא צריך את Git for Windows. התקן את Git for Windows מ-gitforwindows.org במחשב שמריץ את OpenBot ונסה שוב.",
@@ -564,6 +565,17 @@ export const messages = {
   "error.provider.devinSignIn": "יש להתחבר עם Devin כדי להשתמש ב-Devin.",
   "error.provider.copilotSignIn": "יש להתחבר עם GitHub או להגדיר COPILOT_GITHUB_TOKEN כדי להשתמש ב-GitHub Copilot.",
   "error.provider.mistralSignIn": "יש להתחבר עם Mistral או להגדיר MISTRAL_API_KEY כדי להשתמש ב-Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "המצב המקורי של Kiro אינו יכול להשתמש בתיקיית תצורה מותאמת של סוכן. יש להשתמש בסוכן מותאם לתצורה זו.",
+  "error.provider.kiroUnsafeStateDirectory": "Kiro זקוק לתיקיית מצב חשבון נפרדת מחוץ לסביבת העבודה הניתנת לכתיבה.",
+  "error.provider.kiroIdentityUnavailable": "לא ניתן לבדוק את חשבון Kiro. יש להריץ `kiro-cli whoami` ולנסות שוב.",
+  "error.provider.kiroEffortUnavailable": "Kiro לא דיווח על אפשרויות המאמץ להפעלה זו. נסו שוב או בחרו מודל אחר.",
+  "error.provider.kiroMissing": "Kiro CLI לא מותקן. התקן אותו ונסה שוב.",
+  "error.provider.kiroNotStarted": "לא ניתן להפעיל את Kiro CLI. הרץ `kiro-cli --version` בטרמינל.",
+  "error.provider.kiroVersionUnreadable": "לא ניתן לקרוא את גרסת Kiro CLI.",
+  "error.provider.kiroDevicePolicy":
+    "הארגון שלך לא מאפשר כניסה עם קוד מכשיר. יש להפעיל `kiro-cli login` במחשב הזה ולהיכנס דרך הדפדפן.",
+  "error.provider.kiroSignIn": "הרץ `kiro-cli login` בטרמינל כדי להשתמש ב-Kiro, ואז התחבר שוב.",
   "error.provider.hermesMissing": "Hermes Agent אינו מותקן. יש להתקין אותו ואז לנסות שוב.",
   "error.provider.hermesNotStarted": "Hermes Agent לא הצליח לפעול. יש להריץ `hermes --version` בטרמינל.",
   "error.provider.hermesOutdated":

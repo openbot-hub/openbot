@@ -191,6 +191,7 @@ function UsageMeters(props: { row: Row; now: number; pace: Pace }) {
           </div>
         )}
       </For>
+      <For each={props.row.creditDetails}>{(detail) => <span class="usage-rail-figure">{detail}</span>}</For>
       <For each={props.row.money}>
         {(money) => (
           <div class="usage-rail-meter usage-rail-figure">
@@ -296,6 +297,9 @@ function AccountList(props: {
                 </Show>
               </Show>
             </Button>
+            <Show when={open()}>
+              <For each={row().creditDetails}>{(detail) => <span class="usage-rail-figure">{detail}</span>}</For>
+            </Show>
             <Show when={open() && !columns().length && row().windows.length}>
               <AccountUsageWindowList windows={row().windows} now={props.now} paceShown={paceShown()} />
             </Show>
@@ -451,7 +455,7 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
   const label = () => {
     const row = props.groups[0]?.reading;
     if (props.overflow || !row) return t("app.rail.moreUsage", { count: count() });
-    if (row.verifyAccount) return t("app.rail.usageVerifyAccount", { name: row.name });
+    if (row.verifyAccount && row.provider !== "kiro") return t("app.rail.usageVerifyAccount", { name: row.name });
     if (!accountUsageRowHasReading(row)) return t("app.rail.usageUnavailable", { name: row.name });
     return t("app.rail.usageRings", {
       name: row.name,

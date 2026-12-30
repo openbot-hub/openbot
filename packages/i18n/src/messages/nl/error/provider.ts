@@ -581,6 +581,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "Checksum van de Kimi-licentie komt niet overeen.",
   "error.provider.kimiMissing": "Kimi is niet gedownload. Download het in OpenBot om door te gaan.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is te oud. OpenBot vereist 1.52.0 of nieuwer.",
+  "error.provider.kiroOutdated": "Kiro CLI {version} is te oud. OpenBot vereist 3.12.0 of nieuwer.",
   "error.provider.kimiNotStarted": "Kimi kon niet starten. Voer `kimi --version` uit in een terminal.",
   "error.provider.kimiNeedsGit":
     "Kimi is niet gestart omdat het Git for Windows nodig heeft. Installeer Git for Windows via gitforwindows.org op de computer waarop OpenBot draait en probeer het opnieuw.",
@@ -593,6 +594,21 @@ export const messages = {
   "error.provider.devinSignIn": "Log in met Devin om Devin te gebruiken.",
   "error.provider.copilotSignIn": "Log in met GitHub of stel COPILOT_GITHUB_TOKEN in om GitHub Copilot te gebruiken.",
   "error.provider.mistralSignIn": "Log in met Mistral of stel MISTRAL_API_KEY in om Mistral te gebruiken.",
+  "error.provider.kiroManagedAgentDirectory":
+    "De ingebouwde Kiro-modus kan geen aangepaste agentconfiguratiemap gebruiken. Gebruik voor die configuratie een aangepaste agent.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "Kiro heeft een aparte map voor de accountstatus nodig, buiten de beschrijfbare werkruimte.",
+  "error.provider.kiroIdentityUnavailable":
+    "Het Kiro-account kan niet worden gecontroleerd. Voer `kiro-cli whoami` uit en probeer het opnieuw.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro heeft geen denkniveaus voor deze sessie gemeld. Probeer het opnieuw of selecteer een ander model.",
+  "error.provider.kiroMissing": "Kiro CLI is niet geïnstalleerd. Installeer het en probeer het opnieuw.",
+  "error.provider.kiroNotStarted": "Kiro CLI kon niet starten. Voer `kiro-cli --version` uit in een terminal.",
+  "error.provider.kiroVersionUnreadable": "De versie van Kiro CLI kan niet worden gelezen.",
+  "error.provider.kiroDevicePolicy":
+    "Je organisatie staat aanmelden met een apparaatcode niet toe. Voer `kiro-cli login` uit op deze computer en meld je aan in de browser.",
+  "error.provider.kiroSignIn":
+    "Voer `kiro-cli login` uit in een terminal om Kiro te gebruiken en maak daarna opnieuw verbinding.",
   "error.provider.hermesMissing": "Hermes Agent is niet geïnstalleerd. Installeer het en probeer het opnieuw.",
   "error.provider.hermesNotStarted": "Hermes Agent kon niet starten. Voer `hermes --version` uit in een terminal.",
   "error.provider.hermesOutdated":

@@ -486,6 +486,81 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
 );
 
+export const resolveKiroCli: CliResolver<AgentCliInfo, Omit<CliResolveInput, "bundledExecutable">> = Effect.fn(
+  "Cli.resolveKiroCli",
+)(
+  function* (
+    input: Omit<CliResolveInput, "bundledExecutable"> = {},
+  ): Effect.fn.Return<AgentCliInfo, ProviderClientOperationError> {
+    const candidates = yield* cliCandidates("kiro", input.systemCandidates, null, input.launchProcess);
+    let found = false;
+    let unreadable = false;
+    let outdated: string | null = null;
+    for (const candidate of candidates) {
+      if (!(yield* isExecutable(candidate.executable))) continue;
+      found = true;
+      const read = yield* Effect.result(readCliVersion(candidate, "kiro", input.launchProcess));
+      if (Result.isFailure(read)) {
+        if (endsCliSearch(read.failure.cause)) return yield* Effect.fail(read.failure);
+        continue;
+      }
+      const version = /^\s*kiro-cli[ \t]+v?(\d+\.\d+\.\d+(?:-[\w.-]+)?)\b/imu.exec(read.success.stdout)?.[1];
+      if (version && olderVersion(version, "3.12.0")) {
+        outdated = version;
+        continue;
+      }
+      if (version) return { executable: candidate.executable, version, source: "system", ...read.success.launch };
+      unreadable = true;
+    }
+    const message = outdated
+      ? sourceText("error.provider.kiroOutdated", { version: outdated })
+      : unreadable
+        ? sourceText("error.provider.kiroVersionUnreadable")
+        : found
+          ? sourceText("error.provider.kiroNotStarted")
+          : sourceText("error.provider.kiroMissing");
+    throw new CodexCliError(message, found ? "invalid" : "missing");
+  },
+  Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
+);
+
+export const readKiroIdentity = Effect.fn("Cli.readKiroIdentity")(function* (
+  cli: AgentCliInfo,
+  launchProcess: ProcessLaunch | undefined,
+  environment: Readonly<Record<string, string>> = {},
+): Effect.fn.Return<{ signedIn: boolean; email: string | null }, ProviderClientOperationError> {
+  const result = yield* Effect.result(
+    versionOutput(
+      cli.executable,
+      ["whoami"],
+      cli,
+      {
+        timeout: 8_000,
+        env: { ...process.env, ...environment, NO_COLOR: "1" },
+      },
+      launchProcess,
+      false,
+    ),
+  );
+  const signedOut = /\b(?:not (?:logged|signed) in|not authenticated)\b/iu;
+  if (Result.isFailure(result)) {
+    const cause = result.failure.cause;
+    const message = cause instanceof Error ? cause.message : "";
+    const detail = isDynamicRecord(cause)
+      ? [cause.stdout, cause.stderr].filter((s) => typeof s === "string").join("\n")
+      : "";
+    if (signedOut.test(stripVTControlCharacters(`${message}\n${detail}`))) return { signedIn: false, email: null };
+    return yield* Effect.fail(providerFailure(new Error(sourceText("error.provider.kiroIdentityUnavailable"))));
+  }
+  const plain = stripVTControlCharacters(result.success.stdout);
+  if (signedOut.test(plain)) return { signedIn: false, email: null };
+  const method =
+    /^Logged in with (?:AWS Builder ID|Builder ID|IAM Identity Center|External IdP|Social(?: login)?|Google|GitHub)(?:[ \t]+\([^\r\n()]+\))?[ \t]*$/imu;
+  if (!method.test(plain))
+    return yield* Effect.fail(providerFailure(new Error(sourceText("error.provider.kiroIdentityUnavailable"))));
+  return { signedIn: true, email: /^[ \t]*Email:[ \t]*([^\s@]+@[^\s@]+)[ \t]*$/imu.exec(plain)?.[1] ?? null };
+});
+
 export const resolveHermesCli: CliResolver<AgentCliInfo, HermesCliResolveInput> = Effect.fn("Cli.resolveHermesCli")(
   function* (input: HermesCliResolveInput = {}): Effect.fn.Return<AgentCliInfo, ProviderClientOperationError> {
     yield* readSavedHermesHome();
@@ -1096,6 +1171,7 @@ export function chooseInstalledFirst<Cli extends AgentCliInfo, E>(
 }
 
 function cliCommandName(provider: AgentProviderId): string {
+  if (provider === "kiro") return "kiro-cli";
   return provider === "cursor" ? "cursor-agent" : provider === "mistral" ? "vibe-acp" : provider;
 }
 

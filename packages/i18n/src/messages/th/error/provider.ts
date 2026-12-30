@@ -520,6 +520,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "checksum ของสัญญาอนุญาต Kimi ไม่ตรงกัน",
   "error.provider.kimiMissing": "ยังไม่ได้ดาวน์โหลด Kimi ดาวน์โหลดใน OpenBot เพื่อดำเนินการต่อ",
   "error.provider.kimiOutdated": "Kimi CLI {version} เก่าเกินไป OpenBot ต้องใช้เวอร์ชัน 1.52.0 ขึ้นไป",
+  "error.provider.kiroOutdated": "Kiro CLI {version} เก่าเกินไป OpenBot ต้องใช้เวอร์ชัน 3.12.0 ขึ้นไป",
   "error.provider.kimiNotStarted": "Kimi เริ่มทำงานไม่ได้ รัน `kimi --version` ในเทอร์มินัล",
   "error.provider.kimiNeedsGit":
     "Kimi ไม่เริ่มทำงานเพราะต้องใช้ Git for Windows ติดตั้ง Git for Windows จาก gitforwindows.org บนคอมพิวเตอร์ที่เรียกใช้ OpenBot แล้วลองอีกครั้ง",
@@ -530,6 +531,17 @@ export const messages = {
   "error.provider.devinSignIn": "ลงชื่อเข้าใช้ด้วย Devin เพื่อใช้ Devin",
   "error.provider.copilotSignIn": "ลงชื่อเข้าใช้ด้วย GitHub หรือตั้งค่า COPILOT_GITHUB_TOKEN เพื่อใช้ GitHub Copilot",
   "error.provider.mistralSignIn": "ลงชื่อเข้าใช้ด้วย Mistral หรือตั้งค่า MISTRAL_API_KEY เพื่อใช้ Mistral",
+  "error.provider.kiroManagedAgentDirectory":
+    "โหมดเนทีฟของ Kiro ไม่สามารถใช้โฟลเดอร์การตั้งค่าเอเจนต์แบบกำหนดเองได้ ให้ใช้เอเจนต์แบบกำหนดเองสำหรับการตั้งค่านี้",
+  "error.provider.kiroUnsafeStateDirectory": "Kiro ต้องมีโฟลเดอร์สถานะบัญชีแยกต่างหากนอกพื้นที่ทำงานที่เขียนได้",
+  "error.provider.kiroIdentityUnavailable": "ตรวจสอบบัญชี Kiro ไม่สำเร็จ โปรดเรียกใช้ `kiro-cli whoami` แล้วลองอีกครั้ง",
+  "error.provider.kiroEffortUnavailable": "Kiro ยังไม่แจ้งระดับการใช้เหตุผลสำหรับเซสชันนี้ โปรดลองอีกครั้งหรือเลือกโมเดลอื่น",
+  "error.provider.kiroMissing": "ยังไม่ได้ติดตั้ง Kiro CLI ติดตั้งแล้วลองอีกครั้ง",
+  "error.provider.kiroNotStarted": "Kiro CLI เริ่มทำงานไม่ได้ รัน `kiro-cli --version` ในเทอร์มินัล",
+  "error.provider.kiroVersionUnreadable": "อ่านเวอร์ชันของ Kiro CLI ไม่ได้",
+  "error.provider.kiroDevicePolicy":
+    "องค์กรของคุณไม่อนุญาตให้ลงชื่อเข้าใช้ด้วยรหัสอุปกรณ์ ให้เรียกใช้ `kiro-cli login` บนคอมพิวเตอร์เครื่องนี้แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "error.provider.kiroSignIn": "รัน `kiro-cli login` ในเทอร์มินัลเพื่อใช้ Kiro แล้วเชื่อมต่ออีกครั้ง",
   "error.provider.hermesMissing": "ยังไม่ได้ติดตั้ง Hermes Agent ติดตั้งแล้วลองอีกครั้ง",
   "error.provider.hermesNotStarted": "Hermes Agent เริ่มทำงานไม่ได้ รัน `hermes --version` ในเทอร์มินัล",
   "error.provider.hermesOutdated":

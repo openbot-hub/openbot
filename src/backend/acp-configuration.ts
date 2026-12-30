@@ -16,6 +16,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Schedule, type Scope, Semaphore } from "effect";
 import type { AcpConnection } from "./acp-connection";
 import { type AgentProvider, ProviderModelNotOfferedError, ProviderSettingsConflictError } from "./agent-client";
+import { type KiroSessionOptions, kiroOptions } from "./kiro-session-options";
 import { isRecord } from "./protocol";
 import {
   type ProviderClientOperationError,
@@ -87,6 +88,7 @@ export interface AcpConfigurationOptions {
   configConflict?: ((error: unknown) => boolean) | undefined;
   keepProbeSession?: () => boolean;
   probeCloseDelayMs?: number | undefined;
+  kiroOptions?: KiroSessionOptions | undefined;
   effortCategories?: readonly string[] | undefined;
   deletesSessions?: () => boolean;
   discarded?: (sessionId: string) => void;
@@ -96,7 +98,9 @@ export interface AcpConfigurationOptions {
 const EFFORT_CATEGORIES: readonly string[] = ["thought_level"];
 
 function isEffortOption(option: SessionConfigOption, categories: readonly string[]): boolean {
-  if (option.type !== "select" || option.category == null || !categories.includes(option.category)) return false;
+  if (option.type !== "select") return false;
+  if (option.id === "effortLevel" && categories.includes("effortLevel")) return true;
+  if (option.category == null || !categories.includes(option.category)) return false;
   return (
     option.category === "thought_level" || selectValues(option).every((entry) => normalizeEffort(entry.value) !== null)
   );
@@ -216,7 +220,13 @@ export class AcpConfiguration {
       let longestAttemptMs = 0;
       return Effect.suspend(() => {
         attemptStartedAt = Date.now();
-        return providerCall(() => connection.newSession({ cwd, mcpServers: [] }));
+        const kiro = this.options.kiroOptions;
+        const since = kiro?.mark() ?? 0;
+        return providerCall(() => connection.newSession({ cwd, mcpServers: [] })).pipe(
+          Effect.flatMap((probe) =>
+            kiro ? kiro.read(connection, since, probe.sessionId, probe, deadline - Date.now()) : Effect.succeed(probe),
+          ),
+        );
       }).pipe(
         Effect.retry({
           while: (failure) => {
@@ -310,11 +320,25 @@ export class AcpConfiguration {
       (left, right) => Number(answeredEfforts.has(left.id)) - Number(answeredEfforts.has(right.id)),
     );
     for (const model of unknownFirst) {
+      const kiro = this.options.kiroOptions;
+      const mark = kiro?.mark() ?? 0;
       const response = yield* this.#requestBeforeEffect(
-        () => this.#learnModelEfforts(connection, probe.sessionId, option.id, model.id),
+        () => this.#learnModelEfforts(connection, probe.sessionId, option.id, model.id, !kiro),
         Math.min(sweepEnd, Date.now() + MODEL_REASONING_PROBE_TIMEOUT_MS),
       );
       if (response) {
+        if (kiro) {
+          const reported = yield* kiro.read(
+            connection,
+            mark,
+            probe.sessionId,
+            response,
+            Math.min(250, sweepEnd - Date.now()),
+            (options) => selectsValue(options, "model", model.id),
+            true,
+          );
+          this.#rememberEfforts(connection, model.id, reported.configOptions ?? []);
+        }
         selected = model.id;
         answered += 1;
       }
@@ -370,12 +394,14 @@ export class AcpConfiguration {
     sessionId: string,
     configId: string,
     modelId: string,
+    remember = true,
   ): Promise<SetSessionConfigOptionResponse> {
     const answer = connection.setSessionConfigOption({ sessionId, configId, value: modelId });
-    answer.then(
-      (response) => this.#rememberEfforts(connection, modelId, response.configOptions),
-      () => undefined,
-    );
+    if (remember)
+      answer.then(
+        (response) => this.#rememberEfforts(connection, modelId, response.configOptions),
+        () => undefined,
+      );
     return answer;
   }
 
@@ -395,6 +421,8 @@ export class AcpConfiguration {
     requireModel = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     thread.requestedEffort = effort;
+    const kiro = this.options.kiroOptions;
+    let kiroMark = kiro?.mark() ?? 0;
     for (const [category, value] of [
       ["model", model],
       ["thought_level", effort],
@@ -402,7 +430,33 @@ export class AcpConfiguration {
       if (!value) continue;
       if (category === "thought_level" && thread.currentModelId) {
         const currentModel = models.find((candidate) => candidate.id === thread.currentModelId);
-        if (currentModel && currentModel.usesModelReasoningEffort !== null) {
+        if (
+          kiro &&
+          (currentModel?.reasoningEffortConfigurable ||
+            currentModel?.reasoningEffortsPending ||
+            thread.configOptions.some((option) => option.id === "effortLevel"))
+        ) {
+          const ready = (options: SessionConfigOption[]) => {
+            const field = options.find((option) => option.id === "effortLevel");
+            return (
+              selectsValue(options, "model", thread.currentModelId ?? "") &&
+              field?.type === "select" &&
+              reasoningEffortWireValues(selectValues(field).map((entry) => entry.value)).has(value)
+            );
+          };
+          const response = yield* kiro.read(
+            this.#connection(thread),
+            kiroMark,
+            thread.id,
+            { configOptions: thread.configOptions },
+            this.options.requestTimeoutMs,
+            ready,
+          );
+          thread.configOptions = response.configOptions;
+          if (!ready(thread.configOptions))
+            return yield* Effect.fail(providerFailure(new Error(sourceText("error.provider.kiroEffortUnavailable"))));
+        }
+        if (!kiro && currentModel && currentModel.usesModelReasoningEffort !== null) {
           const effort = listedEffort(value, (level) => currentModel.supportedReasoningEfforts.includes(level));
           if (currentModel.usesModelReasoningEffort && effort) {
             yield* this.#timed("session/set_model", () =>
@@ -463,13 +517,19 @@ export class AcpConfiguration {
       }
       if (!option) {
         if (category === "model" && thread.currentModelId !== value) {
+          if (kiro) return yield* this.#modelNotOffered(value, models);
           yield* this.#setModel(thread, value, models);
           thread.currentModelId = value;
         }
         continue;
       }
       const values = selectValues(option);
-      const wanted = category === "thought_level" ? effortWireValue(values, value) : value;
+      const wanted =
+        category === "thought_level"
+          ? kiro
+            ? reasoningEffortWireValues(values.map((entry) => entry.value)).get(value)
+            : effortWireValue(values, value)
+          : value;
       const listed = values.some((candidate) => candidate.value === wanted);
       const offered = listed ? wanted : unlisted && option.id === "model" ? value : undefined;
       const notListed =
@@ -518,6 +578,7 @@ export class AcpConfiguration {
         if (this.#modelSetsInFlight > 0) this.#modelSetsOverlapped = true;
         this.#modelSetsInFlight += 1;
       }
+      if (kiro) kiroMark = kiro.mark();
       const setOption = this.#setConfigOption(thread, option.id, selected, () =>
         connection.setSessionConfigOption({
           sessionId: thread.id,
@@ -561,7 +622,25 @@ export class AcpConfiguration {
             ),
           )
         : yield* this.#confirmingSet(thread, option.id, request);
-      thread.configOptions = response.configOptions;
+      thread.configOptions = kiro ? kiroOptions(response.configOptions) : response.configOptions;
+      if (kiro) {
+        const ready = (options: SessionConfigOption[]) =>
+          selectsValue(options, "model", category === "model" ? selected : (thread.currentModelId ?? "")) &&
+          selectsValue(options, option.id, selected);
+        const updated = yield* kiro.read(
+          connection,
+          kiroMark,
+          thread.id,
+          response,
+          this.options.requestTimeoutMs,
+          ready,
+        );
+        thread.configOptions = updated.configOptions ?? [];
+        if (!ready(thread.configOptions)) {
+          if (category === "model") return yield* this.#modelNotOffered(value, models);
+          return yield* Effect.fail(providerFailure(new Error(sourceText("error.provider.kiroEffortUnavailable"))));
+        }
+      }
       const confirmed =
         listsValue(response.configOptions, option.id, selected) ||
         (confirmsUnlisted === true && selectsValue(response.configOptions, option.id, selected));

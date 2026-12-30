@@ -1274,6 +1274,12 @@ const KIRO_CLI_FLAVOR: AcpFlavor = {
   startsSubagent: startsKiroSubagent,
 };
 
+export const KIRO_V3_FLAVOR: AcpFlavor = {
+  ...KIRO_CLI_FLAVOR,
+  authRequiredSignsOut: true,
+  effortCategories: ["thought_level", "effortLevel"],
+};
+
 const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
   ...HERMES_SHARED_FLAVOR,

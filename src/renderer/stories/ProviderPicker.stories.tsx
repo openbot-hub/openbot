@@ -1,3 +1,4 @@
+import { agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
 import { Toaster } from "@openbot/ui";
 import type { ProviderPickerOption } from "@openbot/ui/components/ProviderPicker";
@@ -50,6 +51,31 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Available: Story = {};
+
+export const BuiltInKiro: Story = {
+  args: {
+    options: PICKER_PROVIDERS.filter((id) => id === "kiro" || id === "grok").map((id) => ({
+      id,
+      name: agentProviderName(id),
+      state: "available",
+      email: null,
+    })),
+    value: "grok",
+  },
+  render: (args) => {
+    const [selected, setSelected] = createSignal(args.value);
+    return (
+      <ProviderPicker
+        {...args}
+        value={selected()}
+        onChange={(id) => {
+          setSelected(id);
+          args.onChange(id);
+        }}
+      />
+    );
+  },
+};
 
 export const BrowserSignInStalled: Story = {
   args: {

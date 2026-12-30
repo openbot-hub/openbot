@@ -147,6 +147,7 @@
   --openbot-settings-text-muted: rgba(255, 255, 255, 0.59);
   --openbot-provider-codex: var(--openbot-text-primary);
   --openbot-provider-claude: #d97757;
+  --openbot-provider-kiro: #9353d6;
   --openbot-provider-grok: var(--openbot-text-primary);
   --openbot-provider-antigravity: #8e75b2;
 
@@ -407,6 +408,10 @@
 
 [data-provider="claude"] {
   --openbot-provider-current: var(--openbot-provider-claude);
+}
+
+[data-provider="kiro"] {
+  --openbot-provider-current: var(--openbot-provider-kiro);
 }
 
 [data-provider="grok"] {

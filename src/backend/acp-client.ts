@@ -166,6 +166,7 @@ import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
 import { isPythonKimiCli } from "./kimi-region";
+import { KiroSessionOptions } from "./kiro-session-options";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import {
   type DynamicToolNamespace,
@@ -1150,12 +1151,14 @@ export interface AcpProviderOptions {
     sentAt: number,
     requestCode?: number,
   ): Effect.Effect<{ causeCode: CauseCode; message: string } | null>;
+  authoritativeAccount?: boolean;
   readAccount?(
     connection: ClientSideConnection,
-  ): Effect.Effect<Partial<AcpProviderAccount>, ProviderClientOperationError>;
+  ): Effect.Effect<Partial<AcpProviderAccount> | null, ProviderClientOperationError>;
   readRateLimits?(
     connection: ClientSideConnection,
     model: string | null,
+    initialization: InitializeResponse | null,
   ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError>;
   steer?(
     connection: ClientSideConnection,
@@ -1322,6 +1325,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #mcpToolCheck: McpToolCheck | undefined;
   #toolLoopCheck: McpToolCheck | undefined;
   #initialization: InitializeResponse | null = null;
+  readonly #kiroOptions: KiroSessionOptions | undefined;
   #sessionMcpRefusedBy: InitializeResponse | null = null;
   #startTimeoutMs: number | null = null;
   #models: AcpModel[] = [];
@@ -1345,6 +1349,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ) {
     super();
     this.#flavor = options.flavor;
+    this.#kiroOptions = options.provider === "kiro" ? new KiroSessionOptions() : undefined;
     this.#cli = cli;
     this.#transport = this.#newTransport(null, (error) => {
       this.handOverCutAnswers();
@@ -1376,6 +1381,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       deletesSessions: () => this.#deletesSessions,
       discarded: (sessionId) => this.#discardSession(sessionId),
       effortCategories: options.flavor.effortCategories,
+      kiroOptions: this.#kiroOptions,
       stillStarting: options.flavor.stillStarting,
     });
   }
@@ -1401,7 +1407,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const permissionRequests: PermissionRequestCalls = new Map();
     let historyDrain: Promise<void> | undefined;
     const processFolder = this.options.processFolder;
-    return new AcpConnection({
+    const transport: AcpConnection = new AcpConnection({
       provider: this.options.provider,
       namesWindowsBlock: this.options.provider === "acp",
       cli: this.#cli,
@@ -1434,6 +1440,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             ),
           ),
         sessionUpdate: (params) => {
+          if (this.#kiroOptions && params.update.sessionUpdate === "config_option_update")
+            this.#kiroOptions.update(transport.requireConnection(), params.sessionId, params.update.configOptions);
           historyDrain = this.#sessionUpdate(params);
         },
         createElicitation: (params) => runCauseEffect(this.#createElicitation(params)),
@@ -1446,6 +1454,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         extNotification: (method, params) => this.#extNotification(method, params),
       }),
     });
+    return transport;
   }
 
   readonly readHistory = Effect.fn("AcpAgentClient.readHistory")(function* (
@@ -2391,7 +2400,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const account = yield* this.#readProviderAccountEffect(timeoutMs);
         return yield* providerSync(() =>
           decoder({
-            account: { type: this.provider, email: account.email, planType: account.planType },
+            account:
+              account === null ? null : { type: this.provider, email: account.email, planType: account.planType },
             requiresOpenaiAuth: false,
           }),
         );
@@ -2402,7 +2412,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         {
           const readRateLimits = this.options.readRateLimits;
           const response = readRateLimits
-            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params)).pipe(
+            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params), this.#initialization).pipe(
                 Effect.timeoutOrElse({
                   duration: timeoutMs ?? this.#requestTimeoutMs,
                   orElse: () =>
@@ -2619,7 +2629,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #readProviderAccountEffect = Effect.fn("AcpAgentClient.readProviderAccount")(function* (
     this: AcpAgentClient,
     timeoutMs?: number,
-  ): Effect.fn.Return<AcpProviderAccount, ProviderClientOperationError> {
+  ): Effect.fn.Return<AcpProviderAccount | null, ProviderClientOperationError> {
     const readAccount = this.options.readAccount;
     if (!readAccount) return { email: null, planType: null };
     try {
@@ -2634,8 +2644,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ),
         ),
       );
-      return { email: account.email ?? null, planType: account.planType ?? null };
-    } catch {
+      return account === null ? null : { email: account.email ?? null, planType: account.planType ?? null };
+    } catch (cause) {
+      if (this.options.authoritativeAccount) return yield* providerFailure(cause);
       return { email: null, planType: null };
     }
   });
@@ -3537,6 +3548,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               );
             }
             let sentAt = Date.now();
+            const kiroMark = this.#kiroOptions?.mark() ?? 0;
             const restoredId = resume ? requestedThreadId : undefined;
             const restoreMethod = this.#supportsSessionResume ? "resume" : "load";
             const create = (servers: typeof mcpServers) =>
@@ -3638,9 +3650,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               }
               opened = withoutServers;
             }
-            const { id, response } = providerResult(
+            const { id, response: openedResponse } = providerResult(
               restoredId ? opened : Result.mapError(opened, (failure) => this.#plainRefusal(failure, agentId)),
             );
+            const response = this.#kiroOptions
+              ? yield* this.#kiroOptions.read(connection(), kiroMark, id, openedResponse, this.#requestTimeoutMs)
+              : openedResponse;
             if (this.#flavor.sessionDeleteCommand && isRecord(params) && params.ephemeral === true)
               this.#discardedSessions.add(id);
             const configOptions: SessionConfigOption[] = response.configOptions ?? [];
@@ -9270,6 +9285,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     params: RequestPermissionRequest,
   ): Effect.fn.Return<RequestPermissionResponse, ProviderClientOperationError> {
+    if (this.provider === "kiro") {
+      params = {
+        ...params,
+        options: params.options.filter((option) => option.kind === "allow_once" || option.kind === "reject_once"),
+      };
+      if (params.options.length === 0) return { outcome: { outcome: "cancelled" } };
+    }
     if (this.options.profileGeneration) {
       const allow = params.options.find((candidate) => candidate.kind === "allow_once");
       if (this.options.mediaGeneration && allow && this.#flavor.mediaTools?.permitted(params.toolCall))

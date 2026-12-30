@@ -24,6 +24,7 @@ export const AGENT_PROVIDERS = [
   "devin",
   "copilot",
   "mistral",
+  "kiro",
 ] as const;
 export type AgentProviderId = (typeof AGENT_PROVIDERS)[number];
 
@@ -456,6 +457,28 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
+  kiro: {
+    id: "kiro",
+    displayName: "Kiro",
+    cliName: "Kiro CLI",
+    onboardingDescription: "Claude and other models with your Kiro plan",
+    signInMessage: "Run `kiro-cli login` in a terminal to use Kiro, then connect again.",
+    installGuideLink: "kiro-install",
+    defaultModel: "",
+    legacyModelPrefix: null,
+    pickerOrder: 17,
+    localCodeSignIn: "device",
+    signInPageEnd: "callback",
+    skillFolders: [".kiro/skills", ".agents/skills"],
+    homeSkills: "instructions",
+    workspaceInstructionFiles: ["AGENTS.md"],
+    workspaceEnforcement: "confined-process",
+    steer: "reported",
+    concurrentTurns: false,
+    reportsUsage: true,
+    approvalsInFullAccess: true,
+    foldersInFullAccess: false,
+  },
   hermes: {
     id: "hermes",
     displayName: "Hermes",
@@ -603,6 +626,7 @@ export const LOCAL_ONLY_PROVIDERS = [
   "deepseek",
   "openrouter",
   "hermes",
+  "kiro",
   "acp",
 ] as const satisfies readonly AgentProviderId[];
 
@@ -610,7 +634,7 @@ export function isLocalOnlyProvider(provider: AgentProviderId): boolean {
   return isOneOf(LOCAL_ONLY_PROVIDERS, provider);
 }
 
-export const UNPOOLED_ACCOUNT_PROVIDERS = ["antigravity"] as const satisfies readonly AgentProviderId[];
+export const UNPOOLED_ACCOUNT_PROVIDERS = ["antigravity", "kiro"] as const satisfies readonly AgentProviderId[];
 
 export function poolsProviderAccounts(provider: AgentProviderRef): boolean {
   return !isOneOf(UNPOOLED_ACCOUNT_PROVIDERS, provider);

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import {
+  type AccountUsage,
   type AgentProviderId,
   type AgentProviderStatus,
   COMPUTER_USE_MCP_SERVER_ID,
@@ -19,13 +20,14 @@ import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import { type AgentClient, AgentProcessExitError, knownProcessExitText } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
-import type { AgentCliInfo } from "../src/backend/cli";
+import { type AgentCliInfo, resolveKiroCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import {
   type AppServerNotification,
   type AppServerRequest,
+  decodeAccountRateLimitsReadResult,
   decodeAccountReadResult,
   decodeModelListResponse,
   getRecord,
@@ -55,7 +57,17 @@ const NOT_COVERED = ["codex", "claude", "pi", "inception", "deepseek", "openrout
 
 interface DriverCase {
   provider: AgentProviderId;
-  missing: "protocol" | "opencode" | "antigravity" | "cursor" | "cline" | "kimi" | "devin" | "hermes" | "mistral";
+  missing:
+    | "kiro"
+    | "protocol"
+    | "opencode"
+    | "antigravity"
+    | "cursor"
+    | "cline"
+    | "kimi"
+    | "devin"
+    | "hermes"
+    | "mistral";
   modelSet?: "kimi" | "mistral";
   autoMode?: true;
   noSignIn?: string;
@@ -71,6 +83,7 @@ const DRIVERS: readonly DriverCase[] = [
   { provider: "copilot", missing: "protocol" },
   { provider: "mistral", missing: "mistral", modelSet: "mistral" },
   { provider: "grok", missing: "protocol", autoMode: true },
+  { provider: "kiro", missing: "kiro" },
   { provider: "hermes", missing: "hermes" },
   {
     provider: "acp",
@@ -659,6 +672,7 @@ interface DriverResult {
   resume: { restored: boolean; status: string | null };
   toolsInAutoMode?: ToolAnswers[];
   missingSession: boolean;
+  nativeDetection?: string[];
   signInRequired: boolean | string;
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
@@ -737,6 +751,10 @@ async function driverSetup(
     context = { ...NO_PROVIDER_CREDENTIALS, ...mcp, customAgents: () => store.configs() };
     cli = await runCauseEffect(provider.resolveCli());
     agentModel = (raw) => `${name}/${raw}`;
+  }
+  if (driver.provider === "kiro") {
+    assert(provider.checkOwnSignIn);
+    assert.equal(await runCauseEffect(provider.checkOwnSignIn(cli, context)), env.FAKE_SIGNED_OUT !== "1");
   }
   return {
     open: () => {
@@ -1024,8 +1042,8 @@ async function toolAnswers(client: AgentClient, thread: string, model: string): 
     return turn.reply;
   };
   const answers = { accept: await answer("accept"), decline: await answer("decline") };
-  assert.match(answers.accept, /tool allowed/, "grok: Auto mode does not block a tool that OpenBot allows.");
-  assert.match(answers.decline, /tool declined/, "grok: Auto mode does not run a tool that OpenBot declines.");
+  assert.match(answers.accept, /tool allowed/, "The provider does not block a tool that OpenBot allows.");
+  assert.match(answers.decline, /tool declined/, "The provider does not run a tool that OpenBot declines.");
   return answers;
 }
 
@@ -1146,6 +1164,142 @@ function kimiMessagesAfterGitInstall(): Promise<string> {
   });
 }
 
+async function kiroRuntimeUsageIdentity(): Promise<string> {
+  const home = join(root, "kiro-usage-account");
+  const executable = join(home, "bin", "kiro-cli");
+  const identityFile = join(home, "whoami.txt");
+  await installFakeAgent(executable, "conformance", { FAKE_MISSING: "kiro", FAKE_KIRO_IDENTITY_FILE: identityFile });
+  await writeFile(identityFile, "fixture-account-a");
+  const previous = process.env.OPENBOT_KIRO_PATH;
+  process.env.OPENBOT_KIRO_PATH = executable;
+  const store = new AgentStore(join(home, "profile"), home, new OpenBotDatabase(join(home, "profile")));
+  const events: AccountUsage[] = [];
+  const providers = new ProviderRuntime({
+    offProviders: BUILT_IN_PROVIDER_DRIVERS.map((builtIn) => builtIn.id).filter((id) => id !== "kiro"),
+    conversation: new ConversationRuntime(
+      store,
+      () => undefined,
+      () => store.list(),
+    ),
+    hooks: {
+      bindClient: () => undefined,
+      onProvidersReady: () => Effect.void,
+      onProviderLost: () => undefined,
+      onClientStopped: () => Effect.void,
+      isStopping: () => false,
+      isProviderBusy: () => false,
+      isAgentBusy: () => false,
+      isProviderAssigned: () => true,
+      onAgentClientLost: () => Effect.void,
+      sharedRoot: () => join(home, "shared"),
+      onProviderResumed: () => undefined,
+      onProviderActivated: () => Effect.void,
+      captureConfigRevision: () => 0,
+    },
+    emit: (event) => {
+      if (event.type === "usage-changed") events.push(event.usage);
+    },
+    emitError: () => undefined,
+    requestTimeoutMs: 20_000,
+    preferredProvider: "kiro",
+    clientFactory: null,
+    bundledExecutables: {},
+    credentials: { ...NO_PROVIDER_CREDENTIALS, providerTempDirectory: join(home, "temp") },
+    redactMcp: (text) => text,
+  });
+  try {
+    {
+      await runCauseEffect(providers.ensureProvider("kiro"));
+      const first = await runCauseEffect(providers.usage(undefined, "kiro", true));
+      assert.equal(first.limits[0]?.planCredits?.used, 25);
+      const scoped = await runCauseEffect(providers.usage({ provider: "kiro", model: "fake-beta", fresh: true }));
+      assert.equal(scoped.limits[0]?.planCredits?.used, 25);
+    }
+    await writeFile(identityFile, "fixture-account-b");
+    const forced = await runCauseEffect(
+      Effect.result(providers.usage({ provider: "kiro", model: "fake-alpha", fresh: true })),
+    );
+    if (Result.isSuccess(forced)) assert(!forced.success.limits.some((limit) => limit.planCredits));
+    const cleared = await runCauseEffect(providers.usage(undefined, "kiro", true));
+    assert.equal(cleared.limits[0]?.planCredits, undefined);
+    assert.equal(cleared.limits[0]?.readFailedReason, "accountVerification");
+    const cached = await runCauseEffect(providers.usage());
+    assert(!cached.limits.some((limit) => limit.planCredits));
+    const modelCached = await runCauseEffect(Effect.result(providers.usage({ provider: "kiro", model: "fake-beta" })));
+    if (Result.isSuccess(modelCached)) assert(!modelCached.success.limits.some((limit) => limit.planCredits));
+    assert(
+      events.some((event) =>
+        event.limits.some((limit) => limit.readFailedReason === "accountVerification" && !limit.planCredits),
+      ),
+    );
+    return "cached, fresh, scoped and emitted readings cleared after an account change";
+  } finally {
+    for (const client of await runCauseEffect(providers.dispose())) await runCauseEffect(client.stop());
+    if (previous === undefined) delete process.env.OPENBOT_KIRO_PATH;
+    else process.env.OPENBOT_KIRO_PATH = previous;
+  }
+}
+
+async function kiroNativeDetection(): Promise<string[]> {
+  const driver = requireProviderDriver("kiro");
+  const executableFor = async (name: string, env: Readonly<Record<string, string>> = {}) => {
+    const path = join(root, "kiro-native-detection", name, "kiro-cli");
+    await installFakeAgent(path, "conformance", { FAKE_MISSING: "kiro", ...env });
+    return path;
+  };
+  const path = await executableFor("connected");
+  const previous = process.env.OPENBOT_KIRO_PATH;
+  process.env.OPENBOT_KIRO_PATH = path;
+  try {
+    const cli = await runCauseEffect(driver.resolveCli());
+    assert.equal(cli.executable, path);
+    assert.equal(cli.version, "99.0.0");
+    assert.equal(cli.source, "system");
+    const check = async (candidate: AgentCliInfo): Promise<boolean> => {
+      const signIn = driver.checkOwnSignIn;
+      assert.ok(signIn, "Kiro checks its own CLI sign-in.");
+      return runCauseEffect(signIn(candidate, NO_PROVIDER_CREDENTIALS));
+    };
+    assert.equal(await check(cli), true, "A known CLI identity is connected.");
+    const signedOut = await executableFor("signed-out", { FAKE_SIGNED_OUT: "1" });
+    assert.equal(await check(await runCauseEffect(resolveKiroCli({ systemCandidates: [signedOut] }))), false);
+    const stale = await executableFor("stale-email", {
+      FAKE_KIRO_WHOAMI: "Not logged in\nEmail: fixture@example.invalid\n",
+    });
+    assert.equal(await check(await runCauseEffect(resolveKiroCli({ systemCandidates: [stale] }))), false);
+    for (const [name, output] of [
+      ["unknown", "Identity unavailable"],
+      ["empty", ""],
+      ["no-status", "Email: fixture@example.invalid"],
+    ] as const) {
+      const candidate = await executableFor(name, { FAKE_KIRO_WHOAMI: output });
+      const valid = await runCauseEffect(resolveKiroCli({ systemCandidates: [candidate] }));
+      await assert.rejects(check(valid), "An unknown identity must not pass as connected.");
+    }
+    const older = await executableFor("unsupported", { FAKE_KIRO_VERSION: "kiro-cli 3.11.0" });
+    await assert.rejects(runCauseEffect(resolveKiroCli({ systemCandidates: [older] })), /3.12.0/u);
+    const wrong = await executableFor("wrong-version", { FAKE_KIRO_VERSION: "other-cli 99.0.0" });
+    await assert.rejects(runCauseEffect(resolveKiroCli({ systemCandidates: [wrong] })));
+    const absent = join(root, "kiro-native-detection", "absent", "kiro-cli");
+    await assert.rejects(runCauseEffect(resolveKiroCli({ systemCandidates: [absent] })));
+    return [
+      "connected",
+      "signed-out",
+      "stale email ignored",
+      "unknown identity rejected",
+      "empty identity rejected",
+      "email alone rejected",
+      "unsupported version rejected",
+      "wrong executable rejected",
+      "missing executable rejected",
+      await kiroRuntimeUsageIdentity(),
+    ];
+  } finally {
+    if (previous === undefined) delete process.env.OPENBOT_KIRO_PATH;
+    else process.env.OPENBOT_KIRO_PATH = previous;
+  }
+}
+
 async function conform(driver: DriverCase): Promise<DriverResult> {
   const name = `${driver.provider}-agent`;
   const log = join(root, `${driver.provider}.jsonl`);
@@ -1157,6 +1311,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(driver.autoMode ? { FAKE_AUTO_MODE: "1" } : {}),
   });
   const label = driver.provider;
+  const nativeDetection = driver.provider === "kiro" ? await kiroNativeDetection() : undefined;
 
   let client = setup.open();
   const listed = await runCauseEffect(client.request("model/list", {}, decodeModelListResponse));
@@ -1172,7 +1327,10 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(turn.status, "completed", `${label}: the turn completes.`);
   assert.match(turn.reply, /ok fake-alpha/, `${label}: the reply reaches the client.`);
 
-  const switchedTurn = await runTurn(client, thread, { model: beta });
+  const switchedTurn = await runTurn(client, thread, {
+    model: beta,
+    ...(driver.provider === "kiro" ? { effort: "high" } : {}),
+  });
   const prompts = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
   const received = prompts.at(-2)?.text;
   assert.ok(received?.includes(request.openBotApiReference) && received.includes(request.text), label);
@@ -1181,6 +1339,37 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(switchedTurn.error, null, `${label}: the turn on the other model succeeds.`);
   assert.equal(switched.status, "completed", `${label}: the turn on the other model completes.`);
   assert.equal(switched.agentModel, "fake-beta", `${label}: the agent runs the selected model.`);
+
+  if (driver.provider === "kiro") {
+    const logEntries = await readJsonl<LogEntry>(log);
+    assert.ok(
+      logEntries.some((entry) => entry.event === "set" && entry.configId === "effortLevel" && entry.value === "high"),
+    );
+    assert.equal(
+      logEntries.some((entry) => entry.event === "set_model"),
+      false,
+    );
+    await toolAnswers(client, thread, beta);
+    await shownReplies(client, thread, beta, [
+      {
+        steps: [
+          { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Fixture note." } },
+          { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OPENBOT_KIRO_NATIVE_OK" } },
+        ],
+        streamed: "Fixture note.",
+        shown: ["commentary: Fixture note.", "final_answer: OPENBOT_KIRO_NATIVE_OK"],
+      },
+    ]);
+    const usage = await runCauseEffect(
+      client.request("account/rateLimits/read", {}, decodeAccountRateLimitsReadResult),
+    );
+    assert.equal(
+      usage.rateLimits?.primary?.usedPercent,
+      25,
+      "Kiro returns plan credits from the account, not the current chat.",
+    );
+    assert.ok((await readJsonl<LogEntry>(log)).some((entry) => entry.event === "account-usage"));
+  }
 
   if (driver.provider === "acp") {
     const missingModel = await runTurn(client, thread, { model: beta, text: "missing model" });
@@ -1298,6 +1487,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     resume,
     ...(toolsInAutoMode ? { toolsInAutoMode } : {}),
     missingSession,
+    ...(nativeDetection ? { nativeDetection } : {}),
     signInRequired,
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
@@ -1320,7 +1510,8 @@ try {
     "Each provider is a conformance case or is in NOT_COVERED, once.",
   );
   await mkdir(join(root, "workspace"));
-  for (const driver of DRIVERS) {
+  const cases = process.argv.includes("--kiro-only") ? DRIVERS.filter((driver) => driver.provider === "kiro") : DRIVERS;
+  for (const driver of cases) {
     report.drivers.push(await conform(driver));
     await stopClients(clients.splice(0));
   }

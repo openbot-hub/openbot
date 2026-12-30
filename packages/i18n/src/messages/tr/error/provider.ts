@@ -580,6 +580,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "Kimi lisansı sağlama toplamı (checksum) eşleşmiyor.",
   "error.provider.kimiMissing": "Kimi indirilmedi. Devam etmek için OpenBot içinde indirin.",
   "error.provider.kimiOutdated": "Kimi CLI {version} çok eski. OpenBot 1.52.0 veya daha yenisini gerektirir.",
+  "error.provider.kiroOutdated": "Kiro CLI {version} çok eski. OpenBot 3.12.0 veya daha yenisini gerektirir.",
   "error.provider.kimiNotStarted": "Kimi başlatılamadı. Bir terminalde `kimi --version` komutunu çalıştırın.",
   "error.provider.kimiNeedsGit":
     "Kimi başlamadı çünkü Git for Windows gerektiriyor. OpenBot'u çalıştıran bilgisayara gitforwindows.org adresinden Git for Windows'u yükleyin, sonra yeniden deneyin.",
@@ -594,6 +595,21 @@ export const messages = {
     "GitHub Copilot'ı kullanmak için GitHub ile oturum açın veya COPILOT_GITHUB_TOKEN ayarlayın.",
   "error.provider.mistralSignIn":
     "Mistral'ı kullanmak için Mistral ile oturum açın veya MISTRAL_API_KEY değişkenini ayarlayın.",
+  "error.provider.kiroManagedAgentDirectory":
+    "Kiro'nun yerleşik modu özel bir aracı yapılandırma dizini kullanamaz. Bu yapılandırma için özel bir aracı kullanın.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "Kiro, yazılabilir çalışma alanının dışında ayrı bir hesap durumu dizini gerektirir.",
+  "error.provider.kiroIdentityUnavailable":
+    "Kiro hesabı doğrulanamadı. `kiro-cli whoami` komutunu çalıştırıp yeniden deneyin.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro bu oturum için akıl yürütme düzeylerini bildirmedi. Yeniden deneyin veya başka bir model seçin.",
+  "error.provider.kiroMissing": "Kiro CLI yüklü değil. Yükleyip tekrar deneyin.",
+  "error.provider.kiroNotStarted": "Kiro CLI başlatılamadı. Bir terminalde `kiro-cli --version` komutunu çalıştırın.",
+  "error.provider.kiroVersionUnreadable": "Kiro CLI sürümü okunamıyor.",
+  "error.provider.kiroDevicePolicy":
+    "Kuruluşunuz cihaz koduyla oturum açmaya izin vermiyor. Bu bilgisayarda `kiro-cli login` çalıştırıp tarayıcıdan oturum açın.",
+  "error.provider.kiroSignIn":
+    "Kiro'yu kullanmak için bir terminalde `kiro-cli login` komutunu çalıştırın, sonra yeniden bağlanın.",
   "error.provider.hermesMissing": "Hermes Agent yüklü değil. Yükleyin ve yeniden deneyin.",
   "error.provider.hermesNotStarted":
     "Hermes Agent başlatılamadı. Bir terminalde `hermes --version` komutunu çalıştırın.",

@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.devinAccount": "Muitos modelos com uma conta Devin",
   "onboarding.provider.copilotAccount": "Muitos modelos com um plano do Copilot",
   "onboarding.provider.mistralAccount": "Modelos da Mistral com uma conta Mistral",
+  "onboarding.provider.kiroAccount": "Claude e outros modelos com seu plano do Kiro",
   "onboarding.provider.hermesNous": "Plano Nous Portal ou sua configuração do Hermes",
   "onboarding.provider.museCodePlan": "Plano Muse Code ou chave de API da Meta",
   "onboarding.provider.inceptionKey": "Modelos Mercury com uma chave de API da Inception",

@@ -97,6 +97,8 @@ export function normalizeAccountUsage(
     limits[0] = { ...limits[0], sharedQuotaWith: rateLimits.sharedQuotaWith };
   const tertiary = normalizeUsageWindow(rateLimits?.tertiary);
   if (tertiary && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], tertiary };
+  if (limits.length === 1 && limits[0] && rateLimits?.planCredits)
+    limits[0] = { ...limits[0], planCredits: rateLimits.planCredits };
   const money = rateLimits?.money?.slice(0, MAX_USAGE_MONEY);
   if (money?.length && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], money };
 

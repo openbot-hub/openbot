@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { agentPermissionLevels } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -335,6 +335,80 @@ export function devinStatePaths(env: NodeJS.ProcessEnv = process.env, home = hom
     ],
     protected: [join(data, "cli", "plugins")],
   };
+}
+
+function kiroHomeDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+  const configured = env.KIRO_HOME?.trim() || undefined;
+  if (
+    configured &&
+    (!isAbsolute(configured) ||
+      resolve(configured) === resolve(home) ||
+      resolve(configured) === resolve(configured, "..") ||
+      isPathInside(resolve(configured), resolve(home)))
+  ) {
+    throw new ProcessConfinementUnavailableError(sourceText("error.provider.kiroUnsafeStateDirectory"));
+  }
+  return configured ?? join(home, ".kiro");
+}
+
+function kiroDataDirectory(env: NodeJS.ProcessEnv, home = homedir()): string {
+  return process.platform === "darwin"
+    ? join(home, "Library", "Application Support", "kiro-cli")
+    : join(env.XDG_DATA_HOME?.trim() || join(home, ".local", "share"), "kiro-cli");
+}
+
+export function kiroStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
+  const root = kiroHomeDirectory(env, home);
+  const data = kiroDataDirectory(env, home);
+  return {
+    writable: ["sessions", "logs", "cache"].map((name) => join(root, name)),
+    writableContents: keychainLockFiles(),
+    protected: [
+      join(data, "bin"),
+      ...[
+        "settings",
+        "agents",
+        "steering",
+        "skills",
+        "powers",
+        "hooks",
+        "extensions",
+        "workspace-roots",
+        "sandbox-state",
+        "web-session",
+        "cloud-cache",
+        "sandbox-curl",
+        "kiro.env",
+      ].map((name) => join(root, name)),
+    ],
+  };
+}
+
+export function confineKiroSpawnTarget(
+  target: SpawnTarget,
+  confinement: ProcessConfinement,
+  env: NodeJS.ProcessEnv,
+): SpawnTarget {
+  const roots = confinement.writableRoots.flatMap(folderRealPaths);
+  const runtime = env.KIRO_RUNTIME_DIR?.trim();
+  if ((env.HOME && resolve(env.HOME) !== resolve(homedir())) || (runtime && !isAbsolute(runtime)))
+    throw new ProcessConfinementUnavailableError(sourceText("error.provider.kiroUnsafeStateDirectory"));
+  const stateRoots = [kiroHomeDirectory(env), kiroDataDirectory(env), ...(runtime ? [runtime] : [])].flatMap(
+    folderRealPaths,
+  );
+  const normalize = (path: string) => path.normalize("NFC").toLowerCase();
+  if (
+    stateRoots
+      .map(normalize)
+      .some((path) => roots.map(normalize).some((root) => isPathInside(root, path) || isPathInside(path, root)))
+  )
+    throw new ProcessConfinementUnavailableError(sourceText("error.provider.kiroUnsafeStateDirectory"));
+  const state = kiroStatePaths(env);
+  for (const folder of state.writable) mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return confineSpawnTarget(target, confinement, {
+    ...state,
+    protected: [...state.protected, ...roots.map((root) => join(root, ".kiro"))],
+  });
 }
 
 export function customAgentStatePaths(): ProviderStatePaths {

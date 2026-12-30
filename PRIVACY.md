@@ -3037,6 +3037,10 @@ as a shared team inbox.
   account service, to Signal, to a provider or to analytics. On a joined server, the mail goes from
   the server to the member's app over the encrypted Team API connection.
 
+## Kiro account and usage
+
+When you connect the built-in Kiro provider, Kiro CLI on the host signs in to Kiro. OpenBot does not ask for or copy a Kiro access token. Messages sent to a Kiro agent use that Kiro account. To show the plan allowance, OpenBot asks Kiro CLI for account usage when the CLI reports this feature. This check sends no chat prompt or workspace files. OpenBot checks the current CLI account before and after reading its allowance. Exact plan credit and overage details appear in the local host interface. Joined clients receive the existing percentage-window usage data; shared chat cards do not include exact plan credit or overage details.
+
 ## Agent suggestions during desktop setup
 
 When you connect ChatGPT, Claude or Gemini during desktop setup, OpenBot automatically checks

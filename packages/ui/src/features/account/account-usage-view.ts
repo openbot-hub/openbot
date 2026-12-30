@@ -55,6 +55,7 @@ export interface AccountUsageProviderRow {
   remainingPercent: number | null;
   tone: PlanLimitTone;
   windows: AccountUsageWindowRow[];
+  creditDetails?: readonly string[];
   ringWindows: AccountUsageWindowRow[];
   money: AccountUsageMoneyRow[];
   reportsUsage: boolean;
@@ -250,6 +251,7 @@ function usageRow(
     remainingPercent,
     tone: usageTone(remainingPercent),
     windows,
+    ...(limit?.planCredits ? { creditDetails: planCreditDetails(limit.planCredits, text) } : {}),
     ringWindows,
     money: (limit?.money ?? []).map((money) => ({
       label: text.t(MONEY_LABELS[money.kind]),
@@ -267,11 +269,42 @@ function usageRow(
   };
 }
 
+function planCreditDetails(credits: NonNullable<AccountUsageLimit["planCredits"]>, text: UsageText): string[] {
+  return [
+    ...(credits.plan ? [credits.plan] : []),
+    text.t("account.usage.planCredits", {
+      used: text.format.number(credits.used),
+      limit: text.format.number(credits.limit),
+    }),
+    ...(credits.extraRemaining === null || credits.extraRemaining === 0
+      ? []
+      : [text.t("account.usage.extraCredits", { left: text.format.number(credits.extraRemaining) })]),
+    ...(credits.resetsOn ? [text.t("account.usage.resetsAt", { time: credits.resetsOn })] : []),
+    ...(credits.overageUsed === undefined || credits.overageUsed === 0
+      ? []
+      : [text.t("account.usage.overageUsed", { amount: text.format.number(credits.overageUsed) })]),
+    ...(credits.overageCharge && credits.overageCharge.amount > 0
+      ? [
+          text.t("account.usage.overageCharge", {
+            amount: text.format.number(credits.overageCharge.amount, {
+              style: "currency",
+              currency: credits.overageCharge.currency,
+            }),
+          }),
+        ]
+      : []),
+    ...(credits.overagesEnabled === null
+      ? []
+      : [text.t(credits.overagesEnabled ? "account.usage.overagesOn" : "account.usage.overagesOff")]),
+  ];
+}
+
 export function accountUsageUnreadText(
   row: Pick<AccountUsageProviderRow, "provider" | "readFailed" | "readFailedCause" | "verifyAccount">,
   t: UsageText["t"],
 ): string {
-  if (row.verifyAccount) return t("account.usage.verifyAccount");
+  if (row.verifyAccount)
+    return t(row.provider === "kiro" ? "account.usage.kiroVerifyAccount" : "account.usage.verifyAccount");
   if (row.readFailedCause)
     return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
   return t(row.readFailed ? "account.usage.readFailed" : "account.usage.notReported");
@@ -338,6 +371,7 @@ export function accountUsageRowLabel(row: AccountUsageProviderRow, text: UsageTe
     parts.push(t("account.usage.row.window", { window: window.label, percent: window.remainingPercent }));
     if (window.resetsAtLabel) parts.push(t("account.usage.row.resets", { time: window.resetsAtLabel }));
   }
+  if (row.creditDetails) parts.push(...row.creditDetails);
   for (const money of row.money) parts.push(t("account.usage.row.money", { ...money }));
   return parts.join(", ");
 }

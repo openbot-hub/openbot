@@ -585,6 +585,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "A soma de verificação da licença do Kimi não corresponde.",
   "error.provider.kimiMissing": "O Kimi não foi baixado. Baixe-o no OpenBot para continuar.",
   "error.provider.kimiOutdated": "A CLI do Kimi {version} é muito antiga. O OpenBot exige 1.52.0 ou posterior.",
+  "error.provider.kiroOutdated": "A CLI do Kiro {version} é muito antiga. O OpenBot exige 3.12.0 ou posterior.",
   "error.provider.kimiNotStarted": "Não foi possível iniciar o Kimi. Execute `kimi --version` em um terminal.",
   "error.provider.kimiNeedsGit":
     "O Kimi não iniciou porque precisa do Git for Windows. Instale o Git for Windows de gitforwindows.org no computador que executa o OpenBot e tente de novo.",
@@ -597,6 +598,20 @@ export const messages = {
   "error.provider.devinSignIn": "Entre com o Devin para usar o Devin.",
   "error.provider.copilotSignIn": "Entre com o GitHub ou defina COPILOT_GITHUB_TOKEN para usar o GitHub Copilot.",
   "error.provider.mistralSignIn": "Entre com a Mistral ou defina MISTRAL_API_KEY para usar o Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "O modo nativo do Kiro não pode usar uma pasta de configuração de agentes personalizada. Use um agente personalizado para essa configuração.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "O Kiro precisa de uma pasta separada para o estado da conta, fora do espaço de trabalho com permissão de escrita.",
+  "error.provider.kiroIdentityUnavailable":
+    "Não foi possível verificar a conta Kiro. Execute `kiro-cli whoami` e tente novamente.",
+  "error.provider.kiroEffortUnavailable":
+    "O Kiro não informou os níveis de esforço desta sessão. Tente novamente ou selecione outro modelo.",
+  "error.provider.kiroMissing": "O Kiro CLI não está instalado. Instale-o e tente novamente.",
+  "error.provider.kiroNotStarted": "Não foi possível iniciar o Kiro CLI. Execute `kiro-cli --version` em um terminal.",
+  "error.provider.kiroVersionUnreadable": "Não foi possível ler a versão do Kiro CLI.",
+  "error.provider.kiroDevicePolicy":
+    "Sua organização não permite entrar com um código de dispositivo. Execute `kiro-cli login` neste computador e entre pelo navegador.",
+  "error.provider.kiroSignIn": "Execute `kiro-cli login` em um terminal para usar o Kiro e conecte novamente.",
   "error.provider.hermesMissing": "O Hermes Agent não está instalado. Instale-o e tente novamente.",
   "error.provider.hermesNotStarted":
     "Não foi possível iniciar o Hermes Agent. Execute `hermes --version` em um terminal.",

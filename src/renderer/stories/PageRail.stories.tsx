@@ -399,6 +399,36 @@ export const CustomAgentUsage: Story = {
   args: { customAgentUsage },
 };
 
+export const KiroMonthlyCredits: Story = {
+  args: {
+    usageRows: accountUsageProviderRows({
+      limits: [
+        {
+          id: "kiro",
+          primary: { usedPercent: 25, windowDurationMins: 43_200, resetsAt: nowSeconds + 15 * 86_400 },
+          secondary: null,
+          planCredits: {
+            used: 25,
+            limit: 100,
+            plan: "Example Kiro plan",
+            resetsOn: "2027-02-01",
+            overagesEnabled: false,
+            extraRemaining: 7,
+          },
+        },
+      ],
+    }),
+  },
+};
+
+export const KiroCreditsUnavailable: Story = {
+  args: {
+    usageRows: accountUsageProviderRows({
+      limits: [{ id: "kiro", primary: null, secondary: null, readFailed: true }],
+    }),
+  },
+};
+
 export const SharedQuota: Story = {
   args: { usageRows: sharedQuotaRows },
 };

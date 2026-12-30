@@ -580,6 +580,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi belum diunduh. Unduh di OpenBot untuk melanjutkan.",
   "error.provider.kimiOutdated":
     "Versi CLI Kimi {version} terlalu lama. OpenBot memerlukan versi 1.52.0 atau yang lebih baru.",
+  "error.provider.kiroOutdated":
+    "Versi CLI Kiro {version} terlalu lama. OpenBot memerlukan versi 3.12.0 atau yang lebih baru.",
   "error.provider.kimiNotStarted": "Kimi gagal dimulai. Jalankan `kimi --version` di terminal.",
   "error.provider.kimiNeedsGit":
     "Kimi tidak dimulai karena memerlukan Git for Windows. Instal Git for Windows dari gitforwindows.org di komputer yang menjalankan OpenBot, lalu coba lagi.",
@@ -593,6 +595,20 @@ export const messages = {
   "error.provider.copilotSignIn":
     "Masuk dengan GitHub atau atur COPILOT_GITHUB_TOKEN untuk menggunakan GitHub Copilot.",
   "error.provider.mistralSignIn": "Masuk dengan Mistral atau atur MISTRAL_API_KEY untuk menggunakan Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "Mode asli Kiro tidak dapat menggunakan direktori konfigurasi agen khusus. Gunakan agen khusus untuk konfigurasi itu.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "Kiro memerlukan direktori status akun terpisah di luar ruang kerja yang bisa ditulisi.",
+  "error.provider.kiroIdentityUnavailable":
+    "Akun Kiro tidak dapat diperiksa. Jalankan `kiro-cli whoami`, lalu coba lagi.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro belum melaporkan tingkat penalaran untuk sesi ini. Coba lagi atau pilih model lain.",
+  "error.provider.kiroMissing": "Kiro CLI belum diinstal. Instal Kiro CLI, lalu coba lagi.",
+  "error.provider.kiroNotStarted": "Kiro CLI tidak dapat dimulai. Jalankan `kiro-cli --version` di terminal.",
+  "error.provider.kiroVersionUnreadable": "Versi Kiro CLI tidak dapat dibaca.",
+  "error.provider.kiroDevicePolicy":
+    "Organisasi Anda tidak mengizinkan masuk menggunakan kode perangkat. Jalankan `kiro-cli login` di komputer ini dan masuk melalui browser.",
+  "error.provider.kiroSignIn": "Jalankan `kiro-cli login` di terminal untuk menggunakan Kiro, lalu hubungkan kembali.",
   "error.provider.hermesMissing": "Hermes Agent belum terinstal. Instal, lalu coba lagi.",
   "error.provider.hermesNotStarted": "Hermes Agent gagal dimulai. Jalankan `hermes --version` di terminal.",
   "error.provider.hermesOutdated":

@@ -29,6 +29,7 @@ const REFUSAL_KEYS: ReadonlyMap<string, NewAgentRefusal> = new Map<string, NewAg
   ["error.provider.copilotSignIn", "provider_signed_out"],
   ["error.provider.copilotAccountRefused", "provider_signed_out"],
   ["error.provider.mistralSignIn", "provider_signed_out"],
+  ["error.provider.kiroSignIn", "provider_signed_out"],
   ["error.provider.hermesSignIn", "provider_signed_out"],
   ["error.provider.piSetup", "provider_signed_out"],
   ["error.provider.piSignIn", "provider_signed_out"],

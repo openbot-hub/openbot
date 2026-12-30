@@ -516,6 +516,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "Kimi 许可证校验和不匹配。",
   "error.provider.kimiMissing": "Kimi 尚未下载。请在 OpenBot 中下载后继续。",
   "error.provider.kimiOutdated": "Kimi CLI {version} 版本过低。OpenBot 需要 1.52.0 或更高版本。",
+  "error.provider.kiroOutdated": "Kiro CLI {version} 版本过低。OpenBot 需要 3.12.0 或更高版本。",
   "error.provider.kimiNotStarted": "Kimi 无法启动。请在终端中运行 `kimi --version`。",
   "error.provider.kimiNeedsGit":
     "Kimi 未能启动，因为它需要 Git for Windows。请在运行 OpenBot 的电脑上从 gitforwindows.org 安装 Git for Windows，然后重试。",
@@ -526,6 +527,17 @@ export const messages = {
   "error.provider.devinSignIn": "请使用 Devin 登录以使用 Devin。",
   "error.provider.copilotSignIn": "请使用 GitHub 登录，或设置 COPILOT_GITHUB_TOKEN 以使用 GitHub Copilot。",
   "error.provider.mistralSignIn": "请使用 Mistral 登录，或设置 MISTRAL_API_KEY 以使用 Mistral。",
+  "error.provider.kiroManagedAgentDirectory":
+    "Kiro 原生模式不能使用自定义 Agent 配置目录。请使用自定义 Agent 连接该配置。",
+  "error.provider.kiroUnsafeStateDirectory": "Kiro 的账户状态目录不能位于可写工作区内。",
+  "error.provider.kiroIdentityUnavailable": "无法确认 Kiro 登录状态。请运行 `kiro-cli whoami` 后重试。",
+  "error.provider.kiroEffortUnavailable": "Kiro 尚未返回此会话的推理强度选项。请重试或选择其他模型。",
+  "error.provider.kiroMissing": "未安装 Kiro CLI。请安装后重试。",
+  "error.provider.kiroNotStarted": "Kiro CLI 无法启动。请在终端中运行 `kiro-cli --version`。",
+  "error.provider.kiroVersionUnreadable": "无法读取 Kiro CLI 的版本。",
+  "error.provider.kiroDevicePolicy":
+    "你所在的组织不允许用设备码登录。请在这台电脑运行 `kiro-cli login`，通过浏览器正常登录。",
+  "error.provider.kiroSignIn": "请在终端中运行 `kiro-cli login` 以使用 Kiro，然后重新连接。",
   "error.provider.hermesMissing": "未安装 Hermes Agent。请安装后重试。",
   "error.provider.hermesNotStarted": "无法启动 Hermes Agent。请在终端中运行 `hermes --version`。",
   "error.provider.hermesOutdated":

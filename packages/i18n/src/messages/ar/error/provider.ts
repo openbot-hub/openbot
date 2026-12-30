@@ -557,6 +557,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "عدم تطابق المجموع الاختباري لترخيص Kimi.",
   "error.provider.kimiMissing": "لم يُنزَّل Kimi. نزّله في OpenBot للمتابعة.",
   "error.provider.kimiOutdated": "إصدار Kimi CLI {version} قديم جدًا. يتطلب OpenBot الإصدار 1.52.0 أو أحدث.",
+  "error.provider.kiroOutdated": "إصدار Kiro CLI {version} قديم جدًا. يتطلب OpenBot الإصدار 3.12.0 أو أحدث.",
   "error.provider.kimiNotStarted": "تعذّر تشغيل Kimi. شغّل `kimi --version` في نافذة طرفية.",
   "error.provider.kimiNeedsGit":
     "لم يبدأ Kimi لأنه يحتاج إلى Git for Windows. ثبّت Git for Windows من gitforwindows.org على الكمبيوتر الذي يشغّل OpenBot، ثم حاول مرة أخرى.",
@@ -569,6 +570,17 @@ export const messages = {
   "error.provider.devinSignIn": "سجّل الدخول باستخدام Devin لاستخدام Devin.",
   "error.provider.copilotSignIn": "سجّل الدخول باستخدام GitHub أو عيّن COPILOT_GITHUB_TOKEN لاستخدام GitHub Copilot.",
   "error.provider.mistralSignIn": "سجّل الدخول باستخدام Mistral أو عيّن MISTRAL_API_KEY لاستخدام Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "لا يمكن لوضع Kiro الأصلي استخدام مجلد إعدادات وكيل مخصص. استخدم وكيلاً مخصصًا لهذه الإعدادات.",
+  "error.provider.kiroUnsafeStateDirectory": "يحتاج Kiro إلى مجلد منفصل لحالة الحساب خارج مساحة العمل القابلة للكتابة.",
+  "error.provider.kiroIdentityUnavailable": "تعذّر التحقق من حساب Kiro. شغّل `kiro-cli whoami` ثم أعد المحاولة.",
+  "error.provider.kiroEffortUnavailable": "لم يعرض Kiro مستويات الجهد لهذه الجلسة. حاول مجددًا أو اختر نموذجًا آخر.",
+  "error.provider.kiroMissing": "Kiro CLI غير مثبّت. ثبّته ثم حاول مرة أخرى.",
+  "error.provider.kiroNotStarted": "تعذّر تشغيل Kiro CLI. شغّل `kiro-cli --version` في الطرفية.",
+  "error.provider.kiroVersionUnreadable": "تعذّر قراءة إصدار Kiro CLI.",
+  "error.provider.kiroDevicePolicy":
+    "لا تسمح مؤسستك بتسجيل الدخول عبر رمز جهاز. شغّل `kiro-cli login` على هذا الكمبيوتر وسجّل الدخول عبر المتصفح.",
+  "error.provider.kiroSignIn": "شغّل `kiro-cli login` في الطرفية لاستخدام Kiro، ثم اتصل مرة أخرى.",
   "error.provider.hermesMissing": "Hermes Agent غير مثبت. ثبّته، ثم أعد المحاولة.",
   "error.provider.hermesNotStarted": "تعذّر تشغيل Hermes Agent. شغّل `hermes --version` في نافذة طرفية.",
   "error.provider.hermesOutdated":

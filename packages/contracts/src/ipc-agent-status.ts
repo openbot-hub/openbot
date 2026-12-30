@@ -229,6 +229,7 @@ export type AgentAuthState =
   | { kind: "chatgpt"; email: string | null }
   | { kind: "claude"; email: string | null }
   | { kind: "grok"; email: string | null }
+  | { kind: "kiro"; email: string | null }
   | { kind: "opencode"; email: string | null }
   | { kind: "antigravity"; email: string | null }
   | { kind: "cursor"; email: string | null }
@@ -300,6 +301,37 @@ export function isAccountUsageMoneyList(value: unknown): value is AccountUsageMo
   );
 }
 
+export interface AccountPlanCredits {
+  used: number;
+  limit: number;
+  plan: string | null;
+  resetsOn: string | null;
+  overagesEnabled: boolean | null;
+  overageUsed?: number;
+  overageCharge?: { amount: number; currency: string };
+  extraRemaining: number | null;
+}
+
+export function isAccountPlanCredits(value: unknown): value is AccountPlanCredits {
+  return (
+    isDynamicRecord(value) &&
+    isFiniteNumber(value.used) &&
+    value.used >= 0 &&
+    isFiniteNumber(value.limit) &&
+    value.limit > 0 &&
+    isNullableBoundedString(value.plan, INPUT_LIMITS.identifier) &&
+    (value.resetsOn === null || (typeof value.resetsOn === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value.resetsOn))) &&
+    (value.overageUsed === undefined || (isFiniteNumber(value.overageUsed) && value.overageUsed >= 0)) &&
+    (value.overageCharge === undefined ||
+      (isDynamicRecord(value.overageCharge) &&
+        isFiniteNumber(value.overageCharge.amount) &&
+        value.overageCharge.amount >= 0 &&
+        isUsageCurrency(value.overageCharge.currency))) &&
+    (value.extraRemaining === null || (isFiniteNumber(value.extraRemaining) && value.extraRemaining >= 0)) &&
+    (value.overagesEnabled === null || typeof value.overagesEnabled === "boolean")
+  );
+}
+
 export interface AccountUsageLimit {
   id: string;
   accountId?: string;
@@ -310,10 +342,16 @@ export interface AccountUsageLimit {
   modelWindows?: AccountUsageGroup[];
   sharedQuotaWith?: AgentProviderId;
   creditsAvailable?: boolean;
+  planCredits?: AccountPlanCredits;
   money?: AccountUsageMoney[];
   readFailed?: true;
   readFailedReason?: AccountUsageReadFailedReason;
   readFailedCause?: AccountUsageReadFailedCause;
+}
+
+export function withoutPlanCredits(usage: AccountUsage): AccountUsage {
+  if (!usage.limits.some((limit) => limit.planCredits)) return usage;
+  return { ...usage, limits: usage.limits.map(({ planCredits: _, ...limit }) => limit) };
 }
 
 export type AccountUsageReadFailedReason = "accountVerification";
@@ -349,6 +387,7 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
         (limit.modelWindows === undefined || isAccountUsageGroupList(limit.modelWindows)) &&
         (limit.sharedQuotaWith === undefined || isAgentProvider(limit.sharedQuotaWith)) &&
         (limit.creditsAvailable === undefined || typeof limit.creditsAvailable === "boolean") &&
+        (limit.planCredits === undefined || isAccountPlanCredits(limit.planCredits)) &&
         (limit.money === undefined || isAccountUsageMoneyList(limit.money)) &&
         (limit.readFailed === undefined || limit.readFailed === true) &&
         (limit.readFailedReason === undefined ||

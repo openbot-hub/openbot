@@ -574,6 +574,7 @@ export const messages = {
   "error.provider.kimiLicenseChecksum": "Kimi 라이선스 체크섬이 일치하지 않아요.",
   "error.provider.kimiMissing": "Kimi가 다운로드되지 않았어요. 계속하려면 OpenBot에서 다운로드하세요.",
   "error.provider.kimiOutdated": "Kimi CLI {version}이(가) 너무 오래되었어요. OpenBot에는 1.52.0 이상이 필요해요.",
+  "error.provider.kiroOutdated": "Kiro CLI {version}이(가) 너무 오래되었어요. OpenBot에는 3.12.0 이상이 필요해요.",
   "error.provider.kimiNotStarted": "Kimi를 시작할 수 없었어요. 터미널에서 `kimi --version`을 실행해 보세요.",
   "error.provider.kimiNeedsGit":
     "Kimi에는 Git for Windows가 필요해서 시작하지 못했어요. OpenBot을 실행하는 컴퓨터에 gitforwindows.org에서 Git for Windows를 설치한 다음 다시 시도해 주세요.",
@@ -587,6 +588,19 @@ export const messages = {
   "error.provider.copilotSignIn":
     "GitHub Copilot을 사용하려면 GitHub로 로그인하거나 COPILOT_GITHUB_TOKEN을 설정하세요.",
   "error.provider.mistralSignIn": "Mistral을 사용하려면 Mistral로 로그인하거나 MISTRAL_API_KEY를 설정하세요.",
+  "error.provider.kiroManagedAgentDirectory":
+    "Kiro 기본 모드에서는 사용자 지정 에이전트 구성 디렉터리를 사용할 수 없습니다. 해당 구성은 사용자 지정 에이전트를 사용하세요.",
+  "error.provider.kiroUnsafeStateDirectory": "Kiro 계정 상태 디렉터리는 쓰기 가능한 작업 공간 외부에 있어야 합니다.",
+  "error.provider.kiroIdentityUnavailable":
+    "Kiro 계정을 확인할 수 없습니다. `kiro-cli whoami`를 실행한 후 다시 시도하세요.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro에서 이 세션의 추론 강도 옵션을 제공하지 않았습니다. 다시 시도하거나 다른 모델을 선택하세요.",
+  "error.provider.kiroMissing": "Kiro CLI가 설치되어 있지 않습니다. 설치한 뒤 다시 시도하세요.",
+  "error.provider.kiroNotStarted": "Kiro CLI를 시작할 수 없습니다. 터미널에서 `kiro-cli --version`을 실행하세요.",
+  "error.provider.kiroVersionUnreadable": "Kiro CLI 버전을 읽을 수 없습니다.",
+  "error.provider.kiroDevicePolicy":
+    "조직에서 장치 코드 로그인을 허용하지 않습니다. 이 컴퓨터에서 `kiro-cli login`을 실행하여 브라우저로 로그인하세요.",
+  "error.provider.kiroSignIn": "Kiro를 사용하려면 터미널에서 `kiro-cli login`을 실행한 다음 다시 연결하세요.",
   "error.provider.hermesMissing": "Hermes Agent가 설치되어 있지 않습니다. 설치한 후 다시 시도하세요.",
   "error.provider.hermesNotStarted": "Hermes Agent를 시작할 수 없습니다. 터미널에서 `hermes --version`을 실행하세요.",
   "error.provider.hermesOutdated":

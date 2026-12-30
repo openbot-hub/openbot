@@ -18,6 +18,10 @@ export function discoveryFolder(agentId: string): string {
   return folder;
 }
 
+export function privateDiscoveryFolder(agentId: string): string {
+  return mkdtempSync(join(processRoot(), `${agentId}-`));
+}
+
 function sharedFolder(agentId: string): string | null {
   const uid = process.getuid?.();
   const root = join(tmpdir(), uid === undefined ? "openbot-discovery" : `openbot-discovery-${uid}`);

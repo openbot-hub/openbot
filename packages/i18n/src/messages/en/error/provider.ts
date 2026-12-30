@@ -567,6 +567,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.kimiLicenseChecksum": "Kimi license checksum mismatch.",
   "error.provider.kimiMissing": "Kimi is not downloaded. Download it in OpenBot to continue.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is too old. OpenBot requires 1.52.0 or newer.",
+  "error.provider.kiroOutdated": "Kiro CLI {version} is too old. OpenBot requires 3.12.0 or newer.",
   "error.provider.kimiNotStarted": "Kimi could not start. Run `kimi --version` in a terminal.",
   "error.provider.kimiNeedsGit":
     "Kimi did not start because it needs Git for Windows. Install Git for Windows from gitforwindows.org on the computer that runs OpenBot, then try again.",
@@ -579,6 +580,19 @@ export const messages = defineMessages("error.provider", {
   "error.provider.devinSignIn": "Sign in with Devin to use Devin.",
   "error.provider.copilotSignIn": "Sign in with GitHub or set COPILOT_GITHUB_TOKEN to use GitHub Copilot.",
   "error.provider.mistralSignIn": "Sign in with Mistral or set MISTRAL_API_KEY to use Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "Kiro native mode cannot use a custom agent configuration directory. Use a custom agent for that configuration.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "Kiro needs a separate account state directory outside the writable workspace.",
+  "error.provider.kiroIdentityUnavailable": "Could not check the Kiro account. Run `kiro-cli whoami`, then try again.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro has not reported effort options for this session. Try again or select another model.",
+  "error.provider.kiroMissing": "Kiro CLI is not installed. Install it, then try again.",
+  "error.provider.kiroNotStarted": "Kiro CLI could not start. Run `kiro-cli --version` in a terminal.",
+  "error.provider.kiroVersionUnreadable": "Unable to read the Kiro CLI version.",
+  "error.provider.kiroDevicePolicy":
+    "Your organization does not allow device sign-in. Use the normal browser login with `kiro-cli login` on this computer.",
+  "error.provider.kiroSignIn": "Run `kiro-cli login` in a terminal to use Kiro, then connect again.",
   "error.provider.hermesMissing": "Hermes Agent is not installed. Install it, then try again.",
   "error.provider.hermesNotStarted": "Hermes Agent could not start. Run `hermes --version` in a terminal.",
   "error.provider.hermesOutdated":

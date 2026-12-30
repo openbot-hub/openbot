@@ -48,6 +48,7 @@ export function AccountUsageProviderPace(props: {
         <strong class="account-usage-provider-name">{props.name}</strong>
         <AccountUsagePaceToggle {...props} />
       </span>
+      <For each={props.row.creditDetails}>{(detail) => <span>{detail}</span>}</For>
       <AccountUsageWindowList
         windows={props.row.windows}
         now={props.now}

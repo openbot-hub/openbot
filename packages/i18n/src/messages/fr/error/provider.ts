@@ -601,6 +601,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi n’est pas téléchargé. Téléchargez-le dans OpenBot pour continuer.",
   "error.provider.kimiOutdated":
     "La CLI Kimi {version} est trop ancienne. OpenBot nécessite la version 1.52.0 ou ultérieure.",
+  "error.provider.kiroOutdated":
+    "La CLI Kiro {version} est trop ancienne. OpenBot nécessite la version 3.12.0 ou ultérieure.",
   "error.provider.kimiNotStarted": "Kimi n’a pas pu démarrer. Exécutez `kimi --version` dans un terminal.",
   "error.provider.kimiNeedsGit":
     "Kimi n’a pas démarré, car il a besoin de Git for Windows. Installez Git for Windows depuis gitforwindows.org sur l’ordinateur qui exécute OpenBot, puis réessayez.",
@@ -614,6 +616,20 @@ export const messages = {
   "error.provider.copilotSignIn":
     "Connectez-vous avec GitHub ou définissez COPILOT_GITHUB_TOKEN pour utiliser GitHub Copilot.",
   "error.provider.mistralSignIn": "Connectez-vous avec Mistral ou définissez MISTRAL_API_KEY pour utiliser Mistral.",
+  "error.provider.kiroManagedAgentDirectory":
+    "Le mode natif de Kiro ne peut pas utiliser un dossier de configuration d’agent personnalisé. Utilisez un agent personnalisé pour cette configuration.",
+  "error.provider.kiroUnsafeStateDirectory":
+    "Kiro nécessite un dossier d’état du compte distinct, hors de l’espace de travail accessible en écriture.",
+  "error.provider.kiroIdentityUnavailable":
+    "Impossible de vérifier le compte Kiro. Exécutez `kiro-cli whoami`, puis réessayez.",
+  "error.provider.kiroEffortUnavailable":
+    "Kiro n’a pas fourni les niveaux d’effort pour cette session. Réessayez ou choisissez un autre modèle.",
+  "error.provider.kiroMissing": "Kiro CLI n’est pas installé. Installez-le, puis réessayez.",
+  "error.provider.kiroNotStarted": "Kiro CLI n’a pas pu démarrer. Exécutez `kiro-cli --version` dans un terminal.",
+  "error.provider.kiroVersionUnreadable": "Impossible de lire la version de Kiro CLI.",
+  "error.provider.kiroDevicePolicy":
+    "Votre organisation ne permet pas la connexion par code d’appareil. Lancez `kiro-cli login` sur cet ordinateur et connectez-vous dans le navigateur.",
+  "error.provider.kiroSignIn": "Exécutez `kiro-cli login` dans un terminal pour utiliser Kiro, puis reconnectez-vous.",
   "error.provider.hermesMissing": "Hermes Agent n’est pas installé. Installez-le, puis réessayez.",
   "error.provider.hermesNotStarted": "Hermes Agent n’a pas pu démarrer. Exécutez `hermes --version` dans un terminal.",
   "error.provider.hermesOutdated":

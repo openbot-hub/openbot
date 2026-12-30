@@ -4,6 +4,7 @@ import {
   type AgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type UsageReading,
+  withoutPlanCredits,
 } from "@openbot/contracts/ipc";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import {
@@ -31,10 +32,10 @@ function usageOfAccounts({
   statuses,
   onlyAccountsOf,
 }: Pick<UsageToolRequest, "usage" | "statuses" | "onlyAccountsOf">): AccountUsage {
-  if (!onlyAccountsOf) return usage;
+  if (!onlyAccountsOf) return withoutPlanCredits(usage);
   const mayRead = agentAccountUse(onlyAccountsOf, [...statuses]);
   return {
-    limits: usageWithoutMoney(usage).limits.filter(
+    limits: withoutPlanCredits(usageWithoutMoney(usage)).limits.filter(
       (limit) => limit.accountId === undefined || mayRead(limit.id, limit.accountId),
     ),
   };
@@ -47,7 +48,7 @@ export function usageCardReading({
   onlyAccountsOf,
   membersCanOpenChat,
 }: UsageToolRequest & { membersCanOpenChat: boolean }): UsageReading {
-  const asked = usageWithoutMoney(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
+  const asked = withoutPlanCredits(usageWithoutMoney(usageOfAccounts({ usage, statuses, onlyAccountsOf })));
   if (!membersCanOpenChat) return asked;
   const shown = usageOfAccounts({ usage, statuses, onlyAccountsOf: [reader] });
   return planLimitRows(shown).length < planLimitRows(asked).length ? { ...shown, accountsLeftOut: true } : shown;

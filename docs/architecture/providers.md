@@ -1491,6 +1491,18 @@ scheduler skips an agent whose provider reports `isReplacingCli`, before it can 
 delivery, and `onProviderResumed` schedules the held deliveries when the replacement ends, after a
 failure as well as after a success.
 
+## Kiro CLI
+
+Kiro appears in the provider list. Install [Kiro CLI](https://kiro.dev/docs/cli/setup/) on the host that runs OpenBot. Confirm that `kiro-cli --version` works on that host, then choose Kiro in Providers. Connect with your Kiro account. Browser sign-in opens Kiro’s normal account chooser, including company accounts. The built-in device-code option is for Builder ID. For organization login on a headless host, use Kiro’s documented `--identity-provider` flow only if your organization already allows device sign-in. If it rejects public-client sign-in, use the normal browser login on the host instead; OpenBot does not change your organization’s policy. Kiro CLI owns sign-in and stores the account. OpenBot does not copy a Kiro token or ask for an AWS access key.
+
+OpenBot requires Kiro CLI 3.12.0 or later and starts V3 with workspace trust disabled. It uses an empty, process-owned agent directory to prevent the CLI from [upgrading existing agent profiles on start](https://kiro.dev/docs/cli/v3/upgrade-agent/). An externally set agent directory is not replaced. Selecting a folder does not authorize its Kiro hooks, local agent configuration, or cloud sessions. CLI-owned sign-in and local chat still work. Kiro sign-out affects the same CLI login in other workspaces. OpenBot reads the models and effort options that the runtime advertises.
+
+The account quota is separate from the token count for a chat. V3 is the preferred path: OpenBot calls the account usage extension only when the server advertises it. It verifies the CLI login against the identity read at start. If the extension is absent, a compatibility read is limited to Kiro CLI 3.14.0 on macOS with the default login environment and no externally managed agent configuration. The read uses a temporary V2 agent with no tools, hooks, or MCP configuration; V2 hooks are [part of the agent profile](https://kiro.dev/docs/cli/2x-reference/). OpenBot validates the profile, invokes only the CLI's reported local usage command, and deletes the session by the new session ID. It sends no model prompt. Both the identity and executable must stay the same. On an unknown account, an invalid response, or a cleanup error, it stops the compatibility read. If the CLI stops before it returns a session ID, it can leave one empty session; OpenBot does not scan or remove other sessions.
+
+The local host panel shows exact credits, date, and overage terms where the account supplies them. Joined clients keep the existing percentage and reset-window contract. Shared cards do not include the exact private plan details. Missing or shared limits are not turned into personal zero credit balances. See [Kiro's V3 client guide](https://kiro.dev/docs/cli/v3/acp-migration/) for the runtime methods.
+
+Existing custom Kiro agents and their conversations stay on the custom provider. New custom presets use the id `kiro-cli` so they do not take the built-in id. Selecting the built-in Kiro provider does not migrate existing chats or change the commands used by custom agents.
+
 ## OpenCode and ACP
 
 `src/backend/acp-connection.ts` owns ACP process transport. `acp-configuration.ts` owns

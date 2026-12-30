@@ -29,6 +29,7 @@ import {
   HERMES_ACP_FLAVOR,
   KIMI_ACP_FLAVOR,
   KIMI_CLI_ACP_FLAVOR,
+  KIRO_V3_FLAVOR,
   MISTRAL_ACP_FLAVOR,
 } from "./acp-flavor";
 import {
@@ -41,6 +42,7 @@ import {
 import { OPENCODE_ACP_FLAVOR } from "./acp-flavor-opencode";
 import { acpSessionSteers, steerAcpSession } from "./acp-session-steering";
 import type { AcpArgv, AcpExtensionMethod } from "./acp-sign-in";
+import { UsageReadFailed } from "./agent/account-usage";
 import {
   CODEX_LOGIN_FILE,
   type CodexApiModel,
@@ -82,6 +84,7 @@ import {
   copilotEnvironment,
   hermesEnvironment,
   kimiLoginArgs,
+  readKiroIdentity,
   resolveAntigravityCli,
   resolveClaudeCli,
   resolveClineCli,
@@ -92,6 +95,7 @@ import {
   resolveGrokCli,
   resolveHermesCli,
   resolveKimiCli,
+  resolveKiroCli,
   resolveMistralCli,
   resolveMuseCli,
   resolveOpencodeCli,
@@ -101,7 +105,7 @@ import {
 import { clineFreeModels, clineRetiredFreeModels } from "./cline-free-models";
 import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import { CustomAcpAgentsClient, type CustomAgentConfig, type CustomAgentSource } from "./custom-acp-agents-client";
-import { discoveryFolder } from "./discovery-folder";
+import { discoveryFolder, privateDiscoveryFolder } from "./discovery-folder";
 import { isMissingFileError } from "./file-errors";
 import { GrokAgentClient } from "./grok-client";
 import { hermesSettingsEnvironment } from "./hermes-settings";
@@ -111,6 +115,8 @@ import { isPythonKimiCli, kimiPythonLoginEnv, kimiPythonSavedRegionEnv, type Sig
 import { kimiSavedSignInCheck, kimiSavedSignInVersion } from "./kimi-sign-in-check";
 import { kimiTurnFailure } from "./kimi-turn-failure";
 import { readKimiUsage } from "./kimi-usage";
+import { readKiroUsage } from "./kiro-usage";
+import { KiroLegacyUsageReader, readKiroAccountIdentity } from "./kiro-usage-fallback";
 import type { McpOAuthAuthority } from "./mcp-oauth-provider";
 import type { McpApprovalHandler, McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type {
@@ -181,6 +187,7 @@ import {
   canConfineProcesses,
   clineStatePaths,
   codexHomeDirectory,
+  confineKiroSpawnTarget,
   confineSpawnTarget,
   copilotHomeDirectory,
   copilotStatePaths,
@@ -583,6 +590,22 @@ function confineWithState(
   return confineSpawnTarget(target, confinement, state);
 }
 
+const kiroStartupIdentity = new WeakMap<AgentCliInfo, string>();
+function nativeKiroAgentEnvironment(context: ProviderClientContext): Record<string, string> {
+  const extra = context.agentEnvironment?.() ?? {};
+  const env = { ...process.env, ...extra };
+  if (env.KIRO_AGENT_CONFIG_DIR || env.KIRO_TEST_AGENTS_DIR)
+    throw new Error(sourceText("error.provider.kiroManagedAgentDirectory"));
+  return { ...extra };
+}
+
+function nativeKiroAgentDirectory(context: ProviderClientContext): string {
+  nativeKiroAgentEnvironment(context);
+  return privateDiscoveryFolder("kiro-native-agents");
+}
+
+export const KIRO_ARGV: readonly string[] = ["acp", "--agent-engine", "v3", "--workspace-trust=untrusted"];
+
 const DEVIN_ARGV: readonly string[] = ["acp"];
 
 const COPILOT_ARGV: readonly string[] = ["--acp", "--no-auto-update"];
@@ -784,6 +807,10 @@ export interface BuiltInProviderDriver {
   retriesUsageAfterRecovery?: boolean;
   retriesUsageAfterWake?: boolean;
   hasSavedSignIn?(): boolean;
+  checkOwnSignIn?(
+    cli: AgentCliInfo,
+    context: ProviderClientContext,
+  ): Effect.Effect<boolean, ProviderClientOperationError>;
   readsSignInWhileStopped?: boolean;
   codeSignIn?: ProviderCodeSignIn;
   accounts?: ProviderAccountSupport;
@@ -1898,6 +1925,121 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         authenticate: requireHermesProvider,
       }),
     authState: (account) => ({ kind: "hermes", email: account?.email ?? null }),
+  },
+  {
+    id: "kiro",
+    signIn: {
+      kind: "cli-command",
+      command: { argv: ["login"], env: () => ({}), timeoutMs: CLI_LOGIN_TIMEOUT_MS },
+    },
+    codeSignIn: {
+      kind: "cli",
+      flow: "device",
+      command: {
+        argv: ["login", "--license", "free", "--use-device-flow"],
+        failureText: (output, errors) =>
+          /identity provider app is not enabled for device sign-in|allow public client flows/iu.test(
+            `${output} ${errors ?? ""}`,
+          )
+            ? sourceText("error.provider.kiroDevicePolicy")
+            : null,
+        env: () => ({}),
+        timeoutMs: CLI_LOGIN_TIMEOUT_MS,
+        closeInput: true,
+      },
+    },
+    signOut: { argv: ["logout"], env: () => ({}), timeoutMs: 30_000 },
+    checkOwnSignIn: (cli, context) =>
+      Effect.gen(function* () {
+        kiroStartupIdentity.delete(cli);
+        const account = yield* readKiroIdentity(cli, context.launchProcess, context.agentEnvironment?.());
+        if (account.signedIn) {
+          const pin = yield* readKiroAccountIdentity(cli, context.launchProcess, context.agentEnvironment?.()).pipe(
+            Effect.catch(() => Effect.succeed(null)),
+          );
+          if (pin) kiroStartupIdentity.set(cli, pin);
+        }
+        return account.signedIn;
+      }),
+    catalog: { hiddenWhenSignedOut: true, partialListAtStart: true, relistAfterStart: true },
+    resolveCli: (options) => resolveKiroCli({ launchProcess: options?.launchProcess }),
+    createClient: (cli, timeout, context, confinement) => {
+      const agentDirectory = nativeKiroAgentDirectory(context);
+      const expectedIdentity = kiroStartupIdentity.get(cli);
+      const verifyIdentity = () =>
+        Effect.gen(function* () {
+          const identity = yield* readKiroAccountIdentity(
+            cli,
+            context.launchProcess,
+            context.agentEnvironment?.(),
+          ).pipe(Effect.catch(() => Effect.succeed(null)));
+          if (!expectedIdentity || identity !== expectedIdentity)
+            return yield* Effect.fail(
+              providerFailure(
+                new UsageReadFailed(sourceText("error.provider.kiroIdentityUnavailable"), "accountVerification"),
+              ),
+            );
+        });
+      const legacy =
+        !confinement && !context.hostedPlan
+          ? new KiroLegacyUsageReader(
+              cli,
+              context.launchProcess,
+              expectedIdentity,
+              () => context.agentEnvironment?.() ?? {},
+            )
+          : undefined;
+      return new AcpAgentClient(cli, timeout, {
+        ...acpAgentOptions(context),
+        provider: "kiro",
+        flavor: KIRO_V3_FLAVOR,
+        argv: KIRO_ARGV,
+        env: {},
+        discoveryCwd: () => discoveryFolder("kiro"),
+        ...(confinement
+          ? {
+              confine: (target) =>
+                confineKiroSpawnTarget(target, confinement, { ...process.env, ...context.agentEnvironment?.() }),
+            }
+          : {}),
+        extraEnv: () => ({ ...nativeKiroAgentEnvironment(context), KIRO_AGENT_CONFIG_DIR: agentDirectory }),
+        signInMessage: sourceText("error.provider.kiroSignIn"),
+        mcpApproval: context.mcpApproval,
+        history: context.history?.("kiro"),
+        authoritativeAccount: true,
+        readAccount: () =>
+          Effect.gen(function* () {
+            const account = yield* readKiroIdentity(cli, context.launchProcess, context.agentEnvironment?.());
+            if (!account.signedIn) return null;
+            if (expectedIdentity) yield* verifyIdentity();
+            return { email: account.email };
+          }),
+        readRateLimits: (connection, _model, init) =>
+          Effect.gen(function* () {
+            yield* verifyIdentity();
+            const usage = yield* readKiroUsage(connection, init, legacy ? () => legacy.read() : undefined).pipe(
+              Effect.catch((failure) => verifyIdentity().pipe(Effect.andThen(Effect.fail(failure)))),
+            );
+            yield* verifyIdentity();
+            return usage;
+          }),
+      });
+    },
+    createProfileClient: (cli, timeout, context) => {
+      const agentDirectory = nativeKiroAgentDirectory(context);
+      return new AcpAgentClient(cli, timeout, {
+        ...acpProfileOptions(context),
+        provider: "kiro",
+        flavor: KIRO_V3_FLAVOR,
+        argv: KIRO_ARGV,
+        env: {},
+        extraEnv: () => ({ ...nativeKiroAgentEnvironment(context), KIRO_AGENT_CONFIG_DIR: agentDirectory }),
+        profileGeneration: true,
+        discoveryCwd: () => discoveryFolder("kiro"),
+        signInMessage: sourceText("error.provider.kiroSignIn"),
+      });
+    },
+    authState: (account) => ({ kind: "kiro", email: account?.email ?? null }),
   },
   {
     id: "acp",

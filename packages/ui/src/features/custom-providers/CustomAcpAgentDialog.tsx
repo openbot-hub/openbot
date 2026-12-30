@@ -80,7 +80,8 @@ export function CustomAcpAgentDialog(props: CustomAcpAgentDialogProps) {
     },
   );
 
-  const errors = () => validateCustomAcpAgent(draft, props.takenAgentIds, t);
+  const errors = () =>
+    validateCustomAcpAgent(draft, props.takenAgentIds ?? [], t, props.editing ? props.draft?.agentId : undefined);
   const shown = (): CustomAcpAgentErrors | null => (submitted() ? errors() : null);
   const busy = () => Boolean(props.busy);
   const check = (): AcpAgentCheck => props.check ?? { status: "idle" };
