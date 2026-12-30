@@ -689,7 +689,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     { equals: (left, right) => left.length === right.length && left.every((index, at) => index === right[at]) },
   );
 
-  const rowEstimate = untrack(() => deps.props.channel) ? 84 : 128;
+  const rowEstimate = untrack(() => deps.props.channel) ? 140 : 128;
   const messageVirtualizer = createChatVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: () => timelineMessages().length,
     getScrollElement: () => deps.elements.scrollElement() ?? null,
