@@ -49,13 +49,15 @@ export const messages = {
     "Live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
   "error.voice.live.startFailed":
     "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten. Reden: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.hostFailed":
     "De server kon live spraak niet starten. Als de server een oudere versie van OpenBot gebruikt, vraag de eigenaar dan om OpenBot op die computer bij te werken en probeer het opnieuw. Of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signIn": "Meld je met je ChatGPT-account aan bij Codex om live spraak te gebruiken.",
   "error.voice.live.chooseAccount":
     "Dit ChatGPT-account kan geen live spraak gebruiken. Kies in Instellingen → Spraak een account waarvan het abonnement spraak bevat.",
   "error.voice.live.unavailable":
-    "OpenAI kon live spraak niet starten. Het probleem ligt bij OpenAI. Probeer het later opnieuw.",
+    "OpenAI kon live spraak niet starten. De oorzaak kan het ChatGPT-account of een probleem bij OpenAI zijn. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.refused":
     "OpenAI weigerde live spraak te starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signInRefused":

@@ -60,6 +60,8 @@ export const messages = {
     "Nie udało się zrozumieć tego nagrania. Powiedz to jeszcze raz. Jeśli to się powtarza, właściciel lub administrator tego serwera może wybrać inny model w Ustawienia serwera → Agenci → Rozpoznawanie mowy.",
   "webClient.voice.liveTimedOut":
     "Głos na żywo GPT nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI nie mogło uruchomić głosu na żywo. Przyczyną może być konto ChatGPT tego serwera albo problem po stronie OpenAI. Spróbuj ponownie później albo użyj innego konta ChatGPT na tym serwerze.",
   "webClient.settings.preferences.title": "Preferencje",
   "webClient.settings.preferences.description": "Wybierz język i dźwięki OpenBot w tej przeglądarce.",
   "webClient.error.checkConversation": "Sprawdź rozmowę, zanim wyślesz ponownie.",

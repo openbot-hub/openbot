@@ -84,8 +84,12 @@ export function setWebGeminiLive(enabled: boolean): void {
   if (enabled) codexLive.save(false);
 }
 
-function startTimedOut(cause: unknown): boolean {
-  return cause instanceof Error && cause.message === sourceText("error.voice.live.timedOut");
+function webStartText(cause: unknown): string | null {
+  if (!(cause instanceof Error)) return null;
+  if (cause.message === sourceText("error.voice.live.timedOut")) return currentText().t("webClient.voice.liveTimedOut");
+  if (cause.message === sourceText("error.voice.live.unavailable"))
+    return currentText().t("webClient.voice.liveUnavailable");
+  return null;
 }
 
 export function webLiveVoicePort(
@@ -108,9 +112,10 @@ export function webLiveVoicePort(
           ...(model ? { model } : {}),
           ...(hostTakesLanguages() ? { languages: spokenLiveLanguages() } : {}),
         }).pipe(
-          Effect.mapError((error) =>
-            startTimedOut(error.cause) ? new Error(currentText().t("webClient.voice.liveTimedOut")) : error.cause,
-          ),
+          Effect.mapError((error) => {
+            const text = webStartText(error.cause);
+            return text === null ? error.cause : new Error(text);
+          }),
         ),
       );
       calls.set(session.sessionId, serverOfCall);

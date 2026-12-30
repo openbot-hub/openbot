@@ -19,7 +19,7 @@ import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { LIVE_VOICE_WORDS_LIMIT } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, REDACTED_UNSCANNED } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import type { AgentClient } from "../agent-client";
 import {
@@ -57,6 +57,7 @@ const FORBIDDEN_WITHOUT_REASON = /\bstatus 403\b[^:]*:\s*(?:<|Unknown error\b)/;
 const RATE_LIMITED = /\bstatus:? 429\b|\b429 Too Many Requests\b/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
+const UNSCANNED_PART = new RegExp(String.raw`[\s:]*${RegExp.escape(REDACTED_UNSCANNED)}`, "gu");
 const READ_IN_FULL_LENGTH = 600;
 const SLOW_SPOKEN_CHARACTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 const SLOW_SPOKEN_CHARACTER_LENGTH = 3;
@@ -171,6 +172,7 @@ class LiveVoiceFailed extends Schema.TaggedError<LiveVoiceFailed>()("LiveVoiceFa
   cause: Schema.Defect(),
 }) {}
 
+const shownReason = (redacted: string) => redacted.replace(UNSCANNED_PART, "").trim();
 const liveStep = <A>(run: () => A) => Effect.try({ try: run, catch: (cause) => new LiveVoiceFailed({ cause }) });
 const liveFailure = (text: string) => new LiveVoiceFailed({ cause: new Error(text) });
 const toLiveVoiceFailed = Effect.mapError(
@@ -580,12 +582,12 @@ export class LiveVoice {
         return;
       }
       case "thread/realtime/error": {
-        this.#end(session, this.#reason(getString(params, "message"), session.agentId));
+        this.#end(session, this.#reason(getString(params, "message"), session));
         return;
       }
       case "thread/realtime/closed": {
         const reason = getString(params, "reason");
-        this.#end(session, reason ? this.#reason(reason, session.agentId) : null);
+        this.#end(session, reason ? this.#reason(reason, session) : null);
         return;
       }
       case "thread/realtime/transcript/delta":
@@ -951,19 +953,26 @@ export class LiveVoice {
     const loggedReason = sourceTextValues(message, "error.voice.live.failed")?.reason;
     if (loggedReason === undefined)
       logger.warn("Codex could not start live voice.", { reason: this.#logReason(message) });
-    const reason = Array.from(loggedReason ?? this.#hooks.redact(message))
+    const reason = Array.from(loggedReason ?? shownReason(this.#hooks.redact(message)))
       .slice(0, START_REASON_LIMIT)
       .join("");
-    return liveFailure(sourceText("error.voice.live.startFailed", { reason }));
+    return liveFailure(
+      reason
+        ? sourceText("error.voice.live.startFailed", { reason })
+        : sourceText("error.voice.live.startFailedNoReason"),
+    );
   }
 
-  #reason(message: string | null, agentId: string): string {
+  #reason(message: string | null, session: LiveSession): string {
     if (!message) return sourceText("error.voice.live.disconnected");
-    const text = this.#plainText(message, agentId) ?? this.#connectionLost(message);
+    const text = this.#plainText(message, session.agentId) ?? this.#connectionLost(message);
     if (text) return text;
-    const reason = this.#logReason(message);
-    logger.warn("Codex ended live voice with an error.", { reason });
-    return sourceText("error.voice.live.failed", { reason });
+    logger.warn("Codex ended live voice with an error.", { reason: this.#logReason(message) });
+    const reason = shownReason(this.#hooks.redact(message)).slice(0, REASON_LIMIT);
+    if (reason) return sourceText("error.voice.live.failed", { reason });
+    return sourceText(
+      Deferred.isDoneUnsafe(session.answer) ? "error.voice.live.disconnected" : "error.voice.live.startFailedNoReason",
+    );
   }
 
   #causeReason({ cause }: { readonly cause: unknown }): string {
