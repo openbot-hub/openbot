@@ -331,67 +331,96 @@ async function runtimeSwitchCancelsStuckCompaction() {
   try {
     await runCauseEffect(service.initialize());
 
-    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 90_000 }));
-    const mainAgent = await runCauseEffect(
-      service.createAgent({
-        name: "Switch during main compaction",
-        description: "Checks that pendingRuntime cancels a stuck main-thread compaction.",
-        avatarSeed: "switch-main-compaction",
-        avatarHue: null,
-        initialMessage: "First message.",
-      }),
-    );
-    const mainThread = await waitFor("the main thread to start stuck compaction", () => {
-      const session = ownStore.activeProviderSession(mainAgent.id)?.externalSessionId;
-      const compacted = session
-        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
-        : false;
-      const running = service
-        .getRuntimeSnapshot()
-        .contextStates?.some((state) => state.agentId === mainAgent.id && state.compaction?.status === "running");
-      return session && compacted && running && isIdle(service, mainAgent.id) ? session : null;
-    });
-    const mainReceipt = await runCauseEffect(service.sendMessage({ agentId: mainAgent.id, text: "Second message." }));
-    const mainDeliveryId = mainReceipt.deliveries[0]?.id;
-    assert.ok(mainDeliveryId, "runtime switch main: no delivery");
-    assert.equal(
-      ownMailbox.getDelivery(mainDeliveryId)?.delivery.status,
-      "queued",
-      "runtime switch main: message did not queue during compaction",
-    );
-    const mainSwitchAt = Date.now();
-    const mainProtocolMark = protocol().length;
-    const mainUpdated = await runCauseEffect(
-      service.updateAgent({ agentId: mainAgent.id, providerAccountId: firstAccount.id }),
-    );
-    assert.equal(
-      mainUpdated.pendingRuntime?.providerAccountId,
-      firstAccount.id,
-      "runtime switch main: pendingRuntime was not queued",
-    );
-    const mainFinalStatus = await waitFor("the switched main message to complete", () => {
-      const status = ownMailbox.getDelivery(mainDeliveryId)?.delivery.status;
-      const current = service.listAgents().find((candidate) => candidate.id === mainAgent.id);
-      return status &&
-        ["completed", "failed", "interrupted"].includes(status) &&
-        current?.providerAccountId === firstAccount.id &&
-        current.pendingRuntime === undefined
-        ? status
-        : null;
-    });
-    const mainDurationMs = Date.now() - mainSwitchAt;
-    const mainAfter = protocol().slice(mainProtocolMark);
-    const mainResult = {
-      durationMs: mainDurationMs,
-      finalStatus: mainFinalStatus,
-      interruptSent: mainAfter.some(
-        (line) =>
-          line.method === "turn/interrupt" && line.threadId === mainThread && line.turnId?.startsWith("compact-turn-"),
-      ),
-      compactionEnd: mainAfter.find((line) => line.compactionEnded && line.threadId === mainThread)?.status ?? null,
-      ranOnSwitchedAccount: mainAfter.some((line) => line.method === "turn/start" && line.home === firstHome),
-      errors: switchErrors.filter((error) => error.agentId === mainAgent.id).map((error) => error.code),
+    const runMainSwitchCase = async (options: {
+      label: string;
+      name: string;
+      description: string;
+      avatarSeed: string;
+      control: { compactionMs: number; startDelayMs?: number; ignoreInterrupt: boolean; usedTokens: number };
+      targetAccountId: string;
+      targetHome: string;
+      messageText: string;
+      waitForRunningCompaction: boolean;
+      requireQueued: boolean;
+    }) => {
+      await writeFile(controlPath, JSON.stringify(options.control));
+      const agent = await runCauseEffect(
+        service.createAgent({
+          name: options.name,
+          description: options.description,
+          avatarSeed: options.avatarSeed,
+          avatarHue: null,
+          initialMessage: "First message.",
+        }),
+      );
+      const threadId = await waitFor(`${options.label} compaction readiness`, () => {
+        const session = ownStore.activeProviderSession(agent.id)?.externalSessionId;
+        const compacted = session
+          ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
+          : false;
+        const running = options.waitForRunningCompaction
+          ? service
+              .getRuntimeSnapshot()
+              .contextStates?.some((state) => state.agentId === agent.id && state.compaction?.status === "running")
+          : true;
+        return session && compacted && running && isIdle(service, agent.id) ? session : null;
+      });
+      const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: options.messageText }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, `runtime switch ${options.label}: no delivery`);
+      if (options.requireQueued)
+        assert.equal(
+          ownMailbox.getDelivery(deliveryId)?.delivery.status,
+          "queued",
+          `runtime switch ${options.label}: message did not queue during compaction`,
+        );
+      const switchAt = Date.now();
+      const protocolMark = protocol().length;
+      const updated = await runCauseEffect(
+        service.updateAgent({ agentId: agent.id, providerAccountId: options.targetAccountId }),
+      );
+      assert.equal(
+        updated.pendingRuntime?.providerAccountId,
+        options.targetAccountId,
+        `runtime switch ${options.label}: pendingRuntime was not queued`,
+      );
+      const finalStatus = await waitFor(`the switched ${options.label} message to complete`, () => {
+        const status = ownMailbox.getDelivery(deliveryId)?.delivery.status;
+        const current = service.listAgents().find((candidate) => candidate.id === agent.id);
+        return status &&
+          ["completed", "failed", "interrupted"].includes(status) &&
+          current?.providerAccountId === options.targetAccountId &&
+          current.pendingRuntime === undefined
+          ? status
+          : null;
+      });
+      const durationMs = Date.now() - switchAt;
+      const after = protocol().slice(protocolMark);
+      return {
+        durationMs,
+        finalStatus,
+        interruptSent: after.some(
+          (line) =>
+            line.method === "turn/interrupt" && line.threadId === threadId && line.turnId?.startsWith("compact-turn-"),
+        ),
+        compactionEnd: after.find((line) => line.compactionEnded && line.threadId === threadId)?.status ?? null,
+        ranOnSwitchedAccount: after.some((line) => line.method === "turn/start" && line.home === options.targetHome),
+        errors: switchErrors.filter((error) => error.agentId === agent.id).map((error) => error.code),
+      };
     };
+
+    const mainResult = await runMainSwitchCase({
+      label: "main",
+      name: "Switch during main compaction",
+      description: "Checks that pendingRuntime cancels a stuck main-thread compaction.",
+      avatarSeed: "switch-main-compaction",
+      control: { compactionMs: 60_000, ignoreInterrupt: false, usedTokens: 90_000 },
+      targetAccountId: firstAccount.id,
+      targetHome: firstHome,
+      messageText: "Second message.",
+      waitForRunningCompaction: true,
+      requireQueued: true,
+    });
 
     await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
     const sideAgent = await runCauseEffect(
@@ -463,61 +492,18 @@ async function runtimeSwitchCancelsStuckCompaction() {
       errors: switchErrors.filter((error) => error.agentId === sideAgent.id).map((error) => error.code),
     };
 
-    await writeFile(controlPath, JSON.stringify({ compactionMs: 60_000, ignoreInterrupt: true, usedTokens: 90_000 }));
-    const graceAgent = await runCauseEffect(
-      service.createAgent({
-        name: "Switch with ignored interrupt",
-        description: "Checks that the grace timer abandons an uninterruptible compaction on runtime switch.",
-        avatarSeed: "switch-grace-compaction",
-        avatarHue: null,
-        initialMessage: "First message.",
-      }),
-    );
-    const graceThread = await waitFor("the grace agent to start stuck compaction", () => {
-      const session = ownStore.activeProviderSession(graceAgent.id)?.externalSessionId;
-      const compacted = session
-        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
-        : false;
-      const running = service
-        .getRuntimeSnapshot()
-        .contextStates?.some((state) => state.agentId === graceAgent.id && state.compaction?.status === "running");
-      return session && compacted && running && isIdle(service, graceAgent.id) ? session : null;
+    const graceResult = await runMainSwitchCase({
+      label: "grace",
+      name: "Switch with ignored interrupt",
+      description: "Checks that the grace timer abandons an uninterruptible compaction on runtime switch.",
+      avatarSeed: "switch-grace-compaction",
+      control: { compactionMs: 60_000, ignoreInterrupt: true, usedTokens: 90_000 },
+      targetAccountId: secondAccount.id,
+      targetHome: secondHome,
+      messageText: "Second message.",
+      waitForRunningCompaction: true,
+      requireQueued: false,
     });
-    const graceReceipt = await runCauseEffect(service.sendMessage({ agentId: graceAgent.id, text: "Second message." }));
-    const graceDeliveryId = graceReceipt.deliveries[0]?.id;
-    assert.ok(graceDeliveryId, "runtime switch grace: no delivery");
-    const graceSwitchAt = Date.now();
-    const graceProtocolMark = protocol().length;
-    const graceUpdated = await runCauseEffect(
-      service.updateAgent({ agentId: graceAgent.id, providerAccountId: secondAccount.id }),
-    );
-    assert.equal(
-      graceUpdated.pendingRuntime?.providerAccountId,
-      secondAccount.id,
-      "runtime switch grace: pendingRuntime was not queued",
-    );
-    const graceFinalStatus = await waitFor("the switched grace message to complete", () => {
-      const status = ownMailbox.getDelivery(graceDeliveryId)?.delivery.status;
-      const current = service.listAgents().find((candidate) => candidate.id === graceAgent.id);
-      return status &&
-        ["completed", "failed", "interrupted"].includes(status) &&
-        current?.providerAccountId === secondAccount.id &&
-        current.pendingRuntime === undefined
-        ? status
-        : null;
-    });
-    const graceDurationMs = Date.now() - graceSwitchAt;
-    const graceAfter = protocol().slice(graceProtocolMark);
-    const graceResult = {
-      durationMs: graceDurationMs,
-      finalStatus: graceFinalStatus,
-      interruptSent: graceAfter.some(
-        (line) =>
-          line.method === "turn/interrupt" && line.threadId === graceThread && line.turnId?.startsWith("compact-turn-"),
-      ),
-      ranOnSwitchedAccount: graceAfter.some((line) => line.method === "turn/start" && line.home === secondHome),
-      errors: switchErrors.filter((error) => error.agentId === graceAgent.id).map((error) => error.code),
-    };
 
     await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usedTokens: 1_000 }));
     const idleAgent = await runCauseEffect(
@@ -592,69 +578,18 @@ async function runtimeSwitchCancelsStuckCompaction() {
       errors: switchErrors.filter((error) => error.agentId === idleAgent.id).map((error) => error.code),
     };
 
-    await writeFile(
-      controlPath,
-      JSON.stringify({ compactionMs: 60_000, startDelayMs: 400, ignoreInterrupt: false, usedTokens: 90_000 }),
-    );
-    const raceAgent = await runCauseEffect(
-      service.createAgent({
-        name: "Switch before compaction turn starts",
-        description: "Checks that cancelling after thread/compact/start claims and stops a late turn/started.",
-        avatarSeed: "switch-requested-race",
-        avatarHue: null,
-        initialMessage: "First message.",
-      }),
-    );
-    const raceThread = await waitFor("thread/compact/start to be dispatched before turn/started", () => {
-      const session = ownStore.activeProviderSession(raceAgent.id)?.externalSessionId;
-      const dispatched = session
-        ? protocol().some((line) => line.method === "thread/compact/start" && line.threadId === session)
-        : false;
-      return session && dispatched && isIdle(service, raceAgent.id) ? session : null;
+    const raceResult = await runMainSwitchCase({
+      label: "requested race",
+      name: "Switch before compaction turn starts",
+      description: "Checks that cancelling after thread/compact/start claims and stops a late turn/started.",
+      avatarSeed: "switch-requested-race",
+      control: { compactionMs: 60_000, startDelayMs: 400, ignoreInterrupt: false, usedTokens: 90_000 },
+      targetAccountId: firstAccount.id,
+      targetHome: firstHome,
+      messageText: "Queued during requested phase.",
+      waitForRunningCompaction: false,
+      requireQueued: true,
     });
-    const raceReceipt = await runCauseEffect(
-      service.sendMessage({ agentId: raceAgent.id, text: "Queued during requested phase." }),
-    );
-    const raceDeliveryId = raceReceipt.deliveries[0]?.id;
-    assert.ok(raceDeliveryId, "runtime switch requested race: no delivery");
-    assert.equal(
-      ownMailbox.getDelivery(raceDeliveryId)?.delivery.status,
-      "queued",
-      "runtime switch requested race: message did not queue",
-    );
-    const raceSwitchAt = Date.now();
-    const raceProtocolMark = protocol().length;
-    const raceUpdated = await runCauseEffect(
-      service.updateAgent({ agentId: raceAgent.id, providerAccountId: firstAccount.id }),
-    );
-    assert.equal(
-      raceUpdated.pendingRuntime?.providerAccountId,
-      firstAccount.id,
-      "runtime switch requested race: pendingRuntime was not queued",
-    );
-    const raceFinalStatus = await waitFor("the requested-race message to complete on the switched account", () => {
-      const status = ownMailbox.getDelivery(raceDeliveryId)?.delivery.status;
-      const current = service.listAgents().find((candidate) => candidate.id === raceAgent.id);
-      return status &&
-        ["completed", "failed", "interrupted"].includes(status) &&
-        current?.providerAccountId === firstAccount.id &&
-        current.pendingRuntime === undefined
-        ? status
-        : null;
-    });
-    const raceDurationMs = Date.now() - raceSwitchAt;
-    const raceAfter = protocol().slice(raceProtocolMark);
-    const raceResult = {
-      durationMs: raceDurationMs,
-      finalStatus: raceFinalStatus,
-      interruptSent: raceAfter.some(
-        (line) =>
-          line.method === "turn/interrupt" && line.threadId === raceThread && line.turnId?.startsWith("compact-turn-"),
-      ),
-      compactionEnd: raceAfter.find((line) => line.compactionEnded && line.threadId === raceThread)?.status ?? null,
-      ranOnSwitchedAccount: raceAfter.some((line) => line.method === "turn/start" && line.home === firstHome),
-      errors: switchErrors.filter((error) => error.agentId === raceAgent.id).map((error) => error.code),
-    };
 
     return { main: mainResult, side: sideResult, grace: graceResult, idle: idleResult, requestedRace: raceResult };
   } finally {
