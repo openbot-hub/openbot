@@ -1,8 +1,8 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, realpath as realpathByLinks, rmSync } from "node:fs";
+import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -351,7 +351,7 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   const memoryExcludes = sources.includes("project")
     ? [
         ...(sources.includes("user") ? [] : claudeHomeMemoryFiles()),
-        ...claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles),
+        ...(yield* claudeWorkspaceInstructionExcludes(cwd, excludedInstructionFiles)),
       ]
     : [];
   const env = {
@@ -395,9 +395,17 @@ function claudeHomeMemoryFiles(): string[] {
 
 const CLAUDE_EXCLUDE_PATTERN_CHARACTERS = /[*?[\]{}()!]/g;
 
-function claudeWorkspaceInstructionExcludes(cwd: string, fileNames: readonly string[]): string[] {
-  return fileNames.map((fileName) => join(cwd, fileName).replace(CLAUDE_EXCLUDE_PATTERN_CHARACTERS, "?"));
-}
+const claudeWorkspaceInstructionExcludes = Effect.fn("claudeWorkspaceInstructionExcludes")(function* (
+  cwd: string,
+  fileNames: readonly string[],
+) {
+  const realFolders = yield* Effect.forEach([realpath, promisify(realpathByLinks)], (resolveFolder) =>
+    Effect.tryPromise(() => resolveFolder(cwd)).pipe(Effect.orElseSucceed(() => cwd)),
+  );
+  return [...new Set([cwd, ...realFolders])].flatMap((folder) =>
+    fileNames.map((fileName) => join(folder, fileName).replace(CLAUDE_EXCLUDE_PATTERN_CHARACTERS, "?")),
+  );
+});
 
 const CLAUDE_EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL";
 
@@ -518,6 +526,7 @@ interface ActiveTurn {
   origins: readonly string[];
   modelStep: "idle" | "working" | "reply";
   writesFileChange: boolean;
+  writesToolInput: boolean;
   heldSteers: SDKUserMessage[];
   steersUnreadAtText: Set<string>;
   followUpSteers: Set<string>;
@@ -785,6 +794,8 @@ const CLAUDE_ROUTINE_CONNECTION_RETRY_MS = 10 * 60_000;
 const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
+
+const STREAM_EVENTS_WITHOUT_PROGRESS: ReadonlySet<string> = new Set(["ping", "message_start", "message_stop"]);
 
 const CLAUDE_START_SILENCE_CHECKS = 10;
 
@@ -1694,7 +1705,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (turn.personRequests > 0 || this.#waitsForPerson(threadId, turnId)) return null;
     if (turn.toolCalls.size > 0 || turn.hostToolCalls.size > 0 || turn.hostRequests > 0) return null;
     if (runtime.compacting) return null;
-    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
+    return turnSilenceSince(turn.writesToolInput ? runtime.lastOutputAt : turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
   }
 
   runsBackgroundWork(): boolean {
@@ -4436,6 +4447,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       origins: runtime.endedTaskTurns.filter(isString),
       modelStep: "idle",
       writesFileChange: false,
+      writesToolInput: false,
       heldSteers: [],
       steersUnreadAtText: new Set<string>(),
       followUpSteers: new Set<string>(),
@@ -4837,9 +4849,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #endUnfinishedFileChange(runtime: ThreadRuntime): void {
+  #endUnfinishedToolInput(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
-    if (!turn?.writesFileChange) return;
+    if (!turn) return;
+    turn.writesToolInput = false;
+    if (!turn.writesFileChange) return;
     turn.writesFileChange = false;
     this.#emitTurnProgress(runtime, turn, sourceText("status.messaging.working"));
   }
@@ -4862,7 +4876,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.lastOutputAt = Date.now();
     const apiRetry = message.type === "system" && message.subtype === "api_retry";
     const unreachable = apiRetry && message.error_status === null && !message.no_response;
-    if (runtime.activeTurn && !isToolHeartbeat(message)) {
+    if (runtime.activeTurn && !showsNoProgress(message)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
@@ -5057,7 +5071,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const { delta, content_block: block } = event;
       if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
-        this.#endUnfinishedFileChange(runtime);
+        this.#endUnfinishedToolInput(runtime);
         this.#releaseHeldUpdate(runtime);
         runtime.streamMessage = {
           id: getString(event.message, "id"),
@@ -5103,8 +5117,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             this.#showHeldUpdate(runtime);
             this.#startModelStep(runtime, "working", false);
             this.#showFileChangeBeingWritten(runtime, getString(block, "name"));
+            if (runtime.activeTurn) runtime.activeTurn.writesToolInput = true;
             break;
         }
+      } else if (event.type === "content_block_stop") {
+        if (runtime.activeTurn) runtime.activeTurn.writesToolInput = false;
       } else if (event.type === "content_block_delta" && isRecord(delta)) {
         if (delta.type === "text_delta" && isString(delta.text)) {
           const turn = this.#outputTurn(runtime);
@@ -5370,7 +5387,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
       this.#flushNarration(runtime);
-      this.#endUnfinishedFileChange(runtime);
+      this.#endUnfinishedToolInput(runtime);
       queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
     }
@@ -6391,7 +6408,11 @@ function suggestsPrompts(config: ThreadConfig): boolean {
   return !config.profileGeneration && !config.outputSchema;
 }
 
-function isToolHeartbeat(message: ClaudeStreamMessage): boolean {
+function showsNoProgress(message: ClaudeStreamMessage): boolean {
+  if (message.type === "stream_event")
+    return (
+      isRecord(message.event) && isString(message.event.type) && STREAM_EVENTS_WITHOUT_PROGRESS.has(message.event.type)
+    );
   return message.type === "tool_progress" && "heartbeat" in message && message.heartbeat === true;
 }
 

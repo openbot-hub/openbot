@@ -390,6 +390,12 @@ the turn. It omits answers that contain only the marker. When all answers in a q
 turn are markers, the import also omits the thinking text. This keeps a later import from
 restoring the hidden turn.
 
+A completed turn that no routine started, such as an answer to a person or a turn that ended background
+work started, also omits an answer that is only the marker, when the turn ends (`dropNoUpdateAnswers`)
+and in the history import (`keepsMarker`, #45267). A Test run in the main chat keeps it. A channel turn
+keeps it in the thread of the agent, and the channel does not post it. OpenBot does not send the marker to
+a teammate as a result: it sends the last other answer of the turn, or handles the turn as no text.
+
 ## Routine check scripts
 
 A scheduled run of an agent routine can start with a check script, as Hermes cron jobs do

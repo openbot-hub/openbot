@@ -144,7 +144,7 @@ import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
-import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
+import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 import { usageReadingMarker } from "./UsageReadingChatCard";
 
@@ -596,7 +596,7 @@ export function ConversationTimeline() {
       chatColor: member?.chatColor,
     };
   };
-  const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameIds });
   const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)));
   const shownTeammateAnswer = (message: AgentMessage | undefined) => {
     if (!message) return undefined;

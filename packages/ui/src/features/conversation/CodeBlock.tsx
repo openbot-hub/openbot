@@ -271,6 +271,20 @@ export function CodeBlock(props: {
   const language = () => codeLanguage(props.block.language);
   const languageLabel = () => codeLanguageLabel(props.block.language, t);
   const streaming = createMemo(() => props.streaming === true);
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+
+  createEffect(
+    () => streaming() || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
 
   onSettled(() => {
     const block = section;
@@ -309,9 +323,11 @@ export function CodeBlock(props: {
       streaming: streaming(),
       ready: seen() || (streaming() && !props.document),
       file: props.document,
+      paused: hidden(),
     }),
-    ({ code, language: selectedLanguage, streaming: blockStreaming, ready, file }) => {
+    ({ code, language: selectedLanguage, streaming: blockStreaming, ready, file, paused }) => {
       const run = ++highlightRun;
+      if (paused) return;
       if (!ready || (file && !canHighlightFileCode(code, selectedLanguage))) {
         highlighted = undefined;
         drawLines(() => []);

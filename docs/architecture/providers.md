@@ -2188,12 +2188,24 @@ behind it (#28866). Instead:
 - The approval requests of the turn come to OpenBot as in a prompted turn.
 - `session/cancel` does not stop a turn that OpenCode started, but `session/close` does. A stop of such
   a turn sends both, then `session/resume` for the same chat, in at most 10 seconds. If that fails,
-  the next message opens the session again. Other background jobs of the session go on.
+  the next message opens the session again. Background shell commands of the session go on.
+- A close also ends the approval requests of the subagents, so a running subagent waited without end at
+  its next command (#44848). Thus a stop first asks with `_session/steering` whether the agent runs a
+  turn. The answer can come before the last text of a turn, so OpenBot asks again after 250 ms. If only
+  subagents still work, for example after `routine_no_update`, there is nothing to stop: OpenBot ends
+  the turn in the chat, does not close the session, and shows the later report of the subagents. If the
+  agent works, or if OpenCode gives no clear answer in 2 seconds, OpenBot closes the sessions of the
+  running subagents before its own, the nested ones first, and shows them as stopped. It does the same
+  when the user stops the agent while an approval card of a subagent is open: the refused command would
+  end the subagent, and its report would start the agent again directly after the stop. The agent must
+  start a new subagent for the rest of the work: a stopped subagent that it continues with the old
+  `sessionID` still waits at its first command (#43609).
 - A resume also ends the listener, until the next prompt. Until that prompt completes, OpenBot uses
   the poll again, so the chat shows the turn of a later job. Before 2.6.7, OpenCode does not follow
   the earlier jobs after a resume, so the poll stays until the watch ends.
 - In the 30 seconds after a turn that does not complete, OpenBot hides new entries and refuses the
   approvals of their tool calls (`stoppedEntries`). The window ends when the next prompt completes.
+  There is no window after a stop while only subagents work: their report can come at any time.
 
 An earlier version, or a job that the version does not send, still uses the poll and the load.
 

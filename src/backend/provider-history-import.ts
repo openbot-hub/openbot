@@ -102,6 +102,7 @@ export interface ProviderHistoryImportInput {
   quietRoutineDelivery(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
+  routineThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
   skippableTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
@@ -331,7 +332,8 @@ function importCompletedTurn(
         : null) ??
       fragment.turnId;
     const answers = yield* routineTurnAnswers(input, fragment.turnId, liveTurnId);
-    const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
+    const completed = fragment.status === undefined || fragment.status === "completed";
+    const routine = completed ? answers.routine : "none";
     const routineKeep =
       routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
     const routineRun = routine !== "none" && answers.routinesOnly;
@@ -349,6 +351,7 @@ function importCompletedTurn(
     let importedCount = 0;
     let afterIndex = -1;
     let complete = false;
+    let hidesMarker = completed;
     let baseTime: number | undefined;
     while (!complete) {
       const page = yield* providerSync(() =>
@@ -408,6 +411,8 @@ function importCompletedTurn(
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
         reconciled = mergeProviderHistoryMessages(previous, pageMessages, input.provider);
       }
+      hidesMarker &&= !page.some(({ item }) => keepsMarker(input, item));
+      if (hidesMarker) reconciled = reconciled.flatMap(withoutAnswer(isNoUpdateAnswer));
       yield* providerSync(() =>
         input.database.importProviderHistoryMessages({
           sessionId: input.sessionId,
@@ -614,6 +619,14 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
     )
     .get(input.publicThreadId, fragment.liveTurnId);
   return row === undefined;
+}
+
+function keepsMarker(input: ProviderHistoryImportInput, item: ThreadItem): boolean {
+  if (item.type !== "userMessage" || typeof item.clientId !== "string") return false;
+  const context = input.findDelivery(item.clientId);
+  return (
+    (context?.delivery.sender.kind === "routine" && input.routineThread !== true) || context?.channelId !== undefined
+  );
 }
 
 function withoutAnswer(hidden: (text: string) => boolean) {

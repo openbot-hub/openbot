@@ -11423,7 +11423,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     readerId?: string,
   ): ConversationSnapshot {
     this.#deltas.saveAgent(agentId);
-    const snapshot = structuredClone(this.#tasks.read(agentId, taskId));
+    const snapshot = structuredClone(this.#conversation.publishedWindow(this.#tasks.read(agentId, taskId)));
     if (purpose === "chat") {
       this.#checkFeedback(snapshot);
       if (

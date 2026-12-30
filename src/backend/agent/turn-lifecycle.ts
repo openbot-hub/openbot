@@ -7008,9 +7008,13 @@ export class TurnLifecycle {
       const isPlaceholder = this.#placeholderRule(running, deliveries);
       if (isPlaceholder) dropPlaceholderAnswers(snapshot, turnId, isPlaceholder);
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
+      const writtenText = latestTurnAnswer(
+        snapshot.messages.filter((message) => !isNoUpdateAnswer(message.text)),
+        turnId,
+      )?.text;
       const resultSent = (delivery: QueueDelivery) =>
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
-        this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
+        this.#sendsResult(agentId, turnId, delivery, deliveries, writtenText);
       const runWaits =
         questionedFailure !== undefined &&
         (deliveries.some(({ delivery }) => this.#hooks.channelWaitsForMember(delivery.id)) ||
@@ -7382,7 +7386,7 @@ export class TurnLifecycle {
             this.#servesTeammateThread(agentId, laneTaskId)) &&
           terminal === "completed"
         ) {
-          const resultText = quiet ? answerText : latestAssistant?.text;
+          const resultText = quiet || markerAnswer ? writtenText : latestAssistant?.text;
           const noResultFor = (withoutEvidence: string | null) =>
             noResultNote(
               snapshot.messages,
@@ -7488,7 +7492,7 @@ export class TurnLifecycle {
         !noUpdateCalled &&
         (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
-        const laterText = answerText?.trim() ? answerText : undefined;
+        const laterText = writtenText?.trim() ? writtenText : undefined;
         const stillWorks = this.#waitingThreads.has(threadId);
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {

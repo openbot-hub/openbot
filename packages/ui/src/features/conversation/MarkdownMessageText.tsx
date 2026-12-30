@@ -24,7 +24,7 @@ import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { Marked, type MarkedExtension, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
-import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { blockDirectionOverride, textDirection } from "../../content-direction";
 import type { ComposerAgent } from "../../data";
@@ -202,11 +202,20 @@ class LexerCache<T> {
   #characters = 0;
 
   get(body: string): T | undefined {
-    return this.#entries.get(body);
+    const value = this.#entries.get(body);
+    if (value === undefined) return undefined;
+    this.#entries.delete(body);
+    this.#entries.set(body, value);
+    return value;
   }
 
   set(body: string, tokens: T): void {
-    if (body.length > LEXER_CACHE_CHARACTERS || this.#entries.has(body)) return;
+    if (body.length > LEXER_CACHE_CHARACTERS) return;
+    if (this.#entries.has(body)) {
+      this.#entries.delete(body);
+      this.#entries.set(body, tokens);
+      return;
+    }
     this.#entries.set(body, tokens);
     this.#characters += body.length;
     for (const oldest of this.#entries.keys()) {
@@ -281,9 +290,23 @@ function endsWithBlock(tokens: Token[], block: SourceToken): boolean {
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
   const fromAgentText = () => props.agentReply === true || props.agentText === true;
-  const tokens = createMemo(() => {
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+  createEffect(
+    () => props.streaming === true || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
+  const tokens = createMemo<TokensList>((previous) => {
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
     const fromAgent = fromAgentText();
+    if (props.streaming === true && hidden() && previous !== undefined) return previous;
     if (props.streaming !== true) {
       streamed = undefined;
       const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;

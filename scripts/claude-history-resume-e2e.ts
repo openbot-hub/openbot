@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
 import { claudeHistoryReader, claudeTaskTurnId, claudeWakeTurnId } from "../src/backend/claude-history";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { DeliveryContext } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ProviderHistoryFragment } from "../src/backend/provider-history";
 import { importProviderHistory } from "../src/backend/provider-history-import";
@@ -99,6 +100,27 @@ function turns(prefix: string, count: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+function testRunDelivery(recipientAgentId: string, id: string): DeliveryContext {
+  const createdAt = new Date(clock).toISOString();
+  return {
+    delivery: {
+      id,
+      messageId: `${id}-message`,
+      recipientAgentId,
+      sender: { kind: "routine", routineId: "routine", runId: "run", routineName: "Check", scheduledFor: createdAt },
+      text: "Check the build.",
+      attachments: [],
+      replyToMessageId: null,
+      status: "completed",
+      position: null,
+      turnId: id,
+      error: null,
+      createdAt,
+    },
+    managedAttachments: [],
+  };
+}
+
 async function run(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "openbot-claude-history-resume-"));
   const projectDirectory = join(root, "claude", "projects", PROJECT);
@@ -120,7 +142,7 @@ async function run(): Promise<void> {
         .readConversation(agent.id, threadId)
         .messages.map((message) => message.text)
         .filter((text) => text.startsWith("Answer "));
-    const start = async (label: string): Promise<Start> => {
+    const start = async (label: string, routineThread = false): Promise<Start> => {
       const began = performance.now();
       const result = await Effect.runPromise(
         importProviderHistory({
@@ -136,10 +158,11 @@ async function run(): Promise<void> {
           agentId: agent.id,
           publicThreadId: threadId,
           cwd: "/tmp/resume-project",
-          findDelivery: () => null,
+          findDelivery: (id) => (id.startsWith("marker-test-run") ? testRunDelivery(agent.id, id) : null),
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
           quietRoutineDelivery: () => false,
+          routineThread,
         }),
       );
       const entry = {
@@ -242,6 +265,47 @@ async function run(): Promise<void> {
       assert.equal(imported[2]?.turnId, claudeWakeTurnId(SESSION, "no-run"));
       assert.equal(imported[3]?.turnId, claudeWakeTurnId(SESSION, "batch"));
       assert.equal(imported[4]?.turnId, claudeWakeTurnId(SESSION, "transcript"));
+    }
+
+    const marker = "[[no-update]]";
+    const answersTo = (id: string, content: unknown, ...replies: string[]) => {
+      const lines = [transcriptLine({ type: "user", uuid: id, message: { role: "user", content } })];
+      for (const [index, text] of replies.entries())
+        lines.push(
+          transcriptLine({
+            type: "assistant",
+            uuid: `${id}-answer-${index}`,
+            message: {
+              id: `${id}-${index}`,
+              role: "assistant",
+              content: [{ type: "text", text }],
+              stop_reason: "end_turn",
+            },
+          }),
+        );
+      appendFileSync(transcript, `${lines.join("\n")}\n`);
+    };
+    answersTo("marker-user", "Thanks.", marker);
+    answersTo("marker-wake", `${header} ${notice}`, marker);
+    answersTo("marker-mention", "What does it mean?", `${marker} means that I have nothing to add.`);
+    answersTo("marker-test-run", "Check the build.", marker);
+    answersTo("marker-last", "Good night.", "Good night.");
+    for (const label of ["answers that are only the marker", "resume after the marker", "a routine's own thread"]) {
+      const routineThread = label === "a routine's own thread";
+      if (routineThread) answersTo("marker-test-run-thread", "Check the build.", marker);
+      await start(label, routineThread);
+      const shown = database
+        .readConversation(agent.id, threadId)
+        .messages.filter((row) => row.author === "assistant" && row.text.includes(marker))
+        .map((row) => [row.id, row.text]);
+      assert.deepEqual(
+        shown,
+        [
+          ["marker-mention-answer-0", `${marker} means that I have nothing to add.`],
+          ["marker-test-run-answer-0", marker],
+        ],
+        "only an answer that names the marker and a Test run in the main chat show it (#45267)",
+      );
     }
   } finally {
     database.close();

@@ -152,7 +152,7 @@ function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptio
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
       : options.computerUseForegroundInput
-        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable use accessibility actions else report."
+        ? "Desktop sends foreground clicks/keys automatically (do not set delivery_mode); on foreground_unavailable follow the text of the answer, else use accessibility actions or report."
         : options.computerUseOnWayland
           ? "Wayland: no cursor drawn; video/foreground input may be unavailable."
           : platform === "win32"
