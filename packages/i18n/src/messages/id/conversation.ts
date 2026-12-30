@@ -182,6 +182,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "Suara langsung GPT tidak dapat dimulai",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT belum diunduh di komputer yang menjalankan agen ini. Percakapan ini menggunakan suara OpenBot.",
+  "conversation.voice.geminiFallback.title": "Percakapan ini menggunakan suara OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Server ini tidak mendukung suara langsung Gemini di utas. Perbarui OpenBot di komputer yang menjalankannya.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot tidak dapat memeriksa apakah agen ini dapat menggunakan suara langsung Gemini. Coba lagi nanti.",
   "conversation.voice.spaceKey": "Spasi",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",

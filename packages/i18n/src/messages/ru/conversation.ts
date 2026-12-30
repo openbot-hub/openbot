@@ -196,6 +196,11 @@ export const messages = {
   "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT не скачан на компьютер, на котором работает этот агент. В этом разговоре используется голос OpenBot.",
+  "conversation.voice.geminiFallback.title": "В этом разговоре используется голос OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Этот сервер не поддерживает живой голос Gemini в ветках. Обновите OpenBot на компьютере, где он работает.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot не удалось проверить, может ли этот агент использовать живой голос Gemini. Повторите попытку позже.",
   "conversation.voice.spaceKey": "Пробел",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
