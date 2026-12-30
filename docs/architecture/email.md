@@ -235,7 +235,9 @@ adapter: Graph only sends, and only when SMTP is off.
   until it is removed or corrected. The send and draft contracts do not change: they still get a
   list of addresses.
 - A watcher keeps one more connection in IDLE on the inbox (NOOP every 2 minutes when the server has
-  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. New mail applies
+  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. After 2 minutes
+  with no event it searches for new mail itself, because a server can miss an event or show a new
+  email in a search only some seconds after the event. New mail applies
   the rules: a sender rule for the exact address wins; else the domain rule with the longest domain
   that is the sender's domain or a parent of it (`@example.com` also matches `@mail.example.com`). The first pass of a connection without rules takes the newest UID from the
   `SELECT` and does not search; after that, new mail searches only the UIDs after the last seen UID. New mail, an expunge and
