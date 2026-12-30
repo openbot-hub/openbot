@@ -4,7 +4,7 @@ import type { messages as source } from "../en/agentSettings";
 export const messages = {
   "agentSettings.session.title": "Provayder sozlamalari",
   "agentSettings.session.readFailed": "Provayder sozlamalarini oʻqib boʻlmadi.",
-  "agentSettings.session.pending": "Saqlangan oʻzgarishlar keyingi yurishdan oldin qoʻllanadi.",
+  "agentSettings.session.pending": "Saqlangan oʻzgarishlar keyingi bosqichdan oldin qoʻllanadi.",
   "agentSettings.session.unavailable":
     "Saqlangan {value} qiymati mavjud emas. Boshqa qiymat tanlang yoki uni asl holiga qaytaring.",
   "agentSettings.session.effective": "Joriy provayder qiymati: {value}",
@@ -209,7 +209,7 @@ export const messages = {
   "agentSettings.busyMessage.queue": "Navbat",
   "agentSettings.busyMessage.steer": "Yoʻnaltirish",
   "agentSettings.busyMessage.steerUnsupported":
-    "{provider} bajarilayotgan yurishni yoʻnaltira olmaydi. U ishlayotganda yuborilgan xabarlar navbatda kutadi.",
+    "{provider} bajarilayotgan bosqichni yoʻnaltira olmaydi. U ishlayotganda yuborilgan xabarlar navbatda kutadi.",
 
   "agentSettings.notificationLevel.title": "Meni xabardor qilish",
   "agentSettings.notificationLevel.server": "Server standarti ({level})",

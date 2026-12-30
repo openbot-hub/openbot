@@ -2948,7 +2948,7 @@ export const messages = {
     "Vazifa javoblari, nomlangan agent vositalari va har bir agentning ulangan ilovalarini yoqadi. Kompyuter boshqaruvi va hamkor havolalari oʻchiq qoladi.",
   "marketplace.notion.ai.publishTitle": "Avval ushbu serverni nashr eting",
   "marketplace.notion.ai.publishDescription":
-    "Notion bulutda ishlaydi. Notion agentlaringizga ulana olishi uchun Server sozlamalari › Aʼzolar boʻlimida Ushbu serverni nashr etish ni yoqing.",
+    "Notion bulutda ishlaydi. Notion agentlaringizga ulana olishi uchun Server sozlamalari › Aʼzolar boʻlimida “Bu serverni nashr qilish” ni yoqing.",
   "marketplace.notion.ai.pickAgent": "Kamida bitta agentni tanlang.",
   "marketplace.notion.ai.createFailed": "Notion ulanishini yaratib boʻlmadi.",
   "marketplace.notion.ai.addTitle": "OpenBot ni Notion da qoʻshing",

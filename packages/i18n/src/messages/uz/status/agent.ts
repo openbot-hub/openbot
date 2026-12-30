@@ -357,7 +357,7 @@ export const messages = {
   "status.agent.skillUsing": "{name} koʻnikmasidan foydalanilmoqda…",
   "status.agent.backdropSetting": "Fon oʻzgartirilmoqda…",
   "status.agent.dashboardUpdating": "Boshqaruv paneli yangilanmoqda…",
-  "status.agent.followUpsUpdating": "Faollik tekshirilmoqda…",
+  "status.agent.followUpsUpdating": "Proaktivlik tekshirilmoqda…",
   "status.agent.widgetUpdating": "Bosh ekran vidjeti yangilanmoqda…",
   "status.agent.skillReading": "Koʻnikma oʻqilmoqda…",
   "status.agent.toolStepFailed": "Vosita qadami xatoga uchradi; natija koʻrib chiqilib, keyingi urinish tanlanmoqda…",

@@ -9,7 +9,7 @@ export const messages = {
   "mobile.agent.session.reset": "{name} sozlamasini asl holiga qaytarish",
   "mobile.agent.session.unavailable":
     "Saqlangan {value} qiymati mavjud emas. Boshqa qiymat tanlang yoki uni asl holiga qaytaring.",
-  "mobile.agent.session.pending": "Oʻzgarishlar keyingi yurishda qoʻllanadi.",
+  "mobile.agent.session.pending": "Oʻzgarishlar keyingi bosqichda qoʻllanadi.",
   "mobile.agent.pin.pin": "Mahkamlash",
   "mobile.agent.pin.pinToTop": "Yuqoriga mahkamlash",
   "mobile.agent.pin.unpin": "Boʻshatish",
@@ -490,18 +490,18 @@ export const messages = {
   "mobile.agent.backupModels.copyFailed": "{names} uchun nusxalab boʻlmadi: {reason}",
   "mobile.agent.busyMessage.label": "Ishlayotgan paytda",
   "mobile.agent.busyMessage.footer":
-    "Agent ishlayotganda sizdan yoki boshqa agentdan kelgan xabar bilan nima sodir boʻlishi. Navbat uni yurish tugaguncha ushlab turadi. Yoʻnaltirish uni yurish davomida agentga uzatadi. Agent boshqa agent soʻrovi ustida ishlayotganda xabaringiz navbatda kutadi.",
+    "Agent ishlayotganda sizdan yoki boshqa agentdan kelgan xabar bilan nima sodir boʻlishi. Navbat uni bosqich tugaguncha ushlab turadi. Yoʻnaltirish uni bosqich davomida agentga uzatadi. Agent boshqa agent soʻrovi ustida ishlayotganda xabaringiz navbatda kutadi.",
   "mobile.agent.busyMessage.queue": "Navbat",
   "mobile.agent.busyMessage.steer": "Yoʻnaltirish",
   "mobile.agent.busyMessage.hostDefaultQueue": "Xost standarti (Navbat)",
   "mobile.agent.busyMessage.hostDefaultSteer": "Xost standarti (Yoʻnaltirish)",
   "mobile.agent.busyMessage.steerUnsupported":
-    "{provider} bajarilayotgan yurishni yoʻnaltira olmaydi. U ishlayotganda yuborilgan xabarlar navbatda kutadi.",
+    "{provider} bajarilayotgan bosqichni yoʻnaltira olmaydi. U ishlayotganda yuborilgan xabarlar navbatda kutadi.",
   "mobile.agent.taskLimit.label": "Parallel tarmoqlar",
   "mobile.agent.taskLimit.footer": "Bir vaqtning oʻzida ishlaydigan tarmoqlar",
   "mobile.agent.taskLimit.default": "Standart ({count})",
   "mobile.agent.taskLimit.oneTurn":
-    "{provider} bir vaqtda bitta yurishni bajaradi. Ushbu agentning tarmoqlari bir-birini kutadi.",
+    "{provider} bir vaqtda bitta bosqichni bajaradi. Ushbu agentning tarmoqlari bir-birini kutadi.",
   "mobile.agent.browserProfile.label": "Brauzer profili",
   "mobile.agent.browserProfile.shared": "Umumiy",
   "mobile.agent.browserProfile.own": "Faqat shu agent",
@@ -596,7 +596,7 @@ export const messages = {
   "mobile.agent.tables.loading": "Jadvallar yuklanmoqda…",
   "mobile.agent.tables.failed": "Jadvallarni yuklab boʻlmadi.",
   "mobile.agent.tables.empty":
-    "Hali jadvallar yoʻq. Vazifa yurishlar orasida yozuvlarni talab qilganda agent uni oʻzi yaratadi va undan har bir agent foydalana oladi.",
+    "Hali jadvallar yoʻq. Vazifa bosqichlar orasida yozuvlarni talab qilganda agent uni oʻzi yaratadi va undan har bir agent foydalana oladi.",
   "mobile.agent.tables.note":
     "Ushbu xostdagi barcha agentlar bu jadvallarni baham koʻradi. Oʻchirilgan jadval barcha agentlar uchun yoʻqoladi.",
   "mobile.agent.tables.madeOutside": "OpenBot tashqarisida yaratilgan · istalgan agent uni oʻchira oladi",
@@ -677,11 +677,11 @@ export const messages = {
   "mobile.agent.usage.share": "Maʼlum tokenlarning {percent} qismi",
   "mobile.agent.usage.noModels": "Ushbu oraliqda model foydalanishi qayd etilmagan.",
   "mobile.agent.usage.partial":
-    "Qisman maʼlumot: foydalanishsiz {missingUsage} ta yurish, {incomplete} ta toʻliq boʻlmagan yozuv, xarajat hisobisiz {unpriced} ta yozuv.",
+    "Qisman maʼlumot: foydalanishsiz {missingUsage} ta bosqich, {incomplete} ta toʻliq boʻlmagan yozuv, xarajat hisobisiz {unpriced} ta yozuv.",
   "mobile.agent.usage.costNote":
     "USD hisobidagi API ekvivalent xarajati. Ushbu hisob-kitob obuna toʻlovlari, vositalar va media haqini oʻz ichiga olmaydi.",
   "mobile.agent.usage.tokensNote":
-    "Token soni kesh oʻqishlarini oʻz ichiga olmaydi. Yurishdagi har bir model soʻrovi keshlangan suhbatni qayta oʻqiydi, shuning uchun kesh oʻqishlari boshqa tokenlardan koʻp marta katta boʻlishi mumkin. Tokenlar taqsimoti ularni Keshlangan kirish sifatida koʻrsatadi.",
+    "Token soni kesh oʻqishlarini oʻz ichiga olmaydi. Bosqichdagi har bir model soʻrovi keshlangan suhbatni qayta oʻqiydi, shuning uchun kesh oʻqishlari boshqa tokenlardan koʻp marta katta boʻlishi mumkin. Tokenlar taqsimoti ularni Keshlangan kirish sifatida koʻrsatadi.",
   "mobile.agent.usage.collection": "Yigʻish boshlangan: {started}. Yangilangan: {updated}.",
   "mobile.agent.usage.never": "hech qachon",
   "mobile.agent.record.time": "Vaqt",
@@ -802,7 +802,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Ish stoli ilovasi ishlayotganini tekshiring va qayta urinib koʻring.",
   "mobile.agent.home.noServers": "Mavjud serverlar yoʻq",
   "mobile.agent.home.noServersBody":
-    "Kompyuteringizda ushbu hisob bilan OpenBot ilovasini oching va Server sozlamalari → Aʼzolar boʻlimida Ushbu serverni nashr qilish opsiyasini yoqing. Yoki masofaviy serverga qoʻshiling.",
+    "Kompyuteringizda ushbu hisob bilan OpenBot ilovasini oching va Server sozlamalari → Aʼzolar boʻlimida “Bu serverni nashr qilish” opsiyasini yoqing. Yoki masofaviy serverga qoʻshiling.",
   "mobile.agent.home.chooseServer": "Server tanlang",
   "mobile.agent.home.openServers": "Serverlarni ochish",
   "mobile.agent.home.noChatOpen": "Ochiq chat yoʻq",
@@ -811,7 +811,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Ulanish kutilmoqda",
   "mobile.agent.home.waitingBody": "Ushbu server ulanganidan keyin agentlar roʻyxati yuklanadi.",
   "mobile.agent.home.waitingOwnerBody":
-    "{name} kompyuteri yoniqligini va unda OpenBot ochiqligini tekshiring. Agar ushbu server OpenBot ish stoli ilovasida ishlayotgan boʻlsa, Server sozlamalari → Aʼzolar boʻlimida Ushbu serverni nashr qilish yoqilganini ham tekshiring.",
+    "{name} kompyuteri yoniqligini va unda OpenBot ochiqligini tekshiring. Agar ushbu server OpenBot ish stoli ilovasida ishlayotgan boʻlsa, Server sozlamalari → Aʼzolar boʻlimida “Bu serverni nashr qilish” yoqilganini ham tekshiring.",
   "mobile.agent.home.noAgents": "Bu serverda agentlar yoʻq",
   "mobile.agent.home.noAgentsBody": "Telefoningizdan ishlashni boshlash uchun agent qoʻshing.",
   "mobile.agent.home.chatOptions": "Chat parametrlari",
@@ -900,7 +900,7 @@ export const messages = {
   "mobile.agent.folders.notAddedTitle": "Jild qoʻshilmadi",
   "mobile.agent.folders.notExcludedTitle": "Jild istisno qilinmadi",
   "mobile.agent.fastMode.footer":
-    "Agent provayderidan tezroq javob soʻraydi. Oʻzgarish keyingi yurishdan boshlab qoʻllanadi.",
+    "Agent provayderidan tezroq javob soʻraydi. Oʻzgarish keyingi bosqichdan boshlab qoʻllanadi.",
   "mobile.agent.fastMode.speed": "Tezlik",
   "mobile.agent.fastMode.standard": "Standart",
   "mobile.agent.fastMode.fast": "Tez",

@@ -364,7 +364,7 @@
         "items": [
           "App Studioʼda oʻz ilovangiz yoki oʻyiningizni yarating. Nima xohlayotganingizni ayting, darhol oʻynang va havola orqali ulashing. App Studio eksperimental bosqichda.",
           "Server sozlamalari > Ombor boʻlimida saqlangan karta uchun bitta toʻlov va kunlik cheklov belgilang. Shunda agentlar tasdiqlangan saytlarda ushbu cheklovlar doirasida soʻramasdan toʻlov qiladi.",
-          "Faollik funksiyasiga taqvimingizni tekshirishga ruxsat bering. Ilovalar boʻlimida Google Calendar yoki Outlook Calendarʼni ulang, soʻngra Sozlamalar > Faollik > Manbalar boʻlimida “Taqvim uchrashuvlarini tekshirish”ni yoqing.",
+          "Proaktivlik funksiyasiga taqvimingizni tekshirishga ruxsat bering. Ilovalar boʻlimida Google Calendar yoki Outlook Calendarʼni ulang, soʻngra Sozlamalar > Proaktivlik > Manbalar boʻlimida “Taqvim uchrashuvlarini tekshirish”ni yoqing.",
           "Qaysi agentlar GitHubʼdan foydalanishi mumkinligini tanlang. Marketplace > Ilovalar > GitHub > Agentlar boʻlimini oching.",
           "Eski maʼlumotlarni avtomatik tozalang. Server sozlamalari > Saqlash boʻlimida “Avtomatik tozalash”ni yoqing. Siz yoqmaguningizcha u oʻchiq turadi.",
           "Ovozli suhbatni ovozingiz bilan tugating. “Xayr” yoki “Goʻshakni qoʻy” deb ayting."
@@ -552,7 +552,7 @@
       {
         "type": "added",
         "items": [
-          "OpenBot asosiy chatda eslatib oʻtgan muddatingizdan oldin hol-ahvol soʻrab tekshirib turishi mumkin. Sozlamalar > Faollik boʻlimida serverlar va mavzularni tanlang.",
+          "OpenBot asosiy chatda eslatib oʻtgan muddatingizdan oldin hol-ahvol soʻrab tekshirib turishi mumkin. Sozlamalar > Proaktivlik boʻlimida serverlar va mavzularni tanlang.",
           "Ulagichlar > GitHub boʻlimida bir nechta GitHub hisobini ulang. Agentlar har bir repozitoriyga kira oladigan hisobdan foydalanadi.",
           "Pochtada “Barcha kiruvchilar” boʻlimi bor. U har bir pochta qutisidagi yangi xatlarni bitta roʻyxatda koʻrsatadi.",
           "Ilova vositasi uchun tasdiqlash kartasida “Ushbu soʻrov uchun ruxsat berish” mavjud. Shunda agent javobi tugamaguncha qayta soʻramaydi.",

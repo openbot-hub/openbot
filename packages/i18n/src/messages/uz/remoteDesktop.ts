@@ -84,7 +84,7 @@ export const messages = {
   "remoteDesktop.host.startedBody": "{name} hozir ushbu kompyuterni boshqarmoqda.",
   "remoteDesktop.host.publishedForPhoneTitle": "Telefoningiz ushbu kompyuterdan foydalana oladi",
   "remoteDesktop.host.publishedForPhoneBody":
-    "OpenBot ushbu kompyuterni hisobingizdagi telefon uchun nashr etdi. Uni toʻxtatish uchun Server sozlamalari > Aʼzolar boʻlimida “Ushbu serverni nashr etish” sozlamasini oʻchiring.",
+    "OpenBot ushbu kompyuterni hisobingizdagi telefon uchun nashr etdi. Uni toʻxtatish uchun Server sozlamalari > Aʼzolar boʻlimida “Bu serverni nashr qilish” sozlamasini oʻchiring.",
   "remoteDesktop.host.trayTooltip": "OpenBot: masofaviy boshqaruv yoqilgan",
   "remoteDesktop.host.trayControlledBy": "{name} ushbu kompyuterni boshqarmoqda",
   "remoteDesktop.host.stopAll": "Barcha masofaviy boshqaruvni toʻxtatish",

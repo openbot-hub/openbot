@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/agent";
 
 export const messages = {
   "error.agent.followUpsChange":
-    "Faollikni oʻzgartirib boʻlmadi. Kirish huquqingizni tekshiring va qayta urinib koʻring.",
-  "error.agent.followUpsStale": "Faollik boshqa qurilmada oʻzgartirildi. Uni qayta yuklang.",
-  "error.agent.followUpsRead": "Faollikni yuklab boʻlmadi.",
+    "Proaktivlikni oʻzgartirib boʻlmadi. Kirish huquqingizni tekshiring va qayta urinib koʻring.",
+  "error.agent.followUpsStale": "Proaktivlik boshqa qurilmada oʻzgartirildi. Uni qayta yuklang.",
+  "error.agent.followUpsRead": "Proaktivlikni yuklab boʻlmadi.",
   "error.agent.historyUnavailable":
     "Ushbu soʻrov uchun tarix mavjud emas. Soʻnggi tarixni qayta oʻqing yoki kanal ishi uchun channel_history vositasidan foydalaning.",
   "error.agent.historyArgumentsInvalid":
