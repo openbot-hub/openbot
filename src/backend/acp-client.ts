@@ -211,6 +211,7 @@ import {
 } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
 import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
+import { OPENBOT_DYNAMIC_TOOLS } from "./openbot-tools";
 import type { McpAddresses, McpAddressLease } from "./opencode-host";
 import { insideFoldersOnDisk } from "./path-containment";
 import { PendingServerRequests } from "./pending-server-requests";
@@ -3163,10 +3164,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread.mcpDropped;
   }
 
-  #toolsListedSince(mcp: LocalMcpSession, sentAt: number): boolean {
+  get #confirmsToolLists(): boolean {
+    return this.#agentIsSince(this.#flavor.mcpListLimit?.confirmsSince);
+  }
+
+  #toolsListedSince(
+    mcp: LocalMcpSession,
+    sentAt: number,
+    openedAt = Number.POSITIVE_INFINITY,
+    server: string | null = OPENBOT_DYNAMIC_TOOLS.name,
+  ): boolean {
     const limit = this.#flavor.mcpListLimit;
     if (!limit || mcp.servers.length === 0 || !this.#agentIsSince(limit.since)) return true;
-    return mcp.listedWithin(sentAt, Number.POSITIVE_INFINITY);
+    if (!this.#confirmsToolLists) return mcp.listedWithin(sentAt, Number.POSITIVE_INFINITY);
+    const counts = openedAt - sentAt < limit.ms ? "sent" : "received";
+    return mcp.listedWithin(sentAt, Number.isFinite(openedAt) ? limit.ms : openedAt, counts, server);
   }
 
   #replaceSessionProcess(thread: AcpThread, transport: AcpConnection): void {
@@ -3488,7 +3500,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           (call, signal, detachAfterMs, subagent) => this.#callDynamicTool(call, signal, detachAfterMs, subagent),
           this.#flavor.mcpServersPerDirectory && !this.#separatesFolderChats ? cwd : undefined,
           !this.#flavor.ignoresMcpProgress,
-          listsEachOpen,
+          listsEachOpen || this.#confirmsToolLists,
         )
         .pipe(toProviderClientOperationError),
       (mcp) =>
@@ -3751,7 +3763,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 );
               return yield* providerFailure(this.#sessionModelsNotLoaded(sessionTransport ?? this.#transport));
             }
-            const toolsListed = this.#toolsListedSince(mcp, sentAt);
+            const repliedAt = Date.now();
+            const toolsListed = this.#toolsListedSince(mcp, sentAt, repliedAt, null);
             if (
               !toolsListed &&
               (sessionTransport || this.#sharesSessionProcess) &&
@@ -3820,8 +3833,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               configOptions,
               currentModelId,
               mcp,
-              mcpListed: toolsListed,
-              mcpListedFrom: sentAt,
+              mcpListed: toolsListed || this.#toolsListedSince(mcp, sentAt, repliedAt),
+              mcpListedFrom: this.#confirmsToolLists ? Number.POSITIVE_INFINITY : sentAt,
               mcpSentAt,
               mcpDropped,
               toolsMissingWarning,
@@ -4979,6 +4992,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.suspend(() => {
           sentAt = Date.now();
           if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, thread.mcpListedFrom);
+          thread.mcpListedFrom = Math.min(thread.mcpListedFrom, sentAt);
           return this.#sendPrompt(thread, turn, unread, params);
         });
       let sent = yield* send();
@@ -6025,7 +6039,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { sessionId: thread.id, ...restore },
       method,
     );
-    if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt);
+    if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt, Date.now());
     thread.restore = restore;
     thread.configOptions = restored.configOptions ?? thread.configOptions;
     thread.currentModelId = currentModelFromSessionSetup(restored) ?? thread.currentModelId;

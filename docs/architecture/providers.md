@@ -1573,6 +1573,13 @@ connect, then continues without it and does not connect again while the settings
 gives the directory a new token and resumes the session once. The earlier tokens stay valid until the
 last session of the directory closes.
 
+Antigravity waits 5 s for the servers of a session, then opens it without them and gives no error. A
+sent tool list is thus no proof that the CLI has it. From 1.5.31, the bridge adds one empty page to each
+list, and the request for that page shows that the list arrived (`mcpListLimit.confirmsSince`). A session
+that opened after more than 5 s, and in which a server did not ask for that page within 5 s of the first
+request of the CLI, opens again once in a new process. When the `openbot` server is still missing, the
+message fails with a notice (#45872). `scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
+
 OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
 Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
 one server that does not answer holds each agent for 30 s in turn (#19831). A session opens only after

@@ -332,7 +332,7 @@ export interface AcpFlavor {
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   refusedStart?: { refused(error: unknown, answer: string): boolean; loadedServers(notice: string): string[] | null };
-  mcpListLimit?: { ms: number; since: string };
+  mcpListLimit?: { ms: number; since: string; confirmsSince: string };
   openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;

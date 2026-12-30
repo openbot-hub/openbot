@@ -643,7 +643,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ignoresMcpProgress: true,
   mcpResultsAsText: true,
   cancelsMcpForms: true,
-  mcpListLimit: { ms: 5_000, since: "1.5.11" },
+  mcpListLimit: { ms: 5_000, since: "1.5.11", confirmsSince: "1.5.31" },
   sessionMeta: { antigravity: { disabledTools: ["schedule", "run_workflow"] } },
   approvedEditSweep: /^\s*Tool call was approved but never executed\.?\s*$/u,
   mcpCallInputNamesServer: true,
