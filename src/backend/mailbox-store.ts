@@ -1148,16 +1148,16 @@ export class MailboxStore {
         )
           throw new Error("Invalid voice recording draft.");
       }
-      const sourcePaths = [...drafts.map((draft) => draft.path), ...(input.sourcePaths ?? [])];
-      if (!text && sourcePaths.length === 0 && !voiceDraft) throw new Error(sourceText("error.backend.messageEmpty"));
-      if (sourcePaths.length > MAX_ATTACHMENTS) {
+      const sources = [...drafts, ...(input.sourcePaths ?? [])];
+      if (!text && sources.length === 0 && !voiceDraft) throw new Error(sourceText("error.backend.messageEmpty"));
+      if (sources.length > MAX_ATTACHMENTS) {
         throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
       }
 
       const createdAt = new Date().toISOString();
       const messageId = randomUUID();
       const attachments = yield* this.#files
-        .commitMessageTransfer(messageId, input.sender, recipients, messageId, createdAt, sourcePaths)
+        .commitMessageTransfer(messageId, input.sender, recipients, messageId, createdAt, sources)
         .pipe(toStoredStateFailure);
       const voiceTransferId = voiceRecordingTransferId(messageId);
       const removeTransfers = Effect.all(
@@ -1169,7 +1169,7 @@ export class MailboxStore {
       ).pipe(toStoredStateFailure);
       const voiceRecording = voiceDraft
         ? yield* this.#files
-            .commitMessageTransfer(voiceTransferId, input.sender, recipients, messageId, createdAt, [voiceDraft.path])
+            .commitMessageTransfer(voiceTransferId, input.sender, recipients, messageId, createdAt, [voiceDraft])
             .pipe(
               Effect.map(([committed]) => committed && { ...committed, mimeType: voiceDraft.mimeType }),
               toStoredStateFailure,
@@ -1294,13 +1294,13 @@ export class MailboxStore {
         if (draft.ownerEditId) throw new Error(sourceText("error.backend.attachmentInQueueEdit"));
         return draft;
       });
-      const sourcePaths = [...drafts.map((draft) => draft.path), ...(input.sourcePaths ?? [])];
-      if (sourcePaths.length > MAX_ATTACHMENTS)
+      const sources = [...drafts, ...(input.sourcePaths ?? [])];
+      if (sources.length > MAX_ATTACHMENTS)
         throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
       const sender: StoredMessage["sender"] = input.sender ?? { kind: "user" };
       const createdAt = new Date().toISOString();
       const attachments = yield* this.#files
-        .commitMessageTransfer(input.messageId, sender, [], input.messageId, createdAt, sourcePaths)
+        .commitMessageTransfer(input.messageId, sender, [], input.messageId, createdAt, sources)
         .pipe(toStoredStateFailure);
       const discard = this.#files.remove(this.#files.transferRoot(input.messageId)).pipe(toStoredStateFailure);
       yield* storedSync(() => input.assertOpen?.()).pipe(Effect.tapError(() => discard));
@@ -5425,7 +5425,6 @@ export class MailboxStore {
       const oldAttachmentPaths = message.attachments
         .filter((attachment) => !keepIds.has(attachment.id))
         .map((attachment) => attachment.path);
-      const draftAttachmentPaths = drafts.map((draft) => draft.path);
       let newAttachmentPaths: string[] = [];
       let releasedOwned: StoredDraft[] = [];
       const updated = yield* Effect.result(
@@ -5434,7 +5433,7 @@ export class MailboxStore {
             const keptAttachments = keepAttachmentIds.flatMap((id) =>
               message.attachments.filter((attachment) => attachment.id === id),
             );
-            const committedDrafts = draftAttachmentPaths.length
+            const committedDrafts = drafts.length
               ? yield* this.#files
                   .commitMessageTransfer(
                     `${message.id}-edit-${randomUUID()}`,
@@ -5442,7 +5441,7 @@ export class MailboxStore {
                     this.#deliveriesOfMessage(message.id).map((candidate) => candidate.recipientAgentId),
                     message.id,
                     new Date().toISOString(),
-                    draftAttachmentPaths,
+                    drafts,
                   )
                   .pipe(toStoredStateFailure)
               : [];
@@ -5550,7 +5549,7 @@ export class MailboxStore {
         this.#deliveriesOfMessage(message.id).map((candidate) => candidate.recipientAgentId),
         message.id,
         new Date().toISOString(),
-        [...input.sourcePaths],
+        input.sourcePaths,
       )
       .pipe(toStoredStateFailure);
     const previous = { text: message.text, attachments: message.attachments, messaging: message.messaging };

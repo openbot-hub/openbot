@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { attachmentReferences, serializeAttachmentReference } from "@openbot/contracts/attachment-references";
 import { redactText } from "@openbot/logging";
 import { AttachmentFiles, type StoredAttachment } from "../src/backend/attachment-files";
@@ -26,7 +26,9 @@ const storedNames = [
   ["a\u{E0068}\u{E0069}b.md", "ab.md"],
   ["invoice\u202Egpj.md", "invoicegpj.md"],
   ['a<b>c|d?e*f:g"h.md', "a-b-c-d-e-f-g-h.md"],
-  ["x$(id)`y`'z'%20.md", "x-(id)-y-z-20.md"],
+  ["$Hero.png", "$Hero.png", "-Hero.png"],
+  ["!$Gate.png", "!$Gate.png", "!-Gate.png"],
+  ["x$(id)`y`'z'%20.md", "x$(id)`y`'z'%20.md", "x-(id)-y-z-20.md"],
   ["report[1].md", "report-1-.md"],
   ["Screenshot 3.45.12\u202FPM.md", "Screenshot 3.45.12 PM.md"],
   ["Price\u00A0list.md", "Price list.md"],
@@ -35,6 +37,7 @@ const storedNames = [
   ["notes.md..", "notes.md"],
   [`${"🏝️".repeat(80)}.md`, `${"🏝️".repeat(33)}.md`],
 ] as const;
+const sentNames = ["$Hero.png", "-Hero.png", "$Hero.png"];
 
 async function aliases(directory: string, a: string, b: string) {
   await mkdir(directory);
@@ -80,8 +83,8 @@ async function verifyFile(
   await checkBytes(resolved.path);
 }
 
-function manifestEntry({ id, name, size, kind, mimeType, previewKind, sha256 }: StoredAttachment) {
-  return { id, name, relativePath: name, size, kind, mimeType, previewKind, sha256 };
+function manifestEntry({ id, name, path, size, kind, mimeType, previewKind, sha256 }: StoredAttachment) {
+  return { id, name, relativePath: basename(path), size, kind, mimeType, previewKind, sha256 };
 }
 
 async function checkFolder(path: string, expected: string[]) {
@@ -142,7 +145,7 @@ async function transfer(root: string) {
   const folder = files.transferRoot(transferId);
   const index = ".openbot-transfer.json";
   await checkFolder(join(sharedRoot, "Transfers"), [transferId]);
-  await checkFolder(folder, [...filenames, index]);
+  await checkFolder(folder, [...committed.map(({ path }) => basename(path)), index]);
   const manifest = JSON.parse(await readFile(join(folder, index), "utf8"));
   assert.deepEqual(manifest, {
     ...metadata,
@@ -160,7 +163,7 @@ async function checkStoredNames(root: string) {
   const bytes = Buffer.from("# Source\n");
   await writeFile(path, bytes);
   const checked = [];
-  for (const [given, expected] of storedNames) {
+  for (const [given, expected, onDisk = expected] of storedNames) {
     const [draft] = await runCauseEffect(files.prepareDrafts([], [{ name: given, mimeType: "text/markdown", bytes }]));
     const handle = await open(path, "r");
     const [generated] = await runCauseEffect(files.stageGenerated({ sources: [{ path: given, handle }] })).finally(() =>
@@ -169,7 +172,7 @@ async function checkStoredNames(root: string) {
     assert.ok(draft && generated);
     for (const stored of [draft, generated]) {
       assert.equal(stored.name, expected);
-      assert.equal(basename(stored.path), expected);
+      assert.equal(basename(stored.path), onDisk);
       assert.equal(attachmentReferences(serializeAttachmentReference(stored.name, stored.id))[0]?.name, expected);
     }
     assert.ok(await runCauseEffect(files.resolveDraft(draft)));
@@ -177,8 +180,30 @@ async function checkStoredNames(root: string) {
     const exported = await runCauseEffect(files.exportAttachment(generated));
     assert.ok(exported);
     const archiveName = basename(exported.relativePath);
-    assert.ok(archiveName.endsWith(".md") && Buffer.byteLength(archiveName) <= 255);
-    checked.push({ given, stored: expected, archiveNameBytes: Buffer.byteLength(archiveName) });
+    assert.ok(archiveName.endsWith(extname(given.replace(/\.+$/u, ""))) && Buffer.byteLength(archiveName) <= 255);
+    assert.ok(!/[$`'%]/u.test(archiveName));
+    checked.push({ given, stored: expected, onDisk, archiveNameBytes: Buffer.byteLength(archiveName) });
+  }
+  const drafts = await runCauseEffect(
+    files.prepareDrafts(
+      [],
+      sentNames.map((name) => ({ name, mimeType: "image/png", bytes: Buffer.from(name) })),
+    ),
+  );
+  const sent = await runCauseEffect(
+    files.commitMessageTransfer("names", { kind: "user" }, ["recipient"], "names", new Date().toISOString(), drafts),
+  );
+  assert.deepEqual(
+    sent.map(({ name }) => name),
+    ["$Hero.png", "-Hero.png", "$Hero-2.png"],
+  );
+  assert.deepEqual(
+    sent.map(({ path }) => basename(path)),
+    ["-Hero.png", "-Hero-2.png", "-Hero-2-2.png"],
+  );
+  for (const [position, stored] of sent.entries()) {
+    assert.ok(await runCauseEffect(files.resolveTransfer(stored)));
+    assert.equal(await readFile(stored.path, "utf8"), sentNames[position]);
   }
   return checked;
 }
