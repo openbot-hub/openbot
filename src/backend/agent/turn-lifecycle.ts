@@ -7010,7 +7010,7 @@ export class TurnLifecycle {
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const resultSent = (delivery: QueueDelivery) =>
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
-        this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
+        this.#sendsResult(agentId, turnId, delivery, deliveries, writtenResult(answerText));
       const runWaits =
         questionedFailure !== undefined &&
         (deliveries.some(({ delivery }) => this.#hooks.channelWaitsForMember(delivery.id)) ||
@@ -7382,7 +7382,7 @@ export class TurnLifecycle {
             this.#servesTeammateThread(agentId, laneTaskId)) &&
           terminal === "completed"
         ) {
-          const resultText = quiet ? answerText : latestAssistant?.text;
+          const resultText = writtenResult(quiet ? answerText : latestAssistant?.text);
           const noResultFor = (withoutEvidence: string | null) =>
             noResultNote(
               snapshot.messages,
@@ -7488,7 +7488,7 @@ export class TurnLifecycle {
         !noUpdateCalled &&
         (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
-        const laterText = answerText?.trim() ? answerText : undefined;
+        const laterText = answerText?.trim() ? writtenResult(answerText) : undefined;
         const stillWorks = this.#waitingThreads.has(threadId);
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
@@ -9570,6 +9570,10 @@ function writtenAnswers(messages: readonly ConversationMessage[], turnIds: reado
     const text = latestTurnAnswer(messages, turnId)?.text;
     return text && !addsNoResult(text) ? [text] : [];
   });
+}
+
+function writtenResult(text: string | undefined): string | undefined {
+  return text === undefined || isNoUpdateAnswer(text) ? undefined : text;
 }
 
 function addsNoResult(text: string): boolean {
