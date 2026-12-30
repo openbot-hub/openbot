@@ -11819,7 +11819,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #archiveCodexSession(task: AgentThreadRecord): void {
     const agent = this.#agentOnThread(task.agentId, task.threadId);
-    const client = agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : null;
+    const client =
+      agent?.provider === "codex" ? this.#providers.runningAgentClient(agent) : this.#providers.currentClient("codex");
     this.#runCodexArchive(this.#threads.archiveCodexSession(task.agentId, task.threadId, client));
   }
 
