@@ -2341,6 +2341,8 @@ export class DrainScheduler {
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const sessionInUse = error instanceof MuseSessionInUseError;
           const processLimited = error instanceof ProcessLimitStartError;
+          const setupFailed = error instanceof RetryableSessionSetupError && !isPlanLimitDiagnostic(error.message);
+          const messageSetupFailed = setupFailed && delivery.sender.kind !== "routine";
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
           const retryLimit =
@@ -2351,12 +2353,14 @@ export class DrainScheduler {
               settingsConflict ||
               sessionInUse ||
               processLimited ||
+              (messageSetupFailed && !leavesMoveUp) ||
               isRequestTimeout(error, "thread/resume")) &&
-            this.#mayRetryResume(
-              delivery.recipientAgentId,
-              laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
-              retryLimit,
-            );
+            ((messageSetupFailed && this.#busyRetryEntry(delivery.recipientAgentId).waiting) ||
+              this.#mayRetryResume(
+                delivery.recipientAgentId,
+                laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
+                retryLimit,
+              ));
           if (
             error instanceof ProviderTurnActiveError ||
             resumeTimedOut ||
@@ -2386,8 +2390,16 @@ export class DrainScheduler {
                       ? "Another Muse process still held the session. Its messages try again."
                       : processLimited
                         ? "The system refused to start the provider. Its messages try again."
-                        : "A session did not open in time. Its messages try again.",
-                { agentId: delivery.recipientAgentId, provider: error.providerName },
+                        : error instanceof RetryableSessionSetupError
+                          ? "The provider could not open a session. Its messages try again."
+                          : "A session did not open in time. Its messages try again.",
+                error instanceof RetryableSessionSetupError
+                  ? {
+                      agentId: delivery.recipientAgentId,
+                      provider: recipient?.provider,
+                      reason: this.#hooks.redactMcp(error.message),
+                    }
+                  : { agentId: delivery.recipientAgentId, provider: error.providerName },
               );
             if (error instanceof ProviderSessionBusyError || resumeTimedOut)
               yield* this.#retryBusySession(delivery.recipientAgentId);
@@ -2451,10 +2463,7 @@ export class DrainScheduler {
           const savedSessionOpenTimedOut = error instanceof ProviderSavedSessionOpenTimedOutError;
           const windowsBlock = error instanceof WindowsBlockedStartError ? error : null;
           const blockLog = windowsBlock ? { cause: this.#hooks.redactMcp(windowsBlock.startError.message) } : {};
-          const sessionSetupFailed =
-            delivery.sender.kind === "routine" &&
-            error instanceof RetryableSessionSetupError &&
-            !isPlanLimitDiagnostic(error.message);
+          const sessionSetupFailed = setupFailed && delivery.sender.kind === "routine";
           if (
             (providerStartFailed ||
               sessionOpenTimedOut ||
@@ -2587,7 +2596,7 @@ export class DrainScheduler {
                 : isRequestTimeout(error, "thread/resume")
                   ? "error.provider.sessionResumeTimedOut"
                   : null;
-          const stoppedReason = sessionSetupFailed
+          const stoppedReason = setupFailed
             ? error.recoveryMessage
             : stoppedKey && recipient
               ? sourceText(stoppedKey, { provider: agentProviderName(recipient.provider) })
@@ -2648,7 +2657,11 @@ export class DrainScheduler {
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
           const reported = this.#replyRetry.tried(delivery.id);
           if (!this.#scheduleReplyRetry(delivery, error))
-            yield* this.#giveUpStart(delivery.id, delivery.recipientAgentId, windowsBlock !== null || processLimited);
+            yield* this.#giveUpStart(
+              delivery.id,
+              delivery.recipientAgentId,
+              windowsBlock !== null || processLimited || messageSetupFailed,
+            );
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
