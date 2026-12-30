@@ -128,7 +128,7 @@ export function threadIdsOnScreen(
   return [tabs.activeId(agentId), ...tabs.sideIds(agentId).filter((id) => id === inPanel)];
 }
 
-function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {
+export function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {
   const inMainThread = (request: { agentId: string; threadId?: string | undefined }) =>
     request.agentId === agent.id && request.threadId === agent.threadId;
   return waits.prompts.some(inMainThread) || waits.takeovers.some(inMainThread) || waits.approvals.some(inMainThread);

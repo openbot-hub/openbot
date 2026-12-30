@@ -47,7 +47,11 @@ import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/B
 import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { threadLists } from "@openbot/ui/features/conversation/threads/thread-items";
-import { DRAFT_THREAD_ID, type ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
+import {
+  DRAFT_THREAD_ID,
+  MAIN_THREAD_ID,
+  type ThreadItem,
+} from "@openbot/ui/features/conversation/threads/thread-types";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits, sidebarUnreadBadge } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
@@ -67,7 +71,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { createAgentActivity } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
-import { sideThreadToOpen, threadWaitsOf, waitingSideThread } from "../agents/agent-thread-attention";
+import { mainThreadWaits, sideThreadToOpen, threadWaitsOf, waitingSideThread } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import {
@@ -811,12 +815,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       }
     },
     mainTabOf(agentId: string): string | undefined {
-      return sideThreadToOpen(
-        agentTasks,
-        agentList().find((agent) => agent.id === agentId),
-        threadWaits(),
-        agentStates()[agentId],
-      )?.id;
+      const agent = agentList().find((item) => item.id === agentId);
+      if (agent && mainThreadWaits(agent, threadWaits())) return MAIN_THREAD_ID;
+      return sideThreadToOpen(agentTasks, agent, threadWaits(), agentStates()[agentId])?.id;
     },
     add(seat: AgentDockSeatRef) {
       if (!seated(seat)) saveSeats([...seatRefs(), { kind: seat.kind, id: seat.id }]);

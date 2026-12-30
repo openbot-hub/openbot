@@ -280,7 +280,10 @@ export function AgentDockChat(props: {
     const current = shownApproval();
     return current ? `${current.approval.agentId}:${current.approval.requestId}:${current.attempt}` : undefined;
   };
-  const prompt = () => (props.answers ? (props.chat.prompt ?? undefined) : undefined);
+  const prompt = () => {
+    const current = props.answers ? (props.chat.prompt ?? undefined) : undefined;
+    return current?.questions.some((question) => question.isSecret) ? undefined : current;
+  };
   const promptKey = () => {
     const current = prompt();
     return current ? `${current.agentId}:${current.requestId}:${current.attempt}` : undefined;
