@@ -358,6 +358,8 @@ export const messages = {
     "Model ini tidak dapat membaca file atau gambar di obrolan ini. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model yang dapat membaca file. Jika Anda menambahkan model ini ke penyedia khusus, hapus centang Gambar di bagian Input pada pengaturannya.",
   "error.provider.opencodeOutOfMemory":
     "Server model kehabisan memori untuk obrolan ini. Mulai obrolan baru atau muat model dengan konteks lebih pendek dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Server model kehabisan konteks kosong, mungkin karena obrolan lain memakainya pada saat yang sama. Tunggu sampai selesai, lalu coba lagi. Jika ini terjadi lagi dan Anda menjalankan modelnya sendiri, muat model dengan konteks lebih panjang.",
   "error.provider.opencodeContextTooSmall":
     "Obrolan ini melebihi kapasitas jendela konteks model. Di Ollama atau LM Studio, muat model dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot. Anda juga dapat memilih model lebih besar.",
   "error.provider.customEndpointContextTooSmall":

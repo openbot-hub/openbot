@@ -373,6 +373,8 @@ export const messages = {
     "Ce modèle ne peut pas lire un fichier ou une image de cette conversation. OpenBot a démarré une nouvelle session OpenCode avec l’historique de la conversation. Envoyez à nouveau votre message sans le fichier, ou choisissez un modèle qui sait lire les fichiers. Si vous avez ajouté ce modèle à un fournisseur personnalisé, décochez « Images » dans « Accepte » dans ses réglages.",
   "error.provider.opencodeOutOfMemory":
     "Le serveur du modèle manque de mémoire pour cette conversation. Commencez une nouvelle conversation, ou chargez le modèle avec un contexte plus court, puis saisissez la même fenêtre dans les réglages de son fournisseur dans OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Le serveur du modèle n’a plus de contexte libre, sans doute parce que d’autres conversations l’utilisaient en même temps. Attendez qu’elles se terminent, puis réessayez. Si cela se reproduit et que vous hébergez le modèle, chargez-le avec un contexte plus long.",
   "error.provider.opencodeContextTooSmall":
     "Cette conversation ne tient pas dans la fenêtre de contexte du modèle. Dans Ollama ou LM Studio, chargez le modèle avec un contexte plus long, puis saisissez la même fenêtre dans les réglages de son fournisseur dans OpenBot. Ou choisissez un modèle plus grand.",
   "error.provider.customEndpointContextTooSmall":

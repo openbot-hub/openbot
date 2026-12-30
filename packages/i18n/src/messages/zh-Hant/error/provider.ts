@@ -314,6 +314,8 @@ export const messages = {
     "此模型無法讀取該對話中的檔案或圖片。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請不帶檔案重新發送訊息，或選擇能讀取檔案的模型。如果你把此模型新增到了自定義供應商，請在其設定的「接受」中取消勾選「圖片」。",
   "error.provider.opencodeOutOfMemory":
     "模型伺服器的記憶體不足以處理此聊天。請開始新的聊天，或以更小的上下文長度載入模型，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。",
+  "error.provider.modelServerContextFull":
+    "模型伺服器沒有可用的上下文了，可能是因為其他聊天同時在使用它。請等它們完成後重試。如果再次出現此問題，並且模型由你自己執行，請以更大的上下文長度載入模型。",
   "error.provider.opencodeContextTooSmall":
     "此聊天超出了模型的上下文視窗。請在 Ollama 或 LM Studio 中以更大的上下文長度載入模型，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。或者選擇更大的模型。",
   "error.provider.customEndpointContextTooSmall":
