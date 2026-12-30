@@ -132,6 +132,13 @@ const WIDGET_ATTENTION_NAMES = 3;
 const WIDGET_NEEDS_YOU_ROWS = 3;
 const WIDGET_TEXT_LIMIT = 240;
 
+export function selectFavoriteWidgetAgents<Agent extends { pinned?: boolean }>(agents: readonly Agent[]): Agent[] {
+  return [...agents.filter((agent) => agent.pinned), ...agents.filter((agent) => !agent.pinned)].slice(
+    0,
+    WIDGET_AGENT_LIMIT,
+  );
+}
+
 interface WidgetAvatarSource {
   serverId: string;
   agentId: string;
@@ -159,6 +166,7 @@ interface WidgetShortcutAgent {
 
 export interface WidgetPropsInput {
   status: WidgetStatus;
+  appLockOn?: boolean;
   snapshot: WatchSnapshot | null;
   shortcutAgent: WidgetShortcutAgent | null;
   shortcutAgentChoosable: boolean;
@@ -244,7 +252,14 @@ function widgetAgent(input: WidgetPropsInput, agent: WatchAgent, servers: number
   };
 }
 
-function notice(status: WidgetStatus, t: MobileText["t"]): Pick<WidgetCommonProps, "notice"> {
+function notice(
+  status: WidgetStatus,
+  appLockOn: boolean | undefined,
+  t: MobileText["t"],
+): Pick<WidgetCommonProps, "notice"> {
+  if (status === "locked" && appLockOn) {
+    return { notice: { title: t("mobile.widget.appLock.title"), detail: t("mobile.widget.appLock.detail") } };
+  }
   if (status === "locked") {
     return { notice: { title: t("mobile.widget.locked.title"), detail: t("mobile.widget.locked.detail") } };
   }
@@ -347,7 +362,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
   const generatedAt = ready?.generatedAt ?? input.now;
   const common: WidgetCommonProps = {
     status,
-    ...notice(status, t),
+    ...notice(status, input.appLockOn, t),
     dir: input.dir,
     updated: t("mobile.widget.updated", {
       time: input.text.format.date(new Date(generatedAt), { hour: "2-digit", minute: "2-digit" }),
@@ -359,7 +374,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
   const noReply = t("mobile.widget.chats.noReply");
   const toWidget = (agent: WatchAgent) => widgetAgent(input, agent, servers, noReply);
   const waiting = agents.filter((agent) => agent.wait !== null);
-  const favorites = [...agents.filter((agent) => agent.pinned), ...agents.filter((agent) => !agent.pinned)];
+  const favorites = selectFavoriteWidgetAgents(agents);
   const recent = agents
     .filter((agent) => agent.updatedAt !== undefined || agent.state === "working")
     .sort((left, right) => (right.updatedAt ?? input.now) - (left.updatedAt ?? input.now));
@@ -400,7 +415,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
           })
         : t("mobile.widget.needsYou.clear"),
       attentionUrl: waiting[0] ? widgetChatUrl(waiting[0].serverId, waiting[0].id) : common.homeUrl,
-      agents: favorites.slice(0, WIDGET_AGENT_LIMIT).map(toWidget),
+      agents: favorites.map(toWidget),
     },
     recentChats: {
       ...common,

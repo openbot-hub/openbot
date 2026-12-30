@@ -59,7 +59,7 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
 }
 
 const LAST_SHORTCUT = 9;
-const UI_BLOCK_EARLY_POINTER_MS = 500;
+export const UI_BLOCK_EARLY_POINTER_MS = 500;
 
 export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => boolean): void {
   const shownAt = performance.now();
@@ -82,6 +82,15 @@ export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => b
     },
     { capture: true },
   );
+}
+
+export function choiceNamed(
+  typed: string,
+  options: readonly { label: string }[] | null | undefined,
+  shown: (label: string) => string,
+): string {
+  const name = typed.trim().toLowerCase();
+  return options?.find(({ label }) => shown(label).toLowerCase() === name)?.label ?? typed;
 }
 
 export function lastOptionShortcut(count: number) {

@@ -16,6 +16,8 @@ export const TEAM_PROTOCOL_V2_MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES = 250 * 1024 * 1024;
 export const TEAM_PROTOCOL_V2_MAX_BINARY_FRAME_BYTES = 64 * 1024;
 export const TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES = 2 * 1024 * 1024;
+export const TEAM_PROTOCOL_V2_MAX_JSON_DEPTH = 32;
+export const TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES = 10_000;
 export const TEAM_PROTOCOL_V2_INITIAL_SYNC_LIMIT = 256;
 export const TEAM_PROTOCOL_V2_INLINE_CAPABILITY_LIMIT = TEAM_PROTOCOL_CAPABILITY_LIMITS[10];
 
@@ -377,7 +379,7 @@ export function encodeTeamProtocolV2Frame(
   )
     encoded = JSON.stringify(decodeTeamProtocolV2EventFrame(frame));
   else encoded = JSON.stringify(decodeTeamProtocolV2FileControlFrame(frame, fileRequestId));
-  if (byteLength(encoded) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) throw invalid("JSON frame size");
+  if (exceedsMaxJsonFrameBytes(encoded)) throw invalid("JSON frame size");
   return encoded;
 }
 
@@ -410,7 +412,7 @@ export function encodeTeamProtocolV2FileChunk(
 ): Uint8Array {
   if (!identifier(chunk.transferId) || !offset(chunk.offset) || !(chunk.bytes instanceof Uint8Array))
     throw invalid("file chunk");
-  const transferId = new TextEncoder().encode(chunk.transferId);
+  const transferId = utf8Encoder.encode(chunk.transferId);
   const frameSize = 10 + transferId.byteLength + chunk.bytes.byteLength;
   const limit = Math.min(TEAM_PROTOCOL_V2_MAX_BINARY_FRAME_BYTES, maximumMessageSize);
   if (frameSize > limit || chunk.bytes.byteLength === 0) throw invalid("file chunk size");
@@ -421,6 +423,13 @@ export function encodeTeamProtocolV2FileChunk(
   new DataView(output.buffer).setBigUint64(2 + transferId.byteLength, BigInt(chunk.offset));
   output.set(chunk.bytes, 10 + transferId.byteLength);
   return output;
+}
+
+let utf8Decoder: TextDecoder | null = null;
+
+function decodeUtf8Strict(bytes: Uint8Array): string {
+  utf8Decoder ??= new TextDecoder("utf-8", { fatal: true });
+  return utf8Decoder.decode(bytes);
 }
 
 export function decodeTeamProtocolV2FileChunk(value: ArrayBuffer | Uint8Array): TeamProtocolV2FileChunk {
@@ -435,12 +444,12 @@ export function decodeTeamProtocolV2FileChunk(value: ArrayBuffer | Uint8Array): 
   const identifierLength = frame[1] ?? 0;
   const payloadOffset = 10 + identifierLength;
   if (identifierLength === 0 || payloadOffset >= frame.byteLength) throw invalid("file chunk");
-  const transferId = new TextDecoder("utf-8", { fatal: true }).decode(frame.subarray(2, 2 + identifierLength));
+  const transferId = decodeUtf8Strict(frame.subarray(2, 2 + identifierLength));
   const decodedOffset = Number(
     new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getBigUint64(2 + identifierLength),
   );
   if (!identifier(transferId) || !offset(decodedOffset)) throw invalid("file chunk");
-  return { transferId, offset: decodedOffset, bytes: frame.slice(payloadOffset) };
+  return { transferId, offset: decodedOffset, bytes: frame.subarray(payloadOffset) };
 }
 
 function isError(value: unknown): value is TeamProtocolV2Error {
@@ -484,23 +493,29 @@ function offset(value: unknown): value is number {
 }
 
 function isJson(value: unknown, depth = 0): value is TeamProtocolV2Json {
-  if (depth > 32) return false;
+  if (depth > TEAM_PROTOCOL_V2_MAX_JSON_DEPTH) return false;
   if (value === null || isBoolean(value) || isString(value)) return true;
   if (isNumber(value)) return Number.isFinite(value);
-  if (Array.isArray(value)) return value.length <= 10_000 && value.every((item) => isJson(item, depth + 1));
-  if (!isDynamicRecord(value) || Object.keys(value).length > 10_000) return false;
+  if (Array.isArray(value))
+    return value.length <= TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES && value.every((item) => isJson(item, depth + 1));
+  if (!isDynamicRecord(value) || Object.keys(value).length > TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES) return false;
   return Object.values(value).every((item) => isJson(item, depth + 1));
 }
 
 function decodeJsonFrame(value: unknown): DynamicRecord | null {
   if (!isString(value)) return isDynamicRecord(value) ? value : null;
-  if (byteLength(value) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) throw invalid("JSON frame size");
+  if (exceedsMaxJsonFrameBytes(value)) throw invalid("JSON frame size");
   const parsed = parseJsonValue(value);
   return isDynamicRecord(parsed) ? parsed : null;
 }
 
-function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
+const utf8Encoder = new TextEncoder();
+
+function exceedsMaxJsonFrameBytes(value: string): boolean {
+  return (
+    value.length * 3 > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES &&
+    utf8Encoder.encode(value).byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
+  );
 }
 
 function invalid(name: string): Error {

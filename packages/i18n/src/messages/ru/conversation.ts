@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Модели появятся после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
-  "conversation.header.modelAfterThreads": "После боковых тредов",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterWork": "После другой работы",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} начнёт, когда агент закончит другую работу, например боковой тред или задачу в канале. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterBackground": "После фоновой работы",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} начнёт, когда фоновая работа завершится. До тех пор на новые сообщения отвечает {running}.",
   "conversation.header.modelKeepRunning": "Оставить {running}",
   "conversation.header.modelSwitching": "Переключение…",
   "conversation.sidePanel.label": "Боковая панель",
@@ -190,9 +193,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Нажми и говори",
   "conversation.voice.holdToTalk": "Удерживайте и говорите",
   "conversation.voice.downloading": "Подготовка {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос Codex",
+  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT не скачан на компьютер, на котором работает этот агент. В этом разговоре используется голос OpenBot.",
+  "conversation.voice.geminiFallback.title": "В этом разговоре используется голос OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Этот сервер не поддерживает живой голос Gemini в ветках. Обновите OpenBot на компьютере, где он работает.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot не удалось проверить, может ли этот агент использовать живой голос Gemini. Повторите попытку позже.",
   "conversation.voice.spaceKey": "Пробел",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -211,6 +219,8 @@ export const messages = {
   "conversation.voice.wordsKept": "Агент не получил ваши последние слова. Они в поле сообщения его чата.",
   "conversation.voice.notSent": "Сообщение не отправлено. Скажите ещё раз.",
   "conversation.voice.openSettings": "Настройки голоса",
+  "conversation.voice.chooseAccountLink": "Выберите другой",
+  "conversation.voice.signInAgainLink": "войдите снова",
   "conversation.voice.replyFailed": "Агент не смог ответить. Причина указана в чате.",
   "conversation.voice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "conversation.speech.label": "{name} читает ответ вслух",

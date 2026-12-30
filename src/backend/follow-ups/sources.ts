@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  AGENT_EXCHANGE_ITEM_TYPE,
   type AgentSummary,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
@@ -179,7 +180,10 @@ const acknowledgements = new Set([
 ]);
 
 const ANSWERED_TEXT = 500;
+export const PROACTIVE_TURN_PREFIX = "proactive-";
+type ReviewSource = ReviewInput["sources"][number];
 const REPLY_ITEM_TYPES = new Set([undefined, "agentMessage", "final_answer"]);
+const RESULT_ITEM_TYPES = new Set([...REPLY_ITEM_TYPES, AGENT_EXCHANGE_ITEM_TYPE]);
 const WORK_ITEM_TYPES = new Set([
   "commentary",
   "image_generation",
@@ -226,7 +230,13 @@ export function messageOwner(message: ConversationMessage): string | null {
 }
 
 export function isAgentResult(message: ConversationMessage): boolean {
-  if (message.status !== "completed" || message.itemType || message.routine || !message.text.trim()) return false;
+  if (
+    message.status !== "completed" ||
+    !RESULT_ITEM_TYPES.has(message.itemType) ||
+    message.routine ||
+    !message.text.trim()
+  )
+    return false;
   return message.source === "agent" || (message.author === "assistant" && message.source !== "system");
 }
 
@@ -250,20 +260,64 @@ function isWorkOrNote(message: ConversationMessage) {
   return author === "assistant" && WORK_ITEM_TYPES.has(itemType);
 }
 
+function excerpt(value: string) {
+  const text = value.trim();
+  if (text.length <= ANSWERED_TEXT) return text;
+  const half = ANSWERED_TEXT / 2 - 2;
+  return `${text.slice(0, half)} … ${text.slice(-half)}`;
+}
+
 export function chatContext(
   message: ConversationMessage,
   earlier: readonly ConversationMessage[],
   redact: (text: string) => string,
-): Pick<ReviewInput["sources"][number], "agentMessage" | "continues"> {
+): Pick<ReviewSource, "agentMessage" | "continues"> {
   const previous = earlier.findLast((row) => row.createdAt <= message.createdAt && !isWorkOrNote(row));
   if (!previous || (message.replyToMessageId && message.replyToMessageId !== previous.id)) return {};
   const owner = messageOwner(previous);
   if (owner && owner === messageOwner(message)) return { continues: previous.id };
   if (!isAgentReply(previous)) return {};
-  const text = redact(previous.text).trim();
-  if (text.length <= ANSWERED_TEXT) return { agentMessage: text };
-  const half = ANSWERED_TEXT / 2 - 2;
-  return { agentMessage: `${text.slice(0, half)} … ${text.slice(-half)}` };
+  return { agentMessage: excerpt(redact(previous.text)) };
+}
+
+export interface ChatRow {
+  id: string;
+  from: "user" | "agent" | "answered question" | "automatic suggestion";
+  text: string;
+}
+
+export function chatRows(
+  messages: readonly ConversationMessage[],
+  senders: readonly string[],
+  redact: (text: string) => string,
+): ChatRow[] {
+  let own = true;
+  return messages.flatMap((message): ChatRow[] => {
+    const { id, author, source, senderMember, turnId, text, itemType, questionPrompt, uiBlock } = message;
+    const owner = messageOwner(message);
+    if (author === "user" && source === "user")
+      own = senders.includes(senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+    if (!own) return [];
+    if (turnId?.startsWith(PROACTIVE_TURN_PREFIX))
+      return [{ id, from: "automatic suggestion", text: excerpt(redact(text)) }];
+    const answered = itemType === "question_prompt" && !uiBlock && questionPrompt?.resolution?.status === "answered";
+    const from = owner ? "user" : answered ? "answered question" : isAgentReply(message) ? "agent" : null;
+    return from ? [{ id, from, text: excerpt(redact(text)) }] : [];
+  });
+}
+
+export function agentAnswer(rows: readonly ChatRow[], messageId: string): Pick<ReviewSource, "agentAnswer"> {
+  const start = rows.findIndex(({ id }) => id === messageId);
+  if (start < 0) return {};
+  const later = rows.slice(start + 1);
+  const next = later.findIndex(
+    ({ from, text }) => from === "automatic suggestion" || (from === "user" && canReviewText(text)),
+  );
+  const answers = later.slice(0, next < 0 ? undefined : next);
+  const last = answers.at(-1);
+  if (!last || !answers.some(({ from }) => from === "agent")) return {};
+  const text = answers.length > 1 ? answers.map(({ from, text }) => `${from}: ${text}`).join("\n") : last.text;
+  return { agentAnswer: { id: text.length > ANSWERED_TEXT ? messageId : last.id, text: excerpt(text) } };
 }
 
 export function chatSignal(agent: AgentSummary, message: ConversationMessage): FollowUpSignal {
@@ -321,6 +375,7 @@ export function recentSignals(
           (message) =>
             senders.includes(messageOwner(message) ?? "") &&
             canReviewText(message.text) &&
+            message.delivery?.status !== "queued" &&
             Date.parse(message.createdAt) >= now - 7 * DAY,
         )
         .map((message) => chatSignal(agent, message));
@@ -434,7 +489,18 @@ export function recordReview(state: FollowUpState, signal: FollowUpSignal, now: 
 
 export const awaitsRetry = (signal: FollowUpSignal) => !!signal.tries;
 
-export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
+export const isChatSignal = (signal: FollowUpSignal) => !signal.mail && !signal.result;
+
+export function waitsForChat(signal: FollowUpSignal, pending: readonly FollowUpSignal[]) {
+  const { agentId, waitsFor } = signal;
+  return (
+    !!waitsFor &&
+    pending.some((chat) => isChatSignal(chat) && chat.agentId === agentId && waitsFor.includes(chat.messageId))
+  );
+}
+
+export function reviewSchedule(signals: readonly FollowUpSignal[], at: string) {
+  const pending = signals.filter((signal) => !waitsForChat(signal, signals));
   const collect = new Map<string, string>();
   const retry = new Map<string, string>();
   const batchKey = ({ agentId, result }: FollowUpSignal) => JSON.stringify([agentId, result === true]);
@@ -526,8 +592,9 @@ export function enqueue(
     : [...state.pending.map((signal) => ({ ...signal, collectUntil: undefined })), ...add];
   const capacity = Math.max(0, FOLLOW_UP_LIMITS.pending - (state.parked?.pending.length ?? 0));
   while (pending.length > capacity) {
+    const result = pending.findIndex((input) => input.result);
     const mail = pending.findIndex((input) => input.mail !== null);
-    pending.splice(Math.max(0, mail), 1);
+    pending.splice(result < 0 ? Math.max(0, mail) : result, 1);
   }
   const reviewAt = reviewSchedule(pending, iso(now)).next;
   return { ...state, pending, reviewAt };

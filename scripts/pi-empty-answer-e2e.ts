@@ -155,6 +155,12 @@ try {
   expectAnswer("an answer after a memory search", memorySearch, "completed", [], "Done.");
   if (!memorySearch.steps.includes(sourceText("status.agent.memoriesSearching")))
     report.failures.push(`a memory search: the steps are ${JSON.stringify(memorySearch.steps)}.`);
+  expectAnswer(
+    "only a reaction in a full session",
+    await runCase(`REACT-WITH ${piOpenBot}__${reactionTool} IN-FULL-CHAT`),
+    "completed",
+    [],
+  );
   for (const [tool, recognized] of [
     [`${piOpenBot}__routine_no_update`, true],
     [`${userServer}__routine_no_update`, false],
@@ -163,8 +169,8 @@ try {
     report.storedNoUpdateCalls[tool] = stored;
     if (stored !== recognized) report.failures.push(`a stored ${tool} call: recognized is ${stored}.`);
   }
-  expectAnswer("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
-  expectAnswer("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER]);
+  expectAnswer("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expectAnswer("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER], null, 2);
   expectAnswer("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
   expectAnswer("a command that Pi handles", await runCase("/reload"), "completed", []);
   expectAnswer("an unread request body", await runCase("UNREAD-BODY"), "completed", [], "Done.", 2);
@@ -234,18 +240,55 @@ try {
     ["STOPPED", "completed", [], "Done.", 2],
     ["RETRIED", "completed", [], "Done.", 2],
     ["AGAIN", "failed", [NO_ANSWER], null, 2],
-    ["BUSY", "failed", [NO_ANSWER], null, 1],
+    ["BUSY", "completed", [], "Done.", 2],
     ["ANSWERED", "completed", [], "Done.", 1],
     ["STEPSTOPPED", "completed", [NO_ANSWER_AFTER_STEPS], null, 1],
+    ["STEPOVERFLOWSTOPPED", "completed", [], "Done.", 2],
+    ["STEPTRUNCATED", "completed", [], "Done.", 2],
   ] as const) {
     const text = `FULL-SESSION-${name}`;
     const label = `a full session with no model error (${name})`;
     expectAnswer(label, await runCase(text), status, expectedErrors, lastAnswer, runs);
     const sent = promptEntries().filter((entry) => entry.text.includes(text));
-    if (new Set(sent.map((entry) => entry.sessionFile)).size !== runs)
+    if (new Set(sent.map((entry) => entry.sessionFile)).size !== (name === "BUSY" ? 1 : runs))
       report.failures.push(`${label}: it ran in ${JSON.stringify(sent.map((entry) => entry.sessionFile))}.`);
-    if (name === "STEP" && !/\(completed\)/u.test(sent[1]?.text ?? ""))
+    if (name.startsWith("STEP") && runs === 2 && !/\(completed\)/u.test(sent[1]?.text ?? ""))
       report.failures.push(`${label}: the new session did not get the completed step.`);
+  }
+
+  const thread = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "PLAIN thread" }));
+  await waitForProvider("the thread to end", () => isIdle(agents, agent.id));
+  for (const [name, status, runs] of [
+    ["UPDATEONCE", "completed", 2],
+    ["UPDATEBUSY", "failed", 1],
+  ] as const) {
+    const text = `FULL-SESSION-${name}`;
+    const label = `an informational update in a full session (${name})`;
+    const { messageId } = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        taskId: thread.id,
+        recipientAgentIds: [agent.id],
+        text,
+        expectsReply: false,
+        replyToMessageId: null,
+        idempotencyKey: `message-task:${name}`,
+      }),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "PLAIN" }));
+    const deliveryId = mailbox.deliveryForKey(`message-task:${name}`)?.delivery.id;
+    if (!deliveryId) throw new Error(`${label}: ${messageId} has no delivery.`);
+    const delivery = await waitForProvider(`${label} to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && isIdle(agents, agent.id) ? found : null;
+    });
+    const sessions = promptEntries()
+      .filter((entry) => entry.text.includes(text))
+      .map((entry) => entry.sessionFile);
+    if (delivery.status !== status || sessions.length !== runs || new Set(sessions).size !== runs)
+      report.failures.push(`${label}: ${delivery.status} with ${delivery.error} after ${sessions.length} runs.`);
+    if (status === "failed" && !delivery.error?.includes(NO_ANSWER))
+      report.failures.push(`${label}: the reason is ${delivery.error}.`);
   }
 
   const guarded = await runCauseEffect(
@@ -298,6 +341,26 @@ try {
       `REFUSAL-400 ${Buffer.from(refusal).toString("base64url")}`,
       "failed",
       refusedText,
+    );
+  const serviceText = sourceText("error.provider.modelServiceFailure", { provider: DISPLAY_NAME });
+  for (const failure of ["550 status code (no body)", '503: {"message":"Model overloaded"}'])
+    await guardedCase(
+      `a service failure: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      serviceText,
+    );
+  const contextFull = '{"code":500,"message":"Context size has been exceeded.","type":"server_error"}';
+  for (const failure of [
+    "Context size has been exceeded.",
+    `500: ${contextFull}`,
+    `Engine protocol predict stream returned an error: ${contextFull}`,
+  ])
+    await guardedCase(
+      `a full context on the model server: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      sourceText("error.provider.modelServerContextFull"),
     );
   for (const reason of [
     "Your organization must be verified to use this model. Click on Verify Organization.",
@@ -405,7 +468,7 @@ try {
   );
   reopened.close();
   for (const [label, notices] of Object.entries(report.failureNotices)) {
-    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER, NO_ANSWER] : expectedNotices;
+    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER] : expectedNotices;
     if (JSON.stringify(notices) !== JSON.stringify(expected))
       report.failures.push(`failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expected)}.`);
   }

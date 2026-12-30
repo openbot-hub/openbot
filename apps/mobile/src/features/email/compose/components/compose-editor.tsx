@@ -47,10 +47,13 @@ import {
   addressList,
   bodyBeforeSignature,
   defaultSignatureId,
+  endsWithSignature,
+  hasMailText,
   isAddressList,
   recipientCount,
+  replacedBody,
+  replacedSignature,
   resignedText,
-  signatureTail,
   signatureText,
   validAddresses,
   withoutSignature,
@@ -198,7 +201,7 @@ export function ComposeEditor({
     setTextState(next);
   }, []);
   const setBody = useCallback(
-    (next: string) => setText(`${next}${signatureTail(textRef.current, signatureRef.current)}`),
+    (next: string) => setText(replacedBody(textRef.current, signatureRef.current, next)),
     [setText],
   );
   const isBlank = () => {
@@ -210,7 +213,7 @@ export function ComposeEditor({
     const current = textRef.current;
     const before = shownSignature.current;
     const resigned = resignedText(current, before, next, isBlank());
-    const updated = resigned ?? (force ? withSignature(bodyBeforeSignature(current).trimEnd(), next) : null);
+    const updated = resigned ?? (force ? replacedSignature(current, next) : null);
     filledText.current = filledText.current === null ? null : resignedText(filledText.current, before, next, true);
     blankText.current = withSignature("", next);
     shownSignature.current = next;
@@ -249,7 +252,7 @@ export function ComposeEditor({
     onBody: setBody,
   });
   const busy = closing || dictation.busy || rewriting;
-  const hasContent = body.trim().length > 0 || hasAttachments;
+  const hasContent = hasMailText(text, signature) || hasAttachments;
   const canSend =
     host !== null &&
     account !== undefined &&
@@ -317,7 +320,7 @@ export function ComposeEditor({
   }, []);
 
   const typed =
-    body.trim() !== "" ||
+    hasMailText(text, signature) ||
     cc.trim() !== "" ||
     bcc.trim() !== "" ||
     (compose && (to.trim() !== "" || subject.trim() !== ""));
@@ -363,7 +366,12 @@ export function ComposeEditor({
       },
     };
     if (!drafts || !contentRef.current || !saverRef.current) {
-      Alert.alert(t("mobile.emailCompose.discardTitle"), t("mobile.emailCompose.discardBody"), [cancel, discardButton]);
+      Alert.alert(
+        t("mobile.emailCompose.discardTitle"),
+        t("mobile.emailCompose.discardBody"),
+        [cancel, discardButton],
+        { cancelable: true },
+      );
       return;
     }
     const saveButton = {
@@ -374,6 +382,7 @@ export function ComposeEditor({
       t("mobile.emailCompose.saveDraftTitle"),
       t("mobile.emailCompose.saveDraftBody"),
       isAndroid ? [cancel, discardButton, saveButton] : [saveButton, discardButton, cancel],
+      { cancelable: true },
     );
   };
   usePreventRemove(unsaved && !released, ({ repeat }) => {
@@ -610,7 +619,7 @@ export function ComposeEditor({
   const previewStyle = templatesOn && template ? template.style : null;
   const logoUri = usePictureUri(serverId, host, previewStyle?.logo ?? null);
   const pictureUri = usePictureUri(serverId, host, previewStyle?.picture ?? null);
-  const signedCard = signedCardOf(signatureCards, signatureId, signatureTail(text, signature) !== "");
+  const signedCard = signedCardOf(signatureCards, signatureId, endsWithSignature(text, signature));
   const cardLogoUri = usePictureUri(serverId, host, signedCard?.logo ?? null);
   const previewCard = useMemo(
     () => (signedCard ? { card: signedCard, logoUri: cardLogoUri } : null),

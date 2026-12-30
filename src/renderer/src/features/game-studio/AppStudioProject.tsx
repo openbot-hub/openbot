@@ -2,6 +2,8 @@ import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { GameProblem, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { toast } from "@openbot/ui";
+import type { ChatVisualPick } from "@openbot/ui/features/conversation/ChatVisual";
+import { quotedAppText } from "@openbot/ui/features/game-studio/pointed-request";
 import { StudioHistory } from "@openbot/ui/features/game-studio/StudioHistory";
 import { StudioProjectView } from "@openbot/ui/features/game-studio/StudioProjectView";
 import { useText } from "@openbot/ui/text";
@@ -13,13 +15,15 @@ import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { conversationRuntime } from "../conversation/conversation-runtime";
 import { naturalThreadRows } from "../conversation/narration-rows";
+import { createTurnAnswers, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { trackUsageLimitShown } from "../conversation/usage-limit-ask";
 import { GamePlayPanel } from "./GamePlayPanel";
 import type { StudioScreenProps } from "./GameStudioScreen";
-import { restoreProblem, trackedStudioAction } from "./game-studio-analytics";
+import { restoreProblem, trackedStudioAction, trackFirstApp } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
 import { createStudioMessages } from "./studio-messages";
+import { POINTED_PICTURE, pointedPicture } from "./studio-pointing";
 import type { StudioProject, StudioProjectModel } from "./studio-project-port";
 import { createStudioSpeed } from "./studio-speed";
 import { createStudioVoice } from "./studio-voice";
@@ -28,7 +32,6 @@ export function AppStudioProject(
   props: StudioScreenProps & {
     id: string;
     active: boolean;
-    previewOpen: boolean;
     downloading: number | null;
     building: boolean;
     problem: GameProblem | undefined;
@@ -36,6 +39,8 @@ export function AppStudioProject(
     onCloseHistory: () => void;
     hasGame: boolean | undefined;
     onGameFound: (found: boolean) => void;
+    dataRevision: number;
+    onAnswered: () => void;
   },
 ) {
   const { t, errorMessage } = useText();
@@ -49,19 +54,28 @@ export function AppStudioProject(
   const project = createMemo<StudioProject | undefined>(
     (previous) => props.projects.find((item) => item.id === id) ?? previous,
   );
+  function firstApp() {
+    const askedAt = Date.parse(messages.messages().find((message) => message.author === "you")?.createdAt ?? "");
+    if (!Number.isFinite(askedAt)) return;
+    trackFirstApp(props.server?.kind, askedAt);
+  }
   const title = () => project()?.name ?? t("app.gameStudio.myGame");
   const [focusRequest, setFocusRequest] = createSignal(0);
   const [changing, setChanging] = createSignal(false);
   const [restoring, setRestoring] = createSignal(false);
   const [revision, setRevision] = createSignal(0);
   const [testing, setTesting] = createSignal(false);
+  const [ideas, setIdeas] = createSignal<readonly string[]>([]);
   const focus = () => setFocusRequest((value) => value + 1);
-  const stageOpen = () => props.previewOpen || props.historyOpen;
+  const [running, setRunning] = createSignal(false);
+  const [versionShown, setVersionShown] = createSignal(false);
   const closeHistory = () => {
     props.onCloseHistory();
     focus();
   };
   const text = () => draft.state.drafts[id] ?? "";
+  const pointed = () => draft.state.pointed[id];
+  const setPointed = (place: string | undefined) => draft.changePointed(id, place);
   const files = draft.files.controls(id, runtime.agent);
   const change = (value: string) => draft.changeProjectDraft(id, value);
   const messages = createStudioMessages(id, port, () => props.active && props.ready);
@@ -71,8 +85,10 @@ export function AppStudioProject(
   };
   const beingWritten = createTurnStreamHold(() => messages.page()?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
-  const chat = createMemo(() =>
-    naturalThreadRows(messages.messages(), project()?.provider, beingWritten, showAcpNotes()),
+  const answerTexts = createTurnAnswers(messages.messages);
+  const chat = createMemo(
+    () => naturalThreadRows(messages.messages(), project()?.provider, beingWritten, showAcpNotes(), false, answerTexts),
+    { equals: sameList },
   );
   const limit = createMemo(() => (messages.queued() ? port.limit(id) : undefined));
   trackUsageLimitShown(() => {
@@ -149,15 +165,34 @@ export function AppStudioProject(
     }
   }
 
+  function forgetPointed() {
+    setPointed(undefined);
+    for (const upload of [...files.uploads]) if (upload.name === POINTED_PICTURE) files.onCancel(upload.uploadId);
+    for (const file of [...files.attached]) if (file.name === POINTED_PICTURE) files.onRemove(file);
+  }
+
+  async function point(pick: ChatVisualPick) {
+    forgetPointed();
+    setPointed(pick.text);
+    focus();
+    const picture = await pointedPicture(port.capture, pick).catch(() => undefined);
+    if (picture && mounted() && pointed() === pick.text) files.onAdd([picture]);
+  }
+
   async function send(value: string) {
     const attached = [...files.attached];
-    if (cannotWrite() || draft.files.adding(id) || (!value.trim() && !attached.length)) return;
-    if (value.trim().length > INPUT_LIMITS.messageText) {
+    if (cannotWrite() || draft.files.adding(id) || (!value.trim() && (pointed() || !attached.length))) return;
+    const place = pointed();
+    const request = [value.trim(), place && t("app.gameStudio.pointPrompt", { place: `\n${quotedAppText(place)}` })]
+      .filter(Boolean)
+      .join("\n\n");
+    if (request.length > INPUT_LIMITS.messageText) {
       actionToast.error(t("error.agent.messageTooLong"));
       return;
     }
     change("");
-    const sent = await messages.send(value.trim(), attached);
+    setPointed(undefined);
+    const sent = await messages.send(request, attached);
     if (sent) {
       draft.files.clear(
         id,
@@ -166,6 +201,7 @@ export function AppStudioProject(
     } else {
       const typed = text();
       change(typed.trim() ? `${value}\n${typed}` : value);
+      setPointed(pointed() ?? place);
     }
     if (mounted() && props.active) focus();
   }
@@ -235,7 +271,7 @@ export function AppStudioProject(
       id={id}
       name={title()}
       active={props.active}
-      previewOpen={stageOpen()}
+      previewOpen={running() || (props.historyOpen && versionShown())}
       chatSize={draft.state.chatSizes[id]}
       onResizeChat={(dimension, pixels) => draft.resizeChat(id, dimension, pixels)}
       messages={chat()}
@@ -263,10 +299,14 @@ export function AppStudioProject(
       approval={messages.approval()}
       prompt={messages.prompt()}
       media={port.media}
+      wholeApproval={port.wholeApproval}
       onApprove={(request, decision) => respond(() => port.approve(request, decision))}
       onAnswer={(request, answers) => respond(() => port.answer(request, answers))}
       onSend={() => void send(text())}
       onChange={change}
+      ownIdeas={ideas()}
+      pointed={pointed()}
+      onForgetPointed={forgetPointed}
       onIdea={(idea) => void ask(idea)}
       onStop={() => void messages.stop()}
       onOpenLink={openLink}
@@ -282,6 +322,7 @@ export function AppStudioProject(
             restoring={restoring()}
             onRead={port.history}
             preparePreview={props.runtime ? undefined : desktopVersionPreview}
+            onVersionShown={setVersionShown}
             onRestore={(target, current) => restore(target, current.id, current)}
             onClose={closeHistory}
             isAppShortcut={isChatVisualAppShortcut}
@@ -293,8 +334,7 @@ export function AppStudioProject(
           {(server) => (
             <GamePlayPanel
               projectId={id}
-              revision={revision()}
-              previewOpen={stageOpen()}
+              revision={revision() + props.dataRevision}
               downloading={props.downloading}
               building={props.building}
               problem={props.problem}
@@ -303,6 +343,10 @@ export function AppStudioProject(
               serverId={server().id}
               serverKind={server().kind}
               gameWindow={port.gameWindow}
+              onData={port.app}
+              onPick={(pick) => void point(pick)}
+              onIdeas={setIdeas}
+              onAnswered={props.onAnswered}
               runtime={props.runtime}
               messages={messages.messages()}
               loaded={!!messages.page()}
@@ -310,8 +354,12 @@ export function AppStudioProject(
               started={messages.started()}
               onTesting={setTesting}
               onGameFound={props.onGameFound}
-              playRequested={props.active && draft.state.play?.id === id ? draft.state.play : undefined}
+              onRunning={setRunning}
+              onFirstApp={firstApp}
+              playRequested={props.active && draft.state.play === id}
               onPlayRequested={draft.finishPlayRequest}
+              hideRequested={draft.state.hide === id}
+              onHideRequested={draft.finishHideRequest}
               canSend={canSend()}
               onAsk={(request) => void ask(request)}
               onBuild={buildAction()}

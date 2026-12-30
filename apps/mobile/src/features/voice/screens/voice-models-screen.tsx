@@ -14,16 +14,19 @@ import Animated, {
 } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { create } from "zustand";
+import { recognitionAvailable } from "@/features/chat/components/use-voice-dictation";
 import { localeName } from "@/features/chat/model/language-names";
 import { HeaderChoiceMenu } from "@/features/settings/components/header-choice-menu";
 import { SettingsContent, SettingsNote, SettingsSection } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
 import { ScreenSearchField } from "@/shared/components/screen-search-field";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { CircleAlert, CircleArrowDown, CircleCheck, Cloud, Server, Smartphone, Square } from "@/shared/ui/icons";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
 import type { ModelState } from "../model/model-download";
 import { checkRecognitionModels, isLocalRecognition, localRecognitionSupported } from "../model/recognition-models";
 import {
@@ -58,7 +61,7 @@ const BADGES = {
 
 type Filter = "all" | "phone" | "cloud";
 
-const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null }));
+const READY = create<ModelState>(() => ({ phase: "ready", progress: 1, failure: null, usable: true }));
 
 function useColors() {
   return {
@@ -86,6 +89,17 @@ function gradeAccessibility(grade: GradeValue, t: MobileTranslate): string {
   return grade;
 }
 
+function recognizerSupported(model: VoiceModel): boolean {
+  if (model.id === "system") return recognitionAvailable();
+  return !isLocalRecognition(model.id) || localRecognitionSupported(model.id);
+}
+
+function unsupportedReason(model: VoiceModel) {
+  return model.id === "system"
+    ? "mobile.chat.dictation.serviceUnavailable"
+    : "mobile.settings.voice.recognition.parakeetUnsupported";
+}
+
 function useModelRow(model: VoiceModel) {
   const state = (model.download?.useModel ?? READY)();
   const chosen = useVoiceSettings((settings) => chosenModelId(model.kind, settings) === model.id);
@@ -97,14 +111,14 @@ function useModelRow(model: VoiceModel) {
   );
   const needsKey = model.place === "cloud" && !hasKey;
   const needsServer = model.place === "server" && !serverReady;
-  const unsupported = isLocalRecognition(model.id) && !localRecognitionSupported(model.id);
+  const unsupported = !recognizerSupported(model);
   const ready = state.phase === "ready";
   return {
     state,
     ready,
     unsupported,
     needsSetup: needsKey || needsServer,
-    inUse: chosen && ready && !needsKey && !needsServer,
+    inUse: chosen && ready && !needsKey && !needsServer && !unsupported,
   };
 }
 
@@ -322,8 +336,8 @@ function ModelDetails({
         ? t("mobile.settings.voice.models.server")
         : t("mobile.settings.voice.models.onPhone");
   const meta = [size, place].filter((part): part is string => part !== null).join(" · ");
-  const removable = model.download !== null && ready;
-  const hasSetup = model.setup !== undefined && ready;
+  const removable = model.download !== null && state.usable && state.phase !== "downloading";
+  const hasSetup = model.setup !== undefined && ready && !unsupported;
   const downloading = state.phase === "downloading";
   const action = unsupported ? null : downloading ? (
     <TextAction
@@ -434,7 +448,7 @@ function ModelRow({
   const reduced = useReducedMotion();
   const { inUse, unsupported } = useModelRow(model);
   const name = model.name(t);
-  const description = unsupported ? t("mobile.settings.voice.recognition.parakeetUnsupported") : t(model.description);
+  const description = t(unsupported ? unsupportedReason(model) : model.description);
   return (
     <Animated.View layout={reduced ? undefined : LinearTransition.duration(220)}>
       <Pressable
@@ -467,7 +481,7 @@ function ModelRow({
             <View className="flex-row items-center gap-3">
               <Typography
                 type="body-sm"
-                numberOfLines={open ? undefined : 1}
+                numberOfLines={open || (unsupported && model.id === "system") ? undefined : 1}
                 className={`flex-1 ${unsupported ? "text-danger-text" : "text-grouped-secondary"}`}
               >
                 {description}
@@ -530,6 +544,7 @@ export function VoiceModelsScreen() {
     });
     void haptics.notification("error");
   };
+  const gptLive = useVoiceSettings((state) => state.gptLive) && (hasWebRtcNativeModule || layoutPreview);
   const shown = useFilteredModels(kind, filter, words);
   const suggested = words.length > 0 ? [] : shown.filter((model) => suitsLanguages(model, languages));
   const other = shown.filter((model) => !suggested.includes(model));
@@ -566,6 +581,7 @@ export function VoiceModelsScreen() {
         }}
       />
       <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} returnKeyType="search" />
+      {kind === "speak" && gptLive ? <SettingsNote>{t("mobile.settings.voice.models.gptLiveOn")}</SettingsNote> : null}
       {words.length === 0 ? (
         <View className="gap-2">
           <Typography type="body-xs" numberOfLines={1} className="px-4 text-grouped-secondary">

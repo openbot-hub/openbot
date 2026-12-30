@@ -1,12 +1,7 @@
 import type { EmailThreadSummary } from "@openbot/contracts/ipc";
+import type { EmailListSource } from "./email-tag-order";
 
 type EmailRow = Pick<EmailThreadSummary, "accountId" | "folderPath" | "refs"> & { key: string };
-
-export interface EmailListSource {
-  accountId: string;
-  folderPath: string;
-  next: number | null;
-}
 
 export interface EmailSourceRefresh<Row extends EmailRow> {
   source: EmailListSource;

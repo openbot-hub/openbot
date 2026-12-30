@@ -29,8 +29,9 @@ import {
 } from "./chart-scales";
 import { createSeriesState } from "./chart-series";
 import { createElementSize } from "./chart-size";
+import { createChartSync, xKey } from "./chart-sync";
 import type { ChartCurve, ChartFrameProps, ChartReferenceArea, ChartReferenceLine, ChartSeries } from "./chart-types";
-import { type BarShape, barPath, groupSegments, mixBars } from "./trend-bars";
+import { type BarShape, barGroup, barPath, groupSegments, mixBars } from "./trend-bars";
 import {
   hasStandingLabels,
   OverlayList,
@@ -48,9 +49,6 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const PADDING_INNER = 0.32;
 const PADDING_OUTER = 0.16;
-const GROUP_GAP = 4;
-const GROUPED_BAR_MAX = 28;
-const STACKED_BAR_MAX = 40;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
 const INTRO_MS = 1200;
@@ -73,6 +71,8 @@ export type ComposedChartProps = Omit<ChartFrameProps, "series"> &
     curve?: ChartCurve | undefined;
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
+    syncId?: string | undefined;
+    onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
 type Point = Readonly<{ x: number; y: number | null }>;
@@ -146,26 +146,21 @@ export function ComposedChart(props: ComposedChartProps) {
   const targetShape = createMemo((): ComposedShape => {
     const frame = layout();
     const visible = barSeries();
-    const count = visible.length;
-    const thickness =
-      count <= 1
-        ? Math.min(frame.bandwidth, STACKED_BAR_MAX)
-        : Math.min(Math.max(0, (frame.bandwidth - GROUP_GAP * (count - 1)) / count), GROUPED_BAR_MAX);
-    const groupWidth = thickness * count + GROUP_GAP * (count - 1);
+    const group = barGroup(frame.bandwidth, visible.length);
     const segments = groupSegments(props.data, visible);
     return {
       baseline: frame.baseline,
       bars: {
         bars: segments.map((segment) => {
           const center = frame.centers[segment.band] ?? 0;
-          const offset = segment.slot * (thickness + GROUP_GAP);
+          const offset = segment.slot * (group.thickness + group.gap);
           return {
             id: `${segment.band}:${segment.series.key}`,
             band: segment.band,
             key: segment.series.key,
             color: segment.series.color,
-            crossStart: center - groupWidth / 2 + offset,
-            thickness,
+            crossStart: center - group.width / 2 + offset,
+            thickness: group.thickness,
             from: frame.value(segment.from),
             to: frame.value(segment.to),
             outer: segment.outer,
@@ -266,8 +261,15 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const categoryLabels = createMemo(() => barCategoryLabels(layout()));
 
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const followed = createChartSync(
+    () => props.syncId,
+    syncKeys,
+    () => hover.hover.index,
+  );
+  const ownHover = () => hover.hover.index !== null;
   const active = createMemo(() => {
-    const band = hover.hover.index;
+    const band = hover.hover.index ?? followed();
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -308,7 +310,7 @@ export function ComposedChart(props: ComposedChartProps) {
     const state = shown();
     const row = state === undefined ? undefined : props.data[state.band];
     return {
-      visible: isActive(),
+      visible: ownHover() && isActive(),
       x: tooltipX(),
       y: tooltipY(),
       width: layout().width,
@@ -334,7 +336,12 @@ export function ComposedChart(props: ComposedChartProps) {
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
+        data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
+        onClick={() => {
+          const band = hover.hover.index;
+          if (band !== null) props.onSelectPoint?.(band);
+        }}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           hover.select(nearestIndex(layout().centers, event.clientX - bounds.left), event.clientY - bounds.top);

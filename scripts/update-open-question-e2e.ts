@@ -112,6 +112,7 @@ class StagedReleaseUpdater extends EventEmitter {
     this.status = { ...this.status, ...change };
     this.emit("status", this.status);
   }
+  setAutomaticRefusal = () => {};
   getStatus = () => this.status;
   checkForUpdates = () => Effect.sync(() => this.status);
   downloadUpdate = () => Effect.sync(() => this.status);
@@ -262,7 +263,7 @@ async function teamApiWaitingFor(update: RequestedUpdate): Promise<string[]> {
     agentLevel: () => "manage",
     sessionId: "session-a",
     sessionExpiresAt: "2026-12-01T00:00:00.000Z",
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => undefined,
     json: (_status, value) => {
       body = value;

@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Tidak ada koneksi internet",
   "composer.providerWait.offline": "{provider} tidak dapat membalas hingga komputer ini kembali online.",
   "composer.providerWait.silent": "{provider} belum mengirim pembaruan selama {duration}.",
+  "composer.providerWait.noAnswerTitle": "Belum ada jawaban",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Coba lagi akan menghentikan giliran ini dan mengirim ulang pesan Anda.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Tidak dapat mencoba lagi karena agen mungkin sudah mengerjakan sebagian tugas. Tunggu, atau hentikan.",
+  "composer.providerWait.stop": "Hentikan",
   "composer.notice.dismiss": "Tutup pesan kesalahan",
   "composer.signIn.title": "Perlu masuk",
   "composer.signIn.body": "Masuk ke {provider} untuk mengirim pesan.",
@@ -81,12 +87,17 @@ export const messages = {
   "composer.voice.starting": "Memulai rekaman suara",
   "composer.voice.requesting": "Meminta akses mikrofon",
   "composer.voice.transcribing": "Mentranskripsikan prompt suara",
+  "composer.voice.transcribingPlaceholder": "Mentranskripsikan rekaman Anda…",
+  "composer.voice.textAfterStop": "Teks Anda muncul di sini saat Anda menghentikan rekaman.",
   "composer.voice.start": "Buat prompt dengan suara",
   "composer.voice.blocked": "Akses mikrofon diblokir. Izinkan OpenBot menggunakan mikrofon di pengaturan sistem.",
-  "composer.voice.noMicrophone": "Tidak ada mikrofon yang tersedia.",
+  "composer.voice.noMicrophone":
+    "OpenBot tidak menemukan mikrofon. Hubungkan mikrofon dan pilih di pengaturan suara. Jika mikrofon berfungsi di aplikasi lain, izinkan OpenBot di perangkat lunak keamanan Anda, lalu coba lagi.",
   "composer.voice.startFailed": "OpenBot tidak dapat memulai rekaman suara.",
   "composer.voice.microphoneUnavailable":
     "OpenBot tidak dapat mengakses mikrofon. Tutup aplikasi lain yang menggunakannya, pastikan mikrofon terhubung dan diizinkan di pengaturan sistem, lalu coba lagi.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara komputer ini, lalu coba lagi.",
   "composer.voice.transcribeFailed": "OpenBot tidak dapat mentranskripsikan rekaman ini.",
   "composer.reply.toYou": "Membalas pesan Anda",
   "composer.reply.toAgent": "Membalas Agen",
@@ -98,6 +109,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Lampirkan lagi {name}",
   "composer.placeholder.hostSetup": "Selesaikan penyiapan penyedia di host Anda untuk memulai",
   "composer.placeholder.connectHost": "Hubungkan ke host Anda untuk memulai",
+  "composer.placeholder.sendLater": "Tulis pesan. Pesan dikirim saat {server} kembali",
   "composer.placeholder.hostSleeping": "Server ini sedang tidur. Tekan tombol atau klik untuk mengaktifkannya",
   "composer.placeholder.hostWaking": "Mengaktifkan server…",
   "composer.placeholder.cliSetup": "Selesaikan penyiapan CLI agen untuk memulai",
@@ -130,8 +142,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon berhenti.",
   "composer.voice.stopped.left": "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan.",
   "composer.voice.languageNotice":
-    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
+    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
+  "composer.voice.liveLanguageNotice":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
+  "composer.voice.gptLiveNotice":
+    "Percakapan suara ini menggunakan suara komputer ini. Suara langsung GPT dapat berbicara dengan Anda secara langsung melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen kemudian dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Suara langsung GPT nonaktif. Fitur ini berbicara dengan Anda secara langsung melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gunakan suara langsung GPT",
+  "composer.voice.gptLiveNotice.saved": "Suara langsung GPT aktif. Fitur ini dimulai pada percakapan suara berikutnya.",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
   "composer.send.message": "Kirim pesan",
@@ -166,7 +186,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
   "composer.voice.otherLanguageOffer":
-    "Dikte mengenali 25 bahasa Eropa, termasuk bahasa Inggris. Jika Anda berbicara dalam bahasa lain, pilih bahasa tersebut. Dikte kemudian menggunakan model yang lebih besar ({size}).",
+    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",

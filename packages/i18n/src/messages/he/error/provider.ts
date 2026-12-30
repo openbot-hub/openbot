@@ -27,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} לא הגיב בזמן. יש לנסות שוב בעוד רגע.",
   "error.provider.acpPlanUsedUp":
     "{provider} מדווח שהתוכנית שלך נוצלה במלואה. יש לבחור מודל אחר או לשדרג את התוכנית של {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} מבקש אמצעי תשלום כדי להמשיך. יש לבדוק את השימוש ואת הגדרות התשלום בחשבון {provider}, או לבחור מודל אחר.",
   "error.provider.acpMcpNotLoaded":
     "{provider} לא טען את הכלים של OpenBot, ולכן הסוכן הזה לא יכול להשתמש בהם או להגיע לחברי הצוות שלו. מדיניות צוות של {provider} יכולה לחסום שרתי MCP מקומיים. יש לבקש ממנהל הצוות לאפשר אותם, ואז לנסות שוב.",
   "error.provider.acpToolsNotLoaded":
@@ -35,6 +37,10 @@ export const messages = {
     "{provider} לא טען את הכלים של OpenBot בצ׳אט הזה, ולכן הסוכן לא יכול כאן להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש להתחיל צ׳אט חדש כדי לטעון אותם שוב.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} לא מקבל את הכלים של OpenBot, ולכן הסוכן הזה עובד בלעדיהם. הוא לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן, לצרף קבצים או להשתמש בשרתי ה-MCP שלך.",
+  "error.provider.acpToolsUnreached":
+    "{provider} לא התחבר לכלים של OpenBot, ולכן הסוכן הזה לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לוודא שהסוכן יכול להשתמש בשרתי MCP דרך HTTP, ואז להתחיל צ׳אט חדש.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} פועל ב-WSL ולא יכול להגיע לכלים של OpenBot, ולכן הסוכן הזה לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לפתוח את WSL Settings, להגדיר את Networking mode כ-Mirrored, להפעיל מחדש את המחשב, ואז להתחיל צ׳אט חדש.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן התשובה נעצרה. השרת הזה נמצא בהגדרות {provider} שלך, ולא ב-OpenBot. הסר את השרת משם או תקן אותו, ואז התחל צ׳אט חדש.",
   "error.provider.endpointsReadOnly":
@@ -219,6 +225,8 @@ export const messages = {
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לנסות שוב.",
   "error.provider.acpStartTimedOut": "{provider} לא סיים להתחיל תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpModelsTimedOut": "{provider} לא הציג את המודלים שלו תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
+  "error.provider.acpChatUnsupported":
+    "{provider} לא יכול להתחיל צ׳אט. הגרסה הזו של {provider} לא תומכת בצ׳אטים ב-OpenBot. יש לפתוח את ספקים, לבחור את {provider} ולהסיר אותו. אפשר להתקין אותו שוב כשהיוצר שלו יפרסם גרסה חדשה.",
   "error.provider.startStopped":
     "{provider} לא התחיל כמה פעמים ברצף, ולכן OpenBot הפסיק לנסות. יש לרענן את הספקים כדי לנסות שוב.",
   "error.provider.startPaused":
@@ -264,6 +272,8 @@ export const messages = {
     'ספק המודל "{provider}" דחה את הבקשה. ל-OpenCode יש מפתח לספק הזה, ולכן ייתכן שהרשת היא הסיבה: חלק מהספקים חוסמים VPN, שרתי proxy או מדינות מסוימות. יש לכבות את ה-VPN או להשתמש ברשת אחרת, ואז לנסות שוב. אם השגיאה נמשכת, ייתכן שהמפתח שגוי: יש להריץ `opencode auth login` בטרמינל ולהזין את המפתח שוב.',
   "error.provider.opencodeProviderKeyRefused":
     'ספק המודל "{provider}" דחה את מפתח ה-API ש-OpenCode שומר עבורו. יש להריץ `opencode auth login` בטרמינל ולהזין את המפתח הנכון לספק הזה. ואז לנסות שוב.',
+  "error.provider.opencodeProviderRefusedReason":
+    "ספק המודל ״{provider}״ דחה את הבקשה. יש לבדוק אצלו את התוכנית, היתרה ומפתח ה-API, או לבחור מודל אחר. הסיבה:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode דחה את המודל החינמי הזה. חלק מהמודלים החינמיים אינם זמינים בכל מדינה. יש לבחור מודל אחר עם התווית Free, או להדביק מפתח OpenCode Go בהגדרות OpenCode ולבחור מודל של OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -276,6 +286,8 @@ export const messages = {
     "נקודת הקצה ״{provider}״ דורשת מפתח API. יש להוסיף את המפתח בהגדרות שרת ← ספקים, ואז לנסות שוב.",
   "error.provider.customEndpointEffortRefused":
     "נקודת הקצה ״{provider}״ דחתה את רמת המאמץ של המודל הזה. בהגדרות שרת ← ספקים, יש לערוך את ״{provider}״. תחת רמות מאמץ, יש להשאיר רק את הרמות שהמודל מקבל, או לבחור ללא הנמקה. ואז לנסות שוב.",
+  "error.provider.customEndpointThinkingLimit":
+    "המודל הזה צריך לחשיבה מגבלת פלט של יותר מ-{tokens} טוקנים. בהגדרות שרת ← ספקים, ערכו את ״{provider}״ והגדירו חלון הקשר ופלט מרבי גדול יותר למודל הזה. או בחרו מאמץ נמוך יותר או מודל אחר.",
   "error.provider.customEndpointEffortNeeded":
     "המודל הזה צריך אחת מרמות המאמץ האלה: {levels}. בהגדרות שרת ← ספקים, יש לערוך את ״{provider}״. תחת רמות מאמץ, יש לבחור רק את הרמות האלה. ואז לנסות שוב.",
   "error.provider.customEndpointNotFound":
@@ -298,6 +310,8 @@ export const messages = {
     "OpenCode Go דחה את הבקשה. מפתח API חדש לא יפתור את זה. ייתכן שהתוכנית שלך ב-OpenCode Go לא פעילה, או ש-OpenCode Go חוסם את הרשת שלך: חלק מהשירותים חוסמים VPN, שרתי Proxy או מדינות מסוימות. ודא ב-OpenCode Console שהתוכנית פעילה, או כבה את ה-VPN, ואז נסה שוב. אפשר גם לבחור מודל אחר.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go דחה את הבקשה. יש לבדוק את התוכנית ואת מפתח ה-API ב-OpenCode Console, או לבחור מודל אחר.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode לא הצליח לחדש כעת את הכניסה לחשבון OpenCode שלך. יש לשלוח שוב את ההודעה בעוד רגע. אם השגיאה נמשכת, יש לבדוק את חיבור האינטרנט של המחשב שמריץ את הסוכן.",
   "error.provider.opencodeServiceFailure":
     "OpenCode לא הצליח להשלים את הפעולה הזו כי השירות המקומי שלו נכשל. יש לנסות שוב. אם השגיאה נמשכת, יש לחבר מחדש את OpenCode בהגדרות.",
   "error.provider.opencodeStorageFailure":
@@ -321,14 +335,22 @@ export const messages = {
     'המודל הזה לא יכול לקרוא קובץ או תמונה בצ\'אט הזה. OpenBot התחיל סשן OpenCode חדש עם היסטוריית הצ\'אט. יש לשלוח את ההודעה שוב בלי הקובץ, או לבחור מודל שיכול לקרוא קבצים. אם הוספת את המודל הזה לספק מותאם אישית, יש לבטל את הסימון של "תמונות" ב"מקבל" בהגדרות שלו.',
   "error.provider.opencodeOutOfMemory":
     "לשרת המודל נגמר הזיכרון עבור השיחה הזו. התחל שיחה חדשה, או טען את המודל עם אורך הקשר קטן יותר והזן את אותו חלון בהגדרות הספק שלו ב-OpenBot.",
+  "error.provider.modelServerContextFull":
+    "לשרת המודל לא נשאר הקשר פנוי, כנראה כי שיחות אחרות השתמשו בו באותו זמן. המתן עד שיסתיימו ונסה שוב. אם זה קורה שוב ואתה מריץ את המודל בעצמך, טען אותו עם אורך הקשר גדול יותר.",
   "error.provider.opencodeContextTooSmall":
     "השיחה הזו לא נכנסת בחלון ההקשר של המודל. ב-Ollama או ב-LM Studio, טען את המודל עם אורך הקשר גדול יותר, והזן את אותו חלון בהגדרות הספק שלו ב-OpenBot. או בחר מודל גדול יותר.",
   "error.provider.customEndpointContextTooSmall":
     "השיחה הזו לא נכנסת בחלון ההקשר של המודל. הזן את חלון ההקשר האמיתי של המודל בהגדרות הספק שלו ב-OpenBot, או בחר מודל עם חלון גדול יותר.",
+  "error.provider.customEndpointContextOverflow":
+    "ההוראות והכלים של הסוכן והשיחה הזו לא נכנסים בחלון ההקשר של ״{provider}״. טען שם את המודל עם אורך הקשר גדול יותר, והזן את אותו חלון ב-OpenBot. או בחר מודל גדול יותר.",
+  "error.provider.contextOverflow":
+    "ההוראות והכלים של הסוכן והשיחה הזו לא נכנסים בחלון ההקשר של המודל. בחר מודל גדול יותר. אם אתה מריץ את המודל בעצמך, אפשר גם לטעון אותו עם אורך הקשר גדול יותר ולהזין את אותו חלון בהגדרות הספק שלו ב-OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "התוכנית של ספק המודלים מקבלת רק {limit} טוקנים בדקה. ההודעה הזו צריכה {requested} טוקנים, כי היא כוללת גם את ההוראות והכלים של הסוכן. המתנה או הודעה קצרה יותר לא יפתרו זאת. יש לבחור מודל אחר, או תוכנית גדולה יותר בחשבון הספק.",
   "error.provider.opencodeFreeLimit":
     "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו. כדי להמשיך, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו. לסביבת העבודה שלך יש OpenCode Go. כדי להמשיך, יש לבחור מודל של OpenCode Go או מודל מספק אחר.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו, והיא אינה קשורה לחשבון. היא תתאפס בעוד כדקה. כדי להמשיך עכשיו, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
     two: "מודלי OpenCode החינמיים הגיעו למגבלת השימוש. כל המודלים החינמיים חולקים את המגבלה הזו, והיא אינה קשורה לחשבון. היא תתאפס בעוד כשתי דקות. כדי להמשיך עכשיו, יש להדביק מפתח OpenCode Go בהגדרות OpenCode, או לבחור מודל מספק אחר.",
@@ -350,6 +372,8 @@ export const messages = {
     "התשובה של המודל נקטעה או שלא הייתה תקינה. יש לשלוח את ההודעה שוב או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בחרו מאמץ נמוך יותר או מודל אחר, ואז שלחו את ההודעה שוב.",
+  "error.provider.opencodeThinkingLimit":
+    "המודל הזה צריך לחשיבה מגבלת פלט של יותר מ-{tokens} טוקנים. בחרו מאמץ נמוך יותר או מודל אחר, או הגדירו למודל הזה מגבלת פלט גדולה יותר בתצורת OpenCode שלכם. ואז נסו שוב.",
   "error.provider.opencodeOutputLimitEndpoint":
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בהגדרות, פתחו את ספק מותאם אישית, לחצו על עריכה בנקודת הקצה הזו והגדירו פלט מרבי גדול יותר למודל הזה. או בחרו מאמץ נמוך יותר או מודל אחר.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -360,6 +384,8 @@ export const messages = {
     "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות. יש לכווץ את ההקשר או להתחיל צ׳אט חדש, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode לא הצליח לקרוא את החשיבה של המודל הזה ברמת המאמץ הזו. יש לבחור רמת מאמץ נמוכה יותר או מודל אחר, ואז לשלוח את ההודעה שוב.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "המודל הזה לא עובד דרך הספק הזה. יש לבחור מודל אחר ואז לשלוח את ההודעה שוב.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "ספק המודל לא מציע כרגע את המודל הזה לחשבון שלך. יש לבחור מודל אחר ולשלוח את ההודעה שוב.",
   "error.provider.opencodeToolFormatRefused":
@@ -396,6 +422,8 @@ export const messages = {
     "הגדרות האבטחה של Windows, כמו Smart App Control, מנעו מהספק הזה להתחיל. השתמש בספק אחר.",
   "error.provider.windowsBlockedStart":
     "ייתכן ש-Windows או תוכנת אבטחה במחשב שמריץ את OpenBot מנעו מ-{provider} להתחיל, למשל Smart App Control או אנטי-וירוס. יש לנסות שוב. אם זה נכשל שוב, יש להשתמש בספק אחר.",
+  "error.provider.processLimitStart":
+    "לא ניתן היה להפעיל את {provider}, כי המחשב או השרת שמריץ את OpenBot לא יכול להפעיל עוד תהליכים כרגע. יש להמתין עד שסוכנים אחרים יסיימו ולנסות שוב. אם זה נמשך, יש להפעיל מחדש את OpenBot או להגדיל את מגבלת התהליכים של אותו מחשב או שרת.",
   "error.provider.windowsBlockedUpdate":
     "Windows או תוכנת אבטחה במחשב הזה, כמו Smart App Control או אנטי-וירוס, חסמו קובץ של הגרסה החדשה של {provider}. OpenBot ממשיך להשתמש בגרסה הנוכחית.",
   "error.provider.opencodeDatabaseNewer":
@@ -419,6 +447,8 @@ export const messages = {
     "{provider} ביצע כמה צעדים אבל לא ענה. יש לשאול את הסוכן מה הוא עשה לפני שמנסים שוב.",
   "error.provider.routineNoReport":
     "{provider} ביצע כמה צעדים אבל לא שלח דוח. פתחו את ההרצה כדי לראות מה הסוכן עשה לפני שמריצים שוב את השגרה.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} ביצע חלק מהעבודה אבל לא כתב תשובה לשלב הזה. פתחו את הצ'אט של הסוכן כדי לראות מה הוא עשה לפני שמריצים שוב את השלב.",
   "error.provider.acpRefusedNoReason": "{provider} עצר בלי תשובה. יש לשלוח את ההודעה שוב.",
   "error.provider.channelNoAnswer":
     "{provider} סיים את התור בלי תשובה. בערוץ, יש ללחוץ על המשך כדי להריץ את המשימה שוב, או על הקצאה מחדש כדי לתת אותה לחבר אחר.",
@@ -470,6 +500,8 @@ export const messages = {
     "Gemini דחה את הבקשה הזו ולא מסר את הסיבה. OpenBot התחיל סשן חדש של Gemini עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini לא הצליח לקרוא את ההיסטוריה השמורה של הצ'אט הזה. OpenBot התחיל סשן חדש של Gemini עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini נעצר לפני שענה, גם בסשן חדש של Gemini. תוכנה ש-Gemini מפעיל במחשב שמריץ את הסוכן הזה יכולה לגרום לזה. יש לבחור מודל או ספק אחר, ואז לשלוח את ההודעה שוב.",
   "error.provider.acpTurnStuck":
     "{provider} לא סיים את התור הקודם שלו, ולכן לא קיבל את ההודעה הזו. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב.",
   "error.provider.antigravityLicenseRefused":
@@ -479,12 +511,14 @@ export const messages = {
   "error.provider.antigravityTurnStopped":
     "Gemini נעצר בגלל שגיאה. יש לשלוח את ההודעה שוב. אם הוא נעצר שוב, יש לבחור מודל או ספק אחר.",
   "error.provider.antigravityConnectionLost": "Gemini איבד את החיבור לסוכן שלו ונעצר. יש לשלוח הודעה כדי להמשיך.",
-  "error.provider.grokServiceFailure":
-    "השירות של Grok עמוס או שיש בו שגיאה. יש לנסות שוב בעוד כמה דקות, או לבחור מודל אחר.",
   "error.provider.grokConnectionFailed":
     "Grok לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לשלוח את ההודעה שוב.",
   "error.provider.grokRefused":
     "מודל Grok סירב לבקשה הזאת. יש לשנות את הבקשה או לבחור מודל אחר לסוכן הזה, ואז לנסות שוב.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של Grok עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} לא יכול להשתמש בכלים של הסוכן הזה עם המנוע הישן שלו. יש לערוך את סוכן ה-ACP המותאם אישית הזה, להוסיף "--agent-engine=v3" בסוף הארגומנטים ולשלוח את ההודעה שוב. נדרש Kiro CLI 2.36 ומעלה.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "במארח Windows, ‏Gemini פותח את דף Google במארח עצמו. יש לחבר את Gemini במחשב המארח.",
   "error.provider.cursorArchivePath": "בארכיון של Cursor יש קובץ לא צפוי.",
@@ -551,6 +585,10 @@ export const messages = {
     "Hermes איבד את החיבור שלו במהלך ההודעה הזו, ולכן הוא לא יודע אם העבודה הסתיימה. יש לבדוק מה הסוכן עשה לפני שליחת ההודעה שוב.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes לא הצליח לעבור למודל הזה. יש לבדוק את שם המודל ואת שם הספק בהודעה, או לבחור מודל לסוכן הזה בבורר המודלים.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes לא יכול להתחיל כי משימת הרקע שלו כבויה ב-Windows. יש לפתוח את Task Scheduler (מתזמן המשימות), ללחוץ לחיצה ימנית על משימת Hermes ולבחור Enable (הפעל). לאחר מכן יש להפעיל מחדש את OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes לא יכול להפעיל את שירות הרקע שלו, ולכן סוכני Hermes לא יכולים לעבוד כרגע. הסוכנים האחרים שלך ממשיכים לעבוד. יש לבדוק את התקנת Hermes במחשב שמריץ אותו, ולאחר מכן להפעיל מחדש את OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot לא הצליח להשתמש במודל הזה: המודל לא קיבל את הגדרת החשיבה שלו. בחרו מודל אחר לסוכן הזה ושלחו שוב את ההודעה.",
   "error.provider.copilotAnswerIncomplete":
@@ -604,6 +642,14 @@ export const messages = {
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי שלב בהיסטוריה השמורה שלו לא הושלם. ההודעה הבאה שלך תעבור לסשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexRequestRefused":
     "{provider} דחה את הבקשה של הצ'אט הזה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך עם הרבה תמונות. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. נסה שוב.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, השתמש בצ'אט הראשי או בשרשור צדדי חדש.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל שיחה חדשה בהגדרות הערוץ.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, בחר ספק אחר לסוכן.",
   "error.provider.codexSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":
@@ -697,6 +743,8 @@ export const messages = {
     "Gemini דחה את מפתח ה-API השמור. יש להחליף או להסיר את המפתח בהגדרות, ואז להתחבר שוב.",
   "error.provider.geminiKeyRateLimited":
     "Gemini דחה את הבקשה כי מפתח ה-API השמור של Gemini הגיע למגבלת קצב או למכסה שלו. המפתח משמש במקום תוכנית Google שלך. יש להמתין כמה דקות או לבחור מודל אחר, ואז לנסות שוב. כדי להשתמש בתוכנית Google, יש להסיר את המפתח בהגדרות.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "למפתח ה-API השמור של Gemini לא נשארו קרדיטים. המפתח משמש במקום תוכנית Google שלך. יש להוסיף קרדיטים למפתח ב-AI Studio, או להסיר את המפתח בהגדרות כדי להשתמש בתוכנית Google שלך.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "למפתח ה-API השמור של Gemini אין מכסה למודל הזה. המפתח משמש במקום תוכנית Google שלך. יש לבחור מודל אחר, או להסיר את המפתח בהגדרות כדי להשתמש בתוכנית Google.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -723,6 +771,8 @@ export const messages = {
     "בחשבון {provider} של מפתח ה-API השמור אין יתרה. יש להוסיף קרדיט לחשבון ואז לנסות שוב.",
   "error.provider.keyProviderLowCredit":
     "בחשבון {provider} של מפתח ה-API השמור אין מספיק קרדיט לתשובה מהמודל הזה. יש להוסיף קרדיט לחשבון או לבחור מודל אחר, ואז לנסות שוב.",
+  "error.provider.modelServiceFailure":
+    "השירות של {provider} עמוס או שיש בו שגיאה. יש לנסות שוב בעוד כמה דקות, או לבחור מודל אחר.",
   "error.provider.modelServiceRefused":
     "שירות המודל דחה את הבקשה. יש לבחור מודל אחר, או לבדוק את הגישה שלך למודל הזה בשירות.",
   "error.provider.modelServiceRefusedReason":

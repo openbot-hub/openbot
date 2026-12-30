@@ -27,6 +27,7 @@ const config: KnipConfig = {
     "cmake",
     "ccache",
     "otool",
+    "lipo",
     "plutil",
     "install_name_tool",
     "ldd",
@@ -109,7 +110,9 @@ const config: KnipConfig = {
       entry: ["src/main.ts", "styles.css", "adapters/**/*.ts"],
     },
     "apps/site-router": {
+      entry: ["src/worker.ts"],
       project: ["src/**/*.ts"],
+      ignoreDependencies: ["cloudflare"],
     },
     "apps/mobile-updates": {
       entry: ["scripts/*.ts"],

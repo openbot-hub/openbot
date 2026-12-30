@@ -21,6 +21,8 @@ export const messages = {
   "error.provider.acpStopUnfinished": "{provider} 没有结束已停止的轮次，OpenBot 已结束其进程。",
   "error.provider.acpSettingsTimedOut": "{provider} 未及时响应。请稍后重试。",
   "error.provider.acpPlanUsedUp": "{provider} 提示你的套餐额度已用完。请选择其他模型，或升级你的 {provider} 套餐。",
+  "error.provider.acpPaymentNeeded":
+    "{provider} 要求添加付款方式才能继续。请检查你的 {provider} 账户的用量和付款设置，或选择其他模型。",
   "error.provider.acpMcpNotLoaded":
     "{provider} 没有加载 OpenBot 的工具，因此此智能体无法使用这些工具，也无法联系队友。{provider} 的团队策略可能会阻止本地 MCP 服务器。请让团队管理员允许它们，然后重试。",
   "error.provider.acpToolsNotLoaded":
@@ -29,6 +31,10 @@ export const messages = {
     "{provider} 未在此聊天中加载 OpenBot 工具，因此智能体在这里无法联系队友、使用浏览器或附加文件。开始新的聊天即可重新加载。",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} 不接受 OpenBot 的工具，因此这个智能体在没有这些工具的情况下工作。它无法联系队友、使用浏览器、附加文件或使用你的 MCP 服务器。",
+  "error.provider.acpToolsUnreached":
+    "{provider} 没有连接到 OpenBot 的工具，因此此智能体无法联系队友、使用浏览器或附加文件。请确认此智能体可以通过 HTTP 使用 MCP 服务器，然后开始新的聊天。",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} 在 WSL 中运行，无法访问 OpenBot 的工具，因此此智能体无法联系队友、使用浏览器或附加文件。请打开 WSL Settings，将 Networking mode 设为 Mirrored，重启电脑，然后开始新的聊天。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} 无法启动 MCP 服务器 {name}，因此回复已停止。此服务器位于你自己的 {provider} 设置中，而不在 OpenBot 中。请在那里移除或修复该服务器，然后开始新的聊天。",
   "error.provider.endpointsReadOnly":
@@ -199,6 +205,8 @@ export const messages = {
   "error.provider.serviceUnreachableTryAgain": "{provider} 无法连接到其服务。请检查网络连接，然后重试。",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒内完成启动。电脑可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒内列出它的模型。电脑可能正忙。",
+  "error.provider.acpChatUnsupported":
+    "{provider} 无法开始对话。该版本的 {provider} 不支持在 OpenBot 中对话。请打开服务商，选择 {provider} 并将其移除。在其开发者发布新版本后，你可以重新安装。",
   "error.provider.startStopped": "{provider} 连续多次没有启动，因此 OpenBot 不再尝试。请刷新服务商后重试。",
   "error.provider.startPaused":
     "{provider} 连续多次启动失败。OpenBot 会在下一条消息或自动化任务时再试。要立即重试，请刷新服务商。",
@@ -242,6 +250,8 @@ export const messages = {
     "模型服务商“{provider}”拒绝了请求。OpenCode 已有该服务商的密钥，因此原因可能是你的网络：部分服务商会屏蔽 VPN、代理或部分国家和地区。请关闭 VPN 或换用其他网络，然后重试。如果错误仍然出现，密钥可能不正确：在终端中运行 `opencode auth login` 并重新输入密钥。",
   "error.provider.opencodeProviderKeyRefused":
     "模型服务商“{provider}”拒绝了 OpenCode 为其保存的 API 密钥。请在终端中运行 `opencode auth login`，并输入该服务商的正确密钥。然后重试。",
+  "error.provider.opencodeProviderRefusedReason":
+    "模型服务商“{provider}”拒绝了请求。请在该服务商处检查套餐、余额和 API 密钥，或选择其他模型。原因：\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode 拒绝了这个免费模型。部分免费模型并非在所有国家/地区都可用。请选择其他带“免费”标签的模型，或在 OpenCode 设置中粘贴 OpenCode Go 密钥并选择 OpenCode Go 模型。",
   "error.provider.customEndpointKeyRefused":
@@ -254,6 +264,8 @@ export const messages = {
     "端点“{provider}”需要 API 密钥。请在“服务器设置 → 服务商”中添加密钥，然后重试。",
   "error.provider.customEndpointEffortRefused":
     "端点“{provider}”拒绝了此模型的推理强度。请在“服务器设置 → 服务商”中编辑“{provider}”。在“推理强度”中只保留此模型接受的强度，或选择“不推理”。然后重试。",
+  "error.provider.customEndpointThinkingLimit":
+    "此模型的思考需要高于 {tokens} 个 token 的输出上限。请在“服务器设置 → 服务商”中编辑“{provider}”，为此模型设置上下文窗口和更大的最大输出。也可以选择更低的强度或其他模型。",
   "error.provider.customEndpointEffortNeeded":
     "此模型需要以下推理强度之一：{levels}。请在“服务器设置 → 服务商”中编辑“{provider}”。在“推理强度”中只选择这些强度。然后重试。",
   "error.provider.customEndpointNotFound":
@@ -276,6 +288,8 @@ export const messages = {
     "OpenCode Go 拒绝了该请求。新的 API 密钥无法解决此问题。你的 OpenCode Go 套餐可能未激活，或者 OpenCode Go 可能屏蔽了你的网络：某些服务会屏蔽 VPN、代理或某些国家/地区。请在 OpenCode Console 中确认套餐已激活，或关闭 VPN，然后重试。你也可以选择其他模型。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go 拒绝了该请求。请在 OpenCode Console 中检查你的套餐和 API 密钥，或选择其他模型。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode 目前无法续期你的 OpenCode 账户登录。请稍后重新发送消息。如果错误仍然出现，请检查运行该智能体的电脑的网络连接。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 无法完成这一轮，因为它的本地服务失败了。请重试。如果错误仍然出现，请在“设置”中重新连接 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -299,14 +313,22 @@ export const messages = {
     "此模型无法读取该对话中的文件或图片。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请不带文件重新发送消息，或选择能读取文件的模型。如果你把此模型添加到了自定义服务商，请在其设置的“接受”中取消勾选“图片”。",
   "error.provider.opencodeOutOfMemory":
     "模型服务器的内存不足以处理此聊天。请开始新的聊天，或以更小的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
+  "error.provider.modelServerContextFull":
+    "模型服务器没有可用的上下文了，可能是因为其他聊天同时在使用它。请等它们完成后重试。如果再次出现此问题，并且模型由你自己运行，请以更大的上下文长度加载模型。",
   "error.provider.opencodeContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 Ollama 或 LM Studio 中以更大的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。或者选择更大的模型。",
   "error.provider.customEndpointContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 OpenBot 中该模型提供方的设置里填写模型的真实上下文窗口，或者选择窗口更大的模型。",
+  "error.provider.customEndpointContextOverflow":
+    "助手的指令、工具和该对话超出了“{provider}”的上下文窗口。请在那里以更大的上下文长度加载模型，并在 OpenBot 中填写相同的窗口。或者选择更大的模型。",
+  "error.provider.contextOverflow":
+    "助手的指令、工具和该对话超出了模型的上下文窗口。请选择更大的模型。如果模型由你自己运行，也可以用更大的上下文长度加载它，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型服务商的套餐每分钟只接受 {limit} 个 token。此消息需要 {requested} 个 token，因为它还包含智能体的指令和工具。等待或缩短消息都无法解决。请改用其他模型，或在服务商账号中选择更大的套餐。",
   "error.provider.opencodeFreeLimit":
     "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限。要继续，请在 OpenCode 设置中粘贴 OpenCode Go 密钥，或选择其他提供商的模型。",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限。你的工作区已有 OpenCode Go。要继续，请选择 OpenCode Go 模型或其他提供商的模型。",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "OpenCode 免费模型已达到使用上限。所有免费模型共用这一上限，且该上限不与任何账户绑定。约 {count} 分钟后重置。要立即继续，请在 OpenCode 设置中粘贴 OpenCode Go 密钥，或选择其他提供商的模型。",
     other:
@@ -325,6 +347,8 @@ export const messages = {
   "error.provider.opencodeIncompleteReply": "模型的回复中断了或无效。请重新发送消息，或改用其他模型。\n{detail}",
   "error.provider.opencodeOutputLimit":
     "模型的回复三次超出了输出上限，因此本轮已停止。请选择更低的强度或其他模型，然后重新发送消息。",
+  "error.provider.opencodeThinkingLimit":
+    "此模型的思考需要高于 {tokens} 个 token 的输出上限。请选择更低的强度或其他模型，或在 OpenCode 配置中为此模型设置更大的输出上限。然后重试。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回复三次超出了输出上限，因此本轮已停止。请在设置中打开自定义服务商，点击此端点的编辑，为该模型设置更大的最大输出。也可以选择更低的强度或其他模型。",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -335,6 +359,8 @@ export const messages = {
     "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "此模型无法通过此服务商使用。请选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
   "error.provider.opencodeToolFormatRefused":
     "此模型无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请选择其他模型，或在“市场”的“应用”中一次关闭一个应用，然后重新发送消息。该工具也可能来自你自己的 OpenCode 设置中的 MCP 服务器。",
@@ -366,6 +392,8 @@ export const messages = {
   "error.provider.windowsBlocked": "Windows 安全设置（例如智能应用控制）阻止了此服务商启动。请使用其他服务商。",
   "error.provider.windowsBlockedStart":
     "运行 OpenBot 的电脑上的 Windows 或安全程序（例如智能应用控制或杀毒软件）可能阻止了 {provider} 启动。请重试。如果再次失败，请使用其他服务商。",
+  "error.provider.processLimitStart":
+    "{provider} 无法启动，因为运行 OpenBot 的电脑或服务器现在无法启动更多进程。请等待其他智能体完成，然后重试。如果问题持续，请重启 OpenBot，或提高该电脑或服务器的进程上限。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此电脑上的安全程序（例如智能应用控制或杀毒软件）阻止了 {provider} 新版本的一个文件。OpenBot 会继续使用当前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -387,6 +415,8 @@ export const messages = {
   "error.provider.stepsWithoutAnswer": "{provider} 执行了一些步骤，但没有给出回答。重试之前，请先问问助手做了什么。",
   "error.provider.routineNoReport":
     "{provider} 执行了一些步骤，但没有发送报告。再次运行该自动化任务之前，请打开这次运行，查看智能体做了什么。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} 做了一些工作，但没有为此步骤写出回答。再次运行该步骤之前，请打开智能体的聊天，查看它做了什么。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，没有给出回答。请重新发送消息。",
   "error.provider.channelNoAnswer":
     "{provider} 结束本轮对话时没有给出回答。请在频道中点击“继续”再次运行任务，或点击“重新分配”将它交给其他成员。",
@@ -436,6 +466,8 @@ export const messages = {
     "Gemini 拒绝了此请求，但没有给出原因。OpenBot 已带着聊天记录开启新的 Gemini 会话，请重试。如果仍然报错，请换一个模型。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini 无法读取此聊天的已保存记录。OpenBot 已带着聊天记录开启新的 Gemini 会话。请重新发送你的消息。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini 在回答前停止了，新的 Gemini 会话中也是如此。原因可能是 Gemini 在运行该助手的电脑上启动的某个程序。请选择其他模型或服务商，然后重新发送你的消息。",
   "error.provider.acpTurnStuck":
     "{provider} 没有结束上一轮，因此没有接受这条消息。OpenBot 已带着聊天记录开启新的 {provider} 会话。请重新发送你的消息。",
   "error.provider.antigravityLicenseRefused":
@@ -445,9 +477,12 @@ export const messages = {
   "error.provider.antigravityTurnStopped":
     "Gemini 因出错而停止。请重新发送你的消息。如果再次停止，请选择其他模型或提供商。",
   "error.provider.antigravityConnectionLost": "Gemini 与其代理的连接已断开，已停止。请发送一条消息以继续。",
-  "error.provider.grokServiceFailure": "Grok 服务繁忙或出错。请过几分钟再试，或选择其他模型。",
   "error.provider.grokConnectionFailed": "Grok 无法连接到其服务。请检查网络连接，然后重新发送消息。",
   "error.provider.grokRefused": "Grok 模型拒绝了此请求。请修改请求，或为此智能体选择其他模型，然后重试。\n{detail}",
+  "error.provider.grokRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 Grok 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} 在旧引擎上无法使用该助手的工具。编辑该自定义 ACP 助手，在命令参数末尾添加“--agent-engine=v3”，然后重新发送消息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "在 Windows 主机上，Gemini 会在主机本身打开 Google 页面。请在主机电脑上连接 Gemini。",
   "error.provider.cursorArchivePath": "Cursor 压缩包中有意外的文件。",
@@ -511,6 +546,10 @@ export const messages = {
     "Hermes 在处理这条消息时连接断开，因此不知道工作是否已完成。重新发送消息前，请先检查智能体做了什么。",
   "error.provider.hermesModelSwitchFailed":
     "Hermes 无法切换到该模型。请检查消息中的模型名称和提供商名称，或在模型选择器中为此智能体选择一个模型。",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes 无法启动，因为它的后台任务在 Windows 中已关闭。请打开“任务计划程序”，右键点击 Hermes 任务并选择“启用”，然后重新启动 OpenBot。",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes 无法启动其后台服务，因此 Hermes 智能体目前无法工作。你的其他智能体仍可正常工作。请检查运行 Hermes 的电脑上的 Hermes 安装，然后重新启动 OpenBot。",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot 无法使用此模型：模型不接受其思考设置。请为此 Agent 选择其他模型，然后重新发送消息。",
   "error.provider.copilotAnswerIncomplete": "模型在完成回答前停止了。请重新发送消息，或为此 Agent 选择其他模型。",
@@ -563,6 +602,14 @@ export const messages = {
     "Codex 保存的历史记录中有一个步骤不完整，因此无法继续此聊天。你的下一条消息将发送到带有聊天记录的新 Codex 会话，请重试。",
   "error.provider.codexRequestRefused":
     "{provider} 拒绝了此聊天的请求，但没有给出原因。在包含大量图片的长聊天中可能出现这种情况。OpenBot 已使用聊天记录开始新的 {provider} 会话。请重试。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请开始新对话。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请使用主聊天或新的侧边线程。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请在频道设置中开始新对话。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} 因其安全规则拦截了此消息：{reason} 请换一种说法重新发送你的请求。如果 {provider} 也拦截你后续的消息，请为该智能体选择其他服务商。",
   "error.provider.codexSafetyBlocked":
     "{provider} 因其安全规则拦截了此消息：{reason} 智能体现在看不到此消息，因此它不会阻止你后续的消息。请换一种说法重新发送你的请求。",
   "error.provider.codexSafetyBlockedKept":
@@ -653,6 +700,8 @@ export const messages = {
   "error.provider.geminiKeyRefused": "Gemini 拒绝了已保存的 API 密钥。请在“设置”中替换或移除该密钥，然后重新连接。",
   "error.provider.geminiKeyRateLimited":
     "由于已保存的 Gemini API 密钥触发速率限制或用尽配额，Gemini 拒绝了该请求。该密钥正在代替你的 Google 套餐使用。请等待几分钟或改用其他模型后重试。如需使用 Google 套餐，请在设置中移除该密钥。\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "已保存的 Gemini API 密钥额度已用完。该密钥正在代替你的 Google 套餐使用。请在 AI Studio 中为该密钥添加额度，或在设置中移除该密钥以使用 Google 套餐。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "已保存的 Gemini API 密钥没有此模型的配额。该密钥正在代替你的 Google 套餐使用。请改用其他模型，或在设置中移除该密钥以使用 Google 套餐。\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -676,6 +725,7 @@ export const messages = {
   "error.provider.keyProviderNoBalance": "已保存 API 密钥的 {provider} 账户没有余额。请为账户充值，然后重试。",
   "error.provider.keyProviderLowCredit":
     "已保存 API 密钥的 {provider} 账户余额不足以支付该模型的回复。请为账户充值，或选择其他模型，然后重试。",
+  "error.provider.modelServiceFailure": "{provider} 服务繁忙或出错。请过几分钟再试，或选择其他模型。",
   "error.provider.modelServiceRefused": "模型服务拒绝了该请求。请选择其他模型，或在该服务中检查你对此模型的访问权限。",
   "error.provider.modelServiceRefusedReason":
     "模型服务拒绝了该请求：{reason}。请选择其他模型，或在该服务中检查你对此模型的访问权限。",

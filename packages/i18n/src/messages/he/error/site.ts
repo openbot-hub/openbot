@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ של Astro חייבת להיות תיקייה אמיתית.",
   "error.site.astroDistOutside": "dist/ של Astro חייבת להישאר בתוך תיקיית הפרויקט.",
   "error.site.directoryOutsideRoot": "תיקיות האתר חייבות להישאר בתוך שורש המקור.",
-  "error.site.siteTooLarge": "האתר חורג ממגבלת 10 MB.",
+  "error.site.siteTooLarge": "האתר חורג ממגבלת 25 MB.",
   "error.site.missingIndex": "שורש האתר חייב לכלול את index.html.",
   "error.site.symlink": "קישורים סימבוליים אינם מותרים: {name}",
   "error.site.unsupportedEntry": "פריט לא נתמך באתר: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "פרטי גישה, מפתחות פרטיים ומקור שרת אינם מותרים: {path}",
   "error.site.fileType": "סוג הקובץ הזה אינו מותר: {path}",
   "error.site.fileOutsideRoot": "קבצי האתר חייבים להישאר בתוך שורש המקור: {path}",
-  "error.site.fileTooLarge": "קובץ חורג ממגבלת 10 MB: {path}",
+  "error.site.fileTooLarge": "קובץ חורג ממגבלת 25 MB: {path}",
   "error.site.uploadReleased": "OpenBot פינה את המקום של האתר. בפרסום הבא תתחיל העלאה חדשה. {reason}",
   "error.site.uploadUnconfirmed":
     "בדקו את רשימת האתרים. אם האתר חסר, נסו להמשיך את אותו פרסום במקום שבו התחיל בלי להפעיל מחדש את OpenBot. העלאה שלא הושלמה עשויה לתפוס מקום למשך עד {minutes} דק׳. פרסום אחר עשוי להשתמש בו מוקדם יותר. {reason}",
@@ -39,8 +39,8 @@ export const messages = {
     other:
       "השרת הגיע למגבלה של {count} אתרים פעילים. כדי לפרסם אתר נוסף, יש למחוק אתר או להשתמש בשרת ענן עם תוכנית שכוללת יותר אתרים.",
   },
-  "error.site.sharedLimit":
-    "השרתים בחשבון שלך ללא תוכנית חולקים את האתרים הפעילים שלהם, וכולם בשימוש. כדי לפרסם כאן אתר, יש למחוק אתר באחד מהשרתים האלה, להוסיף משתמשים לרישיון או להשתמש בשרת ענן עם תוכנית שכוללת יותר אתרים.",
+  "error.site.sharedLimitLicensed":
+    "השרתים בחשבון שלך ללא תוכנית חולקים את האתרים הפעילים שלהם, וכולם בשימוש. כדי לפרסם כאן אתר, יש למחוק אתר באחד מהשרתים האלה או להשתמש בשרת ענן עם תוכנית שכוללת יותר אתרים.",
   "error.site.accountLimit":
     "בחשבון שלך יש את המספר המרבי של אתרים פעילים בכל השרתים שלו: {count}. כדי לפרסם אתר נוסף, יש למחוק אתר.",
   "error.site.unlinkedLimit": {

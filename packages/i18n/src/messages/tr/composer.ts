@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "İnternet bağlantısı yok",
   "composer.providerWait.offline": "Bu bilgisayar yeniden çevrimiçi olana kadar {provider} yanıt veremez.",
   "composer.providerWait.silent": "{provider} {duration} süredir bir şey göndermedi.",
+  "composer.providerWait.noAnswerTitle": "Henüz yanıt yok",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} birkaç dakikadır bir şey göndermedi. Tekrar denemek bu turu durdurur ve mesajınızı yeniden gönderir.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} birkaç dakikadır bir şey göndermedi. Ajan işin bir kısmını yapmış olabileceği için tekrar denenemez. Bekleyin veya durdurun.",
+  "composer.providerWait.stop": "Durdur",
   "composer.notice.dismiss": "Hata mesajını kapat",
   "composer.signIn.title": "Oturum açmanız gerekiyor",
   "composer.signIn.body": "Mesaj göndermek için {provider} sağlayıcısında oturum açın.",
@@ -81,13 +87,18 @@ export const messages = {
   "composer.voice.starting": "Ses kaydı başlatılıyor",
   "composer.voice.requesting": "Mikrofon erişimi talep ediliyor",
   "composer.voice.transcribing": "Sesli istem metne dökülüyor",
+  "composer.voice.transcribingPlaceholder": "Kayıt metne dökülüyor…",
+  "composer.voice.textAfterStop": "Kaydı durdurduğunuzda metin burada görünür.",
   "composer.voice.start": "İstemi sesle oluştur",
   "composer.voice.blocked":
     "Mikrofon erişimi engellenmiş. Sistem ayarlarından OpenBot'un mikrofonu kullanmasına izin verin.",
-  "composer.voice.noMicrophone": "Mikrofon bulunamadı.",
+  "composer.voice.noMicrophone":
+    "OpenBot mikrofon bulamadı. Bir mikrofon bağlayın ve ses ayarlarında seçin. Diğer uygulamalarda çalışıyorsa güvenlik yazılımınızda OpenBot’a izin verin, sonra tekrar deneyin.",
   "composer.voice.startFailed": "Ses kaydı OpenBot tarafından başlatılamadı.",
   "composer.voice.microphoneUnavailable":
     "OpenBot mikrofonu açamadı. Mikrofonu kullanan diğer uygulamaları kapatın, bağlı olduğundan ve sistem ayarlarında izin verildiğinden emin olun, sonra tekrar deneyin.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon başlamadı. Mikrofonu kullanan veya bu bilgisayarın sesini değiştiren diğer uygulamaları kapatın, sonra tekrar deneyin.",
   "composer.voice.transcribeFailed": "OpenBot bu kaydı metne dökemedi.",
   "composer.reply.toYou": "Mesajınız yanıtlanıyor",
   "composer.reply.toAgent": "Ajanı yanıtlıyorsunuz",
@@ -99,6 +110,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} dosyasını yeniden ekle",
   "composer.placeholder.hostSetup": "Başlamak için ana makinenizde sağlayıcı kurulumunu bitirin",
   "composer.placeholder.connectHost": "Başlayabilmek için ana makinenize bağlanın",
+  "composer.placeholder.sendLater": "Bir mesaj yazın. {server} geri geldiğinde gönderilir",
   "composer.placeholder.hostSleeping": "Bu sunucu uyku modunda. Uyandırmak için bir tuşa basın ya da tıklayın",
   "composer.placeholder.hostWaking": "Sunucu uyanıyor…",
   "composer.placeholder.cliSetup": "Başlamak için ajan CLI kurulumunu bitirin",
@@ -131,8 +143,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon durdu.",
   "composer.voice.stopped.left": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu.",
   "composer.voice.languageNotice":
-    "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa dilinizi seçin. Dikte o zaman daha büyük bir model ({size}) kullanır ve metin durduktan sonra görünür.",
+    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. 65 dil arasından küçük paketini ({size}) yüklemek için başka bir dil seçin veya diğer diller için daha büyük bir modele geçin.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
+  "composer.voice.liveLanguageNotice":
+    "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
+  "composer.voice.gptLiveNotice":
+    "Bu sesli konuşma bu bilgisayarın sesini kullanıyor. GPT canlı ses, ChatGPT oturumunla seninle gerçek zamanlı konuşabilir. Bu durumda sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT canlı ses kapalı. Sunucunun ChatGPT oturumuyla seninle gerçek zamanlı konuşur. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+  "composer.voice.gptLiveNotice.action": "GPT canlı sesi kullan",
+  "composer.voice.gptLiveNotice.saved": "GPT canlı ses açık. Bir sonraki sesli konuşmanda başlar.",
   "composer.send.saveQueued": "Sıradaki mesajı kaydet",
   "composer.send.voice": "Sesli mesajı gönder",
   "composer.send.message": "Mesajı gönder",
@@ -166,7 +186,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
   "composer.voice.otherLanguageOffer":
-    "Dikte, İngilizce gibi 25 Avrupa dilini bilir. Başka bir dil konuştuysanız o dili seçin. Dikte o zaman daha büyük bir model ({size}) kullanır.",
+    "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofonu ses göndermedi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",
