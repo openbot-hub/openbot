@@ -70,12 +70,12 @@ fi
 
 if ipt -S ufw-user-input >/dev/null 2>&1 \
   && ! ipt -S ufw-user-input | grep -qE ' -j (DROP|REJECT|ufw-user-limit)' \
-  && ! ipt -S INPUT | grep -qE '^-A INPUT .* -j (DROP|REJECT|f2b-|fail2ban)'; then
+  && ! ipt -S INPUT | grep -qE '^-A INPUT (.* )?-j (DROP|REJECT|f2b-|fail2ban)'; then
   apply_filter_top INPUT -m conntrack --ctstate UNTRACKED -j ACCEPT
 fi
 
 if ipt -S ufw-user-output >/dev/null 2>&1 \
   && ! ipt -S ufw-user-output | grep -qE ' -j (DROP|REJECT|ufw-user-limit)' \
-  && ! ipt -S OUTPUT | grep -qE '^-A OUTPUT .* -j (DROP|REJECT)'; then
+  && ! ipt -S OUTPUT | grep -qE '^-A OUTPUT (.* )?-j (DROP|REJECT)'; then
   apply_filter_top OUTPUT -m conntrack --ctstate UNTRACKED -j ACCEPT
 fi
