@@ -93,6 +93,7 @@ import {
   setRule,
   updateTag,
 } from "./email-apply";
+import { receiveArrivals } from "./email-arrivals";
 import { downloadAttachment } from "./email-attachment";
 import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache";
 import { detectEmailSettings } from "./email-detect";
@@ -2108,9 +2109,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     } as const;
   });
 
-  const readArrival = Effect.fn("EmailService.readArrival")(function* (arrival: EmailArrival) {
+  const readArrival = Effect.fn("EmailService.readArrival")(function* (arrival: EmailArrival, again: boolean) {
     const access = yield* requireAccess(arrival.accountId);
-    return yield* withSession(arrival.accountId, (session) => readArrivalMessage(session, arrival, access.account));
+    return yield* withSession(arrival.accountId, (session) =>
+      readArrivalMessage(session, arrival, access.account, again),
+    );
   });
 
   const sendFromWorkflow = Effect.fn("EmailService.sendFromWorkflow")(function* (input: EmailWorkflowSend) {
@@ -2192,7 +2195,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
               .flatMap((entry) => (canSignIn(entry) ? [{ id: entry.account.id, address: entry.account.address }] : []))
           : [],
     checkFollowUp: gated(checkFollowUp),
-    readArrival: gated(readArrival),
+    receiveArrivals: (arrivals, delivery) =>
+      receiveArrivals(arrivals, { ...delivery, read: gated(readArrival), background }),
     sendFromWorkflow: gated(sendFromWorkflow),
     sendAndFile: gated(sendAndFile),
     sendsWithoutAsking: gated(sendsWithoutAsking),
