@@ -32,6 +32,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { replacedEmailSender } from "@openbot/team-client/email-host-calls";
 import {
+  addOlderPage,
+  type EmailSourceRefresh,
+  refreshedRows,
+  startSourceRefresh,
+} from "@openbot/team-client/email-list-refresh";
+import {
   type EmailListSource,
   type EmailSort,
   type EmailTagListing,
@@ -52,6 +58,7 @@ import {
   type EmailPlace,
   emailKey,
   folderLabel,
+  hasJunkFolder,
   listedMailboxId,
   placeMatches,
   placeSources,
@@ -67,9 +74,15 @@ import { createDraftSlots } from "./email-draft-slots";
 import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
 
 const CHANGE_DELAY_MS = 200;
+const NOT_IN_SENT_HINT = {
+  copy: "email.compose.notInSentCopyHint",
+  draft: "email.compose.notInSentDraftHint",
+  none: "email.compose.notInSentHint",
+} as const;
 const SEARCH_DELAY_MS = 300;
 const UNDO_SEND_MS = 5_000;
 const SENDER_REPLACED_MS = 15_000;
+const warnedMissingCopies = new Set<string>();
 const INBOX: EmailPlace = { kind: "inbox" };
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -85,6 +98,7 @@ interface CachedPlace {
   threads: EmailListItem[];
   sources: Source[];
   at: number;
+  checked: boolean;
 }
 
 interface CachedThread {
@@ -246,28 +260,9 @@ function newestFirst(items: Iterable<EmailListItem>): EmailListItem[] {
   return [...byKey.values()].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
 
-function inSource(item: EmailListItem, source: Source): boolean {
-  return item.accountId === source.accountId && item.folderPath === source.folderPath;
-}
-
 function settleSource(source: Source, next: number | null, pages: number): void {
   source.next = next;
   source.pages = pages;
-}
-
-function refreshedSource(
-  current: readonly EmailListItem[],
-  source: Source,
-  page: EmailListPage,
-): { items: EmailListItem[]; next: number | null } {
-  const fresh = page.threads.map(toItem);
-  if (page.next === null) return { items: fresh, next: null };
-  const oldest = Math.min(...fresh.map((item) => Date.parse(item.at)));
-  const freshKeys = new Set(fresh.map((item) => item.key));
-  const kept = current.filter(
-    (item) => inSource(item, source) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
-  );
-  return { items: [...fresh, ...kept], next: kept.length > 0 ? source.next : page.next };
 }
 
 function listInput(source: Source, query: string, before: number | null, place: EmailPlace): EmailListInput {
@@ -293,6 +288,7 @@ function placeExists(overview: EmailOverview, place: EmailPlace): boolean {
 }
 
 function placeInScope(overview: EmailOverview, place: EmailPlace, scope: string | null): boolean {
+  if (place.kind === "junk") return hasJunkFolder(overview, scope);
   if (scope !== null && place.kind === "folder" && place.accountId !== scope) return false;
   return placeExists(overview, place);
 }
@@ -399,6 +395,7 @@ export function createEmailController(
   let cacheEpoch = 0;
   let sources: Source[] = memory ? memory.sources.map((source) => ({ ...source })) : [];
   let listRun = 0;
+  let rowsUnchecked = false;
   let overviewRun = 0;
   let threadRun = 0;
   let disposed = false;
@@ -495,7 +492,12 @@ export function createEmailController(
     remember(
       places,
       key,
-      { threads: structuredClone([...shown]), sources: sources.map((source) => ({ ...source })), at: Date.now() },
+      {
+        threads: structuredClone([...shown]),
+        sources: sources.map((source) => ({ ...source })),
+        at: Date.now(),
+        checked: !rowsUnchecked,
+      },
       PLACE_CACHE_SIZE,
     );
   }
@@ -534,7 +536,7 @@ export function createEmailController(
     const items = newestFirst(pages.flatMap((page) => page.threads.map(toItem))).filter(
       (candidate) => !hidden.has(candidate.key) && placeMatches(place, candidate, null),
     );
-    remember(places, key, { threads: items, sources: targets, at: Date.now() }, PLACE_CACHE_SIZE);
+    remember(places, key, { threads: items, sources: targets, at: Date.now(), checked: true }, PLACE_CACHE_SIZE);
   }
 
   function warmPlace(overview: EmailOverview, place: EmailPlace, epoch: number): Promise<void> {
@@ -582,6 +584,55 @@ export function createEmailController(
     });
   }
 
+  function showWithKeptUnread(items: EmailListItem[], current: readonly EmailListItem[], run: number): EmailListItem[] {
+    const keptItem = current.find((entry) => entry.key === data.keptUnread);
+    if (keptItem && !items.some((entry) => entry.key === keptItem.key)) items.push(keptItem);
+    return showThreads(structuredClone(items), run);
+  }
+
+  function showRefreshed(refreshes: readonly EmailSourceRefresh<EmailListItem>[], run: number): EmailListItem[] {
+    const current = snapshot(data.threads);
+    rowsUnchecked = false;
+    const items = refreshes.flatMap((refresh) => {
+      const refreshed = refreshedRows(current, refresh);
+      settleSource(refresh.source, refreshed.next, Math.max(1, refresh.source.pages));
+      if (!refreshed.checked) rowsUnchecked = true;
+      return refreshed.rows;
+    });
+    return showWithKeptUnread(items, current, run);
+  }
+
+  async function checkOlderRows(
+    started: readonly EmailSourceRefresh<EmailListItem>[],
+    run: number,
+    query: string,
+    cacheKey: string | null,
+  ): Promise<void> {
+    let refreshes = started;
+    const failedSources = new Set<Source>();
+    while (true) {
+      flush();
+      const current = snapshot(data.threads);
+      const open = refreshes.filter(
+        (refresh) => !failedSources.has(refresh.source) && !refreshedRows(current, refresh).checked,
+      );
+      if (open.length === 0) return;
+      const reads = refreshes.map(async (refresh) => {
+        if (!open.includes(refresh)) return refresh;
+        try {
+          const page = await host.list(listInput(refresh.source, query, refresh.next, data.place));
+          return addOlderPage(refresh, page.threads.map(toItem), page.next);
+        } catch {
+          failedSources.add(refresh.source);
+          return refresh;
+        }
+      });
+      refreshes = await Promise.all(reads);
+      if (disposed || run !== listRun) return;
+      cachePlace(cacheKey, showRefreshed(refreshes, run));
+    }
+  }
+
   async function loadThreads(requested: LoadMode): Promise<void> {
     flush();
     let mode = requested;
@@ -611,9 +662,11 @@ export function createEmailController(
       });
       showThreads(structuredClone(cached.threads), run);
       flush();
-      if (Date.now() - cached.at < PLACE_FRESH_MS) return;
+      rowsUnchecked = false;
+      if (cached.checked && Date.now() - cached.at < PLACE_FRESH_MS) return;
       mode = "refresh";
     }
+    if (mode !== "more") rowsUnchecked = mode === "refresh";
     if (mode !== "more")
       sources = currentSources(overview, data.place, mode === "reset" ? [] : sources, {
         tag: data.tag,
@@ -661,17 +714,20 @@ export function createEmailController(
           pages.flatMap(({ page }) => page.threads.map(toItem)),
           run,
         );
+      } else if (mixed) {
+        for (const { source, page } of pages) settleSource(source, page.next, Math.max(1, source.pages));
+        rowsUnchecked = false;
+        shown = showWithKeptUnread(
+          pages.flatMap(({ page }) => page.threads.map(toItem)),
+          current,
+          run,
+        );
       } else {
-        const items = pages.flatMap(({ source, page }) => {
-          const refreshed = mixed
-            ? { items: page.threads.map(toItem), next: page.next }
-            : refreshedSource(current, source, page);
-          settleSource(source, refreshed.next, Math.max(1, source.pages));
-          return refreshed.items;
-        });
-        const keptItem = current.find((item) => item.key === data.keptUnread);
-        if (keptItem && !items.some((item) => item.key === keptItem.key)) items.push(keptItem);
-        shown = showThreads(items, run);
+        const refreshes = pages.map(({ source, page }) =>
+          startSourceRefresh(source, page.threads.map(toItem), page.next),
+        );
+        shown = showRefreshed(refreshes, run);
+        void checkOlderRows(refreshes, run, query, cacheKey);
       }
       cachePlace(cacheKey, shown);
       setData((draft) => {
@@ -686,6 +742,7 @@ export function createEmailController(
       });
       if (mode !== "reset") failed(error);
     }
+    if (mode === "more" && rowsUnchecked) void loadThreads("refresh");
   }
 
   async function loadOverview(): Promise<boolean> {
@@ -718,6 +775,7 @@ export function createEmailController(
         }
       });
       showSync();
+      warnMissingCopies(overview);
       return placeChanged;
     } catch (error) {
       if (disposed || run !== overviewRun) return false;
@@ -974,6 +1032,17 @@ export function createEmailController(
       .catch(() => undefined);
   }
 
+  function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
+    for (const { messageId, recipient, inArchive } of missingCopies) {
+      if (warnedMissingCopies.has(messageId)) continue;
+      warnedMissingCopies.add(messageId);
+      toast.warning(t("email.compose.notInSent"), {
+        description: t(NOT_IN_SENT_HINT[inArchive ?? "none"], { recipient }),
+        duration: Number.POSITIVE_INFINITY,
+      });
+    }
+  }
+
   function deliver(entry: QueuedSend, leaving = false): void {
     if (!queuedSends.delete(entry)) return;
     clearTimeout(entry.timer);
@@ -1131,13 +1200,20 @@ export function createEmailController(
     pending.delete(entry);
   }
 
-  async function send(change: EmailChange): Promise<EmailApplyResult | null> {
+  async function send(
+    change: EmailChange,
+    onFailure?: (description: string) => void,
+  ): Promise<EmailApplyResult | null> {
     try {
       const result = await host.apply(change);
-      if (!result.ok) refused(result.error);
+      if (!result.ok) {
+        if (onFailure) onFailure(t(EMAIL_ERROR_KEYS[result.error]));
+        else refused(result.error);
+      }
       return result;
     } catch (error) {
-      failed(error);
+      if (onFailure) onFailure(errorMessage(error, t("error.email.server")));
+      else failed(error);
       return null;
     }
   }
@@ -1203,7 +1279,11 @@ export function createEmailController(
     });
   }
 
-  async function moveGroups(groups: readonly MovedGroup[], to: string | null): Promise<MovedGroup[] | null> {
+  async function moveGroups(
+    groups: readonly MovedGroup[],
+    to: string | null,
+    onFailure?: (description: string) => void,
+  ): Promise<MovedGroup[] | null> {
     const moved: MovedGroup[] = [];
     for (const group of groups) {
       for (const refs of chunks(group.refs, EMAIL_LIMITS.refs)) {
@@ -1211,7 +1291,7 @@ export function createEmailController(
           to === null
             ? { kind: "archive", accountId: group.accountId, refs }
             : { kind: "move", accountId: group.accountId, refs, to };
-        const result = await send(change);
+        const result = await send(change, onFailure);
         if (!result?.ok) return moved.length > 0 ? moved : null;
         moved.push({ accountId: group.accountId, folderPath: group.folderPath, refs: result.refs });
       }
@@ -1249,15 +1329,15 @@ export function createEmailController(
     };
   }
 
-  function relocate(keys: readonly string[], to: string | null): Relocation {
+  function relocate(keys: readonly string[], to: string | null, onFailure?: (description: string) => void): Relocation {
     const { entries, saved } = hideItems(keys);
     if (saved.length === 0) return { saved, entries, done: Promise.resolve([]) };
     const counts = editOverview(moveCounts(saved, to, 1));
-    const done = holdRefresh(() => moveGroups(groupsOf(saved), to)).then((moved) => {
+    const done = holdRefresh(() => moveGroups(groupsOf(saved), to, onFailure)).then((moved) => {
       if (disposed) return moved;
       settleOverview(counts, moved !== null);
       if (moved === null) {
-        restoreItems(entries, saved);
+        if (entries.some((entry) => pending.has(entry))) restoreItems(entries, saved);
         return null;
       }
       for (const entry of entries) if (pending.has(entry)) settle(entry);
@@ -1278,7 +1358,7 @@ export function createEmailController(
     });
   }
 
-  function relocateWithUndo(keys: readonly string[], to: string | null, message: string): void {
+  function relocateWithUndo(keys: readonly string[], to: string, message: string): void {
     const relocation = relocate(keys, to);
     if (relocation.saved.length === 0) return;
     const toastId = toast(message, {
@@ -1286,6 +1366,31 @@ export function createEmailController(
     });
     void relocation.done.then((moved) => {
       if (moved === null) toast.dismiss(toastId);
+    });
+  }
+
+  function archive(key: string): void {
+    let undone = false;
+    let failure: string | undefined;
+    const relocation = relocate([key], null, (description) => {
+      failure = description;
+    });
+    if (relocation.saved.length === 0) return;
+    const action = {
+      label: t("email.toast.undo"),
+      onClick: () => {
+        undone = true;
+        undoRelocation(relocation, null);
+      },
+    };
+    const id = toast.loading(t("email.toast.archiving"), { action });
+    void relocation.done.then(() => {
+      if (undone) return;
+      if (failure !== undefined) {
+        toast.error(t("email.toast.archiveFailed"), { id, description: failure, action: null });
+      } else {
+        toast(t("email.toast.archived"), { id, action });
+      }
     });
   }
 
@@ -1573,7 +1678,7 @@ export function createEmailController(
       draft.accountScope = next;
       draft.allInboxes = false;
       draft.tag = null;
-      if (draft.place.kind === "folder" && (next === null || draft.place.accountId !== next)) {
+      if (draft.overview && !placeInScope(draft.overview, draft.place, next)) {
         draft.place = INBOX;
         draft.query = "";
         draft.keptUnread = null;
@@ -1845,9 +1950,7 @@ export function createEmailController(
       if (!target || target.folderPath === folderPath) return;
       relocateWithUndo([key], folderPath, t("email.toast.moved", { folder: folderName(target.accountId, folderPath) }));
     },
-    archive(key) {
-      relocateWithUndo([key], null, t("email.toast.archived"));
-    },
+    archive,
     fileSender(accountId, address, folderPath) {
       void fileSender(accountId, address, folderPath);
     },
@@ -1962,6 +2065,18 @@ export function createEmailController(
       } catch {
         return { ok: false, error: "server" };
       }
+    },
+    async signIn(address, onRelay) {
+      try {
+        await host.signIn(address, onRelay);
+      } catch (error) {
+        return errorMessage(error, t("email.signIn.failed"));
+      }
+      if (disposed) return null;
+      toast.success(t("email.connect.connected", { address }));
+      forgetCache();
+      await reset();
+      return null;
     },
     connectDraft() {
       const kept = connectDrafts.get(host)?.get(serverId) ?? null;

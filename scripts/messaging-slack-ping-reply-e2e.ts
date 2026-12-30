@@ -98,6 +98,7 @@ const adapter: MessagingAdapter = {
       appId: "A-ping-e2e",
       missingScopes: [],
     }),
+  fits: () => true,
   post: (_target, body) =>
     Effect.gen(function* () {
       const messageId = posted("post", body.text);
@@ -607,6 +608,7 @@ try {
     }
     try {
       const filtered = await addTrigger("  release to beta  ");
+      await runCauseEffect(workflows.setConcurrency({ workflowId: filtered, mode: "skip" }));
       const matching = mention("Release to beta");
       assert.ok(matching);
       const key = deliver(matching);

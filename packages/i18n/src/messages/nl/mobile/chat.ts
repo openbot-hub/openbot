@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Probeer opnieuw.",
   "mobile.chat.dictation.microphoneUnavailable":
     "De microfoon kon niet starten. Mogelijk gebruikt een gesprek of een andere app de microfoon. Beëindig dat en probeer opnieuw.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze telefoon aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.dictation.unavailable": "Dicteren is niet beschikbaar",
   "mobile.chat.dictation.languageUnsupported": "Spraakherkenning ondersteunt je taal niet.",
   "mobile.chat.dictation.serviceUnavailable": "Spraakherkenning staat uit of is niet beschikbaar op dit apparaat.",
@@ -16,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Een andere app gebruikt spraakherkenning. Probeer opnieuw.",
   "mobile.chat.dictation.failed": "Spraakherkenning is mislukt. Probeer opnieuw.",
   "mobile.chat.dictation.noWords": "Er zijn geen woorden herkend. Probeer opnieuw.",
+  "mobile.chat.dictation.cancel": "Dicteren annuleren",
+  "mobile.chat.dictation.phase.sending": "Versturen",
+  "mobile.chat.dictation.phase.waiting": "Wacht op versturen",
+  "mobile.chat.dictation.phase.failed": "Niet verstuurd",
+  "mobile.chat.dictation.phase.kept": "Bewaard als concept",
+  "mobile.chat.dictation.phase.empty": "Geen woorden herkend",
   "mobile.chat.routine.invoked": "Routine gestart",
   "mobile.chat.routine.running": "Routine wordt uitgevoerd",
   "mobile.chat.routine.needsAttention": "Routine vraagt aandacht",
@@ -253,9 +261,17 @@ export const messages = {
   "mobile.chat.composer.suggestionUse": "Spatie om te gebruiken",
   "mobile.chat.composer.suggestionHint": "Voorgesteld bericht: {text}. Typ een spatie om het te gebruiken.",
   "mobile.chat.voice.listening": "Luisteren…",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "De luidspreker is niet gestart. Sluit andere apps die geluid op deze telefoon afspelen of aanpassen, en probeer het opnieuw. Helpt dit niet, start de telefoon dan opnieuw op.",
   "mobile.chat.liveVoice.voiceMissingTitle": "De antwoordstem is niet klaar",
+  "mobile.chat.liveVoice.languageTitle": "Verkeerde taal?",
+  "mobile.chat.liveVoice.languageBody":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
+  "mobile.chat.liveVoice.languageAction": "Taal kiezen",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs antwoordde niet. Controleer je verbinding en probeer het opnieuw.",
   "mobile.chat.liveVoice.wordsKept":
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice kon niet starten",
@@ -392,6 +408,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Eén bestand",
   "mobile.chat.message.text": "Berichttekst",
+  "mobile.chat.message.showFull": "Hele bericht tonen",
   "mobile.chat.message.addReaction": "Voeg reactie toe",
   "mobile.chat.message.react": "Reageer met {emoji}",
   "mobile.chat.message.moreEmoji": "Meer emoji",
@@ -431,7 +448,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Voor het delen van meerdere afbeeldingen is de nieuwste versie van de app nodig.",
   "mobile.chat.fileGallery.count": { one: "{count} bestand", other: "{count} bestanden" },
-  "mobile.chat.fileGallery.seeAll": { one: "Bekijk {count} bestand", other: "Bekijk alle {count} bestanden" },
   "mobile.chat.fileGallery.position": "{current} van {total}",
   "mobile.chat.fileGallery.options": "Bestandsopties",
   "mobile.chat.fileGallery.downloadAll": "Alles downloaden",
@@ -607,6 +623,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Nadenken…",
   "mobile.chat.activity.starting": "{provider} wordt gestart…",
   "mobile.chat.activity.waitingForProvider": "Wachten op {provider}…",
+  "mobile.chat.activity.backgroundWork": "Wachten op achtergrondwerk…",
   "mobile.chat.providerSilent": {
     one: "{provider} heeft al {count} minuut geen update gestuurd.",
     other: "{provider} heeft al {count} minuten geen update gestuurd.",
@@ -678,6 +695,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
   "mobile.chat.queue.replyState.failed": "Mislukt",
+  "mobile.chat.queue.replyState.interrupted": "Onderbroken",
   "mobile.chat.queue.repliesReadNext": "{name} leest hierna de antwoorden.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leest de antwoorden als elk teamlid klaar is.",
   "mobile.chat.queue.repliesHide": "Verberg deze lijst",
@@ -802,12 +820,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Eén keer delen",
   "mobile.chat.healthRequest.save": "Eén keer opslaan",
   "mobile.chat.healthRequest.alwaysAllow": "Altijd toestaan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Deze routine altijd toestaan",
   "mobile.chat.healthRequest.decline": "Niet delen",
   "mobile.chat.healthRequest.declineSave": "Niet opslaan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Deze agent leest je gegevens uit Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Deze routine leest je gegevens uit Gezondheid zonder te vragen terwijl deze chat open is.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Deze routine slaat gegevens op in Gezondheid zonder te vragen terwijl deze chat open is.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
   "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",

@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot 加载时间比平时长",
   "webClient.slowLoad.body": "请检查网络连接，然后重新加载页面。",
   "webClient.slowLoad.reload": "重新加载",
+  "webClient.oldBrowser.title": "此浏览器版本过旧，无法使用 OpenBot",
+  "webClient.oldBrowser.body":
+    "请更新浏览器或设备系统，然后重新打开此页面。如果没有可用更新，请在较新的设备上使用 OpenBot。",
   "webClient.login.failed": "登录没有成功。",
   "webClient.login.requestFailed": "账号请求未成功。",
   "webClient.login.sessionFailed": "无法检查此会话。",
@@ -32,7 +35,7 @@ export const messages = {
     "创建托管服务器，即可在此浏览器中与助手对话。你也可以在自己的电脑上运行 OpenBot，或通过邀请加入服务器。",
   "webClient.connect.stepInstall": "在电脑上安装并打开 OpenBot。",
   "webClient.connect.stepSignIn": "使用邮箱登录。",
-  "webClient.connect.stepRemote": "在 OpenBot 中打开服务器设置 > 成员，然后打开发布该服务器。",
+  "webClient.connect.stepRemote": "在 OpenBot 中打开服务器选项 > 成员管理，然后打开“发布此服务器”。",
   "webClient.notice.download": "获取 OpenBot",
   "webClient.notice.createServer": "创建托管服务器",
   "webClient.notice.join": "通过邀请加入",
@@ -54,7 +57,9 @@ export const messages = {
     "此服务器尚未设置语音识别。服务器所有者或管理员可以在 服务器设置 → 助手 → 语音识别 中选择模型。",
   "webClient.voice.notUnderstood":
     "OpenBot 没能听懂这段录音。请再说一次。如果反复出现，该服务器的所有者或管理员可以在 服务器设置 → 助手 → 语音识别 中选择其他模型。",
-  "webClient.voice.liveTimedOut": "Codex 实时语音未能及时启动。检查网络连接后重试。",
+  "webClient.voice.liveTimedOut": "GPT 实时语音未能及时启动。检查网络连接后重试。",
+  "webClient.voice.liveUnavailable":
+    "OpenAI 无法启动实时语音。原因可能是此服务器的 ChatGPT 账号，也可能是 OpenAI 一方的问题。请稍后重试，或在此服务器上改用其他 ChatGPT 账号。",
   "webClient.settings.preferences.title": "偏好",
   "webClient.settings.preferences.description": "选择 OpenBot 在此浏览器中的语言和声音。",
   "webClient.error.checkConversation": "请先检查对话，再重新发送。",

@@ -39,6 +39,8 @@ export function compactRuntimeQuestion(
         description: option.description.slice(0, AGENT_RUNTIME_QUESTION_DESCRIPTION_LIMIT),
       })) ?? null,
     ...(question.multiSelect ? { multiSelect: true } : {}),
+    ...(question.maxChoices === undefined ? {} : { maxChoices: question.maxChoices }),
+    ...(question.typedTextApart ? { typedTextApart: true } : {}),
   };
 }
 
@@ -166,7 +168,7 @@ function fitRuntimeSnapshot(snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapsho
     snapshot.pendingPrompts.length + snapshot.pendingApprovals.length + snapshot.pendingBrowserTakeovers.length > 0
   ) {
     snapshot.attentionComplete = false;
-    if (snapshot.pendingBrowserTakeovers.length > 0) snapshot.pendingBrowserTakeovers.pop();
+    if (snapshot.pendingBrowserTakeovers.length > 0) snapshot.pendingBrowserTakeovers.shift();
     else if (snapshot.pendingApprovals.length > 0) snapshot.pendingApprovals.pop();
     else snapshot.pendingPrompts.pop();
   }

@@ -95,4 +95,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Teşekkürler, her mesajı okuyoruz.",
   "mobile.app.rate.openFailed": "Sayfa açılamadı.",
   "mobile.app.notification.unreadable": "Yeni bir bildiriminiz var. Görmek için OpenBot'u açın.",
+  "mobile.app.screenError.title": "Bu ekran açılamadı",
 } as const satisfies PartialTranslation<typeof source>;

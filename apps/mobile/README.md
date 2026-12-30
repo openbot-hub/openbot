@@ -26,6 +26,12 @@ message that it sends before Android mounts its web view, or after Android remov
 rejects these calls, and the rejection shows as a console error. The DOM component asks for the
 props again when it is ready.
 
+expo-router 58.0.35 is patched in `patches/expo-router@58.0.35.patch`. One part keeps the router of the
+newest root when an Android activity starts again. The other part takes the first window metrics from
+`openBotWindowlessMetrics` (`src/features/car-play/windowless-metrics.ts`). Android has no metrics when a
+car or a watch starts the app with no activity, and the safe area provider at the root of the router then
+renders nothing.
+
 expo-splash-screen 58.0.15 is patched in `patches/expo-splash-screen@58.0.15.patch` so Android 12
 and 13 get no splash exit animation listener. With the listener, the platform hides the starting
 window on the first draw, and the app crashes when that window is already gone. Gradle links the
@@ -33,6 +39,43 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 `expo.autolinking.android.buildFromSource` in `package.json` builds `expo-splash-screen` from source.
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
+
+expo-sharing 58.0.24 is patched in `patches/expo-sharing@58.0.24.patch` so Android keeps a share that
+starts the app again. When Android stopped the process but the app is still in Recents, the share comes
+through `onNewIntent` while `expo-updates` holds the app load, and `ReactActivityDelegateWrapper` of
+`expo` drops it. The patch also saves the share from the AndroidX new intent listener, which still gets
+it. Remove this part when an Expo release has [#51192](https://github.com/expo/expo/pull/51192). The same
+patch ends a share that stays open and removes OpenBot from its own share sheet.
+
+These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
+a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
+
+- `patches/expo-image@58.0.19.patch` limits each picture to the largest bitmap that Android can draw,
+  also with `allowDownscaling={false}` and for placeholders.
+- `patches/expo-modules-core@58.2.1.patch` finds the `copy` function of Compose props one time for each
+  class. Reflection for each property of a widget blocked the main thread.
+- `patches/react-native-screens@4.31.0.patch` also adds the mutations listener on the JavaScript thread
+  after a resume. The main thread waited there for the layout of long text.
+- `patches/react-native-svg@15.16.0.patch` sends no layout event for each SVG shape, so `onLayout` on a
+  shape does nothing on Android. `onLayout` on `Svg` works.
+- `patches/react-native-webview@14.0.1.patch` reports `onRenderProcessGone` when there is not enough
+  memory to load an HTML string, and adds the `menuItems` of a web view to the system text menu. Without it,
+  the items replace that menu, so text fields have no Paste. The added items show only when page text is
+  selected on iOS, and when the menu has no Paste item on Android.
+- `patches/react-native-reanimated@4.7.1.patch` also has upstream
+  [#11090](https://github.com/software-mansion/react-native-reanimated/pull/11090).
+- `plugins/with-android-literal-font.js` sets the font of text views as a literal. With the font from a
+  string resource, AppCompat posts one message to the main thread for each text view.
+- `plugins/with-android-activity-guards.js` restarts the app when Android starts it without its
+  `Application` class during a backup, and ignores the touch error of a text field when Shift goes down
+  during the touch.
+
+`plugins/with-android-input-changes.js` adds `navigation` to `android:configChanges` of `MainActivity`.
+Without it, Android 16 and older can restart the activity when a keyboard with arrow keys connects or
+disconnects, and the app opens Home.
+
+An Expo `AsyncFunction` must take a `ByteArray` on Android, not a `Uint8Array`: it runs on another
+thread, and a read of the typed array there breaks the JavaScript heap.
 
 React Native 0.88.2 is patched in `patches/react-native@0.88.2.patch` so
 `ReactCommon/react/utils/SimpleThreadSafeCache.h` measures text without its lock. On iOS 27 a removed
@@ -42,10 +85,29 @@ stopped until the user closed it
 ([react/react-native#59613](https://github.com/react/react-native/issues/59613)). The prebuilt React
 Native ignores the patch, so `ios.buildReactNativeFromSource` of `expo-build-properties` in `app.json`
 builds React Native and the precompiled Expo modules from source, and an iOS build takes longer. The
-log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove the patch and the
-setting when React Native has a release with
+log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove this part when
+React Native has a release with
 [#60891](https://github.com/react/react-native/pull/60891) or
 [#59614](https://github.com/react/react-native/pull/59614).
+
+The same patch makes the iOS text field ignore the internal `EventEmitter` attribute when it compares
+its text with the text from JavaScript. Without this, the field could write the same text again after
+a typed letter, which stopped a Japanese conversion on keyboards that do not mark the text as being
+converted ([react/react-native#58807](https://github.com/react/react-native/issues/58807)). The merged
+[#59718](https://github.com/react/react-native/pull/59718) covers a different emitter, but not a typed
+letter with no emitter inside other text. This part also needs React Native built from source. Remove
+it when a release covers both cases.
+
+It also gives a letter typed at the edge of a colored part, such as an @ mention, the normal color of
+the field. React Native copies the color of the letter before the cursor, or of the first letter when
+the cursor is at the start. The new letter then had the color of the mention, so the field wrote its
+text again to correct it, and the Japanese conversion stopped. Remove this part when React Native no
+longer copies the color there.
+
+A text field that becomes empty also goes back to its default typing style. Without this, the text
+typed after a deleted @ mention kept the color of the mention. Remove this part when
+`_updateTypingAttributes` in a React Native release resets the style of an empty field. 0.89.1 does
+not. Remove the setting when all parts are gone.
 
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
@@ -65,6 +127,19 @@ orientation is already allowed.
 The patch also sets `prefersEdgeAttachedInCompactHeight` on iPhone form sheets that allow
 landscape. This keeps the browser tabs and help sheets attached to the bottom when the phone
 turns sideways. Remove this part when the native stack exposes this UIKit option.
+
+expo-widgets 58.0.32 is patched in `patches/expo-widgets@58.0.32.patch` so a Live Activity layout can
+return `narrowCompactLeading` and `narrowCompactTrailing`. iOS 27 shows them in place of the compact
+sections when the Dynamic Island is narrow (`isDynamicIslandLimitedInWidth`), such as the vertical
+island of iPhone Duo. iOS centers a compact section together with its padding there, so padding on
+one side moves the content away from the center. Only the view of a section can read this value, so
+the layout returns both versions. Remove this part when expo-widgets gives the value to the layout.
+The patch also reads `relevanceScore` from the props of a Live Activity. When two activities of the app run,
+iOS shows the one with the higher score in the Dynamic Island, and the voice conversation and dictation
+must show above the unread chats. Remove this part when expo-widgets takes a relevance score.
+The patch also makes the identity of a child view `Encodable`. Without this, iOS cannot match the views of two
+updates of a Live Activity (`ID type is not Encodable` in the device log): it fades all the content at each
+update, and a view cannot animate. Remove this part when expo-modules-core encodes `ChildIdentity`.
 
 If a row or pinned avatar is tapped during the native return transition, the app retains that
 tap until the list is focused and `transitionEnd` fires. It then invokes the original Link
@@ -154,7 +229,13 @@ off. You can remove the directory at any time.
 - `xcode/`: the Xcode compilation cache of `bun mobile:ios` (Swift, Objective-C and C++). Prefix
   mapping replaces the checkout path and its real path with `/^openbot` in the cache keys, in the
   debug info and in `__FILE__`. Only the `xcodebuild` build command (with `-destination`) gets these
-  settings. Xcode removes old entries above 20 GB.
+  settings. Xcode removes old entries above 4% of the disk, with a minimum of 5 GB and a maximum of
+  20 GB.
+
+A simulator build on Apple silicon makes only `arm64` code, also in the Release configuration. Xcode
+makes `arm64` and `x86_64` by default there, which doubles the time and the disk space.
+`bun run dev:mobile` builds first and starts the dev stack after the build, so the two do not use the
+memory at the same time.
 
 The local launcher enables RocketSim Connect in the local native project. The config plugin
 loads it before React Native starts, only in Debug builds on the iOS Simulator.
@@ -417,11 +498,11 @@ panel and ends the call. The report is in `.openbot-build/mobile-assistant-voice
 
 Go to Settings > Widgets and shortcuts > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
 OpenBot” or open Shortcuts and select OpenBot. On an iPhone with an Action Button, go to
-Settings > Action Button > Shortcut and select Talk to Agent under OpenBot. To remove the
+Settings > Action Button > Shortcut and select Talk to Agent or Dictate to Agent under OpenBot. To remove the
 shortcut from the button, select another action there. Siri stays the system assistant.
 
-The Shortcuts app of iOS 26 and later has four OpenBot shortcuts: List Agents, Send Message, Open
-Agent and Talk to Agent. An older iOS has none: their cards need `SnippetIntent`.
+The Shortcuts app of iOS 26 and later has five OpenBot shortcuts: List Agents, Send Message, Open
+Agent, Talk to Agent and Dictate to Agent. An older iOS has none: their cards need `SnippetIntent`.
 
 The shortcuts run in native code, with no JavaScript of the app. iOS runs a shortcut in the
 background, also when the app is not in memory. There the app has no window, React Native does not
@@ -464,6 +545,17 @@ start, and iOS suspends the app soon after the intent returns.
   listens. GPT live voice is not used here: its session starts on the web view connection, which
   iOS pauses in the background. The call's server moves to the native transport, as for each call
   in the background.
+- Dictate to Agent records a message for the agent of Settings > Shortcuts with the recognition model of
+  Settings > Voice. A second run stops the recording and sends the message. The microphone button of an
+  agent in List Agents runs the hidden intent Dictate to Listed Agent, which does the same for that agent.
+  One dictation runs at a time (`src/features/voice/model/dictation.ts`). The microphone of a chat uses the
+  same dictation, so it continues when the user leaves the chat or the app. The app shows it in the pill
+  at the screen edge, and iOS shows the `Dictation` Live Activity with a waveform and the buttons for
+  mute, cancel and send. The app updates the waveform two times each second, only in the background.
+  When dictation cannot continue, its words go to the message box of the agent. When no JavaScript
+  listens, `ShortcutMicrophoneHold` records the speech, and the speech module gets it at the handover, so
+  the words said while the app starts are in the message. A second run before JavaScript listens sends
+  the message when the app runs.
 - When the phone has no reply voice that is ready, a voice shortcut and the waveform button of the
   widget open the app. The app starts GPT live voice when it is on and available, and else opens
   Settings > Voice. When JavaScript runs, it decides (the answer `no-voice`). When it does not run,
@@ -525,16 +617,18 @@ Check the shortcuts on an iPhone, also with the app removed from the app switche
 
 Settings > Voice (`src/features/voice/screens/voice-settings-screen.tsx`) is one page: Preferred
 languages, Speech recognition and Reply voice, then the settings of the chosen models, the
-conversation settings and GPT live voice.
+conversation settings, GPT live voice and Gemini live voice. Only one live voice is on at a time.
 
 - The model pages (`voice-models-screen.tsx`, route `settings/voice-models?kind=listen|speak`) list
   the models of `src/features/voice/model/voice-models.ts`. A header menu filters them (all, on the
   phone, cloud), and a native search bar searches them. The first table holds the models with a
   grade of B or better for each preferred language; the second holds the rest. A row shows the
   description, the grades (one grade for each language, or the weakest one for 3 or more
-  languages), and the speed. Tapping a row shows the size and where the model runs, with Use,
-  Download, Stop, Remove (not for the model in use) or Set up (a cloud model with no key, or a
-  voice server that is not set up).
+  languages), and the speed. Tapping a row shows one line with "In use", the size and where the model
+  runs, with the actions as ghost buttons on the right of the same line (they wrap below it when there is no
+  room): Remove, Set up of a ready model, and then the next step, which is Use, Download, Stop, or Set up (a
+  cloud model with no key, or a voice server that is not set up). The model in use shows only its size, or its
+  place when it has no size.
 - The models on the phone come from `@openbot/contracts/speech-models` with pinned revisions and
   SHA-256: Parakeet v3, Parakeet Ultra (the sherpa-onnx int8 conversion
   `tpmaerk/parakeet-ultra-sherpa-onnx-int8` of `moondream/parakeet-ultra`, loaded like Parakeet v3),
@@ -543,7 +637,7 @@ conversation settings and GPT live voice.
   saved under the Whisper turbo file names and loaded with `loadWhisperRecognizer`) and SenseVoice
   Small (`loadSenseVoiceRecognizer`, automatic language, digits for numbers).
 - Settings > Voice shows no settings of one model. Supertonic 3 (voice and Listen) and the phone
-  recognizer (its language) have a Set up link on the model page when they are ready, which opens
+  recognizer (its language) have a Set up button on the model page when they are ready, which opens
   `settings/voice-model-setup?model=supertonic|phone-recognizer`.
 - Only my voice (`settings/voice-profile`) downloads the CAM++ speaker model
   (`voice-profile.ts`, pinned revision and SHA-256), records about 10 s of the user reading a text
@@ -560,14 +654,29 @@ conversation settings and GPT live voice.
   start sound plays with `playPcm` when the microphone is open and listening for the first time, so the
   echo canceller removes it from the capture. The end sound plays with `playCue`, so the stop of the
   capture engine does not cut it.
-- Cloud and server models have a Set up link on the model page: ElevenLabs (`settings/elevenlabs`:
+- Cloud and server models have a Set up button on the model page: ElevenLabs (`settings/elevenlabs`:
   key, voice, Listen, remove key), Groq (`settings/groq`: key, remove key) and the voice server
   (`settings/voice-server`). Groq Whisper large-v3 turbo records the turn and sends it as one WAV
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
 - Whisper large-v3 turbo uses the files of the desktop (`WHISPER_TURBO_MODEL_FILES` in
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
-  The language is automatic, and each decode allows 15 tokens per second, as on the desktop, so noise
-  does not make it repeat words. It needs 6 GB of memory or more.
+  Each decode allows 15 tokens per second, as on the desktop. Noise can still make it repeat one phrase, so
+  the app removes the extra copies (`repeat-loop.ts`), also for Lomasub-open, Groq and the voice server.
+  It needs 6 GB of memory or more.
+- Whisper large-v3 turbo, Qwen3-ASR and TinyASR use the Dictation language (`recognition-language.ts`,
+  `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,
+  lets the model find the language. sherpa-onnx stops the app on an unknown Whisper language code, so
+  only codes of `WHISPER_LANGUAGES` go to it. The other models on the phone take no language.
+- TinyASR (`loadTinyAsrRecognizer`) does not use sherpa-onnx. `scripts/prepare-mobile-tinyasr.ts` builds its
+  Rust library from the commit in `tinyasr-runtime.lock.json`, during `pod install` and in the Gradle task
+  `prepareTinyAsr`. The script installs a pinned Rust version in `.openbot-build/`, so the first build needs the
+  network and about one more minute.
+- TinyASR downloads one pack for English and one for each preferred language and the Dictation language
+  (`tinyasr-languages.ts`), and its own Silero VAD, because it cannot read the older version in the app. With
+  more than one language, it also downloads the language detector. When TinyASR is in use and the languages
+  change, the app downloads the missing pack and uses the packs that it has until then. An app start tries a
+  failed download again. A download deletes the packs of languages that are not used any more. The TinyASR
+  grades come from the FLEURS error rates that the TinyASR project publishes.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.
 - Preferred languages (`voice-languages-screen.tsx`) are saved in the voice settings

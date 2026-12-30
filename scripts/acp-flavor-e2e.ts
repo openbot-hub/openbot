@@ -41,6 +41,7 @@ import {
   runTurn,
   startThread,
   stopClients,
+  type TurnResult,
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
@@ -94,7 +95,11 @@ const LOAD_ERRORS = [
   ["stack-overflow", BOTH_REPLACED],
   ["internal-classified", BOTH_KEPT],
   ["unreadable-store", BOTH_REPLACED],
+  ["unreadable-store-on-resume", BOTH_REPLACED],
+  ["full-store", BOTH_REPLACED],
+  ["full-store-on-resume", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
+  ["other-31002-on-resume", BOTH_KEPT],
   ["invalid-id", CUSTOM_AGENT_ONLY],
   ["invalid-id-other", BOTH_KEPT],
   ["unknown-id", CUSTOM_AGENT_ONLY],
@@ -228,6 +233,10 @@ const PARTIAL_WITH_NOTICE =
   "The release notes\n\n⚠️ No reply: scripted didn't produce a reply this time, even after retries. Send `continue` to try again, or switch models with /model.";
 const HERMES_TURNS = [
   { prompt: "NOTICE", answerOptional: false, status: "failed", reply: "", error: NO_ANSWER },
+  { prompt: "EMPTY", answerOptional: true, taskUpdate: true, status: "completed", reply: "", error: null },
+  { prompt: "NOTICE", answerOptional: true, taskUpdate: true, status: "completed", reply: "", error: null },
+  { prompt: "TOOL NOTICE", answerOptional: true, taskUpdate: true, status: "failed", reply: "", error: NO_ANSWER },
+  { prompt: "ANSWER", answerOptional: true, taskUpdate: true, status: "completed", reply: "Done.", error: null },
   { prompt: "GERMAN", answerOptional: false, status: "failed", reply: "", error: NO_ANSWER },
   { prompt: "PREFIXLESS", answerOptional: false, status: "failed", reply: "", error: NO_ANSWER },
   { prompt: "TOOL NOTICE", answerOptional: false, status: "failed", reply: "", error: NO_ANSWER },
@@ -522,8 +531,39 @@ async function runCopilotSessionWork(
 
   const lost = await run("LOST");
   assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
-  await exited;
-  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+  let reopened: { refused: string; afterLost: TurnResult; afterRefusal: TurnResult } | null = null;
+  if (provider === "copilot") await exited;
+  else {
+    const afterLost = await run("HELLO");
+    assert.equal(afterLost.reply, "A plain answer.", `${name}: the chat answers after a lost session.`);
+    await runCauseEffect(client.releaseIdleThreads());
+    const refused = await runCauseEffect(
+      client.request("thread/resume", { threadId: thread, model: "refused", cwd }, (value) => value),
+    ).then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+    assert.match(refused, /fetch failed/u, `${name}: a refused model setting fails the opening of a saved chat.`);
+    await runCauseEffect(client.request("thread/resume", { threadId: thread, cwd }, (value) => value));
+    const afterRefusal = await run("HELLO");
+    assert.equal(afterRefusal.reply, "A plain answer.", `${name}: the chat answers after the refused setting.`);
+    reopened = { refused, afterLost, afterRefusal };
+  }
+  return {
+    name,
+    parallel,
+    background,
+    failed,
+    server,
+    during,
+    steered,
+    declined,
+    lost,
+    reopened,
+    ownTurns,
+    steps,
+    waits,
+  };
 }
 
 async function runHermesLateReply(
@@ -727,6 +767,7 @@ interface HermesCase {
   flavor: string;
   prompt: string;
   answerOptional: boolean;
+  taskUpdate?: boolean;
   status: string | null;
   reply: string;
   error: string | null;
@@ -792,6 +833,20 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
   channelWork: [],
 };
 
+const KIRO_LABEL = "Kiro CLI";
+const KIRO_SCHEMA_REFUSAL = "input_schema does not support oneOf, allOf, or anyOf at the top level";
+const KIRO_CASES = [
+  { id: "kiro-default", args: ["acp"], guided: true },
+  { id: "kiro-v3", args: ["acp", "--agent-engine", "v3"], guided: false },
+  { id: "kiro-v2", args: ["acp", "--agent-engine=v2"], guided: false },
+] as const;
+
+interface KiroCase {
+  args: string;
+  status: string | null;
+  error: string | null;
+}
+
 interface Report {
   passed: boolean;
   cases: CaseResult[];
@@ -817,9 +872,11 @@ interface Report {
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   cursorLateSteps: Record<string, string | null>;
+  cursorCommands: Record<string, { status: string | null; error: string | null }>;
   checkedRelay: RelayPlanContinuation | null;
   checkedOpenCode: RelayPlanContinuation | null;
   antigravityStepList: RelayPlanContinuation | null;
+  kiroToolSchema: KiroCase[];
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -1216,9 +1273,11 @@ const report: Report = {
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
   cursorLateSteps: {},
+  cursorCommands: {},
   checkedRelay: null,
   checkedOpenCode: null,
   antigravityStepList: null,
+  kiroToolSchema: [],
 };
 const clients: AgentClient[] = [];
 
@@ -1326,7 +1385,7 @@ try {
     const result: CaseResult = {
       command: agent.command,
       loadError: agent.loadError,
-      loads: requests.filter((request) => request.method === "session/load").length,
+      loads: requests.filter(({ method }) => method === "session/load" || method === "session/resume").length,
       outcome: resumed === null ? "restored" : isMissingProviderSessionError(resumed, "acp") ? "replaced" : "kept",
       diagnostics: diagnostics.slice(before),
     };
@@ -1387,12 +1446,14 @@ try {
       const result = await runTurn(hermesClient, threadId, {
         text: turn.prompt,
         answerOptional: turn.answerOptional,
+        taskUpdate: "taskUpdate" in turn,
         timeoutMs: 30_000,
       });
       report.hermesEmptyReply.push({
         flavor: entry.name,
         prompt: turn.prompt,
         answerOptional: turn.answerOptional,
+        taskUpdate: "taskUpdate" in turn,
         ...result,
       });
       const name = `${entry.name} Hermes, ${turn.prompt}${turn.answerOptional ? ", answer optional" : ""}`;
@@ -1406,6 +1467,14 @@ try {
       if (n.method === "item/completed" && getRecord(n.params, "item")?.failureReport === true) reportOnly = true;
       if (n.method === "error") cause = getString(n.params, "causeCode");
     });
+    const failedUpdate = await runTurn(hermesClient, threadId, {
+      text: "FAIL:timeout",
+      answerOptional: true,
+      taskUpdate: true,
+      timeoutMs: 10_000,
+    });
+    assert.equal(failedUpdate.status, "failed");
+    assert.equal(cause, "timeout");
     for (const [reason, expected] of HERMES_FAILURES) {
       cause = null;
       reportOnly = false;
@@ -1478,6 +1547,44 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, HERMES_LOST);
     assert.equal(cause, "network");
+  }
+
+  const kiro = join(root, "kiro", "bin", "kiro-cli");
+  await installFakeAgent(kiro, "kiro-tool-schema");
+  const kiroStore = new CustomAgentStore({ path: join(root, "kiro-agents.json"), cipher: xorCipher });
+  for (const entry of KIRO_CASES) {
+    await runCauseEffect(
+      kiroStore.save({
+        id: entry.id,
+        name: KIRO_LABEL,
+        command: kiro,
+        args: [...entry.args],
+        env: [],
+        usagePrompt: null,
+      }),
+    );
+  }
+  const kiroClient = driver.createClient(
+    cli,
+    20_000,
+    { ...context, customAgents: () => kiroStore.configs() },
+    undefined,
+  );
+  clients.push(kiroClient);
+  kiroClient.start();
+  const kiroGuidance = sourceText("error.provider.kiroNeedsV3Engine", { provider: KIRO_LABEL });
+  for (const entry of KIRO_CASES) {
+    const model = `${entry.id}/default`;
+    const threadId = await startThread(kiroClient, { model, cwd: workspace });
+    const result = await runTurn(kiroClient, threadId, { model, timeoutMs: 30_000 });
+    report.kiroToolSchema.push({ args: entry.args.join(" "), status: result.status, error: result.error });
+    const name = `Kiro CLI with "${entry.args.join(" ")}"`;
+    assert.equal(result.status, "failed", `${name}: the refused turn fails.`);
+    if (entry.guided) {
+      assert.equal(result.error, kiroGuidance, `${name}: the user is told to run Kiro on its v3 engine.`);
+    } else {
+      assert.ok(result.error?.includes(KIRO_SCHEMA_REFUSAL), `${name}: an engine that the user chose keeps the error.`);
+    }
   }
 
   for (const { command, agentName, resends } of RESENT_AGENTS) {
@@ -1715,6 +1822,31 @@ try {
   assert.equal(followUp.status, "completed", "Cursor follow-up after a provider error: the turn completes.");
   assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
   assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
+
+  const declineCommand = ({ id }: { id: string | number }) => cursorClient.respond(id, { decision: "decline" });
+  const readCommand = (n: { method: string; params: unknown }) => {
+    const step = n.method === "item/completed" ? getRecord(n.params, "item") : null;
+    const stepId = getString(step, "type") === "toolCall" ? getString(step, "id") : null;
+    if (stepId) report.cursorCommands[stepId] = { status: getString(step, "status"), error: getString(step, "error") };
+  };
+  cursorClient.on("request", declineCommand);
+  cursorClient.on("notification", readCommand);
+  await runTurn(cursorClient, cursorThread, { text: "COMMANDRESULTS", timeoutMs: 10_000 });
+  cursorClient.off("request", declineCommand);
+  cursorClient.off("notification", readCommand);
+  report.cursorLateSteps = {};
+  const finished = { status: "completed", error: null };
+  assert.deepEqual(
+    report.cursorCommands,
+    {
+      "no-result": { status: "failed", error: sourceText("error.provider.cursorCommandNoResult") },
+      declined: finished,
+      "no-output": finished,
+      "exit-1": finished,
+      stdin: finished,
+    },
+    "Cursor: only a command that ended with no result, and that nobody declined, is a failed step.",
+  );
 
   for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
     const copilot = new AcpAgentClient({ executable: cursor, version: "1.0.129", source: "managed" }, 20_000, {

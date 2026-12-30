@@ -177,6 +177,31 @@ function interruptedInput(reason: string): DynamicRecord {
   };
 }
 
+const FOCUS_LEFT =
+  "foreground_unavailable: focus left the guarded window. It may have taken effect: read the target again before you repeat it.";
+const NOT_ACTIVE =
+  "foreground_unavailable: window 0x400002 did not become the active, focused window within 799.85ms; no input was sent.";
+const RAISE_ONCE = "Call bring_to_front with the same pid and window_id, then send only the first missing action again";
+const DESKTOP_INPUT = "Then use desktop input for it, with each action in its own call and not in run_steps";
+
+function refusedFront(tool: string, message: string): DynamicRecord {
+  const code = { code: "foreground_unavailable", reason: "foreground_changed" };
+  if (tool === "run_steps") {
+    const step = { index: 1, tool: "click", ok: false, phase: "action", message, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${message}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const refusal = { code: "foreground_unavailable", message };
+  return {
+    content: [text(message)],
+    structuredContent: { ...code, effect: "unknown", refusal, status: "failed" },
+    isError: true,
+  };
+}
+
 const NO_BACKGROUND_INPUT =
   "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
 const NO_POINTER_FALLBACK =
@@ -551,7 +576,73 @@ async function checkBrowserRefusals(windows: LineClient, other: LineClient): Pro
   return results;
 }
 
+function snapshotRead(args: DynamicRecord): DynamicRecord {
+  const state = {
+    ...APP_WINDOW,
+    snapshot_id: args.snapshot,
+    ...(args.legacy === true ? { degraded: true, degraded_reason: `${LEGACY_READ}: a partial tree` } : {}),
+    ...(typeof args.since === "string" ? { since: args.since, since_status: "no_change" } : {}),
+  };
+  return { content: [text(TREE)], structuredContent: state };
+}
+
+const LEGACY_READ = "msaa_fallback_partial";
+
+async function checkLegacyClicks(windows: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const results: DynamicRecord[] = [];
+  const token = (snapshot: string) => ({ element_token: `${snapshot}:1` });
+  const legacy = "s000000c1";
+  const unchanged = "s000000c2";
+  const modern = "s000000c3";
+  const viaSteps = "s000000c4";
+  const reused = "s000000c5";
+  for (const client of [windows, other]) {
+    await client.call("get_window_state", { snapshot: legacy, legacy: true });
+    await client.call("get_window_state", { snapshot: unchanged, since: legacy });
+    await client.call("get_window_state", { snapshot: modern });
+    await client.call("run_steps", { steps: [], snapshot: viaSteps, legacy: true });
+    await client.call("get_window_state", { snapshot: reused, legacy: true });
+    await client.call("get_window_state", { snapshot: reused });
+  }
+  const check = async (name: string, client: LineClient, tool: string, args: DynamicRecord, refused: boolean) => {
+    const answer = await client.call(tool, args);
+    assert.equal(answer.ok, !refused, name);
+    assert.equal(JSON.stringify(answer).includes("background_unavailable: OpenBot sent nothing"), refused, name);
+    results.push({ name });
+  };
+  const click = (snapshot: string, more: DynamicRecord = {}) => ({
+    tool: "click",
+    args: { ...token(snapshot), ...more },
+  });
+  const key = { press_key: { ...APP_WINDOW, key: "a" } };
+  const front = { delivery_mode: "foreground" };
+  const back = { delivery_mode: "background" };
+
+  await check("a background click on a legacy element is not sent", windows, "click", token(legacy), true);
+  await check("a click that names background is not sent", windows, "click", { ...token(legacy), ...back }, true);
+  await check("a read with no change keeps the mark", windows, "click", token(unchanged), true);
+  await check("a read at the end of a batch sets the mark", windows, "click", token(viaSteps), true);
+  await check("a foreground click is sent", windows, "click", { ...token(legacy), ...front }, false);
+  await check("another element is sent", windows, "click", token(modern), false);
+  await check("a new read under the same name drops the mark", windows, "click", token(reused), false);
+  await check("a click by position is sent", windows, "click", { ...APP_WINDOW, x: 1, y: 2 }, false);
+  await check("another action is sent", windows, "set_value", { ...token(legacy), value: "a" }, false);
+  await check("another platform sends the click", other, "click", token(legacy), false);
+
+  const batch = (steps: DynamicRecord[], more: DynamicRecord = {}) => ({ ...more, steps, observe: {} });
+  const mixed = batch([key, { click: token(legacy) }, click(modern)]);
+  await check("one legacy click stops the batch", windows, "run_steps", mixed, true);
+  await check("a batch in front is sent", windows, "run_steps", batch([click(legacy)], front), false);
+  await check("a step in front is sent", windows, "run_steps", batch([key, click(legacy, front)]), false);
+  const labelled = batch([key, click(legacy, { session: "own" })]);
+  await check("a step with its own session is not sent", windows, "run_steps", labelled, true);
+  await check("a step sets its own mode", windows, "run_steps", batch([click(legacy, back)], front), true);
+  await check("other steps are sent", windows, "run_steps", batch([key, click(modern)]), false);
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (typeof args.snapshot === "string") return snapshotRead(args);
   if (typeof args.browser === "string") return browserAnswer(args.browser);
   if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
@@ -569,6 +660,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
   if (typeof args.interrupted === "string") return interruptedInput(args.interrupted);
+  if (typeof tool === "string" && typeof args.refused_front === "string") return refusedFront(tool, args.refused_front);
   if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "get_desktop_state")
@@ -872,6 +964,34 @@ async function checkStoppedInput(client: LineClient): Promise<DynamicRecord[]> {
   return results;
 }
 
+async function checkRefusedFront(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a click refused for lost focus says how to continue", "click", FOCUS_LEFT, true],
+    ["typing refused for lost focus says it too", "type_text", FOCUS_LEFT, true],
+    ["a step refused for lost focus says it too", "run_steps", FOCUS_LEFT, true],
+    ["a click on a window that did not come to the front keeps the driver answer", "click", NOT_ACTIVE, false],
+    ["a step on a window that did not come to the front keeps the driver answer", "run_steps", NOT_ACTIVE, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, reason, advised] of cases) {
+    const answer = read(await client.call(tool, { refused_front: reason, text: "a" }));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    for (const advice of [RAISE_ONCE, DESKTOP_INPUT]) {
+      assert.equal(first.includes(advice), advised, `${name}: advice`);
+      assert.equal(String(answer.structured.message).includes(advice), advised, `${name}: structured message`);
+    }
+    assert.ok(first.includes(reason), `${name}: keeps the driver text`);
+    assert.ok(answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error, `${name}: fits a shared computer answer`);
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
 async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[]> {
   const cases: Array<[string, string, number, boolean]> = [
     ["typing with no visible change asks for the window list", "type_text", 0, true],
@@ -1164,6 +1284,9 @@ async function main(): Promise<void> {
     results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
     results.push(...(await checkBrowserRefusals(windowsClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    const sentBefore = batches.length;
+    results.push(...(await checkLegacyClicks(windowsClient, linuxClient)));
+    assert.equal(batches.length - sentBefore, 5, "a refused batch does not reach the driver");
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));
@@ -1186,6 +1309,7 @@ async function main(): Promise<void> {
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
     results.push(...(await checkStoppedInput(plainClient)));
+    results.push(...(await checkRefusedFront(plainClient)));
     results.push(...(await checkUnfinishedLaunches(windowsClient)));
     results.push(...(await checkRepeatedLaunches(windowsClient, launches)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));
