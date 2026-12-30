@@ -321,6 +321,10 @@ export const messages = {
     "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
   "agentSettings.automation.noteFull":
     "Lokalne skrypty mogą odczytywać stan i awatar, wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać zatwierdzenia.",
+  "agentSettings.routineMonitoring.title": "Monitorowanie rutyn",
+  "agentSettings.routineMonitoring.description":
+    "Pozwól tokenowi monitorującemu wyświetlać rutyny tego agenta i odczytywać historię każdego uruchomienia.",
+  "agentSettings.routineMonitoring.failed": "Nie udało się zmienić monitorowania rutyn. Spróbuj ponownie.",
   "agentSettings.agentNewChat.title": "Agent rozpoczyna nowe czaty",
   "agentSettings.agentNewChat.description":
     "Agent może rozpocząć nowy czat, gdy jego czat staje się długi. Najpierw zapisuje notatki. Inni agenci też mogą rozpocząć nowy czat za niego.",

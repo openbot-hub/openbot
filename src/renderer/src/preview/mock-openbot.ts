@@ -617,6 +617,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let busyMessageMode: BusyMessageModePreference = { mode: DEFAULT_BUSY_MESSAGE_MODE };
   let agentDefaults: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   const emailSendersWithoutAsking = new Set<string>();
+  const monitoredAgents = new Set<string>();
   const hostTurnLimits = createMockHostTurnLimits(() => emitAgentEvent({ type: "host-turn-limits-changed" }));
   let retentionPolicy: RetentionPolicy = structuredClone(DEFAULT_RETENTION_POLICY);
   let agentMemoryLimit: AgentMemoryLimitPreference = { limit: DEFAULT_AGENT_MEMORY_LIMIT };
@@ -1859,6 +1860,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       return clone(remoteNetworkRoute);
     },
     getAgentDefaults: async () => clone(agentDefaults),
+    getRoutineMonitoring: async (agentId) => monitoredAgents.has(agentId),
+    setRoutineMonitoring: async ({ agentId, monitored }) => {
+      if (monitored) monitoredAgents.add(agentId);
+      else monitoredAgents.delete(agentId);
+      return monitored;
+    },
     getAgentMemoryLimitPreference: async () => clone(agentMemoryLimit),
     onAgentMemoryLimitPreference: (listener) => {
       agentMemoryLimitListeners.add(listener);

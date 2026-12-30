@@ -270,6 +270,9 @@ export const messages = {
     "本機指令碼只能讀取該助手的名稱、頭像和狀態，不能傳送訊息、執行自動化任務或同意審批。",
   "agentSettings.automation.noteFull":
     "本機指令碼可以讀取狀態和頭像、傳送訊息、執行自動化任務、回答問題，以及同意或拒絕審批。",
+  "agentSettings.routineMonitoring.title": "例行任務監控",
+  "agentSettings.routineMonitoring.description": "允許監控令牌列出此助手的例行任務，並讀取每次執行的記錄。",
+  "agentSettings.routineMonitoring.failed": "無法更改例行任務監控。請重試。",
   "agentSettings.agentNewChat.title": "助手自行開啟新對話",
   "agentSettings.agentNewChat.description":
     "當對話變長時，允許助手開啟新對話。它會先儲存筆記。其他助手也可以為它開啟新對話。",

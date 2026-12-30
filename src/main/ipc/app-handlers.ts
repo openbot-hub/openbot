@@ -47,11 +47,13 @@ import { isTailscaleConnected } from "../private-network-detection";
 import type { RemoteNetworkRoutePreferenceStore } from "../remote-network-route-preference-store";
 import type { RemoteSessionCache } from "../remote-session-cache";
 import type { RemoteSessionReusePreferenceStore } from "../remote-session-reuse-preference-store";
+import { type RoutineMonitoringPreferenceStore, setAgentMonitored } from "../routine-monitoring-preference-store";
 import { analyzeSetupHistory, setupHistoryPrompts } from "../setup-history";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
 import type { TelemetrySwitch } from "../telemetry-preference";
 import type { UpdateService } from "../update-service";
+import { parseAgentId } from "./agent-inputs";
 import {
   parseAnalyticsPreference,
   parseAppAppearancePreference,
@@ -67,6 +69,7 @@ import {
   parseRemoteNetworkRoutePreference,
   parseRemoteSessionReusePreference,
   parseRendererTimingReport,
+  parseSetRoutineMonitoring,
   parseSetup,
   parseSetupHistoryProvider,
   parseTelemetryPreference,
@@ -139,6 +142,7 @@ export interface AppIpcDependencies {
   approvalAutomation: ApprovalAutomation;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
+  routineMonitoring: RoutineMonitoringPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
   remoteSessionReuse: Pick<RemoteSessionReusePreferenceStore, "get" | "set">;
   remoteNetworkRoute: RemoteNetworkRoutePreferenceStore;
@@ -178,6 +182,7 @@ export function appIpcHandlers({
   approvalAutomation,
   busyMessageMode,
   agentDefaults,
+  routineMonitoring,
   agentMemoryLimit,
   remoteSessionReuse,
   remoteNetworkRoute,
@@ -282,6 +287,15 @@ export function appIpcHandlers({
       getApprovalAutomation: handler(() => approvalAutomation.current()),
       getBusyMessageModePreference: handler(() => busyMessageMode.get()),
       getAgentDefaults: handler(() => agentDefaults.get()),
+      getRoutineMonitoring: payloadHandler(parseAgentId, (agentId) =>
+        routineMonitoring.get().agentIds.includes(agentId),
+      ),
+      setRoutineMonitoring: payloadHandler(parseSetRoutineMonitoring, ({ agentId, monitored }) => {
+        if (!service.listAgents().some((agent) => agent.id === agentId)) throw new Error("Agent not found.");
+        return runCauseEffect(setAgentMonitored(routineMonitoring, agentId, monitored)).then(({ agentIds }) =>
+          agentIds.includes(agentId),
+        );
+      }),
       getAgentMemoryLimitPreference: handler(() => agentMemoryLimit.get()),
       getRemoteSessionReusePreference: handler(remoteSessionReuse.get.bind(remoteSessionReuse)),
       setRemoteSessionReusePreference: payloadHandler(parseRemoteSessionReusePreference, (preference) =>

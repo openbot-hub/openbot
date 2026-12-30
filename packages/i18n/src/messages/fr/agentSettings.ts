@@ -285,6 +285,10 @@ export const messages = {
     "Les scripts locaux peuvent lire le nom, l’avatar et l’état de cet agent. Ils ne peuvent ni envoyer de messages, ni lancer de routines, ni accepter d’approbations.",
   "agentSettings.automation.noteFull":
     "Les scripts locaux peuvent lire l’état et l’avatar, envoyer des messages, lancer des routines, répondre aux questions et accepter ou refuser les approbations.",
+  "agentSettings.routineMonitoring.title": "Suivi des routines",
+  "agentSettings.routineMonitoring.description":
+    "Autoriser le jeton de suivi à lister les routines de cet agent et à lire l’historique de chaque exécution.",
+  "agentSettings.routineMonitoring.failed": "Impossible de modifier le suivi des routines. Réessayez.",
   "agentSettings.agentNewChat.title": "L’agent démarre de nouvelles discussions",
   "agentSettings.agentNewChat.description":
     "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes. D’autres agents peuvent aussi en démarrer une pour lui.",

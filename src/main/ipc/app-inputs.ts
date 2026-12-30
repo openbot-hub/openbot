@@ -58,6 +58,7 @@ import type {
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
   SetHostedSiteLiveBudgetInput,
+  SetRoutineMonitoringInput,
   SetupHistoryProvider,
   TelemetryPreference,
   UninstallSkillInput,
@@ -183,6 +184,11 @@ export function parseRendererTimingReport(input: unknown): RendererTimingReport 
 export function parseBusyMessageModePreference(input: unknown): BusyMessageModePreference {
   if (!isDynamicRecord(input) || !isBusyMessageMode(input.mode)) throw new Error("Busy message mode is required.");
   return { mode: input.mode };
+}
+
+export function parseSetRoutineMonitoring(input: unknown): SetRoutineMonitoringInput {
+  if (!isDynamicRecord(input) || !isBoolean(input.monitored)) throw new Error("Routine monitoring is required.");
+  return { agentId: requireString(input.agentId, "agentId"), monitored: input.monitored };
 }
 
 export function parseAgentDefaults(input: unknown): AgentDefaults {

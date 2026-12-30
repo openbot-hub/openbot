@@ -648,6 +648,11 @@ import { StatementTimings } from "./resource-summary";
 import { createRetentionPolicyStore, type RetentionSetting, retentionSetting } from "./retention-policy-store";
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
+import {
+  createRoutineMonitoringPreferenceStore,
+  type RoutineMonitoringPreferenceStore,
+  setAgentMonitored,
+} from "./routine-monitoring-preference-store";
 import type { UncleanExitProperties } from "./run-marker";
 import type { SavedAccounts } from "./saved-accounts";
 import type { ScreenAskFailure, ScreenAskWindowController } from "./screen-ask-window";
@@ -797,6 +802,7 @@ const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
 const PUSH_NOTIFICATION_FILE = "openbot-push-notifications-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
+const ROUTINE_MONITORING_PREFERENCE_FILE = "openbot-routine-monitoring-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
 const AGENT_SKILL_LIMIT_PREFERENCE_FILE = "openbot-agent-skill-limit-v1.json";
 const NEW_AGENT_SKILLS_FILE = "openbot-new-agent-skills-v1.json";
@@ -1075,6 +1081,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   requestReminderStore: RequestReminderStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
+  routineMonitoring: RoutineMonitoringPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
   agentSkillLimit: AgentSkillLimitPreferenceStore;
   retention: RetentionSetting;
@@ -1499,6 +1506,9 @@ export async function createApplicationServices({
   const agentDefaults = createAgentDefaultsPreferenceStore(
     join(app.getPath("userData"), AGENT_DEFAULTS_PREFERENCE_FILE),
   );
+  const routineMonitoring = createRoutineMonitoringPreferenceStore(
+    join(app.getPath("userData"), ROUTINE_MONITORING_PREFERENCE_FILE),
+  );
   const hostAgentLimitPreference = new HostAgentLimitPreferenceStore(
     join(app.getPath("userData"), HOST_AGENT_LIMIT_PREFERENCE_FILE),
   );
@@ -1535,6 +1545,7 @@ export async function createApplicationServices({
         });
   const preStoreLoads = Promise.all([
     runCauseEffect(agentDefaults.load()),
+    runCauseEffect(routineMonitoring.load()),
     runCauseEffect(hostAgentLimitPreference.load()),
     ...(defaultServer ? [runCauseEffect(defaultServer.load())] : []),
   ]);
@@ -3899,6 +3910,7 @@ export async function createApplicationServices({
         return approvalAutomation.deleteAgent(agentId, remove).pipe(
           toAgentRemovalFailed,
           Effect.tap(() => removeDeletedAgentAccess(agentAccess, mcpAccessStore, serverId, agentId)),
+          Effect.tap(() => Effect.ignore(setAgentMonitored(routineMonitoring, agentId, false))),
           Effect.tap(() =>
             Effect.sync(() => {
               for (const workflowId of workflowIds) service.notifyWorkflowsChanged(workflowId);
@@ -4150,6 +4162,9 @@ export async function createApplicationServices({
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
+    pageRoutineRuns: (agentId, routineId, page) => service.pageRoutineRuns(agentId, routineId, page),
+    deliveryTurnStarts: (deliveryId) => mailbox.getDelivery(deliveryId)?.turnStarts,
+    routineMonitored: (agentId) => routineMonitoring.get().agentIds.includes(agentId),
     createRoutine: (input) => service.createRoutine(input),
     updateRoutine: (input) => service.updateRoutine(input),
     deleteRoutine: (input) => service.deleteRoutine(input),
@@ -7140,6 +7155,7 @@ export async function createApplicationServices({
     notificationPreference,
     busyMessageMode,
     agentDefaults,
+    routineMonitoring,
     agentMemoryLimit: agentMemoryLimitSetting,
     agentSkillLimit,
     retention,

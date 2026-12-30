@@ -263,6 +263,10 @@ export const messages = {
     "로컬 스크립트가 이 에이전트의 이름, 아바타, 상태만 읽을 수 있어요. 메시지 전송, 루틴 실행, 승인은 할 수 없어요.",
   "agentSettings.automation.noteFull":
     "로컬 스크립트가 상태와 아바타를 읽고, 메시지를 보내고, 루틴을 실행하고, 질문에 답하며, 승인을 수락하거나 거절할 수 있어요.",
+  "agentSettings.routineMonitoring.title": "루틴 모니터링",
+  "agentSettings.routineMonitoring.description":
+    "모니터 토큰이 이 에이전트의 루틴 목록을 보고 각 실행 기록을 읽도록 허용합니다.",
+  "agentSettings.routineMonitoring.failed": "루틴 모니터링을 변경할 수 없습니다. 다시 시도하세요.",
   "agentSettings.agentNewChat.title": "에이전트가 새 채팅 시작",
   "agentSettings.agentNewChat.description":
     "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요. 다른 에이전트도 이 에이전트의 새 채팅을 시작할 수 있어요.",

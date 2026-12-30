@@ -8,7 +8,13 @@ reads delivery results, changes the agent's model and account, and starts a new 
 commands. The listener runs only while at least one agent has `allowAutomation`, and binds
 `127.0.0.1` on a free port. It writes the URL and a new bearer token to `<userData>/automation/`
 (folder `0700`, files `0600`) and deletes them when it stops. It refuses any request with an
-`Origin` header or a foreign `Host` before it checks the token, so a web page cannot reach it. Each
+`Origin` header or a foreign `Host` before it checks the token, so a web page cannot reach it.
+A second token in `monitor-headers` works only on the read-only
+[monitor routes](../automation.md#monitor-routes), and the first token does not work there. Those
+routes show only agents that the owner opted in, one by one
+(`ROUTINE_MONITORING_PREFERENCE_FILE`, empty by default), and that also have Local scripts on. The
+list is not part of the agent record, so only the desktop app on the host can change it: the Team
+API, the automation API, agent tools and instance transfer cannot. Each
 agent accepts at most `automationRunsPerHour` messages and routine runs from scripts in one hour, so
 a script that loops cannot spend the user's quota. The value is an account default
 (`AGENT_DEFAULTS_PREFERENCE_FILE`, 30 when it is missing or invalid), set in Server Settings ›

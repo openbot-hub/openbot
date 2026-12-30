@@ -23,6 +23,7 @@ import {
   type OwnedRoutine,
   type OwnedRoutineRun,
   type ReceivedWebhookEvent,
+  type RoutineRunPage,
   type RoutineRunStart,
   RoutineStore,
   type SkippedRunRows,
@@ -218,7 +219,15 @@ export class AgentRoutineStore extends RoutineStore {
   }
 
   listRuns(agentId: string, routineId: string, limit = 50, withSkipped = false): RoutineRun[] {
-    const runs = this.listRunRows(agentId, routineId, limit, withSkipped).map(toRun);
+    return this.#withQuiet(this.listRunRows(agentId, routineId, limit, withSkipped).map(toRun));
+  }
+
+  pageRuns(agentId: string, routineId: string, page: RoutineRunPage): { runs: RoutineRun[]; more: boolean } {
+    const rows = this.pageRunRows(agentId, routineId, page);
+    return { runs: this.#withQuiet(rows.slice(0, page.limit).map(toRun)), more: rows.length > page.limit };
+  }
+
+  #withQuiet(runs: RoutineRun[]): RoutineRun[] {
     const quiet = readCommandResults(
       this.database.connection,
       runs.flatMap((run) => (run.status === "succeeded" ? [quietRunKey(run.id)] : [])),

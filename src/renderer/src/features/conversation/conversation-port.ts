@@ -58,6 +58,8 @@ export interface ConversationPort {
   storage: Pick<OpenBotDesktopApi["storage"], "openLocation">;
   hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess">;
   browserDock: Pick<OpenBotDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
+  getRoutineMonitoring: OpenBotDesktopApi["getRoutineMonitoring"];
+  setRoutineMonitoring: OpenBotDesktopApi["setRoutineMonitoring"];
 }
 
 export function conversationPort(): ConversationPort {
