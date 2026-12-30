@@ -18,6 +18,7 @@ function transferFailure(message: string): FileTransferError {
 const SAVED_PART_BYTES = 960 * 1024;
 const DOWNLOAD_IDLE_MS = 60_000;
 const ACK_BYTES = 1024 * 1024;
+const MAX_OUT_OF_ORDER_BYTES = 16 * 1024 * 1024;
 
 export interface DownloadTarget {
   ref: string;
@@ -65,8 +66,12 @@ interface Download {
   received: number;
   acknowledged: number;
   hash: ReturnType<typeof sha256.create> | null;
+  subtleHash: boolean;
   native: NativeDownloadDigest | null;
+  buffer: Uint8Array<ArrayBuffer> | null;
   parts: (Uint8Array | string)[];
+  outOfOrder: Map<number, { part: Uint8Array | string; size: number }>;
+  outOfOrderBytes: number;
   base64: string[];
   buffered: number;
   carry: Uint8Array;
@@ -74,6 +79,7 @@ interface Download {
   binary: boolean;
   saved: boolean;
   digest: string;
+  completeReceived: boolean;
   complete: boolean;
   saving: boolean;
   allowance: DownloadAllowance | undefined;
@@ -88,7 +94,12 @@ export type ReceivedFile =
 function receivedFile(entry: Download): ReceivedFile {
   if (!entry.target) {
     if (entry.binary)
-      return { name: entry.name, mimeType: entry.mimeType, base64: "", bytes: joinedBytes(entry.parts) };
+      return {
+        name: entry.name,
+        mimeType: entry.mimeType,
+        base64: "",
+        bytes: entry.buffer ?? joinedBytes(entry.parts),
+      };
     return {
       name: entry.name,
       mimeType: entry.mimeType,
@@ -131,6 +142,7 @@ export function createRemoteFileReceiver<E, R>(
   stalled: (requestId: string | undefined, cancel: Effect.Effect<void, FileTransferError, R>) => void = () => undefined,
   paused: () => boolean = () => false,
   refusedLargeFile: (requestId: string, file: RefusedLargeFile) => void = () => undefined,
+  hasParallelLanes: () => boolean = () => false,
 ) {
   const downloads = new Map<string, Download>();
   const cancelled = new Set<string>();
@@ -275,7 +287,7 @@ export function createRemoteFileReceiver<E, R>(
   const nativeFileDigest = (entry: Download): Effect.Effect<string | null, FileTransferError> => {
     if (!entry.native) return Effect.succeed(null);
     if (entry.target) return entry.native.file(entry.target.ref);
-    return entry.native.bytes(joinedBytes(entry.parts));
+    return entry.native.bytes(entry.buffer ?? joinedBytes(entry.parts));
   };
   const take = Effect.fn("RemoteFileReceiver.take")(function* (id: string) {
     const reason = ended.get(id);
@@ -305,6 +317,83 @@ export function createRemoteFileReceiver<E, R>(
     remove(id);
     return receivedFile(entry);
   });
+  const appendContiguous = (entry: Download, part: Uint8Array | string, size: number) => {
+    const writeOffset = entry.received;
+    entry.received += size;
+    if (!entry.target && entry.binary) {
+      const bytes = partBytes(part);
+      if (entry.hash) entry.hash.update(bytes);
+      if (size > 0) {
+        entry.buffer ??= new Uint8Array(entry.size);
+        entry.buffer.set(bytes, writeOffset);
+      }
+      entry.buffered += size;
+      return;
+    }
+    if (entry.hash) {
+      const bytes = partBytes(part);
+      entry.hash.update(bytes);
+      if (entry.binary) {
+        entry.parts.push(bytes);
+        entry.buffered += size;
+      } else {
+        let pending = bytes;
+        if (entry.carry.length > 0) {
+          pending = new Uint8Array(entry.carry.length + bytes.length);
+          pending.set(entry.carry);
+          pending.set(bytes, entry.carry.length);
+        }
+        const whole = pending.length - (pending.length % 3);
+        entry.base64.push(bytesToBase64(pending.subarray(0, whole)));
+        entry.buffered += whole;
+        entry.carry = pending.slice(whole);
+      }
+    } else {
+      entry.parts.push(entry.target ? part : partBytes(part));
+      entry.buffered += size;
+    }
+  };
+  const finalizeDownload = Effect.fn("RemoteFileReceiver.finalize")(function* (transferId: string, entry: Download) {
+    entry.saving = true;
+    if (entry.hash) {
+      if (hexDigest(entry.hash.digest()) !== entry.digest) {
+        fail(transferId, sourceText("error.remote.downloadDamaged"));
+        return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
+      }
+      if (entry.carry.length > 0) entry.base64.push(bytesToBase64(entry.carry));
+      entry.carry = new Uint8Array(0);
+      if (!(yield* save(transferId, entry))) return true;
+    } else if (entry.subtleHash) {
+      const joined = entry.buffer ?? joinedBytes(entry.parts);
+      if (!entry.buffer) entry.parts = [joined];
+      const digest = yield* Effect.tryPromise({
+        try: async () => hexDigest(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", joined))),
+        catch: fileTransferError,
+      }).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (digest !== entry.digest) {
+        fail(transferId, sourceText("error.remote.downloadDamaged"));
+        return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
+      }
+    } else {
+      if (!(yield* save(transferId, entry))) return true;
+      if (!entry.target && !entry.buffer) entry.parts = [joinedBytes(entry.parts)];
+      const digest = yield* nativeFileDigest(entry).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (digest?.toLowerCase() !== entry.digest) {
+        fail(transferId, sourceText("error.remote.downloadDamaged"));
+        return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
+      }
+    }
+    entry.saving = false;
+    entry.complete = true;
+    touch(transferId);
+    const waiter = waiters.get(transferId);
+    if (waiter) {
+      clientRuntime.clearTimeout(waiter.timer);
+      waiters.delete(transferId);
+      waiter.resolve();
+    }
+    return true;
+  });
   const receive = Effect.fn("RemoteFileReceiver.receive")(function* (
     data: string | ArrayBuffer | EncodedFileChunk,
     fileRequestId: boolean = false,
@@ -321,30 +410,47 @@ export function createRemoteFileReceiver<E, R>(
         return true;
       }
       if (chunk.offset < entry.received && chunk.offset + chunk.size <= entry.received) return true;
-      if (entry.complete || chunk.offset !== entry.received || chunk.offset + chunk.size > entry.size)
+      if (entry.complete || chunk.offset + chunk.size > entry.size)
         return yield* transferFailure("The host sent an invalid attachment chunk.");
-      entry.received += chunk.size;
-      if (entry.hash) {
-        const bytes = partBytes(chunk.part);
-        entry.hash.update(bytes);
-        if (entry.binary) {
-          entry.parts.push(bytes);
-          entry.buffered += chunk.size;
-        } else {
-          let pending = bytes;
-          if (entry.carry.length > 0) {
-            pending = new Uint8Array(entry.carry.length + bytes.length);
-            pending.set(entry.carry);
-            pending.set(bytes, entry.carry.length);
-          }
-          const whole = pending.length - (pending.length % 3);
-          entry.base64.push(bytesToBase64(pending.subarray(0, whole)));
-          entry.buffered += whole;
-          entry.carry = pending.slice(whole);
+      if (chunk.offset > entry.received) {
+        if (entry.outOfOrder.has(chunk.offset)) return true;
+        if (entry.outOfOrderBytes + chunk.size > MAX_OUT_OF_ORDER_BYTES)
+          return yield* transferFailure("The host sent too many out-of-order attachment chunks.");
+        entry.outOfOrder.set(chunk.offset, { part: chunk.part, size: chunk.size });
+        entry.outOfOrderBytes += chunk.size;
+        if (chunk.size > 0) {
+          touch(chunk.transferId);
+          for (const watch of watches) if (watch.transferId === null) startWatchTimer(watch);
         }
+        return true;
+      }
+      if (chunk.offset < entry.received) {
+        const skipped = entry.received - chunk.offset;
+        const fresh = partBytes(chunk.part).subarray(skipped);
+        appendContiguous(entry, fresh, fresh.byteLength);
       } else {
-        entry.parts.push(entry.target ? chunk.part : partBytes(chunk.part));
-        entry.buffered += chunk.size;
+        appendContiguous(entry, chunk.part, chunk.size);
+      }
+      for (;;) {
+        let advanced = false;
+        for (const [queuedOffset, queued] of [...entry.outOfOrder]) {
+          const queuedEnd = queuedOffset + queued.size;
+          if (queuedEnd <= entry.received) {
+            entry.outOfOrder.delete(queuedOffset);
+            entry.outOfOrderBytes = Math.max(0, entry.outOfOrderBytes - queued.size);
+          } else if (queuedOffset <= entry.received) {
+            entry.outOfOrder.delete(queuedOffset);
+            entry.outOfOrderBytes = Math.max(0, entry.outOfOrderBytes - queued.size);
+            if (queuedOffset < entry.received) {
+              const tail = partBytes(queued.part).subarray(entry.received - queuedOffset);
+              appendContiguous(entry, tail, tail.byteLength);
+            } else {
+              appendContiguous(entry, queued.part, queued.size);
+            }
+            advanced = true;
+          }
+        }
+        if (!advanced) break;
       }
       if (entry.target && entry.buffered >= SAVED_PART_BYTES) {
         entry.saving = true;
@@ -356,16 +462,20 @@ export function createRemoteFileReceiver<E, R>(
         for (const watch of watches) if (watch.transferId === null) startWatchTimer(watch);
       }
       report(chunk.transferId, entry.received, entry.size);
-      if (entry.received < entry.size && entry.received - entry.acknowledged < ACK_BYTES) return true;
-      entry.acknowledged = entry.received;
-      yield* sendFrame(
-        encodeTeamProtocolV2Frame({
-          version: 2,
-          type: "file-ack",
-          transferId: chunk.transferId,
-          receivedThrough: entry.received,
-        }),
-      );
+      if (entry.received === entry.size || entry.received - entry.acknowledged >= ACK_BYTES) {
+        entry.acknowledged = entry.received;
+        yield* sendFrame(
+          encodeTeamProtocolV2Frame({
+            version: 2,
+            type: "file-ack",
+            transferId: chunk.transferId,
+            receivedThrough: entry.received,
+          }),
+        );
+      }
+      if (entry.completeReceived && entry.received === entry.size) {
+        return yield* finalizeDownload(chunk.transferId, entry);
+      }
       return true;
     }
     const frame = yield* Effect.try({
@@ -382,12 +492,17 @@ export function createRemoteFileReceiver<E, R>(
           yield* cancelInactive(frame.transferId);
           return true;
         }
+        if (!resumed.complete) {
+          resumed.completeReceived = false;
+          resumed.outOfOrder.clear();
+          resumed.outOfOrderBytes = 0;
+        }
         yield* sendFrame(
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "file-ack",
             transferId: frame.transferId,
-            receivedThrough: resumed.received,
+            receivedThrough: resumed.complete ? resumed.size : resumed.received,
           }),
         );
         return true;
@@ -448,15 +563,20 @@ export function createRemoteFileReceiver<E, R>(
         (allowance?.binary === true ||
           (frame.requestId !== undefined &&
             open.some((entry) => entry.binary && !entry.target && frame.size <= entry.maxBytes)));
+      const subtleHash = !native && target === undefined && binary && Boolean(globalThis.crypto?.subtle);
       downloads.set(frame.transferId, {
         name: frame.name,
         mimeType: frame.mimeType,
         size: frame.size,
         received: 0,
         acknowledged: 0,
-        hash: native ? null : sha256.create(),
+        hash: native || subtleHash ? null : sha256.create(),
+        subtleHash,
         native,
+        buffer: null,
         parts: [],
+        outOfOrder: new Map(),
+        outOfOrderBytes: 0,
         base64: [],
         buffered: 0,
         carry: new Uint8Array(0),
@@ -464,6 +584,7 @@ export function createRemoteFileReceiver<E, R>(
         binary,
         saved: false,
         digest: frame.sha256,
+        completeReceived: false,
         complete: false,
         saving: false,
         allowance,
@@ -487,38 +608,16 @@ export function createRemoteFileReceiver<E, R>(
         remove(frame.transferId);
         return true;
       }
+      entry.completeReceived = true;
       if (entry.received !== entry.size) {
+        if (entry.outOfOrder.size > 0 || hasParallelLanes()) {
+          touch(frame.transferId);
+          return true;
+        }
         fail(frame.transferId, sourceText("error.remote.downloadIncomplete"));
         return yield* transferFailure(sourceText("error.remote.downloadIncomplete"));
       }
-      entry.saving = true;
-      if (entry.hash) {
-        if (hexDigest(entry.hash.digest()) !== entry.digest) {
-          fail(frame.transferId, sourceText("error.remote.downloadDamaged"));
-          return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
-        }
-        if (entry.carry.length > 0) entry.base64.push(bytesToBase64(entry.carry));
-        entry.carry = new Uint8Array(0);
-        if (!(yield* save(frame.transferId, entry))) return true;
-      } else {
-        if (!(yield* save(frame.transferId, entry))) return true;
-        if (!entry.target) entry.parts = [joinedBytes(entry.parts)];
-        const digest = yield* nativeFileDigest(entry).pipe(Effect.catch(() => Effect.succeed(null)));
-        if (digest?.toLowerCase() !== entry.digest) {
-          fail(frame.transferId, sourceText("error.remote.downloadDamaged"));
-          return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
-        }
-      }
-      entry.saving = false;
-      entry.complete = true;
-      touch(frame.transferId);
-      const waiter = waiters.get(frame.transferId);
-      if (waiter) {
-        clientRuntime.clearTimeout(waiter.timer);
-        waiters.delete(frame.transferId);
-        waiter.resolve();
-      }
-      return true;
+      return yield* finalizeDownload(frame.transferId, entry);
     }
     if (frame.type === "file-cancel" && (downloads.has(frame.transferId) || waiters.has(frame.transferId))) {
       fail(frame.transferId, sourceText("error.remote.downloadStopped"));

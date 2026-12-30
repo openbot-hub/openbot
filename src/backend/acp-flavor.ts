@@ -86,6 +86,7 @@ export interface AcpCustomEndpoint {
   readonly hasCredentials: boolean;
   readonly stallMs?: number;
   readonly contextWindow?: number;
+  readonly hosted?: boolean;
   readonly answers?: Effect.Effect<boolean>;
 }
 
@@ -118,6 +119,11 @@ export interface AcpMcpServerFailure {
 interface AcpTaskTurns {
   readonly startsTask: (toolCallId: string, input: unknown) => boolean;
   readonly toolCallKey: (toolCallId: string) => string;
+}
+
+export interface AcpChatProcess {
+  readonly pid: number | null;
+  readonly shared: boolean;
 }
 
 export interface AcpFlavor {
@@ -244,9 +250,24 @@ export interface AcpFlavor {
     accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
-    refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
-    loggedFailure?(text: string, argv: readonly string[], sessionId: string): string | null;
-    silentFailure?(argv: readonly string[], sessionId: string, since: number): string | null;
+    refusedMcpTools?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string[];
+    loggedFailure?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
+    silentFailure?(
+      argv: readonly string[],
+      sessionId: string,
+      since: number,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
     sessionLost?: RegExp;
   };
   cancelLocallyThenResume?: true;
@@ -257,6 +278,7 @@ export interface AcpFlavor {
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
   backgroundCallsStayOpen?: true;
+  subagentToolCallId?: RegExp;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -329,6 +351,7 @@ export interface AcpFlavor {
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResultsAsText?: true;
+  cancelsMcpForms?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -553,7 +576,23 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   turnFailure: grokTurnFailure,
   failureCause: (error) => (grokModelRefusal(error) ? "content_blocked" : null),
   planLimit: isGrokUsageLimit,
+  refusedRequest: isGrokRefusedRequest,
 };
+
+const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+
+function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.http_status === 400 &&
+    message === detail &&
+    classifyFailure(detail) === "invalid_request" &&
+    !GROK_KEY_REFUSAL.test(detail) &&
+    !isGrokUsageLimit(error) &&
+    !isSpentBalanceDiagnostic(detail)
+  );
+}
 
 function isGrokUsageLimit(error: unknown): boolean {
   const text = errorText(error);
@@ -721,6 +760,14 @@ function hermesNotReadyAtStart(error: unknown): boolean {
   return hermesGatewayNotReady(error) || hermesOutcomeUnknown(error);
 }
 
+function hermesStartFailure(error: RequestError): string | null {
+  const reason = /^Gateway inaccessible: (\w+)/iu.exec(hermesInternalDetail(error) ?? "")?.[1];
+  if (!reason) return null;
+  return reason === "service_disabled" && process.platform === "win32"
+    ? sourceText("error.provider.hermesBackgroundTaskOff")
+    : sourceText("error.provider.hermesBackgroundServiceUnavailable");
+}
+
 function hermesRefusal(error: unknown): boolean {
   return hermesInternalDetail(error) === "invalid_params";
 }
@@ -853,6 +900,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,

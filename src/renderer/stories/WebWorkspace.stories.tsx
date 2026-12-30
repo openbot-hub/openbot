@@ -34,6 +34,7 @@ import {
 import {
   DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
+  DASHBOARD_CARD_TABS_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
@@ -140,6 +141,7 @@ const chartRuntime: WebRuntimeFactory = (_accountId, events) => {
       DASHBOARD_REFRESH_CAPABILITY,
       DASHBOARD_SPARKLINE_CAPABILITY,
       DASHBOARD_BUTTONS_CAPABILITY,
+      DASHBOARD_CARD_TABS_CAPABILITY,
     ],
     admin: { request, download: request, team: mock.api.host },
   };

@@ -233,6 +233,7 @@ export type AgentEvent =
       turnId: string;
       questions: AgentPromptQuestion[];
       detached?: true;
+      teammateAsked?: true;
     }
   | {
       type: "agent-input-resolved";
@@ -478,7 +479,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         Array.isArray(value.questions) &&
         value.questions.length <= INPUT_LIMITS.promptQuestions &&
         value.questions.every(isAgentPromptQuestion) &&
-        (value.detached === undefined || value.detached === true)
+        (value.detached === undefined || value.detached === true) &&
+        (value.teammateAsked === undefined || value.teammateAsked === true)
       );
     case "agent-input-resolved":
       return (

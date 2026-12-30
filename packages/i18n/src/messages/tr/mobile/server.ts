@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
+  "mobile.server.incomingMcp.action.apps": "Ajanların bağlı uygulamalarını kullan",
+  "mobile.server.incomingMcp.short.apps": "Uygulamalar",
   "mobile.server.drawer.local": "Bu cihazda",
   "mobile.server.remoteDesktop.title": "Bilgisayarı kontrol et",
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
@@ -364,6 +366,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Geri al",
   "mobile.server.threads.reopen": "Geri yükle",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
+  "mobile.server.threads.queuedCount": { one: "{count} mesaj bekliyor", other: "{count} mesaj bekliyor" },
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",
   "mobile.server.threads.messagePlaceholder": "Diziye mesaj",

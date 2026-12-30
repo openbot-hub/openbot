@@ -4,6 +4,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
+  "mobile.server.incomingMcp.action.apps": "使用代理已連線的應用",
+  "mobile.server.incomingMcp.short.apps": "應用",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",
   "mobile.server.remoteDesktop.unlockPrompt": "解鎖以控制電腦",
@@ -355,6 +357,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "撤銷",
   "mobile.server.threads.reopen": "恢復",
   "mobile.server.threads.queued": "在此討論串中等待的訊息",
+  "mobile.server.threads.queuedCount": { other: "{count} 條訊息等待中" },
   "mobile.server.threads.failedTitle": "討論串失敗",
   "mobile.server.threads.failedBody": "供應商沒有給出原因，發一條訊息可以重試。",
   "mobile.server.threads.messagePlaceholder": "給討論串發訊息",

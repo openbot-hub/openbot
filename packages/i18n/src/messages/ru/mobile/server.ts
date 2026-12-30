@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
+  "mobile.server.incomingMcp.action.apps": "Использовать подключённые приложения агентов",
+  "mobile.server.incomingMcp.short.apps": "Приложения",
   "mobile.server.drawer.local": "Локальный",
   "mobile.server.remoteDesktop.title": "Управление компьютером",
   "mobile.server.remoteDesktop.unlockPrompt": "Разблокируйте, чтобы управлять компьютером",
@@ -414,6 +416,12 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Отменить",
   "mobile.server.threads.reopen": "Восстановить",
   "mobile.server.threads.queued": "Сообщения, ожидающие в этой ветке",
+  "mobile.server.threads.queuedCount": {
+    one: "{count} сообщение ожидает",
+    few: "{count} сообщения ожидают",
+    many: "{count} сообщений ожидают",
+    other: "{count} сообщения ожидают",
+  },
   "mobile.server.threads.failedTitle": "Ветка завершилась с ошибкой",
   "mobile.server.threads.failedBody": "Провайдер не указал причину. Отправьте сообщение, чтобы повторить попытку.",
   "mobile.server.threads.messagePlaceholder": "Сообщение в ветку",

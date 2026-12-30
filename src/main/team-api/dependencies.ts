@@ -171,6 +171,8 @@ type TeamApiAgentMethods = Pick<
   | "listConversationReads"
   | "generateProfile"
   | "askSideQuestion"
+  | "prepareScreenAssistant"
+  | "screenAssistantStep"
   | "saveSkillSuggestion"
   | "withdrawFeedback"
   | "saveProfile"

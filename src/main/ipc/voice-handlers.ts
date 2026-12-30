@@ -72,6 +72,7 @@ import {
   parseVoiceStream,
   parseVoiceStreamAudio,
   parseVoiceTranscription,
+  parseVoiceTurn,
 } from "./voice-inputs";
 
 export interface VoiceIpcDependencies {
@@ -203,11 +204,15 @@ export function voiceIpcHandlers({
         parseVoiceSettings,
         (settings): Promise<VoiceSettings> => runCauseEffect(voice.setSettings(settings)),
       ),
+      predictTurnEnd: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.predictTurnEnd(pcm))),
+      detectSpeech: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.detectSpeech(pcm))),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        ({ audio }): Promise<VoiceTranscriptionResult> =>
+        ({ audio, context }): Promise<VoiceTranscriptionResult> =>
           runCauseEffect(
-            server.dictates() ? server.transcribe(audio, voice.getSettings().language) : voice.transcribe(audio),
+            server.dictates()
+              ? server.transcribe(audio, voice.getSettings().language)
+              : voice.transcribe(audio, undefined, context),
           ),
       ),
       hasSpeech: payloadHandler(

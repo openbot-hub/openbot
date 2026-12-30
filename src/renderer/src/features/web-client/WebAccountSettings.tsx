@@ -1,4 +1,14 @@
 import { type AppAppearance, isAppAppearance } from "@openbot/contracts/app-appearance";
+import "../settings/settings-mobile-connect.css";
+import "@openbot/ui/features/settings/profile.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
+import "@openbot/ui/features/settings/sound-choice-select.css";
+import "@openbot/ui/features/settings/agent-voices.css";
+import "@openbot/ui/features/settings/talk-key-recorder.css";
+import "@openbot/ui/features/settings/keyboard-shortcuts.css";
+import "@openbot/ui/features/settings/notification-matrix.css";
+import "@openbot/ui/features/settings/notification-rules.css";
+import "@openbot/ui/features/referral/referral.css";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { AvatarColor, CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";

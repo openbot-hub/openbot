@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Er zijn te veel streams van de host open.",
   "error.remote.streamSocketFailed": "De streamsocket van de host is mislukt.",
   "error.remote.signalRecoveryFailed": "Herstel van Remote Signal is mislukt.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Deze computer kon niet op tijd verbinding maken met de verbindingsdienst van OpenBot. Controleer de internetverbinding, vpn of proxy en probeer het opnieuw.",
   "error.remote.signalTimeout": "De verbinding met Remote Signal duurde te lang.",
   "error.remote.serverConnectionReplaced": "De serververbinding is vervangen.",
   "error.remote.selectedServerOffline": "De gekozen server is offline.",

@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
+  "mobile.server.incomingMcp.action.apps": "استخدام التطبيقات المتصلة للوكلاء",
+  "mobile.server.incomingMcp.short.apps": "التطبيقات",
   "mobile.server.drawer.local": "محلي",
   "mobile.server.remoteDesktop.title": "التحكم في الحاسوب",
   "mobile.server.remoteDesktop.unlockPrompt": "ألغِ القفل للتحكم في الحاسوب",
@@ -451,6 +453,14 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "تراجع",
   "mobile.server.threads.reopen": "استعادة",
   "mobile.server.threads.queued": "الرسائل المنتظرة في هذه السلسلة",
+  "mobile.server.threads.queuedCount": {
+    zero: "لا رسائل في الانتظار",
+    one: "رسالة واحدة في الانتظار",
+    two: "رسالتان في الانتظار",
+    few: "{count} رسائل في الانتظار",
+    many: "{count} رسالة في الانتظار",
+    other: "{count} رسالة في الانتظار",
+  },
   "mobile.server.threads.failedTitle": "فشلت السلسلة",
   "mobile.server.threads.failedBody": "لم يقدّم المزوّد سببًا. أرسل رسالة لإعادة المحاولة.",
   "mobile.server.threads.messagePlaceholder": "راسل السلسلة",

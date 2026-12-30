@@ -16,5 +16,6 @@ export { RemoteDesktopManager } from "./remote-desktop-manager";
 export { watchServerClaims } from "./remote-server-host-directory";
 export { RemoteServerManager } from "./remote-server-manager";
 export { ScreenAskWindowController } from "./screen-ask-window";
+export { createScreenAssistant } from "./screen-assistant-bridge";
 export { selectedText, watchSelectedText } from "./selected-text";
 export { SelectionSpeech } from "./selection-speech";

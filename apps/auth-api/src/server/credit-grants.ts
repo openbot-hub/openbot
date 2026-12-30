@@ -74,6 +74,7 @@ export interface CreditGrantsOptions {
   now: () => number;
   analytics?: AccountAnalytics;
   replicaOwnerReads?: boolean;
+  hostOwner?: ((serverId: string, now: number) => Effect.Effect<string | null>) | undefined;
 }
 
 interface ExpiredGrantRow {
@@ -254,6 +255,7 @@ export class CreditGrants {
   readonly #now: () => number;
   readonly #analytics: AccountAnalytics;
   readonly #replicaOwnerReads: boolean;
+  readonly #hostOwner: ((serverId: string, now: number) => Effect.Effect<string | null>) | null;
 
   constructor(options: CreditGrantsOptions) {
     this.#database = options.database;
@@ -262,6 +264,7 @@ export class CreditGrants {
     this.#now = options.now;
     this.#analytics = options.analytics ?? NO_ACCOUNT_ANALYTICS;
     this.#replicaOwnerReads = options.replicaOwnerReads === true;
+    this.#hostOwner = options.hostOwner ?? null;
   }
 
   readonly liveSeats = Effect.fn("CreditGrants.liveSeats")(function* (
@@ -629,13 +632,20 @@ export class CreditGrants {
     const serverId = entry.server_id;
     if (entry.account_id !== null || serverId === null || this.#analytics === NO_ACCOUNT_ANALYTICS)
       return Effect.succeed(entry);
-    const owner = this.#replicaOwnerReads
-      ? replicaFirstRow<{ owner_user_id: string }>(this.#hosts, (database) =>
-          serverOwnerStatement(database, serverId),
-        ).pipe(Effect.mapError(() => new BillingOperationError({})))
-      : billingCall(() => serverOwnerStatement(this.#hosts, serverId).first<{ owner_user_id: string }>());
+    const readFromD1 = () =>
+      (this.#replicaOwnerReads
+        ? replicaFirstRow<{ owner_user_id: string }>(this.#hosts, (database) =>
+            serverOwnerStatement(database, serverId),
+          ).pipe(Effect.mapError(() => new BillingOperationError({})))
+        : billingCall(() => serverOwnerStatement(this.#hosts, serverId).first<{ owner_user_id: string }>())
+      ).pipe(Effect.map((row) => row?.owner_user_id ?? null));
+    const owner = this.#hostOwner
+      ? this.#hostOwner(serverId, this.#now()).pipe(
+          Effect.flatMap((ownerId) => (ownerId !== null ? Effect.succeed<string | null>(ownerId) : readFromD1())),
+        )
+      : readFromD1();
     return owner.pipe(
-      Effect.map((row) => ({ ...entry, account_id: row?.owner_user_id ?? null })),
+      Effect.map((accountId) => ({ ...entry, account_id: accountId })),
       Effect.orElseSucceed(() => entry),
     );
   }

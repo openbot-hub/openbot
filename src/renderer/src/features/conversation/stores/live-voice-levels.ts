@@ -42,6 +42,8 @@ export function createSilentMicrophoneNotice(deps: {
   microphone: () => MediaStream | undefined;
   error: () => string | null;
   setError: (error: string | null) => void;
+  heard: () => void;
+  silent: () => void;
 }) {
   let silentFor = 0;
   let heardSound = false;
@@ -65,11 +67,14 @@ export function createSilentMicrophoneNotice(deps: {
         silentFor = 0;
         heardSound = true;
         clear();
+        deps.heard();
         return;
       }
       if (!countsSilence) return;
       silentFor += LEVEL_INTERVAL_MS;
-      if (!holding && silentFor >= SILENT_MICROPHONE_MS) show();
+      if (holding || silentFor < SILENT_MICROPHONE_MS) return;
+      show();
+      deps.silent();
     },
     heldInSilence: () => !heardSound && silentFor >= SILENT_HOLD_MS,
     show,

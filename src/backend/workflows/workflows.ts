@@ -186,7 +186,7 @@ import {
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
 } from "./workflow-answers";
-import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
+import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubAccess, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
 import { publicQueuedEvent, type QueuedTriggerSource, type StoredQueuedEvent } from "./workflow-queue-store";
@@ -252,7 +252,7 @@ const SUBSCRIPTION_MEDIA_AT_ONCE = 2;
 const paysWithCredits = (provider: WorkflowMediaProvider) =>
   provider === "sunra" || provider === "higgsfield" || provider === "openbot";
 
-class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
+export class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
   cause: Schema.Defect(),
 }) {}
 
@@ -361,7 +361,7 @@ type WorkflowToolAnswer =
   | { kind: "saved" }
   | { kind: "problems"; text: string };
 
-export type WorkflowEmailFailure = MessagingPostFailure | "email-off";
+export type WorkflowEmailFailure = MessagingPostFailure | "email-off" | "secret-in-drafts" | "secret-no-draft";
 
 export type WorkflowEmailResult = { posted: true } | { failure: WorkflowEmailFailure };
 
@@ -440,6 +440,7 @@ export interface WorkflowsDependencies {
   githubApp(): string | null;
   watchGitHub?: (repositories: string[]) => void;
   githubApi?: WorkflowGitHubApi;
+  githubAccess?: (repositories: readonly string[]) => Effect.Effect<WorkflowGitHubAccess | null>;
   now?: () => Date;
 }
 
@@ -532,6 +533,7 @@ interface WorkflowsShape {
   githubHistory(workflowId: string): Effect.Effect<WorkflowGitHubHistory, WorkflowFailed>;
   githubLastEvent(input: WorkflowGitHubLastEventInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   githubRepositories(): Effect.Effect<string[], WorkflowFailed>;
+  githubAccess(repositories: readonly string[]): Effect.Effect<WorkflowGitHubAccess | null>;
   keepPicture(draftId: string): Effect.Effect<string, WorkflowFailed>;
   mediaProviders(): WorkflowMediaProviders;
   mediaCredits(only?: WorkflowCatalogSource): Effect.Effect<WorkflowMediaCredits>;
@@ -3288,6 +3290,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           githubHistory,
           githubLastEvent,
           githubRepositories,
+          githubAccess: (repositories) => dependencies.githubAccess?.(repositories) ?? Effect.succeed(null),
           keepPicture,
           mediaProviders,
           mediaCredits,
@@ -3332,6 +3335,10 @@ function emailOutputError(reason: WorkflowEmailFailure): string {
   switch (reason) {
     case "email-off":
       return sourceText("error.workflow.emailDisabled");
+    case "secret-in-drafts":
+      return sourceText("error.workflow.emailSecretDraft");
+    case "secret-no-draft":
+      return sourceText("error.workflow.emailSecretNoDraft");
     case "gone":
       return sourceText("error.workflow.emailMailboxGone");
     case "not-running":

@@ -4021,6 +4021,17 @@ async function run() {
           rules: { contacts: new Map([[FRIEND, "Friend"]]), groups: new Set([GROUP]), readOnly: new Set([GROUP]) },
           chats,
         });
+        for (const ptt of [true, false]) {
+          const recording = await whatsAppInbound(
+            {
+              ...message({ chat: `${FRIEND}@s.whatsapp.net`, text: "" }),
+              message: { audioMessage: { mimetype: "audio/ogg; codecs=opus", fileLength: 4, ptt } },
+            },
+            context,
+          );
+          assert.ok(recording?.type === "message");
+          assert.equal(recording.message.files[0]?.voice ?? false, ptt, "Only a voice message gets a text (#9443).");
+        }
         const longQuestion = `Which day suits you ${"best ".repeat(30)}?`;
         const longOptions = Array.from({ length: 12 }, (_, index) => `Option ${index + 1} on a normal weekday`);
         const kinds: Record<string, proto.IMessage> = {
@@ -4519,6 +4530,24 @@ async function run() {
         assert.ok(
           newest?.type === "action" && newest.action.type === "approval" && newest.action.decision === "decline",
         );
+        chats.rememberMenu("DENYMENU", {
+          chatJid: OWNER_JID,
+          threadKey: "dm",
+          buttons: [{ action: "decline", label: "Deny", token: "d-decline" }],
+        });
+        for (const [text, decision] of [
+          ["1", "accept"],
+          ["2", "decline"],
+        ] as const) {
+          const denyOnly = await whatsAppInbound(message({ chat: OWNER_JID, fromMe: true, text }), context);
+          assert.ok(
+            denyOnly?.type === "action" &&
+              denyOnly.action.type === "approval" &&
+              denyOnly.action.token === "d-decline" &&
+              denyOnly.action.decision === decision,
+            `A reply of ${text} to a Deny-only menu did not reach that approval.`,
+          );
+        }
         const plain = await whatsAppInbound(message({ chat: `${STRANGER}@s.whatsapp.net`, text: "1" }), context);
         assert.equal(plain, null, "A stranger's 1 counted on a personal number.");
         chats.rememberMenu("GROUPMENU", {

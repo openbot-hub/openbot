@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
+  "mobile.server.incomingMcp.action.apps": "에이전트의 연결된 앱 사용",
+  "mobile.server.incomingMcp.short.apps": "앱",
   "mobile.server.drawer.local": "로컬",
   "mobile.server.remoteDesktop.title": "컴퓨터 제어",
   "mobile.server.remoteDesktop.unlockPrompt": "컴퓨터를 제어하려면 잠금 해제",
@@ -351,6 +353,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "실행 취소",
   "mobile.server.threads.reopen": "복원",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
+  "mobile.server.threads.queuedCount": { other: "대기 중인 메시지 {count}개" },
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
   "mobile.server.threads.failedBody": "제공자가 이유를 알려주지 않았어요. 메시지를 보내 다시 시도해 주세요.",
   "mobile.server.threads.messagePlaceholder": "스레드에 메시지",

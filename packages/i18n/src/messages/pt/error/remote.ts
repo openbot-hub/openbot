@@ -139,6 +139,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Há streams do computador anfitrião demais abertos.",
   "error.remote.streamSocketFailed": "O socket de stream do computador anfitrião falhou.",
   "error.remote.signalRecoveryFailed": "A recuperação do Signal remoto falhou.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este computador não conseguiu se conectar a tempo ao serviço de conexão do OpenBot. Verifique a conexão com a internet, a VPN ou o proxy e tente novamente.",
   "error.remote.signalTimeout": "A conexão com o Signal remoto excedeu o tempo limite.",
   "error.remote.serverConnectionReplaced": "A conexão com o servidor foi trocada.",
   "error.remote.selectedServerOffline": "O servidor selecionado está offline.",
