@@ -478,7 +478,7 @@ function hoversWindow(line: string): boolean {
 
 const LEGACY_READ_REASON = "msaa_fallback_partial";
 const LEGACY_CLICK_REFUSAL =
-  "background_unavailable: OpenBot sent nothing, and no step of this call ran. Windows gives only an older accessibility tree for this window, so a background click on its element_token would raise the window and move the user's mouse. If nobody is using this screen or the user agrees, send the same call again with delivery_mode foreground on this click only: the window comes to the front. If that is refused too, do not send the click again: tell the user that this window did not take the click.";
+  "background_unavailable: OpenBot sent nothing, and no step of this call ran. Windows gives only an older accessibility tree for this window, so a background click on its element_token would raise the window and move the user's mouse. If nobody is using this screen or the user agrees, do two calls: bring_to_front with the pid and window_id of this window, then the same call again with delivery_mode foreground on this click only. Without bring_to_front, the user's window comes back after the click and an open menu closes. If the foreground click is refused too, do not send it again: tell the user that this window did not take the click.";
 
 function clicksInBackground(line: string, legacySnapshots: ReadonlySet<string>): boolean {
   if (!line.includes('"element_token"')) return false;

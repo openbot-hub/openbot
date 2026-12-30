@@ -1490,10 +1490,12 @@ other window. The answer still said that the click was sent in the background.
 So on Windows the tap keeps the IDs of the snapshots with that reason. The driver numbers all snapshots
 with one counter. The tap does not send a background `click` on an `element_token` of such a snapshot,
 and refuses the complete `run_steps` list when one step is such a click. The answer starts with
-`background_unavailable`, says that nothing was sent, and tells the agent to send the click with
-`delivery_mode: "foreground"` when nobody uses the screen or the user agrees. Foreground clicks, clicks
-by position and other actions do not change. The tap does not see a step that names its element by role
-or name, or a click in `run_script`.
+`background_unavailable`, says that nothing was sent, and tells the agent what to do when nobody uses
+the screen or the user agrees: call `bring_to_front`, then send the click with
+`delivery_mode: "foreground"`. `bring_to_front` comes first, because the driver gives the front back to the user's
+window after a foreground click. LibreOffice then closes its open menu, and a click on an item of it
+does nothing. Foreground clicks, clicks by position and other actions do not change. The tap does not
+see a step that names its element by role or name, or a click in `run_script`.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the refusal when the pinned
 driver refuses such a click or sends it without the pointer.
 
