@@ -303,15 +303,30 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         setState((draft) => {
           draft.settings = saved;
         });
-        if (pack) {
-          desktopAnalytics.track("voice_pack_action", {
-            action: "download",
-            pack_id: pack.id,
-            result: "succeeded",
-            language_count: nextLanguages.length,
+        return voicePort()
+          .voice.downloadModel({ modelId: "tinyasr" })
+          .then((status) => {
+            setStatus(status);
+            if (pack) {
+              desktopAnalytics.track("voice_pack_action", {
+                action: "download",
+                pack_id: pack.id,
+                result: status.phase === "ready" ? "succeeded" : "failed",
+                language_count: nextLanguages.length,
+              });
+            }
+          })
+          .catch((error: unknown) => {
+            if (pack) {
+              desktopAnalytics.track("voice_pack_action", {
+                action: "download",
+                pack_id: pack.id,
+                result: "failed",
+                language_count: nextLanguages.length,
+              });
+            }
+            fail(error, "settings.voice.downloadFailed");
           });
-        }
-        download("tinyasr");
       })
       .catch((error: unknown) => {
         if (pack) {
@@ -351,16 +366,18 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       draft.settings = next;
     });
     void voicePort()
-      .voice.setSettings(next)
-      .then((saved) => {
-        if (generation !== saveGeneration) return;
-        setState((draft) => {
-          draft.settings = saved;
-        });
+      .voice.removeTinyAsrPack({ packId: pack.id })
+      .then((packs) => {
+        setTinyAsrPacks(packs);
+        if (generation !== saveGeneration) return voicePort().voice.getModelStatus().then(setStatus);
         return voicePort()
-          .voice.removeTinyAsrPack({ packId: pack.id })
-          .then((packs) => {
-            setTinyAsrPacks(packs);
+          .voice.setSettings(next)
+          .then((saved) => {
+            if (generation === saveGeneration) {
+              setState((draft) => {
+                draft.settings = saved;
+              });
+            }
             desktopAnalytics.track("voice_pack_action", {
               action: "remove",
               pack_id: pack.id,

@@ -1,8 +1,9 @@
 import {
   isWisperConfiguration,
+  isWisperDismissInput,
   isWisperPasteInput,
-  isWisperSessionId,
   type WisperConfiguration,
+  type WisperDismissInput,
   type WisperPasteInput,
 } from "@openbot/contracts/ipc";
 import type { IpcMainInvokeEvent } from "electron";
@@ -28,8 +29,8 @@ function parsePasteInput(input: unknown): WisperPasteInput {
   throw new Error("Invalid wisper paste input.");
 }
 
-function parseSessionId(input: unknown): number {
-  if (isWisperSessionId(input)) return input;
+function parseDismissInput(input: unknown): WisperDismissInput {
+  if (isWisperDismissInput(input)) return input;
   throw new Error("Invalid wisper session id.");
 }
 
@@ -65,7 +66,7 @@ export function wisperIpcHandlers({
         () => wisper.overlayReady(),
       ),
       paste: authorizedHandler(fromOverlay, parsePasteInput, (_event, input) => wisper.paste(input)),
-      dismissed: authorizedHandler(fromOverlay, parseSessionId, (_event, id) => wisper.dismissed(id)),
+      dismissed: authorizedHandler(fromOverlay, parseDismissInput, (_event, input) => wisper.dismissed(input)),
     },
   };
 }

@@ -101,7 +101,9 @@ function modifierCount(key: TalkKey): number {
 }
 
 export function isValidTalkKey(key: TalkKey): boolean {
-  return key.code === null ? modifierCount(key) >= 2 : isTalkKeyCode(key.code);
+  if (key.code === null) return modifierCount(key) >= 2;
+  if (key.code === "Fn") return modifierCount(key) === 0;
+  return isTalkKeyCode(key.code);
 }
 
 export function parseTalkKey(value: string | null): TalkKey | null {
@@ -153,7 +155,8 @@ export function talkKeyOfEvent(event: TalkKeyEvent): TalkKey {
 export function completesTalkKey(event: TalkKeyEvent, key: TalkKey): boolean {
   if (event.ctrlKey !== key.ctrl || event.altKey !== key.alt) return false;
   if (event.shiftKey !== key.shift || event.metaKey !== key.meta) return false;
-  return key.code === null ? isModifierCode(event.code) : event.code === key.code;
+  const code = event.code === "Fn" || event.key === "Fn" ? "Fn" : event.code;
+  return key.code === null ? isModifierCode(code) : code === key.code;
 }
 
 export function isTalkKeyPart(code: string, key: TalkKey): boolean {

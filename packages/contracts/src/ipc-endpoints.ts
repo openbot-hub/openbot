@@ -873,7 +873,13 @@ import type {
   VoiceTranscriptionInput,
   VoiceTranscriptionResult,
 } from "./ipc-voice";
-import type { WisperConfiguration, WisperPasteInput, WisperPasteResult, WisperStateEvent } from "./ipc-wisper";
+import type {
+  WisperConfiguration,
+  WisperDismissInput,
+  WisperPasteInput,
+  WisperPasteResult,
+  WisperStateEvent,
+} from "./ipc-wisper";
 import type {
   OpenWorkflowBuilderInput,
   SendWorkflowBuilderInput,
@@ -1280,7 +1286,7 @@ export const IPC_ENDPOINTS = {
     overlayReady: request<undefined, void>()("wisper:overlay-ready"),
     state: event<WisperStateEvent>()("wisper:state"),
     paste: request<WisperPasteInput, WisperPasteResult>()("wisper:paste"),
-    dismissed: request<number, void>()("wisper:dismissed"),
+    dismissed: request<WisperDismissInput, void>()("wisper:dismissed"),
   },
   screenAsk: {
     configure: request<ScreenAskConfiguration | null, ScreenShortcutStatuses>()("screen-ask:configure"),

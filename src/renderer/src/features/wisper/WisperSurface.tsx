@@ -272,7 +272,7 @@ function createWarmMic(): WarmMicController {
   function setDevice(deviceId: string | null): void {
     if (targetDeviceId === deviceId) return;
     targetDeviceId = deviceId;
-    if (!recording) release();
+    if (!recording && !starting) release();
   }
 
   function activeDeviceId(): string | null {
@@ -302,9 +302,16 @@ function createWarmMic(): WarmMicController {
     return activeCaptureId;
   }
 
+  let starting = false;
+
   async function startRecording(captureId: number): Promise<boolean> {
     if (captureId !== activeCaptureId) return false;
-    await ensureOpen();
+    starting = true;
+    try {
+      await ensureOpen();
+    } finally {
+      starting = false;
+    }
     if (captureId !== activeCaptureId) return false;
     recordedChunks.length = 0;
     recordedSamples = 0;
@@ -503,7 +510,14 @@ export function WisperSurface() {
   const [pillFace, setPillFace] = createSignal<HTMLElement | undefined>(undefined);
   let pillHandle: WisperPillHandle | undefined;
   let currentId = 0;
+  let failedId = 0;
   let suspended = false;
+
+  function reportDismissed(id: number): void {
+    const outcome = id === failedId ? "failed" : undefined;
+    if (id === failedId) failedId = 0;
+    void port.wisper.dismissed(outcome ? { id, outcome } : id).catch(() => undefined);
+  }
 
   onSettled(() => {
     const glideSync = announceGlideListening();
@@ -591,7 +605,7 @@ export function WisperSurface() {
         setClosingId(undefined);
         setShown(true);
         pillHandle?.setActive(true);
-        if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
+        if (id > 0) reportDismissed(id);
         return;
       }
       setClosingId(id || 1);
@@ -599,6 +613,7 @@ export function WisperSurface() {
 
     function showBriefError(id: number, message: string): void {
       if (id !== currentId) return;
+      failedId = id;
       setErrorText(message);
       setPhase("error");
       clearHideTimer();
@@ -634,6 +649,7 @@ export function WisperSurface() {
     async function beginSession(event: Extract<WisperStateEvent, { kind: "start" }>): Promise<void> {
       clearHideTimer();
       currentId = event.id;
+      failedId = 0;
       finishedId = 0;
       const captureId = mic.beginCapture();
       activeCaptureId = captureId;
@@ -784,14 +800,16 @@ export function WisperSurface() {
       cancelSession(event.id);
     });
 
+    let disposed = false;
+
     const handleDeviceChange = () => {
-      if (!keepMicWarm || suspended || phase() === "recording" || !microphoneId) return;
+      if (disposed || !keepMicWarm || suspended || phase() === "recording" || !microphoneId) return;
       if (mic.activeDeviceId() === microphoneId) return;
       const wanted = microphoneId;
       void navigator.mediaDevices
         ?.enumerateDevices()
         .then((devices) => {
-          if (suspended || phase() === "recording" || microphoneId !== wanted) return;
+          if (disposed || !keepMicWarm || suspended || phase() === "recording" || microphoneId !== wanted) return;
           if (devices.some((device) => device.kind === "audioinput" && device.deviceId === wanted)) {
             mic.release();
             void mic.warm().catch(() => undefined);
@@ -804,6 +822,7 @@ export function WisperSurface() {
     void port.wisper.overlayReady().catch(() => undefined);
 
     return () => {
+      disposed = true;
       navigator.mediaDevices?.removeEventListener("devicechange", handleDeviceChange);
       unsubscribe();
       clearHideTimer();
@@ -820,7 +839,7 @@ export function WisperSurface() {
       setPhase("idle");
       setShown(true);
       pillHandle?.setActive(true);
-      if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
+      if (id > 0) reportDismissed(id);
       return;
     }
     pillHandle?.setActive(false);
@@ -829,7 +848,7 @@ export function WisperSurface() {
     setDoneStyle("normal");
     setBarrelRoll(false);
     setPhase("idle");
-    void port.wisper.dismissed(id).catch(() => undefined);
+    reportDismissed(id);
   }
 
   return (

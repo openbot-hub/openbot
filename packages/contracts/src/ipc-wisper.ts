@@ -94,6 +94,19 @@ export function isWisperSessionId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
+export const WISPER_DISMISS_OUTCOMES = ["empty", "failed"] as const;
+export type WisperDismissOutcome = (typeof WISPER_DISMISS_OUTCOMES)[number];
+
+export type WisperDismissInput = number | { readonly id: number; readonly outcome?: WisperDismissOutcome };
+
+export function isWisperDismissInput(value: unknown): value is WisperDismissInput {
+  if (isWisperSessionId(value)) return true;
+  if (!isDynamicRecord(value) || !isWisperSessionId(value.id)) return false;
+  const keys = Object.keys(value);
+  if (keys.length === 1) return true;
+  return keys.length === 2 && isOneOf(WISPER_DISMISS_OUTCOMES, value.outcome);
+}
+
 export type WisperStateEvent =
   | {
       kind: "config";

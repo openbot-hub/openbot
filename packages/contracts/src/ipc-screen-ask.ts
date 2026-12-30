@@ -111,12 +111,12 @@ export function isGlideTalkKey(value: unknown): value is GlideTalkKey {
   if (value.code === null) {
     return [value.ctrl, value.alt, value.shift, value.meta].filter(Boolean).length >= 2;
   }
+  if (value.code === "Fn") {
+    return !value.ctrl && !value.alt && !value.shift && !value.meta;
+  }
   return (
     typeof value.code === "string" &&
-    (value.code === "Enter" ||
-      value.code === "IntlBackslash" ||
-      value.code === "Fn" ||
-      globalShortcutKeyName(value.code) !== undefined)
+    (value.code === "Enter" || value.code === "IntlBackslash" || globalShortcutKeyName(value.code) !== undefined)
   );
 }
 

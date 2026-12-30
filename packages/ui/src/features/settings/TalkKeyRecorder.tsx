@@ -67,7 +67,10 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
     }
     const pressed = talkKeyOfEvent(event);
     if (pressed.code === "Fn" && props.binding.platform !== "darwin") return;
-    if (pressed.code !== "Fn") fnTainted = true;
+    if (pressed.code !== "Fn") {
+      fnTainted = true;
+      if (activeChord && sameTalkKey(activeChord, SOLO_FN_KEY)) setChord(null);
+    }
     if (pressed.code !== null && !isTalkKeyCode(pressed.code)) return;
     if (!activeChord || keyCount(pressed) >= keyCount(activeChord)) setChord(pressed);
   };
@@ -77,6 +80,7 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
     const chord = activeChord;
     setChord(null);
     if (!chord) return;
+    if (fnTainted && sameTalkKey(chord, SOLO_FN_KEY)) return;
     if (!isValidTalkKey(chord)) {
       setRefused(true);
       return;

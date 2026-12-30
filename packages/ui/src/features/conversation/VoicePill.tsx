@@ -334,33 +334,69 @@ export function VoicePill(props: VoicePillProps) {
     },
   );
 
+  const usesFnWatch = () =>
+    Boolean(props.watchFnKey) &&
+    props.talkKey.key.code === "Fn" &&
+    !props.talkKey.key.ctrl &&
+    !props.talkKey.key.alt &&
+    !props.talkKey.key.shift &&
+    !props.talkKey.key.meta;
+
   createEffect(
-    () =>
-      visible() &&
-      !openMic() &&
-      props.talkKey.key.code === "Fn" &&
-      !props.talkKey.key.ctrl &&
-      !props.talkKey.key.alt &&
-      !props.talkKey.key.shift &&
-      !props.talkKey.key.meta,
+    () => visible() && !openMic() && usesFnWatch(),
     (active) => {
       if (!active || !props.watchFnKey) return;
+      const watch = props.watchFnKey;
       let held = false;
-      const stop = props.watchFnKey((down) => {
-        if (down && !held) {
-          held = true;
-          props.onTalkStart();
-        } else if (!down && held) {
-          held = false;
-          props.onTalkEnd();
-        }
-      });
+      let stopPoll: (() => void) | undefined;
+      const cancelHeld = (lost: boolean) => {
+        if (!held) return;
+        held = false;
+        (lost ? (props.onTalkLost ?? props.onTalkCancel) : props.onTalkCancel)();
+      };
+      const startPolling = () => {
+        if (stopPoll || document.visibilityState !== "visible" || !document.hasFocus()) return;
+        stopPoll = watch((down) => {
+          if (down && !held) {
+            if (document.visibilityState !== "visible" || !document.hasFocus()) return;
+            held = true;
+            props.onTalkStart();
+          } else if (!down && held) {
+            held = false;
+            props.onTalkEnd();
+          }
+        });
+      };
+      const stopPolling = (lost: boolean) => {
+        stopPoll?.();
+        stopPoll = undefined;
+        cancelHeld(lost);
+      };
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      window.addEventListener("focus", startPolling, options);
+      window.addEventListener("blur", () => stopPolling(true), options);
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState === "visible" && document.hasFocus()) startPolling();
+          else stopPolling(true);
+        },
+        options,
+      );
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          if (!held) return;
+          if (event.code === "Fn" || event.key === "Fn") return;
+          cancelHeld(false);
+        },
+        options,
+      );
+      startPolling();
       return () => {
-        stop();
-        if (held) {
-          held = false;
-          props.onTalkCancel();
-        }
+        listeners.abort();
+        stopPolling(false);
       };
     },
   );
@@ -380,7 +416,7 @@ export function VoicePill(props: VoicePillProps) {
     observer.observe(dock);
     const unbind = bindTalkKey(
       props,
-      () => visible() && !openMic(),
+      () => visible() && !openMic() && !usesFnWatch(),
       () => talkPad,
     );
     return () => {

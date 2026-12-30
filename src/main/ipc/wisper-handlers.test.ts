@@ -96,8 +96,16 @@ describe("wisper IPC", () => {
         talkKey: { ctrl: false, alt: false, shift: false, meta: false, code: "Fn" },
       }),
     ).toBe("on");
+    expect(() =>
+      call("configure", main, {
+        ...validConfig,
+        talkKey: { ctrl: false, alt: false, shift: false, meta: true, code: "Fn" },
+      }),
+    ).toThrow();
     expect(() => call("fnKeyDown", overlay, undefined)).toThrow();
     expect(call("fnKeyDown", main, undefined)).toBe(true);
+    expect(() => call("dismissed", overlay, { id: 1, outcome: "other" })).toThrow();
+    call("dismissed", overlay, { id: 2, outcome: "failed" });
     expect(() => call("paste", overlay, { id: 0, text: "hello" })).toThrow();
     expect(() => call("dismissed", overlay, -1)).toThrow();
   });

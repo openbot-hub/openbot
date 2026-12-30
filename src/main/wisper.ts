@@ -4,6 +4,7 @@ import {
   isGlobalShortcutKey,
   WISPER_OVERLAY_BOUNDS,
   type WisperConfiguration,
+  type WisperDismissInput,
   type WisperIdleBehavior,
   type WisperMode,
   type WisperOverlayStyle,
@@ -232,9 +233,11 @@ export class WisperController {
     return result;
   }
 
-  dismissed(id: number): void {
+  dismissed(input: WisperDismissInput): void {
+    const id = typeof input === "number" ? input : input.id;
+    const outcome = typeof input === "number" ? "empty" : (input.outcome ?? "empty");
     if (this.#activeId !== 0 && id !== this.#activeId) return;
-    if (id > 0 && id === this.#activeId) this.#emitSession(id, "empty");
+    if (id > 0 && id === this.#activeId) this.#emitSession(id, outcome);
     this.#clearDismissTimer();
     this.#clearHoldLimitTimer();
     this.#recording = false;

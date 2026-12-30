@@ -249,12 +249,15 @@ export function ComputerUsePermissionHelp(props: {
           <Show
             when={macos27Accessibility()}
             fallback={
-              <>
+              <Show
+                when={!resetDone()}
+                fallback={<p aria-live="polite">{t("computerUse.help.resetDone", { name: name() })}</p>}
+              >
                 <p>{t("computerUse.help.enableApp", { name: name() })}</p>
                 <Show when={app()}>
                   <p>{t("computerUse.help.ifMissing")}</p>
                 </Show>
-              </>
+              </Show>
             }
           >
             <p aria-live="polite">{macos27StepText()}</p>
