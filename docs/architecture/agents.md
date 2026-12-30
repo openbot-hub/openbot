@@ -3547,7 +3547,8 @@ read-only `openbot.list_models` returns the models of each provider that the mod
 their reasoning efforts and the default model for a request that names only a provider. With no
 `query`, a provider lists its default model, the models that local agents use as their model or as a
 backup model, then its first catalog models up to 8 models in total; `omittedModels` counts the
-others. A `query` searches all models by the words of their id or name and returns 20 at
+others. A listed model that an admin turned off, but that an agent uses, is also in `turnedOffInUse`
+with the setting that turns it on. A `query` searches all models by the words of their id or name and returns 20 at
 most. `create_agent` and `update_profile` still accept each catalog model, and an unknown model
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
