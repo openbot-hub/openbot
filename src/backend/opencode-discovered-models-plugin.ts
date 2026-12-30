@@ -131,7 +131,7 @@ export default {
       const integrationID = provider.integrationID ?? id;
       const connection = connections.get(integrationID) ?? null;
       const apiKey = entry.env.map((name) => process.env[name]).find(Boolean) ?? provider.settings.apiKey ?? null;
-      const signIn = connection ? [connection.type, connection.id ?? connection.name] : apiKey;
+      const signIn = connection?.id ?? process.env[connection?.name] ?? apiKey;
       const parts = [id, address, entry.discovery, entry.identity, signIn, provider.headers ?? null];
       const key = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
       return { key, address, integrationID, connection, apiKey, headers: provider.headers, entry };
