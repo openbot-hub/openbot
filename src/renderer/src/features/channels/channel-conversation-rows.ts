@@ -2,6 +2,7 @@ import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import {
   type AgentApproval,
   type BrowserTakeoverRequest,
+  CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX,
   type ChannelMessage,
   type ChannelPage,
   type ChannelTask,
@@ -11,6 +12,9 @@ import {
   channelRoutineRequest,
   channelRoutingConversationEvent,
   isChannelHandoff,
+  MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
+  MCP_SIGN_IN_ITEM_TYPE_PREFIX,
+  SETTING_LINK_ITEM_TYPE_PREFIX,
 } from "@openbot/contracts/ipc";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
@@ -152,6 +156,39 @@ export function firstUnreadChannelMessageId(
     if (remaining === 0) return entry.id;
   }
   return shown[0]?.id ?? null;
+}
+
+export function exactUnreadChannelMessage(
+  page: ChannelPage,
+  unreadCount: number,
+  excludedAuthor: (id: string) => boolean,
+  ownSender: (id: string) => boolean,
+): ChannelMessage | "older" | undefined {
+  const counted = page.messages.filter((entry) => {
+    const kind = entry.message.itemType ?? "";
+    return (
+      !excludedAuthor(entry.author.id) &&
+      !["plan", "subagents", "channel-change", "context-reset", "commentary"].includes(kind) &&
+      ![
+        CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX,
+        MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
+        MCP_SIGN_IN_ITEM_TYPE_PREFIX,
+        SETTING_LINK_ITEM_TYPE_PREFIX,
+      ].some((prefix) => kind.startsWith(prefix))
+    );
+  });
+  const first = counted.length - unreadCount;
+  if (first < 0) return "older";
+  const suffix = counted.slice(first).filter(channelMessageHasContent);
+  const drawn = channelConversationRows(suffix, page.tasks, (text) => text);
+  const visible = drawn.find(
+    (row) =>
+      !(row.author === "you" && (!row.senderMember || ownSender(row.senderMember.id))) &&
+      !row.actionMarker &&
+      row.kind !== "plan" &&
+      row.itemType !== "subagents",
+  );
+  return suffix.find((entry) => entry.id === visible?.id);
 }
 
 export function channelWorkers(

@@ -432,7 +432,12 @@ import { ChannelErrorNotice } from "../channels/ChannelConversationParts";
 import { type ChannelConversationEnvironment, createChannelConversation } from "../channels/channel-conversation";
 import { readChannelSelection, writeChannelSelection } from "../channels/channel-selection";
 import { createChannelThreadTabs } from "../channels/channel-thread-tabs";
-import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from "../channels/channel-threads";
+import {
+  openSidebarChannelDestination,
+  sidebarChannelThreads,
+  type UnreadChannelDestination,
+  withThreadActivity,
+} from "../channels/channel-threads";
 import { ChannelsControllerProvider } from "../channels/channels-context";
 import { createChannelsController } from "../channels/channels-controller";
 import { globalSearchChannels } from "../channels/global-search-channels";
@@ -3705,7 +3710,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const channelThreadsInput = () => {
     const tabs = channelThreadTabs();
-    return tabs ? { channels, tabs, waits: threadWaits } : undefined;
+    return tabs
+      ? {
+          channels,
+          tabs,
+          waits: threadWaits,
+          isOwnSender: channelEnvironment.isOwnSender,
+          scope: () => JSON.stringify([props.accountId, workspace.state.host?.hostId, workspace.state.memberId]),
+          excludedAuthor: (id: string) => id === workspace.state.memberId,
+        }
+      : undefined;
   };
   const sidebarChannelThreadModel = createMemo(() => {
     const input = channelThreadsInput();
@@ -3901,17 +3915,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setMobilePane("conversation");
     void select(request.agent.id);
   }
-  function openChannel(id: string, edit = false) {
+  function openChannel(id: string, edit = false, destination?: UnreadChannelDestination) {
     userOpensChat("channel", id);
     setMobilePane("conversation");
     showAgents();
-    void (edit ? channels.editChannel(id) : channels.open(id));
+    void (edit ? channels.editChannel(id) : channels.open(id, destination));
   }
-  function openSidebarChannel(id: string) {
+  async function openSidebarChannel(id: string, source?: "waiting") {
     const input = channelThreadsInput();
     const shown = !tasksOpen() && channels.openChannelId() === id;
-    const waiting = shown || !input || !sidebarChannelThreadModel() ? undefined : waitingChannelThread(input, id);
-    openChannel(waiting ?? id);
+    if (!input || !sidebarChannelThreadModel()) return openChannel(id);
+    await openSidebarChannelDestination(
+      input,
+      id,
+      shown,
+      (target, destination) => openChannel(target, false, destination),
+      source,
+    );
   }
   async function openAddedAgent(agent: AddedAgent) {
     setMobilePane("conversation");

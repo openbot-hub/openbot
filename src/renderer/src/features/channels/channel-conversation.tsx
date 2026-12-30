@@ -299,6 +299,10 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
 
   const source: ConversationChannelSource = {
     id: channelId,
+    unreadArrival: () => {
+      const arrival = channels.unreadArrival();
+      return arrival?.channelId === channelId ? arrival : null;
+    },
     parentId,
     loading: () => selected() && channels.state.loading,
     name: () => parentName() ?? page()?.channel.name ?? summary()?.name ?? "",
@@ -394,7 +398,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     loaded: () => page() !== null,
     messages,
     unreadCount,
-    firstUnreadMessageId: () => firstUnreadChannelMessageId(entries(), unreadCount(), env.isOwnSender),
+    firstUnreadMessageId: () =>
+      source.unreadArrival?.()?.messageId ?? firstUnreadChannelMessageId(entries(), unreadCount(), env.isOwnSender),
     hasOlder: () => Boolean(page()?.olderCursor),
     olderLoading: () => channels.state.olderLoadingId === channelId,
     unloadedHistory: () => unloadedHistory(page()),
@@ -411,7 +416,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     onSendMessage: sendMessage,
     onMarkRead: async () => {
       const current = page();
-      if (!current || !env.connectionReady()) return;
+      if (!current || !env.connectionReady() || channels.holdsConversationRead(channelId)) return;
       await channels.command({
         type: "read",
         channelId,

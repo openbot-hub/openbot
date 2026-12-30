@@ -114,6 +114,12 @@ export interface ApprovalAnswerOptions extends PromptAnswerOptions {
 }
 
 export interface ConversationChannelSource {
+  unreadArrival?: () => {
+    messageId: string;
+    current: () => boolean;
+    canPosition: () => boolean;
+    visible: () => void;
+  } | null;
   id: string;
   parentId?: string | undefined;
   loading?(): boolean;

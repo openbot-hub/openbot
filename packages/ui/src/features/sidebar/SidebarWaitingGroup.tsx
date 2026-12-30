@@ -27,6 +27,7 @@ export function SidebarWaitingGroup() {
           </Show>
         </header>
       )}
+      channelSource="waiting"
       chats={waitingChats()}
       count={waitingChats().length}
       title={t("sidebar.waiting.title")}
@@ -77,6 +78,7 @@ export function SidebarUnreadGroup() {
 }
 
 function SidebarChatGroup(props: {
+  channelSource?: "waiting";
   chats: SidebarChatItem[];
   count: number;
   title: string;
@@ -106,7 +108,7 @@ function SidebarChatGroup(props: {
                 {(agent) => <SidebarAgentRow agent={agent()} waiting />}
               </Match>
               <Match when={chat.kind === "channel" ? chat.channel : undefined}>
-                {(channel) => <SidebarChannelRow channel={channel()} waiting />}
+                {(channel) => <SidebarChannelRow channel={channel()} source={props.channelSource} waiting />}
               </Match>
             </Switch>
           )}

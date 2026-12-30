@@ -14,7 +14,11 @@ import { sidebarChannelBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel, sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 
-export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?: boolean }) {
+export function SidebarChannelRow(rowProps: {
+  channel: ChannelSummary;
+  waiting?: boolean;
+  source?: "waiting" | undefined;
+}) {
   const {
     dragOffset,
     draggedChatId,
@@ -86,7 +90,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         aria-pressed={active() ? "true" : "false"}
         data-cuelume-navigate=""
         onClick={(event: MouseEvent) => {
-          if (!sidebarClickIsSuppressed(event)) props.onSelectChannel?.(rowProps.channel.id);
+          if (!sidebarClickIsSuppressed(event)) props.onSelectChannel?.(rowProps.channel.id, rowProps.source);
         }}
       >
         <span class="agent-row-avatar">

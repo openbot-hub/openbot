@@ -1,4 +1,4 @@
-import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { type ChatWindowTarget, LOCAL_SERVER_ID, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
@@ -41,7 +41,7 @@ import {
   threadWaitsOf,
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
-import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from "../channels/channel-threads";
+import { openSidebarChannelDestination, sidebarChannelThreads, withThreadActivity } from "../channels/channel-threads";
 import { useChannels, useChannelThreadTabs } from "../channels/channels-context";
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
@@ -56,6 +56,7 @@ import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
@@ -80,7 +81,7 @@ export function WorkspaceSidebar(props: {
   const channelThreadTabs = useChannelThreadTabs();
   const windowPage = useWindowPage();
   const serverScope = useServerScope();
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, hostStatus } = useServers();
   const chatLinks = useDesktopChatLinks();
   const publishAgent = createPublishAgent(
     (url) => void appPort().openUrl(url),
@@ -133,7 +134,7 @@ export function WorkspaceSidebar(props: {
   const { pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest, wholeApproval } = useTurns();
   const mediaApproval = useDesktopMediaApproval();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
-  const { directPeople, teamPresence } = usePresence();
+  const { directPeople, teamPresence, readerMemberId } = usePresence();
   const { activeDirectMember, activeDirectMemberId, directThreads } = useDirectMessages();
   const { selectAgent, selectDirectMember, openSearchFromSidebar, chatHistory } = useNavigation();
   const agentTasks = useAgentTasks();
@@ -279,16 +280,37 @@ export function WorkspaceSidebar(props: {
     if (threadId) selectAgent(agentId, threadId);
     else openAgent(agentId);
   };
-  const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
+  const ownSender = (senderId: string) => {
+    const auth = centralAuth();
+    return isReaderAuthor(senderId, {
+      memberId: readerMemberId(),
+      formerMemberIds: hostStatus().formerMemberIds,
+      accountUserId: auth.status === "signed_in" ? auth.user.id : null,
+      onOwnComputer: activeServer()?.kind === "local",
+    });
+  };
+  const channelThreadsInput = {
+    channels,
+    tabs: channelThreadTabs,
+    waits,
+    isOwnSender: ownSender,
+    scope: () => activeServerId(),
+    excludedAuthor: (id: string) => {
+      const auth = centralAuth();
+      const reader =
+        readerMemberId() ?? (auth.status === "signed_in" ? `local-user:${auth.user.id}` : SIGNED_OUT_CHANNEL_MEMBER_ID);
+      return id === reader || (activeServer()?.kind === "local" && id === SIGNED_OUT_CHANNEL_MEMBER_ID);
+    },
+  };
   const channelThreads = createMemo(() =>
     platform.secondaryWindow
       ? undefined
       : sidebarChannelThreads({ ...channelThreadsInput, activeChannelId: channels.openChannelId }),
   );
-  const openChannel = (channelId: string) => {
+  const openChannel = async (channelId: string, source?: "waiting") => {
     const shown = channels.openChannelId() === channelId;
-    const waiting = shown || !channelThreads() ? undefined : waitingChannelThread(channelThreadsInput, channelId);
-    void channels.open(waiting ?? channelId);
+    if (!channelThreads()) return channels.open(channelId);
+    await openSidebarChannelDestination(channelThreadsInput, channelId, shown, channels.open, source);
   };
   const agentJumpOrder = () =>
     sidebarAgentJumpOrder(orderedAgents(), {

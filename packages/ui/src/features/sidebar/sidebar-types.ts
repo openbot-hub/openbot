@@ -40,7 +40,7 @@ export interface SidebarProps {
   channels?: ChannelSummary[] | undefined;
   deletedChannels?: ChannelSummary[] | undefined;
   activeChannelId?: string | null | undefined;
-  onSelectChannel?: ((channelId: string) => void) | undefined;
+  onSelectChannel?: ((channelId: string, source?: "waiting") => void) | undefined;
   showingArchivedChannels?: boolean | undefined;
   onToggleArchivedChannels?: (() => void) | undefined;
   onCreateChannel?: (() => void) | undefined;

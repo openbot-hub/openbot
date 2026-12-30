@@ -16,7 +16,17 @@ import {
 import type { AppTextKey } from "@openbot/i18n";
 import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createStore, flush, onCleanup, onSettled, reconcile, snapshot, untrack } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  createStore,
+  flush,
+  onCleanup,
+  onSettled,
+  reconcile,
+  snapshot,
+  untrack,
+} from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 
@@ -30,6 +40,7 @@ function takeOlderWindow(target: ChannelPage, source: ChannelPage): void {
 
 import { channelDraftId, createDraftThreadOnHost, forgetChannelDraftId } from "./channel-draft-ids";
 import type { ChannelFoldersMode } from "./channel-folders-port";
+import type { UnreadChannelDestination } from "./channel-threads";
 import type { ChannelsPort } from "./channels-port";
 
 interface ChannelsState {
@@ -167,6 +178,142 @@ export function createChannelsController(env: ChannelsEnvironment) {
   let failedCommand: ChannelCommand | null = null;
   const readThrough = new Map<string, number>();
   let visitRead: string | null = null;
+  let navigation = 0;
+  let visit = 0;
+  let endArrivalInput: (() => void) | undefined;
+  let pauseArrival: (() => void) | undefined;
+  let resumedPage: { id: string; sequence: number } | null = null;
+  let protectedId: string | null = null;
+  let searchProtectedId: string | null = null;
+  const preventsPageRead = (id: string) => protectedId === id || searchProtectedId === id;
+  let endSearch: (() => void) | undefined;
+  const [unreadArrival, setUnreadArrival] = createSignal<{
+    channelId: string;
+    messageId: string;
+    current: () => boolean;
+    canPosition: () => boolean;
+    visible: () => void;
+  } | null>(null);
+
+  function cancelUnreadSearch(): void {
+    navigation++;
+    endSearch?.();
+    endSearch = undefined;
+    searchProtectedId = null;
+  }
+
+  function cancelUnreadNavigation(): void {
+    cancelUnreadSearch();
+    visit++;
+    endArrivalInput?.();
+    endArrivalInput = undefined;
+    pauseArrival = undefined;
+    setUnreadArrival(null);
+  }
+
+  function listenForNewChoice(interrupt: () => void) {
+    const stop = () => interrupt();
+    const finish = () => {
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", stop, true);
+      window.removeEventListener("wheel", stop, true);
+    };
+    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", stop, true);
+    window.addEventListener("wheel", stop, true);
+    return finish;
+  }
+
+  function beginUnreadSearch(parentId: string) {
+    cancelUnreadSearch();
+    pauseArrival?.();
+    const ticket = navigation;
+    const selected = state.selectedId;
+    const account = env.scopeKey();
+    if (selected === parentId || parentOf(selected) === parentId) searchProtectedId = selected;
+    const finish = listenForNewChoice(cancelUnreadSearch);
+    endSearch = finish;
+    return {
+      current: () =>
+        !disposed &&
+        supported() &&
+        ticket === navigation &&
+        account === env.scopeKey() &&
+        selected === state.selectedId,
+      finish: () => {
+        finish();
+        if (ticket === navigation) {
+          endSearch = undefined;
+          searchProtectedId = null;
+        }
+      },
+    };
+  }
+
+  function watchUnreadArrival(destination: UnreadChannelDestination) {
+    const { message, stillUnread } = destination;
+    const account = env.scopeKey();
+    const ticket = visit;
+    const channelId = message.channelId;
+    const current = (): boolean => {
+      const page = state.page;
+      return (
+        !disposed &&
+        visit === ticket &&
+        account === env.scopeKey() &&
+        state.selectedId === channelId &&
+        page?.channel.id === channelId &&
+        !page.channel.archived &&
+        unreadArrival()?.messageId === message.id &&
+        stillUnread() &&
+        page.messages.some((entry) => entry.id === message.id && entry.sequence === message.sequence)
+      );
+    };
+    let positioning = true;
+    let receipt: "ready" | "pending" | "failed" = "ready";
+    pauseArrival = () => {
+      positioning = false;
+      if (receipt === "failed") receipt = "ready";
+    };
+    endArrivalInput = listenForNewChoice(pauseArrival);
+    setUnreadArrival({
+      channelId,
+      messageId: message.id,
+      current,
+      canPosition: () => positioning,
+      visible: () => {
+        if (receipt !== "ready" || !current() || !env.canMarkRead()) return;
+        receipt = "pending";
+        positioning = false;
+        void env
+          .port()
+          .agent.channelCommand({
+            type: "read",
+            channelId,
+            throughSequence: message.sequence,
+            operationId: crypto.randomUUID(),
+          })
+          .then(() => {
+            if (disposed || visit !== ticket || account !== env.scopeKey() || state.selectedId !== channelId) return;
+            resumedPage = { id: channelId, sequence: state.page?.throughSequence ?? message.sequence };
+            readThrough.set(channelId, Math.max(message.sequence, readThrough.get(channelId) ?? 0));
+            endArrivalInput?.();
+            endArrivalInput = undefined;
+            pauseArrival = undefined;
+            protectedId = null;
+            setUnreadArrival(null);
+            void refresh(undefined, false, true, true);
+          })
+          .catch((error) => {
+            receipt = "failed";
+            if (!disposed && visit === ticket && account === env.scopeKey())
+              setState((view) => {
+                Object.assign(view, failure(error, "channel.error.load"));
+              });
+          });
+      },
+    });
+  }
   const keptPages = new Map<string, ChannelPage>();
   let replaceLoadedPage = false;
   let pendingPages = new Set<string>();
@@ -345,7 +492,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         throughSequence,
         operationId: crypto.randomUUID(),
       });
-      if (!disposed && account === env.scopeKey()) clearUnread(channelId);
+      if (!disposed && account === env.scopeKey() && !preventsPageRead(channelId)) clearUnread(channelId);
     } catch (error) {
       if (readThrough.get(channelId) === throughSequence) readThrough.delete(channelId);
       if (!disposed && account === env.scopeKey() && id === refreshId)
@@ -358,8 +505,9 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   function markPageRead(page = state.page, id = refreshId): void {
-    if (!page) return;
+    if (!page || preventsPageRead(page.channel.id)) return;
     const channelId = page.channel.id;
+    if (resumedPage?.id === channelId && page.throughSequence <= resumedPage.sequence) return;
     if (page.throughSequence <= (readThrough.get(channelId) ?? 0)) return;
     readThrough.set(channelId, page.throughSequence);
     void markRead(channelId, page.throughSequence, id, env.scopeKey());
@@ -383,6 +531,9 @@ export function createChannelsController(env: ChannelsEnvironment) {
     const id = ++refreshId;
     const account = env.scopeKey();
     const selected = selectedOverride === undefined ? state.selectedId : selectedOverride;
+    const choice = navigation;
+    const mayReadPage = selected !== null && !preventsPageRead(selected);
+    const ordinaryRead = () => mayReadPage && choice === navigation && selected !== null && !preventsPageRead(selected);
     if (withPage && selected && selected !== state.page?.channel.id) {
       setState((view) => startPageLoad(view, true));
     }
@@ -419,7 +570,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         return;
       }
       let closed: number[] = [];
-      const readNow = selected !== null && selected === visitRead && env.canMarkRead();
+      const readNow = ordinaryRead() && selected === visitRead && env.canMarkRead();
       const listed =
         channels && readNow
           ? channels.map((channel) =>
@@ -470,10 +621,14 @@ export function createChannelsController(env: ChannelsEnvironment) {
       if (selected && closed.length) void loadClosedTasks(selected, closed, account);
       if (selected && !selectedExists) {
         env.writeSelection(null);
-        if (parentId && inList(parentId)) void open(parentId);
+        if (choice === navigation && !protectedId && !endSearch && parentId && inList(parentId)) void open(parentId);
       }
-      if (selected && page && env.canMarkRead()) visitRead = selected;
-      if (selected && page && env.canMarkRead()) markPageRead(page, id);
+      if (selected && page && ordinaryRead() && env.canMarkRead()) {
+        if (resumedPage?.id !== selected || page.throughSequence > resumedPage.sequence) {
+          visitRead = selected;
+          markPageRead(page, id);
+        }
+      }
     } catch (error) {
       if (!disposed && account === env.scopeKey() && id === refreshId)
         setState((state) => {
@@ -484,23 +639,29 @@ export function createChannelsController(env: ChannelsEnvironment) {
         });
     }
   }
-  async function open(channelId: string) {
-    if (!supported()) return;
+  async function open(channelId: string, destination?: UnreadChannelDestination) {
+    if (!supported() || (destination && !destination.stillUnread())) return;
+    cancelUnreadNavigation();
+    resumedPage = null;
+    protectedId = destination ? channelId : null;
+    ++refreshId;
     env.onUserOpen?.();
     env.beforeOpen();
     const draft = draftOf(channelId);
     env.writeSelection(draft ? draft.parentChannelId : channelId);
     keepPage(state.page);
     visitRead = null;
-    const kept = keptPages.get(channelId) ?? (draft ? draftPage(draft) : null);
+    const kept = destination?.page ?? keptPages.get(channelId) ?? (draft ? draftPage(draft) : null);
     keptPages.delete(channelId);
-    replaceLoadedPage = kept !== null;
+    replaceLoadedPage = !destination && kept !== null;
+    if (destination) watchUnreadArrival(destination);
     flush(() =>
       setState((state) => {
         Object.assign(state, { selectedId: channelId, page: kept, editing: null });
         startPageLoad(state, !kept);
       }),
     );
+    if (destination) return;
     await refresh(channelId, true, false, false);
   }
   async function createDraftThread(draft: ChannelThreadDraft, text: string): Promise<void> {
@@ -544,6 +705,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     return { channel, messages: [], tasks: [], olderCursor: null, throughSequence: 0 };
   }
   function startThread(parentChannelId: string): void {
+    cancelUnreadNavigation();
     const parent = state.channels.find((channel) => channel.id === parentChannelId);
     if (!threadsSupported() || !parent || parent.archived) return;
     const started = draftIn(parentChannelId);
@@ -601,6 +763,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     const account = env.scopeKey();
     const creating = input.type === "save" && state.editing === "create";
     const selectedBefore = state.selectedId;
+    const choice = navigation;
     const action = channelAction(input, creating, state.page);
     let accepted = false;
     if (
@@ -642,7 +805,10 @@ export function createChannelsController(env: ChannelsEnvironment) {
         );
       }
       const listed = applyChannel(channel);
-      if (attempt.type === "read") clearUnread(attempt.channelId);
+      if (attempt.type === "read" && navigation === choice) {
+        if (protectedId === attempt.channelId) protectedId = null;
+        clearUnread(attempt.channelId);
+      }
       const after = commandRead(attempt, creating, listed, attempt.channelId === state.selectedId);
       if (after !== "none") await refreshAfter(after === "all");
       onAccepted?.(attempt);
@@ -779,8 +945,11 @@ export function createChannelsController(env: ChannelsEnvironment) {
     (next, previous) => {
       const reset = next.scope !== previous?.scope;
       if (reset) {
+        cancelUnreadNavigation();
+        protectedId = null;
         const selected = next.supported ? env.readSelection(next.scope) : null;
         refreshId += 1;
+        resumedPage = null;
         readThrough.clear();
         keptPages.clear();
         replaceLoadedPage = false;
@@ -875,6 +1044,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     window.addEventListener("focus", focus);
     return () => {
       disposed = true;
+      cancelUnreadNavigation();
       window.removeEventListener("focus", focus);
     };
   });
@@ -941,6 +1111,11 @@ export function createChannelsController(env: ChannelsEnvironment) {
     markPageRead: () => markPageRead(),
     environment: env,
     markAllRead,
+    beginUnreadSearch,
+    unreadArrival,
+    holdsConversationRead: (id: string) => {
+      return searchProtectedId === id || unreadArrival()?.channelId === id;
+    },
     agents: env.agents,
     supported,
     deletionSupported: () => supported() && env.deletionSupported(),
@@ -1026,6 +1201,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     },
     open,
     editChannel: async (channelId: string) => {
+      cancelUnreadNavigation();
       if (!supported()) return;
       if (state.selectedId !== channelId) await open(channelId);
       if (state.page?.channel.id !== channelId || state.page.channel.archived) return;
@@ -1072,6 +1248,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
     perform,
     loadOlder,
     close: () => {
+      cancelUnreadNavigation();
+      protectedId = null;
       env.writeSelection(null);
       const current = state.page;
       if (current && state.selectedId === current.channel.id) keepPage(current);
@@ -1084,6 +1262,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         state.editing = null;
       }),
     create: () => {
+      cancelUnreadNavigation();
       if (!supported()) return;
       setState((state) => {
         state.editing = "create";

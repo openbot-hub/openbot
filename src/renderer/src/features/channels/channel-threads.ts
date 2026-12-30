@@ -1,4 +1,12 @@
-import type { AgentApproval, AgentTask, ChannelSideThread, ChannelSummary } from "@openbot/contracts/ipc";
+import {
+  type AgentApproval,
+  type AgentTask,
+  type ChannelMessage,
+  type ChannelPage,
+  type ChannelSideThread,
+  type ChannelSummary,
+  mergeChannelTasks,
+} from "@openbot/contracts/ipc";
 import {
   DRAFT_THREAD_ID,
   MAIN_THREAD_ID,
@@ -11,6 +19,7 @@ import { currentText } from "@openbot/ui/text";
 import { type ThreadWaits, taskWaitsFor } from "../agent-threads/conversation-threads";
 import type { ConversationThreads, SideThread } from "../conversation/conversation-types";
 import type { ChannelConversation } from "./channel-conversation";
+import { exactUnreadChannelMessage } from "./channel-conversation-rows";
 import type { ChannelThreadTabs } from "./channel-thread-tabs";
 import type { ChannelsController } from "./channels-controller";
 
@@ -18,6 +27,146 @@ export interface ChannelThreadsInput {
   channels: ChannelsController;
   tabs: ChannelThreadTabs;
   waits: () => ThreadWaits;
+}
+
+export interface UnreadChannelDestination {
+  page: ChannelPage;
+  message: ChannelMessage;
+  stillUnread: () => boolean;
+}
+
+interface UnreadCandidate {
+  id: string;
+  unreadCount: number;
+  latest: string | undefined;
+}
+
+function unreadCandidates(
+  parentId: string,
+  parents: readonly ChannelSummary[],
+  threads: readonly ChannelSideThread[],
+  tabs: ChannelThreadTabs,
+): UnreadCandidate[] | undefined {
+  const parent = parents.find((item) => item.id === parentId);
+  if (!parent || parent.archived) return;
+  const children = threads.filter((thread) => thread.parentChannelId === parentId && !tabs.hidden(thread.id));
+  return [parent, ...children]
+    .filter((item) => !item.archived && item.unreadCount > 0)
+    .map((item) => ({ id: item.id, unreadCount: item.unreadCount, latest: item.lastMessage?.at }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+interface UnreadSidebarInput extends ChannelThreadsInput {
+  isOwnSender: (id: string) => boolean;
+  excludedAuthor: (id: string) => boolean;
+  scope: () => string;
+}
+
+async function unreadDestination(
+  input: UnreadSidebarInput,
+  parentId: string,
+  candidate: UnreadCandidate,
+  current: () => boolean,
+): Promise<Omit<UnreadChannelDestination, "stillUnread"> | undefined> {
+  const agent = input.channels.port().agent;
+  const seen = new Set<string>();
+  let page: ChannelPage | undefined;
+  let beforeSequence: number | undefined;
+  for (let index = 0; index < 50 && current(); index++) {
+    const next = await agent.readChannel({ channelId: candidate.id, beforeSequence });
+    const channel = next.channel;
+    if (
+      !current() ||
+      channel.id !== candidate.id ||
+      channel.archived ||
+      (channel.parentChannelId !== undefined && channel.parentChannelId !== parentId)
+    )
+      return;
+    const added = next.messages.filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
+    if (
+      added.some(
+        (entry) =>
+          entry.channelId !== candidate.id || (beforeSequence !== undefined && entry.sequence >= beforeSequence),
+      )
+    )
+      return;
+    if (!page) page = { ...next, messages: added };
+    else {
+      page.messages = [...added, ...page.messages];
+      page.tasks = mergeChannelTasks(page.tasks, next.tasks, added);
+      page.olderCursor = next.olderCursor;
+      if (next.olderCount === undefined) delete page.olderCount;
+      else page.olderCount = next.olderCount;
+      if (next.oldestAt === undefined) delete page.oldestAt;
+      else page.oldestAt = next.oldestAt;
+    }
+    const message = exactUnreadChannelMessage(page, candidate.unreadCount, input.excludedAuthor, input.isOwnSender);
+    if (message !== "older") return message ? { page, message } : undefined;
+    if (!next.olderCursor || (beforeSequence !== undefined && next.olderCursor >= beforeSequence)) return;
+    beforeSequence = next.olderCursor;
+  }
+}
+
+export async function openSidebarChannelDestination(
+  input: UnreadSidebarInput,
+  parentId: string,
+  shown: boolean,
+  open: (id: string, destination?: UnreadChannelDestination) => void,
+  source?: "waiting",
+): Promise<void> {
+  const { channels, tabs } = input;
+  const candidates = () => unreadCandidates(parentId, channels.state.channels, channels.state.threads, tabs);
+  const unread = candidates();
+  if (!unread) return;
+  if (source === "waiting") {
+    open(waitingChannelThread(input, parentId) ?? parentId);
+    return;
+  }
+  if (!unread.length) {
+    open((shown ? undefined : waitingChannelThread(input, parentId)) ?? parentId);
+    return;
+  }
+  const choice = channels.beginUnreadSearch(parentId);
+  const matches = (list: UnreadCandidate[] | undefined) =>
+    list?.length === unread.length &&
+    list.every((item, index) => {
+      const expected = unread[index];
+      return expected?.id === item.id && expected.unreadCount === item.unreadCount && expected.latest === item.latest;
+    });
+  const scope = input.scope();
+  const stillUnread = () => input.scope() === scope && matches(candidates());
+  const current = () => choice.current() && stillUnread();
+  try {
+    let earliest: Omit<UnreadChannelDestination, "stillUnread"> | undefined;
+    let earliestTime = Infinity;
+    for (const candidate of unread) {
+      const result = await unreadDestination(input, parentId, candidate, current);
+      if (!result || !current()) return;
+      const time = Date.parse(result.message.message.createdAt);
+      if (!Number.isFinite(time)) return;
+      if (time < earliestTime) {
+        earliest = result;
+        earliestTime = time;
+      }
+    }
+    const agent = channels.port().agent;
+    const [parents, threads] = await Promise.all([agent.listChannels(), agent.listChannelThreads?.()]);
+    if (earliest && threads && current() && matches(unreadCandidates(parentId, parents, threads, tabs))) {
+      const channelId = earliest.page.channel.id;
+      open(channelId, {
+        ...earliest,
+        stillUnread: () => input.scope() === scope && candidates()?.some((item) => item.id === channelId) === true,
+      });
+    }
+  } catch {
+    return;
+  } finally {
+    choice.finish();
+  }
 }
 
 function threadStatus(thread: ChannelSideThread, waits: ThreadWaits): ThreadStatus {

@@ -1965,6 +1965,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const { pendingAccountPick, updateRuntimeSettings, selectAndConfirmModel, selectAndConfirmReasoning } = settings;
   let scrollElement: HTMLDivElement | undefined;
+  const [unreadViewport, setUnreadViewport] = createSignal<HTMLDivElement>();
   let virtualRoot: HTMLDivElement | undefined;
   let agentActivitySlot: HTMLDivElement | undefined;
   let liveArea: HTMLDivElement | undefined;
@@ -2910,6 +2911,84 @@ export function createConversationViewScope(props: ConversationProps) {
     if (answerStartFrame !== undefined) cancelAnimationFrame(answerStartFrame);
   });
 
+  createEffect(
+    () => {
+      const arrival = props.channel?.unreadArrival?.();
+      const index = arrival ? timelineIndexById().get(arrival.messageId) : undefined;
+      return {
+        arrival,
+        index,
+        element: arrival ? unreadViewport() : undefined,
+        available: props.loaded && !props.workspaceCovered,
+      };
+    },
+    ({ arrival, index, element, available }) => {
+      if (!arrival || !element || !available || index === undefined) return;
+      let frame = 0;
+      let positioned = false;
+      let seen: HTMLElement | null = null;
+      const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(place);
+      };
+      const place = () => {
+        frame = 0;
+        if (!arrival.current() || !element.isConnected) return;
+        const id = CSS.escape(arrival.messageId);
+        const row = element.querySelector<HTMLElement>(`[data-chat-search-message="${id}"]`);
+        if (!row || row.closest(".chat-row-unavailable") || row.querySelector(".chat-row-unavailable")) {
+          seen = null;
+          if (!positioned && arrival.canPosition() && messageVirtualizer.isVirtualized()) {
+            const offset = messageVirtualizer.itemStart(index);
+            if (offset !== undefined) {
+              element.scrollTo({ top: offset, behavior: "instant" });
+              positioned = true;
+            }
+          }
+          return;
+        }
+        const box = row.getBoundingClientRect();
+        const pane = element.getBoundingClientRect();
+        const left = Math.max(box.left, pane.left, 0);
+        const right = Math.min(box.right, pane.right, window.innerWidth);
+        const top = Math.max(box.top, pane.top, 0);
+        const bottom = Math.min(box.bottom, pane.bottom, window.innerHeight);
+        if (
+          left < right &&
+          top < bottom &&
+          row.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+        ) {
+          if (seen === row) arrival.visible();
+          else {
+            seen = row;
+            schedule();
+          }
+        } else {
+          seen = null;
+          if (arrival.canPosition()) row.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" });
+        }
+      };
+      unreadOpening = { ...unreadOpening, pending: false, holding: false };
+      stickToLatest = false;
+      stopChatGlides();
+      if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
+      if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
+      const observer = new MutationObserver(schedule);
+      observer.observe(element, { childList: true, subtree: true, attributes: true });
+      const size = new ResizeObserver(schedule);
+      size.observe(element);
+      element.addEventListener("scroll", schedule);
+      window.addEventListener("focus", schedule);
+      schedule();
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        size.disconnect();
+        element.removeEventListener("scroll", schedule);
+        window.removeEventListener("focus", schedule);
+      };
+    },
+  );
+
   function scrollToUnreadDivider(element: HTMLDivElement): void {
     const divider = unreadMessagesDivider;
     if (!divider?.isConnected) return;
@@ -2928,14 +3007,15 @@ export function createConversationViewScope(props: ConversationProps) {
         loaded: props.loaded,
         boundaryId,
         boundaryIndex: boundaryId ? timelineIndexById().get(boundaryId) : undefined,
+        exactArrival: props.channel?.unreadArrival?.(),
       };
     },
-    ({ identity, loaded, boundaryId, boundaryIndex }) => {
+    ({ identity, loaded, boundaryId, boundaryIndex, exactArrival }) => {
       if (identity !== unreadOpening.identity) {
         unreadOpening = { identity, pending: true, boundaryId: undefined, holding: false, settled: false };
       }
       if (boundaryId !== unreadOpening.boundaryId) unreadOpening.holding = false;
-      if (!unreadOpening.pending || !loaded) return;
+      if (!unreadOpening.pending || !loaded || exactArrival) return;
       unreadOpening.boundaryId ??= boundaryId;
       if (!boundaryId || boundaryId !== unreadOpening.boundaryId || readerLeftLatest) {
         unreadOpening.pending = false;
@@ -3389,6 +3469,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (lengthHold) lengthHold.scrollForCard(target);
       else element.scrollTop = target;
     });
+    setUnreadViewport(element);
     scrollFades.adopt(element);
     updateVirtualScrollMargin();
   };
