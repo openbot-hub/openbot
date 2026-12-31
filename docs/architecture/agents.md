@@ -417,7 +417,9 @@ as `ssh.exe` need), with `OPENBOT_AGENT_ID`, `OPENBOT_ROUTINE_ID` and `OPENBOT_R
 `cmd.exe` (`cliSpawnTarget`) and a `.ps1` file through the Windows PowerShell of `SystemRoot`
 (`-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`); an execution policy that Group Policy
 sets still applies. Windows cannot start other files that are not programs, such as `.py`, so they
-wake the agent. A workspace-only agent's script runs in the same macOS sandbox as its
+wake the agent. On macOS and Linux, OpenBot adds the owner run permission to the file before the start when
+it is missing (`restoreRunPermission`); when it cannot, the start fails and wakes the agent. A
+workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
 `succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
