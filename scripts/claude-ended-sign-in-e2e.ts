@@ -1604,6 +1604,33 @@ async function callAgentTool(service: Service, agentId: string, name: string, ar
 
 const CODEX_MODEL = "gpt-6-luna";
 
+async function startTaskFromCodex(service: Service, agentId: string, brief: string, args: DynamicRecord) {
+  const answers = () =>
+    readJsonLines<unknown>(codexLog)
+      .map((entry) => JSON.stringify(entry))
+      .filter((line) => line.includes("contentItems"));
+  const answered = answers().length;
+  const call = JSON.stringify({ __tool: "start_task", title: brief, brief, ...args });
+  await runCauseEffect(service.agents.sendMessage({ agentId, text: `CODEX-CALL <<ARGS${call}ARGS>>` }));
+  return waitFor("the answer of start_task", () => answers()[answered]);
+}
+
+async function codexCaller(service: Service, firstMessage: string) {
+  await waitFor("Codex to list its model", () => service.agents.listModels().some(({ id }) => id === CODEX_MODEL));
+  const caller = await runCauseEffect(
+    service.agents.createAgent({
+      name: "Caller",
+      description: "Caller",
+      avatarSeed: "caller",
+      avatarHue: null,
+      initialMessage: firstMessage,
+      provider: "codex",
+      model: CODEX_MODEL,
+    }),
+  );
+  return caller.id;
+}
+
 async function startTaskOnNamedAccount() {
   const version = "2.1.354";
   const newer = [OPUS, HAIKU];
@@ -1630,18 +1657,11 @@ async function startTaskOnNamedAccount() {
       const added = await service.addPlanAccount();
       await runCauseEffect(agents.initialize());
       await waitFor("the added account to connect", () => service.account(added)?.state === "connected");
-      await waitFor("Codex to list its model", () => agents.listModels().some(({ id }) => id === CODEX_MODEL));
-      const { id: agentId } = await runCauseEffect(
-        agents.createAgent({
-          name: "Caller",
-          description: "Caller",
-          avatarSeed: "caller",
-          avatarHue: null,
-          initialMessage: `CODEX-FIRST-${name}`,
-          provider: "codex",
-          model: CODEX_MODEL,
-        }),
-      );
+      if (!own.includes(OPUS))
+        await waitFor("the added account to list the model", () =>
+          service.account(added)?.models?.some(({ id }) => id === OPUS),
+        );
+      const agentId = await codexCaller(service, `CODEX-FIRST-${name}`);
       if (signsOut) {
         await rm(join(claudeHome, ".credentials.json"), { force: true });
         await restart(service);
@@ -1652,16 +1672,7 @@ async function startTaskOnNamedAccount() {
             service.account(added)?.state === "connected",
         );
       }
-      const startTask = async (brief: string, args: DynamicRecord) => {
-        const answers = () =>
-          readJsonLines<unknown>(codexLog)
-            .map((entry) => JSON.stringify(entry))
-            .filter((line) => line.includes("contentItems"));
-        const answered = answers().length;
-        const call = JSON.stringify({ __tool: "start_task", title: brief, brief, ...args });
-        await runCauseEffect(agents.sendMessage({ agentId, text: `CODEX-CALL <<ARGS${call}ARGS>>` }));
-        return waitFor("the answer of start_task", () => answers()[answered]);
-      };
+      const startTask = (brief: string, args: DynamicRecord) => startTaskFromCodex(service, agentId, brief, args);
       const request = { provider: "claude", model: OPUS, reasoningEffort: "high" };
       const unnamed = await startTask(`TASK-UNNAMED-${name}`, request);
       pass(
@@ -1716,6 +1727,33 @@ async function startTaskOnNamedAccount() {
       await service.close();
       await rm(servedFile, { force: true });
     }
+  }
+  writeSignIn("");
+  serveAccounts({ [version]: { own: newer, added: newer } });
+  const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
+  const service = await openService("task-key-account", KEY, {}, idleRelease, ["claude", "codex"]);
+  try {
+    const added = await service.addPlanAccount();
+    await runCauseEffect(service.agents.initialize());
+    await runCauseEffect(service.agents.signOutProvider("claude"));
+    await waitFor(
+      "the default account to use the key and the added account to connect",
+      () =>
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.usesApiKey === true &&
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "connected" &&
+        service.account(added)?.state === "connected",
+    );
+    const agentId = await codexCaller(service, "CODEX-FIRST-task-key-account");
+    const request = { provider: "claude", model: OPUS, reasoningEffort: "ultra" };
+    const refused = await startTaskFromCodex(service, agentId, "TASK-EFFORT", request);
+    pass(
+      "start_task names no other account for an effort that the model of an API key account does not have",
+      refused.includes("ultra") && !refused.includes(added),
+      refused,
+    );
+  } finally {
+    await service.close();
+    await rm(servedFile, { force: true });
   }
 }
 

@@ -5899,28 +5899,15 @@ export class OpenBotToolRouter {
   #requestedTaskModel(agentId: string, request: TaskModelRequest): AgentBackupModelChoice | null {
     const agent = this.#requireAgent(agentId);
     const statuses = this.#hooks.providerStatuses();
-    const accountProvider = request.provider ?? agent.provider;
-    const accountId =
-      request.providerAccountId === undefined
-        ? undefined
-        : requireListedAccount(
-            accountProvider,
-            request.providerAccountId,
-            this.#hooks.providerAccounts(accountProvider),
-          );
-    const omitsModel = request.provider === undefined && request.model === undefined;
-    const asked =
-      accountId === undefined
-        ? request
-        : { ...request, provider: accountProvider, model: omitsModel ? agent.model : request.model };
+    const onAccount = this.#onNamedAccount(agent, request);
+    const accountId = onAccount?.accountId;
+    const asked = onAccount?.request ?? request;
     let runtime: ReturnType<typeof requestedRuntime>;
     try {
       runtime = requestedRuntime(
         agent,
         asked,
-        accountId === undefined
-          ? requestModels(agent, asked, this.#hooks)
-          : this.#hooks.namedAccountModels(accountProvider, accountId),
+        onAccount?.models ?? requestModels(agent, asked, this.#hooks),
         statuses,
         (provider) => this.#hooks.hiddenModels(provider),
         () => this.#hooks.customEndpoints(),
@@ -5954,6 +5941,21 @@ export class OpenBotToolRouter {
     };
   }
 
+  #onNamedAccount<T extends Pick<TaskModelRequest, "provider" | "model" | "providerAccountId">>(
+    agent: AgentSummary,
+    request: T,
+  ) {
+    if (request.providerAccountId === undefined) return null;
+    const provider = request.provider ?? agent.provider;
+    const accountId = requireListedAccount(provider, request.providerAccountId, this.#hooks.providerAccounts(provider));
+    const omitsModel = request.provider === undefined && request.model === undefined;
+    return {
+      accountId,
+      models: this.#hooks.namedAccountModels(provider, accountId),
+      request: { ...request, provider, model: omitsModel ? agent.model : request.model },
+    };
+  }
+
   #withUsableAccounts(
     agent: AgentSummary,
     { provider, model }: Pick<TaskModelRequest, "provider" | "model">,
@@ -5963,20 +5965,19 @@ export class OpenBotToolRouter {
     const statuses = this.#hooks.providerStatuses();
     const usable = (provider ? [provider] : AGENT_PROVIDERS).flatMap((id) => {
       const leftOut = statuses.find((row) => row.id === id)?.accountPool?.leftOut ?? [];
-      const accountIds = (this.#hooks.providerAccounts(id) ?? [])
-        .filter(
-          ({ id: account, state, usesApiKey }) => state === "connected" && !usesApiKey && !leftOut.includes(account),
-        )
-        .map((account) => account.id)
-        .filter((account) =>
+      const accounts = (this.#hooks.providerAccounts(id) ?? []).filter(
+        (account) =>
+          account.state === "connected" &&
           this.#hooks
-            .namedAccountModels(id, account)
+            .namedAccountModels(id, account.id)
             .some((option) => option.provider === id && (model === undefined || option.id === model)),
-        );
+      );
       const tried = accountId ?? (id === agent.provider ? agent.providerAccountId : undefined);
-      return accountIds.length > 0
-        ? [{ provider: id, accountIds, hasTried: accountIds.includes(tried ?? DEFAULT_PROVIDER_ACCOUNT_ID) }]
-        : [];
+      const hasTried = accounts.some((account) => account.id === (tried ?? DEFAULT_PROVIDER_ACCOUNT_ID));
+      const accountIds = accounts
+        .filter((account) => !account.usesApiKey && !leftOut.includes(account.id))
+        .map((account) => account.id);
+      return hasTried || accountIds.length > 0 ? [{ provider: id, accountIds, hasTried }] : [];
     });
     if (usable.length === 0 || usable.some(({ hasTried }) => hasTried)) return refusal;
     return new AgentSettingsRefused(
@@ -6001,15 +6002,8 @@ export class OpenBotToolRouter {
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
       const omitsModel = args.provider === undefined && args.model === undefined;
-      const accountProvider = args.provider ?? caller.provider;
-      const accountId =
-        args.providerAccountId === undefined
-          ? undefined
-          : requireListedAccount(
-              accountProvider,
-              args.providerAccountId,
-              this.#hooks.providerAccounts(accountProvider),
-            );
+      const onAccount = this.#onNamedAccount(caller, args);
+      const accountId = onAccount?.accountId;
       const sameAsCaller =
         accountId === undefined &&
         (args.provider === undefined || args.provider === caller.provider) &&
@@ -6024,10 +6018,8 @@ export class OpenBotToolRouter {
         sameAsCaller && callerModel
           ? callerModel
           : requestedToolModel(
-              accountId === undefined
-                ? args
-                : { ...args, provider: accountProvider, model: omitsModel ? caller.model : args.model },
-              accountId === undefined ? listed : this.#hooks.namedAccountModels(accountProvider, accountId),
+              onAccount?.request ?? args,
+              onAccount?.models ?? listed,
               statuses,
               (provider) => this.#hooks.hiddenModels(provider),
               () => this.#hooks.customEndpoints(),
