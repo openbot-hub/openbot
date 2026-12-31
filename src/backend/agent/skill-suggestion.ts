@@ -25,7 +25,7 @@ export function skillSuggestionSaved(
   for (const later of messages.slice(index + 1)) {
     if (later.author === "user") {
       if (later.replyToMessageId === suggestion.id) answers = 1;
-      else if (!answersOtherSuggestion(messages, later)) answers += 1;
+      else answers += answersOtherSuggestion(messages, later) ? 2 : 1;
     }
     const event = skillConversationEvent(later);
     if (!event) continue;

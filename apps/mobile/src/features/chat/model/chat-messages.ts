@@ -730,7 +730,7 @@ function skillSuggestionSaved(
   for (const message of sorted.slice(index + 1)) {
     if (message.author === "user") {
       if (message.replyToMessageId === suggestionId) answers = 1;
-      else if (!answersOtherSuggestion(message)) answers += 1;
+      else answers += answersOtherSuggestion(message) ? 2 : 1;
     }
     const event = skillConversationEvent(message);
     if (!event) continue;

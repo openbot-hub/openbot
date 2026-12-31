@@ -30,7 +30,7 @@ export function skillSuggestionOutcome(
   for (const message of messages.slice(index + 1)) {
     if (message.author === "you") {
       if (message.replyToMessageId === messageId) answers = 1;
-      else if (!answersOtherSuggestion(message)) answers += 1;
+      else answers += answersOtherSuggestion(message) ? 2 : 1;
     }
     const marker = message.actionMarker;
     if (marker?.kind !== "skill-lifecycle") continue;
