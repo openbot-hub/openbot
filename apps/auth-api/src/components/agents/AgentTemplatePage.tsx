@@ -3,11 +3,11 @@ import type { AgentTemplateDetail } from "@openbot/contracts/ipc";
 import { markdownPlainText, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Loading, lazy, onSettled, Show } from "solid-js";
-import { agentTemplatePath } from "../../lib/agent-template-path";
 import { landingAnalytics } from "../../lib/analytics";
 import { LandingFooter } from "../landing/LandingFooter";
 import { SiteHeader } from "../landing/SiteHeader";
 import { PluginOpenButtons } from "../plugins/PluginOpenButtons";
+import "./AgentTemplate.css";
 
 const AgentAvatar = lazy(() =>
   import("@openbot/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),
@@ -34,7 +34,7 @@ export function AgentTemplatePage(props: AgentTemplatePageProps) {
       setAccent(avatarHeadColor(props.template.avatarSeed, props.template.avatarHue)),
     );
     if (description) setClamped(description.scrollHeight > description.clientHeight + 1);
-    return landingAnalytics.start(document, window.location.hostname, agentTemplatePath(props.template.id));
+    return landingAnalytics.start(document, window.location.hostname, "/agents");
   });
 
   const preview = createMemo(() => markdownPreviewText(props.template.description));

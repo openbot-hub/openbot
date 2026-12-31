@@ -28,9 +28,15 @@ export const messages = {
   "routine.summary.weeklySentence": "毎週{weekday} {time}",
   "routine.summary.monthly": "毎月 {day} 日 {time}",
   "routine.summary.monthlySentence": "毎月 {day} 日 {time}",
-  "routine.summary.intervalMinutes": "{amount} 分ごと",
-  "routine.summary.intervalHours": "{amount} 時間ごと",
-  "routine.summary.intervalDays": "{amount} 日ごと",
+  "routine.summary.intervalMinutes": {
+    other: "{count} 分ごと",
+  },
+  "routine.summary.intervalHours": {
+    other: "{count} 時間ごと",
+  },
+  "routine.summary.intervalDays": {
+    other: "{count} 日ごと",
+  },
   "routine.summary.advanced": "詳細なスケジュール",
   "routine.summary.cron": "Cron {expression}",
 
@@ -121,6 +127,15 @@ export const messages = {
   "routine.history.skipped": { other: "{count} 件スキップ: 予定時刻に実行されませんでした" },
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
+  "routine.history.nothingNew": "新しい情報なし",
+  "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
+  "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
+  "routine.history.linkedNotStarted": "{name} は開始しませんでした",
+  "routine.history.linkedNotStartedMore": {
+    other: "{name} とほか {count} 件のエージェントは開始しませんでした",
+  },
+  "routine.history.notStarted.noReport": "前のエージェントが報告を書かずに終了しました",
+  "routine.history.notStarted.notFinished": "前のエージェントが完了しませんでした",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 
@@ -159,14 +174,10 @@ export const messages = {
   "routine.card.timeZone": "{city} 時間",
   "routine.card.saved": "保存しました",
   "routine.card.saveFailed": "スケジュールを保存できませんでした。",
-  "routine.card.deleted": "このルーティンは削除されました。",
   "routine.card.created": "ルーティンを作成しました",
   "routine.card.updated": "ルーティンを更新しました",
   "routine.card.open": "ルーティン {name} を開く",
   "routine.card.webhookCreated": "Webhook ルーティンを作成しました",
-  "routine.card.webhookSecretNote":
-    "署名シークレットを取得するには、再生成してください。エージェントはシークレットを受け取りません。",
-  "routine.card.webhookSecretAgentNote": "署名シークレットを取得するには、再生成するか、{name} に渡してください。",
   "routine.card.webhookUpdated": "Webhook ルーティンを更新しました",
   "routine.card.webhookChanged": "変更は保存されていません",
   "routine.card.webhookSaveFailed": "イベントを保存できませんでした。",
@@ -210,6 +221,10 @@ export const messages = {
   "routine.calendar.upcoming": "今後の実行",
   "routine.calendar.upcomingEmpty": "今後の実行はありません。",
   "routine.calendar.dayEmpty": "この日の実行はありません。",
+  "routine.calendar.dayOnlyRepeating": "この日は繰り返しのルーティンだけが実行されます。",
+  "routine.calendar.repeating": "繰り返し",
+  "routine.calendar.failedToday": { other: "今日 {count} 件失敗" },
+  "routine.calendar.less": "折りたたむ",
   "routine.calendar.emptyLead": "一度決めたら、",
   "routine.calendar.emptyTitle": "朝にはもう{done}。",
   "routine.calendar.emptyDone": "完了",
@@ -255,6 +270,7 @@ export const messages = {
   "routine.settings.create": "ルーティンを作成",
   "routine.settings.loading": "ルーティンを読み込んでいます…",
   "routine.settings.empty": "まだルーティンはありません。",
+  "routine.settings.webhooksForAdmins": "Webhook ルーティンを表示できるのはサーバーの所有者または管理者だけです。",
   "routine.settings.paused": "一時停止中",
   "routine.settings.pausedByRun": "{time} の実行で一時停止",
   "routine.settings.completed": "完了 · {schedule}",
@@ -294,6 +310,8 @@ export const messages = {
     "ホストはオフラインです。接続するまで、このエンドポイントへのリクエストは失敗します。",
   "routine.webhook.hostRemoved":
     "この OpenBot はアカウントから削除されたため、このエンドポイントは使えなくなりました。もう一度接続して新しいエンドポイントを取得し、送信元に設定してください。",
+  "routine.webhook.secretUnreadable":
+    "OpenBot はこのルーティンの署名シークレットを読み取れないため、すべてのリクエストを拒否しています。シークレットを再生成し、新しいシークレットを送信元に設定してください。",
   "routine.webhook.connectAgain": "再接続",
   "routine.webhook.connectAgainFailed": "この OpenBot を再接続できませんでした。もう一度お試しください。",
   "routine.webhook.events": "イベント",
@@ -312,14 +330,17 @@ export const messages = {
   "routine.webhook.addFilter": "フィルターを追加",
   "routine.webhook.removeFilter": "フィルターを削除",
   "routine.webhook.secretTitle": "署名シークレット",
-  "routine.webhook.secretWarning": "このシークレットを今すぐコピーしてください。再表示されません。",
-  "routine.webhook.secretHidden": "非表示",
+  "routine.webhook.newSecret": "新規作成",
+  "routine.webhook.moreSecretActions": "シークレットのその他の設定方法",
+  "routine.webhook.secretOnce": "表示は一度だけ",
+  "routine.webhook.secretKeyRule":
+    "whsec_ を含む全文を HMAC キーとして使ってください。Standard Webhooks のライブラリは自動でデコードします。",
+  "routine.webhook.senderCannotSign": "送信元が署名できない場合",
   "routine.webhook.copySecret": "シークレットをコピー",
   "routine.webhook.secretUrl": "シークレット付き URL",
   "routine.webhook.copySecretUrl": "シークレット付き URL をコピー",
   "routine.webhook.secretUrlHint":
     "OpenBot の署名を作成できない送信元（Tally や Gumroad など）には、この URL を渡します。任意の JSON 本文またはフォーム形式の本文を受け付けます。",
-  "routine.webhook.regenerateSecret": "署名シークレットを再生成",
   "routine.webhook.regenerateTitle": "署名シークレットを再生成しますか？",
   "routine.webhook.regenerateDescription":
     "現在のシークレットはすぐに使えなくなります。送信元が新しいシークレットを使うまで、古いシークレットで署名されたリクエストは拒否されます。",
@@ -332,6 +353,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "送信元のシークレット",
   "routine.webhook.senderSecretConfirm": "使用",
   "routine.webhook.senderSecretFailed": "送信元のシークレットを保存できませんでした。",
+  "routine.webhook.verifyNotion": "Notion Webhook を検証",
+  "routine.webhook.notionTitle": "Notion Webhook を検証",
+  "routine.webhook.notionWaiting":
+    "このルーティンのエンドポイントを使って Notion で Webhook サブスクリプションを作成してください。OpenBot はここで Notion の検証トークンを待機します。",
+  "routine.webhook.notionReady":
+    "このトークンを Notion に貼り付けて検証を完了してください。OpenBot が署名シークレットとして保存しました。",
+  "routine.webhook.notionToken": "検証トークン",
+  "routine.webhook.notionCopyToken": "検証トークンをコピー",
+  "routine.webhook.notionFailed": "Notion Webhook の検証を開始できませんでした。",
+  "routine.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
+  "routine.webhook.notionRetry": "再試行",
   "routine.webhook.giveSecret": "署名シークレットを {name} に渡す",
   "routine.webhook.giveSecretTitle": "新しい署名シークレットを {name} に渡しますか？",
   "routine.webhook.giveSecretDescription":
@@ -344,10 +376,15 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "このチャンネルが行うことを説明してください。",
   "routine.settings.instructionNoUpdateHint":
     "報告することがないときに何も送らないようにするには、[[no-update]] と答えるようエージェントに指示してください。",
+  "routine.settings.model.agent": "エージェントと同じ ({model}、{effort})",
+  "routine.settings.model.own": "別のモデル",
+  "routine.settings.model.saveFailed":
+    "ルーティンは保存されましたが、モデルは保存されていません。もう一度お試しください。",
   "routine.settings.limitPolicy": "アカウントが上限に達している場合",
   "routine.settings.limitPolicy.wait": "待機してリセット後に実行",
   "routine.settings.limitPolicy.skip": "この実行をスキップ",
   "routine.settings.missedPolicy": "予定時刻に OpenBot が閉じていた場合",
+  "routine.settings.missedPolicyBusy": "予定時刻に OpenBot が閉じていたか処理中だった場合",
   "routine.settings.missedPolicy.skip": "この実行をスキップ",
   "routine.settings.missedPolicy.runOnce": "OpenBot を開いたときに 1 回実行",
   "routine.settings.runInThread": "別のスレッドで実行",

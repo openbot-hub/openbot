@@ -19,24 +19,24 @@ import { AndroidBlurTarget, AndroidHeaderBlur } from "@/shared/components/androi
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useBarTop } from "@/shared/lib/native-bar";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useDuoWindow, useVerticalBarShown } from "@/shared/lib/vertical-bar";
 
-const TITLE_EASE = cubicBezier(0.23, 1, 0.32, 1);
 export const SUBTITLE_TRANSITION = {
   transitionDuration: 260,
   transitionTimingFunction: cubicBezier(0.35, 0, 0.2, 1),
 } as const;
-const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
+export const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
 const TITLE_FADE = 24;
 const IOS_BAR_HEIGHT = 44;
 const BAR_TITLE_INSET = 78;
 const VERTICAL_BAR_TITLE_INSET = 20;
 const DUO_BAR_ITEM_CENTER_FROM_BOTTOM = 35;
 const ANDROID_BAR_TITLE_INSET = 72;
-const IOS_BAR_BUTTON_WIDTH = 46;
+const IOS_BAR_BUTTON_WIDTH = 58;
 const ANDROID_BAR_BUTTON_WIDTH = 48;
 const ANDROID_FADE = 32;
 const IOS_FADE = 48;
@@ -66,20 +66,9 @@ export function useLargeTitleScroll(customBar?: { headerHeight: number }): Large
   return { onScroll, scrolled, titleHeight, headerHeight, barTop, ownsInset, nativeBar: customBar === undefined };
 }
 
-export function LargeTitle({
-  scroll,
-  title,
-  caption,
-  leading,
-}: {
-  scroll: LargeTitleScroll;
-  title: string;
-  caption?: string;
-  leading?: ReactNode;
-}) {
+export function useLargeTitleStyle({ scrolled, titleHeight }: LargeTitleScroll) {
   const reduced = useReducedMotion();
-  const { scrolled, titleHeight } = scroll;
-  const titleStyle = useAnimatedStyle(() => {
+  return useAnimatedStyle(() => {
     const height = titleHeight.get();
     const opacity =
       height > 0
@@ -96,11 +85,25 @@ export function LargeTitle({
       transform: [{ scale: interpolate(scrolled.get(), [-160, 0], [1.08, 1], Extrapolation.CLAMP) }],
     };
   });
+}
+
+export function LargeTitle({
+  scroll,
+  title,
+  caption,
+  leading,
+}: {
+  scroll: LargeTitleScroll;
+  title: string;
+  caption?: string;
+  leading?: ReactNode;
+}) {
+  const titleStyle = useLargeTitleStyle(scroll);
   return (
     <View
       className={isAndroid ? "px-5 pt-2" : "px-5"}
       style={{ paddingBottom: TITLE_BOTTOM_PADDING }}
-      onLayout={(event) => titleHeight.set(event.nativeEvent.layout.height)}
+      onLayout={(event) => scroll.titleHeight.set(event.nativeEvent.layout.height)}
     >
       {caption ? (
         <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
@@ -133,7 +136,6 @@ export function LargeTitleBar({
   title,
   subtitleHeight,
   surfaceOnScroll = false,
-  insetLeft = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   insetRight = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   surface = "canvas",
   blurTarget,
@@ -144,7 +146,6 @@ export function LargeTitleBar({
   title?: string;
   subtitleHeight?: number;
   surfaceOnScroll?: boolean;
-  insetLeft?: number;
   insetRight?: number;
   surface?: "canvas" | "sheet";
   blurTarget?: RefObject<ViewInstance | null>;
@@ -160,7 +161,8 @@ export function LargeTitleBar({
   const titleTop = duoNativeBar
     ? Math.max(0, nativeHeaderHeight - DUO_BAR_ITEM_CENTER_FROM_BOTTOM - IOS_BAR_HEIGHT / 2)
     : scroll.barTop;
-  const titleInsetLeft = verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : insetLeft;
+  const titleInsetLeft =
+    verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET;
   const titleInsetRight = verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : insetRight;
   const { scrolled, titleHeight } = scroll;
   const androidFadeStyle = useAnimatedStyle(() => ({
@@ -259,7 +261,7 @@ export function LargeTitleBar({
               transitionProperty: reduced ? ["opacity"] : ["opacity", "transform"],
               ...(subtitleHeight !== undefined && !reduced
                 ? SUBTITLE_TRANSITION
-                : { transitionDuration: reduced ? 150 : 200, transitionTimingFunction: TITLE_EASE }),
+                : { transitionDuration: reduced ? 150 : 200, transitionTimingFunction: EASE_OUT_CSS }),
             },
           ]}
         >

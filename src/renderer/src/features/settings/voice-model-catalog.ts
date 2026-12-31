@@ -1,17 +1,36 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   CLOUD_SPEECH_MODELS,
+  COHERE_TRANSCRIBE_LANGUAGES,
+  ELEVENLABS_SPEECH_VOICES,
   ELEVENLABS_VOICE_MODEL_ID,
+  LOCAL_SPEECH_MODELS,
+  type LocalVoiceModelId,
+  modelLanguage,
+  multilingualVoiceModelId,
+  PARAKEET_TDT_LANGUAGES,
+  POKKA_LANGUAGES,
+  POKKA_MINI_LANGUAGES,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  POKKA_SPEECH_MODEL_ID,
   SPEECH_LANGUAGES,
-  SPEECH_MODEL,
   SPEECH_MODEL_ID,
+  SPEECH_VOICES,
+  type SpeechKeyProvider,
   type SpeechModelId,
+  TINYASR_LANGUAGES,
+  usesTinyAsrBeforeWhisper,
   VOICE_KEY_PROVIDER_NAMES,
   VOICE_MODELS,
   type VoiceKeyProvider,
+  type VoiceLanguage,
   type VoiceModelId,
   type VoiceModelInfo,
+  type VoiceSettings,
+  WHISPER_LANGUAGE_ALIASES,
   WHISPER_LANGUAGES,
   type WhisperLanguage,
+  XAI_SPEECH_VOICES,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 
@@ -19,7 +38,7 @@ export type LanguageGrade = "A" | "A−" | "B+" | "B" | "B−" | "C";
 export type GradeValue = LanguageGrade | null;
 export type ModelSpeed = 1 | 2 | 3 | 4;
 export type ModelBadge = "recommended" | "fastest" | "accurate";
-export type ModelPlace = "local" | VoiceKeyProvider;
+type ModelPlace = "local" | VoiceKeyProvider;
 export type ModelKind = "listen" | "speak";
 
 export interface CatalogModel<Id extends string = string> {
@@ -37,33 +56,6 @@ export interface CatalogModel<Id extends string = string> {
 
 const GRADE_ORDER: readonly LanguageGrade[] = ["A", "A−", "B+", "B", "B−", "C"];
 
-const PARAKEET_LANGUAGES: readonly WhisperLanguage[] = [
-  "bg",
-  "hr",
-  "cs",
-  "da",
-  "nl",
-  "en",
-  "et",
-  "fi",
-  "fr",
-  "de",
-  "el",
-  "hu",
-  "it",
-  "lv",
-  "lt",
-  "mt",
-  "pl",
-  "pt",
-  "ro",
-  "sk",
-  "sl",
-  "es",
-  "sv",
-  "ru",
-  "uk",
-];
 const QWEN_LANGUAGES: readonly WhisperLanguage[] = [
   "zh",
   "en",
@@ -126,22 +118,6 @@ const ELEVENLABS_V2_LANGUAGES: readonly WhisperLanguage[] = [
   "ru",
 ];
 const ELEVENLABS_FLASH_LANGUAGES: readonly WhisperLanguage[] = [...ELEVENLABS_V2_LANGUAGES, "hu", "no", "vi"];
-const COHERE_LANGUAGES: readonly WhisperLanguage[] = [
-  "ar",
-  "de",
-  "el",
-  "en",
-  "es",
-  "fr",
-  "it",
-  "ja",
-  "ko",
-  "nl",
-  "pl",
-  "pt",
-  "vi",
-  "zh",
-];
 const MAJOR_LANGUAGES: readonly WhisperLanguage[] = [
   "en",
   "es",
@@ -158,7 +134,60 @@ const MAJOR_LANGUAGES: readonly WhisperLanguage[] = [
   "zh",
 ];
 const WESTERN_LANGUAGES: readonly WhisperLanguage[] = ["en", "es", "de", "fr", "it", "pt"];
-const WIDE_LANGUAGES: readonly WhisperLanguage[] = WHISPER_LANGUAGES;
+const WHISPER_TURBO_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
+  "af",
+  "am",
+  "be",
+  "bn",
+  "cy",
+  "fa",
+  "gu",
+  "hy",
+  "jw",
+  "ka",
+  "km",
+  "kn",
+  "lo",
+  "ml",
+  "mn",
+  "mr",
+  "mt",
+  "my",
+  "ne",
+  "pa",
+  "sr",
+  "sw",
+  "te",
+  "uz",
+  "yue",
+];
+const WHISPER_LARGE_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
+  "af",
+  "am",
+  "be",
+  "bn",
+  "cy",
+  "fa",
+  "gu",
+  "hy",
+  "is",
+  "jw",
+  "ka",
+  "kk",
+  "km",
+  "kn",
+  "lo",
+  "ml",
+  "mn",
+  "mr",
+  "mt",
+  "my",
+  "ne",
+  "pa",
+  "sw",
+  "te",
+  "uz",
+];
 
 function tiers(levels: readonly (readonly [LanguageGrade, readonly WhisperLanguage[]])[]) {
   const grades = new Map<WhisperLanguage, LanguageGrade>();
@@ -176,15 +205,26 @@ interface ListenTraits {
 }
 
 const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
+  tinyasr: {
+    description: "settings.voice.model.tinyasr.description",
+    badge: "recommended",
+    isNew: true,
+    speed: 4,
+    grade: tiers([
+      ["A", ["en", "ru", "uk", "es", "it", "pt", "pl", "ar", "ko", "vi", "id", "tr"]],
+      ["A−", ["de", "fr", "nl", "sv", "no", "da", "cs", "sk", "ja", "zh", "yue", "th", "hi", "ur", "fa", "ms", "ro"]],
+      ["B+", TINYASR_LANGUAGES],
+    ]),
+  },
   "parakeet-ultra": {
     description: "settings.voice.model.parakeetUltra.description",
-    badge: "recommended",
+    badge: null,
     isNew: true,
     speed: 3,
     grade: tiers([
       ["A", ["en", "de", "es", "fr", "it", "pt", "nl"]],
       ["A−", ["pl", "ru", "uk", "cs", "sv", "da", "fi", "ro", "sk"]],
-      ["B+", PARAKEET_LANGUAGES],
+      ["B+", PARAKEET_TDT_LANGUAGES],
     ]),
   },
   "parakeet-tdt-0.6b-v3": {
@@ -196,7 +236,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
       ["A", ["en"]],
       ["A−", ["de", "es", "fr", "it", "pt", "nl"]],
       ["B+", ["pl", "ru", "uk", "cs", "sv", "da", "fi", "ro", "sk"]],
-      ["B", PARAKEET_LANGUAGES],
+      ["B", PARAKEET_TDT_LANGUAGES],
     ]),
   },
   "parakeet-unified-en-0.6b": {
@@ -251,7 +291,8 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     grade: tiers([
       ["A", WESTERN_LANGUAGES],
       ["A−", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["C", WHISPER_TURBO_WEAK_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "cohere-transcribe-03-2026": {
@@ -261,7 +302,18 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     speed: 1,
     grade: tiers([
       ["A", WESTERN_LANGUAGES],
-      ["A−", COHERE_LANGUAGES],
+      ["A−", COHERE_TRANSCRIBE_LANGUAGES],
+    ]),
+  },
+  "cohere-transcribe-2-nano": {
+    description: "settings.voice.model.cohereNano.description",
+    badge: null,
+    isNew: true,
+    speed: 3,
+    grade: tiers([
+      ["A", WESTERN_LANGUAGES],
+      ["B+", ["ar"]],
+      ["A−", COHERE_TRANSCRIBE_LANGUAGES],
     ]),
   },
   "bark-3.0-plus": {
@@ -278,7 +330,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     speed: 3,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "groq-whisper-large-v3-turbo": {
@@ -289,7 +341,8 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     grade: tiers([
       ["A", WESTERN_LANGUAGES],
       ["A−", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["C", WHISPER_TURBO_WEAK_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "groq-whisper-large-v3": {
@@ -299,7 +352,8 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     speed: 3,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["C", WHISPER_LARGE_WEAK_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
 };
@@ -314,6 +368,27 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
       ["A−", ["en"]],
       ["B+", ["es", "fr", "de", "it", "pt", "ko", "ja"]],
       ["B", SPEECH_LANGUAGES],
+    ]),
+  },
+  [POKKA_MINI_SPEECH_MODEL_ID]: {
+    description: "settings.voice.speech.model.pokkaMini.description",
+    badge: "fastest",
+    isNew: true,
+    speed: 4,
+    grade: tiers([
+      ["A−", ["en", "zh", "es", "fr", "de", "it", "pt", "ru", "ar", "ko", "hi", "uk", "fa"]],
+      ["B+", POKKA_MINI_LANGUAGES],
+    ]),
+  },
+  [POKKA_SPEECH_MODEL_ID]: {
+    description: "settings.voice.speech.model.pokka.description",
+    badge: null,
+    isNew: true,
+    speed: 3,
+    grade: tiers([
+      ["A", ["zh"]],
+      ["A−", ["en", "yue", "es", "fr", "de", "it", "pt", "ru", "ar", "ko", "hi", "uk", "fa"]],
+      ["B+", POKKA_LANGUAGES],
     ]),
   },
   "elevenlabs-flash-v2.5": {
@@ -344,7 +419,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     grade: tiers([
       ["A", ["en"]],
       ["A−", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "elevenlabs-v4": {
@@ -354,7 +429,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     speed: 2,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
   "elevenlabs-v3": {
@@ -364,7 +439,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     speed: 1,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
   "xai-tts": {
@@ -400,14 +475,16 @@ export function listenModel(model: VoiceModelInfo): CatalogModel<VoiceModelId> {
 }
 
 export const SPEAK_MODELS: readonly CatalogModel<SpeechModelId>[] = [
-  {
-    id: SPEECH_MODEL_ID,
-    kind: "speak",
-    name: SPEECH_MODEL.name,
-    place: "local",
-    bytes: SPEECH_MODEL.bytes,
-    ...SPEAK_TRAITS[SPEECH_MODEL_ID],
-  },
+  ...LOCAL_SPEECH_MODELS.map(
+    (model): CatalogModel<SpeechModelId> => ({
+      id: model.id,
+      kind: "speak",
+      name: model.name,
+      place: "local",
+      bytes: model.bytes,
+      ...SPEAK_TRAITS[model.id],
+    }),
+  ),
   ...CLOUD_SPEECH_MODELS.map(
     (model): CatalogModel<SpeechModelId> => ({
       id: model.id,
@@ -419,6 +496,12 @@ export const SPEAK_MODELS: readonly CatalogModel<SpeechModelId>[] = [
     }),
   ),
 ];
+
+export const SPEECH_VOICE_OPTIONS: Record<"local" | SpeechKeyProvider, string[]> = {
+  local: [...SPEECH_VOICES],
+  elevenlabs: [...ELEVENLABS_SPEECH_VOICES],
+  xai: [...XAI_SPEECH_VOICES],
+};
 
 export function modelFullName(model: Pick<CatalogModel, "name" | "place">): string {
   if (model.place === "local") return model.name;
@@ -458,93 +541,42 @@ export function byLanguageFit<Model extends CatalogModel>(
   return [...models].sort((left, right) => languageScore(right, languages) - languageScore(left, languages));
 }
 
-const LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
 const DEFAULT_LANGUAGE_COUNT = 3;
 
 export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
   const languages: WhisperLanguage[] = [];
   for (const locale of locales) {
     const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
-    const language = LANGUAGE_ALIASES[code] ?? WHISPER_LANGUAGES.find((candidate) => candidate === code);
+    const language = WHISPER_LANGUAGE_ALIASES[code] ?? WHISPER_LANGUAGES.find((candidate) => candidate === code);
     if (language && !languages.includes(language)) languages.push(language);
     if (languages.length === DEFAULT_LANGUAGE_COUNT) break;
   }
   return languages.length > 0 ? languages : ["en"];
 }
 
-export const VOICE_LANGUAGE_NAME = {
-  af: "language.name.af",
-  am: "language.name.am",
-  ar: "language.name.ar",
-  az: "language.name.az",
-  be: "language.name.be",
-  bg: "language.name.bg",
-  bn: "language.name.bn",
-  bs: "language.name.bs",
-  ca: "language.name.ca",
-  cs: "language.name.cs",
-  cy: "language.name.cy",
-  da: "language.name.da",
-  de: "language.name.de",
-  el: "language.name.el",
-  en: "language.name.en",
-  es: "language.name.es",
-  et: "language.name.et",
-  eu: "language.name.eu",
-  fa: "language.name.fa",
-  fi: "language.name.fi",
-  fr: "language.name.fr",
-  gl: "language.name.gl",
-  gu: "language.name.gu",
-  he: "language.name.he",
-  hi: "language.name.hi",
-  hr: "language.name.hr",
-  hu: "language.name.hu",
-  hy: "language.name.hy",
-  id: "language.name.id",
-  is: "language.name.is",
-  it: "language.name.it",
-  ja: "language.name.ja",
-  jw: "language.name.jv",
-  ka: "language.name.ka",
-  kk: "language.name.kk",
-  km: "language.name.km",
-  kn: "language.name.kn",
-  ko: "language.name.ko",
-  lo: "language.name.lo",
-  lt: "language.name.lt",
-  lv: "language.name.lv",
-  mk: "language.name.mk",
-  ml: "language.name.ml",
-  mn: "language.name.mn",
-  mr: "language.name.mr",
-  ms: "language.name.ms",
-  mt: "language.name.mt",
-  my: "language.name.my",
-  ne: "language.name.ne",
-  nl: "language.name.nl",
-  no: "language.name.no",
-  pa: "language.name.pa",
-  pl: "language.name.pl",
-  pt: "language.name.pt",
-  ro: "language.name.ro",
-  ru: "language.name.ru",
-  si: "language.name.si",
-  sk: "language.name.sk",
-  sl: "language.name.sl",
-  sq: "language.name.sq",
-  sr: "language.name.sr",
-  su: "language.name.su",
-  sv: "language.name.sv",
-  sw: "language.name.sw",
-  ta: "language.name.ta",
-  te: "language.name.te",
-  th: "language.name.th",
-  tr: "language.name.tr",
-  uk: "language.name.uk",
-  ur: "language.name.ur",
-  uz: "language.name.uz",
-  vi: "language.name.vi",
-  yue: "language.name.yue",
-  zh: "language.name.zh",
-} as const satisfies Record<WhisperLanguage, AppTextKey>;
+export const FIXED_LANGUAGE: Partial<
+  Record<VoiceModelInfo["id"], { language: VoiceLanguage; description?: AppTextKey }>
+> = {
+  "parakeet-ultra": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "qwen3-asr-0.6b": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "sense-voice-small": { language: AUTOMATIC_VOICE_LANGUAGE, description: "settings.voice.language.findsItself" },
+  "zipformer-thai": { language: "th", description: "settings.voice.language.thaiOnly" },
+  "lomasub-open": { language: "th", description: "settings.voice.language.lomasubThaiOnly" },
+  "parakeet-unified-en-0.6b": { language: "en" },
+  "bark-3.0-plus": { language: "en", description: "settings.voice.language.englishOnly" },
+};
+
+export function parakeetLanguageModel(language: VoiceLanguage): LocalVoiceModelId {
+  if (language === AUTOMATIC_VOICE_LANGUAGE) return "parakeet-tdt-0.6b-v3";
+  if (usesTinyAsrBeforeWhisper(language)) return "tinyasr";
+  return language === "en" ? "parakeet-unified-en-0.6b" : multilingualVoiceModelId([language]);
+}
+
+export function shownVoiceLanguage({ modelId, language }: VoiceSettings, serverDictates: boolean): VoiceLanguage {
+  if (serverDictates) return language;
+  if (modelId === "parakeet-tdt-0.6b-v3") return AUTOMATIC_VOICE_LANGUAGE;
+  const model = VOICE_MODELS.find((candidate) => candidate.id === modelId);
+  if (!model) return language;
+  const fixed = model.supportsLanguage ? undefined : FIXED_LANGUAGE[model.id];
+  return fixed?.language ?? modelLanguage(model, language);
+}

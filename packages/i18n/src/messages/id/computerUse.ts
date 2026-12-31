@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Jika sakelar sudah aktif, hapus OpenBot dari Aksesibilitas dengan tombol −, lalu tambahkan lagi.",
   "computerUse.permission.accessibility.pane": "Aksesibilitas",
+  "computerUse.permission.accessibility.newName":
+    "Di macOS 27, “Aksesibilitas” bernama “Pengabaian Perlindungan Sistem & App”.",
   "computerUse.error.check": "OpenBot tidak dapat memeriksa Kendali Komputer.",
   "computerUse.error.openSettings": "OpenBot tidak dapat membuka Pengaturan Sistem.",
   "computerUse.error.startDriver": "OpenBot tidak dapat memulai driver Kendali Komputer.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "Kelola {permission}",
   "computerUse.grantLabel": "Berikan {permission}",
   "computerUse.help.title": "Aktifkan {permission}",
+  "computerUse.help.macos27Title": "Izinkan {name}",
   "computerUse.help.enabled": "{permission} aktif",
   "computerUse.help.enableApp": "Aktifkan sakelar di samping {name}.",
+  "computerUse.help.macos27Drag": "Seret {name} ke “Pengabaian Perlindungan Sistem & App”.",
+  "computerUse.help.alreadyListed": "Sudah ada di daftar?",
+  "computerUse.help.resetEntry": "Reset entri",
+  "computerUse.help.resetDone": "Entri dihapus. Sekarang seret {name} ke daftar.",
+  "computerUse.help.resetFailed": "OpenBot tidak dapat mereset entri izin.",
   "computerUse.help.ifMissing": "Jika aplikasi tidak ada, seret aplikasi ke daftar.",
   "computerUse.help.select": "Tekan {shortcut} untuk memilih area.",
   "computerUse.help.reopen": "Jika diminta macOS, tutup dan buka kembali {name}.",

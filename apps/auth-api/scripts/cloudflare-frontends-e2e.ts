@@ -7,6 +7,7 @@ import {
   parseMobileReleaseNotes,
 } from "@openbot/contracts/mobile-features";
 import { createTestHarness, unstable_splitSqlQuery } from "wrangler";
+import { AUDIENCE_SLUGS, audiencePath } from "../src/lib/audience-paths";
 import { parseChangelog } from "../src/lib/changelog";
 import { CONTENT_COLLECTIONS } from "../src/lib/content";
 import { articlePath } from "../src/lib/content-collection";
@@ -49,7 +50,13 @@ try {
     assert.ok(script);
     const asset = await fetch(new URL(script, url));
     assert.match(asset.headers.get("content-type") ?? "", /javascript/);
+    assert.equal(asset.headers.get("cache-control"), "public, max-age=31536000, immutable");
     await check(asset, script, 200);
+  }
+  for (const path of ["/app-assets/assets/app-missing.css", "/app-assets/assets/app-missing.js"]) {
+    const missing = await fetch(new URL(path, url));
+    assert.equal(missing.headers.get("cache-control"), "no-store", path);
+    await check(missing, path, 404);
   }
   await check(await fetch(new URL("/api/browser/live", url)), "/api/browser/live", 404);
 } finally {
@@ -147,6 +154,18 @@ try {
   assert.equal(joinPage.headers.get("referrer-policy"), "no-referrer");
   await check(joinPage, "/join", 200);
   await check(await account.fetch("https://openbot.run/pricing"), "/pricing", 200);
+  for (const slug of AUDIENCE_SLUGS) {
+    const page = await account.fetch(`https://openbot.run${audiencePath(slug)}`);
+    assert.equal(page.headers.get("x-robots-tag"), "noindex, follow");
+    await check(page, audiencePath(slug), 200);
+  }
+  await check(await account.fetch("https://openbot.run/for/invalid"), "/for/invalid", 404);
+  const foreignLink = await account.fetch("https://openbot.run/v1/computer-link", {
+    method: "POST",
+    headers: { Origin: "https://example.test", "Content-Type": "application/json" },
+    body: "{}",
+  });
+  await check(foreignLink, "/v1/computer-link", 403);
   const missingArtifact = await account.fetch("https://openbot.run/artifacts/invalid_label");
   assert.match(missingArtifact.headers.get("cache-control") ?? "", /no-store/u);
   await check(missingArtifact, "/artifacts/invalid_label", 404);
@@ -155,6 +174,13 @@ try {
   for (const path of ["/changelog", "/changelog?platform=mobile"]) {
     await check(await publicSite.fetch(`https://openbot.run${path}`), path, 200);
   }
+  const newestChangelog = await (await publicSite.fetch("https://openbot.run/changelog")).text();
+  const olderRelease = [...newestChangelog.matchAll(/href="(\/changelog\/\d{4}-\d{2})#(v[\d-]+)"/gu)].at(-1);
+  assert(olderRelease?.[1] && olderRelease[2], "The changelog has no link to an older release.");
+  const [, monthPath, anchor] = olderRelease;
+  const monthPage = await check(await publicSite.fetch(`https://openbot.run${monthPath}`), monthPath, 200);
+  assert.match(monthPage, new RegExp(`<article[^>]*id="${anchor}"`, "u"), `${monthPath} has no ${anchor}.`);
+  await check(await publicSite.fetch("https://openbot.run/changelog/2020-01"), "/changelog/2020-01", 404);
   await check(await publicSite.fetch("https://openbot.run/app-preview"), "/app-preview", 200);
   await check(await publicSite.fetch("https://openbot.run/health/live"), "/health/live", 404);
 } finally {

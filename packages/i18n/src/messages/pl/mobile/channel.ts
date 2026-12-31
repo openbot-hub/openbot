@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "Agenci jednocześnie",
   "mobile.channel.parallel.hint": "Ilu członków może pracować w tym samym czasie.",
   "mobile.channel.parallel.default": "{count} (domyślnie)",
+  "mobile.channel.handoffs.label": "Przekazania na prośbę",
+  "mobile.channel.handoffs.hint": "Ile razy członkowie mogą przekazać sobie pracę, zanim zadanie się zatrzyma.",
   "mobile.channel.retry.when": "Brak odpowiedzi agenta",
   "mobile.channel.retry.wait": "Czekaj na mnie",
   "mobile.channel.retry.backup": "Ponów do 3 razy, potem użyj modelu zapasowego",
@@ -38,9 +40,11 @@ export const messages = {
   "mobile.channel.task.task": "Zadanie",
   "mobile.channel.task.failed": "Niepowodzenie",
   "mobile.channel.task.paused": "Wstrzymane",
-  "mobile.channel.task.resume": "Wznów",
-  "mobile.channel.task.reassign": "Przydziel ponownie",
+  "mobile.channel.task.resume": "Dalej",
+  "mobile.channel.task.reassign": "Przekaż",
   "mobile.channel.task.cancel": "Anuluj zadanie",
+  "mobile.channel.task.confirmRequest":
+    "To anuluje całą prośbę, a nie tylko to zadanie. Agenci, którzy jeszcze nad nią pracują, przerwą pracę i nie będzie można jej kontynuować. Aby zachować pozostałą pracę, kontynuuj to zadanie lub przekaż je innemu agentowi.",
   "mobile.channel.task.assignmentLoop":
     "{names} przekazywali sobie to zadanie zbyt wiele razy. Zatrzymano je, aby uniknąć pętli.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -61,6 +65,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Nie udało się przywrócić tego kanału. Spróbuj ponownie.",
   "mobile.channel.chat.fallbackName": "Kanał",
   "mobile.channel.chat.deletedNotice": "Usunięty kanał. Tylko podgląd.",
+  "mobile.channel.threads.draftNote":
+    "Pierwsza wiadomość rozpocznie nowy wątek. Główny czat kanału {name} się nie zmieni.",
+  "mobile.channel.threads.archivedNotice": "Zarchiwizowany wątek. Przywróć go, aby znów pisać.",
+  "mobile.channel.threads.empty": "Brak wątków. Stuknij +, aby rozpocząć wątek w tym kanale.",
+  "mobile.channel.threads.loadFailed": "Nie udało się wczytać wątków tego kanału.",
   "mobile.channel.chat.waitBusy": "Oczekiwanie – {name} pracuje w kanale {channel}",
   "mobile.channel.chat.waitFull": "Oczekiwanie – {name} zacznie, gdy skończy się trwające zadanie",
   "mobile.channel.chat.waitPlace": "Oczekiwanie – {name} zacznie, gdy zwolni się miejsce. Teraz pracują: {working}",
@@ -68,9 +77,11 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Oczekiwanie – najpierw {holder} używa przeglądarki, potem {name}",
   "mobile.channel.chat.waitLimit": "Oczekiwanie – {name} osiągnął limit użycia",
   "mobile.channel.chat.waitLimitReset": "Oczekiwanie – {name} osiągnął limit użycia do {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} czeka na {service}. Od kilku minut nic stamtąd nie przychodzi. Poczekaj albo zatrzymaj pracę.",
   "mobile.channel.chat.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
-  "mobile.channel.chat.waitRestart": "Oczekiwanie – {name} zacznie po ponownym uruchomieniu",
+  "mobile.channel.chat.waitRestart": "Oczekiwanie – {name} uruchomi się ponownie po zakończeniu bieżących zadań",
   "mobile.channel.chat.waitServerBusy":
     "Oczekiwanie – {name} zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "mobile.channel.chat.waitOneTurn": "Oczekiwanie – dostawca agenta {name} wykonuje jedną turę naraz",
@@ -81,9 +92,10 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Zacznie, gdy skończy się trwające zadanie",
   "mobile.channel.chat.waitReasonFolder": "Najpierw {holder} używa folderu {folder}",
   "mobile.channel.chat.waitReasonBrowser": "Najpierw {holder} używa przeglądarki",
+  "mobile.channel.chat.serviceSilentReason": "{service} od kilku minut nic nie przysyła",
   "mobile.channel.chat.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitReasonStart": "Jeszcze nie zaczyna pracy",
-  "mobile.channel.chat.waitReasonRestart": "Zacznie po ponownym uruchomieniu",
+  "mobile.channel.chat.waitReasonRestart": "Uruchomi się ponownie po zakończeniu bieżących zadań",
   "mobile.channel.chat.waitReasonServerBusy": "Zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "mobile.channel.chat.waitReasonOneTurn": "Jego dostawca wykonuje jedną turę naraz",
   "mobile.channel.chat.waitReasonLimit": "Osiągnął limit użycia",
@@ -164,7 +176,7 @@ export const messages = {
     "Wiadomości znikają, a członkowie o nich zapominają. Konfiguracja kanału zostaje.",
   "mobile.channel.deleteHistory.confirmTitle": "Usunąć historię kanału {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Wszystkie wiadomości i pliki tego kanału znikną z OpenBot, a członkowie o nich zapomną. Nie można tego cofnąć. Członkowie, instrukcje, wspomnienia, rutyny i zadania się nie zmienią.",
+    "Wszystkie wiadomości i pliki tego kanału znikną z OpenBot, a członkowie o nich zapomną. Nie można tego cofnąć. Członkowie, instrukcje, wspomnienia, rutyny i zadania się nie zmienią. OpenBot usuwa też historię przechowywaną przez dostawcę CLI. Część może zostać: Codex tylko archiwizuje swoje czaty, niektórzy dostawcy nie mogą usunąć swojej historii, a serwer ze starszą wersją ją zachowuje.",
   "mobile.channel.deleteHistory.confirm": "Usuń historię",
   "mobile.channel.deleteHistory.failed": "Nie udało się usunąć historii",
   "mobile.channel.deleteHistory.failedBody": "Host nie mógł usunąć historii.",

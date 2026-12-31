@@ -9,12 +9,17 @@ LOCK=/run/openbot-update.lock
 SCRATCH=/var/tmp
 RESTORE=/var/lib/ascii-lazy
 HOSTED_FILES=(openbot-hosted-server openbot-hosted-env openbot-hosted-update openbot-hosted-keyring openbot)
+ROLLOUT_ID_FILE=$INSTALL/hosted/rollout-id
 REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
 UNIT_DIRECTORY=/etc/systemd/system
 MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
+MEMORY_RULES_FILE=50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
 TMP_MOUNT_FROM_FSTAB=/run/systemd/generator/tmp.mount
+FSTAB_FILE=/etc/fstab
+MEMINFO_FILE=/proc/meminfo
+TMPFS_HEADROOM_BYTES=$((64 * 1024 * 1024))
 REQUEST_UNITS=(openbot-update-request.path openbot-update-request.service)
 UNITS=(openbot.service openbot-update.service openbot-update.timer openbot-update-apply.service "${REQUEST_UNITS[@]}")
 BOAT_USER=user
@@ -25,6 +30,11 @@ SAFE_MODE_MARKER=$REQUESTS/server-safe-mode
 STAGE_STAMP=/run/openbot-update.staged
 STAGE_INTERVAL_MINUTES=360
 ANSWERED_INSTALL_REQUEST_MINUTES=5
+PACKAGE_REPAIR_STAMP=/run/openbot-package-repair.failed
+PACKAGE_REPAIR_INTERVAL_MINUTES=60
+PACKAGE_REPAIR_LOCK_SECONDS=10
+APT_LOCK_SECONDS=600
+APT_LOCKS=(/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock)
 RELEASE_FILES=(packages.txt optional-packages.txt openbot-hosted.apparmor openbot-boat-pre-stop "${HOSTED_FILES[@]}" "${UNITS[@]}")
 
 fail() {
@@ -72,8 +82,74 @@ newer() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -n 1)" = "$1" ]
 }
 
+valid_rollout_id() {
+  [[ $1 =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
+}
+
+user_updater_id() {
+  local user home id
+  [ -r "$INSTALL/hosted/service-user" ] || return 1
+  user=$(<"$INSTALL/hosted/service-user")
+  valid_service_user "$user" || return 1
+  home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+  [ -n "$home" ] || return 1
+  id=$(runuser -u "$user" -- bash -c 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] && head -c 64 -- "$f"' _ "$home/.config/OpenBot/.updaterId" 2>/dev/null | tr -d '[:space:]')
+  valid_rollout_id "$id" || return 1
+  printf '%s\n' "$id"
+}
+
+rollout_id() {
+  local id dir tmp existing
+  if [ -r "$ROLLOUT_ID_FILE" ]; then
+    id=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
+    if valid_rollout_id "$id"; then
+      printf '%s\n' "$id"
+      return 0
+    fi
+  fi
+  id=$(user_updater_id 2>/dev/null || true)
+  if ! valid_rollout_id "$id"; then
+    if [ -r /proc/sys/kernel/random/uuid ]; then
+      id=$(tr -d '[:space:]' </proc/sys/kernel/random/uuid)
+    elif command -v uuidgen >/dev/null 2>&1; then
+      id=$(uuidgen | tr '[:upper:]' '[:lower:]')
+    else
+      fail "The server could not generate a rollout ID."
+    fi
+  fi
+  valid_rollout_id "$id" || fail "The rollout ID is not valid."
+  dir=${ROLLOUT_ID_FILE%/*}
+  mkdir -p "$dir"
+  tmp=$(mktemp "$dir/.rollout-id.XXXXXX")
+  printf '%s\n' "$id" >"$tmp"
+  chmod 0644 "$tmp"
+  if ln "$tmp" "$ROLLOUT_ID_FILE" 2>/dev/null; then
+    rm -f "$tmp"
+  else
+    if [ -r "$ROLLOUT_ID_FILE" ]; then
+      existing=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
+      if valid_rollout_id "$existing"; then
+        rm -f "$tmp"
+        printf '%s\n' "$existing"
+        return 0
+      fi
+    fi
+    mv -f "$tmp" "$ROLLOUT_ID_FILE"
+  fi
+  printf '%s\n' "$id"
+}
+
+within_rollout() {
+  local percentage=$1 id=$2 tail val
+  ((10#$percentage <= 0)) && return 1
+  ((10#$percentage >= 100)) && return 0
+  tail=${id##*-}
+  val=$((16#${tail:4:8}))
+  ((val * 100 < 10#$percentage * 4294967295))
+}
+
 installed_package() {
-  dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | grep -qx installed
+  dpkg-query -W -f='${db:Status-Status}\n' "$1" 2>/dev/null | grep -qx installed
 }
 
 available_package() {
@@ -83,7 +159,7 @@ available_package() {
 }
 
 apt_install() {
-  apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends --no-remove "$@"
+  apt-get -o "DPkg::Lock::Timeout=$APT_LOCK_SECONDS" install -y --no-install-recommends --no-remove "$@"
 }
 
 install_packages() {
@@ -96,7 +172,7 @@ install_packages() {
   done <"$1"
   [ "${#missing[@]}" -eq 0 ] && return 0
   dpkg --configure -a
-  apt-get -o DPkg::Lock::Timeout=600 -o Acquire::AllowReleaseInfoChange::Label=true update
+  apt-get -o "DPkg::Lock::Timeout=$APT_LOCK_SECONDS" -o Acquire::AllowReleaseInfoChange::Label=true update
   for package in "${missing[@]}"; do
     if available_package "$package"; then
       available+=("$package")
@@ -112,7 +188,7 @@ install_packages() {
   else
     for package in "${available[@]}"; do
       if apt_install --simulate "$package" >/dev/null 2>&1; then
-        apt_install "$package"
+        apt_install "$package" || echo "The install of $package failed. OpenBot continues without it." >&2
       else
         echo "This system cannot install $package without removing other packages. OpenBot continues without it." >&2
       fi
@@ -123,6 +199,47 @@ install_packages() {
 
 install_optional_packages() {
   install_packages "$1" optional
+}
+
+installable_package_missing() {
+  local package
+  while read -r package; do
+    [[ -z $package || $package == \#* ]] && continue
+    if installed_package "$package" || installed_package "${package%t64}"; then continue; fi
+    if available_package "$package" || available_package "${package%t64}"; then return 0; fi
+  done <"$1"
+  return 1
+}
+
+apt_busy() {
+  local lock inode
+  for lock in "${APT_LOCKS[@]}"; do
+    inode=$(stat -c %i "$lock" 2>/dev/null) || continue
+    if grep -q ":$inode " /proc/locks; then return 0; fi
+  done
+  return 1
+}
+
+repair_packages() {
+  local list=$1/packages.txt APT_LOCK_SECONDS=$PACKAGE_REPAIR_LOCK_SECONDS
+  if restoring; then return 0; fi
+  [ -f "$list" ] && installable_package_missing "$list" || return 0
+  if [ -n "$(find "$PACKAGE_REPAIR_STAMP" -mmin "-$PACKAGE_REPAIR_INTERVAL_MINUTES" 2>/dev/null)" ]; then
+    echo "The last install of the missing packages failed. OpenBot tries again after $PACKAGE_REPAIR_INTERVAL_MINUTES minutes." >&2
+    return 1
+  fi
+  if apt_busy; then
+    echo "Another package install runs. OpenBot installs its missing packages at a later start." >&2
+    return 0
+  fi
+  echo "A package that OpenBot needs is missing. Installing it again."
+  touch "$PACKAGE_REPAIR_STAMP"
+  install_packages "$list"
+  if installable_package_missing "$list"; then
+    if apt_busy; then rm -f "$PACKAGE_REPAIR_STAMP"; fi
+    return 1
+  fi
+  rm -f "$PACKAGE_REPAIR_STAMP"
 }
 
 unpack() {
@@ -140,6 +257,7 @@ prepare_release() {
 copy_release() {
   rm -rf "$2"
   cp -a --no-preserve=ownership "$1" "$2"
+  sync -f "$2"
 }
 
 repair_release_modes() {
@@ -150,18 +268,29 @@ repair_release_modes() {
 
 swap_in() {
   : >"$INSTALL/.applying"
+  sync -f "$INSTALL"
   copy_release "$INSTALL/staged" "$INSTALL/app"
 }
 
+discard_staged() {
+  if [ -e "$INSTALL/staged.ready" ]; then
+    rm -f "$INSTALL/staged.ready"
+    sync -f "$INSTALL"
+  fi
+  rm -rf "$INSTALL/staged"
+}
+
 finish_swap() {
+  sync -f "$INSTALL" /etc
   rm -f "$INSTALL/.applying"
-  rm -rf "$INSTALL/staged" "$INSTALL/staged.ready"
+  discard_staged
 }
 
 stage_release() {
   rm -f "$INSTALL/staged.ready"
   copy_release "$1" "$INSTALL/staged"
   version_of "$INSTALL/staged" >"$INSTALL/staged.ready"
+  sync -f "$INSTALL"
 }
 
 recover() {
@@ -202,7 +331,7 @@ check() {
     set +e
     (
       set -e
-      stage
+      if [ "$stopped" -eq 1 ]; then stage --requested; else stage; fi
     )
     staged=$?
     set -e
@@ -224,6 +353,7 @@ check() {
   fi
   install_memory_guard "$INSTALL/app/resources/hosting" || echo "The memory guard is not installed." >&2
   keep_tmp_on_disk || echo "The next boot still puts /tmp in the memory." >&2
+  limit_dev_shm || echo "The /dev/shm memory limit is not set." >&2
   return "$staged"
 }
 
@@ -321,9 +451,27 @@ self_hosted() {
   [ -r "$INSTALL/hosted/mode" ] && [ "$(<"$INSTALL/hosted/mode")" = self ]
 }
 
+install_memory_rules() {
+  local file=$UNIT_DIRECTORY/$1.d/$MEMORY_RULES_FILE content=$2
+  [ -f "$file" ] && [ "$(<"$file")" = "$content" ] && return 0
+  mkdir -p "${file%/*}" && printf '%s\n' "$content" >"$file.new" && chmod 0644 "$file.new" && mv -f "$file.new" "$file" || return 1
+  memory_rules_changed=1
+}
+
+guard_memory_outside_openbot() {
+  local memory_rules_changed=0
+  install_memory_rules cron.service $'[Service]\nMemoryMax=50%\nMemorySwapMax=25%\nOOMPolicy=continue' || return 1
+  install_memory_rules -.slice $'[Slice]\nManagedOOMSwap=kill' || return 1
+  install_memory_rules system.slice $'[Slice]\nMemoryMin=128M' || return 1
+  install_memory_rules systemd-oomd.service $'[Service]\nMemoryMin=64M' || return 1
+  install_memory_rules ssh.service $'[Service]\nMemoryMin=64M' || return 1
+  [ "$memory_rules_changed" -eq 0 ] || systemctl daemon-reload
+}
+
 install_memory_guard() {
   local source=$1/openbot-oomd.conf restart=0
   if self_hosted || [ ! -f "$source" ]; then return 0; fi
+  guard_memory_outside_openbot || echo "The memory rules for the processes outside OpenBot are not installed." >&2
   if ! installed_package systemd-oomd; then
     available_package systemd-oomd || return 0
     apt_install systemd-oomd || { apt-get -o DPkg::Lock::Timeout=600 update && apt_install systemd-oomd; } || return 1
@@ -340,11 +488,67 @@ install_memory_guard() {
   systemctl restart systemd-oomd.service
 }
 
+tmpfs_cap_bytes() {
+  local percent=$1 max_mib=$2 min_mib=$3 kib mib
+  [ -r "$MEMINFO_FILE" ] || return 1
+  kib=$(sed -n 's/^MemTotal:[[:space:]]*\([0-9][0-9]*\) kB$/\1/p' "$MEMINFO_FILE") || return 1
+  [[ $kib =~ ^[1-9][0-9]*$ ]] || return 1
+  mib=$((kib * percent / 100 / 1024))
+  [ "$mib" -le "$max_mib" ] || mib=$max_mib
+  [ "$mib" -ge "$min_mib" ] || mib=$min_mib
+  echo $((mib * 1024 * 1024))
+}
+
+limit_tmpfs_size() {
+  local mount_point=$1 max_bytes=$2 target fstype size used limit mib=$((1024 * 1024))
+  command -v findmnt >/dev/null 2>&1 || return 0
+  read -r target fstype size used < <(findmnt -b -n -o TARGET,FSTYPE,SIZE,USED --target "$mount_point" 2>/dev/null) || return 0
+  [ "$target" = "$mount_point" ] && [ "$fstype" = tmpfs ] || return 0
+  [[ $size =~ ^[0-9]+$ && $used =~ ^[0-9]+$ ]] || return 0
+  limit=$max_bytes
+  if [ $((used + TMPFS_HEADROOM_BYTES)) -gt "$limit" ]; then
+    limit=$((((used + TMPFS_HEADROOM_BYTES + mib - 1) / mib) * mib))
+  fi
+  [ "$size" -gt "$limit" ] || return 0
+  mount -o "remount,size=$limit" "$mount_point"
+}
+
+fstab_has_mount() {
+  local mount_point=$1
+  [ -r "$FSTAB_FILE" ] || return 1
+  awk -v target="$mount_point" '
+    /^[[:space:]]*(#|$)/ { next }
+    $2 == target { found = 1; exit }
+    END { exit(found ? 0 : 1) }
+  ' "$FSTAB_FILE"
+}
+
+limit_dev_shm() {
+  local cap
+  if self_hosted; then return 0; fi
+  if fstab_has_mount /dev/shm || [ -e "$UNIT_DIRECTORY/dev-shm.mount" ] || [ -L "$UNIT_DIRECTORY/dev-shm.mount" ]; then
+    return 0
+  fi
+  cap=$(tmpfs_cap_bytes 25 2048 256) || return 0
+  limit_tmpfs_size /dev/shm "$cap"
+}
+
+limit_masked_tmp() {
+  local cap
+  if self_hosted || [ -d "$RESTORE" ] || [ -e "$TMP_MOUNT_FROM_FSTAB" ]; then return 0; fi
+  [ "$(readlink "$UNIT_DIRECTORY/tmp.mount" 2>/dev/null || true)" = /dev/null ] || return 0
+  cap=$(tmpfs_cap_bytes 10 1024 128) || return 0
+  limit_tmpfs_size /tmp "$cap"
+}
+
 keep_tmp_on_disk() {
   if self_hosted || [ -d "$RESTORE" ] || [ ! -f "$TMP_MOUNT_UNIT" ]; then return 0; fi
-  if [ -e "$TMP_MOUNT_FROM_FSTAB" ] || [ -e "$UNIT_DIRECTORY/tmp.mount" ]; then return 0; fi
-  systemctl mask --quiet tmp.mount || return 1
-  echo "The next boot puts /tmp on the disk."
+  if [ -e "$TMP_MOUNT_FROM_FSTAB" ]; then return 0; fi
+  if [ ! -e "$UNIT_DIRECTORY/tmp.mount" ] && [ ! -L "$UNIT_DIRECTORY/tmp.mount" ]; then
+    systemctl mask --quiet tmp.mount || return 1
+    echo "The next boot puts /tmp on the disk."
+  fi
+  limit_masked_tmp || echo "The temporary /tmp memory limit is not set." >&2
 }
 
 install_pre_stop() {
@@ -390,7 +594,8 @@ remove_lazy_harnesses() {
 }
 
 stage() {
-  local architecture manifest version path sha512 size current
+  local requested=0 architecture manifest version path sha512 size staging current id
+  if [ "${1:-}" = --requested ]; then requested=1; fi
   case $(uname -m) in
     x86_64) architecture=x86_64 manifest=latest-linux.yml ;;
     aarch64) architecture=arm64 manifest=latest-linux-arm64.yml ;;
@@ -406,15 +611,33 @@ stage() {
   path=$(sed -n 's/^path: *//p' <<<"$manifest" | head -n 1)
   sha512=$(sed -n 's/^sha512: *//p' <<<"$manifest" | head -n 1)
   size=$(sed -n 's/^ *size: *//p' <<<"$manifest" | head -n 1)
+  staging=$(sed -n 's/^stagingPercentage: *//p' <<<"$manifest" | head -n 1)
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The release manifest has no valid version."
   [ "$path" = "OpenBot-$version-$architecture.AppImage" ] || fail "The release manifest names another file."
   [[ $sha512 =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "The release manifest has no valid SHA-512."
-  if [ "$(staged_version)" != "$version" ]; then rm -rf "$INSTALL/staged" "$INSTALL/staged.ready"; fi
+  if [ -z "$staging" ]; then
+    staging=100
+  else
+    [[ $staging =~ ^(0|[1-9][0-9]?|100)$ ]] || fail "The release manifest has no valid stagingPercentage."
+  fi
+  if [ "$staging" -eq 0 ]; then
+    if [ "$(staged_version)" = "$version" ]; then discard_staged; fi
+    echo "OpenBot $version is paused."
+    return 0
+  fi
+  if [ "$(staged_version)" != "$version" ]; then discard_staged; fi
   current=$(version_of "$INSTALL/app")
   [ -n "$current" ] || fail "The installed version is not known."
   newer "$version" "$current" || return 0
   [ -d "$INSTALL/staged" ] && return 0
-  echo "Staging OpenBot $version (installed: ${current:-unknown})."
+  if [ "$requested" -eq 0 ] && [ "$staging" -lt 100 ]; then
+    id=$(rollout_id)
+    if ! within_rollout "$staging" "$id"; then
+      echo "OpenBot $version is rolling out to $staging% of installs."
+      return 0
+    fi
+  fi
+  echo "Staging OpenBot $version (installed: $current)."
   work=$(mktemp -d "$SCRATCH/openbot-update.XXXXXX")
   trap 'rm -rf "$work"; rm -f "$STATE"' EXIT
   download "$RELEASES/download/v$version/$path" "$work/OpenBot.AppImage" "$size"
@@ -444,7 +667,7 @@ apply() {
   fi
   current=$(version_of "$INSTALL/app")
   if [ ! -e "$INSTALL/.applying" ] && [ -d "$INSTALL/app" ] && ! newer "$staged" "$current"; then
-    rm -rf "$INSTALL/staged" "$INSTALL/staged.ready"
+    discard_staged
     return 0
   fi
   swap_in
@@ -478,8 +701,10 @@ install_missing_hosted_files() {
 
 trigger() {
   local source=$INSTALL/app/resources/hosting unit changed=0
+  local -x HOME=/root
   repair_release_modes || echo "The modes of the release are not repaired." >&2
   install_missing_hosted_files "$source" || echo "The server files of the release are not installed." >&2
+  rollout_id >/dev/null || echo "The rollout ID is not created." >&2
   for unit in "${REQUEST_UNITS[@]}"; do
     if [ ! -e "$UNIT_DIRECTORY/$unit" ] && [ -f "$source/$unit" ]; then
       install -m 0644 "$source/$unit" "$UNIT_DIRECTORY/$unit"
@@ -493,12 +718,14 @@ trigger() {
   install_pre_stop "$source" || echo "The boat pre-stop hook is not installed." >&2
   install_boat_ignore || echo "The boat ignore file is not installed." >&2
   remove_lazy_harnesses || echo "The install-on-first-run agent commands of boat are not removed." >&2
+  limit_dev_shm || echo "The /dev/shm memory limit is not set." >&2
+  limit_masked_tmp || echo "The temporary /tmp memory limit is not set." >&2
   if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
     allow_sandbox_capabilities || echo "The AppArmor rule for the Claude sandbox is not installed." >&2
   fi
+  (repair_packages "$source") || echo "The missing packages that OpenBot needs are not installed." >&2
   [ -e "$UNIT_DIRECTORY/openbot-update-request.path" ] || return 0
-  systemctl is-active --quiet openbot-update-request.path ||
-    systemctl start --no-block openbot-update-request.path
+  systemctl restart --no-block openbot-update-request.path
 }
 
 request() {
@@ -508,16 +735,21 @@ request() {
   rm -f -- "$REQUESTS/update-stage" "$REQUESTS/update-install"
   (while sleep 5; do touch "$STATE"; done) >/dev/null 2>&1 &
   keeper=$!
-  "$INSTALL/hosted/openbot-hosted-update" stage || status=$?
+  "$INSTALL/hosted/openbot-hosted-update" stage --requested || status=$?
   if [ "$install" -eq 1 ]; then
-    status=0
-    trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
-      systemctl start --no-block openbot.service' EXIT
-    trap 'exit 1' TERM
-    if systemctl stop openbot.service; then
-      "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
-    else
+    if [ -z "$(staged_version)" ] && [ ! -e "$INSTALL/.applying" ]; then
+      systemctl restart --no-block openbot.service || true
       status=1
+    else
+      status=0
+      trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
+        systemctl start --no-block openbot.service' EXIT
+      trap 'exit 1' TERM
+      if systemctl stop openbot.service; then
+        "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
+      else
+        status=1
+      fi
     fi
   fi
   kill "$keeper" 2>/dev/null || true
@@ -549,7 +781,10 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   fi
   wait_for_restore
   case ${1:-} in
-    stage) stage ;;
+    stage)
+      shift
+      stage "$@"
+      ;;
     check) check ;;
     apply) apply ;;
     *) fail "usage: $0 boot|stage|check|apply|request|trigger" ;;

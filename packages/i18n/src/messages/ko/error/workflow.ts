@@ -22,6 +22,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot이 이 단계를 에이전트에 보내지 못했어요.",
   "error.workflow.agentStepEnded": "에이전트가 답하기 전에 이 단계의 메시지가 삭제됐어요.",
   "error.workflow.agentStepStopped": "에이전트가 이 단계에 답하기 전에 멈췄어요. 단계를 다시 실행해 주세요.",
+  "error.workflow.questionClosed": "아무도 답하기 전에 이 단계의 질문이 닫혔어요. 단계를 다시 실행해 주세요.",
   "error.workflow.conditionUnclear": "모델이 ‘예’ 또는 ‘아니요’로 답하지 않았어요.",
   "error.workflow.answerInvalid": "답에 이 단계가 요구하는 필드가 없었어요: {fields}. 단계를 다시 실행해 주세요.",
   "error.workflow.answerSetup":
@@ -34,6 +35,9 @@ export const messages = {
     "이전 단계가 마지막 실행에서 실패했거나 중지되었습니다. 먼저 그 단계를 다시 실행하세요.",
   "error.workflow.checkInvalid": "이 단계의 확인 조건이 올바르지 않아요. 고친 뒤 단계를 다시 실행해 주세요.",
   "error.workflow.modelFailed": "모델이 답할 수 없었어요. 단계를 다시 실행해 주세요.",
+  "error.workflow.modelNoAnswer":
+    "모델이 쓸 수 있는 답을 주지 않았어요. 다른 모델을 고르거나 단계를 다시 실행해 주세요.",
+  "error.workflow.modelStopped": "모델이 답하기 전에 멈췄어요. 단계를 다시 실행하거나 다른 모델을 골라 주세요.",
   "error.workflow.modelTimedOut":
     "모델이 제때 답하지 않았어요. 이 단계의 강도를 낮추거나 더 빠른 모델을 고른 다음 다시 실행해 주세요.",
   "error.workflow.modelToolUse":
@@ -43,6 +47,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "모델 단계는 PNG, JPEG, GIF, WebP 이미지만 읽을 수 있습니다. 이 형식 중 하나의 이미지를 연결하세요.",
   "error.workflow.modelUnavailable": "이 단계의 모델을 사용할 수 없어요. 이 단계에 다른 모델을 골라 주세요.",
+  "error.workflow.providerNoSteps":
+    "{provider}은(는) 워크플로 단계를 실행할 수 없습니다. 이 단계에 다른 제공업체의 모델을 선택하세요.",
   "error.workflow.providerBusy": "제공자가 바빠요. 몇 분 기다린 다음 단계를 다시 실행해 주세요.",
   "error.workflow.providerOffline":
     "OpenBot이 제공자에 연결할 수 없었어요. 인터넷 연결을 확인한 다음 단계를 다시 실행해 주세요.",
@@ -94,6 +100,10 @@ export const messages = {
   "error.workflow.emailRefused": "메일 서버가 이메일을 거부했어요. 주소와 이메일 크기를 확인하세요.",
   "error.workflow.emailUncertain":
     "이메일이 전송 중에 멈췄어요. 이미 보내졌을 수 있어요. 다시 시도하기 전에 보낸편지함을 확인하세요.",
+  "error.workflow.emailSecretDraft":
+    "저장된 비밀번호나 키가 들어 있어서 OpenBot이 이메일을 보내지 않았어요. 이메일은 임시보관함에 있고, 그 자리에는 [redacted]가 있어요. 초안을 확인하고 거기에서 보내세요.",
+  "error.workflow.emailSecretNoDraft":
+    "저장된 비밀번호나 키가 들어 있어서 OpenBot이 이메일을 보내지 않았어요. 초안도 저장하지 못했어요. 워크플로에서 비밀번호나 키를 지우고 다시 시도하세요.",
   "error.workflow.emailDisabled":
     "이 서버에서 이메일이 꺼져 있습니다. 소유자 또는 관리자가 서버 설정에서 켤 수 있습니다.",
   "error.workflow.outputConnectionOff": "이 출력의 메시징 연결이 꺼져 있거나 삭제됐어요. 위치를 다시 선택하세요.",
@@ -110,6 +120,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "이 출력의 저장소를 선택하세요.",
   "error.workflow.githubItemMissing":
     "이 출력에는 이슈나 풀 리퀘스트가 없어요. GitHub 이벤트에서 실행을 시작하거나 입력에 번호를 넣으세요.",
+  "error.workflow.githubItemOtherRepository":
+    'GitHub 이벤트는 {eventRepository}에서 왔지만 이 출력은 {repository}로 설정되어 있어요. 저장소를 "트리거와 동일"로 바꾸거나 입력에 번호를 넣으세요.',
   "error.workflow.githubPullRequestOnly": "이 동작은 풀 리퀘스트에서만 작동해요.",
   "error.workflow.githubTextMissing": "이 출력에는 보낼 텍스트가 없어요. 텍스트를 작성하는 단계를 연결하세요.",
   "error.workflow.githubEventText":
@@ -144,6 +156,8 @@ export const messages = {
     "이 Higgsfield 모델에는 Higgsfield 요금제가 필요해요. higgsfield.ai/pricing에서 요금제를 선택하거나 다른 모델을 선택하세요.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield의 콘텐츠 검사가 막아서 파일을 만들지 않았어요. 프롬프트나 입력 이미지를 바꾼 다음 단계를 다시 실행하세요.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "이 Higgsfield 모델은 시작 또는 끝 프레임을 참조 미디어와 함께 사용할 수 없습니다. 프레임이나 참조를 제거한 다음 단계를 다시 실행하세요.",
   "error.workflow.higgsfieldFailed": "Higgsfield에서 파일을 만들지 못했어요: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield가 제시간에 파일을 완성하지 못했어요. 단계를 다시 실행하기 전에 higgsfield.ai의 기록을 확인하세요.",

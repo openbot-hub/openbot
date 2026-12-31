@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "チャットのタブ",
   "sidebar.tabs.all": "すべて",
   "sidebar.tabs.edit": "タブを編集",
+  "sidebar.tabs.show": "タブを表示",
   "sidebar.order.title": "チャットの並べ替え",
   "sidebar.order.manual": "手動",
   "sidebar.order.recent": "最近のアクティビティ",
@@ -47,6 +48,7 @@ export const messages = {
   "sidebar.topbar.forward": "進む",
   "sidebar.topbar.forwardTo": "{name} に進む",
   "sidebar.empty.noAgents": "エージェントはまだありません",
+  "sidebar.empty.notConnected": "未接続",
   "sidebar.empty.firstAgent": "最初のエージェントを作成",
   "sidebar.section.layoutUnsupported": "このサーバーはサイドバーのレイアウト変更に対応していません。",
   "sidebar.section.actions": "フォルダーの操作",
@@ -125,6 +127,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "対応が必要",
   "sidebar.waiting.label": { other: "対応が必要なチャット {count} 件" },
+  "sidebar.openRequests.title": "未対応のリクエスト",
+  "sidebar.openRequests.label": { other: "対応が必要なリクエスト {count} 件" },
   "sidebar.unread.title": "未読",
   "sidebar.unread.label": { other: "未読のチャット {count} 件" },
   "sidebar.unread.actions": "未読の操作",
@@ -149,6 +153,8 @@ export const messages = {
   "sidebar.delete.title": "{name} を削除しますか？",
   "sidebar.delete.agentDescription":
     "エージェントとその OpenBot の会話をアプリから削除します。キュー、メモリー、ルーティン、ワークスペースも削除されます。接続した CLI プロバイダーが別に保存している履歴は削除されません。",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "エージェントとその OpenBot の会話をアプリから削除します。キュー、メモリー、ルーティン、ワークスペースも削除されます。接続した CLI プロバイダーが保存しているチャット履歴も削除されます。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。",
   "sidebar.delete.channelDescription":
     "チャンネルを停止します。履歴は「削除済みのチャンネル」にプレビュー専用で残ります。そこから復元できます。メンバーのエージェントは残ります。",
   "sidebar.delete.sectionDescription":

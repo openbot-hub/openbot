@@ -1,15 +1,15 @@
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Button, Typography } from "heroui-native";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useChannels } from "@/features/channels/components/use-channels";
+import { lowPowerSupported } from "@/features/low-power/model/power-source";
 import { MobileSearchResultRow } from "@/features/search/components/search-result-row";
 import {
-  MOBILE_SEARCH_FILTERS,
   type MobileSearchFilter,
   type MobileSearchSetting,
   mobileSearchSources,
@@ -46,7 +46,7 @@ function continuesSearch(previous: readonly unknown[] | undefined, next: readonl
   return now.startsWith(before) || before.startsWith(now);
 }
 
-function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
+function useSearchSettings(channelsSupported: boolean, hasHiddenChats: boolean): MobileSearchSetting[] {
   const { t } = useText();
   const serverName = useMobileWorkspace().activeServer.name;
   return useMemo(() => {
@@ -56,19 +56,25 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
       { id: "sessions", title: t("mobile.app.route.accountSessions"), detail: app },
       { id: "appearance", title: t("mobile.settings.appearance.title"), detail: app },
       { id: "animations", title: t("mobile.settings.animations.title"), detail: app },
+      ...(lowPowerSupported
+        ? [{ id: "lowPower" as const, title: t("mobile.settings.lowPower.title"), detail: app }]
+        : []),
       { id: "gestures", title: t("mobile.settings.gestures.title"), detail: t("mobile.settings.gestures.drawerSwipe") },
       { id: "language", title: t("mobile.settings.language.title"), detail: app },
-      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: app },
+      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: t("mobile.settings.gestures.title") },
     ];
-    if (isIOS)
-      pages.push(
-        { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
-        { id: "liveActivities", title: t("mobile.settings.liveActivities.title"), detail: app },
-      );
     pages.push(
+      { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
+      ...(isIOS
+        ? [{ id: "liveActivities" as const, title: t("mobile.settings.liveActivities.title"), detail: app }]
+        : []),
       { id: "privacy", title: t("mobile.settings.privacy.title"), detail: app },
+      { id: "appLock", title: t("mobile.appLock.title"), detail: t("mobile.settings.privacy.title") },
+      { id: "widgetsShortcuts", title: t("mobile.settings.widgetsShortcuts.title"), detail: app },
       { id: "conversations", title: t("mobile.settings.conversations.title"), detail: app },
-      { id: "hiddenChats", title: t("mobile.settings.conversations.hiddenChats"), detail: app },
+      ...(hasHiddenChats
+        ? [{ id: "hiddenChats" as const, title: t("mobile.settings.conversations.hiddenChats"), detail: serverName }]
+        : []),
       ...(channelsSupported
         ? [{ id: "deletedChannels" as const, title: t("mobile.app.route.deletedChannels"), detail: serverName }]
         : []),
@@ -80,7 +86,7 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
       { id: "serverUsage", title: t("mobile.server.drawer.usage"), detail: serverName },
     );
     return pages;
-  }, [t, serverName, channelsSupported]);
+  }, [t, serverName, channelsSupported, hasHiddenChats]);
 }
 
 export function MobileSearchResults({
@@ -96,14 +102,28 @@ export function MobileSearchResults({
 }) {
   const { t } = useText();
   const {
-    activeAgents,
+    activeAgents: listedActiveAgents,
     activeServer,
+    agentRecords,
+    hiddenAgents,
     hiddenChannelIds,
     searchMessages,
     canSearchFiles,
     searchFiles,
     loadRoutineCalendar,
   } = useMobileWorkspace();
+  const subscribeAll = useCallback(
+    (listener: () => void) => (active ? agentRecords.subscribeAll(listener) : () => {}),
+    [active, agentRecords],
+  );
+  const liveAgents = useSyncExternalStore(subscribeAll, agentRecords.all, agentRecords.all);
+  const activeAgents = useMemo(
+    () =>
+      !agentRecords.seeded() || liveAgents.length === 0
+        ? listedActiveAgents
+        : listedActiveAgents.map((agent) => agentRecords.get(agent.serverId, agent.id) ?? agent),
+    [listedActiveAgents, agentRecords, liveAgents],
+  );
   const { session } = useMobileSession();
   const queryScope = useQueryScope();
   const serverId = activeServer.id;
@@ -111,9 +131,6 @@ export function MobileSearchResults({
   const motion = useTransitionMode("searchTransitions");
   const filesSupported = canSearchFiles(serverId);
   const channelState = useChannels(serverId);
-  const filters = MOBILE_SEARCH_FILTERS.filter(
-    (candidate) => (candidate !== "channels" || channelState.supported) && (candidate !== "files" || filesSupported),
-  );
   const channels = useMemo(
     () =>
       channelState.supported
@@ -122,7 +139,10 @@ export function MobileSearchResults({
     [channelState.supported, channelState.channels, hiddenChannelIds],
   );
   const agentsById = useMemo(() => new Map(activeAgents.map((agent) => [agent.id, agent])), [activeAgents]);
-  const settings = useSearchSettings(channelState.supported);
+  const hasHiddenChats =
+    hiddenAgents.length > 0 ||
+    channelState.channels.some((channel) => !channel.archived && hiddenChannelIds.includes(channel.id));
+  const settings = useSearchSettings(channelState.supported, hasHiddenChats);
 
   const [hostQuery, setHostQuery] = useState("");
   useEffect(() => {
@@ -261,7 +281,7 @@ export function MobileSearchResults({
   };
   const loadMore = () => void (filter === "files" ? fetchMoreFiles() : fetchMoreMessages());
   const selectFilter = (next: MobileSearchFilter) => {
-    if (next === filter || !filters.includes(next)) return;
+    if (next === filter) return;
     void haptics.selection();
     setFilter(next);
   };

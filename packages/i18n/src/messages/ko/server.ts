@@ -2,6 +2,12 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "에이전트의 연결된 앱 사용",
+  "server.mcp.appsShort": "앱",
+  "server.mcp.place": "앱이 실행되는 위치",
+  "server.mcp.placeLocal": "이 서버의 컴퓨터",
+  "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",
+  "server.mcp.placeRemote": "다른 컴퓨터 또는 클라우드",
   "server.mcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
   "server.connection.planEnded": "{name}의 요금제가 종료되었어요",
   "server.connection.wakeFailed": "{name}을(를) 시작하지 못했어요",
@@ -24,12 +30,21 @@ export const messages = {
   "server.connection.planHint": "계정 설정을 열어 서버 요금제를 확인하세요.",
   "server.connection.loadingHint": "서버를 불러오는 동안 다른 서버를 선택할 수 있어요.",
   "server.connection.cachedHint": "불러온 내용과 초안은 유지돼요. 다시 연결되면 서버 작업이 재개돼요.",
+  "server.connection.waitingMessages": { other: "{name}이(가) 돌아오면 메시지 {count}개가 전송돼요." },
+  "server.connection.editWaiting": "초안으로 이동",
+  "server.connection.offlineReason":
+    "컴퓨터가 절전 모드이거나 꺼져 있거나 OpenBot이 닫혀 있을 수 있어요. 컴퓨터가 돌아오면 OpenBot이 자동으로 다시 연결해요.",
+  "server.connection.offlineOwnerStep":
+    "Mac 또는 Windows 컴퓨터라면 해당 컴퓨터의 OpenBot 설정에서 ‘{setting}’을 켜세요. ‘{publish}’가 켜져 있는지도 확인하세요.",
+  "server.connection.offlineMemberStep": "계속 오프라인이면 소유자에게 컴퓨터를 켜 달라고 요청하세요.",
+  "server.connection.lastOnline": "마지막 온라인: {time}",
   "server.connection.computerOffline":
     "{name}이(가) 오프라인이에요. 그 컴퓨터가 켜져 있고 OpenBot이 열려 있는지, 서버 설정 > 멤버에서 이 서버 게시가 켜져 있는지 확인하세요.",
   "server.connection.conversationFailed": "대화를 불러올 수 없었어요. 다시 시도해 주세요.",
   "server.connection.panelsFailed": "일부 워크스페이스 패널을 불러올 수 없었어요. 다시 시도해 주세요.",
   "server.connection.retry": "다시 시도",
   "server.connection.manage": "설정 열기",
+  "server.connection.switchAccount": "계정 전환",
   "server.connection.restored": "{name}과(와)의 연결이 복구되었어요",
   "server.connection.details": "자세히",
 
@@ -98,7 +113,7 @@ export const messages = {
   "server.add.use.personal": "개인",
   "server.add.use.work": "업무",
   "server.add.license.people": "업무 사용 인원",
-  "server.add.license.minimum": { other: "현재 {count}명이 서버를 사용하고 있어 이보다 적게 선택할 수 없습니다." },
+  "server.add.license.minimum": { other: "현재 라이선스 {count}개가 할당되어 있어 이보다 적게 선택할 수 없어요." },
   "server.add.license.bundle": "묶음 −{percent}%",
   "server.add.license.included": "{license} 포함",
   "server.add.license.includedTrial": "{license} 포함, {date}까지 무료",
@@ -124,6 +139,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot이 서버를 중지하고 에이전트, 채팅, 파일을 휴지통으로 옮겨요.",
   "server.local.deleteDefaultDescription":
     "OpenBot이 다시 시작됩니다. 데이터베이스, 채팅, 에이전트 폴더를 30일간 보관한 후 시스템 휴지통으로 옮깁니다. 공유 파일, 다운로드 및 다른 서버는 그대로 유지됩니다.",
+  "server.local.deleteSharedDescription":
+    "OpenBot이 다시 시작되고 내 계정에서 이 서버를 제거합니다. 이 컴퓨터의 다른 계정이 아직 사용 중이므로 에이전트, 채팅, 파일은 이 컴퓨터에 그대로 유지됩니다.",
   "server.local.pairingHost": "Mobile Connect는 {name} 서버를 사용합니다.",
   "server.local.pairingUnavailable": "소유한 서버를 선택하여 휴대폰을 페어링하거나 휴대폰에서 로그인하세요.",
   "server.local.deletedDefault": "삭제된 로컬 서버",
@@ -131,6 +148,10 @@ export const messages = {
   "server.local.restore": "서버 복원",
   "server.local.restoreDescription":
     "OpenBot이 로컬 파일을 복원하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
+  "server.local.leftDescription":
+    "이 컴퓨터의 다른 계정이 이 서버의 에이전트, 채팅, 파일을 아직 사용하고 있습니다. 서버를 내 계정에 다시 추가할 수 있습니다.",
+  "server.local.rejoinDescription":
+    "OpenBot이 이 서버를 내 계정에 다시 표시하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
   "server.local.discard": "휴지통으로 이동",
   "server.local.discardDescription":
     "파일을 지금 시스템 휴지통으로 옮깁니다. 이후에는 OpenBot에서 이 서버를 복원할 수 없습니다.",
@@ -211,14 +232,13 @@ export const messages = {
   "server.hosted.tryAgain": "다시 시도",
   "server.role.admin": "관리자",
   "server.role.member": "멤버",
-  "server.mute.for15Minutes": "15분 동안",
-  "server.mute.for1Hour": "1시간 동안",
-  "server.mute.for3Hours": "3시간 동안",
-  "server.mute.for8Hours": "8시간 동안",
-  "server.mute.for24Hours": "24시간 동안",
-  "server.mute.untilTurnedOn": "다시 켤 때까지",
-  "server.mute.muted": "음소거됨",
-  "server.mute.mutedUntil": "{time}까지 음소거",
+  "server.pause.pause": "일시 중지",
+  "server.pause.for1Hour": "1시간 동안 일시 중지",
+  "server.pause.untilTomorrow": "내일까지 일시 중지",
+  "server.pause.resume": "다시 받기",
+  "server.pause.resumeNow": "지금 다시 받기",
+  "server.pause.paused": "일시 중지됨",
+  "server.pause.pausedUntil": "{time}까지 일시 중지됨",
   "server.notificationLevel.all": "모든 활동",
   "server.notificationLevel.needsMe": "내 입력이 필요할 때만",
   "server.notificationLevel.nothing": "없음",
@@ -244,8 +264,6 @@ export const messages = {
   "server.rail.thisComputer": "이 컴퓨터",
   "server.rail.notificationsMuted": "알림 음소거됨",
   "server.rail.actions": "서버 작업",
-  "server.rail.unmute": "서버 음소거 해제",
-  "server.rail.mute": "서버 음소거",
   "server.rail.notificationSettings": "알림 설정",
   "server.rail.settings": "서버 설정",
   "server.rail.remove": "서버 제거",
@@ -373,6 +391,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "소유자와 관리자에게 CRM 페이지를 보여 주고, 에이전트가 CRM을 읽게 하며, Stripe를 동기화합니다. 끄더라도 데이터는 남습니다.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "이 서버의 모든 멤버에게 App Studio를 보여 줍니다. 채팅으로 앱을 만들 수 있습니다. 끄더라도 앱은 남습니다. 다른 컴퓨터의 멤버는 다시 연결할 때 변경 사항을 봅니다.",
+  "server.settings.appStudioLoadFailed": "이 서버의 App Studio 설정을 불러오지 못했어요.",
   "server.settings.backgroundCompaction": "백그라운드 압축",
   "server.settings.backgroundCompactionDescription":
     "Claude와 Pi 에이전트는 작업하는 동안 압축을 준비해서 긴 채팅이 압축을 기다리지 않아요. 준비한 압축마다 모델 호출이 한 번 더 발생해요.",
@@ -459,7 +481,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "제한 없음",
   "server.settings.turnLimitsLoadFailed": "이 서버의 스레드 제한을 불러올 수 없습니다.",
   "server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
-  "server.settings.agentTaskLimitDescription": "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+  "server.settings.agentTaskLimitDescription":
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "server.settings.agentTaskLimitDefault": "기본값({count})",
   "server.settings.agentLimit": "이 서버의 에이전트",
   "server.settings.agentLimitDescription": {
@@ -483,6 +506,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "끄기",
   "server.settings.memoryReviewTurns": { other: "{count}턴마다" },
   "server.settings.memoryReviewLoadFailed": "메모리 검토 설정을 불러올 수 없었어요.",
+  "server.settings.skillLimit": "에이전트당 스킬 수",
+  "server.settings.skillLimitDescription": "이 서버의 각 에이전트가 가질 수 있는 스킬 수예요.",
+  "server.settings.skillLimitLoadFailed": "이 서버의 스킬 한도를 불러오지 못했어요.",
   "server.settings.skillLearning": "스킬 학습",
   "server.settings.skillLearningDescription": "이 서버의 에이전트가 배운 내용을 스킬로 저장할지 여부입니다.",
   "server.settings.skillLearningAutomatic": "자동",
@@ -501,6 +527,7 @@ export const messages = {
     "이 서버의 멤버, 역할, 에이전트 접근 권한 변경 내역이에요. 최신 항목이 먼저 보여요. 호스트는 최근 500개의 변경 내역을 보관해요.",
   "server.settings.remoteOnline": "호스트가 온라인이에요. 게시 여부는 소유자가 정해요.",
   "server.settings.remoteOffline": "호스트가 오프라인이에요. 게시 여부는 소유자가 정해요.",
+  "server.settings.thisComputerPublication": "로그인되어 있는 동안 OpenBot이 이 컴퓨터의 서버를 게시해요.",
   "server.settings.reachable": "온라인에서 접속할 수 있어요. 초대받은 사람만 로그인할 수 있어요.",
   "server.settings.notReachable": "온라인에서 접속할 수 없어요. 기존 멤버와 초대는 유지돼요.",
   "server.settings.notPublished": "온라인에서 접속할 수 없어요.",
@@ -517,6 +544,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "마지막 변경",
   "server.settings.hostKeyChangedDescription": "{date}. 이전 키와 새 키가 모두 이 변경에 서명했어요.",
   "server.settings.hostKeyOwnerOnly": "서버 키는 소유자만 변경할 수 있어요.",
+  "server.settings.newServerTitle": "새 서버로 만들기",
+  "server.settings.newServerDescription":
+    "이 컴퓨터를 마이그레이션 지원 등으로 다른 컴퓨터에서 복사했고, 두 컴퓨터가 서로의 서버를 보지 못할 때 사용하세요.",
+  "server.settings.newServerAction": "새 서버로 만들기",
+  "server.settings.newServerConfirmTitle": "이 컴퓨터를 새 서버로 만들까요?",
+  "server.settings.newServerConfirmDescription":
+    "이 컴퓨터에 새 서버 ID가 생겨요. 에이전트, 채팅, 파일은 여기에 그대로 남아요. 이전 서버는 멤버, 초대, 크레딧, 게시된 사이트, 웹훅 링크, 다른 서버와의 링크, Slack·Discord·Telegram 연결과 함께 다른 컴퓨터에 남아요. 새 서버에서 사람들을 다시 초대하고, 사이트를 다시 게시하고, 서버와 채팅 앱을 다시 연결하세요.",
+  "server.settings.newServerDone": "이 컴퓨터는 이제 새 서버예요",
   "server.settings.removeTitle": "서버 제거",
   "server.settings.removeDescription":
     "모든 멤버에 대해 계정 서비스에서 이 서버를 제거해요. 서버의 컴퓨터를 더 이상 사용할 수 없을 때 사용하세요.",
@@ -632,6 +667,20 @@ export const messages = {
   "server.invite.description":
     "일회용 초대는 24시간 후에 만료돼요. 영구 링크는 만료되지 않으며 링크가 있는 누구나 사용할 수 있어요.",
   "server.invite.method": "초대 방법",
+  "server.organization.owner": "이 서버는 {name}에 속해 있습니다",
+  "server.organization.access": "라이선스가 있는 사람만 참여할 수 있습니다.",
+  "server.organization.inviteDescription": "일회용 초대는 24시간 후 만료됩니다. 영구 링크는 만료되지 않습니다.",
+  "server.organization.emailHint":
+    "조직 소유자 또는 관리자만 라이선스가 없는 사람을 초대할 수 있습니다. 사용하지 않는 라이선스가 부여됩니다.",
+  "server.organization.linkHint":
+    "이미 라이선스가 있는 사람만 링크로 참여할 수 있습니다. 라이선스를 주려면 이메일로 초대하세요.",
+  "server.organization.guest": "게스트",
+  "server.organization.guestLicense": "다른 조직의 라이선스",
+  "server.organization.noLicense": "라이선스 없음",
+  "server.organization.unlicensed":
+    "라이선스가 없는 사람도 계속 접근할 수 있습니다. 설정의 결제에서 라이선스를 할당하세요.",
+  "server.organization.unlicensedAdmin":
+    "라이선스가 없는 사람도 계속 접근할 수 있습니다. 조직 관리자가 라이선스를 할당할 수 있습니다.",
   "server.invite.email": "이메일",
   "server.invite.link": "초대 링크",
   "server.invite.permaLink": "영구 링크",
@@ -652,6 +701,18 @@ export const messages = {
     "만료되지 않고 여러 번 사용할 수 있어요. 이 링크가 있는 누구나 참여할 수 있으니, 사용을 중지하려면 취소하세요.",
   "server.invite.full": {
     other: "이 서버의 멤버는 최대 {count}명이에요. 새 사람을 초대하려면 멤버를 제거하세요.",
+  },
+  "server.invite.planFull": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 결제에서 요금제를 변경하세요.",
+  },
+  "server.invite.fullLicense": {
+    other:
+      "이 서버의 멤버는 최대 {count}명이에요. 더 많은 사람을 초대하려면 설정 > 결제에서 라이선스를 추가하세요. 그러면 라이선스 1개당 한 명이 서버에 참여할 수 있어요.",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
   },
   "server.invite.qrLabel": "초대 QR 코드",
   "server.invite.qrDescription": "OpenBot 모바일에서 이 코드를 스캔하면 이 서버에 참여할 수 있어요.",
@@ -790,6 +851,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "다운로드 준비 중…",
   "server.update.dialog.downloadRunning": "{progress} · 에이전트는 계속 작업해요.",
   "server.update.dialog.downloadDone": "다운로드 완료.",
+  "server.update.dialog.downloadFailed": "마지막 다운로드에 실패했어요. 또 실패하면 호스트 관리자에게 문의하세요.",
   "server.update.dialog.restartStep": "{name} 다시 시작",
   "server.update.dialog.restartPending": "멤버의 연결이 약 1분간 끊어져요.",
   "server.update.dialog.restartWaiting": "{reasons}이(가) 끝나기를 기다리는 중이에요.",
@@ -822,8 +884,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "파일 전송",
   "server.update.reason.browserControl": "에이전트의 브라우저 제어",
   "server.update.reason.updateOperation": "다른 업데이트 단계",
+  "server.update.reason.temporarySpace": "서버의 임시 파일을 위한 여유 공간",
   "server.update.reason.initialization": "OpenBot 시작",
   "server.update.reason.openQuestion": "에이전트 질문에 대한 답변",
+  "server.update.reason.computerInUse": "컴퓨터 사용 종료",
+  "server.update.reason.unsavedWork": "저장되지 않은 텍스트나 파일",
+  "server.update.reason.openWindow": "열려 있는 OpenBot 창",
+  "server.update.reason.openTerminal": "열려 있는 터미널",
+  "server.update.reason.voiceCall": "음성 통화 또는 녹음",
+  "server.update.reason.battery": "전원 어댑터 연결",
+  "server.update.reason.routineDue": "곧 시작되는 루틴",
+  "server.update.reason.releaseCheck": "릴리스 확인",
+  "server.update.reason.clientUse": "이 서버를 사용 중인 사람",
   "server.update.reason.other": "기타 작업",
   "server.restartNotice.waitingTitle": "업데이트를 설치하기 위해 {name}이(가) 다시 시작돼요",
   "server.restartNotice.waitingVersionTitle": "OpenBot {version}을(를) 설치하기 위해 {name}이(가) 다시 시작돼요",
@@ -914,8 +986,55 @@ export const messages = {
   "server.computer.approve.computerUse": "이 컴퓨터의 마우스, 키보드, 화면 사용: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "거부",
   "server.computer.approve.allow": "허용",
-  "server.computer.approve.always": "이 에이전트 항상 허용",
+  "server.computer.approve.always": "공유를 끌 때까지 이 에이전트 허용",
   "server.settings.computerName": "컴퓨터 이름",
   "server.settings.computerNameDescription":
     "에이전트가 이 컴퓨터를 이 이름으로 불러요. 공유하는 모든 서버에 같은 이름이 보여요. 비워 두면 시스템 이름을 사용해요.",
+  "server.install.sshAddress": "SSH 주소",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint": "OpenBot이 SSH 키로 Linux 서버에 직접 설치됩니다. 또는 서버에서 이 명령을 실행하세요:",
+  "server.install.sshInstall": "SSH로 설치",
+  "server.install.sshFailed": "SSH로 OpenBot을 설치하지 못했습니다.",
+  "server.install.sshChecking": "서버 확인 중…",
+  "server.install.sshInstalling": "OpenBot 설치 중…",
+  "server.install.sshWaiting": "서버 연결을 기다리는 중…",
+  "server.install.sshConnecting": "SSH로 연결 중…",
+  "server.settings.runnerSshConnected": "{address}에 연결됨",
+  "server.settings.runnerSshConnecting": "{address}에 연결 중…",
+  "server.settings.runnerSshConnect": "연결",
+  "server.settings.sharingTitle": "공유",
+  "server.settings.sharingDescription": "다른 컴퓨터에서 에이전트를 실행합니다.",
+  "server.settings.sharingExperimental":
+    "다른 컴퓨터에서 에이전트를 실행하는 것은 실험적 기능입니다. 변경될 수 있으며 일부가 작동하지 않을 수 있습니다.",
+  "server.settings.sharingAddComputer": "컴퓨터 추가",
+  "server.settings.sharingHosts": "내 SSH 설정에서",
+  "server.settings.sharingComputers": "내 컴퓨터",
+  "server.settings.sharingHost": "IP 주소 또는 SSH 이름",
+  "server.settings.sharingPort": "포트",
+  "server.settings.sharingUser": "사용자 이름",
+  "server.settings.sharingSshHint": "OpenBot이 SSH 키로 로그인하여 그곳에 OpenBot이 있는지 확인합니다.",
+  "server.settings.sharingAdded": "{name}에 연결되었습니다.",
+  "server.settings.sharingFailed": "OpenBot이 SSH로 연결하지 못했습니다.",
+  "server.settings.sharingNotInstalled": "{address}에 OpenBot이 설치되어 있지 않습니다.",
+  "server.settings.sharingInstall": "OpenBot 설치",
+  "server.settings.sharingSignedOut": "{address}에 OpenBot이 있지만 내 계정으로 로그인되어 있지 않습니다.",
+  "server.settings.sharingSignIn": "로그인",
+  "server.settings.sharingEditComputer": "{name} 편집",
+  "server.settings.sharingIconOption": "아이콘 {number}",
+  "server.settings.sharingLookFailed": "컴퓨터를 저장할 수 없습니다.",
+  "server.settings.sharingUnknownHost":
+    "{address}에 처음 연결합니다. SSH 키는 {fingerprint}입니다. 내 컴퓨터가 맞을 때만 계속하세요.",
+  "server.settings.sharingChangedHost":
+    "{address}의 SSH 키가 이 컴퓨터가 기억하는 키와 다릅니다. 다시 설치한 뒤에는 정상입니다. 다시 설치하지 않았다면 계속하지 마세요. 새 키는 {fingerprint}입니다.",
+  "server.settings.sharingTrust": "신뢰하고 연결",
+  "server.settings.sharingFromAccount": "내 계정에서",
+  "server.settings.sharingRemoveTitle": "{name}을(를) 제거할까요?",
+  "server.settings.sharingRemoveDescription":
+    "그곳에서 실행되던 에이전트는 다시 이 컴퓨터를 사용합니다. OpenBot이 복사한 파일은 {name}에 남습니다. 다시 추가할 수 있습니다.",
+  "server.settings.sharingOverSsh": "SSH로 연결됨",
+  "server.settings.sharingDirect": "직접 연결",
+  "server.settings.sharingRelayed": "OpenBot 릴레이로 연결됨",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "직접",
+  "server.settings.sharingMapRelay": "릴레이",
 } as const satisfies PartialTranslation<typeof source>;

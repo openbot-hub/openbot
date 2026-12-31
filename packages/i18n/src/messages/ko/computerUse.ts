@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "스위치가 이미 켜져 있으면 '손쉬운 사용'에서 −로 OpenBot을 제거하고 다시 추가하세요.",
   "computerUse.permission.accessibility.pane": "손쉬운 사용",
+  "computerUse.permission.accessibility.newName":
+    "macOS 27에서는 ‘손쉬운 사용’의 이름이 ‘시스템 및 앱 보호 기능 오버라이드’입니다.",
   "computerUse.error.check": "OpenBot이 컴퓨터 제어를 확인하지 못했어요.",
   "computerUse.error.openSettings": "OpenBot이 시스템 설정을 열지 못했어요.",
   "computerUse.error.startDriver": "OpenBot이 컴퓨터 제어 드라이버를 시작하지 못했어요.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "{permission} 관리",
   "computerUse.grantLabel": "{permission} 허용",
   "computerUse.help.title": "{permission} 켜기",
+  "computerUse.help.macos27Title": "{name} 허용",
   "computerUse.help.enabled": "{permission} 켜짐",
   "computerUse.help.enableApp": "{name} 옆의 스위치를 켜세요.",
+  "computerUse.help.macos27Drag": "{name}을(를) ‘시스템 및 앱 보호 기능 오버라이드’ 목록으로 드래그하세요.",
+  "computerUse.help.alreadyListed": "이미 목록에 있나요?",
+  "computerUse.help.resetEntry": "항목 재설정",
+  "computerUse.help.resetDone": "항목을 지웠습니다. 이제 {name}을(를) 목록으로 드래그하세요.",
+  "computerUse.help.resetFailed": "OpenBot이 권한 항목을 재설정하지 못했습니다.",
   "computerUse.help.ifMissing": "앱이 없으면 목록으로 드래그하세요.",
   "computerUse.help.select": "{shortcut} 키를 눌러 영역을 선택하세요.",
   "computerUse.help.reopen": "macOS에서 요청하면 {name} 앱을 종료한 후 다시 여세요.",

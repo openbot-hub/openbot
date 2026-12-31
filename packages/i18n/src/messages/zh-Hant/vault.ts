@@ -97,10 +97,11 @@ export const messages = {
   "vault.unavailableDescription": "OpenBot 使用系統的機密儲存來加密 Vault。請先設定金鑰環，然後重新開啟此頁面。",
   "vault.unreadableTitle": "OpenBot 無法讀取 Vault",
   "vault.unreadableDescription":
-    "Vault 檔案在這台電腦上，但 OpenBot 無法解密。系統鑰匙串發生變化時可能出現這種情況。重置 Vault 可重新開始，且不含任何項目。",
+    "Vault 檔案仍然存在，但 OpenBot 無法解密。系統金鑰環被鎖定或發生變化時可能出現這種情況。請在儲存此 Vault 的電腦上解鎖金鑰環，然後退出 OpenBot 並重新開啟。只有在這樣做無效時才重置 Vault。",
   "vault.reset": "重置 Vault",
   "vault.resetTitle": "重置 Vault？",
-  "vault.resetDescription": "OpenBot 會刪除 Vault 檔案及其中所有項目。此操作無法撤銷。",
+  "vault.resetDescription":
+    "重置之前，請先解鎖系統金鑰環，然後退出 OpenBot 並重新開啟。重置會刪除 Vault 檔案及其中所有項目。此操作無法撤銷。",
   "vault.request.private": "將儲存到你的保險庫。{agent} 永遠看不到它。",
   "vault.request.privateUnnamed": "將儲存到你的保險庫。助手永遠看不到它。",
   "vault.request.addLogin": "新增登入資訊",
@@ -128,6 +129,14 @@ export const messages = {
     one: "驗證碼每 {count} 秒更換一次。網站也接受上一個驗證碼。",
     other: "驗證碼每 {count} 秒更換一次。網站也接受上一個驗證碼。",
   },
+  "vault.cardLimit.payment": "單筆付款限額（美元）",
+  "vault.cardLimit.day": "每日限額（美元）",
+  "vault.cardLimit.overDay": "超過了每日限額。",
+  "vault.cardLimit.underPayment": "低於此筆付款的金額。",
+  "vault.cardPayment.title": "向 {site} 支付 {amount}？",
+  "vault.cardPayment.noAmount": "向 {site} 付款？",
+  "vault.cardPayment.alwaysBody":
+    "助手會在這些限額內，在 {site} 和其他已批准的網站上直接使用 {card}，不再詢問。其他付款仍會在聊天中詢問你。",
   "vault.twoStep.theSite": "該網站",
   "vault.near.tab": "加密貨幣",
   "vault.near.name": "加密錢包",

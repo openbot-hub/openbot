@@ -6,6 +6,7 @@ import { WorkflowKindTile } from "@/features/workflows/components/workflow-kind-
 import { rowIndent } from "@/features/workflows/components/workflow-steps-list";
 import { stepLabel, stepStatusLabel, stepText, triggerType } from "@/features/workflows/model/workflow-steps";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { Disclosure } from "@/shared/components/disclosure";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -22,6 +23,7 @@ const STATUS_CLASS: Record<WorkflowStep["status"], string> = {
 export function WorkflowRunStepRow({
   node,
   step,
+  tries = 1,
   agents,
   busy,
   onDecide,
@@ -31,6 +33,7 @@ export function WorkflowRunStepRow({
 }: {
   node: WorkflowNode;
   step: WorkflowStep | undefined;
+  tries?: number;
   agents: readonly MobileAgent[];
   busy: boolean;
   onDecide: (step: WorkflowStep, approved: boolean) => void;
@@ -38,7 +41,7 @@ export function WorkflowRunStepRow({
   onStop: (step: WorkflowStep) => void;
   depth?: number;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [open, setOpen] = useState(false);
   const status = step?.status;
   const output = node.kind !== "image" && step?.output?.trim() ? step.output : null;
@@ -66,7 +69,11 @@ export function WorkflowRunStepRow({
             className={status ? STATUS_CLASS[status] : "text-text-secondary"}
             style={typeScale.small}
           >
-            {step ? t(stepStatusLabel(step)) : t("mobile.workflow.status.notRun")}
+            {status === "failed" && tries > 1
+              ? t("mobile.workflow.status.failedAttempt", { attempt: format.number(tries) })
+              : step
+                ? t(stepStatusLabel(step))
+                : t("mobile.workflow.status.notRun")}
           </Typography.Paragraph>
         </View>
         {step && status === "approval" ? null : (
@@ -75,6 +82,21 @@ export function WorkflowRunStepRow({
         {step?.branch ? (
           <Typography.Paragraph className="text-warning-text" style={typeScale.caption}>
             {t(step.branch === "yes" ? "mobile.workflow.run.answerYes" : "mobile.workflow.run.answerNo")}
+          </Typography.Paragraph>
+        ) : null}
+        {step?.waiting && step.startWait ? (
+          <Typography.Paragraph className="text-text-secondary" style={typeScale.caption}>
+            {step.startWait.retryAt === null
+              ? t("mobile.workflow.run.startWaitNotReady", { provider: step.startWait.provider })
+              : t("mobile.workflow.run.startWaitRetry", {
+                  provider: step.startWait.provider,
+                  time: format.date(new Date(step.startWait.retryAt), { hour: "numeric", minute: "2-digit" }),
+                })}
+          </Typography.Paragraph>
+        ) : null}
+        {step?.inputShortened ? (
+          <Typography.Paragraph className="text-warning-text" style={typeScale.caption}>
+            {t("mobile.workflow.run.inputShortened")}
           </Typography.Paragraph>
         ) : null}
         {step?.error ? (
@@ -97,13 +119,13 @@ export function WorkflowRunStepRow({
                 {open ? t("mobile.workflow.run.hideOutput") : t("mobile.workflow.run.showOutput")}
               </Typography.Paragraph>
             </Pressable>
-            {open ? (
+            <Disclosure open={open} gap={6}>
               <View className="rounded-xl bg-control px-3 py-2.5">
                 <Typography.Paragraph selectable className="text-text-secondary" style={typeScale.preview}>
                   {output}
                 </Typography.Paragraph>
               </View>
-            ) : null}
+            </Disclosure>
           </View>
         ) : null}
         {step && status === "approval" ? (

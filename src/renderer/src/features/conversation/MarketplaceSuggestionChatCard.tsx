@@ -6,13 +6,18 @@ import {
   MarketplaceSuggestionCard,
   type MarketplaceSuggestionState,
 } from "@openbot/ui/features/conversation/MarketplaceSuggestionCard";
+import { pluginNeedsMac } from "@openbot/ui/features/marketplace/marketplace-model";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
-import { marketplacePlugins } from "../settings/marketplace-plugin-source";
+import {
+  ensureMarketplacePlugins,
+  isKnownMarketplacePluginSlug,
+  marketplacePlugins,
+} from "../settings/marketplace-plugin-source";
 import { localizedPlugin } from "../settings/marketplace-plugin-text";
 import { useConversationViewScope } from "./conversation-scope";
-import { connectorConnectState, pluginConnectState } from "./marketplace-app-state";
+import { connectorConnectState, conversationMacAppsUnavailable, pluginConnectState } from "./marketplace-app-state";
 import { dismissMarketplaceSuggestion, marketplaceSuggestionDismissed } from "./marketplace-suggestion-dismissals";
 
 export interface MarketplaceSuggestionChatCardProps {
@@ -20,23 +25,49 @@ export interface MarketplaceSuggestionChatCardProps {
   appId: string;
   connectors?: ConnectorRegistry | undefined;
   mcpServers?: readonly McpServerConfig[] | undefined;
+  macAppsUnavailable: boolean;
   onOpenMarketplaceApp?: ((request: { appId: string; connect: boolean }) => void) | undefined;
 }
 
 export function marketplaceSuggestionKnown(appId: string): boolean {
-  return isConnectorId(appId) || marketplacePlugins().some((plugin) => plugin.slug === appId);
+  return isConnectorId(appId) || isKnownMarketplacePluginSlug(appId);
 }
 
 export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCardProps) {
   const { t } = useText();
   const plugin = createMemo(() => marketplacePlugins().find((candidate) => candidate.slug === props.appId));
+  const [catalogLoadState, setCatalogLoadState] = createSignal<"loading" | "ready" | "failed">(
+    untrack(() =>
+      isConnectorId(props.appId) || marketplacePlugins().some((candidate) => candidate.slug === props.appId)
+        ? "ready"
+        : "loading",
+    ),
+  );
+  createEffect(
+    () => (isConnectorId(props.appId) || plugin() !== undefined ? null : props.appId),
+    (slug) => {
+      if (!slug) {
+        setCatalogLoadState("ready");
+        return;
+      }
+      let active = true;
+      setCatalogLoadState("loading");
+      void ensureMarketplacePlugins().then((plugins) => {
+        if (!active) return;
+        setCatalogLoadState(plugins.length > 0 ? "ready" : "failed");
+      });
+      return () => {
+        active = false;
+      };
+    },
+  );
   const connector = () => {
     const id = props.appId;
     return isConnectorId(id) ? (props.connectors?.get(id) ?? { id, access: "hidden" as const }) : undefined;
   };
   const watched = createMemo(() => {
     const entry = connector();
-    return entry?.id === "whatsapp" && "controller" in entry ? entry.controller : null;
+    return entry && "controller" in entry ? entry.controller : null;
   });
   createEffect(watched, (controller) => controller?.watch());
   const listing = () => {
@@ -51,33 +82,43 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
   };
   const state = (): MarketplaceSuggestionState => {
     const entry = connector();
-    return entry ? connectorConnectState(entry, t) : pluginConnectState(plugin(), props.mcpServers ?? []);
+    if (entry) return connectorConnectState(entry, t);
+    const found = plugin();
+    if (!found) return catalogLoadState() === "loading" ? "busy" : "unavailable";
+    return pluginConnectState(found, props.mcpServers ?? [], props.macAppsUnavailable);
   };
   const name = () => {
     const known = listing();
     return known ? t(known.title) : (plugin()?.name ?? props.appId);
   };
   const open = (connect: boolean) => props.onOpenMarketplaceApp?.({ appId: props.appId, connect });
+  const needsMac = () => {
+    const found = plugin();
+    return found !== undefined && pluginNeedsMac(props, found);
+  };
   const unavailableText = () => {
-    if (connector()?.access === "local-only") return t("chat.suggestion.localOnly", { name: name() });
+    if (needsMac()) return t("marketplace.app.blocked.mac", { name: name() });
     if (props.connectors && !props.connectors.canManage()) return t("chat.suggestion.notAllowed", { name: name() });
     return t("chat.suggestion.unavailable", { name: name() });
   };
+  const ready = () => listing() !== undefined || plugin() !== undefined || catalogLoadState() === "failed";
   return (
-    <MarketplaceSuggestionCard
-      kind="app"
-      name={name()}
-      description={description()}
-      iconUrl={plugin()?.iconUrl ?? null}
-      mark={listing()?.Mark()}
-      state={state()}
-      unavailableText={unavailableText()}
-      dismissed={marketplaceSuggestionDismissed(props.messageId)}
-      onConnect={props.onOpenMarketplaceApp ? () => open(true) : undefined}
-      onOpenDetails={props.onOpenMarketplaceApp && state() !== "unavailable" ? () => open(false) : undefined}
-      onDismiss={() => dismissMarketplaceSuggestion(props.messageId, true)}
-      onRestore={() => dismissMarketplaceSuggestion(props.messageId, false)}
-    />
+    <Show when={ready()}>
+      <MarketplaceSuggestionCard
+        kind="app"
+        name={name()}
+        description={description()}
+        iconUrl={plugin()?.iconUrl ?? null}
+        mark={listing()?.Mark()}
+        state={state()}
+        unavailableText={unavailableText()}
+        dismissed={marketplaceSuggestionDismissed(props.messageId)}
+        onConnect={props.onOpenMarketplaceApp ? () => open(true) : undefined}
+        onOpenDetails={props.onOpenMarketplaceApp && state() !== "unavailable" ? () => open(false) : undefined}
+        onDismiss={() => dismissMarketplaceSuggestion(props.messageId, true)}
+        onRestore={() => dismissMarketplaceSuggestion(props.messageId, false)}
+      />
+    </Show>
   );
 }
 
@@ -92,6 +133,7 @@ export function useThreadMarketplaceSuggestionCard() {
         appId={marker.appId}
         connectors={props.connectors}
         mcpServers={mcpServers()}
+        macAppsUnavailable={conversationMacAppsUnavailable(props)}
         onOpenMarketplaceApp={props.onOpenMarketplaceApp}
       />
     );

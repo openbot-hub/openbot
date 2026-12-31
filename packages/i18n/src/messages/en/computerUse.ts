@@ -11,6 +11,8 @@ export const messages = defineMessages("computerUse", {
   "computerUse.permission.accessibility.stillMissing":
     "If the switch is already on, remove OpenBot from Accessibility with − and add it again.",
   "computerUse.permission.accessibility.pane": "Accessibility",
+  "computerUse.permission.accessibility.newName":
+    "On macOS 27, Accessibility is named “System & App Protection Override”.",
   "computerUse.error.check": "OpenBot could not check Computer Use.",
   "computerUse.error.openSettings": "OpenBot could not open System Settings.",
   "computerUse.error.startDriver": "OpenBot could not start the Computer Use driver.",
@@ -40,8 +42,14 @@ export const messages = defineMessages("computerUse", {
   "computerUse.manageLabel": "Manage {permission}",
   "computerUse.grantLabel": "Grant {permission}",
   "computerUse.help.title": "Turn on {permission}",
+  "computerUse.help.macos27Title": "Allow {name}",
   "computerUse.help.enabled": "{permission} is on",
   "computerUse.help.enableApp": "Turn on the switch next to {name}.",
+  "computerUse.help.macos27Drag": "Drag {name} into System & App Protection Override.",
+  "computerUse.help.alreadyListed": "Already in the list?",
+  "computerUse.help.resetEntry": "Reset entry",
+  "computerUse.help.resetDone": "Entry cleared. Now drag {name} into the list.",
+  "computerUse.help.resetFailed": "OpenBot could not reset the permission entry.",
   "computerUse.help.ifMissing": "If it’s missing, drag the app into the list.",
   "computerUse.help.select": "Press {shortcut} to select an area.",
   "computerUse.help.reopen": "If macOS asks, quit and reopen {name}.",

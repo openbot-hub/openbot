@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot tarda más de lo normal",
   "webClient.slowLoad.body": "Comprueba tu conexión a internet y vuelve a cargar la página.",
   "webClient.slowLoad.reload": "Recargar",
+  "webClient.oldBrowser.title": "Este navegador es demasiado antiguo para OpenBot",
+  "webClient.oldBrowser.body":
+    "Actualiza el navegador o el dispositivo y vuelve a abrir esta página. Si no hay ninguna actualización, usa OpenBot en un dispositivo más reciente.",
   "webClient.login.failed": "Error al iniciar sesión.",
   "webClient.login.requestFailed": "La solicitud de la cuenta falló.",
   "webClient.login.sessionFailed": "No se pudo comprobar esta sesión.",
@@ -42,6 +45,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} está abierto en otra pestaña",
   "webClient.otherTab.description": "OpenBot puede usar un servidor en una sola pestaña a la vez.",
   "webClient.otherTab.useHere": "Usar aquí",
+  "webClient.identityChanged.title": "{name} tiene una identidad nueva",
+  "webClient.identityChanged.description":
+    "Este navegador conoce otra identidad para {name}. Es normal cuando el propietario configura el servidor de nuevo. Pregunta al propietario antes de confiar en la nueva identidad.",
+  "webClient.identityChanged.code": "Código de la nueva identidad: {code}",
+  "webClient.identityChanged.trust": "Confiar en la nueva identidad",
   "webClient.agent.modelsFailed": "No se pudieron cargar los modelos del servidor.",
   "webClient.agent.refreshFailed":
     "Se creó el agente, pero no se pudo actualizar el espacio de trabajo. Recarga antes de intentarlo de nuevo.",
@@ -53,6 +61,10 @@ export const messages = {
     "El reconocimiento de voz no está configurado en este servidor. Su propietario o un administrador puede elegir un modelo en Ajustes del servidor → Agentes → Reconocimiento de voz.",
   "webClient.voice.notUnderstood":
     "OpenBot no pudo entender esta grabación. Habla de nuevo. Si vuelve a pasar, el propietario o un administrador de este servidor puede elegir otro modelo en Ajustes del servidor → Agentes → Reconocimiento de voz.",
+  "webClient.voice.liveTimedOut":
+    "La voz en directo de GPT no se inició a tiempo. Comprueba la conexión a internet e inténtalo de nuevo.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI no pudo iniciar la voz en directo. La causa puede ser la cuenta de ChatGPT de este servidor o un problema de OpenAI. Inténtalo de nuevo más tarde o usa otra cuenta de ChatGPT en este servidor.",
   "webClient.settings.preferences.title": "Preferencias",
   "webClient.settings.preferences.description": "Elige el idioma y los sonidos de OpenBot en este navegador.",
   "webClient.error.checkConversation": "Comprueba la conversación antes de volver a enviar.",

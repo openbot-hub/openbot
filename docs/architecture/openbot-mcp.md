@@ -12,7 +12,11 @@ tools and targets on each call. API keys and peer credentials stay valid until r
 OAuth access, invitations and authorization codes have separate time limits.
 A permitted write runs on its first submission.
 The grant digest identifies the sender in the existing mailbox. Queued work checks the grant
-again before the turn starts. Incoming task sessions omit the host's configured MCP servers.
+again before the turn starts. Incoming task sessions omit the host's configured MCP servers unless the grant explicitly includes
+the opt-in `apps` action (and even then, Computer Use and peer-server links stay excluded).
+`start_task`, `send_task_message` and published `ask_<agent>` tools also accept an optional
+`waitSeconds` (0..25) parameter to return the final answer in one call without holding the write
+permit while waiting.
 The tool router can send a request to one selected specialist through the outgoing gateway.
 A channel remains on one host. Its peers use scoped tools to participate.
 
@@ -138,6 +142,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   agents that are not hidden, also with Full access or Computer Use, and all actions except
   delegation. A exposes B to its agents as an MCP server at `http://127.0.0.1:<port>/link/<B>/mcp`
   with a local bearer token. A response is limited to 1.5 MiB.
+  A link session lasts 10 minutes. A starts to renew it 30 seconds before the end: running calls get
+  until 2 seconds before the end, and new tool calls wait for the next session. Other requests, such
+  as a tool list, use the old session while it is open. A does not repeat a
+  failed call, because it cannot know if B completed it.
 - **Private hosts.** A local adapter or peer needs an encrypted path to a joined host.
   Evaluate [Team transport](team-api.md) for this path. Its [current ticket](../../src/main/team-webrtc-host-peer.ts)
   opens a member session. A restricted ticket and routing for MCP calls are new work. Never
@@ -146,8 +154,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   out of the account service. Do not open a public port automatically.
 
 Test both the installed SDK's `2025-11-25` handshake and the `2026-07-28` per-request protocol.
-The private bridge returns method-not-found for `server/discover`. Verify SDK support before
-claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
+The private bridge returns method-not-found for `server/discover`. The local MCP servers for agents
+send every reply chunked (`src/backend/chunked-server-response.ts`): the web protection of Norton 360
+and Avast on Windows breaks a reply with `Content-Length` on a path that ends in `/mcp`. Verify SDK
+support before claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
 
 ## First working flow
 

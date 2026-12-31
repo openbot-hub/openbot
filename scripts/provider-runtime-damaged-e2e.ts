@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { existsSync, lstatSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { Effect, Result } from "effect";
-import lockValue from "../native-runtime.lock.json";
+import { AgentLifecycleFailed, AgentService } from "../src/backend/agent-service";
+import { AgentStore } from "../src/backend/agent-store";
 import { type CodexCliInfo, chooseInstalledFirst, noteManagedStartFailure, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MailboxStore } from "../src/backend/mailbox-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { ProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
-import { parseAgentRuntimeLock } from "./agent-runtime-lock";
+import { idleAgentBrowser, installFakeAgent, waitForProvider } from "./provider-fakes/host";
+import { fakeCodexRelease, sha256 } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-damaged-e2e");
 const WAIT_MS = 20_000;
@@ -28,43 +32,22 @@ interface Outcome {
   cli: string;
 }
 
-const report: { passed: boolean; outcomes: Outcome[]; error?: string } = { passed: false, outcomes: [] };
-const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+interface ChatOutcome {
+  deliveries: string[];
+  crashes: number;
+  downloads: number;
+  repaired: boolean;
+}
 
-const packageRoot = join(root, "package");
-mkdirSync(join(packageRoot, "bin"), { recursive: true });
-mkdirSync(join(packageRoot, "codex-path"), { recursive: true });
-const good = Buffer.from(`#!/bin/sh\necho "codex-cli ${VERSION}"\n`);
+const report: { passed: boolean; outcomes: Outcome[]; chats: Record<string, ChatOutcome>; error?: string } = {
+  passed: false,
+  outcomes: [],
+  chats: {},
+};
+
+const { program: good, archive, license, pinned: lock, lock: pinnedLock } = fakeCodexRelease(root, VERSION);
 const crashing = Buffer.from("#!/bin/sh\nkill -SEGV $$\n".padEnd(good.length, "#"));
 assert.equal(crashing.length, good.length, "the damaged program keeps its size");
-writeFileSync(join(packageRoot, "bin", "codex"), good);
-await chmod(join(packageRoot, "bin", "codex"), 0o755);
-writeFileSync(join(packageRoot, "bin", HOST), "host");
-writeFileSync(join(packageRoot, "codex-path", "rg"), "rg");
-writeFileSync(join(packageRoot, "codex-package.json"), JSON.stringify({ version: VERSION }));
-const archivePath = join(root, "codex.tar.gz");
-execFileSync("tar", ["-czf", archivePath, "-C", packageRoot, "bin", "codex-path", "codex-package.json"]);
-const archive = readFileSync(archivePath);
-const lock = parseAgentRuntimeLock(lockValue);
-const license = Buffer.from("Apache License 2.0 (test copy)\n");
-const pinnedLock = {
-  ...lock,
-  codex: {
-    ...lock.codex,
-    version: VERSION,
-    tag: `rust-v${VERSION}`,
-    licenseSha256: sha256(license),
-    artifacts: {
-      ...lock.codex.artifacts,
-      "linux-x64": {
-        ...lock.codex.artifacts["linux-x64"],
-        assetSha256: sha256(archive),
-        downloadBytes: archive.length,
-        installedBytes: 1_000_000,
-      },
-    },
-  },
-};
 
 function installedCodex(version: string): string {
   const executable = join(root, `system-${version}`, "codex");
@@ -162,10 +145,7 @@ class Store {
         this.program(),
         true,
         this.prefersInstalled,
-      ).pipe(
-        Effect.mapError((cause) => ({ cause })),
-        Effect.result,
-      ),
+      ).pipe(Effect.result),
     );
     const cli = Result.isSuccess(found) ? found.success.cli : null;
     this.manager.setSystemVersion("codex", cli?.source === "system" ? cli.version : null);
@@ -217,7 +197,130 @@ async function withStore(store: Store, run: (store: Store) => Promise<void>): Pr
   }
 }
 
+async function chatCrash(name: string, damaged: boolean): Promise<ChatOutcome> {
+  const version = "1.5.20";
+  const home = join(root, name);
+  const crashes = join(home, "crashes");
+  const crashing = join(home, "crashing");
+  const source = join(home, "source", "antigravity");
+  await installFakeAgent(source, "antigravity-nearly-empty-hold", {
+    FAKE_LOG: join(home, "agent.jsonl"),
+    FAKE_MODELS: "gemini-fake",
+  });
+  const crash = `echo crash >> "${crashes}"; kill -SEGV $$`;
+  const intact = readFileSync(source, "utf8").replace(
+    "#!/bin/sh\n",
+    () => `#!/bin/sh\nif [ -f "${crashing}" ] && [ "$1" != --version ]; then ${crash}; fi\n`,
+  );
+  writeFileSync(source, intact);
+  const archivePath = join(home, "antigravity.tar.gz");
+  execFileSync("tar", ["-czf", archivePath, "-C", dirname(source), "antigravity"]);
+  const release = readFileSync(archivePath);
+  const url = "https://example.test/antigravity.tar.gz";
+  const chatLock = structuredClone(lock);
+  chatLock.antigravity.version = version;
+  chatLock.antigravity.artifacts["linux-x64"] = {
+    url,
+    assetSha256: sha256(release),
+    downloadBytes: release.length,
+    installedBytes: intact.length,
+    executable: "antigravity",
+    files: { "bin/antigravity": sha256(Buffer.from(intact)) },
+  };
+  let downloads = 0;
+  const manager = new ProviderRuntimeManager({
+    root: join(home, "store"),
+    downloadRoot: join(home, "downloads"),
+    platform: "linux",
+    architecture: "x64",
+    lock: chatLock,
+    isProviderOn: (provider) => provider === "antigravity",
+    availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+    updateRuntime: (runtime, install, signal, onWait, keepsWorkingCopy) =>
+      runtime === "antigravity" && downloads > 1
+        ? agents
+            .updateProviderCli(
+              runtime,
+              () =>
+                install().pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: name, cause }))),
+              signal,
+              onWait,
+              keepsWorkingCopy,
+            )
+            .pipe(
+              Effect.asVoid,
+              Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause })),
+            )
+        : install().pipe(Effect.asVoid),
+    fetchImpl: async (input) => {
+      if (String(input instanceof Request ? input.url : input) !== url) throw new TypeError("fetch failed");
+      downloads += 1;
+      return new Response(release, { headers: { "content-length": String(release.length) } });
+    },
+  });
+  await runCauseEffect(manager.initialize());
+  await runCauseEffect(manager.downloadAndWait("antigravity"));
+  const program = join(home, "store", "antigravity", "linux-x64", version, "bin", "antigravity");
+  const userData = join(home, "user-data");
+  const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: "antigravity",
+    bundledExecutables: manager.bundledExecutables(),
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  });
+  agents.on("event", (event) => {
+    if (event.type === "status") Effect.runFork(manager.repairDamagedCopies());
+  });
+  const chat = async (agentName: string) => {
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: agentName,
+        description: "Checks a crash at the start of a chat.",
+        avatarSeed: "chat-crash",
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+    return waitForProvider(`the message of ${agentName}`, () => {
+      const status = mailbox.listQueue(agent.id).deliveries[0]?.status;
+      return status === "completed" || status === "failed" ? status : null;
+    });
+  };
+  try {
+    await runCauseEffect(agents.initialize());
+    const deliveries: string[] = [await chat("Before")];
+    if (damaged) writeFileSync(program, `#!/bin/sh\n${crash}\n`.padEnd(intact.length, "#"));
+    else writeFileSync(crashing, "");
+    deliveries.push(await chat("After"));
+    return {
+      deliveries,
+      crashes: existsSync(crashes) ? readFileSync(crashes, "utf8").trim().split("\n").length : 0,
+      downloads: downloads - 1,
+      repaired: damaged && readFileSync(program, "utf8") === intact,
+    };
+  } finally {
+    await runCauseEffect(agents.stop());
+    await runCauseEffect(manager.stop());
+  }
+}
+
 try {
+  process.env.HOME = root;
+  process.env.GEMINI_HOME = join(root, "gemini");
+  const [damagedChat, intactChat] = await Promise.all([
+    chatCrash("damaged-chat", true),
+    chatCrash("intact-chat", false),
+  ]);
+  report.chats = { damagedChat, intactChat };
+  assert.deepEqual(report.chats, {
+    damagedChat: { deliveries: ["completed", "completed"], crashes: 1, downloads: 1, repaired: true },
+    intactChat: { deliveries: ["completed", "failed"], crashes: 2, downloads: 0, repaired: false },
+  });
+
   const oldCodex = installedCodex(OLD_SYSTEM_VERSION);
   const sameCodex = installedCodex(VERSION);
 
@@ -274,6 +377,22 @@ try {
     await store.resolveCli();
     await store.statusEvent();
     await store.expect("a pinned copy that crashes is repaired", REPAIRED);
+  });
+
+  await withStore(new Store("pinned-codex-refused", [oldCodex], false, pinnedLock), async (store) => {
+    store.damage(Buffer.concat([Buffer.from("\x7fELF"), Buffer.alloc(good.length - 4)]));
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that Linux refuses is repaired", REPAIRED);
+  });
+
+  await withStore(new Store("pinned-codex-start-denied", [oldCodex], false, pinnedLock), async (store) => {
+    const lockedInterpreter = join(root, "locked-interpreter");
+    writeFileSync(lockedInterpreter, "", { mode: 0o600 });
+    store.damage(Buffer.from(`#!${lockedInterpreter}\n`));
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that may not start is repaired", REPAIRED);
   });
 
   await withStore(new Store("pinned-codex-manifest", [oldCodex], false, pinnedLock), async (store) => {

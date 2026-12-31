@@ -9,11 +9,14 @@ import {
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_NAMING_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-naming-v1";
-import { AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { AGENT_ERROR_LINK_CAPABILITY, AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { ROUTINE_CARDS_CAPABILITY, ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseStopRoutineRun } from "../ipc/agent-inputs";
@@ -27,10 +30,23 @@ import {
   requireAgentLevel,
   requireListedAgent,
   stringField,
+  threadSnapshotWithin,
+  WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
 
 export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>): AgentTask {
-  const { naming, liveMeeting, routineId, routineThreadOpened, activeRoutineCards, ...rest } = task;
+  const {
+    naming,
+    liveMeeting,
+    startedByAgentId,
+    continuedAnswerId,
+    errorLink,
+    routineId,
+    routineThreadOpened,
+    activeRoutineCards,
+    model,
+    ...rest
+  } = task;
   const held = task.hold === "sign-in" && !capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY);
   const named = naming === true && capabilities.has(AGENT_THREAD_NAMING_CAPABILITY);
   const meeting = liveMeeting === true && capabilities.has(AGENT_MEET_RECOVERY_CAPABILITY);
@@ -46,6 +62,10 @@ export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>
     ...(held ? { hold: "agent-busy" } : {}),
     ...(named ? { naming } : {}),
     ...(meeting ? { liveMeeting } : {}),
+    ...(startedByAgentId && capabilities.has(TEAMMATE_THREADS_CAPABILITY) ? { startedByAgentId } : {}),
+    ...(continuedAnswerId && capabilities.has(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) ? { continuedAnswerId } : {}),
+    ...(errorLink && capabilities.has(AGENT_ERROR_LINK_CAPABILITY) ? { errorLink } : {}),
+    ...(model && capabilities.has(THREAD_MODELS_CAPABILITY) ? { model } : {}),
   };
 }
 
@@ -122,17 +142,20 @@ export async function routeAgentTasks(
     case AGENT_TASKS_ROUTES.read:
       return json(
         200,
-        conversationSnapshotForCapabilities(
-          tasks.readTask(
-            agentId,
-            taskId,
-            (capabilities.has(FEEDBACK_CHECK_CAPABILITY) || capabilities.has(ROUTINE_CARDS_CAPABILITY)) &&
-              url.searchParams.get("chat") === "1"
-              ? "chat"
-              : "background",
-            member.id,
+        threadSnapshotWithin(
+          conversationSnapshotForCapabilities(
+            tasks.readTask(
+              agentId,
+              taskId,
+              (capabilities.has(FEEDBACK_CHECK_CAPABILITY) || capabilities.has(ROUTINE_CARDS_CAPABILITY)) &&
+                url.searchParams.get("chat") === "1"
+                ? "chat"
+                : "background",
+              member.id,
+            ),
+            capabilities,
           ),
-          capabilities,
+          WEBRTC_FRAME_BODY_BUDGET,
         ),
       );
     case AGENT_TASKS_ROUTES.send:
@@ -175,7 +198,7 @@ function startTask(
   agentId: string,
   body: DynamicRecord,
   member: TeamMemberSummary,
-  fromChrome: boolean,
+  fromChrome: string | null,
 ) {
   return runCauseEffect(
     tasks.startTask(

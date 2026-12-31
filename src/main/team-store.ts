@@ -27,7 +27,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, slugifyTeamServerName } from "@openbot/contracts/validation";
+import { normalizeEmailAddress, type ServerNameIssue, serverNameIssue } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
@@ -85,6 +85,7 @@ export class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamSt
 
 interface StoredMember extends TeamMemberSummary {
   accountId?: string;
+  formerIds?: string[];
   passwordSalt?: string;
   passwordHash?: string;
 }
@@ -112,6 +113,7 @@ interface StoredTeam {
   version: 1;
   serverId: string;
   serverName: string;
+  automaticServerName?: string | undefined;
   enabledOnLaunch: boolean;
   publicKey: string;
   privateKey: string;
@@ -134,10 +136,20 @@ interface StoredKeyRotation {
   handover: HostKeyHandover;
 }
 
+export interface LeftHost {
+  accountId: string;
+  serverId: string | null;
+}
+
+interface StoredLeftHost extends LeftHost {
+  host: StoredTeam | null;
+}
+
 interface StoredTeamFile {
   version: 2;
   activeAccountId: string | null;
   hosts: StoredTeam[];
+  leftHosts?: StoredLeftHost[];
   legacyImport?: { fingerprint: string; record: StoredTeam };
   replacedHosts?: StoredTeam[];
 }
@@ -145,11 +157,23 @@ interface StoredTeamFile {
 export interface TeamIdentity {
   serverId: string;
   serverName: string;
+  chosenServerName: string | null;
   fingerprint: string;
   publicKey: string;
   enabledOnLaunch: boolean;
   logoVersion: string | null;
   appearance: ServerAppearance | null;
+}
+
+export interface NewHostIds {
+  serverId: string;
+  ownerId: string;
+}
+
+export interface NewHostIdentity {
+  previousOwnerId: string;
+  ownerId: string;
+  enabledOnLaunch: boolean;
 }
 
 export interface CreatedInvite {
@@ -181,6 +205,8 @@ export interface RemoteDirectoryMember {
   name: string | null;
   avatarUrl: string | null;
   chatColor?: AvatarColor | null;
+  licensed?: true;
+  guest?: true;
   role: TeamRole;
   status: "active" | "revoked";
   createdAt: number;
@@ -195,9 +221,12 @@ export class TeamStore {
   #state: StoredTeam | null = null;
   readonly #remoteSessions = new Map<
     string,
-    { member: TeamMemberSummary; sessionId: string; createdAt: string; sessionExpiresAt: string }
+    { member: TeamMemberSummary; sessionId: string; createdAt: string; sessionExpiresAt: string; expiresAtMs: number }
   >();
   readonly #droppedRemoteSessions = new Map<string, { member: TeamMemberSummary; until: number }>();
+  #authRevision = 0;
+  #sessionIndex: Map<string, { session: StoredSession; expiresAtMs: number }> | null = null;
+  #memberIndex: Map<string, StoredMember> | null = null;
   #writeChain: Deferred.Deferred<void> | null = null;
   #unreadableFile = false;
   #readOnly = false;
@@ -227,10 +256,8 @@ export class TeamStore {
     if (!parsed) return;
     this.#file = parsed;
     const activeAccountId = parsed.activeAccountId;
-    this.#state =
-      (activeAccountId === null
-        ? parsed.hosts.find((host) => ownerAccountId(host) === null)
-        : parsed.hosts.find((host) => ownerAccountId(host) === activeAccountId)) ?? null;
+    this.#state = parsed.hosts.find((host) => ownerAccountId(host) === activeAccountId) ?? null;
+    this.#bumpAuthRevision();
   }, Effect.provide(TeamStoreFiles.layer)).bind(this);
 
   readonly initialize = Effect.fn("TeamStore.initialize")(
@@ -248,6 +275,10 @@ export class TeamStore {
         found = true;
         if (isStoredTeamFile(parsed)) {
           this.#file = parsed;
+          if (parsed.leftHosts)
+            parsed.leftHosts = parsed.leftHosts.filter(
+              (left) => !parsed.hosts.some((host) => ownerAccountId(host) === left.accountId),
+            );
         } else if (isStoredTeam(parsed)) {
           this.#file = { version: 2, activeAccountId: ownerAccountId(parsed), hosts: [parsed] };
           migrated = true;
@@ -277,7 +308,7 @@ export class TeamStore {
           this.#file.hosts[index] = reconcileHost(baseline, mine, legacy.record);
         } else if (mine) {
           this.#file.replacedHosts = [legacy.record];
-        } else {
+        } else if (!this.leftHost(ownerAccountId(legacy.record))) {
           this.#file.hosts.push(legacy.record);
         }
         this.#file.legacyImport = { fingerprint: legacy.fingerprint, record: structuredClone(legacy.record) };
@@ -287,11 +318,8 @@ export class TeamStore {
       const importedHost = imported === undefined ? undefined : this.#file.hosts.find((h) => h.serverId === imported);
       if (importedHost) yield* this.#adoptLegacyLogoEffect(importedHost);
       const activeAccountId = this.#file.activeAccountId;
-      this.#state =
-        (activeAccountId === null
-          ? // A host that predates accounts, or one upgraded from a file where the owner
-            this.#file.hosts.find((host) => ownerAccountId(host) === null)
-          : this.#file.hosts.find((host) => ownerAccountId(host) === activeAccountId)) ?? null;
+      this.#state = this.#file.hosts.find((host) => ownerAccountId(host) === activeAccountId) ?? null;
+      this.#bumpAuthRevision();
       if (migrated) yield* this.#persistFileEffect();
       if (this.#state) yield* this.#pruneEffect();
     },
@@ -308,15 +336,16 @@ export class TeamStore {
         return owner !== undefined && !owner.accountId && !owner.email;
       });
       const rollback = structuredClone(this.#file);
-      this.#state =
-        hosts.find((host) => ownerAccountId(host) === user.id) ??
-        hosts.find((host) => {
-          const owner = hostOwner(host);
-          if (!owner || owner.accountId) return false;
-          return owner.email ? normalizeEmail(owner.email) === email : false;
-        }) ??
-        unbound ??
-        null;
+      this.#state = this.leftHost(user.id)
+        ? null
+        : (hosts.find((host) => ownerAccountId(host) === user.id) ??
+          hosts.find((host) => {
+            const owner = hostOwner(host);
+            if (!owner || owner.accountId) return false;
+            return owner.email ? normalizeEmail(owner.email) === email : false;
+          }) ??
+          unbound ??
+          null);
       this.#file.activeAccountId = user.id;
       if (this.#state && this.#state === unbound) {
         const owner = hostOwner(this.#state);
@@ -329,14 +358,14 @@ export class TeamStore {
         yield* remoteDecode(() => this.#applyAccount(user));
         this.#dropExpired(this.#state);
       }
-      return yield* Effect.gen({ self: this }, function* () {
-        yield* this.#recordActiveAccountEffect();
-      }).pipe(
-        Effect.catch(({ cause: error }) =>
+      this.#bumpAuthRevision();
+      return yield* this.#recordActiveAccountEffect().pipe(
+        Effect.catch((failure) =>
           Effect.gen({ self: this }, function* () {
             this.#file = rollback;
             this.#state = null;
-            return yield* new RemoteWorkflowError({ cause: error });
+            this.#bumpAuthRevision();
+            return yield* failure;
           }),
         ),
       );
@@ -347,6 +376,7 @@ export class TeamStore {
 
   unbindActiveHost(): void {
     this.#state = null;
+    this.#bumpAuthRevision();
   }
 
   readonly deactivate = Effect.fn("TeamStore.deactivate")(
@@ -355,14 +385,14 @@ export class TeamStore {
       const previousAccountId = this.#file.activeAccountId;
       this.#state = null;
       this.#file.activeAccountId = null;
-      return yield* Effect.gen({ self: this }, function* () {
-        yield* this.#recordActiveAccountEffect();
-      }).pipe(
-        Effect.catch(({ cause: error }) =>
+      this.#bumpAuthRevision();
+      return yield* this.#recordActiveAccountEffect().pipe(
+        Effect.catch((failure) =>
           Effect.gen({ self: this }, function* () {
             this.#state = previousState;
             this.#file.activeAccountId = previousAccountId;
-            return yield* new RemoteWorkflowError({ cause: error });
+            this.#bumpAuthRevision();
+            return yield* failure;
           }),
         ),
       );
@@ -382,8 +412,20 @@ export class TeamStore {
     return this.#state !== null;
   }
 
+  get authRevision(): number {
+    return this.#authRevision;
+  }
+
+  get anyHostSaved(): boolean {
+    return this.#file.hosts.length > 0;
+  }
+
   getIdentity(): TeamIdentity | null {
     return this.#state ? identityOf(this.#state) : null;
+  }
+
+  isInactiveHost(serverId: string): boolean {
+    return this.#file.hosts.some((host) => host !== this.#state && host.serverId === serverId);
   }
 
   getOwnerEmail(): string | null {
@@ -403,6 +445,10 @@ export class TeamStore {
     return this.#state?.members.find((member) => member.id === memberId)?.accountId ?? null;
   }
 
+  getMemberFormerIds(memberId: string | null): string[] {
+    return [...(this.#state?.members.find((member) => member.id === memberId)?.formerIds ?? [])];
+  }
+
   readonly withDefaultServerDeletion = Effect.fn("TeamStore.withDefaultServerDeletion")(
     function* (this: TeamStore, save: Effect.Effect<void, RemoteWorkflowError>) {
       yield* save;
@@ -411,10 +457,90 @@ export class TeamStore {
     (operation) => this.#queueWrite(operation),
   ).bind(this);
 
+  get sharedWithAnotherAccount(): boolean {
+    return this.#file.hosts.some((host) => host !== this.#state);
+  }
+
+  leftHost(accountId: string | null): LeftHost | null {
+    return this.#leftHost(accountId);
+  }
+
+  #leftHost(accountId: string | null): StoredLeftHost | null {
+    return this.#file.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
+
+  get unremovedLeftHosts(): { accountId: string; serverId: string }[] {
+    return (this.#file.leftHosts ?? []).flatMap(({ accountId, serverId }) =>
+      serverId === null ? [] : [{ accountId, serverId }],
+    );
+  }
+
+  leftServerId(accountId: string): string | null {
+    return this.#leftHost(accountId)?.host?.serverId ?? null;
+  }
+
+  readonly leaveSharedHost = Effect.fn("TeamStore.leaveSharedHost")(
+    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      const state = this.#state;
+      yield* remoteDecode(() => {
+        const own = this.#hostFor(user.id, normalizeEmail(user.email)) ?? null;
+        if (own !== state || this.#file.activeAccountId !== user.id || !this.sharedWithAnotherAccount)
+          throw new TeamStoreError(sourceText("error.team.serverNotActive"));
+        if (state) this.assertOwnerAccount(user);
+      });
+      const previous = this.#file;
+      this.#file = { ...previous, hosts: previous.hosts.filter((host) => host !== state) };
+      this.#state = null;
+      this.#bumpAuthRevision();
+      yield* this.#saveLeftHost(user.id, { accountId: user.id, serverId: state?.serverId ?? null, host: state }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            this.#file = previous;
+            this.#state = state;
+            this.#bumpAuthRevision();
+          }),
+        ),
+      );
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly leftHostRemoved = Effect.fn("TeamStore.leftHostRemoved")(
+    function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      const left = this.#leftHost(accountId);
+      if (left) yield* this.#saveLeftHost(accountId, { ...left, serverId: null });
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly rejoinSharedHost = Effect.fn("TeamStore.rejoinSharedHost")(
+    function* (this: TeamStore, accountId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+      const host = this.#leftHost(accountId)?.host;
+      const previous = this.#file;
+      if (host) this.#file = { ...previous, hosts: [...previous.hosts, host] };
+      yield* this.#saveLeftHost(accountId, null).pipe(
+        Effect.tapError(() => Effect.sync(() => (this.#file = previous))),
+      );
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
+  readonly #saveLeftHost = Effect.fn("TeamStore.saveLeftHost")(function* (
+    this: TeamStore,
+    accountId: string,
+    left: StoredLeftHost | null,
+  ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+    const previous = this.#file.leftHosts ?? [];
+    this.#file.leftHosts = [...previous.filter((entry) => entry.accountId !== accountId), ...(left ? [left] : [])];
+    yield* this.#persistFileEffect().pipe(Effect.tapError(() => Effect.sync(() => (this.#file.leftHosts = previous))));
+  });
+
   assertDefaultServerOwner(user: CentralAuthUser): void {
     if (this.#unreadableFile || this.#readOnly) throw new TeamStoreError(sourceText("error.team.serverFileUnreadable"));
-    if (this.#file.hosts.some((host) => host !== this.#state))
-      throw new TeamStoreError(sourceText("error.remote.localServerShared"));
+    if (this.sharedWithAnotherAccount) throw new TeamStoreError(sourceText("error.remote.localServerShared"));
     if (this.#state) this.assertOwnerAccount(user);
   }
 
@@ -468,7 +594,7 @@ export class TeamStore {
         return yield* new RemoteWorkflowError({
           cause: new TeamStoreError(sourceText("error.team.alreadyConfigured")),
         });
-      this.#state = {
+      const created: StoredTeam = {
         version: 1,
         serverId: randomUUID(),
         serverName: serverName.trim(),
@@ -491,20 +617,17 @@ export class TeamStore {
         invites: [],
         sessions: [],
       };
-      this.#file.hosts.push(this.#state);
-      const attempt3 = yield* Effect.gen({ self: this }, function* () {
-        yield* this.#persistFileEffect();
-      }).pipe(Effect.result);
-      if (Result.isFailure(attempt3)) {
-        const error = attempt3.failure.cause;
+      this.#state = created;
+      this.#file.hosts.push(created);
+      this.#bumpAuthRevision();
+      const saved = yield* this.#persistFileEffect().pipe(Effect.result);
+      if (Result.isFailure(saved)) {
         this.#file.hosts.pop();
         this.#state = null;
-        return yield* new RemoteWorkflowError({ cause: error });
+        this.#bumpAuthRevision();
+        return yield* saved.failure;
       }
-      const identity = this.getIdentity();
-      if (!identity)
-        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.identityCreateFailed")) });
-      return identity;
+      return identityOf(created);
     },
     Effect.provide(TeamStoreFiles.layer),
     Effect.uninterruptible,
@@ -516,7 +639,7 @@ export class TeamStore {
       serverName: string,
       user: CentralAuthUser,
       logo?: AvatarImageInput | null,
-      options: { serverId?: string } = {},
+      options: { serverId?: string; enabledOnLaunch?: boolean; automaticName?: boolean } = {},
     ): Effect.fn.Return<TeamIdentity, RemoteWorkflowError, TeamStoreFiles> {
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
       yield* remoteDecode(() => this.#assertNoHostFor(user.id, email));
@@ -538,15 +661,15 @@ export class TeamStore {
         }
       }).pipe(Effect.result);
       if (Result.isFailure(attempt5)) {
-        const error = attempt5.failure.cause;
         if (serverLogo) yield* this.#removeLogoEffect(serverLogo).pipe(Effect.catch(() => Effect.void));
-        return yield* new RemoteWorkflowError({ cause: error });
+        return yield* attempt5.failure;
       }
       const created: StoredTeam = {
         version: 1,
         serverId: options.serverId ?? randomUUID(),
         serverName: serverName.trim(),
-        enabledOnLaunch: false,
+        ...(options.automaticName ? { automaticServerName: serverName.trim() } : {}),
+        enabledOnLaunch: options.enabledOnLaunch ?? false,
         publicKey,
         privateKey,
         ...(serverLogo ? { serverLogo } : {}),
@@ -572,18 +695,17 @@ export class TeamStore {
       const previousAccountId = this.#file.activeAccountId;
       this.#state = created;
       this.#file.activeAccountId = user.id;
-      const attempt4 = yield* Effect.gen({ self: this }, function* () {
-        yield* this.#persistFileEffect();
-      }).pipe(Effect.result);
-      if (Result.isFailure(attempt4)) {
-        const error = attempt4.failure.cause;
+      this.#bumpAuthRevision();
+      const saved = yield* this.#persistFileEffect().pipe(Effect.result);
+      if (Result.isFailure(saved)) {
         this.#file.hosts = this.#file.hosts.filter((host) => host !== created);
         if (this.#state === created) {
           this.#state = previousState;
           this.#file.activeAccountId = previousAccountId;
         }
+        this.#bumpAuthRevision();
         if (serverLogo) yield* this.#removeLogoEffect(serverLogo).pipe(Effect.catch(() => Effect.void));
-        return yield* new RemoteWorkflowError({ cause: error });
+        return yield* saved.failure;
       }
       if (this.#state !== created) {
         return yield* new RemoteWorkflowError({
@@ -605,13 +727,11 @@ export class TeamStore {
       const serverName = input.serverName;
       if (serverName !== undefined) yield* remoteDecode(() => validateServerName(serverName));
       if (input.serverName === undefined && input.logo === undefined && input.appearance === undefined) {
-        const identity = this.getIdentity();
-        if (!identity)
-          return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.notConfigured")) });
-        return identity;
+        return identityOf(state);
       }
 
       const previousName = state.serverName;
+      const previousAutomaticName = state.automaticServerName;
       const previousLogo = state.serverLogo;
       const previousAppearance = state.serverAppearance;
       const nextLogo =
@@ -626,17 +746,18 @@ export class TeamStore {
         }
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
-      if (input.serverName !== undefined) state.serverName = input.serverName.trim();
+      if (input.serverName !== undefined) {
+        state.serverName = input.serverName.trim();
+        delete state.automaticServerName;
+      }
       if (nextLogo === undefined) delete state.serverLogo;
       else state.serverLogo = nextLogo;
       if (input.appearance === null) delete state.serverAppearance;
       else if (input.appearance !== undefined) state.serverAppearance = { ...input.appearance };
-      const attempt6 = yield* Effect.gen({ self: this }, function* () {
-        yield* this.#persistEffect();
-      }).pipe(Effect.result);
-      if (Result.isFailure(attempt6)) {
-        const error = attempt6.failure.cause;
+      const saved = yield* this.#persistEffect().pipe(Effect.result);
+      if (Result.isFailure(saved)) {
         state.serverName = previousName;
+        if (previousAutomaticName !== undefined) state.automaticServerName = previousAutomaticName;
         if (previousLogo === undefined) delete state.serverLogo;
         else state.serverLogo = previousLogo;
         if (previousAppearance === undefined) delete state.serverAppearance;
@@ -644,7 +765,7 @@ export class TeamStore {
         if (nextLogo && nextLogo.version !== previousLogo?.version) {
           yield* this.#removeLogoEffect(nextLogo).pipe(Effect.catch(() => Effect.void));
         }
-        return yield* new RemoteWorkflowError({ cause: error });
+        return yield* saved.failure;
       }
       if (previousLogo && previousLogo.version !== nextLogo?.version) {
         yield* this.#removeLogoEffect(previousLogo).pipe(Effect.catch(() => Effect.void));
@@ -743,6 +864,49 @@ export class TeamStore {
     Effect.uninterruptible,
   ).bind(this);
 
+  readonly startNewIdentity = Effect.fn("TeamStore.startNewIdentity")(
+    function* (
+      this: TeamStore,
+      ids: NewHostIds,
+    ): Effect.fn.Return<NewHostIdentity, RemoteWorkflowError, TeamStoreFiles> {
+      const state = yield* remoteDecode(() => this.#requireState());
+      const owner = hostOwner(state);
+      if (!owner)
+        return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.ownerNotLinked")) });
+      const { publicKey, privateKey } = yield* remoteDecode(() =>
+        generateKeyPairSync("ed25519", {
+          publicKeyEncoding: { type: "spki", format: "pem" },
+          privateKeyEncoding: { type: "pkcs8", format: "pem" },
+        }),
+      );
+      const previous = structuredClone(state);
+      const previousSessions = new Map(this.#remoteSessions);
+      const previousOwnerId = owner.id;
+      state.serverId = ids.serverId;
+      state.publicKey = publicKey;
+      state.privateKey = privateKey;
+      delete state.pendingKeyRotation;
+      owner.id = ids.ownerId;
+      owner.formerIds = [previousOwnerId, ...(owner.formerIds ?? [])];
+      state.members = [owner];
+      state.invites = [];
+      state.sessions = [];
+      this.#remoteSessions.clear();
+      this.#droppedRemoteSessions.clear();
+      this.#bumpAuthRevision();
+      const attempt = yield* this.#persistStateEffect(state).pipe(Effect.result);
+      if (Result.isFailure(attempt)) {
+        Object.assign(state, previous);
+        for (const [tokenHash, session] of previousSessions) this.#remoteSessions.set(tokenHash, session);
+        this.#bumpAuthRevision();
+        return yield* attempt.failure;
+      }
+      return { previousOwnerId, ownerId: owner.id, enabledOnLaunch: state.enabledOnLaunch };
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
   readonly #persistStateEffect = Effect.fn("TeamStore.persistState")(function* (
     this: TeamStore,
     state: StoredTeam,
@@ -826,6 +990,7 @@ export class TeamStore {
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
       state.enabledOnLaunch = enabled;
+      if (enabled) delete state.automaticServerName;
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -865,14 +1030,43 @@ export class TeamStore {
       if (state.serverId !== serverId) {
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
+      const storedBefore = JSON.stringify([state.members, state.sessions]);
       const remoteOwner = remoteMembers.find((member) => member.role === "owner");
       const localOwner = state.members.find((member) => member.role === "owner");
-      if (!options.keepOwner && remoteOwner && localOwner && remoteOwner.membershipId !== localOwner.id) {
-        if (state.members.some((member) => member.id === remoteOwner.membershipId)) {
+      const remapOwnerId =
+        !options.keepOwner && remoteOwner && localOwner && remoteOwner.membershipId !== localOwner.id;
+      if (remapOwnerId && state.members.some((member) => member.id === remoteOwner.membershipId)) {
+        return yield* new RemoteWorkflowError({
+          cause: new TeamStoreError(sourceText("error.team.ownerMembershipConflict")),
+        });
+      }
+      const validated: {
+        remote: RemoteDirectoryMember;
+        email: string;
+        name: string | null;
+        avatarUrl: string | null;
+        createdAt: string | null;
+      }[] = [];
+      for (const remote of remoteMembers) {
+        if (options.keepOwner && remote.role === "owner") continue;
+        const member =
+          remapOwnerId && remote.membershipId === remoteOwner.membershipId
+            ? localOwner
+            : state.members.find(
+                (candidate) => candidate.id === remote.membershipId && (!remapOwnerId || candidate !== localOwner),
+              );
+        if (!member && remote.role === "owner") {
           return yield* new RemoteWorkflowError({
-            cause: new TeamStoreError(sourceText("error.team.ownerMembershipConflict")),
+            cause: new TeamStoreError(sourceText("error.team.ownerIdentityMismatch")),
           });
         }
+        const email = yield* remoteDecode(() => normalizeEmail(remote.email));
+        const name = yield* remoteDecode(() => normalizeName(remote.name));
+        const avatarUrl = yield* remoteDecode(() => normalizeAvatarUrl(remote.avatarUrl));
+        const createdAt = member ? null : yield* remoteDecode(() => new Date(remote.createdAt).toISOString());
+        validated.push({ remote, email, name, avatarUrl, createdAt });
+      }
+      if (remapOwnerId) {
         const previousOwnerId = localOwner.id;
         localOwner.id = remoteOwner.membershipId;
         for (const session of state.sessions) {
@@ -880,32 +1074,30 @@ export class TeamStore {
         }
       }
       const remoteIds = new Set(remoteMembers.map((member) => member.membershipId));
-      for (const remote of remoteMembers) {
-        if (options.keepOwner && remote.role === "owner") continue;
+      for (const { remote, email, name, avatarUrl, createdAt } of validated) {
         const member = state.members.find((candidate) => candidate.id === remote.membershipId);
         if (!member) {
-          if (remote.role === "owner")
-            return yield* new RemoteWorkflowError({
-              cause: new TeamStoreError(sourceText("error.team.ownerIdentityMismatch")),
-            });
           state.members.push({
             id: remote.membershipId,
-            username: yield* remoteDecode(() => normalizeEmail(remote.email)),
-            email: yield* remoteDecode(() => normalizeEmail(remote.email)),
-            name: yield* remoteDecode(() => normalizeName(remote.name)),
-            avatarUrl: yield* remoteDecode(() => normalizeAvatarUrl(remote.avatarUrl)),
+            username: email,
+            email,
+            name,
+            avatarUrl,
             ...(isAvatarColor(remote.chatColor) ? { chatColor: remote.chatColor } : {}),
+            ...(remote.licensed === true ? { licensed: true } : {}),
+            ...(remote.guest === true ? { guest: true } : {}),
             role: remote.role,
             disabled: remote.status !== "active",
-            createdAt: new Date(remote.createdAt).toISOString(),
+            createdAt: createdAt ?? new Date(remote.createdAt).toISOString(),
           });
           continue;
         }
-        member.username = yield* remoteDecode(() => normalizeEmail(remote.email));
-        member.email = yield* remoteDecode(() => normalizeEmail(remote.email));
-        member.name = yield* remoteDecode(() => normalizeName(remote.name));
-        member.avatarUrl = yield* remoteDecode(() => normalizeAvatarUrl(remote.avatarUrl));
+        member.username = email;
+        member.email = email;
+        member.name = name;
+        member.avatarUrl = avatarUrl;
         applyChatColor(member, remote.chatColor);
+        applyLicense(member, remote);
         member.role = remote.role;
         member.disabled = remote.status !== "active";
       }
@@ -929,7 +1121,8 @@ export class TeamStore {
       }
       for (const [sessionId, dropped] of this.#droppedRemoteSessions)
         if (activeRoles.get(dropped.member.id) !== dropped.member.role) this.#droppedRemoteSessions.delete(sessionId);
-      yield* this.#persistEffect();
+      this.#bumpAuthRevision();
+      if (JSON.stringify([state.members, state.sessions]) !== storedBefore) yield* this.#persistEffect();
       return closed;
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -961,6 +1154,10 @@ export class TeamStore {
       );
       delete owner.passwordSalt;
       delete owner.passwordHash;
+      delete owner.formerIds;
+      if (joined?.licensed) owner.licensed = true;
+      else delete owner.licensed;
+      delete owner.guest;
       owner.id = ownerId;
       owner.accountId = user.id;
       owner.email = email;
@@ -981,12 +1178,14 @@ export class TeamStore {
           if (dropped.member.id === previousOwnerId || dropped.member.id === joined?.id)
             this.#droppedRemoteSessions.delete(sessionId);
       }
+      this.#bumpAuthRevision();
       return yield* this.#persistFileEffect().pipe(
         Effect.as(closed),
         Effect.catch((error) =>
           Effect.sync(() => {
             this.#file = rollback;
             this.#state = rollback.hosts.find((candidate) => candidate.serverId === activeServerId) ?? null;
+            this.#bumpAuthRevision();
           }).pipe(Effect.andThen(Effect.fail(error))),
         ),
       );
@@ -1003,7 +1202,8 @@ export class TeamStore {
     expiresAt?: number;
   }): AuthenticatedMember {
     const sessionToken = randomBytes(32).toString("base64url");
-    const sessionExpiresAt = new Date(input.expiresAt ?? Date.now() + SESSION_TTL_MS).toISOString();
+    const expiresAtMs = input.expiresAt ?? Date.now() + SESSION_TTL_MS;
+    const sessionExpiresAt = new Date(expiresAtMs).toISOString();
     const stored = this.#requireState().members.find((member) => member.id === input.membershipId);
     const member: TeamMemberSummary = stored
       ? { ...publicMember(stored), role: input.role, disabled: false }
@@ -1022,7 +1222,9 @@ export class TeamStore {
       sessionId: input.sessionId,
       createdAt: new Date().toISOString(),
       sessionExpiresAt,
+      expiresAtMs,
     });
+    this.#bumpAuthRevision();
     return { member: structuredClone(member), sessionToken, sessionExpiresAt };
   }
 
@@ -1033,6 +1235,7 @@ export class TeamStore {
       member = session.member;
       this.#remoteSessions.delete(tokenHash);
     }
+    if (member) this.#bumpAuthRevision();
     const now = Date.now();
     for (const [droppedId, entry] of this.#droppedRemoteSessions)
       if (entry.until <= now) this.#droppedRemoteSessions.delete(droppedId);
@@ -1059,7 +1262,7 @@ export class TeamStore {
   }
 
   getMember(memberId: string): TeamMemberSummary | null {
-    const member = this.#state?.members.find((candidate) => candidate.id === memberId);
+    const member = this.#state ? this.#authIndexes().members.get(memberId) : undefined;
     return member ? publicMember(member) : null;
   }
 
@@ -1087,8 +1290,9 @@ export class TeamStore {
     const now = Date.now();
     const remote: TeamSessionSummary[] = [];
     for (const [tokenHash, session] of this.#remoteSessions) {
-      if (Date.parse(session.sessionExpiresAt) <= now) {
+      if (!(session.expiresAtMs > now)) {
         this.#remoteSessions.delete(tokenHash);
+        this.#bumpAuthRevision();
         continue;
       }
       remote.push({
@@ -1326,17 +1530,26 @@ export class TeamStore {
   ): { member: TeamMemberSummary; sessionId: string; sessionExpiresAt: string } | null {
     if (!this.#state || !token) return null;
     const tokenHash = hashToken(token);
+    const now = Date.now();
     const remote = this.#remoteSessions.get(tokenHash);
     if (remote) {
-      if (Date.parse(remote.sessionExpiresAt) > Date.now()) return structuredClone(remote);
+      if (remote.expiresAtMs > now) {
+        return {
+          member: structuredClone(remote.member),
+          sessionId: remote.sessionId,
+          sessionExpiresAt: remote.sessionExpiresAt,
+        };
+      }
       this.#remoteSessions.delete(tokenHash);
+      this.#bumpAuthRevision();
     }
-    const session = this.#state.sessions.find(
-      (candidate) => Date.parse(candidate.expiresAt) > Date.now() && safeTextEqual(candidate.tokenHash, tokenHash),
-    );
-    if (!session) return null;
-    const member = this.#state.members.find((candidate) => candidate.id === session.memberId && !candidate.disabled);
-    return member ? { member: publicMember(member), sessionId: session.id, sessionExpiresAt: session.expiresAt } : null;
+    const { sessions, members } = this.#authIndexes();
+    const entry = sessions.get(tokenHash);
+    if (!entry || !(entry.expiresAtMs > now) || !safeTextEqual(entry.session.tokenHash, tokenHash)) return null;
+    const member = members.get(entry.session.memberId);
+    return member && !member.disabled
+      ? { member: publicMember(member), sessionId: entry.session.id, sessionExpiresAt: entry.session.expiresAt }
+      : null;
   }
 
   readonly logout = Effect.fn("TeamStore.logout")(
@@ -1344,6 +1557,7 @@ export class TeamStore {
       const state = yield* remoteDecode(() => this.#requireState());
       const tokenHash = hashToken(token);
       state.sessions = state.sessions.filter((candidate) => !safeTextEqual(candidate.tokenHash, tokenHash));
+      this.#bumpAuthRevision();
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1364,6 +1578,7 @@ export class TeamStore {
       yield* remoteDecode(() => this.#requireUnchangedState(state));
       Object.assign(member, credentials);
       state.sessions = state.sessions.filter((session) => session.memberId !== memberId);
+      this.#bumpAuthRevision();
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1394,6 +1609,7 @@ export class TeamStore {
       if (member.disabled) {
         state.sessions = state.sessions.filter((session) => session.memberId !== member.id);
       }
+      this.#bumpAuthRevision();
       yield* this.#persistEffect();
       return publicMember(member);
     },
@@ -1413,6 +1629,7 @@ export class TeamStore {
         });
       state.members = state.members.filter((candidate) => candidate.id !== memberId);
       state.sessions = state.sessions.filter((session) => session.memberId !== memberId);
+      this.#bumpAuthRevision();
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1424,6 +1641,7 @@ export class TeamStore {
       const state = yield* remoteDecode(() => this.#requireState());
       state.sessions = state.sessions.filter((session) => session.id !== sessionId);
       this.closeRemoteSession(sessionId);
+      this.#bumpAuthRevision();
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1477,6 +1695,7 @@ export class TeamStore {
     member.name = name;
     member.avatarUrl = avatarUrl;
     applyChatColor(member, user.chatColor);
+    this.#bumpAuthRevision();
     return true;
   }
 
@@ -1499,7 +1718,34 @@ export class TeamStore {
       expiresAt: sessionExpiresAt,
       createdAt: new Date().toISOString(),
     });
+    this.#bumpAuthRevision();
     return { member: publicMember(member), sessionToken, sessionExpiresAt };
+  }
+
+  #bumpAuthRevision(): void {
+    this.#authRevision += 1;
+    this.#sessionIndex = null;
+    this.#memberIndex = null;
+  }
+
+  #authIndexes(): {
+    sessions: Map<string, { session: StoredSession; expiresAtMs: number }>;
+    members: Map<string, StoredMember>;
+  } {
+    if (this.#sessionIndex && this.#memberIndex) return { sessions: this.#sessionIndex, members: this.#memberIndex };
+    const sessions = new Map<string, { session: StoredSession; expiresAtMs: number }>();
+    const members = new Map<string, StoredMember>();
+    if (this.#state) {
+      for (const session of this.#state.sessions) {
+        sessions.set(session.tokenHash, { session, expiresAtMs: Date.parse(session.expiresAt) });
+      }
+      for (const member of this.#state.members) {
+        members.set(member.id, member);
+      }
+    }
+    this.#sessionIndex = sessions;
+    this.#memberIndex = members;
+    return { sessions, members };
   }
 
   #findUsableInvite(token: string): StoredInvite | undefined {
@@ -1553,14 +1799,18 @@ export class TeamStore {
     this: TeamStore,
   ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
     if (!this.#state) return;
-    this.#dropExpired(this.#state);
+    if (!this.#dropExpired(this.#state)) return;
     yield* this.#persistEffect();
   });
 
-  #dropExpired(host: StoredTeam): void {
+  #dropExpired(host: StoredTeam): boolean {
     const now = Date.now();
+    const sessionsBefore = host.sessions.length;
+    const invitesBefore = host.invites.length;
     host.sessions = host.sessions.filter((session) => Date.parse(session.expiresAt) > now);
     host.invites = host.invites.filter((invite) => invite.usedAt !== null || Date.parse(invite.expiresAt) > now);
+    if (host.sessions.length !== sessionsBefore) this.#bumpAuthRevision();
+    return host.sessions.length !== sessionsBefore || host.invites.length !== invitesBefore;
   }
 
   readonly #persistEffect = Effect.fn("TeamStore.persist")(function* (
@@ -1652,6 +1902,13 @@ function applyChatColor(member: StoredMember, chatColor: AvatarColor | null | un
   else delete member.chatColor;
 }
 
+function applyLicense(member: StoredMember, remote: { licensed?: boolean; guest?: boolean }): void {
+  if (remote.licensed === true) member.licensed = true;
+  else delete member.licensed;
+  if (remote.guest === true) member.guest = true;
+  else delete member.guest;
+}
+
 function publicMember(member: StoredMember): TeamMemberSummary {
   return {
     id: member.id,
@@ -1660,6 +1917,8 @@ function publicMember(member: StoredMember): TeamMemberSummary {
     name: member.name ?? null,
     avatarUrl: member.avatarUrl ?? null,
     ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
+    ...(member.licensed === true ? { licensed: true } : {}),
+    ...(member.guest === true ? { guest: true } : {}),
     role: member.role,
     createdAt: member.createdAt,
     disabled: member.disabled,
@@ -1689,16 +1948,15 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
+export function serverNameIssueText(issue: ServerNameIssue): string {
+  return issue === "length"
+    ? sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName })
+    : sourceText("error.team.serverNameControlCharacters");
+}
+
 export function validateServerName(value: string): void {
-  const normalized = value.trim();
-  if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
-    throw new TeamStoreError(
-      sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName }),
-    );
-  }
-  if (slugifyTeamServerName(normalized).length < INPUT_LIMITS.serverNameMin) {
-    throw new TeamStoreError(sourceText("error.team.serverNameHostname"));
-  }
+  const issue = serverNameIssue(value);
+  if (issue) throw new TeamStoreError(serverNameIssueText(issue));
 }
 
 function validateUsername(value: string): void {
@@ -1717,6 +1975,7 @@ function identityOf(host: StoredTeam): TeamIdentity {
   return {
     serverId: host.serverId,
     serverName: host.serverName,
+    chosenServerName: host.serverName === host.automaticServerName ? null : host.serverName,
     fingerprint: fingerprint(host.publicKey),
     publicKey: host.publicKey,
     enabledOnLaunch: host.enabledOnLaunch,
@@ -1755,6 +2014,13 @@ function reconcileHost(baseline: StoredTeam, mine: StoredTeam, theirs: StoredTea
     invites: reconcileEntries(baseline.invites, mine.invites, theirs.invites),
     sessions: reconcileEntries(baseline.sessions, mine.sessions, theirs.sessions),
   };
+  const automaticServerName = pickChanged(
+    baseline.automaticServerName,
+    mine.automaticServerName,
+    theirs.automaticServerName,
+  );
+  if (automaticServerName === undefined) delete merged.automaticServerName;
+  else merged.automaticServerName = automaticServerName;
   const serverLogo = pickChanged(baseline.serverLogo, mine.serverLogo, theirs.serverLogo);
   if (serverLogo === undefined) delete merged.serverLogo;
   else merged.serverLogo = serverLogo;
@@ -1821,12 +2087,22 @@ function isStoredTeamFile(value: unknown): value is StoredTeamFile {
     (value.activeAccountId === null || isString(value.activeAccountId)) &&
     Array.isArray(value.hosts) &&
     value.hosts.every((host) => isStoredTeam(host)) &&
+    (value.leftHosts === undefined || (Array.isArray(value.leftHosts) && value.leftHosts.every(isLeftHost))) &&
     (value.legacyImport === undefined ||
       (isDynamicRecord(value.legacyImport) &&
         isString(value.legacyImport.fingerprint) &&
         isStoredTeam(value.legacyImport.record))) &&
     (value.replacedHosts === undefined ||
       (Array.isArray(value.replacedHosts) && value.replacedHosts.every((host) => isStoredTeam(host))))
+  );
+}
+
+function isLeftHost(value: unknown): value is StoredLeftHost {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.accountId) &&
+    (value.serverId === null || isString(value.serverId)) &&
+    (value.host === null || isStoredTeam(value.host))
   );
 }
 

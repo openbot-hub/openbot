@@ -2,13 +2,14 @@ import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
 import { createEffect, createSignal, For } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { IMAGE_COLLAGE } from "./chat-visual-collage";
 import {
   CDN_CHART,
   COMPARISON_MOCKUP,
-  IMAGE_COLLAGE,
   INLINE_SVG_CHART,
   INTERACTIVE_CHOICE,
   LINK_OUT,
+  OPTIONS_POPOVER,
   publishChatVisualPage,
   TALL_PAGE,
 } from "./chat-visual-fixtures";
@@ -98,6 +99,10 @@ export const ImageCollage: Story = {
 
 export const InteractiveChoice: Story = {
   args: { html: INTERACTIVE_CHOICE, title: "Pick a plan" },
+};
+
+export const OptionsPopover: Story = {
+  args: { html: OPTIONS_POPOVER, title: "Items to choose" },
 };
 
 export const Loading: Story = {

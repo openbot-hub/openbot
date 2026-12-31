@@ -29,6 +29,7 @@ export interface SiteRow {
   updated_at: number;
   expires_at: number | null;
   route_synced_at: number | null;
+  live_credit_cap?: number;
 }
 
 export interface DeploymentRow {
@@ -88,11 +89,12 @@ export const readUploadBody = Effect.fn("HostedSites.readUploadBody")(
       siteDecode(() => body.getReader()),
       (reader) =>
         Effect.gen(function* () {
-          const chunks: Uint8Array[] = [];
+          const bytes = new Uint8Array(expectedSize);
           let totalSize = 0;
           while (true) {
             const result = yield* siteCall(() => reader.read());
             if (result.done) break;
+            const start = totalSize;
             totalSize += result.value.byteLength;
             if (totalSize > expectedSize) {
               yield* siteCall(() => reader.cancel()).pipe(Effect.catch(() => Effect.void));
@@ -102,18 +104,12 @@ export const readUploadBody = Effect.fn("HostedSites.readUploadBody")(
                 "The file size does not match the manifest.",
               );
             }
-            chunks.push(result.value);
+            bytes.set(result.value, start);
           }
           if (totalSize !== expectedSize) {
             return yield* new HostedSiteInputError(400, "size_mismatch", "The file size does not match the manifest.");
           }
-          const combined = new Uint8Array(totalSize);
-          let offset = 0;
-          for (const chunk of chunks) {
-            combined.set(chunk, offset);
-            offset += chunk.byteLength;
-          }
-          return combined;
+          return bytes;
         }),
       (reader) => Effect.sync(() => reader.releaseLock()),
     ),
@@ -149,7 +145,7 @@ export function inactiveSiteError(status: SiteRow["status"]): HostedSiteInputErr
 }
 
 export function siteRouteIdentity(site: SiteRow): string {
-  return `${site.status}:${site.current_deployment_id ?? ""}:${site.expires_at ?? ""}`;
+  return `${site.status}:${site.current_deployment_id ?? ""}:${site.expires_at ?? ""}:${site.live_credit_cap ?? 0}`;
 }
 
 export function parseStoredSiteSummary(value: string): HostedSiteSummary {
@@ -184,6 +180,7 @@ export function parseStoredSiteSummary(value: string): HostedSiteSummary {
     expiresAt: parsed.expiresAt,
     updatedAt: parsed.updatedAt,
     serverId: isString(parsed.serverId) ? parsed.serverId : null,
+    ...(isNumber(parsed.liveCreditCap) ? { liveCreditCap: parsed.liveCreditCap } : {}),
   };
 }
 
@@ -209,6 +206,7 @@ export function mapSite(
     expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
     serverId: row.server_id ?? null,
+    liveCreditCap: row.live_credit_cap ?? 0,
   };
 }
 
@@ -232,11 +230,11 @@ export function hostedSitePage(
   localSiteOrigin?: string,
 ): HostedSitePage {
   if (!row || row.status === "uploading") return { state: "missing" };
-  if (row.status !== "active" || row.expires_at === null || row.expires_at <= now) return { state: "gone" };
+  if (row.status !== "active" || (row.expires_at !== null && row.expires_at <= now)) return { state: "gone" };
   return { state: "active", url: new URL(siteUrl(hostname, localSiteOrigin)).toString() };
 }
 
-function siteUrl(hostname: string, localSiteOrigin?: string): string {
+export function siteUrl(hostname: string, localSiteOrigin?: string): string {
   if (!localSiteOrigin) return `https://${hostname}`;
   const origin = new URL(localSiteOrigin);
   const label = hostname.slice(0, -`.${HOSTED_SITE_DOMAIN}`.length);
@@ -264,8 +262,10 @@ const RESERVED_PREFIXES = new Set([
   "www",
 ]);
 
-export function slugWords(value: string): string[] {
-  const words = value
+const SLUG_PADDING = ["interactive", "static", "website"];
+
+function nameWords(value: string): string[] {
+  return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/gu, "")
     .toLowerCase()
@@ -273,16 +273,26 @@ export function slugWords(value: string): string[] {
     .trim()
     .split(/\s+/u)
     .filter((word, index, all) => word.length >= 2 && !RESERVED_PREFIXES.has(word) && all.indexOf(word) === index);
-  while (words.length < 3) words.push(["interactive", "static", "website"][words.length] ?? "project");
+}
+
+export function sharedAppSlug(title: string): string {
+  return nameWords(title).slice(0, 4).join("-").slice(0, 32).replace(/-$/u, "") || "app";
+}
+
+export function slugWords(value: string): string[] {
+  const words = nameWords(value);
+  while (words.length < 3) {
+    const choices = [...SLUG_PADDING.slice(words.length), ...SLUG_PADDING];
+    words.push(choices.find((word) => !words.includes(word)) ?? "project");
+  }
   return words;
 }
 
 export function descriptiveSlug(words: string[]): string {
-  const usable = words.map((word) => word.slice(0, 14)).filter(Boolean);
-  while (usable.length < 3) usable.push(["static", "web", "project"][usable.length] ?? "page");
+  const usable = words.map((word) => word.slice(0, 14));
   let slug = usable.slice(0, 3).join("-");
   for (const word of usable.slice(3)) {
-    const next = slug ? `${slug}-${word}` : word;
+    const next = `${slug}-${word}`;
     if (next.length > 48) break;
     slug = next;
   }
@@ -293,7 +303,7 @@ export function descriptiveSlug(words: string[]): string {
     if (!extra || `${slug}-${extra}`.length > 48) break;
     slug = `${slug}-${extra}`;
   }
-  return slug.slice(0, 48).replace(/-+$/u, "");
+  return slug;
 }
 
 export function randomBase32(length: number): string {

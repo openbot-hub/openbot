@@ -4,12 +4,20 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Edytujesz wiadomość z kolejki. Zapisz lub anuluj edycję, aby mogła zostać wysłana.",
   "composer.queueEdit.cancel": "Anuluj edycję",
+  "composer.queueEdit.discardBody":
+    "Edytujesz inną wiadomość z kolejki. Niezapisane zmiany w tamtej wiadomości zostaną utracone.",
   "composer.feedbackFix.body":
     "Poprawiasz zgłoszenie #{number}. Wyślij prośbę albo anuluj, aby zostawić zgłoszenie bez zmian.",
   "composer.feedbackFix.cancel": "Anuluj",
   "composer.providerWait.offlineTitle": "Brak połączenia z internetem",
   "composer.providerWait.offline": "{provider} nie może odpowiedzieć, dopóki ten komputer nie wróci do sieci.",
   "composer.providerWait.silent": "Czas bez aktualizacji od {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Brak odpowiedzi",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} od kilku minut nic nie przysyła. Ponowienie zatrzyma tę turę i wyśle twoją wiadomość jeszcze raz.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} od kilku minut nic nie przysyła. Nie można ponowić, bo agent mógł już wykonać część pracy. Poczekaj albo go zatrzymaj.",
+  "composer.providerWait.stop": "Zatrzymaj",
   "composer.notice.dismiss": "Zamknij błąd",
   "composer.signIn.title": "Wymagane logowanie",
   "composer.signIn.body": "Zaloguj się do {provider}, aby wysyłać wiadomości.",
@@ -37,6 +45,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Wykorzystano cały limit planu {provider}. Agenci używają Twoich kredytów do odnowienia: {reset}.",
   "composer.usageLimit.creditsTitle": "Używane są kredyty",
+  "composer.usageLimit.groupResets": "Wykorzystano cały limit {provider} dla {group}. Odnowienie: {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Wykorzystano cały limit {provider} dla {group}. Wybierz inny model, aby kontynuować.",
   "composer.usageLimit.resets": "Wykorzystano cały limit {provider}. Odnowienie: {reset}.",
   "composer.usageLimit.selectModel": "Wykorzystano cały limit {provider}. Wybierz inny model, aby kontynuować.",
   "composer.usageLimit.title": "Osiągnięto limit użycia",
@@ -74,13 +85,18 @@ export const messages = {
   "composer.voice.starting": "Uruchamianie nagrywania głosu",
   "composer.voice.requesting": "Prośba o dostęp do mikrofonu",
   "composer.voice.transcribing": "Transkrypcja promptu głosowego",
+  "composer.voice.transcribingPlaceholder": "Transkrypcja nagrania…",
+  "composer.voice.textAfterStop": "Tekst pojawi się tutaj po zatrzymaniu nagrywania.",
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól OpenBot używać mikrofonu w ustawieniach systemowych.",
-  "composer.voice.noMicrophone": "Brak dostępnego mikrofonu.",
+  "composer.voice.noMicrophone":
+    "OpenBot nie znalazł mikrofonu. Podłącz mikrofon i wybierz go w ustawieniach dźwięku. Jeśli działa w innych aplikacjach, zezwól na OpenBot w programie zabezpieczającym, a potem spróbuj ponownie.",
   "composer.voice.startFailed": "OpenBot nie mógł rozpocząć nagrywania głosu.",
   "composer.voice.microphoneUnavailable":
     "OpenBot nie mógł otworzyć mikrofonu. Zamknij inne aplikacje, które go używają, sprawdź, czy jest podłączony i dozwolony w ustawieniach systemowych, a potem spróbuj ponownie.",
+  "composer.voice.microphoneDidNotStart":
+    "Mikrofon się nie uruchomił. Zamknij inne aplikacje, które używają mikrofonu lub zmieniają dźwięk tego komputera, a potem spróbuj ponownie.",
   "composer.voice.transcribeFailed": "OpenBot nie mógł przetranskrybować tego nagrania.",
   "composer.reply.toYou": "Odpowiedź na twoją wiadomość",
   "composer.reply.toAgent": "Odpowiedź na wiadomość agenta",
@@ -92,6 +108,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Załącz ponownie {name}",
   "composer.placeholder.hostSetup": "Dokończ konfigurację dostawcy na hoście, aby zacząć",
   "composer.placeholder.connectHost": "Połącz się z hostem, aby zacząć",
+  "composer.placeholder.sendLater": "Napisz wiadomość. Zostanie wysłana, gdy {server} wróci",
   "composer.placeholder.hostSleeping": "Ten serwer śpi. Naciśnij klawisz lub kliknij, aby go wybudzić",
   "composer.placeholder.hostWaking": "Wybudzanie serwera…",
   "composer.placeholder.cliSetup": "Dokończ konfigurację CLI agenta, aby zacząć",
@@ -105,11 +122,13 @@ export const messages = {
     "Sugerowana wiadomość: {text}. Naciśnij Tab, aby jej użyć, lub Esc, aby ją usunąć.",
   "composer.add.label": "Dodaj do promptu",
   "composer.add.files": "Załącz pliki",
+  "composer.add.tooltip": "Załącz pliki i nie tylko",
   "composer.add.teach": "Naucz zadania",
   "composer.add.skill": "Użyj umiejętności",
   "composer.upload.cancel": "Anuluj przesyłanie",
   "composer.upload.uploading": "Przesyłanie {name}",
   "composer.upload.progress": "{sent} z {total}",
+  "composer.upload.stalled": "Brak postępu. Sprawdź połączenie.",
   "composer.upload.failed": "Nie udało się przesłać",
   "composer.upload.retry": "Ponów {name}",
   "composer.voice.progress": "Pobieranie modelu głosowego {progress}%",
@@ -119,9 +138,23 @@ export const messages = {
     "Nagrywanie zatrzymało się po osiągnięciu limitu 10 minut. Nagrana treść jest w wiadomości.",
   "composer.voice.microphoneStopped":
     "Mikrofon przestał działać. To, co zostało powiedziane do tej chwili, jest w wiadomości.",
+  "composer.voice.leftChat":
+    "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta. Nagrana treść jest w tamtej wiadomości.",
+  "composer.voice.stopped.limit": "Nagrywanie zatrzymało się po osiągnięciu limitu 10 minut.",
+  "composer.voice.stopped.microphone": "Mikrofon przestał działać.",
+  "composer.voice.stopped.left": "Nagrywanie zatrzymało się, ponieważ dyktowana wiadomość nie jest już otwarta.",
   "composer.voice.languageNotice":
-    "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, użyj większego modelu ({size}). Tekst pojawi się wtedy po zatrzymaniu.",
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.liveLanguageNotice":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
+  "composer.voice.gptLiveNotice":
+    "Ta rozmowa głosowa używa głosu tego komputera. Głos na żywo GPT może rozmawiać z Tobą w czasie rzeczywistym z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają wtedy do OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "Głos na żywo GPT jest wyłączony. Rozmawia z Tobą w czasie rzeczywistym z logowaniem ChatGPT serwera. Twój głos, Twoje prośby i odpowiedzi agenta trafiają do OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Użyj głosu na żywo GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "Głos na żywo GPT jest włączony. Zacznie działać w następnej rozmowie głosowej.",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
   "composer.send.message": "Wyślij wiadomość",
@@ -140,6 +173,7 @@ export const messages = {
   "composer.error.editEnded": "Edycja w kolejce zakończyła się.",
   "composer.error.keepAttachments": "Nie udało się zachować tych załączników w edycji.",
   "composer.error.attachmentLimit": "Maksymalna liczba plików: {limit}.",
+  "composer.error.folderNotAttached": "Nie można załączać folderów: {name}. Załącz pliki z folderu.",
   "composer.error.queuedUnavailable": "Ta wiadomość z kolejki nie jest już dostępna.",
   "composer.error.holdQueued": "Nie udało się wstrzymać wiadomości z kolejki do edycji.",
   "composer.error.cancelEdit": "Nie udało się anulować edycji w kolejce. Spróbuj ponownie.",
@@ -153,6 +187,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Nie udało się przygotować modelu głosowego. Spróbuj ponownie.",
   "composer.voice.noSpeechRecorded": "Nie nagrano mowy.",
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
+  "composer.voice.otherLanguageOffer":
+    "Dyktowanie domyślnie instaluje angielski i wybrany język. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}” nie przesłał dźwięku.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon nie przesłał dźwięku.",
@@ -162,6 +198,7 @@ export const messages = {
     "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Otwórz ustawienia dźwięku komputera i wybierz mikrofon jako urządzenie wejściowe.",
+  "composer.voice.dictationFailed": "Nie udało się rozpocząć dyktowania.",
   "composer.voice.readFailed": "Nie udało się przeczytać odpowiedzi na głos.",
   "composer.voice.languageUnsupported":
     "Nie udało się przeczytać odpowiedzi na głos. Ten język nie jest jeszcze dostępny.",
@@ -215,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Karty przeglądarki",
   "composer.picker.section.threads": "Wątki",
   "composer.picker.section.messages": "W wiadomościach",
+  "composer.runner.label": "Działa na",
+  "composer.runner.menu": "Komputer dla tego czatu",
+  "composer.runner.copying": "Kopiowanie plików {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Wymaga aktualizacji",
+  "composer.runner.off": "Nie jest runnerem",
+  "composer.runner.noProvider": "Brak dostawcy AI",
+  "composer.runner.removed": "Usunięty komputer",
+  "composer.runner.changeFailed": "Nie udało się zmienić komputera.",
   "composer.token.tab": "Karta przeglądarki {name}",
   "composer.token.thread": "Wątek {name}",
   "composer.token.unavailableTab": "Zamknięta karta przeglądarki {name}",

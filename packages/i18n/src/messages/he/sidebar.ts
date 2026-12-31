@@ -34,6 +34,7 @@ export const messages = {
   "sidebar.tabs.label": "כרטיסיות צ׳אט",
   "sidebar.tabs.all": "הכול",
   "sidebar.tabs.edit": "עריכת כרטיסיות",
+  "sidebar.tabs.show": "הצגת כרטיסיות",
   "sidebar.order.title": "מיון צ'אטים",
   "sidebar.order.manual": "ידני",
   "sidebar.order.recent": "פעילות אחרונה",
@@ -51,6 +52,7 @@ export const messages = {
   "sidebar.topbar.forward": "קדימה",
   "sidebar.topbar.forwardTo": "קדימה אל {name}",
   "sidebar.empty.noAgents": "אין סוכנים עדיין",
+  "sidebar.empty.notConnected": "אין חיבור",
   "sidebar.empty.firstAgent": "יצירת הסוכן הראשון",
   "sidebar.section.layoutUnsupported": "השרת הזה אינו תומך בשינוי פריסת סרגל הצד.",
   "sidebar.section.actions": "פעולות בתיקייה",
@@ -145,6 +147,12 @@ export const messages = {
     two: "זקוקים לך, שני צ'אטים",
     other: "זקוקים לך, {count} צ'אטים",
   },
+  "sidebar.openRequests.title": "בקשות פתוחות",
+  "sidebar.openRequests.label": {
+    one: "זקוקים לך, בקשה פתוחה אחת",
+    two: "זקוקים לך, שתי בקשות פתוחות",
+    other: "זקוקים לך, {count} בקשות פתוחות",
+  },
   "sidebar.unread.title": "לא נקראו",
   "sidebar.unread.label": { one: "לא נקראו, צ'אט אחד", two: "לא נקראו, שני צ'אטים", other: "לא נקראו, {count} צ'אטים" },
   "sidebar.unread.actions": "פעולות לא נקראו",
@@ -169,6 +177,8 @@ export const messages = {
   "sidebar.delete.title": "למחוק את {name}?",
   "sidebar.delete.agentDescription":
     "הפעולה מסירה מהאפליקציה את הסוכן ואת שיחת OpenBot שלו. התור, הזיכרונות, השגרות וסביבת העבודה שלו נמחקים. היסטוריה שנשמרת בנפרד אצל ספק ה-CLI המחובר אינה נמחקת.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "הפעולה מסירה מהאפליקציה את הסוכן ואת שיחת OpenBot שלו. התור, הזיכרונות, השגרות וסביבת העבודה שלו נמחקים. גם ההיסטוריה של הצ'אטים שלו אצל ספק ה-CLI המחובר נמחקת. Codex רק מעביר את הצ'אטים שלו לארכיון, וחלק מהיסטוריית הספק עשוי להישאר.",
   "sidebar.delete.channelDescription":
     "הפעולה עוצרת את הערוץ. ההיסטוריה שלו נשארת בערוצים שנמחקו לצפייה בלבד. אפשר לשחזר אותו משם. הסוכנים החברים בו נשמרים.",
   "sidebar.delete.sectionDescription": "הצ'אטים והתיקיות שבתיקייה הזו עולים רמה אחת. אף סוכן או ערוץ לא נמחקים.",

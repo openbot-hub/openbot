@@ -190,12 +190,16 @@ const copyArgs = (overrides: Partial<CopyArgs> = {}): CopyArgs => ({
   onToChange: fn(),
   fromAgents: STORY_AGENT_SUMMARIES,
   toAgents: TEAM_AGENTS,
-  loadError: null,
+  fromError: null,
+  toError: null,
   phase: "idle",
   result: null,
   error: null,
   includeFiles: true,
   onIncludeFilesChange: fn(),
+  historyAvailable: true,
+  includeHistory: false,
+  onIncludeHistoryChange: fn(),
   onCopy: fn(),
   onOpenServer: fn(),
   onClose: fn(),
@@ -203,6 +207,16 @@ const copyArgs = (overrides: Partial<CopyArgs> = {}): CopyArgs => ({
 });
 
 export const Copy: Story = { name: "Copy", render: () => <CopyAgentsDialog {...copyArgs()} /> };
+
+export const CopyWithChatHistory: Story = {
+  name: "Copy: with chat history",
+  render: () => <CopyAgentsDialog {...copyArgs({ includeHistory: true })} />,
+};
+
+export const CopyOlderServer: Story = {
+  name: "Copy: a server without chat history",
+  render: () => <CopyAgentsDialog {...copyArgs({ historyAvailable: false })} />,
+};
 
 export const CopyManyAgents: Story = {
   name: "Copy: 50 agents",
@@ -216,13 +230,26 @@ export const CopyLoading: Story = {
 
 export const CopyCopying: Story = {
   name: "Copy: copying",
-  render: () => <CopyAgentsDialog {...copyArgs({ phase: "copying" })} />,
+  render: () => (
+    <CopyAgentsDialog {...copyArgs({ phase: "copying", progress: { step: "preparing", sent: 0, total: 0 } })} />
+  ),
+};
+
+export const CopyReceiving: Story = {
+  name: "Copy: receiving from a joined server",
+  render: () => (
+    <CopyAgentsDialog
+      {...copyArgs({ phase: "copying", progress: { step: "downloading", sent: 92_274_688, total: 314_691_120 } })}
+    />
+  ),
 };
 
 export const CopySending: Story = {
   name: "Copy: sending to a joined server",
   render: () => (
-    <CopyAgentsDialog {...copyArgs({ phase: "copying", progress: { sent: 184_549_376, total: 314_691_120 } })} />
+    <CopyAgentsDialog
+      {...copyArgs({ phase: "copying", progress: { step: "uploading", sent: 184_549_376, total: 314_691_120 } })}
+    />
   ),
 };
 

@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { CustomWidgetDesign, WidgetPictureInfo } from "@openbot/contracts/custom-widget-design";
+import {
+  type CustomWidgetDesign,
+  decodeWidgetPictureInfo,
+  WIDGET_DESIGN_LIMITS,
+  type WidgetPictureInfo,
+} from "@openbot/contracts/custom-widget-design";
 import {
   CUSTOM_WIDGET_LIMITS,
   type CustomWidget,
@@ -18,7 +23,9 @@ import {
 import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
+import { widgetPictureKeys } from "./agent/custom-widget-checks";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
@@ -37,6 +44,8 @@ export interface CustomWidgetPictureFile {
 export interface StoredCustomWidgetPicture extends CustomWidgetPictureFile {
   hash: string;
 }
+
+const logger = createOpenBotLogger("custom-widget-store");
 
 const PICTURE_EXTENSIONS: Record<CustomWidgetPictureType, string> = {
   "image/png": "png",
@@ -123,11 +132,24 @@ function decodeRefreshCommand(value: unknown): string | undefined {
   return value;
 }
 
+function splitStoredPictures(widget: DynamicRecord): { widget: DynamicRecord; pictures?: WidgetPictureInfo[] } {
+  const { body } = widget;
+  if (!isDynamicRecord(body) || !isDynamicRecord(body.design) || !Array.isArray(body.design.pictures))
+    return { widget };
+  const { pictures, ...design } = body.design;
+  return {
+    widget: { ...widget, body: { ...body, design } },
+    pictures: pictures.map((picture, index) => decodeWidgetPictureInfo(picture, `design.pictures[${index}]`)),
+  };
+}
+
 function decodeStoredWidget(value: unknown): StoredCustomWidget {
   if (!isDynamicRecord(value)) throw new Error("Invalid widget.");
-  const { ownerIds, refreshCommand, ...widget } = value;
+  const { ownerIds, refreshCommand, ...stored } = value;
   const command = decodeRefreshCommand(refreshCommand);
+  const { widget, pictures } = splitStoredPictures(stored);
   const decoded = decodeCustomWidget(widget);
+  if (pictures && decoded.body.layout === "design") decoded.body.design.pictures = pictures;
   if (decoded.refresh?.source === "command" && command === undefined) delete decoded.refresh;
   return {
     ...decoded,
@@ -211,6 +233,17 @@ function publicCustomWidget({
   return structuredClone(widget);
 }
 
+function widgetForPhone(widget: CustomWidget): CustomWidget {
+  if (widget.body.layout !== "design") return widget;
+  const { design } = widget.body;
+  const pictures = design.pictures ?? [];
+  if (pictures.length <= WIDGET_DESIGN_LIMITS.pictures) return widget;
+  const sent = [...widgetPictureKeys(design)]
+    .flatMap((key) => pictures.find((picture) => picture.key === key) ?? [])
+    .slice(0, WIDGET_DESIGN_LIMITS.pictures);
+  return { ...widget, body: { layout: "design", design: { ...design, pictures: sent } } };
+}
+
 export class CustomWidgetStore {
   readonly #path: string;
   readonly #pictureRoot: string;
@@ -266,6 +299,11 @@ export class CustomWidgetStore {
 
   snapshot(shown: (widget: StoredCustomWidget) => boolean): CustomWidgetSnapshot {
     return { revision: this.#state.revision, widgets: this.#state.widgets.filter(shown).map(publicCustomWidget) };
+  }
+
+  phoneSnapshot(shown: (widget: StoredCustomWidget) => boolean): CustomWidgetSnapshot {
+    const { revision, widgets } = this.snapshot(shown);
+    return { revision, widgets: widgets.map(widgetForPhone) };
   }
 
   create(input: CustomWidgetCreate): Effect.Effect<CustomWidget, StoredStateFailure> {
@@ -387,6 +425,23 @@ export class CustomWidgetStore {
     );
   }
 
+  addOwner(currentId: string, ownerId: string): Effect.Effect<void, StoredStateFailure> {
+    return this.#enqueue(
+      Effect.suspend(() => {
+        const { revision, widgets } = this.#state;
+        if (!widgets.some((widget) => widget.ownerIds.includes(currentId))) return Effect.void;
+        return this.#commit({
+          revision: revision + 1,
+          widgets: widgets.map((widget) =>
+            widget.ownerIds.includes(currentId)
+              ? { ...widget, ownerIds: [...new Set([...widget.ownerIds, ownerId])] }
+              : widget,
+          ),
+        });
+      }),
+    );
+  }
+
   remove(widgetId: string): Effect.Effect<void, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
@@ -488,7 +543,9 @@ export class CustomWidgetStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A custom widget change listener failed.", { error: toLogValue(error) });
+      }
     }
   }
 }

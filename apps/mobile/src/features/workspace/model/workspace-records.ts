@@ -31,12 +31,14 @@ export type RemoteAgent = Pick<
     Pick<
       AgentSummary,
       | "provider"
+      | "setupGuide"
       | "model"
       | "reasoningEffort"
       | "pendingRuntime"
       | "avatarUrl"
       | "notifications"
       | "workspacePath"
+      | "threadId"
       | "marketplaceSource"
     >
   > & { foreignProvider?: ForeignProviderId | undefined };
@@ -45,6 +47,7 @@ export function projectAgent(serverId: string, agent: RemoteAgent, avatarColor: 
   return {
     id: agent.id,
     serverId,
+    ...(agent.setupGuide ? { setupGuide: true } : {}),
     name: agent.name,
     title: agent.title,
     description: agent.description,
@@ -58,6 +61,7 @@ export function projectAgent(serverId: string, agent: RemoteAgent, avatarColor: 
     pendingRuntime: agent.pendingRuntime,
     notifications: agent.notifications,
     workspacePath: agent.workspacePath,
+    threadId: agent.threadId,
     avatarUrl: agent.avatarUrl ?? null,
     avatarSeed: agent.avatarSeed,
     avatarHue: agent.avatarHue,
@@ -121,6 +125,7 @@ export function decodeAgent(value: unknown): RemoteAgent {
   if (
     !isDynamicRecord(value) ||
     !isString(value.id) ||
+    (value.setupGuide !== undefined && value.setupGuide !== true) ||
     !isString(value.name) ||
     !isString(value.title) ||
     !isString(value.description) ||
@@ -133,6 +138,7 @@ export function decodeAgent(value: unknown): RemoteAgent {
   }
   return {
     id: value.id,
+    ...(value.setupGuide === true ? { setupGuide: true } : {}),
     name: value.name,
     title: value.title,
     description: value.description,
@@ -145,6 +151,7 @@ export function decodeAgent(value: unknown): RemoteAgent {
     pendingRuntime: isAgentPendingRuntime(value.pendingRuntime) ? value.pendingRuntime : undefined,
     notifications: isBoolean(value.notifications) ? value.notifications : undefined,
     workspacePath: isString(value.workspacePath) && value.workspacePath ? value.workspacePath : undefined,
+    threadId: isString(value.threadId) && value.threadId ? value.threadId : null,
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     avatarSeed: value.avatarSeed,
     avatarHue: value.avatarHue,
@@ -160,6 +167,7 @@ export function decodeAgentSummaries(value: unknown): RemoteAgent[] {
 export interface MobileConversationRead {
   unreadCount: number;
   firstUnreadMessageId: string | null;
+  throughMessageId?: string | null;
 }
 
 export function decodeConversationReads(value: unknown): Record<string, MobileConversationRead> {
@@ -175,7 +183,8 @@ export function decodeConversationReads(value: unknown): Record<string, MobileCo
       throw new Error("The server returned an invalid read state.");
     }
     const firstUnreadMessageId = isString(readState.firstUnreadMessageId) ? readState.firstUnreadMessageId : null;
-    reads[agentId] = { unreadCount: readState.unreadCount, firstUnreadMessageId };
+    const throughMessageId = isString(readState.throughMessageId) ? readState.throughMessageId : null;
+    reads[agentId] = { unreadCount: readState.unreadCount, firstUnreadMessageId, throughMessageId };
   }
   return reads;
 }

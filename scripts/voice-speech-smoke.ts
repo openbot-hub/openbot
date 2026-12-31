@@ -11,19 +11,21 @@ import {
   type SpeechVoice,
   VOICE_TURN_PAUSES,
 } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
+import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { parseSpeechInput, parseSpeechSettings } from "../src/main/ipc/voice-inputs";
 import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
-import { SUPERTONIC_MODEL_DIRECTORY } from "../src/main/voice-model-service";
 import type { VoiceSpeechHostProcess, VoiceSpeechResponse } from "../src/main/voice-speech-protocol";
 import { VoiceSpeechService } from "../src/main/voice-speech-service";
+import { bundleVoiceSpeechHost } from "./voice-model-support";
 
 const RESOURCES_ROOT = resolve(".openbot-build/voice");
 const NO_CIPHER = { canPersist: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => "" };
 const OUTPUT = resolve(".openbot-build/voice-speech-smoke");
-const HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 
 const logger = createOpenBotLogger("voice-speech-smoke");
@@ -56,10 +58,10 @@ const SAMPLES: readonly {
   },
 ];
 
-function spawnHost(): VoiceSpeechHostProcess {
-  const child = fork(HOST, [], {
+function spawnHost(hostPath: string): VoiceSpeechHostProcess {
+  const child = fork(hostPath, [], {
     execPath: ELECTRON,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: resolve("node_modules") },
     serialization: "json",
     stdio: "inherit",
   });
@@ -95,30 +97,6 @@ function responseFromJson(message: unknown): VoiceSpeechResponse {
   return { id: message.id, pcm: Uint8Array.from(bytes), sampleRate: message.sampleRate };
 }
 
-function wav({ pcm, sampleRate }: SpeechAudio): Uint8Array {
-  const header = new DataView(new ArrayBuffer(44));
-  const ascii = (offset: number, text: string) => {
-    for (let index = 0; index < text.length; index += 1) header.setUint8(offset + index, text.charCodeAt(index));
-  };
-  ascii(0, "RIFF");
-  header.setUint32(4, 36 + pcm.byteLength, true);
-  ascii(8, "WAVE");
-  ascii(12, "fmt ");
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true);
-  header.setUint16(22, 1, true);
-  header.setUint32(24, sampleRate, true);
-  header.setUint32(28, sampleRate * 2, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
-  ascii(36, "data");
-  header.setUint32(40, pcm.byteLength, true);
-  const file = new Uint8Array(44 + pcm.byteLength);
-  file.set(new Uint8Array(header.buffer), 0);
-  file.set(pcm, 44);
-  return file;
-}
-
 function levels({ pcm, sampleRate }: SpeechAudio) {
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   let loudest = 0;
@@ -141,11 +119,17 @@ async function main(): Promise<void> {
   const preferencesPath = join(preferencesDirectory, "speech-preference.json");
   const preferences = new SpeechPreferenceStore(preferencesPath);
   const freshModel = process.argv.includes("--fresh-model");
+  const hostPath = bundleVoiceSpeechHost(preferencesDirectory);
+  const speechRoot = freshModel ? preferencesDirectory : RESOURCES_ROOT;
   const speech = new VoiceSpeechService({
     resourcesRoot: RESOURCES_ROOT,
-    modelDirectory: join(freshModel ? preferencesDirectory : RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": join(speechRoot, SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": join(speechRoot, POKKA_MINI_MODEL_DIRECTORY),
+      pokka: join(speechRoot, POKKA_MODEL_DIRECTORY),
+    },
     preferences,
-    spawnHost,
+    spawnHost: () => spawnHost(hostPath),
     apiKeys: {
       elevenlabs: new VoiceApiKeyStore({ path: join(preferencesDirectory, "elevenlabs-key.json"), cipher: NO_CIPHER }),
       xai: new VoiceApiKeyStore({ path: join(preferencesDirectory, "xai-key.json"), cipher: NO_CIPHER }),
@@ -217,9 +201,6 @@ async function main(): Promise<void> {
           ...DEFAULT_SPEECH_SETTINGS,
           readReplies: true,
           voice: sample.voice,
-          speed: 1,
-          codexLive: false,
-          codexLiveVoice: null,
         }),
       );
       const startedAt = Date.now();
@@ -232,14 +213,26 @@ async function main(): Promise<void> {
       const audio = await Effect.runPromise(speech.speak(input));
       const synthesisMs = Date.now() - startedAt;
       const seconds = audio.pcm.byteLength / 2 / audio.sampleRate;
-      const { loudest, onsetMs } = levels(audio);
-      if (seconds < 1 || loudest < 0.05 || onsetMs === undefined)
+      const { loudest, onsetMs, tailMs } = levels(audio);
+      if (seconds < 0.5 || loudest < 0.05 || onsetMs === undefined || tailMs === undefined)
         throw new Error(`${sample.name} is silent or too short.`);
-      if (sample.startOfVoiceReply && (onsetMs < 20 || onsetMs > 80))
+      const [shortestOnsetMs, longestOnsetMs] = sample.startOfVoiceReply ? [20, 80] : [40, 150];
+      if (onsetMs < shortestOnsetMs || onsetMs > longestOnsetMs)
         throw new Error(`${sample.name} needs a short pause before speech. Got ${onsetMs}ms.`);
+      if (tailMs < 80 || tailMs > 250)
+        throw new Error(`${sample.name} needs a short pause after speech. Got ${tailMs}ms.`);
       const file = join(OUTPUT, `${sample.name}.wav`);
-      await writeFile(file, wav(audio));
-      results.push({ ...sample, file, sampleRate: audio.sampleRate, seconds, peak: loudest, synthesisMs, onsetMs });
+      await writeFile(file, encodeVoiceServerWav(audio.pcm, audio.sampleRate));
+      results.push({
+        ...sample,
+        file,
+        sampleRate: audio.sampleRate,
+        seconds,
+        peak: loudest,
+        synthesisMs,
+        onsetMs,
+        tailMs,
+      });
       logger.info(`${sample.name}: ${seconds.toFixed(1)}s of audio in ${synthesisMs}ms.`);
     }
     await writeFile(

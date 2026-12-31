@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Ringkas",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Longgar",
+  "settings.chatWidth.title": "Lebar obrolan",
+  "settings.chatWidth.description": "Ruang yang dipakai pesan di jendela yang lebar.",
+  "settings.chatWidth.narrow": "Sempit",
+  "settings.chatWidth.default": "Bawaan",
+  "settings.chatWidth.full": "Penuh",
   "settings.motion.title": "Gerakan",
   "settings.backgroundBlur.title": "Latar buram",
   "settings.backgroundBlur.description":
@@ -54,7 +59,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animasi ikon",
   "settings.iconAnimations.description": "Ikon memantul saat Anda mengarahkan kursor ke kontrol.",
   "settings.startupAnimation.title": "Animasi awal",
-  "settings.startupAnimation.description": "Tampilkan animasi agen saat OpenBot dibuka.",
+  "settings.startupAnimation.description": "Tampilkan animasi saat OpenBot dibuka.",
   "settings.logoColor.title": "Warna logo",
   "settings.logoColor.description": "Ditampilkan di Dock, bilah tugas, dan Dynamic Island.",
   "settings.logoColor.buildNote":
@@ -92,7 +97,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Latar jendela gagal dihapus.",
   "settings.chatColor.title": "Warna obrolan",
   "settings.chatColor.description":
-    "Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya.",
+    'Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya. Dengan "Tidak ada", gelembung pesan Anda dapat menggunakan warna agen.',
   "settings.chatColor.yours": "Warna obrolan Anda",
   "settings.chatColor.agentLabel": "Warna obrolan {name}",
   "settings.chatColor.none": "Tidak ada",
@@ -112,7 +117,7 @@ export const messages = {
   "settings.chatColor.blue": "Biru",
   "settings.bubbleStyle.title": "Gelembung pesan Anda",
   "settings.bubbleStyle.description":
-    "Saat mengobrol dengan agen, gelembung pesan Anda menggunakan warna agen. Hanya Anda yang melihatnya.",
+    'Saat mengobrol dengan agen, "Pekat" dan "Semburat" menggunakan warna obrolan Anda. Jika "Tidak ada", keduanya menggunakan warna agen. Hanya Anda yang melihat gaya ini.',
   "settings.bubbleStyle.solid": "Pekat",
   "settings.bubbleStyle.tint": "Semburat",
   "settings.bubbleStyle.classic": "Klasik",
@@ -129,6 +134,13 @@ export const messages = {
   "settings.keepAwake.title": "Cegah komputer ini tidur",
   "settings.keepAwake.description":
     "Rutinitas berjalan tepat waktu saat komputer tersambung ke listrik. Layar tetap dapat mati.",
+  "settings.keepAwakeOffer.title": "Cegah komputer ini tidur saat terhubung ke listrik?",
+  "settings.keepAwakeOffer.body":
+    "Ponsel Anda dan anggota hanya dapat menjangkau agen Anda saat komputer ini aktif. Layar tetap dapat mati. Saat memakai baterai atau saat penutupnya tertutup, komputer masih dapat tidur.",
+  "settings.keepAwakeOffer.accept": "Cegah tidur",
+  "settings.keepAwakeOffer.decline": "Tidak, terima kasih",
+  "settings.keepAwakeOffer.accepted":
+    "Komputer ini tetap aktif saat terhubung ke listrik. Anda dapat mengubahnya di Pengaturan > Perilaku aplikasi.",
   "settings.keepAwakeOnBattery.title": "Juga saat memakai baterai",
   "settings.keepAwakeOnBattery.description":
     "Cegah komputer tidur saat menggunakan baterai. Baterai akan lebih cepat habis.",
@@ -160,6 +172,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Gunakan",
   "settings.externalLinks.fallback.title": "Gagal membuka {name}",
   "settings.externalLinks.fallback.description": "Tautan dibuka di browser bawaan.",
+  "settings.linkSource.title": "Beri tahu situs bahwa Anda datang dari OpenBot",
+  "settings.linkSource.description": "Menambahkan utm_source=openbot ke tautan web yang Anda buka dari obrolan.",
   "settings.sendShortcut.title": "Pintasan kirim",
   "settings.sendShortcut.description": "Pilih tombol untuk mengirim pesan di perangkat dan browser ini.",
   "settings.chatOrder.description":
@@ -178,13 +192,18 @@ export const messages = {
     "Tampilkan Reaksi, Balas, dan Lainnya di samping pesan, serta waktu di antara pesan. Jika nonaktif, semua tindakan dan waktu muncul di bawah setiap pesan.",
   "settings.busyMessage.title": "Arahkan agen saat bekerja",
   "settings.busyMessage.description":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
+  "settings.agentAvatarStyle.description":
+    "Jika semua agen memiliki gaya yang sama, agen baru dimulai dengan gaya itu. Agen dengan gambar sendiri tetap memakai gambarnya.",
+  "settings.agentAvatarStyle.changed": "Gaya avatar diubah ke {style}",
   "settings.agentDefaults.title": "Pengaturan bawaan",
   "settings.agentDefaults.description":
     "Agen mengikuti pengaturan bawaan ini kecuali jika Anda mengubahnya untuk agen tertentu.",
   "settings.agentDefaults.value": "Bawaan: {value}",
   "settings.agentDefaults.on": "Aktif",
   "settings.agentDefaults.off": "Nonaktif",
+  "settings.agentDefaults.viewOnly": "Hanya lihat",
+  "settings.agentDefaults.full": "Penuh",
   "settings.agentDefaults.followDefault": "Bawaan ({value})",
   "settings.agentDefaults.count": "{on} dari {total} aktif",
   "settings.agentDefaults.open": "Buka {name}",
@@ -207,6 +226,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "Ubah agen dengan {model}",
   "settings.agentModels.change": { other: "Ubah {count} agen" },
   "settings.agentModels.newModel": "Model baru",
+  "settings.agentModels.keepEffort": "Pertahankan yang sekarang",
+  "settings.agentModels.effortReplaced": {
+    other: "{count} agen beralih ke {effort}, karena {model} tidak memiliki tingkat upayanya saat ini.",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} agen sudah menggunakannya." },
   "settings.agentModels.cannotUse": {
     other: "{count} agen hanya bekerja di foldernya dan tidak dapat menggunakannya.",
@@ -257,8 +280,6 @@ export const messages = {
   "settings.permissions.title": "Izin",
   "settings.notifications.whatYouHear": "Jenis notifikasi",
   "settings.notifications.allDevices": "Semua perangkat saya",
-  "settings.notifications.thisComputer": "Komputer ini",
-  "settings.notifications.thisBrowser": "Browser ini",
   "settings.notificationMatrix.muteOptions": "Opsi senyap untuk {name}",
   "settings.notificationMatrix.levelsOf": "Notifikasi dari {name}",
   "settings.notificationMatrix.levelAll": "Semua",
@@ -273,94 +294,67 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Perbarui OpenBot di server ini untuk memilih agen",
   "settings.notificationMatrix.loading": "Memuat agen…",
   "settings.notificationMatrix.loadFailed": "Gagal memuat agen di server ini.",
-  "settings.notificationRules.defaultsDescription":
-    "Aktifkan jenis notifikasi yang Anda inginkan. Ini menjadi pengaturan bawaan untuk semua server, agen, dan saluran.",
+  "settings.notifications.soundAndPreview": "Suara dan pratinjau",
+  "settings.notificationRules.notifyAbout": "Beri tahu saya tentang",
+  "settings.notificationRules.notifyAboutDetail": "Berlaku untuk semuanya, di semua perangkat Anda.",
+  "settings.notificationRules.pausedDetail": "{state}. Tidak ada yang masuk sampai saat itu.",
+  "settings.notificationRules.levelAllDetail": "Balasan, hasil, pesan, dan saat agen membutuhkan saya",
+  "settings.notificationRules.levelNothingDetail": "Senyap, kecuali pengecualian di bawah",
+  "settings.notificationRules.chooseKinds": "Pilih jenis",
+  "settings.notificationRules.chooseKindsDetail": "Aktifkan atau nonaktifkan setiap jenis notifikasi",
+  "settings.notificationRules.kindCount": "{on} dari {total} jenis",
+  "settings.notificationRules.exceptionsDescription": "Hanya untuk server, agen, atau saluran yang harus berbeda.",
+  "settings.notificationRules.removeFor": "Hapus pengecualian untuk {name}",
+  "settings.notificationRules.searchTargets": "Cari server, agen, dan saluran",
+  "settings.notificationRules.updateForPause":
+    "Perbarui OpenBot di {servers}. Sampai saat itu, pilihan ini belum berfungsi penuh di sana.",
+  "settings.notificationRules.phoneTitle": "Ponsel dan jam tangan",
+  "settings.notificationRules.phoneDetail": "Atur suara, pratinjau, dan Aktivitas Langsung di aplikasi ponsel.",
+  "settings.notificationRules.phoneSend": "Kirim ke ponsel dan jam tangan saya",
+  "settings.notificationRules.phoneAlways": "Selalu",
+  "settings.notificationRules.phoneNever": "Tidak pernah",
+  "settings.notificationRules.phoneAfterSeconds": { other: "Setelah {count} detik pergi" },
+  "settings.notificationRules.phoneAfterMinutes": { other: "Setelah {count} menit pergi" },
+  "settings.notificationRules.phoneAwayDetail":
+    "Senyap saat Anda memakai komputer. Notifikasi masuk saat Anda meninggalkannya.",
+  "settings.notificationRules.phoneAlwaysDetail": "Bersamaan dengan komputer Anda.",
+  "settings.notificationRules.phoneNeverDetail": "Ponsel dan jam tangan Anda tetap senyap.",
+  "settings.desktopNotifications.off": "Nonaktif di komputer ini.",
+  "settings.desktopNotifications.turnOn": "Aktifkan",
+  "settings.notificationRules.showMore": { other: "Tampilkan {count} lagi" },
   "settings.notificationRules.groupNeedsMe": "Saat agen memerlukan saya",
   "settings.notificationRules.groupUpdates": "Pembaruan",
-  "settings.notificationRules.groupAgents": "Agen",
   "settings.notificationRules.onlyMyAgents": "Hanya agen saya",
   "settings.notificationRules.onlyMyAgentsDetail":
     "Bisukan agen yang hanya tersedia bagi anggota lain berdasarkan peran. Ini juga membisukan pertanyaan dan permintaan persetujuan mereka.",
   "settings.notificationRules.kindInput": "Pertanyaan",
-  "settings.notificationRules.kindInputDetail": "Agen mengajukan pertanyaan dan menunggu jawaban Anda.",
   "settings.notificationRules.kindApproval": "Persetujuan",
-  "settings.notificationRules.kindApprovalDetail": "Agen menunggu izin Anda untuk menjalankan perintah.",
   "settings.notificationRules.kindSignIn": "Permintaan masuk",
-  "settings.notificationRules.kindSignInDetail": "Penyedia atau situs meminta Anda masuk.",
   "settings.notificationRules.kindBrowser": "Penyerahan kendali browser",
-  "settings.notificationRules.kindBrowserDetail": "Agen menyerahkan kendali browser kepada Anda untuk satu langkah.",
   "settings.notificationRules.kindReply": "Balasan tugas",
-  "settings.notificationRules.kindReplyDetail": "Agen menyelesaikan tugas dan membalas.",
   "settings.notificationRules.kindFailed": "Kegagalan",
-  "settings.notificationRules.kindFailedDetail": "Tugas terhenti karena kesalahan.",
   "settings.notificationRules.kindWorkflow": "Hasil rutinitas",
-  "settings.notificationRules.kindWorkflowDetail": "Rutinitas atau alur kerja selesai.",
   "settings.notificationRules.kindChannel": "Pesan saluran",
-  "settings.notificationRules.kindChannelDetail": "Ada pesan baru di saluran yang Anda ikuti.",
   "settings.notificationRules.kindThread": "Balasan utas",
-  "settings.notificationRules.kindThreadDetail": "Ada balasan di utas samping yang Anda ikuti.",
   "settings.notificationRules.exceptions": "Pengecualian",
-  "settings.notificationRules.exceptionsDescription":
-    "Server, agen, dan saluran dengan pengaturan notifikasi, perangkat, atau mode senyap sendiri.",
-  "settings.notificationRules.editFor": "Edit notifikasi untuk {name}",
   "settings.notificationRules.addException": "Tambahkan pengecualian",
-  "settings.notificationRules.wholeServer": "Seluruh server",
   "settings.notificationRules.offline": "Offline. Anda dapat mengubahnya saat server kembali online.",
   "settings.notificationRules.loadFailed": "Gagal memuat notifikasi server ini.",
   "settings.notificationRules.unknownAgent": "Agen yang dihapus",
   "settings.notificationRules.unknownChannel": "Saluran yang dihapus",
-  "settings.notificationRules.usesServer": "Mengikuti {server}: {summary}",
   "settings.notificationRules.deviceOnly": "Hanya {device}",
   "settings.notificationRules.noDevices": "Tidak ada perangkat",
-  "settings.notificationRules.betweenDevices": "Antarperangkat",
-  "settings.notificationRules.phoneWhenAway": "Kirim ke ponsel hanya saat saya pergi",
-  "settings.notificationRules.phoneWhenAwayDetail":
-    "Selama Anda menggunakan OpenBot di komputer, ponsel dan jam tangan tetap senyap. Keduanya menerima notifikasi saat Anda pergi.",
-  "settings.notificationRules.awayAfter": "Anggap pergi setelah",
-  "settings.notificationRules.awayAfterDetail": "Waktu tanpa masukan papan ketik atau mouse di komputer.",
-  "settings.notificationRules.awaySeconds": "{seconds} dtk",
-  "settings.notificationRules.awayMinutes": "{minutes} mnt",
   "settings.notificationRules.kindServer": "Server",
-  "settings.notificationRules.kindAgentOn": "Agen di {server}",
-  "settings.notificationRules.kindChannelOn": "Saluran di {server}",
   "settings.notificationRules.notifications": "Notifikasi",
   "settings.notificationRules.levelsOf": "Notifikasi dari {name}",
-  "settings.notificationRules.defaultFollows": "Opsi Bawaan mengikuti Jenis notifikasi.",
-  "settings.notificationRules.defaultUses": "Bawaan: mengikuti {server}: {summary}.",
   "settings.notificationRules.useDefault": "Gunakan bawaan",
-  "settings.notificationRules.levelDefault": "Bawaan",
-  "settings.notificationRules.levelAll": "Semua",
-  "settings.notificationRules.levelNeedsMe": "Perlu saya",
   "settings.notificationRules.levelNeedsMeDetail":
     "Pertanyaan, persetujuan, permintaan masuk, dan penyerahan kendali browser",
-  "settings.notificationRules.levelNothing": "Tidak ada",
   "settings.notificationRules.levelCustom": "Khusus",
-  "settings.notificationRules.levelCustomDetail": "Pilih tiap jenis",
-  "settings.notificationRules.sendTo": "Kirim ke",
-  "settings.notificationRules.sendToServer": "Perangkat yang menerima notifikasi dari server ini.",
-  "settings.notificationRules.sendToAgent": "Perangkat yang menerima notifikasi dari agen ini.",
-  "settings.notificationRules.sendToChannel": "Perangkat yang menerima notifikasi dari saluran ini.",
   "settings.notificationRules.deviceComputer": "Komputer",
-  "settings.notificationRules.deviceComputerDetail": "Aplikasi desktop dan browser",
   "settings.notificationRules.devicePhone": "Ponsel",
-  "settings.notificationRules.devicePhoneDetail": "Aplikasi ponsel dan jam tangan",
-  "settings.notificationRules.mute": "Bisukan",
-  "settings.notificationRules.muteFor": "Bisukan {name}",
-  "settings.notificationRules.muteServer":
-    "Mode senyap menghentikan sementara notifikasi lain dari server ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteAgent":
-    "Mode senyap menghentikan sementara notifikasi lain dari agen ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteChannel":
-    "Mode senyap menghentikan sementara notifikasi lain dari saluran ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteOff": "Nonaktif",
-  "settings.notificationRules.muteUntilTomorrow": "Hingga besok",
-  "settings.notificationRules.noteServer":
-    "Agen di server ini menggunakan pilihan ini kecuali jika memiliki pengaturan sendiri.",
-  "settings.notificationRules.noteAgent": "Juga tersedia di pengaturan agen.",
-  "settings.notificationRules.removeException": "Hapus pengecualian",
   "settings.notificationRules.olderServers": "Perbarui OpenBot di server berikut untuk menggunakan pilihan di atas.",
   "settings.desktopNotifications.title": "Notifikasi desktop",
-  "settings.desktopNotifications.description": "Tampilkan notifikasi saat agen perlu perhatian.",
   "settings.notificationPreview.title": "Tampilkan pratinjau pesan",
   "settings.notificationPreview.description": "Tampilkan bagian awal balasan atau pertanyaan agen dalam notifikasi.",
   "settings.testNotification.title": "Uji notifikasi",
@@ -389,13 +383,19 @@ export const messages = {
   "settings.notch.xwayland.title": "Perlu dimulai ulang",
   "settings.notch.xwayland.description":
     "Di Wayland, OpenBot harus menggunakan XWayland agar Dynamic Island tampil di atas aplikasi lain. Sebelum itu, Dynamic Island tidak muncul.",
+  "settings.notch.xwayland.unsupportedTitle": "Tidak tampil di desktop ini",
   "settings.notch.xwayland.unsupported":
     "Di desktop Wayland ini, Dynamic Island tidak dapat tampil di atas aplikasi lain.",
   "settings.notch.xwayland.restart": "Mulai ulang",
   "settings.notch.idle.title": "Tampilkan saat tidak aktif",
   "settings.notch.idle.description": "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif.",
+  "settings.notch.idle.descriptionNotch":
+    "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
+  "settings.notch.position.title": "Posisi",
+  "settings.notch.position.description": "Seret Dynamic Island ke mana saja di layar.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Umpan balik haptik",
   "settings.notch.haptics.description":
     "Gunakan trackpad Force Touch untuk mengonfirmasi interaksi dengan Dynamic Island.",
@@ -403,7 +403,8 @@ export const messages = {
   "settings.notch.servers.description": "Pilih server yang menampilkan item di Dynamic Island.",
   "settings.notch.servers.later": "Tampilkan server yang Anda tambahkan nanti",
   "settings.notch.size.title": "Ukuran",
-  "settings.notch.size.description": "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni.",
+  "settings.notch.size.description":
+    "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni. Dengan lebar terkecil, Dynamic Island tetap di dalam poni dan hanya menampilkan status saat Anda membukanya.",
   "settings.notch.size.reset": "Kembali ke bawaan",
   "settings.notch.size.width": "Lebar",
   "settings.notch.size.height": "Tinggi",
@@ -445,6 +446,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Sembunyikan saat tidak digunakan",
   "settings.agentDock.autoHide.description":
     "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya. Dengan pilihan “Layar” saat ini, dok tersembunyi saat jendela OpenBot berada di depan, meskipun opsi ini nonaktif.",
   "settings.agentDock.edgeStrip.title": "Tampilkan garis di tepi",
   "settings.agentDock.edgeStrip.description":
     "Garis tipis tetap terlihat di tempat dok tersembunyi. Dekatkan kursor untuk menampilkan dok. Warna akan merambat naik di sepanjang garis saat agen bertanya kepada Anda.",
@@ -470,9 +473,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Nonaktifkan",
   "settings.tab.general.title": "Umum",
   "settings.tab.general.description": "Pilih cara kerja obrolan dan data yang dibagikan OpenBot.",
-  "settings.tab.agents.title": "Agen",
-  "settings.tab.agents.description":
-    "Pilih tindakan yang boleh dilakukan agen di komputer ini jika Anda tidak menetapkan izin khusus untuk agen tersebut.",
   "settings.tab.notifications.title": "Notifikasi",
   "settings.tab.notifications.description": "Pilih cara OpenBot memberi tahu Anda.",
   "settings.tab.voice.title": "Suara",
@@ -481,6 +481,102 @@ export const messages = {
   "settings.tab.computerUse.title": "Kendali Komputer",
   "settings.tab.computerUse.description":
     "Izinkan agen OpenBot di komputer ini melihat dan menggunakan aplikasinya. Agen di server lain menggunakan komputer server tersebut.",
+  "settings.tab.glide.description": "Pilih cara Glide memulai, membalas, dan merencanakan di komputer ini.",
+  "settings.glide.permissions.title": "Izin",
+  "settings.glide.permissions.description":
+    "Glide menggunakan izin ini untuk melihat layar, menggunakan aplikasi, dan mendengar Anda.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Memungkinkan Glide mendengar permintaan yang Anda ucapkan.",
+  "settings.glide.start.title": "Saat Glide dibuka",
+  "settings.glide.talkKey.title": "Tombol tekan untuk bicara",
+  "settings.glide.talkKey.description":
+    "Dalam mode tekan untuk bicara, tahan tombol di aplikasi mana pun saat Glide terbuka di Mac dan Windows, atau saat Glide aktif di Linux. Lepaskan untuk mengirim permintaan Anda.",
+  "settings.glide.start.input.title": "Mode input",
+  "settings.glide.start.input.description":
+    "Dalam mode ketik, mikrofon tetap mati. Dalam mode tekan untuk bicara di Mac dan Windows, tahan pintasan Glide di aplikasi apa pun untuk berbicara.",
+  "settings.glide.start.screen.title": "Bagikan layar",
+  "settings.glide.start.screen.description":
+    "Glide melihat dan menggunakan layar begitu dibuka. Glide tidak meminta izin setiap kali.",
+  "settings.glide.voice.title": "Pengenalan suara",
+  "settings.glide.voice.description": "Glide menggunakan model suara dan bahasa dari pengaturan Suara.",
+  "settings.glide.reply.title": "Balasan di layar",
+  "settings.glide.replySize.title": "Ukuran teks",
+  "settings.glide.replySize.description": "Glide menggunakan ukuran ini jika model tidak memilih ukuran.",
+  "settings.glide.replySize.small": "Kecil",
+  "settings.glide.replySize.medium": "Sedang",
+  "settings.glide.replySize.large": "Besar",
+  "settings.glide.replySize.huge": "Sangat besar",
+  "settings.glide.replyColor.title": "Warna teks",
+  "settings.glide.replyColor.description": "Glide menggunakan warna ini jika model tidak memilih warna.",
+  "settings.glide.replyColor.automatic": "Otomatis",
+  "settings.glide.replyColor.white": "Putih",
+  "settings.glide.replyColor.yellow": "Kuning",
+  "settings.glide.replyColor.blue": "Biru",
+  "settings.glide.replyColor.green": "Hijau",
+  "settings.glide.replyColor.orange": "Oranye",
+  "settings.glide.replyColor.pink": "Merah muda",
+  "settings.glide.speakReplies.title": "Bacakan balasan",
+  "settings.glide.speakReplies.description":
+    "Bacakan balasan singkat Glide dengan lantang dan berhenti saat Anda berbicara.",
+  "settings.glide.choice.title": "Pengaturan model",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide menggunakan model di server aktif. Anda tidak memerlukan agen chat.",
+  "settings.glide.model.automatic": "Otomatis",
+  "settings.glide.fastMode.title": "Mode cepat",
+  "settings.glide.fastMode.description": "Model membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Dikte teks ke aplikasi mana pun di komputer ini dengan pintasan.",
+  "settings.wisper.enable.title": "Aktifkan Wisper",
+  "settings.wisper.enable.description":
+    "Tahan atau tekan tombol bicara di mana saja untuk mentranskripsi suara Anda dan menempelkannya di kursor.",
+  "settings.wisper.talkKey.title": "Tombol bicara",
+  "settings.wisper.talkKey.description": "Kombinasi tombol global yang memulai Wisper di aplikasi mana pun.",
+  "settings.wisper.mode.title": "Mode aktivasi",
+  "settings.wisper.mode.description":
+    "Pilih apakah menahan tombol saat berbicara atau menekan sekali untuk mulai dan berhenti.",
+  "settings.wisper.mode.hold": "Tahan untuk bicara",
+  "settings.wisper.mode.toggle": "Tekan untuk alih",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Pilih mikrofon yang digunakan Wisper untuk merekam.",
+  "settings.wisper.inputDevice.systemDefault": "Bawaan sistem",
+  "settings.wisper.inputDevice.unavailable": "Mikrofon tidak tersedia",
+  "settings.wisper.keepMicWarm.title": "Jaga mikrofon tetap siap",
+  "settings.wisper.keepMicWarm.description":
+    "Menjaga tangkapan audio siap dengan penyangga awal singkat agar kata pertama tidak terpotong.",
+  "settings.wisper.permissions.title": "Izin",
+  "settings.wisper.permissions.description":
+    "Wisper memerlukan izin ini untuk mendengar Anda dan menempelkan teks ke aplikasi aktif.",
+  "settings.wisper.microphone.title": "Mikrofon",
+  "settings.wisper.microphone.description": "Mengizinkan Wisper mendengar suara Anda.",
+  "settings.wisper.model.section": "Model suara",
+  "settings.wisper.model.title": "Model pengenalan",
+  "settings.wisper.model.description": "Menggunakan model suara lokal atau cloud dari pengaturan Suara.",
+  "settings.wisper.overlay.section": "Overlay dan penempelan",
+  "settings.wisper.overlayStyle.title": "Gaya overlay",
+  "settings.wisper.overlayStyle.description": "Pilih tampilan pil mengambang saat Anda mendikte.",
+  "settings.wisper.overlayStyle.full": "Penuh",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "Saat siaga",
+  "settings.wisper.idleBehavior.description":
+    "Pilih apakah pil tetap terlihat dengan gelombang tenang atau tersembunyi ke tepi bawah.",
+  "settings.wisper.idleBehavior.ambient": "Gelombang tenang",
+  "settings.wisper.idleBehavior.hide": "Sembunyikan",
+  "settings.wisper.doneHold.title": "Lama tampilan hasil",
+  "settings.wisper.doneHold.description":
+    "Berapa lama pil tetap terlihat setelah menempel agar Anda dapat membaca kecepatannya.",
+  "settings.wisper.doneHold.seconds": "{seconds} dtk",
+  "settings.wisper.pressEnter.title": "Tekan Enter setelah menempel",
+  "settings.wisper.pressEnter.description":
+    "Kirim teks yang ditempel secara langsung di aplikasi obrolan dan formulir.",
+  "settings.wisper.keepInClipboard.title": "Simpan teks di papan klip",
+  "settings.wisper.keepInClipboard.description":
+    "Biarkan teks dikte di papan klip alih-alih memulihkan salinan sebelumnya.",
+  "settings.wisper.pill.sec": "dtk",
+  "settings.wisper.pill.wpm": "kpm",
+  "settings.wisper.error.microphone": "Tidak dapat mengakses mikrofon.",
+  "settings.wisper.error.accessibility": "Izinkan Aksesibilitas untuk menempelkan teks.",
+  "settings.wisper.error.pasteFailed": "Tidak dapat menempelkan ke aplikasi aktif.",
+  "settings.wisper.error.transcriptionFailed": "Tidak dapat mentranskripsi suara Anda.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Atur cara Anda ditampilkan di OpenBot.",
   "settings.tab.mobileConnect.title": "Koneksi ponsel",
@@ -510,8 +606,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Gagal memuat pengaturan Anda.",
   "settings.preferences.saveFailed": "Gagal menyimpan pengaturan ini. Coba lagi.",
   "settings.agentSelect.placeholder": "Pilih agen",
-  "settings.agentSelect.empty": "Tidak ada agen lokal",
-  "settings.agentSelect.label": "Instal di",
   "settings.disconnect.action": "Putuskan koneksi",
   "settings.disconnect.pending": "Memutuskan koneksi…",
   "settings.mobileConnect.phones.title": "Ponsel Anda",
@@ -673,7 +767,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "Anda memiliki {count} server yang digunakan orang lain. Keluarkan pengguna lain atau alihkan kepemilikan server.",
+      "Anda memiliki {count} server yang digunakan orang lain. Di setiap server, keluarkan pengguna lain di Pengaturan server > Anggota. Jika “Alihkan kepemilikan” muncul di sana, Anda juga dapat mengalihkan server itu ke pemilik baru.",
   },
   "settings.profile.deletion.openBilling": "Buka Tagihan",
   "settings.profile.deletion.action": "Hapus akun",
@@ -703,6 +797,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Semua sesi masuk Anda di komputer dan ponsel",
   "settings.profile.deletion.dialog.deletedServers":
     "Koneksi server Anda ke OpenBot, keanggotaan Anda, dan undangan yang masih aktif",
+  "settings.profile.deletion.dialog.deletedSites": "Situs web Anda dan aplikasi Anda di “Jelajah”",
   "settings.profile.deletion.dialog.kept": "Disimpan",
   "settings.profile.deletion.dialog.keptLocal":
     "Agen, obrolan, dan file di komputer dan server Anda. Data ini tidak pernah meninggalkan perangkat tersebut.",
@@ -766,7 +861,7 @@ export const messages = {
   "settings.updates.actionFailed": "Gagal memperbarui OpenBot.",
   "settings.updates.autoInstall.title": "Instal pembaruan otomatis",
   "settings.updates.autoInstall.description":
-    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat semua agen menganggur. Koneksi anggota server Anda akan terputus sebentar.",
+    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat Anda tidak di komputer dan semua agen menganggur. OpenBot menunggu selama ada teks yang belum disimpan dan tidak pernah meminta kata sandi. Koneksi anggota server Anda akan terputus sebentar.",
   "settings.updates.idleRestart.title": "Mulai ulang OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot memulai ulang saat tidak ada agen yang bekerja. Rutinitas tetap berjalan hingga saat itu.",
@@ -778,13 +873,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Semua anggota server yang sudah masuk dapat meminta pembaruan saat komputer ini tidak aktif. Pemilik dan admin juga dapat memaksa mulai ulang.",
   "settings.hostedSites.title": "Situs yang diterbitkan",
+  "settings.hostedSites.edits": "Perubahan baru",
+  "settings.hostedSites.paused": "Dijeda",
+  "settings.hostedSites.manage": "Kelola",
+  "settings.hostedSites.manageLabel": "Kelola {title}",
+  "settings.hostedSites.delete": "Hapus situs",
   "settings.hostedSites.unavailable": "Hosting situs tidak tersedia.",
   "settings.hostedSites.usage": { other: "{used} dari {count} situs" },
-  "settings.hostedSites.expiryNote":
-    "Masa berlaku situs berakhir 30 hari setelah diterbitkan. Minta agen menerbitkan atau memperbarui situs.",
   "settings.hostedSites.empty": "Server ini belum memiliki situs. Minta agen menerbitkannya.",
-  "settings.hostedSites.expires": "Kedaluwarsa {date}",
-  "settings.hostedSites.expiryUnavailable": "Tanggal kedaluwarsa tidak tersedia",
+  "settings.hostedSites.limitSaveFailed": "Tidak dapat menyimpan batas.",
+  "settings.hostedSites.slotBuyFailed": "Tidak dapat menambahkan slot situs.",
   "settings.hostedSites.blocked": "Diblokir",
   "settings.hostedSites.unlinked": "Tidak tertaut ke server",
   "settings.hostedSites.openLabel": "Buka {hostname}",
@@ -794,9 +892,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Menghapus…",
   "settings.hostedSites.loadFailed": "Gagal memuat situs yang dihosting.",
   "settings.hostedSites.deleteFailed": "Gagal menghapus situs.",
-  "settings.hostedSites.reloadFailed": "Gagal memuat ulang situs yang dihosting.",
-  "settings.hostedServers.title": "Server Anda",
-  "settings.hostedServers.description": "Tiap server memiliki agen, file, dan rutinitas sendiri.",
   "settings.hostedServers.add": "Tambah server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, memori {memory} GB, penyimpanan {disk} GB",
   "settings.hostedServers.creating": "Membuat…",
@@ -870,6 +965,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Lebih lambat. Sekitar 100 bahasa. Anda dapat menetapkan bahasa lisan.",
   "settings.voice.model.cohere.description":
     "Lebih lambat. 14 bahasa. Anda menetapkan bahasa lisan. Menggunakan memori sekitar 4 GB.",
+  "settings.voice.model.cohereNano.description":
+    "Cepat. 14 bahasa. Anda menetapkan bahasa lisan. Ukuran unduhan lebih kecil daripada Cohere Transcribe.",
   "settings.voice.model.size": "Ukuran unduhan: {size}",
   "settings.voice.model.failed": "Unduhan terhenti. Periksa koneksi dan coba lagi.",
   "settings.voice.model.progressLabel": "Mengunduh {name}",
@@ -884,15 +981,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Dikte lalu menggunakan Whisper large-v3 turbo ({size}) dan teks baru muncul setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot memeriksa di komputer ini kapan Anda selesai berbicara. OpenBot dapat mengirim ucapan Anda sebelum jeda di bawah berakhir.",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
-    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex mendeteksi akhir ucapan secara otomatis.",
+    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung GPT dan Gemini mendeteksi akhir ucapan secara otomatis.",
   "settings.voice.pause.seconds": "{seconds} dtk",
   "settings.voice.pause.custom": "Khusus",
   "settings.voice.pause.range": "Masukkan {min} hingga {max} detik.",
@@ -936,14 +1036,18 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Server suara Anda membuat balasan lisan.",
   "settings.voice.speech.section": "Balasan lisan",
   "settings.voice.speech.model.description": "Membacakan balasan di komputer ini dalam 31 bahasa.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Suara lokal cepat dalam 14 bahasa, termasuk Mandarin, Persia, dan Arab.",
+  "settings.voice.speech.model.pokka.description":
+    "Suara lokal berkualitas lebih tinggi dalam 24 bahasa, termasuk Mandarin, Kanton, Persia, dan Thai.",
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",
-  "settings.voice.speech.codexLive.title": "Suara langsung Codex",
+  "settings.voice.speech.codexLive.title": "Suara langsung GPT",
   "settings.voice.speech.codexLive.description":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.geminiLive.title": "Suara langsung Gemini",
   "settings.voice.geminiLive.description":
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini Anda. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
@@ -967,8 +1071,21 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tekan tombol",
   "settings.voice.talkKey.refused": "Tambah satu tombol lagi",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "Tombol ini mengetik teks. Tombol ini tidak memulai bicara saat kursor berada di kotak teks. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
+  "settings.voice.talkKey.pressesNote":
+    "Tombol ini mengetik teks dan menekan tombol di layar. Tombol ini tidak memulai bicara saat kursor berada di kotak teks atau pada tombol di layar. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
   "settings.tab.keyboard.title": "Papan ketik",
   "settings.tab.keyboard.description": "Ubah pintasan papan ketik di perangkat ini.",
+  "settings.tab.readAloud.title": "Bacakan",
+  "settings.tab.readAloud.description": "Dengarkan teks yang Anda pilih di aplikasi apa pun di komputer ini.",
+  "settings.readAloud.voice.title": "Suara pembacaan",
+  "settings.readAloud.cloudNotice":
+    "OpenBot mengirim teks yang Anda dengarkan ke {provider}. Kata sandi dan kunci API yang dikenali dihapus terlebih dahulu.",
+  "settings.readAloud.checkKey": "Periksa kunci API {provider} di Pengaturan > Bacakan.",
+  "settings.readAloud.keepLoaded.title": "Biarkan model tetap dimuat",
+  "settings.readAloud.keepLoaded.description":
+    "Pembacaan dimulai lebih cepat, tetapi OpenBot memakai lebih banyak memori.",
   "settings.shortcuts.section": "Pintasan",
   "settings.shortcuts.fixed.section": "Pintasan tetap",
   "settings.shortcuts.command.readSelection": "Bacakan teks yang dipilih",
@@ -1011,6 +1128,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Otomatis",
   "settings.voice.live.accountDescription":
     "Akun ChatGPT untuk suara langsung. Pilih akun dengan paket yang mencakup fitur suara.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Otomatis",
+  "settings.voice.live.modelDescription":
+    "Berlaku untuk percakapan suara Anda berikutnya. Otomatis mempertahankan model standar. Server dengan versi OpenBot yang lebih lama juga menggunakan model standar.",
   "settings.voice.server.section": "Server suara",
   "settings.voice.server.title": "Server yang kompatibel dengan OpenAI",
   "settings.voice.server.notSetUp": "Belum disiapkan",
@@ -1031,6 +1152,7 @@ export const messages = {
   "settings.voice.server.route.speechModel": "Model balasan lisan",
   "settings.voice.server.route.voice": "Suara",
   "settings.voice.server.route.missing": "Tidak di server ini",
+  "settings.voice.server.route.other": "Model lain di server ini",
   "settings.voice.server.connect": "Hubungkan",
   "settings.voice.server.connecting": "Menghubungkan…",
   "settings.voice.server.probeFailed": "Gagal terhubung ke server suara.",
@@ -1067,8 +1189,12 @@ export const messages = {
   "settings.voice.model.results": "Hasil",
   "settings.voice.model.noMatches": "Tidak ada model yang cocok dengan pencarian.",
   "settings.voice.model.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
+  "settings.voice.model.noneKnowsWell":
+    "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "settings.voice.model.tinyasr.description":
+    "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.qwen.description":
@@ -1084,9 +1210,15 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
-  "settings.voice.languages.description": "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran.",
+  "settings.voice.languages.tinyasrDescription":
+    "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
+  "settings.voice.languages.description":
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung GPT dan Gemini juga memperkirakan Anda berbicara dalam bahasa ini.",
+  "settings.voice.languages.liveDescription":
+    "Suara langsung GPT dan Gemini memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
-  "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT dan Gemini juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",
   "settings.voice.languages.chosen": "Bahasa Anda",
   "settings.voice.languages.all": "Semua bahasa",
@@ -1204,12 +1336,24 @@ export const messages = {
     "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.historyDescription":
+    "Obrolan, utas samping, dan pesan saluran, beserta filenya. Pesan saluran dari agen yang tidak dipilih tidak disalin. Penyalinan bisa memakan waktu lebih lama.",
   "settings.transfer.copy.submit": { other: "Salin {count} agen" },
   "settings.transfer.copy.duplicatesTitle": "Salin agen dengan nama yang sama?",
   "settings.transfer.copy.duplicatesDescription":
     "Di {server} sudah ada agen dengan nama berikut: {names}. Penyalinan menambahkan agen kedua untuk setiap nama. Setiap salinan adalah agen terpisah dengan obrolan, file, dan memorinya sendiri.",
   "settings.transfer.copy.duplicatesConfirm": "Salin duplikat",
   "settings.transfer.copy.copying": "Menyalin…",
+  "settings.transfer.copy.preparing": "Menyiapkan agen di {server}…",
+  "settings.transfer.copy.downloading": "Menerima agen dari {server}…",
+  "settings.transfer.copy.uploading": "Mengirim agen ke {server}…",
+  "settings.transfer.copy.installing": "Menambahkan agen ke {server}…",
+  "settings.transfer.copy.stalled":
+    "Tidak ada data selama 30 detik. OpenBot mencoba lagi. Jika server tidak menjawab, penyalinan berhenti dan menampilkan kesalahan.",
   "settings.transfer.copy.done": { other: "{count} agen disalin ke {server}." },
   "settings.transfer.copy.open": "Buka {server}",
   "settings.transfer.copy.loadFailed": "Gagal membaca data agen",

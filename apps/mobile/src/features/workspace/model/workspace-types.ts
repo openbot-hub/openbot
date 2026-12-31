@@ -11,9 +11,11 @@ import type {
   AgentAdminSettings,
   AgentAnalytics,
   AgentAnalyticsInput,
+  AgentAutoContinueSettings,
   AgentBackupModelSettings,
   AgentBrowserProfile,
   AgentBuiltinMemorySettings,
+  AgentCompactionSizeSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentExclusionChange,
@@ -38,6 +40,7 @@ import type {
   AgentReasoningEffort,
   AgentSessionSettings,
   AgentSpeedSettings,
+  AgentStatus,
   AgentTask,
   AgentTaskInput,
   AgentTaskLimitSettings,
@@ -50,7 +53,9 @@ import type {
   AnswerWhatsAppRequestInput,
   ApplyAgentImportInput,
   ApplyInstanceTransferInput,
+  ArchiveAgentTasksInput,
   ArchivedAgentMemory,
+  ArchivedAgentTaskIds,
   AskSideQuestionInput,
   AvatarColor,
   AvatarHue,
@@ -65,6 +70,7 @@ import type {
   BrowserProfileSummary,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowsingMemoryPreference,
   ChannelFolderChange,
   ChannelFolderInput,
   ChannelFolderList,
@@ -78,10 +84,14 @@ import type {
   CreateRoutineInput,
   CreateWorkflowInput,
   DashboardAction,
+  DashboardPageAction,
+  DashboardPageList,
+  DashboardPageView,
   DashboardRefreshResult,
   DashboardSnapshot,
   DecideWorkflowStepInput,
   DeleteBrowserProxyInput,
+  DisconnectWhatsAppNumberInput,
   DraftAttachment,
   ExportInstanceInput,
   ForeignProviderId,
@@ -90,18 +100,18 @@ import type {
   HostAgentLimit,
   HostAgentLimitInput,
   HostAgentMemoryLimit,
+  HostAgentSkillLimit,
   HostAnalytics,
   HostAnalyticsInput,
-  HostBrowsingMemory,
   HostedSiteList,
   HostGitHubConnectorStatus,
   HostMemoryReview,
   HostMessagingConnectInput,
   HostMessagingWorkspaceInput,
+  HostNewAgentSkills,
   HostPersonality,
   HostProviderAccounts,
   HostReleaseStatus,
-  HostRemoteChatContent,
   HostSetMessagingEnabledInput,
   HostSharedInstructions,
   HostSignalHomeSettings,
@@ -112,6 +122,7 @@ import type {
   HostUpdateEarlyAccess,
   HostUpdateSettingsChange,
   HostUpdateStatus,
+  HostVoiceLanguageInput,
   HostVoiceModel,
   HostVoiceModelChange,
   InstallAgentTemplateInput,
@@ -148,6 +159,7 @@ import type {
   QueueSnapshot,
   ReadAgentTaskPageInput,
   RemoteAgentImportResult,
+  RemoteChatContentPreference,
   RemoteInstanceTransferResult,
   RemoveNotificationExceptionInput,
   RemoveWhatsAppSenderInput,
@@ -161,6 +173,8 @@ import type {
   RoutineCalendar,
   RoutineCalendarInput,
   RoutineCalendarOwner,
+  RoutineModelChoice,
+  RoutineModelEntry,
   RoutineResultConnectionOption,
   RoutineResultDestination,
   RoutineResultRoutineInput,
@@ -182,9 +196,12 @@ import type {
   SetMcpAccessInput,
   SetMessagePinnedInput,
   SetMessagingEnabledInput,
+  SetNewAgentSkillInput,
   SetNotificationDefaultsInput,
   SetNotificationExceptionInput,
+  SetRoutineModelInput,
   SetRoutineResultDestinationInput,
+  SetThreadModelInput,
   SetWhatsAppFailureNoticesInput,
   SetWhatsAppGroupEveryMessageInput,
   SetWhatsAppOwnNumberInput,
@@ -201,11 +218,14 @@ import type {
   StopRoutineRunInput,
   StorageDisk,
   StorageUsage,
+  ThreadModelChoice,
   UninstallSkillInput,
   UpdateAgentAdminSettingsInput,
+  UpdateAgentAutoContinueInput,
   UpdateAgentBackupModelsInput,
   UpdateAgentBrowserProfileInput,
   UpdateAgentBuiltinMemoryInput,
+  UpdateAgentCompactionSizeInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentHostSettingsInput,
@@ -250,32 +270,54 @@ import type {
   EventRoutine,
   EventRoutineOwner,
   EventRoutineRef,
+  EventStatus,
   ListEventActivityInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
+  VerifyNotionWebhookInput,
   WebhookSecret,
 } from "@openbot/contracts/ipc-events";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { AgentUsageLimits } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import type { AttentionQueueSnapshot } from "@openbot/contracts/team-protocol/attention-queue-v1";
+import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import type {
   FollowUpChange,
   FollowUpInclusion,
   FollowUpServerStatus,
   FollowUpSnapshot,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type {
+  GeminiLiveVoiceAskRequest,
+  GeminiLiveVoiceSessionResponse,
+  GeminiLiveVoiceStartRequest,
+  GeminiLiveVoiceStatus,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
-import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
+import type {
+  RoutineCalendarAgentCount,
+  RoutineCalendarDay,
+  RoutineCalendarDayPart,
+  RoutineCalendarFilter,
+  RoutineCalendarMonth,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import type { RoutineCheckScriptEntry } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import type { RoutineEndTimeEntry } from "@openbot/contracts/team-protocol/routine-end-times-v1";
-import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@openbot/team-client";
+import type { RoutineFailureHoldEntry } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
+import type {
+  RemoteConnectionFailure,
+  RemoteRecoveryStatus,
+  RemoteTeamDirectoryClient,
+  RemoteWorkspacePreferences,
+} from "@openbot/team-client";
 import type { PlanLimits } from "@openbot/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@openbot/team-client/remote-peer";
 import type {
+  HostDefaultModel,
   HostLocalServer,
   HostLocalServerList,
   MessagingConnectorPage,
@@ -331,12 +373,12 @@ export interface MobileServer {
   connectionFailure?: RemoteConnectionFailure | null;
   recoveryStatus?: RemoteRecoveryStatus;
   resuming?: boolean;
-  address: string | null;
-  accent: string;
   publicKey: string;
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
+  planRaisesMemberLimit?: boolean;
+  organization?: string;
   hosted?: boolean;
   hidden?: true;
   storageGb?: number;
@@ -345,6 +387,7 @@ export interface MobileServer {
 }
 
 export interface MobileAgent {
+  setupGuide?: true;
   provider?: AgentProviderId;
   foreignProvider?: ForeignProviderId | undefined;
   model?: AgentModelId;
@@ -352,6 +395,7 @@ export interface MobileAgent {
   pendingRuntime?: AgentPendingRuntime | undefined;
   notifications?: boolean;
   workspacePath?: string;
+  threadId?: string | null | undefined;
   id: string;
   serverId: string;
   name: string;
@@ -375,6 +419,13 @@ interface AddRemoteServerInput {
   inviteUrl: string;
 }
 
+export interface WorkspaceSyncProps {
+  servers: readonly MobileServer[];
+  serversReady: boolean;
+  agents: readonly MobileAgent[];
+  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
+}
+
 export interface MobileBrowserViewSupport {
   view: boolean;
   clipboard: boolean;
@@ -383,14 +434,18 @@ export interface MobileBrowserViewSupport {
   navigation: boolean;
   permissions: boolean;
   httpSignIn: boolean;
+  siteData: boolean;
 }
 
 type MobileBrowserTabAction =
   | { type: "navigate"; tabId: string; direction: "back" | "forward" }
   | { type: "reload"; tabId: string }
+  | { type: "clear-site-data"; tabId: string; origin: string }
   | { type: "load"; tabId: string; url: string }
   | { type: "open"; url: string; ownerAgentId: string; ownerThreadId: string | null }
   | { type: "close"; tabId: string };
+
+export type AroundLoad = "loaded" | "missing" | "cancelled";
 
 export interface MobileWorkspaceContextValue {
   browserViewSupport: (serverId: string) => MobileBrowserViewSupport;
@@ -425,6 +480,7 @@ export interface MobileWorkspaceContextValue {
   canRetryMessage: (serverId: string) => boolean;
   canDeleteMessages: (serverId: string) => boolean;
   canMarkUnreadFrom: (serverId: string) => boolean;
+  attachmentLimit: (serverId: string) => number;
   attachmentSupport: (serverId: string) => AttachmentSupport;
   changeQueue: (
     agentId: string,
@@ -472,13 +528,16 @@ export interface MobileWorkspaceContextValue {
   removeServer: (serverId: string) => Promise<void>;
   setServerHidden: (serverId: string, hidden: boolean) => Promise<void>;
   refreshServers: () => Promise<void>;
+  serverListOutdated: () => void;
   refreshServer: (serverId: string) => Promise<void>;
   reconnectServer: (serverId: string) => Promise<void>;
   hostedServerStarting: (serverId: string) => void;
   knownServerChecks: (serverId: string) => ServerChecks | null;
+  savedRemoteChatContent: (serverId: string) => boolean;
   canEditServerIdentity: (serverId: string) => boolean;
   canEditServerAppearance: (serverId: string) => boolean;
   canSendNotifications: (serverId: string) => boolean;
+  agentDeleteRemovesProviderHistory: (serverId: string) => boolean;
   canSetAgentNotificationLevel: (serverId: string) => boolean;
   loadAgentNotificationLevels: (serverId: string) => Promise<AgentNotificationLevelsSnapshot>;
   setAgentNotificationLevel: (
@@ -531,9 +590,16 @@ export interface MobileWorkspaceContextValue {
   meetModelSettings: (input: MeetModelRequest, serverId: string) => Promise<MeetModelSettings>;
   loadServerVoiceModel: (serverId: string) => Promise<HostVoiceModel>;
   changeServerVoiceModel: (change: HostVoiceModelChange, serverId: string) => Promise<HostVoiceModel>;
+  setServerVoiceLanguage: (input: HostVoiceLanguageInput, serverId: string) => Promise<HostVoiceModel>;
   canManageAgentMemoryLimit: (serverId: string) => boolean;
   loadAgentMemoryLimit: (serverId: string) => Promise<HostAgentMemoryLimit>;
   setAgentMemoryLimit: (limit: number, serverId: string) => Promise<HostAgentMemoryLimit>;
+  canManageAgentSkillLimit: (serverId: string) => boolean;
+  loadAgentSkillLimit: (serverId: string) => Promise<HostAgentSkillLimit>;
+  setAgentSkillLimit: (limit: number, serverId: string) => Promise<HostAgentSkillLimit>;
+  canChooseNewAgentSkills: (serverId: string) => boolean;
+  loadNewAgentSkills: (serverId: string) => Promise<HostNewAgentSkills>;
+  setNewAgentSkill: (input: SetNewAgentSkillInput, serverId: string) => Promise<HostNewAgentSkills>;
   canManageMediaApprovalCredits: (serverId: string) => boolean;
   loadMediaApprovalCredits: (serverId: string) => Promise<MediaApprovalCreditsSetting>;
   setMediaApprovalCredits: (
@@ -559,13 +625,13 @@ export interface MobileWorkspaceContextValue {
   setSkillLearning: (mode: string, serverId: string) => Promise<HostSkillLearning>;
   saveSkillSuggestion: (input: SaveSkillSuggestionInput, serverId: string) => Promise<SaveSkillSuggestionResult>;
   canManageBrowsingMemory: (serverId: string) => boolean;
-  loadBrowsingMemory: (serverId: string) => Promise<HostBrowsingMemory>;
-  setBrowsingMemory: (enabled: boolean, serverId: string) => Promise<HostBrowsingMemory>;
+  loadBrowsingMemory: (serverId: string) => Promise<BrowsingMemoryPreference>;
+  setBrowsingMemory: (enabled: boolean, serverId: string) => Promise<BrowsingMemoryPreference>;
   canManageRemoteChatContent: (serverId: string) => boolean;
   servesRemoteChatContent: (serverId: string) => boolean;
   predatesRemoteChatContent: (serverId: string) => boolean;
-  loadRemoteChatContent: (serverId: string) => Promise<HostRemoteChatContent>;
-  setRemoteChatContent: (enabled: boolean, serverId: string) => Promise<HostRemoteChatContent>;
+  loadRemoteChatContent: (serverId: string) => Promise<RemoteChatContentPreference>;
+  setRemoteChatContent: (enabled: boolean, serverId: string) => Promise<RemoteChatContentPreference>;
   canManageServerPersonality: (serverId: string) => boolean;
   servesServerPersonality: (serverId: string) => boolean;
   loadServerPersonality: (serverId: string) => Promise<HostPersonality>;
@@ -664,7 +730,7 @@ export interface MobileWorkspaceContextValue {
   startWhatsAppLink: (input: StartWhatsAppLinkInput, serverId: string) => Promise<WhatsAppLinkState>;
   loadWhatsAppLinkState: (serverId: string) => Promise<WhatsAppLinkState>;
   cancelWhatsAppLink: (serverId: string) => Promise<void>;
-  disconnectWhatsAppNumber: (input: MessagingWorkspaceInput, serverId: string) => Promise<void>;
+  disconnectWhatsAppNumber: (input: DisconnectWhatsAppNumberInput, serverId: string) => Promise<void>;
   reconnectWhatsAppNumber: (input: MessagingWorkspaceInput, serverId: string) => Promise<void>;
   setWhatsAppEnabled: (input: SetMessagingEnabledInput, serverId: string) => Promise<void>;
   addWhatsAppOrchestrator: (serverId: string) => Promise<AddMessagingOrchestratorResult>;
@@ -741,13 +807,17 @@ export interface MobileWorkspaceContextValue {
   deleteAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   testAgentRoutine: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   canManageEvents: (serverId: string) => boolean;
+  webhookRoutinesHidden: (serverId: string) => boolean;
   canManageMissedRuns: (serverId: string) => boolean;
   canUseOnceRoutines: (serverId: string) => boolean;
   canManageRoutineResults: (serverId: string) => boolean;
   canManageRoutineCheckScripts: (serverId: string) => boolean;
   loadRoutineCheckScripts: (agentId: string, serverId: string) => Promise<RoutineCheckScriptEntry[]>;
   removeRoutineCheckScript: (agentId: string, routineId: string, serverId: string) => Promise<void>;
+  loadRoutineModels: (agentId: string, serverId: string) => Promise<RoutineModelEntry[]>;
+  setRoutineModel: (input: SetRoutineModelInput, serverId: string) => Promise<RoutineModelChoice | null>;
   loadRoutineEndTimes: (agentId: string, serverId: string) => Promise<RoutineEndTimeEntry[]>;
+  loadRoutineFailureHolds: (agentId: string, serverId: string) => Promise<RoutineFailureHoldEntry[]>;
   setRoutineEndTime: (
     input: { agentId: string; routineId: string; endsAt: string | null },
     serverId: string,
@@ -763,13 +833,21 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<RoutineResultDestination | null>;
   listEventRoutines: (owner: EventRoutineOwner, serverId: string) => Promise<EventRoutine[]>;
+  getEventStatus: (serverId: string) => Promise<EventStatus>;
   saveEventRoutine: (input: SaveEventRoutineInput, serverId: string) => Promise<SaveEventRoutineResult>;
   deleteEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   testEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   rotateEventRoutineSecret: (input: EventRoutineRef, serverId: string) => Promise<WebhookSecret>;
   giveEventRoutineSecretToAgent: (input: EventRoutineRef, serverId: string) => Promise<AgentWebhookSecret>;
+  verifyNotionEventRoutineWebhook: (
+    input: VerifyNotionWebhookInput,
+    serverId: string,
+  ) => Promise<NotionWebhookVerificationState>;
   listEventActivity: (input: ListEventActivityInput, serverId: string) => Promise<EventActivity[]>;
   loadAgentModels: (serverId: string) => Promise<AgentModelOption[]>;
+  loadAgentStatus: (serverId: string) => Promise<AgentStatus>;
+  canReadHostDefaultModel: (serverId: string) => boolean;
+  loadHostDefaultModel: (serverId: string) => Promise<HostDefaultModel>;
   loadAgentMemorySelection: (agentId: string, serverId: string) => Promise<AgentMemorySelectionState | null>;
   setAgentMemoryInclusion: (
     input: SetAgentMemoryInclusionInput,
@@ -788,11 +866,15 @@ export interface MobileWorkspaceContextValue {
     upcomingRunLimit?: number,
     preview?: "drawer" | "widget",
   ) => Promise<RoutineCalendar>;
-  loadCompactRoutineCalendar: (
-    input: RoutineCalendarInput,
+  loadRoutineMonth: (
+    input: RoutineCalendarInput & RoutineCalendarFilter & { timeZone: string },
     serverId: string,
-    day?: { cursor: string | null },
-  ) => Promise<CompactRoutineCalendar & Partial<Pick<RoutineCalendarPage, "days" | "total" | "next">>>;
+  ) => Promise<RoutineCalendarMonth>;
+  loadRoutineDay: (
+    input: RoutineCalendarInput & RoutineCalendarFilter & { part?: RoutineCalendarDayPart; cursor?: string },
+    serverId: string,
+  ) => Promise<RoutineCalendarDay & { partial?: true }>;
+  loadRoutineAgentCounts: (serverId: string) => Promise<RoutineCalendarAgentCount[] | null>;
   loadAgentAnalytics: (input: AgentAnalyticsInput, serverId: string) => Promise<AgentAnalytics | null>;
   loadHostAnalytics: (input: HostAnalyticsInput, serverId: string) => Promise<HostAnalytics | null>;
   loadAgentSkills: (agentId: string, serverId: string, manage?: boolean) => Promise<InstalledSkill[] | null>;
@@ -807,6 +889,7 @@ export interface MobileWorkspaceContextValue {
   canOrganizeLibrary: (serverId: string) => boolean;
   canUseDashboard: (serverId: string) => boolean;
   canRefreshDashboardCard: (serverId: string) => boolean;
+  canUseDashboardPages: (serverId: string) => boolean;
   canUseCustomWidgets: (serverId: string) => boolean;
   canLoadRoutineCalendar: (serverId: string) => boolean;
   canUseEmail: (serverId: string) => boolean;
@@ -818,17 +901,22 @@ export interface MobileWorkspaceContextValue {
   canOrderEmail: (serverId: string) => boolean;
   canFollowEmailSync: (serverId: string) => boolean;
   canSendEmailBcc: (serverId: string) => boolean;
+  canOpenEmailLinks: (serverId: string) => boolean;
   canUseEmailSignatureCards: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
   canControlComputer: (serverId: string) => boolean;
   remoteDesktopConnection: (serverId: string) => RemoteDesktopConnection | null;
   loadServerStorage: (serverId: string, force?: boolean) => Promise<StorageUsage>;
+  loadLibraryFiles: (serverId: string, force?: boolean) => Promise<StorageUsage>;
   loadLibraryFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
   changeLibraryFolders: (action: LibraryFolderAction, serverId: string) => Promise<LibraryFoldersSnapshot>;
   loadDashboard: (serverId: string) => Promise<DashboardSnapshot>;
   changeDashboard: (action: DashboardAction, serverId: string) => Promise<DashboardSnapshot>;
   refreshDashboardCard: (cardId: string, serverId: string) => Promise<DashboardRefreshResult>;
+  loadDashboardPages: (serverId: string) => Promise<DashboardPageList>;
+  loadDashboardPage: (pageId: string, serverId: string) => Promise<DashboardPageView | null>;
+  changeDashboardPages: (action: DashboardPageAction, serverId: string) => Promise<DashboardPageList>;
   loadCustomWidgets: (serverId: string) => Promise<CustomWidgetSnapshot>;
   changeCustomWidget: (action: CustomWidgetAction, serverId: string) => Promise<CustomWidgetSnapshot>;
   loadCustomWidgetPicture: (serverId: string, widgetId: string, key: string) => Promise<CustomWidgetPicture>;
@@ -841,6 +929,7 @@ export interface MobileWorkspaceContextValue {
   loadAgentHostSettings: (agentId: string, serverId: string) => Promise<AgentHostSettings | null>;
   updateAgentHostSettings: (input: UpdateAgentHostSettingsInput, serverId: string) => Promise<AgentHostSettings>;
   canManageAgentBackupModels: (serverId: string) => boolean;
+  canManageAgentBackupSwitchPercent: (serverId: string) => boolean;
   loadAgentBackupModels: (agentId: string, serverId: string) => Promise<AgentBackupModelSettings | null>;
   updateAgentBackupModels: (input: UpdateAgentBackupModelsInput, serverId: string) => Promise<AgentBackupModelSettings>;
   canManageAgentTaskLimit: (serverId: string) => boolean;
@@ -852,6 +941,18 @@ export interface MobileWorkspaceContextValue {
   canManageAgentPlanCard: (serverId: string) => boolean;
   loadAgentPlanCard: (agentId: string, serverId: string) => Promise<AgentPlanCardSettings | null>;
   updateAgentPlanCard: (input: UpdateAgentPlanCardInput, serverId: string) => Promise<AgentPlanCardSettings>;
+  canManageAgentAutoContinue: (serverId: string) => boolean;
+  loadAgentAutoContinue: (agentId: string, serverId: string) => Promise<AgentAutoContinueSettings | null>;
+  updateAgentAutoContinue: (
+    input: UpdateAgentAutoContinueInput,
+    serverId: string,
+  ) => Promise<AgentAutoContinueSettings>;
+  canManageAgentCompactionSize: (serverId: string) => boolean;
+  loadAgentCompactionSize: (agentId: string, serverId: string) => Promise<AgentCompactionSizeSettings | null>;
+  updateAgentCompactionSize: (
+    input: UpdateAgentCompactionSizeInput,
+    serverId: string,
+  ) => Promise<AgentCompactionSizeSettings>;
   canManageAgentEmailSend: (serverId: string) => boolean;
   loadAgentEmailSend: (agentId: string, serverId: string) => Promise<AgentEmailSendSettings | null>;
   updateAgentEmailSend: (input: UpdateAgentEmailSendInput, serverId: string) => Promise<AgentEmailSendSettings>;
@@ -905,12 +1006,19 @@ export interface MobileWorkspaceContextValue {
   browseChannelFolders: (channelId: string, path: string | null, serverId: string) => Promise<AgentFolderBrowse>;
   startNewChat: (agentId: string, serverId: string) => Promise<void>;
   canUseLiveVoice: (serverId: string) => boolean;
+  canGiveLiveVoiceLanguages: (serverId: string) => boolean;
+  hostKeepsLiveVoiceWords: (serverId: string) => boolean;
+  canUseGeminiLive: (serverId: string) => boolean;
+  loadGeminiLiveStatus: (serverId: string) => Promise<GeminiLiveVoiceStatus>;
+  startGeminiLive: (input: GeminiLiveVoiceStartRequest, serverId: string) => Promise<GeminiLiveVoiceSessionResponse>;
+  askGeminiLive: (input: GeminiLiveVoiceAskRequest, serverId: string) => Promise<void>;
+  stopGeminiLive: (sessionId: string, serverId: string) => Promise<void>;
   canUseAgentVoices: (serverId: string) => boolean;
   loadAgentVoices: (serverId: string) => Promise<AgentVoiceEntry[]>;
   setAgentLiveVoice: (agentId: string, live: CodexLiveVoice | null, serverId: string) => Promise<AgentVoiceEntry[]>;
   startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
   prepareVoiceAgent: (agentId: string, serverId: string) => Promise<void>;
-  stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
+  stopLiveVoice: (sessionId: string, serverId: string) => Promise<string | undefined>;
   canCompactContext: (serverId: string) => boolean;
   compactContext: (agentId: string, serverId: string, taskId?: string) => Promise<void>;
   canDeleteChatHistory: (serverId: string) => boolean;
@@ -933,11 +1041,16 @@ export interface MobileWorkspaceContextValue {
   searchFiles: (query: string, serverId: string, cursor?: string) => Promise<ConversationFileSearchPage>;
   canUseRoutineCards: (serverId: string) => boolean;
   canUseRoutineEndTimes: (serverId: string) => boolean;
+  canUseRoutineFailureHolds: (serverId: string) => boolean;
+  canUseRoutineModels: (serverId: string) => boolean;
+  canUseThreadModels: (serverId: string) => boolean;
   canUseTasks: (serverId: string) => boolean;
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
+  canUseFollowUpControls: (serverId: string) => boolean;
   canUseAttentionQueue: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
+  canArchiveThreads: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
   canReadThreadUnread: (serverId: string) => boolean;
@@ -987,6 +1100,7 @@ export interface MobileWorkspaceContextValue {
   followUpStatus: (serverId: string, preferences: FollowUpPreferences | null) => Promise<boolean>;
   followUpServer: (serverId: string, change: FollowUpInclusion | null) => Promise<FollowUpServerStatus>;
   proactiveAssistance: (serverId: string, change?: AssistanceChange) => Promise<AssistanceSnapshot>;
+  followUpControls: (serverId: string, change?: FollowUpControlsChange) => Promise<FollowUpControls>;
   followUps: (serverId: string, change?: FollowUpChange) => Promise<FollowUpSnapshot>;
   loadArchivedRoutineTask: (
     agentId: string,
@@ -1001,9 +1115,16 @@ export interface MobileWorkspaceContextValue {
   ) => Promise<ConversationSnapshot>;
   loadOlderAgentTaskMessages: (input: ReadAgentTaskPageInput, serverId: string) => Promise<AgentTaskPage>;
   startAgentTask: (
-    input: { agentId: string; text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: {
+      agentId: string;
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+      model?: ThreadModelChoice;
+    },
     serverId: string,
   ) => Promise<AgentTask>;
+  setThreadModel: (input: SetThreadModelInput, serverId: string) => Promise<ThreadModelChoice | null>;
   runQueuedMessageAsTask: (input: { agentId: string; deliveryId: string }, serverId: string) => Promise<AgentTask>;
   sendAgentTaskMessage: (
     input: AgentTaskInput & {
@@ -1016,6 +1137,7 @@ export interface MobileWorkspaceContextValue {
   ) => Promise<QueuedMessageReceipt>;
   stopRoutineRun: (input: StopRoutineRunInput, serverId: string) => Promise<void>;
   controlAgentTask: (action: "stop" | "close" | "reopen", input: AgentTaskInput, serverId: string) => Promise<void>;
+  archiveAgentThreads: (input: ArchiveAgentTasksInput, serverId: string) => Promise<ArchivedAgentTaskIds>;
   renameAgentThread: (input: AgentTaskInput & { title: string }, serverId: string) => Promise<void>;
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
@@ -1032,8 +1154,9 @@ export interface MobileWorkspaceContextValue {
     messageId: string,
     serverId: string,
     stillFocused: () => boolean,
-  ) => Promise<boolean>;
+  ) => Promise<AroundLoad>;
   loadLatestMessages: (agentId: string, serverId?: string) => Promise<void>;
+  loadNewerMessages: (agentId: string, serverId: string) => Promise<void>;
   loadOlderMessages: (agentId: string, serverId?: string) => Promise<void>;
   respondToPrompt: (agentId: string, input: RespondToPromptInput) => Promise<void>;
   sendMessage: (
@@ -1066,8 +1189,15 @@ export interface MobileWorkspaceContextValue {
     wanted?: () => boolean,
   ) => Promise<RemoteFileUpload | null>;
   prioritizeAttachmentDownload: (serverId: string, attachmentId: string) => void;
+  cancelAttachmentDownload: (serverId: string, attachmentId: string) => void;
   whenServerBack: (serverId: string, stop: Error) => Promise<void>;
-  downloadMessageFile: (serverId: string, file: MessageFileTarget) => Promise<RemoteFileUpload>;
+  downloadMessageFile: (
+    serverId: string,
+    file: MessageFileTarget,
+    saved?: { uri: string; size: number },
+  ) => Promise<RemoteFileUpload>;
+  cancelMessageFileDownload: (serverId: string, uri: string) => void;
+  findWorkspacePath: (serverId: string, agentId: string, path: string) => Promise<string | null>;
   discardAttachment: (agentId: string, attachmentId: string, serverId?: string) => Promise<void>;
   hidesAgentsOnServer: (serverId: string) => boolean;
   hiddenAgentsWorkOnServer: (serverId: string) => boolean;
@@ -1084,6 +1214,7 @@ export interface MobileWorkspaceContextValue {
 interface McpSignInRelay {
   hostedReturn: boolean;
   start: (config: McpServerConfig) => Promise<string>;
+  startEmail: (address: string) => Promise<string>;
   status: (flowId: string) => Promise<SignInRelayStatus>;
   complete: (flowId: string, query: string) => Promise<SignInRelayStatus>;
   cancel: (flowId: string) => Promise<void>;
@@ -1102,7 +1233,11 @@ export type MobileWorkspaceCapabilityCheck =
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
+  | "canGiveLiveVoiceLanguages"
+  | "hostKeepsLiveVoiceWords"
+  | "canUseGeminiLive"
   | "canUseAgentVoices"
+  | "attachmentLimit"
   | "attachmentSupport"
   | "canStartNewChat"
   | "canCompactContext"
@@ -1112,11 +1247,16 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSearchFiles"
   | "canUseRoutineCards"
   | "canUseRoutineEndTimes"
+  | "canUseRoutineFailureHolds"
+  | "canUseRoutineModels"
+  | "canUseThreadModels"
   | "canUseTasks"
   | "canUseAssistance"
   | "canUseFollowUps"
+  | "canUseFollowUpControls"
   | "canUseAttentionQueue"
   | "canRunQueuedMessageAsTask"
+  | "canArchiveThreads"
   | "canEditThreads"
   | "canReadThreads"
   | "canReadThreadUnread"
@@ -1145,13 +1285,16 @@ export type MobileWorkspaceCapabilityCheck =
   | "canOrderEmail"
   | "canFollowEmailSync"
   | "canSendEmailBcc"
+  | "canOpenEmailLinks"
   | "canUseEmailSignatureCards"
   | "canOrganizeLibrary"
   | "canUseDashboard"
   | "canRefreshDashboardCard"
+  | "canUseDashboardPages"
   | "canUseCustomWidgets"
   | "canLoadRoutineCalendar"
   | "canControlComputer"
+  | "agentDeleteRemovesProviderHistory"
   | "canSetAgentNotificationLevel"
   | "canSetNotificationRules"
   | "canSetOnlyMyAgents";
@@ -1172,6 +1315,8 @@ type ServerCheckKey =
   | "servesServerSignalHome"
   | "canReadMachineMetrics"
   | "canManageAgentMemoryLimit"
+  | "canManageAgentSkillLimit"
+  | "canChooseNewAgentSkills"
   | "canManageMediaApprovalCredits"
   | "canManageGoogleAppsUsage"
   | "canChooseCreditAsks"
@@ -1213,6 +1358,7 @@ type ServerCheckKey =
   | "canDeleteHostedSites"
   | "canManageEmail"
   | "canManageProviders"
+  | "canReadHostDefaultModel"
   | "canManageOpenBotMcp"
   | "canManageMcpServers"
   | "canRelayMcpSignIn"
@@ -1226,6 +1372,7 @@ type ServerCheckKey =
   | "canAddMarketplaceAgents"
   | "canUpdateMarketplaceAgents"
   | "canManageEvents"
+  | "webhookRoutinesHidden"
   | "canManageMissedRuns"
   | "canUseOnceRoutines"
   | "canManageRoutineResults"
@@ -1241,9 +1388,12 @@ type ServerCheckKey =
   | "canManageAgentAccess"
   | "canManageAgentHostSettings"
   | "canManageAgentBackupModels"
+  | "canManageAgentBackupSwitchPercent"
   | "canManageAgentTaskLimit"
   | "canManageAgentNewChat"
   | "canManageAgentPlanCard"
+  | "canManageAgentAutoContinue"
+  | "canManageAgentCompactionSize"
   | "canManageAgentEmailSend"
   | "canManageAgentBuiltinMemory"
   | "canManageAgentMemorySource"
@@ -1260,6 +1410,7 @@ type MobileWorkspaceStateKey =
   | MobileWorkspaceCapabilityCheck
   | ServerCheckKey
   | "knownServerChecks"
+  | "savedRemoteChatContent"
   | "sidebarByServer"
   | "servers"
   | "memberCountByServer"

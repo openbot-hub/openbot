@@ -3,10 +3,14 @@ import {
   CLEARABLE_STORAGE_CATEGORIES,
   type ClearableStorageCategory,
   canAdministerServer,
-  type StorageCategory,
+  STORAGE_GROUP_OF,
+  STORAGE_GROUPS,
+  type StorageGroup,
+  storageSharePercent,
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { leavesFilesOut } from "@openbot/team-client/stored-files";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
@@ -31,25 +35,14 @@ import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/worksp
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isAndroid } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { RotateCw } from "@/shared/ui/icons";
 
-const GROUPS = ["workspaces", "files", "chats", "downloads", "runtimes", "app"] as const;
-type StorageGroup = (typeof GROUPS)[number];
-const GROUP_OF: Record<StorageCategory, StorageGroup> = {
-  workspaces: "workspaces",
-  attachments: "files",
-  generated: "files",
-  chats: "chats",
-  downloads: "downloads",
-  caches: "app",
-  runtimes: "runtimes",
-  logs: "app",
-};
 const GROUP_LABELS: Record<StorageGroup, MobileTextKey> = {
   workspaces: "mobile.server.storage.group.workspaces",
+  shared: "mobile.server.storage.group.shared",
   files: "mobile.server.storage.group.files",
   chats: "mobile.server.storage.group.chats",
   downloads: "mobile.server.storage.group.downloads",
@@ -150,18 +143,21 @@ export function ServerStorageScreen() {
     );
 
   const total = usage.breakdown.reduce((sum, entry) => sum + entry.bytes, 0);
-  const groups = GROUPS.map((group) => ({
+  const groups = STORAGE_GROUPS.map((group) => ({
     key: group,
     label: t(GROUP_LABELS[group]),
     color: groupColor[group],
     bytes: usage.breakdown
-      .filter((entry) => GROUP_OF[entry.category] === group)
+      .filter((entry) => STORAGE_GROUP_OF[entry.category] === group)
       .reduce((sum, entry) => sum + entry.bytes, 0),
   })).filter((group) => group.bytes > 0);
   const selected = groups.find((group) => group.key === selectedGroup);
   const agentRows = [...usage.agents].sort((left, right) => right.bytes - left.bytes);
   const chats = [...usage.conversations].sort((left, right) => right.bytes - left.bytes).slice(0, LARGEST_CHATS);
-  const filesBytes = usage.files.reduce((sum, file) => sum + file.size, 0);
+  const filesLeftOut = leavesFilesOut(usage);
+  const filesBytes = filesLeftOut
+    ? (groups.find((group) => group.key === "files")?.bytes ?? 0)
+    : usage.files.reduce((sum, file) => sum + file.size, 0);
   const removable = canAdministerServer(server.role)
     ? usage.breakdown.flatMap((entry) =>
         entry.removable && entry.bytes > 0 && isOneOf(CLEARABLE_STORAGE_CATEGORIES, entry.category)
@@ -203,7 +199,7 @@ export function ServerStorageScreen() {
             leading={<View className="size-3 rounded-full" style={{ backgroundColor: group.color }} />}
             trailing={
               <Typography.Paragraph className="text-grouped-secondary">
-                {`${format.fileSize(group.bytes)} · ${format.percent(sharePercent(group.bytes, total) / 100, { maximumFractionDigits: 1 })}`}
+                {`${format.fileSize(group.bytes)} · ${format.percent(storageSharePercent(group.bytes, total) / 100, { maximumFractionDigits: 1 })}`}
               </Typography.Paragraph>
             }
           >
@@ -270,7 +266,9 @@ export function ServerStorageScreen() {
       {usage.files.length ? (
         <SettingsSection title={t("mobile.agent.files.files")}>
           <SettingsRow
-            supportingText={t("mobile.agent.files.fileCount", { count: usage.files.length })}
+            supportingText={t(filesLeftOut ? "mobile.agent.files.fileCountMore" : "mobile.agent.files.fileCount", {
+              count: usage.files.length,
+            })}
             trailing={<TrailingValue value={format.fileSize(filesBytes)} />}
             onPress={() => router.push({ pathname: "/server-settings/storage-files", params: { serverId } })}
           >
@@ -312,18 +310,13 @@ export function ServerStorageScreen() {
 function useStorageGroupColors(): Record<StorageGroup, string> {
   return {
     workspaces: String(useCSSVariable("--openbot-chart-storage-workspaces")),
+    shared: String(useCSSVariable("--openbot-chart-storage-shared")),
     files: String(useCSSVariable("--openbot-chart-storage-files")),
     chats: String(useCSSVariable("--openbot-chart-storage-chats")),
     downloads: String(useCSSVariable("--openbot-chart-storage-downloads")),
     runtimes: String(useCSSVariable("--openbot-chart-storage-runtimes")),
     app: String(useCSSVariable("--openbot-chart-storage-app")),
   };
-}
-
-function sharePercent(bytes: number, total: number): number {
-  if (total <= 0 || bytes <= 0) return 0;
-  const percent = (bytes / total) * 100;
-  return percent < 1 ? Math.max(0.1, Math.round(percent * 10) / 10) : Math.round(percent);
 }
 
 function MeasureAction({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
@@ -345,14 +338,7 @@ function MeasureAction({ disabled, onPress }: { disabled: boolean; onPress: () =
     );
   return (
     <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button
-        icon={isIOS ? "arrow.clockwise" : undefined}
-        accessibilityLabel={label}
-        disabled={disabled}
-        onPress={press}
-      >
-        {isIOS ? undefined : label}
-      </Stack.Toolbar.Button>
+      <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel={label} disabled={disabled} onPress={press} />
     </Stack.Toolbar>
   );
 }

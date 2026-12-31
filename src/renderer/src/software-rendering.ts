@@ -1,5 +1,5 @@
 import { isString } from "@openbot/contracts/runtime-values";
-import { setDrawsOnCpu } from "./motion-preference";
+import { knownDrawsOnCpu, rememberDrawsOnCpu, setDrawsOnCpu } from "./motion-preference";
 
 const CPU_RENDERERS = /swiftshader|llvmpipe|softpipe|lavapipe|basic render driver/i;
 
@@ -18,5 +18,18 @@ function browserDrawsOnCpu(): boolean {
 }
 
 export function markSoftwareRendering(): void {
-  if (browserDrawsOnCpu()) setDrawsOnCpu(true);
+  const known = knownDrawsOnCpu();
+  if (known !== undefined) {
+    setDrawsOnCpu(known);
+    return;
+  }
+  const drawsOnCpu = browserDrawsOnCpu();
+  setDrawsOnCpu(drawsOnCpu);
+  rememberDrawsOnCpu(drawsOnCpu);
+}
+
+export function settleSoftwareRendering(knownByHost = false): void {
+  const drawsOnCpu = knownByHost || browserDrawsOnCpu();
+  setDrawsOnCpu(drawsOnCpu);
+  rememberDrawsOnCpu(drawsOnCpu);
 }

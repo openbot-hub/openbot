@@ -1,17 +1,17 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import { useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
-import Animated, { cubicBezier, Easing, ReduceMotion, withTiming } from "react-native-reanimated";
+import Animated, { ReduceMotion, withTiming } from "react-native-reanimated";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronRight } from "@/shared/ui/icons";
 import { ThinkingTextGradient } from "./thinking-text-gradient";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const FADE_IN = {
   duration: 260,
   easing: EASE_OUT,
@@ -33,7 +33,6 @@ const MOVE_OUT = {
   reduceMotion: ReduceMotion.System,
 };
 const LABEL_LINES = 2;
-const PRESS_EASING = cubicBezier(0.23, 1, 0.32, 1);
 
 function activityEntering() {
   "worklet";
@@ -76,17 +75,24 @@ export function ChatActivityRow({
   spec,
   foreground,
   muted,
+  setTouchedPress,
 }: {
   spec: ChatActivitySpec;
   foreground: ColorValue;
   muted: ColorValue;
+  setTouchedPress: ((press: (() => void) | null) => void) | undefined;
 }) {
   const { t } = useText();
   const reducedMotion = useReducedMotion();
   const [pressed, setPressed] = useState(false);
   const { onPress } = spec;
+  const press = () => {
+    if (!onPress) return;
+    void haptics.selection();
+    onPress();
+  };
   return (
-    <Animated.View entering={activityEntering} exiting={activityExiting}>
+    <Animated.View entering={activityEntering} exiting={activityExiting} onTouchStart={() => setTouchedPress?.(press)}>
       <Pressable
         accessible
         accessibilityLiveRegion="polite"
@@ -95,11 +101,7 @@ export function ChatActivityRow({
         accessibilityHint={onPress ? t("mobile.chat.thinking.openHint") : undefined}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        onPress={() => {
-          if (!onPress) return;
-          void haptics.selection();
-          onPress();
-        }}
+        onPress={press}
       >
         <Animated.View
           className="flex-row items-center gap-2 px-1 py-2"
@@ -107,7 +109,7 @@ export function ChatActivityRow({
             transform: [{ scale: pressed && onPress && !reducedMotion ? 0.98 : 1 }],
             transitionProperty: "transform",
             transitionDuration: 120,
-            transitionTimingFunction: PRESS_EASING,
+            transitionTimingFunction: EASE_OUT_CSS,
           }}
         >
           {spec.agent ? (

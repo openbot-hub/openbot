@@ -1,10 +1,10 @@
 {
-  "version": "1.4.18",
+  "version": "1.4.20",
   "highlights": [
-    "Ask an agent to make a Home Screen widget for you, such as the weather, a goal or a daily count. It can update itself with no agent tokens.",
-    "Agents can check in before a deadline, find a schedule conflict and draft the next step. Choose Quiet, Normal or Active in Settings > Proactivity.",
-    "Read, search, write and archive your email in the app (experimental, for servers with Email on).",
-    "On Android, make OpenBot your default digital assistant and talk to your agent over any app.",
-    "Share text, links, pictures and files from other apps to a channel, not only to an agent."
+    "Talk with your agents from Apple Watch: tap Talk on an agent or a channel and speak, and hear the reply on the watch. Keep your iPhone near.",
+    "Dictate to an agent without opening the app: put the new Dictate to Agent shortcut on the Action Button. Dictation shows in the Dynamic Island and on the Lock Screen.",
+    "Voice mode answers sooner and starts to speak with the first words of the reply. You can also turn on Gemini live voice in Settings > Voice.",
+    "Schedule shows a full month: see which agents run on each day, find failed runs, and filter by agent or status.",
+    "The app starts faster, opens saved chats sooner, and no longer freezes on iOS 27 after you use a search field."
   ]
 }

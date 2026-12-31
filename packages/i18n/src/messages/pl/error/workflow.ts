@@ -22,6 +22,8 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot nie mógł wysłać tego kroku do jego agenta.",
   "error.workflow.agentStepEnded": "Wiadomość do agenta została usunięta, zanim odpowiedział.",
   "error.workflow.agentStepStopped": "Agent zatrzymał się, zanim odpowiedział na ten krok. Uruchom krok ponownie.",
+  "error.workflow.questionClosed":
+    "Pytanie tego kroku zostało zamknięte, zanim ktoś odpowiedział. Uruchom krok ponownie.",
   "error.workflow.conditionUnclear": "Model nie odpowiedział tak ani nie.",
   "error.workflow.answerInvalid": "Odpowiedź nie miała pól, których wymaga ten krok: {fields}. Uruchom krok ponownie.",
   "error.workflow.answerSetup":
@@ -35,6 +37,9 @@ export const messages = {
   "error.workflow.checkInvalid":
     "Warunek sprawdzenia w tym kroku jest nieprawidłowy. Popraw go i uruchom krok ponownie.",
   "error.workflow.modelFailed": "Model nie mógł odpowiedzieć. Uruchom krok ponownie.",
+  "error.workflow.modelNoAnswer": "Model nie dał użytecznej odpowiedzi. Wybierz inny model albo uruchom krok ponownie.",
+  "error.workflow.modelStopped":
+    "Model zatrzymał się przed odpowiedzią. Uruchom krok ponownie albo wybierz inny model.",
   "error.workflow.modelTimedOut":
     "Model nie odpowiedział na czas. Wybierz mniejszy wysiłek lub szybszy model dla tego kroku, a potem uruchom go ponownie.",
   "error.workflow.modelToolUse":
@@ -44,6 +49,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Krok modelu może czytać tylko obrazy PNG, JPEG, GIF i WebP. Połącz obraz jednego z tych typów.",
   "error.workflow.modelUnavailable": "Model tego kroku jest niedostępny. Wybierz inny model dla tego kroku.",
+  "error.workflow.providerNoSteps":
+    "{provider} nie może uruchamiać kroków przepływu pracy. Wybierz dla tego kroku model innego dostawcy.",
   "error.workflow.providerBusy": "Dostawca jest zajęty. Poczekaj kilka minut, a potem uruchom krok ponownie.",
   "error.workflow.providerOffline":
     "OpenBot nie mógł połączyć się z dostawcą. Sprawdź połączenie z internetem, a potem uruchom krok ponownie.",
@@ -96,6 +103,10 @@ export const messages = {
   "error.workflow.emailRefused": "Serwer poczty odrzucił e-mail. Sprawdź adresy i rozmiar e-maila.",
   "error.workflow.emailUncertain":
     "E-mail zatrzymał się w drodze. Mógł zostać wysłany. Zajrzyj do folderu Wysłane, zanim spróbujesz ponownie.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot nie wysłał e-maila, bo zawiera on zapisane hasło lub klucz. E-mail jest w Wersjach roboczych, z tekstem [redacted] w tym miejscu. Sprawdź wersję roboczą i wyślij ją stamtąd.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot nie wysłał e-maila, bo zawiera on zapisane hasło lub klucz. Nie udało się też zapisać wersji roboczej. Usuń hasło lub klucz z workflow i spróbuj ponownie.",
   "error.workflow.emailDisabled":
     "Poczta e-mail jest wyłączona na tym serwerze. Właściciel lub administrator może ją włączyć w ustawieniach serwera.",
   "error.workflow.outputConnectionOff":
@@ -113,6 +124,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Wybierz repozytorium dla tego wyjścia.",
   "error.workflow.githubItemMissing":
     "To wyjście nie ma zgłoszenia ani pull requestu. Uruchom przepływ ze zdarzenia GitHub albo wpisz numer na jego wejściu.",
+  "error.workflow.githubItemOtherRepository":
+    "Zdarzenie GitHub pochodzi z {eventRepository}, ale to wyjście ma ustawione {repository}. Ustaw jego repozytorium na „Jak w wyzwalaczu” albo wpisz numer na jego wejściu.",
   "error.workflow.githubPullRequestOnly": "Ta akcja działa tylko dla pull requestów.",
   "error.workflow.githubTextMissing": "To wyjście nie ma tekstu do wysłania. Połącz krok, który go pisze.",
   "error.workflow.githubEventText":
@@ -147,6 +160,8 @@ export const messages = {
     "Ten model Higgsfield wymaga planu Higgsfield. Wybierz plan na higgsfield.ai/pricing albo inny model.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield nie utworzył pliku, bo zatrzymała go kontrola treści. Zmień prompt lub obrazy wejściowe, a potem uruchom krok ponownie.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Ten model Higgsfield nie może użyć klatki początkowej ani końcowej razem z materiałami referencyjnymi. Usuń klatki albo referencje, a potem uruchom krok ponownie.",
   "error.workflow.higgsfieldFailed": "Higgsfield nie mógł utworzyć pliku: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield nie skończył pliku na czas. Sprawdź swoją historię na higgsfield.ai, zanim uruchomisz krok ponownie.",

@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "채팅 탭",
   "sidebar.tabs.all": "전체",
   "sidebar.tabs.edit": "탭 편집",
+  "sidebar.tabs.show": "탭 표시",
   "sidebar.order.title": "채팅 정렬",
   "sidebar.order.manual": "수동",
   "sidebar.order.recent": "최근 활동",
@@ -47,6 +48,7 @@ export const messages = {
   "sidebar.topbar.forward": "앞으로",
   "sidebar.topbar.forwardTo": "{name}(으)로 이동",
   "sidebar.empty.noAgents": "아직 에이전트가 없어요",
+  "sidebar.empty.notConnected": "연결 안 됨",
   "sidebar.empty.firstAgent": "첫 에이전트 만들기",
   "sidebar.section.layoutUnsupported": "이 서버는 사이드바 레이아웃 변경을 지원하지 않아요.",
   "sidebar.section.actions": "폴더 작업",
@@ -125,6 +127,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "확인 필요",
   "sidebar.waiting.label": { other: "확인 필요, 채팅 {count}개" },
+  "sidebar.openRequests.title": "대기 중인 요청",
+  "sidebar.openRequests.label": { other: "확인이 필요한 요청 {count}개" },
   "sidebar.unread.title": "읽지 않음",
   "sidebar.unread.label": { other: "읽지 않음, 채팅 {count}개" },
   "sidebar.unread.actions": "읽지 않음 작업",
@@ -149,6 +153,8 @@ export const messages = {
   "sidebar.delete.title": "{name}을(를) 삭제할까요?",
   "sidebar.delete.agentDescription":
     "앱에서 에이전트와 OpenBot 대화가 삭제돼요. 에이전트의 대기열, 메모리, 루틴, 워크스페이스도 삭제돼요. 연결된 CLI 제공자가 따로 저장한 기록은 삭제되지 않아요.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "앱에서 에이전트와 OpenBot 대화가 삭제돼요. 에이전트의 대기열, 메모리, 루틴, 워크스페이스도 삭제돼요. 연결된 CLI 제공자가 저장한 채팅 기록도 삭제돼요. Codex는 채팅을 보관만 하고, 제공자 기록 일부가 남을 수 있어요.",
   "sidebar.delete.channelDescription":
     "채널이 중지돼요. 채널 기록은 삭제된 채널에 남아 미리보기만 할 수 있어요. 거기서 복원할 수 있어요. 멤버 에이전트는 유지돼요.",
   "sidebar.delete.sectionDescription":

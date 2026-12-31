@@ -2,6 +2,21 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot kann den Vault nicht lesen",
+  "vault.unreadableDescription":
+    "Die Vault-Datei ist noch da, aber OpenBot kann sie nicht entschlüsseln. Das kann passieren, wenn der Schlüsselbund des Systems gesperrt ist oder sich geändert hat. Entsperre ihn auf dem Computer, der diesen Vault speichert, beende dann OpenBot und öffne es erneut. Setze den Vault nur zurück, wenn das nicht hilft.",
+  "vault.reset": "Zurücksetzen",
+  "vault.resetTitle": "Vault zurücksetzen?",
+  "vault.resetDescription":
+    "Entsperre vor dem Zurücksetzen den Schlüsselbund des Systems, beende dann OpenBot und öffne es erneut. Beim Zurücksetzen werden die Vault-Datei und alle Einträge darin gelöscht. Das lässt sich nicht rückgängig machen.",
+  "vault.cardLimit.payment": "Limit pro Zahlung (USD)",
+  "vault.cardLimit.day": "Limit pro Tag (USD)",
+  "vault.cardLimit.overDay": "Das ist mehr als das Tageslimit.",
+  "vault.cardLimit.underPayment": "Das ist weniger als diese Zahlung.",
+  "vault.cardPayment.title": "{amount} an {site} zahlen?",
+  "vault.cardPayment.noAmount": "An {site} zahlen?",
+  "vault.cardPayment.alwaysBody":
+    "Agenten verwenden {card} auf {site} und den anderen genehmigten Websites ohne Nachfrage, bis zu diesen Limits. Bei anderen Zahlungen wirst du weiterhin im Chat gefragt.",
   "vault.near.tab": "Krypto",
   "vault.near.name": "Krypto-Wallet",
   "vault.near.open": "Krypto-Wallet öffnen",

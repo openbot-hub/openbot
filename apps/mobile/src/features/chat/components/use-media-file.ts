@@ -1,6 +1,6 @@
 import { attachmentFileExtension } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { hashKey, type QueryClient, type QueryKey, useQuery } from "@tanstack/react-query";
+import { hashKey, type QueryClient, type QueryKey, queryOptions, useQuery } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -95,15 +95,58 @@ export function fileWantedOrDropped(client: QueryClient, queryKey: QueryKey): ()
 
 const useDownloadedBytes = create<{ bytes: ReadonlyMap<string, number> }>(() => ({ bytes: new Map() }));
 
+const DOWNLOAD_PROGRESS_THROTTLE_MS = 100;
+
+interface DownloadProgressThrottle {
+  lastEmit: number;
+  pending: number | null;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+const downloadProgressThrottles = new Map<string, DownloadProgressThrottle>();
+
 const downloadKey = (serverId: string, attachmentId: string) => `${serverId}\n${attachmentId}`;
 
-function setDownloadedBytes(key: string, received: number | null) {
-  useDownloadedBytes.setState(({ bytes }) => {
-    const next = new Map(bytes);
+function commitDownloadedBytes(key: string, received: number | null) {
+  useDownloadedBytes.setState((current) => {
+    const unchanged = received === null ? !current.bytes.has(key) : current.bytes.get(key) === received;
+    if (unchanged) return current;
+    const next = new Map(current.bytes);
     if (received === null) next.delete(key);
     else next.set(key, received);
     return { bytes: next };
   });
+}
+
+function setDownloadedBytes(key: string, received: number | null, total?: number) {
+  const entry = downloadProgressThrottles.get(key);
+  if (received === null) {
+    if (entry?.timer) clearTimeout(entry.timer);
+    downloadProgressThrottles.delete(key);
+    commitDownloadedBytes(key, null);
+    return;
+  }
+  const now = Date.now();
+  const complete = total !== undefined && received >= total;
+  if (!entry || complete || now - entry.lastEmit >= DOWNLOAD_PROGRESS_THROTTLE_MS) {
+    if (entry?.timer) clearTimeout(entry.timer);
+    downloadProgressThrottles.set(key, { lastEmit: now, pending: null, timer: null });
+    commitDownloadedBytes(key, received);
+    return;
+  }
+  entry.pending = received;
+  if (entry.timer !== null) return;
+  const wait = Math.max(0, DOWNLOAD_PROGRESS_THROTTLE_MS - (now - entry.lastEmit));
+  entry.timer = setTimeout(() => {
+    const current = downloadProgressThrottles.get(key);
+    if (!current) return;
+    current.timer = null;
+    const nextValue = current.pending;
+    current.pending = null;
+    if (nextValue === null) return;
+    current.lastEmit = Date.now();
+    commitDownloadedBytes(key, nextValue);
+  }, wait);
 }
 
 export function useMediaDownloadedBytes(serverId: string, attachmentId: string) {
@@ -140,7 +183,7 @@ export async function downloadMediaFile(
             size: attachment.size,
             onProgress: (received: number, total: number) => {
               if (received >= total) arrived ??= Date.now();
-              setDownloadedBytes(key, received);
+              setDownloadedBytes(key, received, total);
             },
           }
         : undefined;
@@ -168,18 +211,26 @@ export async function downloadMediaFile(
   }
 }
 
-export function useMediaFile(serverId: string, attachment: AttachmentSummary, enabled: boolean) {
-  const { downloadAttachment } = useMobileWorkspaceActions();
-  return useQuery({
-    enabled,
+export function mediaFileQuery(
+  serverId: string,
+  attachment: AttachmentSummary,
+  downloadAttachment: DownloadAttachment,
+  tapped: boolean,
+) {
+  return queryOptions({
     queryKey: queryKeys.chatMediaFile(serverId, attachment.id),
     queryFn: ({ client, queryKey }) =>
       downloadMediaFile(serverId, attachment, downloadAttachment, {
-        tapped: !enabled,
+        tapped,
         wanted: fileWantedOrDropped(client, queryKey),
       }),
     retry: false,
     staleTime: Infinity,
     gcTime: 5 * 60 * 1000,
   });
+}
+
+export function useMediaFile(serverId: string, attachment: AttachmentSummary, enabled: boolean) {
+  const { downloadAttachment } = useMobileWorkspaceActions();
+  return useQuery({ ...mediaFileQuery(serverId, attachment, downloadAttachment, !enabled), enabled });
 }

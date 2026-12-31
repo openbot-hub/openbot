@@ -24,6 +24,8 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot no pudo enviar este paso a su agente.",
   "error.workflow.agentStepEnded": "El mensaje al agente se eliminó antes de que respondiera.",
   "error.workflow.agentStepStopped": "El agente se detuvo antes de responder a este paso. Ejecuta el paso de nuevo.",
+  "error.workflow.questionClosed":
+    "La pregunta de este paso se cerró antes de que alguien respondiera. Ejecuta el paso de nuevo.",
   "error.workflow.conditionUnclear": "El modelo no respondió sí o no.",
   "error.workflow.answerInvalid":
     "La respuesta no tenía los campos que pide este paso: {fields}. Ejecuta el paso de nuevo.",
@@ -37,6 +39,9 @@ export const messages = {
     "Un paso anterior falló o se detuvo la última vez que se ejecutó. Primero vuelve a ejecutar ese paso.",
   "error.workflow.checkInvalid": "La comprobación de este paso no es válida. Corrígela y ejecuta el paso de nuevo.",
   "error.workflow.modelFailed": "El modelo no pudo responder. Ejecuta el paso de nuevo.",
+  "error.workflow.modelNoAnswer": "El modelo no dio una respuesta útil. Elige otro modelo o ejecuta el paso de nuevo.",
+  "error.workflow.modelStopped":
+    "El modelo se detuvo antes de responder. Ejecuta el paso de nuevo o elige otro modelo.",
   "error.workflow.modelTimedOut":
     "El modelo no respondió a tiempo. Elige un esfuerzo menor o un modelo más rápido para este paso y ejecútalo de nuevo.",
   "error.workflow.modelToolUse":
@@ -46,6 +51,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Un paso de modelo solo puede leer imágenes PNG, JPEG, GIF y WebP. Conecta una imagen de uno de estos tipos.",
   "error.workflow.modelUnavailable": "El modelo de este paso no está disponible. Elige otro modelo para este paso.",
+  "error.workflow.providerNoSteps":
+    "{provider} no puede ejecutar pasos de flujos de trabajo. Elige un modelo de otro proveedor para este paso.",
   "error.workflow.providerBusy": "El proveedor está ocupado. Espera unos minutos y ejecuta el paso de nuevo.",
   "error.workflow.providerOffline":
     "OpenBot no pudo conectar con el proveedor. Comprueba la conexión a internet y ejecuta el paso de nuevo.",
@@ -101,6 +108,10 @@ export const messages = {
     "El servidor de correo rechazó el correo. Revisa las direcciones y el tamaño del correo.",
   "error.workflow.emailUncertain":
     "El correo se detuvo por el camino. Es posible que se haya enviado. Mira en la carpeta Enviados antes de volver a intentarlo.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot no envió el correo porque contiene una contraseña o una clave guardada. El correo está en Borradores, con [redacted] en ese lugar. Revisa el borrador y envíalo desde allí.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot no envió el correo porque contiene una contraseña o una clave guardada. Tampoco pudo guardar un borrador. Quita la contraseña o la clave del flujo de trabajo e inténtalo de nuevo.",
   "error.workflow.emailDisabled":
     "El correo está desactivado en este servidor. Un propietario o administrador puede activarlo en los ajustes del servidor.",
   "error.workflow.outputConnectionOff":
@@ -120,6 +131,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Elige un repositorio para esta salida.",
   "error.workflow.githubItemMissing":
     "Esta salida no tiene ninguna incidencia ni pull request. Inicia la ejecución desde un evento de GitHub o pon el número en su entrada.",
+  "error.workflow.githubItemOtherRepository":
+    "El evento de GitHub viene de {eventRepository}, pero esta salida usa {repository}. Cambia su repositorio a «Igual que el activador» o pon el número en su entrada.",
   "error.workflow.githubPullRequestOnly": "Esta acción solo funciona en pull requests.",
   "error.workflow.githubTextMissing": "Esta salida no tiene texto para enviar. Conecta un paso que lo escriba.",
   "error.workflow.githubEventText":
@@ -155,6 +168,8 @@ export const messages = {
     "Este modelo de Higgsfield necesita un plan de Higgsfield. Elige un plan en higgsfield.ai/pricing o selecciona otro modelo.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield no creó el archivo porque su control de contenido lo detuvo. Cambia el prompt o las imágenes de entrada y vuelve a ejecutar el paso.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Este modelo de Higgsfield no puede usar fotogramas inicial o final junto con medios de referencia. Quita los fotogramas o las referencias y vuelve a ejecutar el paso.",
   "error.workflow.higgsfieldFailed": "Higgsfield no pudo crear el archivo: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield no terminó el archivo a tiempo. Revisa tu historial en higgsfield.ai antes de volver a ejecutar el paso.",

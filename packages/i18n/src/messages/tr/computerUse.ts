@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Anahtar zaten açıksa OpenBot'u − ile Erişilebilirlik'ten kaldırıp yeniden ekleyin.",
   "computerUse.permission.accessibility.pane": "Erişilebilirlik",
+  "computerUse.permission.accessibility.newName":
+    "macOS 27’de “Erişilebilirlik” sayfasının adı “Sistem ve Uygulama Korumasını Geçersiz Kılma”.",
   "computerUse.error.check": "OpenBot, Bilgisayar Kullanımı'nı kontrol edemedi.",
   "computerUse.error.openSettings": "OpenBot, Sistem Ayarları'nı açamadı.",
   "computerUse.error.startDriver": "Bilgisayar Kullanımı sürücüsü OpenBot tarafından başlatılamadı.",
@@ -42,8 +44,15 @@ export const messages = {
   "computerUse.manageLabel": "{permission} iznini düzenle",
   "computerUse.grantLabel": "{permission} için izin ver",
   "computerUse.help.title": "{permission} iznini açın",
+  "computerUse.help.macos27Title": "{name} uygulamasına izin ver",
   "computerUse.help.enabled": "{permission} açık",
   "computerUse.help.enableApp": "{name} yanındaki anahtarı açın.",
+  "computerUse.help.macos27Drag":
+    "{name} uygulamasını “Sistem ve Uygulama Korumasını Geçersiz Kılma” listesine sürükleyin.",
+  "computerUse.help.alreadyListed": "Zaten listede mi?",
+  "computerUse.help.resetEntry": "Kaydı sıfırla",
+  "computerUse.help.resetDone": "Kayıt temizlendi. Şimdi {name} uygulamasını listeye sürükleyin.",
+  "computerUse.help.resetFailed": "OpenBot izin kaydını sıfırlayamadı.",
   "computerUse.help.ifMissing": "Uygulama yoksa listeye sürükleyin.",
   "computerUse.help.select": "Alan seçmek için {shortcut} tuşlarına basın.",
   "computerUse.help.reopen": "macOS isterse {name} uygulamasını kapatıp yeniden açın.",

@@ -3,7 +3,7 @@ import type { RemoteWorkspacePreferences } from "@openbot/team-client";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import * as Crypto from "expo-crypto";
 import * as Notifications from "expo-notifications";
-import { type ReactNode, useCallback, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useCSSVariable } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { useWatchAwake } from "@/features/watch/model/watch-awake";
@@ -47,8 +47,9 @@ import {
   sendWatchSnapshot,
   setWatchCommandHandler,
   useWatchInstalled,
-  watchSnapshotText,
+  watchGeneration,
   watchSupported,
+  watchVoiceSupported,
 } from "./watch-native";
 
 interface WatchSyncProps {
@@ -63,6 +64,7 @@ interface WatchSyncProps {
 const CONNECT_WAIT_MS = 8_000;
 const CONNECT_POLL_MS = 250;
 const SEND_DELAY_MS = 400;
+const PICTURE_DELAY_MS = 2_500;
 
 const AVATAR_REPLY_LIMIT = 48_000;
 const WATCH_KEY_RETRY_MS = 5 * 60_000;
@@ -90,6 +92,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   const { t, errorMessage } = text;
   const accent = String(useCSSVariable("--openbot-accent"));
   const { session } = useMobileSession();
+  const [started] = useState(watchGeneration);
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const watchInstalled = useWatchInstalled();
@@ -102,49 +105,49 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   const watchAwake = useWatchAwake();
   const paused = !foreground && !watchAwake;
 
-  const build = useCallback(
-    (): WatchSnapshot =>
-      buildWatchSnapshot({
-        servers,
-        agents,
-        hidden: (serverId) => preferences[serverId]?.hidden ?? [],
-        hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
-        pins: (serverId) => {
-          const current = preferences[serverId];
-          return current ? phoneSidebarPins(current) : [];
-        },
-        folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
-        layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
-        paused,
-        live: liveState.get(),
-        conversation: (agentId) => actions.conversationStore.get(agentId),
-        avatar: watchAvatar,
-        faces: watchFaces,
-        channels: (serverId) => {
-          const state = actions.channelStore.get(serverId);
-          return state.supported ? state.channels : [];
-        },
-        online: showsOnline,
-        watchKey: knownWatchKey,
-        serverPicture: watchServerPicture,
-        account: session ? accountScope(session.apiUrl, session.user.id) : undefined,
-        text,
-        accent,
-      }),
-    [
+  const build = useCallback((): WatchSnapshot => {
+    const snapshotAgents = actions.agentRecords.seeded() ? actions.agentRecords.all() : agents;
+    return buildWatchSnapshot({
       servers,
-      agents,
-      preferences,
-      sidebarByServer,
-      folderPinsByServer,
+      agents: snapshotAgents,
+      hidden: (serverId) => preferences[serverId]?.hidden ?? [],
+      hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
+      pins: (serverId) => {
+        const current = preferences[serverId];
+        return current ? phoneSidebarPins(current) : [];
+      },
+      folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
+      layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
       paused,
-      liveState,
-      actions,
+      voice: watchVoiceSupported,
+      live: liveState.get(),
+      conversation: (agentId) => actions.conversationStore.get(agentId),
+      avatar: watchAvatar,
+      faces: watchFaces,
+      channels: (serverId) => {
+        const state = actions.channelStore.get(serverId);
+        return state.supported ? state.channels : [];
+      },
+      online: showsOnline,
+      watchKey: knownWatchKey,
+      serverPicture: watchServerPicture,
+      account: session ? accountScope(session.apiUrl, session.user.id) : undefined,
       text,
       accent,
-      session,
-    ],
-  );
+    });
+  }, [
+    servers,
+    agents,
+    preferences,
+    sidebarByServer,
+    folderPinsByServer,
+    paused,
+    liveState,
+    actions,
+    text,
+    accent,
+    session,
+  ]);
   const buildRef = useRef(build);
   buildRef.current = build;
 
@@ -155,22 +158,29 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
     if (agents.length === 0 && servers.length > 0 && !picturesSynced.current) return;
-    syncWatchPictures(agents);
-    picturesSynced.current = true;
+    if (picturesSynced.current) {
+      syncWatchPictures(agents);
+      return;
+    }
+    const timer = setTimeout(() => {
+      picturesSynced.current = true;
+      syncWatchPictures(agents);
+    }, PICTURE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [watchInstalled, serversReady, agents, servers.length]);
 
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
     void syncWatchServerPictures(servers, session).then((written) => {
-      if (written) sendWatchSnapshot(buildRef.current());
+      if (written) sendWatchSnapshot(buildRef.current(), started);
     });
-  }, [watchInstalled, serversReady, servers, session]);
+  }, [watchInstalled, serversReady, servers, session, started]);
 
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
-    const timer = setTimeout(() => sendWatchSnapshot(build()), SEND_DELAY_MS);
+    const timer = setTimeout(() => sendWatchSnapshot(build(), started), SEND_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [watchInstalled, serversReady, build]);
+  }, [watchInstalled, serversReady, build, started]);
 
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
@@ -221,19 +231,21 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         timer = null;
         loadQuestions();
         loadWatchKeys();
-        sendWatchSnapshot(buildRef.current());
+        sendWatchSnapshot(buildRef.current(), started);
       }, SEND_DELAY_MS);
     };
     schedule();
     const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       stopped = true;
       unsubscribe();
+      unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
       if (timer) clearTimeout(timer);
     };
-  }, [watchInstalled, serversReady, liveState, servers, actions, capabilities, teamApi]);
+  }, [watchInstalled, serversReady, liveState, servers, actions, capabilities, teamApi, started]);
 
   const run = useCallback(
     async (command: WatchCommand): Promise<WatchResult> => {
@@ -247,8 +259,8 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
       };
       const done = (): WatchResult => {
         const snapshot = buildRef.current();
-        sendWatchSnapshot(snapshot);
-        return { ok: true, snapshot: watchSnapshotText(snapshot) };
+        sendWatchSnapshot(snapshot, started);
+        return { ok: true, snapshot: JSON.stringify(snapshot) };
       };
 
       if (command.type === "avatars") return { ok: true, avatars: await watchAvatarData(command.names) };
@@ -257,14 +269,14 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         if (!credential) return failure("failed", t("mobile.watch.error.failed"));
         try {
           const grant = await createWatchSession(credential, command.publicKey);
-          rememberWatchSession(credential, grant.watchSessionId);
+          rememberWatchSession(credential, grant.watchSessionId, started);
           const relayServers = readWorkspace()
             .servers.filter((server) => showsOnline(server) && supportsWatchRelay(capabilities.get(server.id)))
             .map((server) => server.id);
           const direct = await loadWatchServers(relayServers, teamApi);
           rememberWatchKeys(direct);
           const snapshot = buildRef.current();
-          sendWatchSnapshot(snapshot);
+          sendWatchSnapshot(snapshot, started);
           return {
             ok: true,
             direct: watchDirectCredentials(
@@ -273,7 +285,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
               grant,
               direct,
             ),
-            snapshot: watchSnapshotText(snapshot),
+            snapshot: JSON.stringify(snapshot),
           };
         } catch {
           return failure("failed", t("mobile.watch.error.failed"));
@@ -388,7 +400,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
         return failure("failed", errorMessage(error, t("mobile.watch.error.failed")));
       }
     },
-    [t, errorMessage, readWorkspace, liveState, actions, capabilities, teamApi],
+    [t, errorMessage, readWorkspace, liveState, actions, capabilities, teamApi, started],
   );
   const runRef = useRef(run);
   runRef.current = run;

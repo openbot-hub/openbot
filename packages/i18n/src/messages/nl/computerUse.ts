@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Staat de schakelaar al aan? Verwijder OpenBot dan met − uit Toegankelijkheid en voeg het opnieuw toe.",
   "computerUse.permission.accessibility.pane": "Toegankelijkheid",
+  "computerUse.permission.accessibility.newName":
+    "In macOS 27 is de naam van ‘Toegankelijkheid’ ‘Opheffing systeem- en appbeveiliging’.",
   "computerUse.error.check": "OpenBot kan Computerbesturing niet controleren.",
   "computerUse.error.openSettings": "OpenBot kan Systeeminstellingen niet openen.",
   "computerUse.error.startDriver": "OpenBot kan het stuurprogramma voor Computerbesturing niet starten.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "{permission} beheren",
   "computerUse.grantLabel": "{permission} verlenen",
   "computerUse.help.title": "Zet {permission} aan",
+  "computerUse.help.macos27Title": "{name} toestaan",
   "computerUse.help.enabled": "{permission} staat aan",
   "computerUse.help.enableApp": "Zet de schakelaar naast {name} aan.",
+  "computerUse.help.macos27Drag": "Sleep {name} naar ‘Opheffing systeem- en appbeveiliging’.",
+  "computerUse.help.alreadyListed": "Staat de app al in de lijst?",
+  "computerUse.help.resetEntry": "Item resetten",
+  "computerUse.help.resetDone": "Item gewist. Sleep {name} nu naar de lijst.",
+  "computerUse.help.resetFailed": "OpenBot kon het toestemmingsitem niet resetten.",
   "computerUse.help.ifMissing": "Staat de app er niet bij? Sleep hem naar de lijst.",
   "computerUse.help.select": "Druk op {shortcut} om een gebied te selecteren.",
   "computerUse.help.reopen": "Sluit {name} en open de app opnieuw als macOS daarom vraagt.",

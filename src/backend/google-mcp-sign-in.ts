@@ -1,7 +1,11 @@
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { GOOGLE_TOKEN_ENDPOINT, type GoogleOAuthTokenRequest } from "@openbot/contracts/signal-protocol/google-oauth";
+import {
+  GOOGLE_TOKEN_ENDPOINT,
+  type GoogleOAuthBrokerErrorCode,
+  type GoogleOAuthTokenRequest,
+} from "@openbot/contracts/signal-protocol/google-oauth";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
 import type { Effect } from "effect";
@@ -20,7 +24,7 @@ function scopeNames(scope: string): string[] {
   return scope.split(/\s+/).filter(Boolean);
 }
 
-function scopesWithin(scope: string, allowed: string): string {
+export function scopesWithin(scope: string, allowed: string): string {
   const permitted = new Set(scopeNames(allowed));
   return scopeNames(scope)
     .filter((name) => permitted.has(name))
@@ -107,6 +111,23 @@ export function withGoogleTokenBroker(
   };
 }
 
+export class GoogleBrokerRefused extends Error {}
+
+export class GoogleRenewalUnavailable extends GoogleBrokerRefused {
+  constructor(
+    message: string,
+    readonly repeats: boolean,
+  ) {
+    super(message);
+  }
+}
+
+const TEMPORARY_BROKER_REFUSALS: ReadonlySet<string> = new Set<GoogleOAuthBrokerErrorCode>([
+  "unavailable",
+  "rate_limited",
+  "upstream_failed",
+]);
+
 async function brokerToken(
   google: GoogleSignIn,
   request: GoogleOAuthTokenRequest,
@@ -122,9 +143,16 @@ async function brokerToken(
     refusal = await brokerRefusal(response);
   }
   google.usage.sync(account, usage.day, response.headers);
-  if (refusal === "monthly_limit") throw new Error(sourceText("error.backend.googleAppsMonthlyLimit"));
-  if (refusal !== null) throw new Error(sourceText("error.backend.googleSignInUnavailable"));
+  if (refusal === "monthly_limit") throw new GoogleBrokerRefused(sourceText("error.backend.googleAppsMonthlyLimit"));
+  const temporary = refusal === null ? temporaryStatus(response.status) : TEMPORARY_BROKER_REFUSALS.has(refusal);
+  if (temporary && (refusal !== null || request.grant === "refresh_token"))
+    throw new GoogleRenewalUnavailable(sourceText("error.backend.googleSignInUnavailable"), false);
+  if (refusal !== null) throw new GoogleBrokerRefused(sourceText("error.backend.googleSignInUnavailable"));
   return response;
+}
+
+function temporaryStatus(status: number): boolean {
+  return status === 429 || status >= 500;
 }
 
 async function brokerRefusal(response: Response): Promise<string | null> {

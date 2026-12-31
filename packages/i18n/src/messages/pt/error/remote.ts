@@ -9,6 +9,9 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Não encontramos a sessão de controle remoto.",
   "error.remote.controlNotAllowed": "O proprietário deste computador não permite que sua função o controle.",
   "error.remote.controlDeclined": "A pessoa neste computador não permitiu o controle remoto.",
+  "error.remote.controlAskUnavailable":
+    "Este servidor não tem uma janela para perguntar, então não pode perguntar antes do controle remoto.",
+  "error.remote.controlAskLocalOnly": "Só a pessoa neste computador pode desativar esta pergunta.",
   "error.remote.testRuntimeUpdate": "Atualize o runtime da área de trabalho remota do macOS para executar este teste.",
   "error.remote.testOtherSessions": "Encerre as outras sessões da área de trabalho remota antes de iniciar um teste.",
   "error.remote.testPermissions": "Verifique as permissões e a sessão gráfica no anfitrião antes de iniciar o teste.",
@@ -77,6 +80,8 @@ export const messages = {
   "error.remote.inviteIdentityChanged":
     "A identidade do computador anfitrião do convite mudou enquanto ele era aceito.",
   "error.remote.localServerRemove": "Não é possível remover o servidor local.",
+  "error.remote.localServerTrashFailed":
+    "O OpenBot não consegue mover os arquivos deste servidor para a lixeira. Feche os programas que usam esses arquivos ou reinicie o computador e tente novamente.",
   "error.remote.desktopSetupHostUpdate":
     "Atualize o OpenBot no anfitrião para verificar a configuração da área de trabalho remota.",
   "error.remote.desktopTestHostUpdate":
@@ -134,6 +139,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Há streams do computador anfitrião demais abertos.",
   "error.remote.streamSocketFailed": "O socket de stream do computador anfitrião falhou.",
   "error.remote.signalRecoveryFailed": "A recuperação do Signal remoto falhou.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este computador não conseguiu se conectar a tempo ao serviço de conexão do OpenBot. Verifique a conexão com a internet, a VPN ou o proxy e tente novamente.",
   "error.remote.signalTimeout": "A conexão com o Signal remoto excedeu o tempo limite.",
   "error.remote.serverConnectionReplaced": "A conexão com o servidor foi trocada.",
   "error.remote.selectedServerOffline": "O servidor selecionado está offline.",
@@ -184,12 +191,15 @@ export const messages = {
   "error.remote.attachmentBusy": "Espere o anexo atual terminar.",
   "error.remote.attachmentChanged": "O arquivo mudou ou não está disponível. Selecione-o novamente.",
   "error.remote.uploadTimeout": "O envio do anexo excedeu o tempo limite.",
+  "error.remote.uploadStopped": "O envio parou. Verifique a conexão e tente novamente.",
   "error.remote.hostSessionActive": "O anfitrião já tem uma sessão remota ativa.",
   "error.remote.tooManyConnections": "Conexões remotas ativas demais.",
   "error.remote.serverRequestFailed": "Falha na solicitação ao servidor.",
   "error.remote.sessionNotActive": "A sessão remota está inativa.",
   "error.remote.accountSessionEnded": "A sessão da conta foi encerrada.",
   "error.remote.hostOffline": "O computador anfitrião está offline.",
+  "error.remote.ownerSignedOutHere":
+    "Este servidor está neste computador. Ele só funciona enquanto a conta do proprietário está conectada ao OpenBot aqui. Entre com a conta do proprietário para abri-lo.",
   "error.remote.sessionEnded": "A sessão remota foi encerrada.",
   "error.remote.ticketInvalidOrExpired": "O ticket remoto é inválido ou expirou.",
   "error.remote.signalInvalidMessage": "O Signal devolveu uma mensagem inválida.",
@@ -222,10 +232,14 @@ export const messages = {
   "error.remote.directoryTimeout": "O serviço do OpenBot não respondeu a tempo. Tente novamente.",
   "error.remote.inviteAlreadyUsed": "Este convite já foi usado. Peça um novo convite.",
   "error.remote.inviteNotFound": "Este convite não existe ou expirou. Peça um novo convite.",
-  "error.remote.licenseUsersFull":
-    "A licença do proprietário do servidor não tem usuários livres. Peça ao proprietário para adicionar um usuário à licença.",
   "error.remote.memberLimitReached":
     "Este computador anfitrião atingiu o limite de membros. Peça ao proprietário para liberar espaço.",
+  "error.remote.organizationLicenseNeeded":
+    "Este servidor pertence a uma organização. Peça a um admin da organização para convidar esta pessoa.",
+  "error.remote.organizationLicensesFull":
+    "Todas as licenças da organização estão em uso. Peça ao proprietário para adicionar uma licença.",
+  "error.remote.organizationMembersOnly":
+    "Este servidor pertence a uma organização. Para entrar, peça uma licença ao proprietário ou a um admin.",
   "error.remote.hostNotRegistered": "Este computador anfitrião não está mais registrado no serviço do OpenBot.",
   "error.remote.membershipEnded":
     "Você não é mais membro deste computador anfitrião. Peça um novo convite ao proprietário.",
@@ -237,18 +251,21 @@ export const messages = {
   "error.remote.hostRefused": "O computador anfitrião recusou a solicitação ({status}).",
   "error.remote.formUnavailable": "Este formulário não está mais disponível.",
   "error.remote.hostedServerRemoval": "Use a seção Cobrança para excluir um servidor hospedado.",
+  "error.remote.hostInUseElsewhere":
+    "Outra cópia do OpenBot está usando este servidor agora. Feche o OpenBot no outro computador ou tente novamente em 10 minutos.",
   "error.remote.hostRemoved": "O proprietário removeu este servidor da conta.",
   "error.remote.ownerTransferSelf": "Você já é o proprietário deste servidor. Digite o e-mail do novo proprietário.",
   "error.remote.ownerTransferHosted": "Um servidor hospedado pela OpenBot não pode mudar de proprietário.",
   "error.remote.ownerTransferInvalid":
     "Esta transferência de propriedade não está mais disponível. Peça ao proprietário para enviá-la de novo.",
   "error.remote.channelsUnsupported": "Atualize este servidor no computador para usar canais.",
-  "error.remote.channelDeleteUnsupported": "Atualize este servidor no computador para excluir canais.",
   "error.remote.historyRefreshFailed": "A mensagem foi enviada, mas não foi possível atualizar o histórico do chat.",
   "error.remote.taskHistoryRefreshFailed": "A tarefa foi alterada, mas não foi possível atualizar o histórico do chat.",
   "error.remote.serverNotLoaded": "O OpenBot não conseguiu carregar o servidor. Tente novamente.",
   "error.remote.localServerNotStarted":
     "O servidor neste computador não iniciou. Tente novamente. Se ele não iniciar, reinicie o OpenBot neste computador.",
+  "error.remote.localServerDatabaseDamaged":
+    "Os dados deste servidor estão danificados, então o servidor não pode iniciar. O OpenBot não alterou nem excluiu os dados. Seus outros servidores continuam funcionando. Escolha Ajuda > Relatar um problema para obter ajuda.",
   "error.remote.restoreConflict":
     "Alguns arquivos do servidor estão ausentes ou foram alterados. O OpenBot não pode restaurar o servidor com segurança.",
   "error.remote.localServerShared":

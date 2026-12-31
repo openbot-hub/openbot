@@ -1,4 +1,5 @@
 import type { DynamicIslandAction } from "@openbot/contracts/ipc";
+import { queuesWithRuntimeWork } from "@openbot/team-client/dynamic-island-coordinator";
 import { classifyFailure } from "@openbot/telemetry";
 import { useText } from "@openbot/ui/text";
 import { createEffect, onSettled, untrack } from "solid-js";
@@ -7,7 +8,9 @@ import { withoutAgent } from "../../app-message-projection";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { attentionByAgent, attentionEventKey, attentionOfAgent } from "../agents/agent-runtime-snapshot";
+import { turnRunsIn } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
@@ -32,6 +35,7 @@ export function DynamicIslandBridge() {
   const {
     activeTurns,
     queues,
+    workElsewhere,
     pendingPrompts,
     setPendingPrompts,
     setSubmittedPromptRequests,
@@ -45,6 +49,7 @@ export function DynamicIslandBridge() {
   const { selectAgent, openAgentMessage } = useNavigation();
   const { setBrowserTakeoverPageRequest } = useConversationController();
   const channels = useChannels();
+  const agentTasks = useAgentTasks();
   let publishedAction: DynamicIslandAction | null = null;
 
   createEffect(
@@ -55,7 +60,7 @@ export function DynamicIslandBridge() {
         agents: agentList(),
         hiddenAgentIds: userHiddenAgentIds(),
         activeTurns: activeTurns(),
-        queues: queues(),
+        queues: queuesWithRuntimeWork(queues(), workElsewhere()),
         unreadReplies: unreadReplies(),
         unreadMessageIds: Object.fromEntries(
           Object.entries(conversations).map(([agentId, conversation]) => [
@@ -66,7 +71,7 @@ export function DynamicIslandBridge() {
         liveMessages: Object.fromEntries(
           Object.entries(conversations).map(([id, conversation]) => [id, conversation.messages]),
         ),
-        pendingPrompts: attentionByAgent(pendingPrompts(), agentList()),
+        pendingPrompts: attentionByAgent(pendingPrompts(), agentList(), turnRunsIn(agentTasks, activeTurns())),
         pendingApprovals: pendingApprovals(),
         failedTurns: failedTurns(),
       };
@@ -98,9 +103,7 @@ export function DynamicIslandBridge() {
     return dynamicIslandPort().dynamicIsland.onAction((action) => {
       void handleDynamicIslandAction(action).catch((error) => {
         actionToast.error(t("island.error.openRemoteTitle"), {
-          ...{
-            description: errorMessage(error, t("island.error.openRemote")),
-          },
+          description: errorMessage(error, t("island.error.openRemote")),
           report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
         });
       });
@@ -183,11 +186,19 @@ export function DynamicIslandBridge() {
           .port()
           .agent.listChannels()
           .catch(() => []);
-    return listed.find(
-      (channel) =>
-        !channel.archived &&
-        channel.threads?.some((thread) => thread.agentId === agentId && thread.threadId === threadId),
-    )?.id;
+    const sideThreads =
+      channels.state.listed || !channels.threadsSupported()
+        ? channels.state.threads
+        : ((await channels
+            .port()
+            .agent.listChannelThreads?.()
+            .catch(() => [])) ?? []);
+    const asks = (threads: readonly { agentId: string; threadId: string }[] | undefined) =>
+      threads?.some((thread) => thread.agentId === agentId && thread.threadId === threadId) === true;
+    return (
+      listed.find((channel) => !channel.archived && asks(channel.threads))?.id ??
+      sideThreads.find((thread) => !thread.archived && asks(thread.threads))?.id
+    );
   }
 
   function requestThreadId(agentId: string, requestId: string | number): string | undefined {

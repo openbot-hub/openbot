@@ -20,6 +20,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot 無法把該步驟傳送給它的助手。",
   "error.workflow.agentStepEnded": "該步驟的助手訊息在助手回答之前已被移除。",
   "error.workflow.agentStepStopped": "助手在回答該步驟之前已停止，請再次執行該步驟。",
+  "error.workflow.questionClosed": "該步驟的問題在有人回答之前已關閉，請再次執行該步驟。",
   "error.workflow.conditionUnclear": "模型沒有回答「是」或「否」。",
   "error.workflow.answerInvalid": "回答缺少此步驟要求的欄位：{fields}。請再次執行該步驟。",
   "error.workflow.answerSetup": "此工作流的回答欄位在這裡有問題：{fields}。請修正工作流，然後重新執行此步驟。",
@@ -28,11 +29,14 @@ export const messages = {
   "error.workflow.sourceNotDone": "前面的某個步驟上次執行時失敗或被停止。請先重新執行那個步驟。",
   "error.workflow.checkInvalid": "此步驟的檢查條件無效。請修正後再次執行該步驟。",
   "error.workflow.modelFailed": "模型無法回答，請再次執行該步驟。",
+  "error.workflow.modelNoAnswer": "模型沒有給出可用的回答。請選擇其他模型，或再次執行該步驟。",
+  "error.workflow.modelStopped": "模型在回答前停止了。請再次執行該步驟，或選擇其他模型。",
   "error.workflow.modelTimedOut": "模型未能及時回答。請為該步驟選擇更低的強度或更快的模型，然後再次執行。",
   "error.workflow.modelToolUse": "模型嘗試使用工具，但該步驟只能用文字回答。請再次執行該步驟，或為它選擇其他模型。",
   "error.workflow.modelImageUnsupported": "此步驟的模型無法讀取圖片。請選擇能讀取圖片的模型，或移除圖片連線。",
   "error.workflow.modelImageType": "模型步驟只能讀取 PNG、JPEG、GIF 和 WebP 圖片。請連線這些型別之一的圖片。",
   "error.workflow.modelUnavailable": "該步驟的模型不可用。請為該步驟選擇其他模型。",
+  "error.workflow.providerNoSteps": "{provider} 無法執行工作流步驟。請為此步驟選擇其他供應商的模型。",
   "error.workflow.providerBusy": "供應商正忙。請等待幾分鐘，然後再次執行該步驟。",
   "error.workflow.providerOffline": "OpenBot 無法連線到供應商。請檢查網路連線，然後再次執行該步驟。",
   "error.workflow.providerBilling": "帳戶沒有餘額，或其方案不包含此模型。請檢查方案，或選擇其他模型。",
@@ -78,6 +82,10 @@ export const messages = {
   "error.workflow.emailOff": "OpenBot 現在無法連線電子郵件。請在「郵件」中檢查該電子郵件，然後重試。",
   "error.workflow.emailRefused": "郵件伺服器拒絕了這封郵件。請檢查地址和郵件大小。",
   "error.workflow.emailUncertain": "郵件在傳送途中中斷，可能已經發出。重試前請先檢視「已傳送」資料夾。",
+  "error.workflow.emailSecretDraft":
+    "OpenBot 沒有傳送這封郵件，因為其中包含已儲存的密碼或金鑰。郵件在「草稿」中，該位置顯示為 [redacted]。請檢查草稿，然後從那裡傳送。",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot 沒有傳送這封郵件，因為其中包含已儲存的密碼或金鑰，而且也無法儲存草稿。請從工作流中刪除該密碼或金鑰，然後重試。",
   "error.workflow.emailDisabled": "此伺服器上的郵件已關閉。所有者或管理員可以在伺服器設定中開啟它。",
   "error.workflow.outputConnectionOff": "該輸出的訊息連線已關閉或已移除，請重新選擇位置。",
   "error.workflow.outputNotRunning": "該訊息連線目前未執行，請在它執行時重試。",
@@ -89,6 +97,8 @@ export const messages = {
   "error.workflow.githubActionMissing": "選擇該輸出在 GitHub 上執行的操作。",
   "error.workflow.githubRepositoryMissing": "為該輸出選擇一個儲存庫。",
   "error.workflow.githubItemMissing": "該輸出沒有議題或拉取請求。從 GitHub 事件啟動執行，或在它的輸入中填入編號。",
+  "error.workflow.githubItemOtherRepository":
+    "該 GitHub 事件來自 {eventRepository}，但該輸出設為 {repository}。將它的儲存庫設為「與觸發器相同」，或在它的輸入中填入編號。",
   "error.workflow.githubPullRequestOnly": "該操作僅適用於拉取請求。",
   "error.workflow.githubTextMissing": "該輸出沒有可傳送的文字。連線一個生成文字的步驟。",
   "error.workflow.githubEventText": "該輸出無法傳送觸發器的原始事件。在觸發器和該輸出之間放置一個助手。",
@@ -116,6 +126,8 @@ export const messages = {
     "此 Higgsfield 模型需要 Higgsfield 方案。請在 higgsfield.ai/pricing 選擇方案，或選擇其他模型。",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield 的內容檢查攔截了該檔案，因此未生成。請修改提示詞或輸入圖片，然後再次執行該步驟。",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "此 Higgsfield 模型不能將起始幀或結束幀與參考媒體一起使用。請移除幀或參考內容，然後重新執行此步驟。",
   "error.workflow.higgsfieldFailed": "Higgsfield 無法生成檔案：{reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield 未能按時完成檔案。再次執行該步驟前，請先檢視 higgsfield.ai 上的歷史記錄。",

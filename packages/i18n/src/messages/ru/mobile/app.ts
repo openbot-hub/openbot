@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "Сканирование QR-кода",
   "mobile.app.route.actionsNeeded": "Нужны действия",
   "mobile.app.route.newChannel": "Новый канал",
   "mobile.app.route.createAgent": "Создание агента",
@@ -14,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "О программе",
   "mobile.app.route.support": "Помощь",
   "mobile.app.route.supportLog": "Журнал поддержки",
-  "mobile.app.route.hiddenChats": "Спрятанные чаты",
   "mobile.app.route.share": "Поделиться",
   "mobile.app.route.deletedChannels": "Удалённые каналы",
   "mobile.app.route.cropPhoto": "Сдвиг и масштаб",
@@ -104,4 +102,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Спасибо, мы читаем каждое сообщение.",
   "mobile.app.rate.openFailed": "Не удалось открыть страницу.",
   "mobile.app.notification.unreadable": "У вас новое уведомление. Откройте OpenBot, чтобы его увидеть.",
+  "mobile.app.screenError.title": "Не удалось открыть этот экран",
 } as const satisfies PartialTranslation<typeof source>;

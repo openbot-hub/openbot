@@ -3,12 +3,14 @@ import {
   type GeminiLiveKeyInput,
   type GeminiLiveStart,
   type GeminiLiveStop,
+  isCodexLiveModel,
   isCodexLiveVoice,
   isDictationKeyProvider,
   isElevenLabsSpeechVoice,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isPreferredVoiceLanguages,
   isSpeechKeyProvider,
-  isSpeechLanguage,
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
@@ -20,6 +22,7 @@ import {
   SPEECH_LIMITS,
   type SpeechApiKeyInput,
   type SpeechInput,
+  type SpeechModelRequest,
   type SpeechSettings,
   VOICE_API_KEY_MAX_LENGTH,
   VOICE_AUDIO_LIMITS,
@@ -33,8 +36,10 @@ import {
   type VoiceServerConnection,
   type VoiceServerSave,
   type VoiceSettings,
+  type VoiceSpeechCheckInput,
   type VoiceStream,
   type VoiceStreamAudio,
+  type VoiceTranscriptionContext,
   type VoiceTranscriptionInput,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
@@ -44,9 +49,16 @@ import {
   decodeGeminiLiveVoiceStart,
   decodeGeminiLiveVoiceStop,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import { isLiveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { parseBaseUrl } from "./custom-provider-inputs";
 import { isObject } from "./validation";
+
+export function parseTinyAsrPackRequest(input: unknown): { packId: string } {
+  if (isObject(input) && isTinyAsrPackId(input.packId)) return { packId: input.packId };
+  throw new Error("A valid TinyASR language pack is required.");
+}
 
 export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput {
   if (!isObject(input) || !(input.audio instanceof Uint8Array)) {
@@ -71,7 +83,40 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio };
+  const context = parseVoiceTranscriptionContext(input.context);
+  if (input.clearSpeechOnly !== undefined && typeof input.clearSpeechOnly !== "boolean")
+    throw new Error("The clear speech option must be true or false.");
+  return {
+    audio,
+    ...(context ? { context } : {}),
+    ...(input.clearSpeechOnly ? { clearSpeechOnly: true } : {}),
+  };
+}
+
+const CONTEXT_TITLE_LIMIT = 256;
+const CONTEXT_DESCRIPTION_LIMIT = 1_024;
+
+function parseVoiceTranscriptionContext(value: unknown): VoiceTranscriptionContext | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value)) throw new Error("Voice context must be an object.");
+  const title =
+    value.title === undefined
+      ? undefined
+      : typeof value.title === "string"
+        ? value.title.trim().slice(0, CONTEXT_TITLE_LIMIT)
+        : null;
+  const description =
+    value.description === undefined
+      ? undefined
+      : typeof value.description === "string"
+        ? value.description.trim().slice(0, CONTEXT_DESCRIPTION_LIMIT)
+        : null;
+  if (title === null || description === null) throw new Error("Voice context fields must be text.");
+  if (!title && !description) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+  };
 }
 
 const EBML_MAGIC = [0x1a, 0x45, 0xdf, 0xa3];
@@ -96,6 +141,13 @@ function ascii(value: Uint8Array, start: number, end: number): string {
 
 export function parseVoiceModelRequest(input: unknown): VoiceModelRequest {
   if (!isObject(input) || !isVoiceModelId(input.modelId)) throw new Error("A known voice model is required.");
+  return { modelId: input.modelId };
+}
+
+export function parseOptionalSpeechModelRequest(input: unknown): SpeechModelRequest | undefined {
+  if (input === undefined) return undefined;
+  if (!isObject(input) || !isLocalSpeechModelId(input.modelId))
+    throw new Error("A known local speech model is required.");
   return { modelId: input.modelId };
 }
 
@@ -142,11 +194,25 @@ export function parseVoiceStream(input: unknown): VoiceStream {
 }
 
 export function parseVoiceStreamAudio(input: unknown): VoiceStreamAudio {
-  const { streamId } = parseVoiceStream(input);
+  return { ...parseVoiceStream(input), ...parseVoiceSpeechCheck(input) };
+}
+
+export function parseVoiceSpeechCheck(input: unknown): VoiceSpeechCheckInput {
   if (!isObject(input) || !(input.pcm instanceof Uint8Array)) throw new Error("Voice audio is required.");
   if (input.pcm.byteLength % 2 !== 0 || input.pcm.byteLength > VOICE_STREAM_LIMITS.maximumChunkBytes)
     throw new Error("Voice audio has an invalid length.");
-  return { streamId, pcm: input.pcm };
+  return { pcm: input.pcm };
+}
+
+export function parseVoiceTurn(input: unknown): Uint8Array {
+  if (
+    !(input instanceof Uint8Array) ||
+    input.byteLength < 2 ||
+    input.byteLength % 2 !== 0 ||
+    input.byteLength > VOICE_AUDIO_LIMITS.turnSamples * 2
+  )
+    throw new Error("Invalid Smart Turn audio.");
+  return input;
 }
 
 export function parseSpeechSettings(input: unknown): SpeechSettings {
@@ -160,7 +226,9 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     !isSpeechSpeed(input.speed) ||
     typeof input.codexLive !== "boolean" ||
     !(input.codexLiveVoice === null || isCodexLiveVoice(input.codexLiveVoice)) ||
+    !(input.codexLiveModel === null || isCodexLiveModel(input.codexLiveModel)) ||
     typeof input.geminiLive !== "boolean" ||
+    typeof input.smartTurn !== "boolean" ||
     !isVoiceTurnPause(input.turnPauseMs)
   ) {
     throw new Error("Speech settings need a known model, voice, speed and pause.");
@@ -174,13 +242,15 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     speed: input.speed,
     codexLive: input.codexLive,
     codexLiveVoice: input.codexLiveVoice,
+    codexLiveModel: input.codexLiveModel,
     geminiLive: input.geminiLive,
+    smartTurn: input.smartTurn,
     turnPauseMs: input.turnPauseMs,
   };
 }
 
 export function parseGeminiLiveStart(input: unknown): GeminiLiveStart {
-  return { agentId: decodeGeminiLiveVoiceStart(input) };
+  return decodeGeminiLiveVoiceStart(input);
 }
 
 export function parseGeminiLiveAsk(input: unknown): GeminiLiveAsk {
@@ -199,7 +269,16 @@ export function parseVoiceLiveStart(input: unknown): VoiceLiveStart {
   if (!isObject(input) || !isString(input.agentId) || !input.agentId || !isString(input.sdp) || !input.sdp)
     throw new Error("Live voice needs an agent and an offer.");
   if (input.sdp.length > VOICE_LIVE_LIMITS.maximumSdpLength) throw new Error("The live voice offer is too long.");
-  return { agentId: input.agentId, sdp: input.sdp };
+  if (input.taskId !== undefined && (!isString(input.taskId) || !input.taskId))
+    throw new Error("Live voice needs a valid thread.");
+  if (input.languages !== undefined && !isLiveVoiceLanguages(input.languages))
+    throw new Error("Live voice needs valid language codes.");
+  return {
+    agentId: input.agentId,
+    sdp: input.sdp,
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    ...(input.languages ? { languages: input.languages } : {}),
+  };
 }
 
 export function parseVoiceLiveStop(input: unknown): VoiceLiveStop {
@@ -213,7 +292,7 @@ export function parseSpeechInput(input: unknown): SpeechInput {
     !isObject(input) ||
     typeof input.text !== "string" ||
     !input.text.trim() ||
-    !(input.language === null || isSpeechLanguage(input.language))
+    !(input.language === null || isLocalSpeechLanguage(input.language))
   )
     throw new Error("Speech needs text and a known language.");
   if (input.text.length > SPEECH_LIMITS.maximumTextLength) throw new Error("The speech text is too long.");

@@ -6,14 +6,13 @@ import {
   isChatVisualMimeType,
 } from "@openbot/contracts/chat-visual";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { requireOptionalNativeModule } from "expo";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Button, Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { AppState, Pressable, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useFullVisualPreference } from "@/features/settings/model/visual-preview";
@@ -22,19 +21,20 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronRight, Download, ExternalLink, ImageOff } from "@/shared/ui/icons";
 import { attachmentFrame, FILL, FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
+import { showsAsImage } from "../model/attachment-groups";
 import { storeCodePreview } from "../model/code-preview-store";
 import { type ImageDimensions, sameShape } from "../model/image-dimensions";
 import { fileLimitText, MOBILE_LARGE_FILE_BYTES, useAttachmentDownload } from "../model/large-files";
 import {
   attachmentTypeLabel,
   rememberImageDimensions,
-  showsAsImage,
   thumbhashPlaceholder,
   useAttachmentFile,
 } from "./attachment-preview";
-import { ChatCodePreview } from "./chat-code-preview";
+import { ChatCodePreview, SeeAllHint } from "./chat-code-preview";
 import { useChatImageSource } from "./chat-image-viewer";
 import { HtmlPage } from "./html-page";
+import { chatVideo } from "./optional-chat-video";
 import { UPLOAD_BLUR_RADIUS, UploadProgressCircle, useUploadReveal } from "./upload-progress";
 import { useAttachmentPreview } from "./use-attachment-preview";
 import { useHistoryShown } from "./use-history-shown";
@@ -43,12 +43,31 @@ import { useMediaFile } from "./use-media-file";
 
 const reportedVisualHeights = new Map<string, number>();
 
+let imageMemoryWarningUsers = 0;
+let imageMemoryWarningSub: { remove: () => void } | null = null;
+
+export function useImageMemoryWarning() {
+  useEffect(() => {
+    imageMemoryWarningUsers += 1;
+    if (imageMemoryWarningUsers === 1) {
+      imageMemoryWarningSub = AppState.addEventListener("memoryWarning", () => {
+        reportedVisualHeights.clear();
+        void Image.clearMemoryCache();
+      });
+    }
+    return () => {
+      imageMemoryWarningUsers -= 1;
+      if (imageMemoryWarningUsers === 0) {
+        imageMemoryWarningSub?.remove();
+        imageMemoryWarningSub = null;
+      }
+    };
+  }, []);
+}
+
 const UNKNOWN_RATIO = 3 / 4;
 const WARM_HOLD_MS = 120;
 
-const chatVideo: typeof import("./chat-video.native") | null = requireOptionalNativeModule("ExpoVideo")
-  ? require("./chat-video.native")
-  : null;
 const chatAudio: typeof import("./chat-audio.native") | null = chatVideo ? require("./chat-audio.native") : null;
 
 interface ChatAttachmentProps {
@@ -185,15 +204,7 @@ function ChatVisualAttachment(props: ChatAttachmentProps) {
             </Button>
           </View>
         )}
-        {cut ? (
-          <View pointerEvents="none" className="absolute inset-x-0 bottom-2.5 items-center">
-            <View className="rounded-full bg-action px-2.5 py-1">
-              <Typography.Paragraph type="body-xs" className="font-semibold text-action-foreground">
-                {t("mobile.chat.attachment.seeAll")}
-              </Typography.Paragraph>
-            </View>
-          </View>
-        ) : null}
+        {cut ? <SeeAllHint /> : null}
       </Pressable>
     );
   return (
@@ -215,6 +226,7 @@ function ChatFileAttachment({
 }: ChatAttachmentProps & {
   playsAfterDownload?: boolean;
 }) {
+  useImageMemoryWarning();
   const text = useText();
   const { t, format, sourceText } = text;
   const [fileColor, muted] = useThemeColor(["success", "muted"]);
@@ -310,6 +322,7 @@ function ChatFileAttachment({
                   {shownUpload !== undefined && uri ? (
                     <Image
                       source={uri}
+                      recyclingKey={`${serverId}:${attachment.id}:upload`}
                       blurRadius={UPLOAD_BLUR_RADIUS}
                       transition={0}
                       contentFit="contain"
@@ -320,6 +333,7 @@ function ChatFileAttachment({
                   <Animated.View style={[FILL, revealStyle]}>
                     <Image
                       source={uri}
+                      recyclingKey={`${serverId}:${attachment.id}`}
                       placeholder={thumbhashPlaceholder(attachment)}
                       placeholderContentFit="contain"
                       transition={localUri ? 0 : 220}
@@ -400,6 +414,7 @@ function ChatFileAttachment({
         onPress={() => {
           void haptics.impact("soft");
           if (ask) {
+            if (playsAfterDownload) void preview.download();
             request();
             if (showsAsImage(attachment) || playsAfterDownload) return;
           }

@@ -1,20 +1,19 @@
-import { execFile } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import type { Unstable_DevWorker } from "wrangler";
 import type { D1SplitMode } from "../src/server/d1-split-mode";
 import type { ProbeRequest, StateRead } from "./d1-split-state-cache-worker";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import { startProbeWorker } from "./probe-stack.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "d1-split-state-cache");
 const ENTRY = join(APP, "scripts", "d1-split-state-cache-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const MEASURE_SECONDS = 120;
+const SETTLED_MEASURE_SECONDS = 500;
 const SECOND_MS = 1_000;
-const SETTLED_TTL_MS = 60_000;
+const SETTLED_TTL_MS = 240_000;
 const SHORT_TTL_MS = 2_000;
 const CUTOVER_TICKS = 12;
 const SEED_ROWS = 5;
@@ -52,12 +51,8 @@ interface TickResult {
   endedAt: number;
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
+const { checks, check } = createChecks();
 const measurements: Record<string, Measurement> = {};
-
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
 
 const keyOf = (label: string) => label.padEnd(64, "0").slice(0, 64);
 
@@ -67,52 +62,6 @@ function seedSql(): string {
     (_, index) =>
       `INSERT INTO credit_code_limits(key_hash, window_start, count) VALUES ('${keyOf(`seed${index}`)}', 1, 1);`,
   ).join("\n");
-}
-
-async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "d1-split-state-cache",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "d1-split-state-cache-main",
-          migrations_dir: join(APP, "migrations"),
-        },
-        {
-          binding: "BILLING_DB",
-          database_name: "openbot-billing",
-          database_id: "d1-split-state-cache-billing",
-          migrations_dir: join(APP, "migrations-billing"),
-        },
-      ],
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  for (const database of ["openbot-auth", "openbot-billing"])
-    await wrangler(["d1", "migrations", "apply", database, "--local", "--persist-to", state, "-c", config]);
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
 }
 
 function caller(worker: Unstable_DevWorker) {
@@ -138,11 +87,16 @@ const settled = (row: StateRow) =>
 
 async function main() {
   await rm(OUT, { recursive: true, force: true });
-  await mkdir(OUT, { recursive: true });
-  const worker = await startProbe();
+  const worker = await startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "d1-split-state-cache",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql(), "openbot-billing": "" },
+  });
   const probe = caller(worker);
   const advance = (milliseconds: number) => probe<{ now: number }>({ op: "advance", milliseconds });
-  const read = (isolate: string, mode: D1SplitMode) => probe<ReadResult>({ op: "read", isolate, mode });
+  const read = (isolate: string, mode: D1SplitMode, version?: string) =>
+    probe<ReadResult>({ op: "read", isolate, mode, ...(version ? { version } : {}) });
   const tick = (isolate: string, mode: D1SplitMode) => probe<TickResult>({ op: "tick", isolate, mode });
   const sql = <T>(database: "main" | "billing", query: string) =>
     probe<{ rows: T[]; now: number }>({ op: "sql", database, sql: query });
@@ -156,22 +110,29 @@ async function main() {
   const mainClosed = async () =>
     (await sql<{ closed: number }>("main", "SELECT closed FROM billing_d1_capture WHERE id = 1")).rows[0]?.closed;
 
-  const measure = async (label: string, isolate: string, mode: D1SplitMode, tickEveryMinute = false) => {
+  const measure = async (
+    label: string,
+    isolate: string,
+    mode: D1SplitMode,
+    tickEveryMinute = false,
+    seconds = MEASURE_SECONDS,
+  ) => {
     const reads: Measurement["reads"] = [];
     const ticks: Measurement["ticks"] = [];
     const startedAt = (await probe<{ now: number }>({ op: "measurementClock", enabled: true })).now;
     let endedAt = startedAt;
-    for (let second = 0; second < MEASURE_SECONDS; second += 1) {
+    for (let second = 0; second < seconds; second += 1) {
       if (tickEveryMinute && second > 0 && second % 60 === 0) ticks.push({ ...(await tick("cron", mode)), second });
       reads.push(...(await read(isolate, mode)).reads.map((entry) => ({ ...entry, second })));
       endedAt = (await advance(SECOND_MS)).now;
     }
     await probe({ op: "measurementClock", enabled: false });
+    const primaryReads = reads.filter((entry) => entry.session === "primary");
     const stateReads = reads.length;
-    const perMinute = (stateReads * 60) / MEASURE_SECONDS;
+    const perMinute = (primaryReads.length * 60) / seconds;
     measurements[label] = {
       stateReads,
-      seconds: MEASURE_SECONDS,
+      seconds,
       perMinute,
       clockMs: endedAt - startedAt,
       reads,
@@ -198,19 +159,33 @@ async function main() {
     }
     check("write: the cutover completes and the state is settled", state !== undefined && settled(state), state);
 
-    await measure("write-completed", "write-completed-isolate", "write", true);
+    await measure("write-completed", "write-completed-isolate", "write", true, SETTLED_MEASURE_SECONDS);
     const completed = measurements["write-completed"];
     const completedGaps =
       completed?.reads.slice(1).map((entry, index) => entry.at - (completed.reads[index]?.at ?? 0)) ?? [];
     check(
-      "write after cutover: the state is read once per 60 s, cron ticks included",
+      "write after cutover: the settled state is read from the replica once per 240 s with 0 primary reads, cron ticks included",
       completed !== undefined &&
         completed.reads[0]?.second === 0 &&
+        completed.reads.every((entry) => entry.session === "replica") &&
+        completed.perMinute === 0 &&
         completed.ticks.length > 0 &&
         completed.ticks.every((entry) => entry.ok && entry.result?.step === "hold") &&
-        completedGaps.length > 0 &&
+        completedGaps.length >= 2 &&
         completedGaps.every((gap) => gap >= SETTLED_TTL_MS && gap <= SETTLED_TTL_MS + SECOND_MS),
       { gaps: completedGaps, measurement: completed },
+    );
+
+    const popVersion = "split-pop-version-1";
+    const popFirst = await read("pop-isolate-a", "write", popVersion);
+    const popSecond = await read("pop-isolate-b", "write", popVersion);
+    check(
+      "write after cutover: a versioned isolate shares the settled state via PoP cache with 0 state reads on a second isolate",
+      popFirst.reads.length === 1 &&
+        popFirst.reads[0]?.session === "replica" &&
+        popSecond.reads.length === 0 &&
+        popFirst.row.total === popSecond.row.total,
+      { popFirst, popSecond },
     );
 
     const holdAt = (await advance(0)).now;
@@ -276,7 +251,7 @@ async function main() {
       rollbackDetail,
     );
     check(
-      "rollback: the split fence closes at least 60 s after the rollback tick starts",
+      "rollback: the split fence closes at least 240 s after the rollback tick starts",
       fenceClosedAt !== null && fenceClosedAt - leasedAt >= SETTLED_TTL_MS,
       rollbackDetail,
     );
@@ -324,13 +299,8 @@ try {
   check("e2e run", false, error instanceof Error ? error.message : String(error));
 }
 
-const report = {
-  passed: steps.every((step) => step.passed),
+const fields = {
   stateReadsPerMinute: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.perMinute])),
   measurements,
-  steps,
 };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-console.log(JSON.stringify({ passed: report.passed, stateReadsPerMinute: report.stateReadsPerMinute }, null, 2));
-for (const step of steps) if (!step.passed) console.error(`FAIL ${step.name}`);
-if (!report.passed) process.exit(1);
+if (!(await reportChecks(OUT, checks, { fields }))) process.exit(1);

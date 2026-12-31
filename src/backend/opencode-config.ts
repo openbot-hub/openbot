@@ -2,6 +2,8 @@ import {
   type CustomProviderHarness,
   type CustomProviderHeader,
   type CustomProviderModel,
+  type CustomProviderReasoningEffort,
+  composedCustomModelId,
   customModelKey,
 } from "@openbot/contracts/ipc";
 import type { Schema } from "effect";
@@ -14,7 +16,7 @@ export interface CustomProviderConfig {
   readonly models: readonly CustomProviderModel[];
   readonly headers: readonly CustomProviderHeader[];
   readonly harness?: CustomProviderHarness;
-  readonly withoutReasoning?: readonly string[];
+  readonly endpointEfforts?: ReadonlyMap<string, readonly CustomProviderReasoningEffort[]>;
 }
 
 export type CustomProviderSource = () => readonly CustomProviderConfig[];
@@ -54,7 +56,7 @@ const SECRET_HEADER_NAME_PARTS = new Set([
 ]);
 const PLAIN_WORD = /^[a-z]+(?:[-_.][a-z]+)*$/u;
 
-function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
+export function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
   const name = header.name.trim().toLowerCase();
   if (PUBLIC_HEADER_NAMES.has(name)) return false;
   const secretName = name.split(/[-_]/u).some((part) => SECRET_HEADER_NAME_PARTS.has(part));
@@ -88,6 +90,7 @@ interface OpenCodeModelEntry {
   readonly limit?: { readonly context: number; readonly output: number };
   readonly variants?: Readonly<Record<string, { readonly reasoningEffort: string }>>;
   readonly modalities?: { readonly input: readonly string[]; readonly output: readonly string[] };
+  readonly interleaved?: { readonly field: "reasoning_content" };
   readonly provider?: { readonly npm: string };
 }
 
@@ -104,12 +107,13 @@ interface OpenCodeNativeModelEntry {
   readonly limit?: { readonly context: number; readonly output: number };
   readonly capabilities?: { readonly input: readonly string[]; readonly output: readonly string[] };
   readonly variants?: readonly { readonly id: string; readonly settings: { readonly reasoningEffort: string } }[];
+  readonly compatibility?: { readonly supportsEffortUpdates: false };
 }
 
 interface OpenCodeNativeProviderEntry {
   readonly package: string;
   readonly name: string;
-  readonly compatibility: { readonly reasoningField?: "reasoning"; readonly requireReasoning: false };
+  readonly compatibility?: { readonly reasoningField?: "reasoning"; readonly requireReasoning: false };
   readonly settings: Omit<OpenCodeProviderOptions, "headers">;
   readonly headers?: Readonly<Record<string, string>>;
   readonly models: Readonly<Record<string, OpenCodeNativeModelEntry>>;
@@ -121,15 +125,23 @@ interface OpenCodeKeyEntry {
 
 type OpenCodePermissionLayer = Readonly<Record<string, "allow" | "ask" | "deny">>;
 
+interface OpenCodePluginEntry {
+  readonly package: string;
+  readonly options:
+    | { readonly savedLimits: Readonly<Record<string, boolean>> }
+    | { readonly configFiles: readonly string[] };
+}
+
 interface OpenCodeConfig {
   readonly agent?: { readonly title: { readonly disable: true } };
   readonly permission?: OpenCodePermissionLayer;
   readonly provider?: Readonly<Record<string, OpenCodeProviderEntry | OpenCodeKeyEntry>>;
   readonly providers?: Readonly<Record<string, OpenCodeNativeProviderEntry>>;
   readonly experimental?: Schema.JsonObject;
+  readonly plugins?: readonly (string | OpenCodePluginEntry)[];
 }
 
-export type OpenCodeConfigBase = Omit<OpenCodeConfig, "agent" | "provider" | "providers">;
+export type OpenCodeConfigBase = Omit<OpenCodeConfig, "agent" | "provider" | "providers" | "plugins">;
 
 const OPENCODE_TITLE_OFF = { title: { disable: true } } as const;
 
@@ -153,6 +165,12 @@ export function openCodeAgentConfig(mediaSignIn: boolean, userExperimental: Sche
 }
 
 const OPENCODE_CONFIG_ENV = "OPENCODE_CONFIG_CONTENT";
+
+const MAX_CONFIG_VARIABLE_BYTES = 120_000;
+
+const CONFIG_PART = new RegExp(`.{1,${MAX_CONFIG_VARIABLE_BYTES}}`, "gu");
+
+const OPENCODE_REFERENCE = /(\{(?:env|file):[^}]+\})/u;
 
 export const OPENCODE_GO_PROVIDER = "opencode-go";
 
@@ -179,6 +197,23 @@ function usesResponsesApi(provider: CustomProviderConfig): boolean {
   );
 }
 
+const REASONING_CONTENT_REPLAY = { field: "reasoning_content" } as const;
+
+const IFM_MODEL_PREFIX = "ifm/";
+
+function isHttpsApiOn(baseUrl: string, domain: string): boolean {
+  const url = URL.parse(baseUrl);
+  return url?.protocol === "https:" && (url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+}
+
+function requiresReasoningReplay(baseUrl: string, modelId: string): boolean {
+  return isHttpsApiOn(baseUrl, "ifm.ai") || modelId.toLowerCase().startsWith(IFM_MODEL_PREFIX);
+}
+
+function sendsEffortPerRequest(provider: CustomProviderConfig): boolean {
+  return usesResponsesApi(provider) && URL.parse(provider.baseUrl)?.hostname !== "api.openai.com";
+}
+
 function providerEntry(provider: CustomProviderConfig): OpenCodeProviderEntry {
   const anthropic = anthropicBaseUrl(provider.baseUrl);
   const npm = anthropic
@@ -202,7 +237,10 @@ function providerEntry(provider: CustomProviderConfig): OpenCodeProviderEntry {
       provider.models.map((model) => {
         const key = customModelKey(provider.id, model.id);
         const entry = {
-          ...modelEntry(model, provider.withoutReasoning?.includes(model.id) === true),
+          ...modelEntry(model, model.reasoningEfforts ?? provider.endpointEfforts?.get(model.id)),
+          ...(npm === OPENCODE_COMPATIBLE_NPM && requiresReasoningReplay(provider.baseUrl, model.id)
+            ? { interleaved: REASONING_CONTENT_REPLAY }
+            : {}),
           provider: { npm },
         };
         return [key, key === model.id ? entry : { id: model.id, ...entry }];
@@ -217,19 +255,18 @@ export function customModelOutputLimit(model: CustomProviderModel, contextWindow
   return model.maxOutput ?? Math.min(DEFAULT_OUTPUT_LIMIT, Math.floor(contextWindow / 2));
 }
 
-function modelEntry(model: CustomProviderModel, withoutReasoning: boolean): OpenCodeModelEntry {
+function modelEntry(
+  model: CustomProviderModel,
+  efforts: readonly CustomProviderReasoningEffort[] | undefined,
+): OpenCodeModelEntry {
   return {
     name: model.name,
     ...(model.contextWindow === undefined
       ? {}
       : { limit: { context: model.contextWindow, output: customModelOutputLimit(model, model.contextWindow) } }),
-    ...(model.reasoningEfforts === undefined
-      ? withoutReasoning
-        ? { variants: {} }
-        : {}
-      : {
-          variants: Object.fromEntries(model.reasoningEfforts.map((effort) => [effort, { reasoningEffort: effort }])),
-        }),
+    ...(efforts === undefined
+      ? {}
+      : { variants: Object.fromEntries(efforts.map((effort) => [effort, { reasoningEffort: effort }])) }),
     ...(model.inputs === undefined ? {} : { modalities: { input: ["text", ...model.inputs], output: ["text"] } }),
   };
 }
@@ -256,39 +293,50 @@ function customProviderEntries(
 }
 
 export function isMistralApi(baseUrl: string): boolean {
-  const url = URL.parse(baseUrl);
-  return url?.protocol === "https:" && (url.hostname === "mistral.ai" || url.hostname.endsWith(".mistral.ai"));
+  return isHttpsApiOn(baseUrl, "mistral.ai");
 }
 
 const OPENCODE_MISTRAL_PACKAGE = "aisdk:@ai-sdk/mistral";
 
 function isGroqApi(baseUrl: string): boolean {
-  const url = URL.parse(baseUrl);
-  return url?.protocol === "https:" && (url.hostname === "groq.com" || url.hostname.endsWith(".groq.com"));
+  return isHttpsApiOn(baseUrl, "groq.com");
 }
 
-function nativeProviderEntry(
-  { npm, name, options, models }: OpenCodeProviderEntry,
-  groq: boolean,
-): OpenCodeNativeProviderEntry {
+function nativeProviderCompatibility(provider: CustomProviderConfig): OpenCodeNativeProviderEntry["compatibility"] {
+  if (isGroqApi(provider.baseUrl)) return { reasoningField: "reasoning", requireReasoning: false };
+  return isMistralApi(provider.baseUrl) ? { requireReasoning: false } : undefined;
+}
+
+const EFFORT_UPDATES_OFF = { supportsEffortUpdates: false } as const;
+
+function nativeProviderEntry(provider: CustomProviderConfig): OpenCodeNativeProviderEntry {
+  const { npm, name, options, models } = providerEntry(provider);
   const { headers, ...settings } = options;
+  const compatibility = nativeProviderCompatibility(provider);
+  const modelCompatibility = sendsEffortPerRequest(provider) ? EFFORT_UPDATES_OFF : undefined;
   return {
-    package: options.apiKey && !groq ? OPENCODE_MISTRAL_PACKAGE : `aisdk:${npm}`,
+    package: options.apiKey && isMistralApi(provider.baseUrl) ? OPENCODE_MISTRAL_PACKAGE : `aisdk:${npm}`,
     name,
-    compatibility: groq ? { reasoningField: "reasoning", requireReasoning: false } : { requireReasoning: false },
+    ...(compatibility ? { compatibility } : {}),
     settings,
     ...(headers ? { headers } : {}),
-    models: Object.fromEntries(Object.entries(models).map(([id, model]) => [id, nativeModelEntry(model)])),
+    models: Object.fromEntries(
+      Object.entries(models).map(([id, model]) => [id, nativeModelEntry(model, modelCompatibility)]),
+    ),
   };
 }
 
-function nativeModelEntry({ id, name, limit, modalities, variants }: OpenCodeModelEntry): OpenCodeNativeModelEntry {
+function nativeModelEntry(
+  { id, name, limit, modalities, variants }: OpenCodeModelEntry,
+  compatibility: OpenCodeNativeModelEntry["compatibility"],
+): OpenCodeNativeModelEntry {
   return {
     ...(id ? { modelID: id } : {}),
     name,
     ...(limit ? { limit } : {}),
     ...(modalities ? { capabilities: modalities } : {}),
     ...(variants ? { variants: Object.entries(variants).map(([id, settings]) => ({ id, settings })) } : {}),
+    ...(compatibility ? { compatibility } : {}),
   };
 }
 
@@ -296,11 +344,31 @@ function nativeProviderEntries(
   providers: readonly CustomProviderConfig[],
 ): Readonly<Record<string, OpenCodeNativeProviderEntry>> | null {
   const usable = providers.filter(
-    (provider) => provider.models.length > 0 && (isMistralApi(provider.baseUrl) || isGroqApi(provider.baseUrl)),
+    (provider) =>
+      provider.models.length > 0 &&
+      (isMistralApi(provider.baseUrl) || isGroqApi(provider.baseUrl) || sendsEffortPerRequest(provider)),
   );
   if (usable.length === 0) return null;
+  return Object.fromEntries(usable.map((provider) => [provider.id, nativeProviderEntry(provider)]));
+}
+
+interface OpenCodePluginAddresses {
+  readonly goKey?: string | null;
+  readonly accountModels?: string | null;
+  readonly nulText?: string | null;
+  readonly thinkingLimit?: string | null;
+  readonly mediaProvider?: string | null;
+  readonly discoveredModels?: OpenCodePluginEntry | null;
+}
+
+function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
   return Object.fromEntries(
-    usable.map((provider) => [provider.id, nativeProviderEntry(providerEntry(provider), isGroqApi(provider.baseUrl))]),
+    providers.flatMap((provider) =>
+      provider.models.map(({ id, contextWindow, maxOutput }) => [
+        composedCustomModelId(provider.id, id),
+        contextWindow !== undefined && maxOutput !== undefined,
+      ]),
+    ),
   );
 }
 
@@ -308,17 +376,28 @@ function mergeOpenCodeConfig(
   base: OpenCodeConfigBase,
   providers: readonly CustomProviderConfig[],
   apiKey: string | null,
+  plugins: OpenCodePluginAddresses,
 ): OpenCodeConfig {
+  const customEntries = customProviderEntries(providers);
   const entries = {
     ...(apiKey ? { [OPENCODE_GO_PROVIDER]: { options: { apiKey } } } : {}),
-    ...customProviderEntries(providers),
+    ...customEntries,
   };
+  const customGo = customEntries?.[OPENCODE_GO_PROVIDER] !== undefined;
+  const goPlugin = customGo ? null : apiKey === null ? plugins.accountModels : plugins.goKey;
   const native = nativeProviderEntries(providers);
+  const thinkingLimit = plugins.thinkingLimit
+    ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
+    : null;
+  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider, plugins.discoveredModels].filter(
+    (plugin) => plugin != null,
+  );
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,
     ...(Object.keys(entries).length > 0 ? { provider: entries } : {}),
     ...(native ? { providers: native } : {}),
+    ...(loaded.length > 0 ? { plugins: loaded } : {}),
   };
 }
 
@@ -326,12 +405,35 @@ export function clearedInheritedOpenCodeKeyEnv(apiKey: string | null): Record<st
   return apiKey && process.env.OPENCODE_API_KEY?.trim() ? { OPENCODE_API_KEY: "" } : {};
 }
 
+function withAsciiOnly(json: string): string {
+  return json.replace(/[\u0080-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+function configVariables(json: string): Record<string, string> {
+  if (Buffer.byteLength(json) <= MAX_CONFIG_VARIABLE_BYTES) return { [OPENCODE_CONFIG_ENV]: json };
+  const parts: Record<string, string> = {};
+  const content = json
+    .split(OPENCODE_REFERENCE)
+    .flatMap((piece, index) => {
+      const isReference = index % 2 === 1;
+      if (isReference) return [piece];
+      return (withAsciiOnly(piece).match(CONFIG_PART) ?? []).map((value) => {
+        const name = `${OPENCODE_CONFIG_ENV}_PART_${Object.keys(parts).length + 1}`;
+        parts[name] = value;
+        return `{env:${name}}`;
+      });
+    })
+    .join("");
+  return { [OPENCODE_CONFIG_ENV]: content, ...parts };
+}
+
 export function openCodeConfigEnv(
   base: OpenCodeConfigBase,
   source: CustomProviderSource,
   apiKey: string | null,
+  plugins: OpenCodePluginAddresses = {},
 ): Record<string, string> {
-  return { [OPENCODE_CONFIG_ENV]: JSON.stringify(mergeOpenCodeConfig(base, source(), apiKey)) };
+  return configVariables(JSON.stringify(mergeOpenCodeConfig(base, source(), apiKey, plugins)));
 }
 
 const OPENCODE_PROVIDER_NAMES: Readonly<Record<string, string>> = {

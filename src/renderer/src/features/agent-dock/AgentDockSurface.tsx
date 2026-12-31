@@ -25,11 +25,12 @@ import {
 } from "@openbot/ui/features/agent-dock/AgentDock";
 import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowExtent, windowShape } from "../../window-shape";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import {
   AGENT_DOCK_STRIP_FEEL,
   AGENT_DOCK_STRIP_REST,
@@ -42,12 +43,16 @@ import { createAgentDockVoice } from "./agent-dock-voice";
 const TUCK_DELAY_MS = 900;
 const EDGE_STRIP = 4;
 const SHAPED_WINDOW = currentDevicePlatform() === "linux" || currentDevicePlatform() === "win32";
-const FITTED_WINDOW = currentDevicePlatform() === "darwin";
+const FITTED_WINDOW = new URLSearchParams(window.location.search).get("fit-window") === "true";
 const POINTER_ZONE_WHILE_MOVING = currentDevicePlatform() === "win32";
 const WIDEN_WAIT_MS = 250;
 const EXTENT_SETTLE_MS = 700;
 const EXTENT_SLACK = 4;
 const EXTENT_SIDES = ["inward", "above", "below"] as const;
+
+function shapeKey(rects: readonly AgentDockShapeRect[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
+}
 
 function extentChange(
   current: AgentDockExtent | null | undefined,
@@ -89,6 +94,8 @@ function nextGrowth(): Promise<void> {
 }
 
 export function AgentDockSurface() {
+  const [unsavedDraft, setUnsavedDraft] = createSignal(false);
+  reportUnsavedWork("agent-dock", () => (unsavedDraft() ? ["draft"] : []));
   const { t, errorMessage } = useText();
   const [presentation, setPresentation] = createSignal<AgentDockPresentation | null>(null);
   const [closeRequest, setCloseRequest] = createSignal(0);
@@ -96,13 +103,16 @@ export function AgentDockSurface() {
   const [blurRequest, setBlurRequest] = createSignal(0);
   const [tucked, setTuckedSignal] = createSignal(false);
   let isTucked = false;
-  let tuckMoving = false;
+  let slide: "none" | "due" | "moving" = "none";
+  let dockMoving = false;
   const setTucked = (value: boolean) => {
     if (isTucked === value) return;
+    const offScreen = isTucked && slide === "none";
+    if (offScreen && dockExtent && restInward !== null) dockExtent = { ...dockExtent, inward: restInward };
     isTucked = value;
-    tuckMoving = true;
+    slide = dockMoving ? "moving" : "due";
     setTuckedSignal(value);
-    syncShape();
+    syncShape(offScreen);
   };
   let received = false;
   let chatOpen = false;
@@ -117,6 +127,8 @@ export function AgentDockSurface() {
   let tuckTimer: ReturnType<typeof setTimeout> | undefined;
   let sent: { interactive: boolean; keyboard: boolean } | null = null;
   let dockShape: readonly AgentDockShapeRect[] | null = null;
+  let dockExtent: AgentDockExtent | null = null;
+  let restInward: number | null = null;
   let sentShape = "";
   let sentExtent: AgentDockExtent | null | undefined;
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -164,6 +176,7 @@ export function AgentDockSurface() {
     },
   );
   const stripOn = () => (presentation()?.autoHide ?? false) && (presentation()?.edgeStrip ?? false);
+  const stripRoom = () => edgeStrip && (autoHide || presentation()?.display.kind === "window");
   const asks = createMemo(() => (presentation()?.seats ?? []).some((seat) => seat.state?.kind === "waiting"));
 
   function tuckedStrip(body: DOMRect | undefined, reach: number): AgentDockShapeRect {
@@ -192,18 +205,26 @@ export function AgentDockSurface() {
   };
 
   function syncExtent(settled = false) {
-    const withStrip = isTucked || stripOn();
+    if (dockExtent === null && sentExtent === undefined) return;
+    const withStrip = (isTucked && slide === "none") || stripRoom();
     const body = withStrip && edgeStrip ? agentDockBody()?.getBoundingClientRect() : undefined;
+    const strip = withStrip
+      ? windowExtent([tuckedStrip(body, AGENT_DOCK_STRIP_FEEL)], presentation()?.edge ?? "right")
+      : null;
     if (menuOpen()) menuWanted = false;
     const extent =
-      dockShape === null || chatOpen || menuWanted || menuOpen() || (pointerIn && !fitted())
+      dockExtent === null ||
+      chatOpen ||
+      menuWanted ||
+      menuOpen() ||
+      (slide !== "none" && shelfShown) ||
+      (pointerIn && !fitted())
         ? null
-        : windowExtent(
-            withStrip ? [...dockShape, tuckedStrip(body, AGENT_DOCK_STRIP_FEEL)] : dockShape,
-            presentation()?.edge ?? "right",
-          );
+        : strip
+          ? grownExtent(strip, dockExtent)
+          : dockExtent;
     const change = extentChange(sentExtent, extent);
-    if (change === "keep") return stopShrink();
+    if (change === "keep" || (change === "shrink" && slide !== "none" && !settled)) return stopShrink();
     if (change === "shrink" && !settled) {
       shrinkTimer ??= setTimeout(() => {
         shrinkTimer = undefined;
@@ -212,7 +233,7 @@ export function AgentDockSurface() {
       return;
     }
     stopShrink();
-    const next = change === "grow" ? grownExtent(sentExtent, extent) : extent;
+    const next = change === "grow" && !settled ? grownExtent(sentExtent, extent) : extent;
     if (next === null && fitted()) {
       const resized = nextGrowth();
       widening = resized;
@@ -226,9 +247,18 @@ export function AgentDockSurface() {
       .catch(() => undefined);
   }
 
-  function syncShape() {
-    if (FITTED_WINDOW) syncExtent();
+  function syncShape(offScreen = false) {
+    if (FITTED_WINDOW) syncExtent(offScreen);
+    syncInputRegion();
+  }
+
+  function syncInputRegion() {
     if (!SHAPED_WINDOW) return;
+    const growth = widening;
+    if (growth && (dockShape === null || menuOpen())) {
+      void growth.then(syncInputRegion);
+      return;
+    }
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const parts = dockShape === null || menuOpen() ? [whole] : [...dockShape];
     if (isTucked) {
@@ -236,7 +266,7 @@ export function AgentDockSurface() {
       parts.push(tuckedStrip(body, 0));
     }
     const shape = POINTER_ZONE_WHILE_MOVING && dockShape === null && !menuOpen() ? [] : windowShape(parts);
-    const key = JSON.stringify(shape);
+    const key = shape.length === 0 ? "[]" : shapeKey(shape);
     if (key === sentShape) return;
     sentShape = key;
     void agentDockPort()
@@ -323,9 +353,18 @@ export function AgentDockSurface() {
       });
     };
     const onBlur = () => setBlurRequest((value) => value + 1);
+    let menuFrame: number | undefined;
+    let lastMenuOpen = menuOpen();
     const menus = new MutationObserver(() => {
-      sync();
-      syncShape();
+      if (menuFrame !== undefined) return;
+      menuFrame = requestAnimationFrame(() => {
+        menuFrame = undefined;
+        const open = menuOpen();
+        if (open === lastMenuOpen) return;
+        lastMenuOpen = open;
+        sync();
+        syncShape();
+      });
     });
     menus.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
     document.addEventListener("mouseover", onPointer);
@@ -337,6 +376,8 @@ export function AgentDockSurface() {
       unsubscribe();
       stopCloseChat();
       stopScreenChat();
+      if (menuFrame !== undefined) cancelAnimationFrame(menuFrame);
+      menuFrame = undefined;
       menus.disconnect();
       document.removeEventListener("mouseover", onPointer);
       document.removeEventListener("mousemove", onPointer);
@@ -390,6 +431,7 @@ export function AgentDockSurface() {
           time: "",
           attachments: message.attachments,
           ...(message.visual ? { itemType: chatVisualItemType() } : {}),
+          ...(message.streaming ? { streaming: true } : {}),
         }),
       );
       bySeat.set(agentDockSeatKey(chat.seat), {
@@ -407,6 +449,7 @@ export function AgentDockSurface() {
         prompt: chat.prompt,
         takeover: chat.takeover,
         usageLimit: chat.usageLimit,
+        loadFailed: chat.loadFailed,
       });
     }
     return bySeat;
@@ -474,12 +517,12 @@ export function AgentDockSurface() {
     },
     takeoverDone: ({ request }) => server === LOCAL_SERVER_ID || request.reason !== "sign-in-blocked",
     openTakeover: ({ request }) =>
-      void perform({
+      perform({
         type: "open-browser-takeover",
         serverId: server,
         agentId: request.agentId,
         tabId: request.tabId,
-      }).catch(() => undefined),
+      }),
     secret: (_takeover, input) => agentDockPort().agent.respondToBrowserSecret(input, server),
     usageLimitSend: async (limit, option, remember) => {
       await perform({
@@ -491,8 +534,7 @@ export function AgentDockSurface() {
       });
       await new Promise<never>(() => undefined);
     },
-    usageLimitWait: (limit) =>
-      void perform({ type: "usage-limit-wait", serverId: server, agentId: limit.agentId }).catch(() => undefined),
+    usageLimitWait: (limit) => perform({ type: "usage-limit-wait", serverId: server, agentId: limit.agentId }),
   });
 
   const serverId = createMemo(() => presentation()?.serverId ?? null);
@@ -500,8 +542,10 @@ export function AgentDockSurface() {
     const server = serverId();
     if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
   };
-  const voice = createAgentDockVoice(() => serverId() ?? "local");
-  createEffect(serverId, () => {
+  const voice = createAgentDockVoice(() => serverId() ?? "");
+  createEffect(serverId, (server) => {
+    if (server === null) setUnsavedDraft(false);
+    untrack(voice.onCancel);
     setScreenChat(null);
     chatOpen = false;
     shelfShown = false;
@@ -527,10 +571,14 @@ export function AgentDockSurface() {
             onShapeChange={
               SHAPED_WINDOW || FITTED_WINDOW
                 ? (parts) => {
-                    const keepRestShape = FITTED_WINDOW && tuckMoving && stripOn() && dockShape !== null;
-                    if (parts === null && keepRestShape) return;
-                    if (parts !== null) tuckMoving = false;
+                    dockMoving = parts === null;
+                    if (dockMoving && slide === "due") slide = "moving";
+                    const keepExtent = dockMoving && slide === "moving";
                     dockShape = parts;
+                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return syncInputRegion();
+                    if (!dockMoving && slide !== "none") slide = "none";
+                    dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
+                    if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
                   }
                 : undefined
@@ -565,6 +613,9 @@ export function AgentDockSurface() {
               });
             }}
             files={filesFor(server)}
+            onUnsavedDraftChange={(unsaved) => {
+              setUnsavedDraft(unsaved);
+            }}
             onSend={async (seat, text, attachmentDraftIds) => {
               const seatKey = agentDockSeatKey(seat);
               const shown = presentation()?.chats.find((chat) => agentDockSeatKey(chat.seat) === seatKey);
@@ -598,11 +649,11 @@ export function AgentDockSurface() {
                 };
               }
             }}
-            onOpenInMain={(seat) =>
+            onOpenInMain={(seat, threadId) =>
               void perform(
                 seat.kind === "channel"
-                  ? { type: "open-channel", serverId: server, channelId: seat.id }
-                  : { type: "open-agent", serverId: server, agentId: seat.id },
+                  ? { type: "open-channel", serverId: server, channelId: seat.id, ...(threadId ? { threadId } : {}) }
+                  : { type: "open-agent", serverId: server, agentId: seat.id, ...(threadId ? { threadId } : {}) },
               ).catch(() => undefined)
             }
             onAskScreen={askScreen()}

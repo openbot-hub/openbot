@@ -31,6 +31,7 @@ export const messages = {
   "sidebar.tabs.label": "聊天分頁",
   "sidebar.tabs.all": "全部",
   "sidebar.tabs.edit": "編輯分頁",
+  "sidebar.tabs.show": "顯示分頁",
   "sidebar.order.title": "排序聊天",
   "sidebar.order.manual": "手動",
   "sidebar.order.recent": "最近活動",
@@ -48,6 +49,7 @@ export const messages = {
   "sidebar.topbar.forward": "下一步",
   "sidebar.topbar.forwardTo": "轉到 {name}",
   "sidebar.empty.noAgents": "還沒有智慧體",
+  "sidebar.empty.notConnected": "未連線",
   "sidebar.empty.firstAgent": "建立你的第一個助手",
   "sidebar.section.layoutUnsupported": "此伺服器不支援更改側邊欄佈局。",
   "sidebar.section.actions": "資料夾操作",
@@ -132,6 +134,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}：{detail}",
   "sidebar.waiting.title": "需要你處理",
   "sidebar.waiting.label": { one: "需要你，{count} 個聊天", other: "需要你，{count} 個聊天" },
+  "sidebar.openRequests.title": "待處理的請求",
+  "sidebar.openRequests.label": { one: "需要你，{count} 個待處理的請求", other: "需要你，{count} 個待處理的請求" },
   "sidebar.unread.title": "未讀",
   "sidebar.unread.label": { one: "未讀，{count} 個聊天", other: "未讀，{count} 個聊天" },
   "sidebar.unread.actions": "未讀操作",
@@ -166,6 +170,8 @@ export const messages = {
   "sidebar.delete.title": "要刪除 {name} 嗎？",
   "sidebar.delete.agentDescription":
     "這會從應用中移除該助手及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。所連線的 CLI 供應商單獨儲存的歷史記錄不會被刪除。",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "這會從應用中移除該助手及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。所連線的 CLI 供應商儲存的聊天記錄也會被刪除。Codex 只會歸檔其聊天，供應商的部分歷史記錄可能仍會保留。",
   "sidebar.delete.channelDescription":
     "這會停止該頻道。它的歷史記錄會保留在「已刪除的頻道」中，僅供預覽，你可以從那裡恢復它。成員助手會保留。",
   "sidebar.delete.sectionDescription": "該資料夾內的對話和資料夾會上移一級，不會刪除任何助手或頻道。",

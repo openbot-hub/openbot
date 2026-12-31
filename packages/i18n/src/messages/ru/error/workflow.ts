@@ -24,6 +24,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot не смог отправить этот шаг агенту.",
   "error.workflow.agentStepEnded": "Сообщение агенту было удалено до его ответа.",
   "error.workflow.agentStepStopped": "Агент остановился, не ответив на этот шаг. Запустите шаг снова.",
+  "error.workflow.questionClosed": "Вопрос этого шага закрылся до того, как на него ответили. Запустите шаг снова.",
   "error.workflow.conditionUnclear": "Модель не ответила «да» или «нет».",
   "error.workflow.answerInvalid": "В ответе нет полей, которые нужны этому шагу: {fields}. Запустите шаг снова.",
   "error.workflow.answerSetup":
@@ -36,6 +37,8 @@ export const messages = {
     "Предыдущий шаг завершился с ошибкой или был остановлен при последнем запуске. Сначала снова запустите тот шаг.",
   "error.workflow.checkInvalid": "Проверка этого шага недействительна. Исправьте её и запустите шаг снова.",
   "error.workflow.modelFailed": "Модель не смогла ответить. Запустите шаг снова.",
+  "error.workflow.modelNoAnswer": "Модель не дала пригодного ответа. Выберите другую модель или запустите шаг снова.",
+  "error.workflow.modelStopped": "Модель остановилась до ответа. Запустите шаг снова или выберите другую модель.",
   "error.workflow.modelTimedOut":
     "Модель не ответила вовремя. Выберите меньшее усилие или более быструю модель для этого шага и запустите его снова.",
   "error.workflow.modelToolUse":
@@ -45,6 +48,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Шаг модели читает только изображения PNG, JPEG, GIF и WebP. Подключите изображение одного из этих типов.",
   "error.workflow.modelUnavailable": "Модель этого шага недоступна. Выберите другую модель для этого шага.",
+  "error.workflow.providerNoSteps":
+    "{provider} не может выполнять шаги рабочих процессов. Выберите для этого шага модель другого провайдера.",
   "error.workflow.providerBusy": "Провайдер занят. Подождите несколько минут и запустите шаг снова.",
   "error.workflow.providerOffline":
     "OpenBot не смог связаться с провайдером. Проверьте подключение к интернету и запустите шаг снова.",
@@ -99,6 +104,10 @@ export const messages = {
   "error.workflow.emailRefused": "Почтовый сервер отклонил письмо. Проверьте адреса и размер письма.",
   "error.workflow.emailUncertain":
     "Письмо остановилось в пути. Возможно, оно отправлено. Проверьте папку «Отправленные», прежде чем пробовать снова.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot не отправил письмо, потому что в нём есть сохранённый пароль или ключ. Письмо лежит в папке «Черновики», на этом месте стоит [redacted]. Проверьте черновик и отправьте его оттуда.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot не отправил письмо, потому что в нём есть сохранённый пароль или ключ. Сохранить черновик тоже не удалось. Уберите пароль или ключ из рабочего процесса и попробуйте снова.",
   "error.workflow.emailDisabled":
     "Почта на этом сервере выключена. Владелец или администратор может включить её в настройках сервера.",
   "error.workflow.outputConnectionOff":
@@ -117,6 +126,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Выберите репозиторий для этого вывода.",
   "error.workflow.githubItemMissing":
     "У этого вывода нет задачи или пул-реквеста. Запустите процесс из события GitHub или укажите номер на его входе.",
+  "error.workflow.githubItemOtherRepository":
+    "Событие GitHub пришло из {eventRepository}, но для этого вывода задан {repository}. Выберите для него репозиторий «Как в триггере» или укажите номер на его входе.",
   "error.workflow.githubPullRequestOnly": "Это действие работает только с пул-реквестами.",
   "error.workflow.githubTextMissing": "У этого вывода нет текста для отправки. Подключите шаг, который его пишет.",
   "error.workflow.githubEventText":
@@ -152,6 +163,8 @@ export const messages = {
     "Для этой модели Higgsfield нужен тариф Higgsfield. Выберите тариф на higgsfield.ai/pricing или другую модель.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield не создал файл: его остановила проверка содержимого. Измените промпт или входные изображения и запустите шаг снова.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Эта модель Higgsfield не может использовать начальный или конечный кадр вместе с референсами. Уберите кадры или референсы, затем снова запустите шаг.",
   "error.workflow.higgsfieldFailed": "Higgsfield не смог создать файл: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield не успел создать файл вовремя. Проверьте историю на higgsfield.ai, прежде чем запускать шаг снова.",

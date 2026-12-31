@@ -1,11 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { CREDIT_MEDIA_REQUEST_PART } from "@openbot/contracts/credit-media";
+import type { DatabaseSync } from "node:sqlite";
+import { CREDIT_MEDIA_INPUTS_LIMIT_BYTES, CREDIT_MEDIA_REQUEST_PART } from "@openbot/contracts/credit-media";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import {
@@ -14,13 +12,14 @@ import {
   type CreditMediaSubmission,
   readCreditMediaSubmission,
 } from "../src/server/credit-media-service";
-import { CREDIT_HOLD_FIRST_CHECK_MS } from "../src/server/credit-spending";
+import { CREDIT_HOLD_FIRST_CHECK_MS, CREDIT_HOLD_START_GRACE_MS } from "../src/server/credit-spending";
 import { HttpMediaGateway, mediaGatewayFromBinding } from "../src/server/media-gateway";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "credit-media-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const GATEWAY = "https://openbot-media-gateway.internal";
 const ACCOUNT = "https://account.test";
 const OWNER = "owner";
@@ -30,10 +29,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const SIGN_IN_PAGE = new TextEncoder().encode("\n  <!doctype html><html><head><title>Sign in</title></head></html>");
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 const logs: string[] = [];
 const consoleError = console.error;
@@ -43,10 +39,8 @@ console.error = (...values: unknown[]) => {
 
 type WelcomeStart = "used" | "unissued";
 
-function migratedDatabase(welcome: WelcomeStart = "used", shared = false): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(welcome: WelcomeStart = "used", shared = false): DatabaseSync {
+  const database = migratedDatabase();
   database.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at)
     VALUES ('${OWNER}', 'email:owner@example.test', 'owner@example.test', 1, 1),
@@ -369,8 +363,100 @@ function multipart(request: DynamicRecord | string, files: { role: string; value
   return new Request(`${ACCOUNT}/v1/media/jobs`, { method: "POST", body: form });
 }
 
+const BODY_LIMIT_BYTES = CREDIT_MEDIA_INPUTS_LIMIT_BYTES + 1024 * 1024;
+const BODY_CHUNK_BYTES = 64 * 1024;
+
+async function sizedMultipart(size: number) {
+  const encode = async (padding: number) => {
+    const file = new Uint8Array(padding).map((_, index) => (index * 31 + (index >> 8)) % 256);
+    const source = multipart({ jobId: crypto.randomUUID(), model: "video-one", prompt: "x", duration: 5 }, [
+      { role: "first", value: new Blob([file], { type: "image/png" }) },
+    ]);
+    const contentType = source.headers.get("Content-Type") ?? "";
+    return { file, body: new Uint8Array(await source.arrayBuffer()), contentType };
+  };
+  const frame = (await encode(1)).body.length - 1;
+  return encode(size - frame);
+}
+
+function chunkedRequest(body: Uint8Array<ArrayBuffer>, contentType: string) {
+  const sent = { bytes: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      const chunk = body.slice(sent.bytes, sent.bytes + BODY_CHUNK_BYTES);
+      sent.bytes += chunk.length;
+      if (chunk.length > 0) controller.enqueue(chunk);
+      if (sent.bytes >= body.length) controller.close();
+    },
+    cancel() {
+      sent.cancelled = true;
+    },
+  });
+  const request = new Request(`${ACCOUNT}/v1/media/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": contentType },
+    body: stream,
+  });
+  return { request, sent };
+}
+
+function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
+  return left !== undefined && Buffer.compare(left, right) === 0;
+}
+
+async function bodyLimitFlow() {
+  const small = await sizedMultipart(200_000);
+  const declared = new Request(`${ACCOUNT}/v1/media/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": small.contentType, "Content-Length": String(small.body.length) },
+    body: small.body,
+  });
+  const withLength = await run(readCreditMediaSubmission(declared));
+  const chunked = chunkedRequest(small.body, small.contentType);
+  const headerMissing = !chunked.request.headers.has("Content-Length");
+  const withoutLength = await run(readCreditMediaSubmission(chunked.request));
+  check(
+    "a multipart job gives the same bytes with and without a declared length",
+    headerMissing &&
+      sameBytes(withLength.inputs[0]?.bytes, small.file) &&
+      sameBytes(withoutLength.inputs[0]?.bytes, small.file) &&
+      withoutLength.request.jobId === withLength.request.jobId,
+    { headerMissing, bytes: withoutLength.inputs[0]?.bytes.length },
+  );
+
+  const full = await sizedMultipart(BODY_LIMIT_BYTES);
+  const atLimit = await run(readCreditMediaSubmission(chunkedRequest(full.body, full.contentType).request));
+  check(
+    "a job without a declared length passes at exactly the body limit",
+    full.body.length === BODY_LIMIT_BYTES && sameBytes(atLimit.inputs[0]?.bytes, full.file),
+    { body: full.body.length, bytes: atLimit.inputs[0]?.bytes.length },
+  );
+
+  const over = await sizedMultipart(BODY_LIMIT_BYTES + 1);
+  const overByOne = await Effect.runPromise(
+    Effect.result(readCreditMediaSubmission(chunkedRequest(over.body, over.contentType).request)),
+  );
+  check(
+    "a job without a declared length fails one byte above the body limit",
+    Result.isFailure(overByOne) &&
+      overByOne.failure instanceof BillingError &&
+      overByOne.failure.status === 400 &&
+      overByOne.failure.code === "media_request_invalid",
+    { body: over.body.length },
+  );
+
+  const huge = await sizedMultipart(4 * BODY_LIMIT_BYTES);
+  const { request, sent } = chunkedRequest(huge.body, huge.contentType);
+  const stopped = Result.isFailure(await Effect.runPromise(Effect.result(readCreditMediaSubmission(request))));
+  check(
+    "a job without a declared length stops the read soon after the body limit",
+    stopped && sent.cancelled && sent.bytes <= BODY_LIMIT_BYTES + 16 * BODY_CHUNK_BYTES,
+    { stopped, ...sent, limit: BODY_LIMIT_BYTES, body: huge.body.length },
+  );
+}
+
 async function gatewayFlow() {
-  const database = migratedDatabase("used", true);
+  const database = seededDatabase("used", true);
   addModels(database);
   let clock = 1_000_000;
   const upstream = routedGateway();
@@ -505,6 +591,8 @@ async function gatewayFlow() {
       hiddenOutput.code === "media_job_not_found",
     { hidden, hiddenFromServer, hiddenOutput },
   );
+  const unsentJobId = crypto.randomUUID();
+  const unsent = await failure(service.job(owner, unsentJobId));
   const early = await failure(service.output(owner, image.jobId, 0));
   check("an output is not available before the job completes", early.code === "media_job_not_found", early);
 
@@ -609,13 +697,12 @@ async function gatewayFlow() {
     { unsafeView, unsafeLater, unsafeHold },
   );
 
-  const refusedStatuses: [number, string, string][] = [
-    [422, "media_request_refused", "refused"],
-    [401, "media_unavailable", "refused"],
-    [402, "media_unavailable", "refused"],
-    [429, "media_busy", "refused"],
+  const refusedStatuses: [number, string][] = [
+    [422, "media_request_refused"],
+    [401, "media_unavailable"],
+    [402, "media_unavailable"],
   ];
-  for (const [status, code, outcome] of refusedStatuses) {
+  for (const [status, code] of refusedStatuses) {
     upstream.setSubmitStatus(status);
     const request = submission("image-one");
     const refused = await failure(service.submit(owner, OWNER, request));
@@ -626,7 +713,7 @@ async function gatewayFlow() {
       `a gateway ${status} at submit frees the hold, and the same job sent again does not reach the gateway`,
       refused.code === code &&
         view.status === "failed" &&
-        view.failure === outcome &&
+        view.failure === "refused" &&
         view.credits === 0 &&
         upstream.submits.length === submitsAfter &&
         (await balance(owner)) === 297,
@@ -650,6 +737,25 @@ async function gatewayFlow() {
       (await balance(owner)) === 297,
     { unsafeSubmit, unsafeSubmitView },
   );
+
+  upstream.setSubmitStatus(429);
+  const busyRequest = submission("image-one");
+  const busy = await failure(service.submit(owner, OWNER, busyRequest));
+  upstream.setSubmitStatus(200);
+  const heldAfterBusy = await balance(owner);
+  const afterBusy = await run(service.submit(owner, OWNER, busyRequest));
+  const busySubmits = upstream.submits.filter((item) => item.request.jobId === busyRequest.request.jobId);
+  check(
+    "a busy gateway keeps the hold, and the same job sent again starts",
+    busy.code === "media_busy" &&
+      heldAfterBusy === 295.5 &&
+      afterBusy.status === "queued" &&
+      afterBusy.credits === 1.5 &&
+      busySubmits.length === 2,
+    { busy, heldAfterBusy, afterBusy, submits: busySubmits.length },
+  );
+  upstream.setStatus(upstream.lastJobId(), "failed");
+  await run(service.job(owner, afterBusy.jobId));
 
   upstream.setSubmitStatus(500);
   const retryRequest = submission("image-one");
@@ -756,14 +862,6 @@ async function gatewayFlow() {
   const conflict = await failure(service.submit(owner, OWNER, { ...reused, request: { ...reused.request, count: 2 } }));
   check("a job id sent again with other options is a conflict", conflict.code === "credits_job_conflict", conflict);
 
-  const lost = await run(service.submit(owner, OWNER, submission("image-one")));
-  upstream.forget(upstream.lastJobId());
-  const lostView = await run(service.job(owner, lost.jobId));
-  check(
-    "a job that the gateway no longer knows (404) is failed and uses no credits",
-    lostView.status === "failed" && lostView.credits === 0,
-    lostView,
-  );
   const emptyResult = await run(service.submit(owner, OWNER, submission("image-one")));
   upstream.complete(upstream.lastJobId(), 0);
   const emptyView = await run(service.job(owner, emptyResult.jobId));
@@ -939,7 +1037,7 @@ async function gatewayFlow() {
         .length === 1 &&
       sent(OWNER, { action: "media_released", wallet: "server", outcome: "failed", reason: "no_output" }).length ===
         1 &&
-      sent(OWNER, { action: "media_released", outcome: "refused", reason: "upstream_said_no" }).length === 4 &&
+      sent(OWNER, { action: "media_released", outcome: "refused", reason: "upstream_said_no" }).length === 3 &&
       sent(OWNER, { action: "media_released", outcome: "failed", reason: "not_found" }).length >= 1 &&
       tracked.every(
         (event) =>
@@ -1029,6 +1127,11 @@ async function gatewayFlow() {
       audited({ event: "media_output", code: "media_job_not_found", reference: image.jobId }).length === 3,
     trail,
   );
+  check(
+    "a check for a job that was never sent is not found and leaves no credit audit record",
+    unsent.code === "media_job_not_found" && audited({ reference: unsentJobId }).length === 0,
+    unsent,
+  );
   const trailText = JSON.stringify(trail);
   check(
     "the credit audit never keeps a prompt or the gateway address",
@@ -1038,7 +1141,7 @@ async function gatewayFlow() {
 }
 
 async function routingFlow() {
-  const database = migratedDatabase();
+  const database = seededDatabase();
   addModels(database);
   let clock = 1_000_000;
   const gateway = routedGateway();
@@ -1283,8 +1386,27 @@ async function routingFlow() {
   );
 }
 
+function hostsWithReplica(current: DatabaseSync, replica: DatabaseSync): D1Database {
+  const primary = sqliteD1(current);
+  const stale = sqliteD1(replica);
+  return {
+    prepare: (query) => primary.prepare(query),
+    batch: (statements) => primary.batch(statements),
+    exec: (query) => primary.exec(query),
+    dump: () => primary.dump(),
+    withSession: (constraint) => {
+      const source = constraint === "first-unconstrained" ? stale : primary;
+      return {
+        prepare: (query) => source.prepare(query),
+        batch: (statements) => source.batch(statements),
+        getBookmark: () => null,
+      };
+    },
+  };
+}
+
 async function personalServerFlow() {
-  const database = migratedDatabase();
+  const database = seededDatabase();
   addModels(database);
   const gateway = routedGateway();
   const service = new CreditMediaService({
@@ -1346,6 +1468,21 @@ async function personalServerFlow() {
   const completed = await run(service.job(server, started.jobId));
   const denied = await failure(service.submit(server, null, submission("image-one")));
   const deniedMember = await failure(service.submit(server, "member", submission("image-one")));
+  const beforeSharing = seededDatabase();
+  const oldReplicaService = new CreditMediaService({
+    database: sqliteD1(database),
+    hosts: hostsWithReplica(database, beforeSharing),
+    billing: sqliteD1(database),
+    gateway: new HttpMediaGateway(gateway.fetch),
+    now: () => 1_000_000,
+    replicaOwnerReads: true,
+  });
+  const shownFromOldReplica = await run(oldReplicaService.balance(server));
+  check(
+    "a replica from before the sharing does not show the personal balance on the shared server",
+    shownFromOldReplica.available === 0,
+    shownFromOldReplica,
+  );
   check(
     "sharing a server stops new personal payments and hides the personal balance without changing an earlier charge",
     completed.status === "completed" &&
@@ -1377,6 +1514,13 @@ async function personalServerFlow() {
     released.credits === 0 && (await balance(owner)) === 282.5 && (await balance(server)) === 282.5,
     released,
   );
+  const shownFromReplica = await run(oldReplicaService.balance(server));
+  beforeSharing.close();
+  check(
+    "the replica read shows the same personal balance on a private server as the primary",
+    shownFromReplica.available === 282.5,
+    shownFromReplica,
+  );
   database.exec("UPDATE remote_memberships SET status = 'revoked' WHERE membership_id = 'm-owner'");
   const revoked = await failure(service.submit(server, null, submission("image-one")));
   check(
@@ -1388,7 +1532,7 @@ async function personalServerFlow() {
 }
 
 async function personalFundingFlow() {
-  const database = migratedDatabase("unissued");
+  const database = seededDatabase("unissued");
   database.exec(`
     UPDATE credit_ledger SET amount_tenths = 100 WHERE entry_id IN ('purchase:owner', 'transfer:studio');
   `);
@@ -1450,7 +1594,7 @@ async function personalFundingFlow() {
 }
 
 async function welcomeRouteFlow() {
-  const database = migratedDatabase("unissued", true);
+  const database = seededDatabase("unissued", true);
   addModels(database);
   const gateway = routedGateway();
   gateway.route("router", "image-one", { welcome: "tasks" });
@@ -1605,20 +1749,184 @@ async function welcomeRouteFlow() {
   );
 }
 
+function recordTimeLimits() {
+  const limits = new WeakMap<AbortSignal, number>();
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => {
+    const signal = timeout.call(AbortSignal, ms);
+    limits.set(signal, ms);
+    return signal;
+  };
+  return {
+    of: (signal: AbortSignal | null | undefined) => (signal ? (limits.get(signal) ?? 0) : 0),
+    restore: () => {
+      AbortSignal.timeout = timeout;
+    },
+  };
+}
+
+async function submitWaitFlow() {
+  const limits = recordTimeLimits();
+  try {
+    const database = seededDatabase();
+    addModels(database);
+    const upstream = routedGateway();
+    let clock = 1_000_000;
+    let submitSeconds = 0;
+    let disconnected = false;
+    const used: { call: string; ms: number }[] = [];
+    const service = new CreditMediaService({
+      database: sqliteD1(database),
+      billing: sqliteD1(database),
+      gateway: new HttpMediaGateway(async (input, init) => {
+        const ms = limits.of(init?.signal);
+        const { pathname } = new URL(input);
+        const submitting = init?.method === "POST";
+        const read = pathname.endsWith("/result") ? "result" : pathname === "/v1/models" ? "models" : "status";
+        used.push({ call: submitting ? "submit" : pathname.includes("/outputs/") ? "output" : read, ms });
+        const response = await upstream.fetch(input, init);
+        if (submitting && disconnected) throw new TypeError("The connection closed");
+        if (submitting && submitSeconds * 1_000 > ms) throw new DOMException("The time limit ended", "TimeoutError");
+        return response;
+      }),
+      now: () => clock,
+    });
+    const owner: CreditMediaPayer = { wallet: "personal", userId: OWNER };
+    const available = async () => (await run(service.balance(owner))).available;
+    const holdOf = (jobId: string) =>
+      database
+        .prepare("SELECT status, outcome, provider_job_id, submitted_at FROM credit_holds WHERE job_id = ?")
+        .get(jobId);
+    const recordsOf = (jobId: string) =>
+      database
+        .prepare(
+          "SELECT code, detail FROM credit_audit WHERE event = 'media_submit' AND result = 'failed' AND reference = ?",
+        )
+        .all(jobId)
+        .map((row) => ({ code: row.code, detail: typeof row.detail === "string" ? JSON.parse(row.detail) : null }));
+    const spends = () =>
+      Number(database.prepare("SELECT COUNT(*) AS count FROM credit_ledger WHERE kind = 'spend'").get()?.count);
+    const start = await available();
+
+    submitSeconds = 75;
+    const slow = submission("image-one");
+    const slowResult = await Effect.runPromise(Effect.result(service.submit(owner, OWNER, slow)));
+    const slowProvider = upstream.lastJobId();
+    const slowHold = holdOf(slow.request.jobId);
+    check(
+      "a job that the gateway accepts after 75 seconds starts and keeps its provider job",
+      slowResult._tag === "Success" &&
+        slowHold?.status === "held" &&
+        slowHold.provider_job_id === slowProvider &&
+        recordsOf(slow.request.jobId).length === 0,
+      { slowResult: slowResult._tag, slowHold, slowProvider },
+    );
+
+    upstream.complete(slowProvider, 1);
+    const slowDone = await run(service.job(owner, slow.request.jobId));
+    const limitsOf = (call: string) => [...new Set(used.filter((entry) => entry.call === call).map(({ ms }) => ms))];
+    check(
+      "only a submit waits 80 seconds; the models, status and result reads keep 30 seconds, and a slow job is charged once",
+      JSON.stringify(["submit", "models", "status", "result", "output"].map(limitsOf)) ===
+        JSON.stringify([[80_000], [30_000], [30_000], [30_000], [150_000]]) &&
+        slowDone.status === "completed" &&
+        spends() === 1 &&
+        (await available()) === start - 1.5,
+      { used, slowDone: slowDone.status },
+    );
+
+    const unclear = async (prepare: () => void) => {
+      submitSeconds = 0;
+      disconnected = false;
+      upstream.setSubmitStatus(200);
+      prepare();
+      const sent = submission("image-one");
+      const error = await failure(service.submit(owner, OWNER, sent));
+      return {
+        jobId: sent.request.jobId,
+        error,
+        hold: holdOf(sent.request.jobId),
+        records: recordsOf(sent.request.jobId),
+      };
+    };
+    const late = await unclear(() => {
+      submitSeconds = 100;
+    });
+    const dropped = await unclear(() => {
+      disconnected = true;
+    });
+    const broken = await unclear(() => upstream.setSubmitStatus(502, "network"));
+    const unclearJobs = [late, dropped, broken];
+    check(
+      "the audit marks a submit with an unclear result, with its job and its cause",
+      JSON.stringify(unclearJobs.map(({ records }) => records)) ===
+        JSON.stringify(
+          [
+            { upstream_status: 0, upstream_code: "timeout" },
+            { upstream_status: 0, upstream_code: "network" },
+            { upstream_status: 502, upstream_code: "network" },
+          ].map((cause) => [
+            { code: "media_busy", detail: { operation: "submit", ...cause, submit_result: "unclear" } },
+          ]),
+        ),
+      unclearJobs,
+    );
+    const refused = await unclear(() => upstream.setSubmitStatus(422));
+    const limited = await unclear(() => upstream.setSubmitStatus(429));
+    check(
+      "the audit does not mark a refusal or a busy gateway as unclear, and only the refusal releases its hold at once",
+      refused.hold?.status === "released" &&
+        refused.hold.outcome === "refused" &&
+        limited.error.code === "media_busy" &&
+        limited.hold?.status === "held" &&
+        [refused, limited].every(
+          ({ records }) =>
+            records.length === 1 &&
+            records[0]?.detail.operation === "submit" &&
+            records[0].detail.submit_result === undefined,
+        ),
+      { refused, limited },
+    );
+
+    const accepted = clock;
+    const heldBalance = await available();
+    clock = accepted + CREDIT_HOLD_START_GRACE_MS - 1;
+    await run(service.sweep());
+    const waitingJobs = [...unclearJobs, limited];
+    const before = waitingJobs.map(({ jobId }) => holdOf(jobId)?.status);
+    clock = accepted + CREDIT_HOLD_START_GRACE_MS;
+    await run(service.sweep());
+    const after = waitingJobs.map(({ jobId }) => holdOf(jobId));
+    check(
+      "an unclear or busy job keeps its hold until the start grace ends",
+      waitingJobs.every(
+        ({ error, hold }) => error.code === "media_busy" && hold?.status === "held" && hold.provider_job_id === null,
+      ) &&
+        heldBalance === start - 1.5 * 5 &&
+        before.every((status) => status === "held") &&
+        after.every((hold) => hold?.status === "released" && hold.outcome === "abandoned") &&
+        spends() === 1 &&
+        (await available()) === start - 1.5,
+      { heldBalance, before, after },
+    );
+  } finally {
+    limits.restore();
+  }
+}
+
+let completed = false;
 let passed = false;
 try {
-  await mkdir(OUT, { recursive: true });
+  await bodyLimitFlow();
   await gatewayFlow();
   await routingFlow();
   await personalServerFlow();
   await personalFundingFlow();
   await welcomeRouteFlow();
-  passed = checks.every((item) => item.passed);
+  await submitWaitFlow();
+  completed = true;
 } finally {
   console.error = consoleError;
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

@@ -8,7 +8,12 @@ import { nameHash } from "@/features/agents/model/plush/plush-picture";
 import { loadServerLogo, SERVER_AVATAR_CORNER_RATIO } from "@/features/servers/model/server-logo";
 import { loadServerPlush } from "@/features/servers/model/server-plush";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
-import { type AvatarFileAgent, agentAvatarFile, syncAvatarFolder } from "@/features/workspace/model/agent-avatar-file";
+import {
+  type AvatarFileAgent,
+  agentAvatarFile,
+  clearAvatarFolder,
+  syncAvatarFolder,
+} from "@/features/workspace/model/agent-avatar-file";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { appGroupDirectory } from "@/shared/lib/app-group";
 
@@ -196,15 +201,24 @@ export async function syncWatchServerPictures(
   return written.some(Boolean);
 }
 
-export function resetWatchServerPictures(): void {
+export function resetWatchPictures(): void {
   foundPictures.clear();
   syncedAgentPictures = null;
   wantedServerPictures = new Set();
   failedServerPictures.clear();
   try {
-    const folder = Platform.OS === "android" ? androidWatchFolder() : appGroupDirectory(WATCH_SERVER_PICTURE_FOLDER);
-    if (folder?.exists) folder.delete();
+    const pictures = watchFolder(WATCH_PICTURE_FOLDER);
+    if (pictures) clearAvatarFolder(pictures);
   } catch (error) {
-    supportLog.add("warn", "app", `Watch server pictures not removed: ${supportLogValue(error)}`);
+    supportLog.add("warn", "app", `Watch pictures not removed: ${supportLogValue(error)}`);
+  }
+  const extraFolders =
+    Platform.OS === "android" ? [androidWatchFolder()] : [appGroupDirectory(WATCH_SERVER_PICTURE_FOLDER)];
+  for (const folder of extraFolders) {
+    try {
+      if (folder?.exists) folder.delete();
+    } catch (error) {
+      supportLog.add("warn", "app", `Watch pictures not removed: ${supportLogValue(error)}`);
+    }
   }
 }

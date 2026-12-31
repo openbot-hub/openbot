@@ -7,11 +7,14 @@ import {
   type SelectionPopupState,
 } from "@openbot/contracts/ipc";
 import type { BrowserWindow, Point, Rectangle, Screen } from "electron";
+import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
+import { boundsWithinTolerance, OVERLAY_BOUNDS_TOLERANCE_DIP, sameBounds } from "./overlay-window-bounds";
 import { sendToRenderer } from "./renderer-ipc";
 import type { SelectionAnchor } from "./selected-text";
 
 const PLAYER_HEIGHT = SELECTION_POPUP_BUTTON_SIZE + SELECTION_POPUP_GROWTH.height;
 const GAP = 8;
+const CLOSE_TIMEOUT_MS = 600;
 
 export interface SelectionPopupOptions {
   screen: Pick<Screen, "getCursorScreenPoint" | "getDisplayNearestPoint">;
@@ -51,12 +54,21 @@ function popupPlacement(
     height,
   });
   const compact = fitToScreen(width, SELECTION_POPUP_BUTTON_SIZE);
-  if (!state.reading) return { bounds: compact, state };
   const bounds = fitToScreen(width + SELECTION_POPUP_GROWTH.width, PLAYER_HEIGHT);
-  return {
-    bounds,
-    state: { ...state, origin: { x: compact.x - bounds.x, y: compact.y - bounds.y } },
-  };
+  const origin = { x: compact.x - bounds.x, y: compact.y - bounds.y };
+  return { bounds, state: { ...state, origin }, compact: { ...compact, ...origin } };
+}
+
+function contains(rect: Rectangle, point: Point): boolean {
+  return point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height;
+}
+
+function isFar(from: Rectangle, to: Rectangle): boolean {
+  return Math.hypot(from.x - to.x, from.y - to.y) > SELECTION_POPUP_WIDTH;
+}
+
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 export class SelectionSpeechPopup {
@@ -67,7 +79,16 @@ export class SelectionSpeechPopup {
   #lastKey: string | null = null;
   #playback: "idle" | "waiting" | "active" = "idle";
   #visible: VisiblePopup | null = null;
-  #closeTimer: ReturnType<typeof setTimeout> | null = null;
+  #closing: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  #drawn: Pick<SelectionPopupState, "reading"> | null = null;
+  #shapeTimer: ReturnType<typeof setTimeout> | undefined;
+  #pendingShape:
+    | { window: BrowserWindow; shape: Rectangle[]; scaleFactor: number; needsX11Restore: boolean }
+    | undefined;
+  #inputShapeTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
+  readonly #lastRequestedBounds = new WeakMap<BrowserWindow, Rectangle>();
+  readonly #ignoringMouse = new WeakMap<BrowserWindow, boolean>();
   #unwatch: (() => void) | null = null;
 
   constructor(options: SelectionPopupOptions) {
@@ -89,6 +110,8 @@ export class SelectionSpeechPopup {
     this.#playback = "idle";
     this.#visible = null;
     this.#cancelClose();
+    this.#clearShapeTimers();
+    this.#drawn = null;
     this.#window?.destroy();
     this.#window = null;
     this.#width = 0;
@@ -101,12 +124,16 @@ export class SelectionSpeechPopup {
   }
 
   action({ id, action }: SelectionPopupAction): SelectionAnchor | null {
-    if (action === "dismiss" && this.#closeTimer && id === this.#nextId) {
+    if (action === "dismiss" && id === this.#closing?.id) {
       this.#finishClose();
       return null;
     }
     const current = this.#visible;
     if (!current || current.state.id !== id || !this.#window?.isVisible()) return null;
+    if (action === "enter" || action === "leave") {
+      if (!current.state.reading && !this.#closing) this.#letClicksThrough(this.#window, action === "leave");
+      return null;
+    }
     if (action === "settings" || action === "dismiss") {
       this.#hide();
       return action === "settings" ? current.anchor : null;
@@ -134,34 +161,127 @@ export class SelectionSpeechPopup {
   }
 
   #hide(): void {
-    const current = this.#visible;
-    if (!current) return;
+    if (!this.#visible) return;
     this.#visible = null;
-    const window = this.#window;
-    if (!window?.isVisible()) return;
-    if (
-      current.state.reading &&
-      sendToRenderer(window, IPC_ENDPOINTS.selectionSpeech.popup, {
-        id: ++this.#nextId,
-        reading: true,
-        closing: true,
-      })
-    ) {
-      window.setIgnoreMouseEvents(true);
-      this.#closeTimer = setTimeout(() => this.#finishClose(), 600);
-    } else window.hide();
+    if (this.#window?.isVisible()) this.#startClose(this.#window);
+  }
+
+  #startClose(window: BrowserWindow): void {
+    if (this.#closing) return;
+    const id = ++this.#nextId;
+    const reading = this.#drawn?.reading === true;
+    this.#closing = { id, timer: setTimeout(() => this.#finishClose(), CLOSE_TIMEOUT_MS) };
+    window.setIgnoreMouseEvents(true);
+    this.#ignoringMouse.set(window, true);
+    if (!sendToRenderer(window, IPC_ENDPOINTS.selectionSpeech.popup, { id, reading, closing: true }))
+      this.#finishClose();
   }
 
   #cancelClose(): void {
-    if (!this.#closeTimer) return;
-    clearTimeout(this.#closeTimer);
-    this.#closeTimer = null;
-    this.#window?.setIgnoreMouseEvents(false);
+    if (this.#closing) clearTimeout(this.#closing.timer);
+    this.#closing = null;
+  }
+
+  #clearShapeTimers(): void {
+    if (this.#shapeTimer !== undefined) clearTimeout(this.#shapeTimer);
+    this.#shapeTimer = undefined;
+    this.#pendingShape = undefined;
+    if (this.#inputShapeTimer !== undefined) clearTimeout(this.#inputShapeTimer);
+    this.#inputShapeTimer = undefined;
   }
 
   #finishClose(): void {
-    this.#window?.hide();
     this.#cancelClose();
+    this.#drawn = null;
+    if (this.#visible) this.#present();
+    else if (this.#window) {
+      this.#clearShapeTimers();
+      this.#appliedShapes.delete(this.#window);
+      this.#window.hide();
+    }
+  }
+
+  #letClicksThrough(window: BrowserWindow, through: boolean): void {
+    if (process.platform === "darwin") window.setIgnoreMouseEvents(through, { forward: true });
+  }
+
+  #scheduleInputShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number): void {
+    if (process.platform !== "linux") return;
+    if (this.#inputShapeTimer !== undefined) clearTimeout(this.#inputShapeTimer);
+    this.#inputShapeTimer = setTimeout(() => {
+      this.#inputShapeTimer = undefined;
+      if (!window.isDestroyed() && window === this.#window) setX11InputShape(window, shape, scaleFactor);
+    }, 0);
+  }
+
+  #applyWindowShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number): boolean {
+    const key = `${scaleFactor}:${shapeKey(shape)}`;
+    if (this.#appliedShapes.get(window) === key) return false;
+    window.setShape(shape);
+    this.#appliedShapes.set(window, key);
+    if (process.platform === "linux") invalidateX11InputShape(window);
+    return true;
+  }
+
+  #limitClicks(
+    window: BrowserWindow,
+    bounds: Rectangle,
+    compact: Rectangle,
+    reading: boolean,
+    immediate: boolean,
+    needsX11Restore: boolean,
+  ): void {
+    if (process.platform === "darwin") {
+      const cursor = this.#options.screen.getCursorScreenPoint();
+      const button = { ...compact, x: bounds.x + compact.x, y: bounds.y + compact.y };
+      this.#letClicksThrough(window, !reading && !contains(button, cursor));
+      return;
+    }
+    const shape = [reading ? { ...bounds, x: 0, y: 0 } : compact];
+    const wasIgnoringMouse = this.#ignoringMouse.get(window) !== false;
+    if (wasIgnoringMouse) {
+      window.setIgnoreMouseEvents(false);
+      this.#ignoringMouse.set(window, false);
+    }
+    const restoreX11 = needsX11Restore || wasIgnoringMouse;
+    const { scaleFactor } = this.#options.screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
+    const key = `${scaleFactor}:${shapeKey(shape)}`;
+    if (immediate || !this.#appliedShapes.has(window)) {
+      if (this.#shapeTimer !== undefined) clearTimeout(this.#shapeTimer);
+      this.#shapeTimer = undefined;
+      this.#pendingShape = undefined;
+      const changed = this.#applyWindowShape(window, shape, scaleFactor);
+      if (changed || restoreX11) {
+        if (restoreX11 && process.platform === "linux") invalidateX11InputShape(window);
+        this.#scheduleInputShape(window, shape, scaleFactor);
+      }
+      return;
+    }
+    if (this.#appliedShapes.get(window) === key && this.#pendingShape === undefined) {
+      if (restoreX11 && process.platform === "linux") {
+        invalidateX11InputShape(window);
+        this.#scheduleInputShape(window, shape, scaleFactor);
+      }
+      return;
+    }
+    this.#pendingShape = {
+      window,
+      shape,
+      scaleFactor,
+      needsX11Restore: (this.#pendingShape?.needsX11Restore ?? false) || restoreX11,
+    };
+    if (this.#shapeTimer !== undefined) return;
+    this.#shapeTimer = setTimeout(() => {
+      this.#shapeTimer = undefined;
+      const pending = this.#pendingShape;
+      this.#pendingShape = undefined;
+      if (!pending || pending.window.isDestroyed() || pending.window !== this.#window) return;
+      const changed = this.#applyWindowShape(pending.window, pending.shape, pending.scaleFactor);
+      if (changed || pending.needsX11Restore) {
+        if (pending.needsX11Restore && process.platform === "linux") invalidateX11InputShape(pending.window);
+        this.#scheduleInputShape(pending.window, pending.shape, pending.scaleFactor);
+      }
+    }, 0);
   }
 
   #update(anchor: SelectionAnchor | null): void {
@@ -198,14 +318,16 @@ export class SelectionSpeechPopup {
       this.#present();
       return;
     }
-    const window = this.#options.createWindow(
-      popupPlacement(this.#options.screen, this.#visible, SELECTION_POPUP_WIDTH).bounds,
-    );
+    const initialBounds = popupPlacement(this.#options.screen, this.#visible, SELECTION_POPUP_WIDTH).bounds;
+    const window = this.#options.createWindow(initialBounds);
+    this.#lastRequestedBounds.set(window, { ...initialBounds });
     this.#window = window;
     window.once("closed", () => {
       if (this.#window !== window) return;
       this.#window = null;
       this.#cancelClose();
+      this.#clearShapeTimers();
+      this.#drawn = null;
       this.#width = 0;
       this.#visible = null;
       this.#lastKey = null;
@@ -224,10 +346,28 @@ export class SelectionSpeechPopup {
   #present(): void {
     const window = this.#window;
     if (!window || !this.#visible || !this.#width) return;
+    const { bounds, state, compact } = popupPlacement(this.#options.screen, this.#visible, this.#width);
+    if (this.#drawn && window.isVisible() && isFar(window.getBounds(), bounds)) {
+      this.#startClose(window);
+      return;
+    }
     this.#cancelClose();
-    const { bounds, state } = popupPlacement(this.#options.screen, this.#visible, this.#width);
-    window.setBounds(bounds, false);
+    const current = window.getBounds();
+    const lastRequested = this.#lastRequestedBounds.get(window);
+    const boundsUnchanged =
+      sameBounds(current, bounds) ||
+      (lastRequested !== undefined &&
+        sameBounds(lastRequested, bounds) &&
+        boundsWithinTolerance(current, bounds, OVERLAY_BOUNDS_TOLERANCE_DIP));
+    if (!boundsUnchanged) {
+      this.#lastRequestedBounds.set(window, { ...bounds });
+      window.setBounds(bounds, false);
+      if (process.platform === "linux") invalidateX11InputShape(window);
+    }
     if (!sendToRenderer(window, IPC_ENDPOINTS.selectionSpeech.popup, state)) return;
-    if (!window.isVisible()) window.showInactive();
+    this.#drawn = state;
+    const wasVisible = window.isVisible();
+    this.#limitClicks(window, bounds, compact, state.reading, !wasVisible, !boundsUnchanged || !wasVisible);
+    if (!wasVisible) window.showInactive();
   }
 }

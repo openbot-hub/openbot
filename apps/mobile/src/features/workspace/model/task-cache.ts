@@ -107,6 +107,14 @@ function unreadKey(snapshot: AgentTasksSnapshot): string {
 const THREAD_UNREAD_REFRESH_MS = 1_500;
 const threadUnreadRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
 
+export function expireThreadUnread(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.agentThreadUnread(scope, serverId),
+    exact: true,
+    refetchType: "none",
+  });
+}
+
 export function refreshThreadUnread(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   const queryKey = queryKeys.agentThreadUnread(scope, serverId);
   const id = JSON.stringify(queryKey);
@@ -122,6 +130,16 @@ export function refreshThreadUnread(queryClient: QueryClient, scope: QueryScope,
   threadUnreadRefreshes.set(id, setTimeout(refresh, THREAD_UNREAD_REFRESH_MS));
 }
 
+export function refreshAfterConnection(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(scope, serverId), "task"] });
+  void queryClient.invalidateQueries({
+    queryKey: [...queryKeys.serverTasks(scope, serverId), "agent"],
+    refetchType: "none",
+  });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadUnread(scope, serverId), exact: true });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
+}
+
 export function applyTaskEvent(
   queryClient: QueryClient,
   scope: QueryScope,
@@ -130,11 +148,12 @@ export function applyTaskEvent(
 ): void {
   if (event.type === "agent-thread-reads-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(scope, serverId, event.agentId) });
+    expireThreadUnread(queryClient, scope, serverId);
     refreshThreadUnread(queryClient, scope, serverId);
     void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
     return;
   }
-  if (event.type === "browser-takeover-resolved") {
+  if (event.type === "browser-takeover-resolved" || event.type === "agent-input-resolved") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
     return;
   }
@@ -169,19 +188,25 @@ export async function loadNewestAgentTasks(
   load: () => Promise<AgentTasksSnapshot>,
   loadBranches?: () => Promise<AgentThreadBranchLink[]>,
 ): Promise<AgentTasksSnapshot> {
-  const before = queryClient.getQueryState(queryKey)?.dataUpdateCount;
-  const fetched = await load();
+  const known = queryClient.getQueryState<AgentTasksSnapshot>(queryKey);
+  const before = known?.dataUpdateCount;
+  const loading = load();
+  let branches = loadBranches?.();
+  void branches?.catch(() => undefined);
+  const fetched = await loading;
   const latest = () => {
     const stored = queryClient.getQueryState<AgentTasksSnapshot>(queryKey);
     return stored?.data && stored.dataUpdateCount !== before ? stored.data : fetched;
   };
-  if (!loadBranches) return latest();
-  let listed = latest();
+  if (!loadBranches || !branches) return latest();
+  let listed = known?.data;
   for (;;) {
-    const links = await loadBranches();
+    const links = await branches;
     const current = latest();
-    if (current === listed || !hasAddedTasks(listed, current)) return withAgentThreadBranches(current, links);
+    const linksCoverTasks = listed ? !hasAddedTasks(listed, current) : current === fetched;
+    if (linksCoverTasks) return withAgentThreadBranches(current, links);
     listed = current;
+    branches = loadBranches();
   }
 }
 

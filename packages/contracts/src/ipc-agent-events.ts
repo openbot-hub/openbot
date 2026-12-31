@@ -14,7 +14,7 @@ import {
   isAgentApproval,
   isBrowserTakeoverRequest,
 } from "./ipc-approvals";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
 import {
   type BrowserControlState,
   type BrowserElementNote,
@@ -36,16 +36,20 @@ import { type HiddenAgent, isHiddenAgentsSnapshot } from "./ipc-hidden-agents";
 import { isNotificationRules, type NotificationRules } from "./ipc-notification-rules";
 import { PROMPT_SUGGESTION_MAX_LENGTH } from "./ipc-prompt-suggestions";
 import { isQueueSnapshot, type QueueSnapshot } from "./ipc-queue";
+import { ROUTINE_FAILURE_KINDS, type RoutineFailureKind } from "./ipc-routines";
 import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isTurnRetryOffer, isTurnRetryWait, type TurnRetryOffer, type TurnRetryWait } from "./ipc-turn-retry";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { type AgentTaskStepEvent, isAgentTaskStepEvent } from "./team-protocol/agent-task-steps-v1";
 import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-requests-events-v1";
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
+import { MEMBER_LICENSED_LIMIT } from "./team-protocol/member-licensed-v1";
 import { isModelSwitchErrorEvent, type ModelSwitchErrorEvent } from "./team-protocol/model-switch-error-v1";
 import { isProviderAccountsReload, type ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
+import { isRunningTurnStepsEvent, type RunningTurnStepsEvent } from "./team-protocol/running-turn-steps-v1";
 import { isWorkflowSpotEvent, type WorkflowSpotEvent } from "./team-protocol/workflow-presence-v1";
 
 const turnOrigins = ["user", "routine", "agent", "unknown"] as const;
@@ -67,6 +71,24 @@ export function agentStepActivity(value: string | undefined): AgentStepActivity 
   return AGENT_STEP_ACTIVITIES.find((activity) => activity === value) ?? null;
 }
 
+export interface TurnOpenCalls {
+  count: number;
+  detail: string;
+  activity: string;
+}
+
+function isTurnOpenCalls(value: unknown): value is TurnOpenCalls {
+  return (
+    isDynamicRecord(value) &&
+    isNumber(value.count) &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 1 &&
+    isBoundedString(value.detail, INPUT_LIMITS.promptQuestion) &&
+    value.detail.length > 0 &&
+    isBoundedString(value.activity, INPUT_LIMITS.identifier)
+  );
+}
+
 export interface RoutineReportTarget {
   threadId: string;
   taskId: string | null;
@@ -78,6 +100,17 @@ export function isRoutineReportTarget(value: unknown): value is RoutineReportTar
   );
 }
 
+export const TURN_END_REASONS = [
+  "user_stop",
+  "usage_limit",
+  "moved_to_backup",
+  "ran_again",
+  "session_refused",
+  "silent_retry",
+  "sign_in",
+] as const;
+export type TurnEndReason = (typeof TURN_END_REASONS)[number];
+
 export interface AgentTurnCompletedEvent {
   type: "turn-completed";
   agentId: string;
@@ -85,6 +118,7 @@ export interface AgentTurnCompletedEvent {
   turnId: string;
   status: string;
   origin?: AgentTurnOrigin;
+  endReason?: TurnEndReason;
   quiet?: true;
   continues?: true;
   answersUser?: true;
@@ -112,6 +146,7 @@ export type AgentEvent =
   | { type: "host-turn-limits-changed" }
   | { type: "provider-accounts-changed"; parts: ProviderAccountsReload }
   | { type: "library-folders-changed" }
+  | { type: "mcp-servers-changed" }
   | { type: "dashboard-changed"; cards: number }
   | { type: "dashboard-pages-changed" }
   | { type: "custom-widgets-changed" }
@@ -127,6 +162,7 @@ export type AgentEvent =
   | { type: "agent-colors-changed"; agents: AgentColorEntry[] }
   | { type: "chat-colors-changed"; agents: AgentChatColorEntry[]; members: MemberChatColorEntry[] }
   | { type: "agent-voices-changed"; agents: AgentVoiceEntry[] }
+  | { type: "member-licensed-changed"; memberIds: string[] }
   | {
       type: "agent-notification-levels-changed";
       server: ServerNotificationLevel | null;
@@ -153,6 +189,7 @@ export type AgentEvent =
   | { type: "queue-invalidated"; agentId: string }
   | { type: "queue-changed"; snapshot: QueueSnapshot }
   | { type: "waits-changed"; snapshot: AgentWaitsSnapshot }
+  | { type: "waits-invalidated"; agentId: string }
   | { type: "agent-tasks-changed"; snapshot: AgentTasksSnapshot }
   | { type: "agent-thread-reads-changed"; agentId: string }
   | { type: "agent-thread-requests-changed"; requests: AgentThreadRequests }
@@ -169,6 +206,8 @@ export type AgentEvent =
       revision: number;
       itemType?: string;
     }
+  | AgentTaskStepEvent
+  | RunningTurnStepsEvent
   | {
       type: "turn-progress";
       agentId: string;
@@ -179,6 +218,8 @@ export type AgentEvent =
       activity?: string;
       error?: string;
       retry?: TurnRetryWait;
+      callId?: string;
+      openCalls?: TurnOpenCalls;
     }
   | { type: "turn-started"; agentId: string; threadId: string; turnId: string; origin?: AgentTurnOrigin }
   | AgentTurnCompletedEvent
@@ -192,6 +233,7 @@ export type AgentEvent =
       turnId: string;
       questions: AgentPromptQuestion[];
       detached?: true;
+      teammateAsked?: true;
     }
   | {
       type: "agent-input-resolved";
@@ -210,6 +252,7 @@ export type AgentEvent =
       type: "browser-page-state-changed";
       tabs: { tabId: string; canGoBack: boolean; canGoForward: boolean }[];
     }
+  | { type: "browser-app-links-changed"; tabs: { tabId: string; id: string }[] }
   | { type: "browser-http-sign-in-changed"; tabs: { tabId: string; origin: string; refused: boolean }[] }
   | { type: "browser-element-notes-changed"; tabs: { tabId: string; picking: boolean; notes: BrowserElementNote[] }[] }
   | {
@@ -219,6 +262,7 @@ export type AgentEvent =
   | {
       type: "error";
       agentId?: string;
+      aboutAgentId?: string;
       code: string;
       message: string;
       provider?: AgentProviderId;
@@ -241,18 +285,20 @@ export type AgentEvent =
       subagentId: string;
       title: string;
     }
+  | {
+      type: "routine-paused";
+      agentId: string;
+      routineId: string;
+      name: string;
+      reason: RoutineFailureKind;
+    }
   | ModelSwitchErrorEvent;
 
 export function isAgentEvent(value: unknown): value is AgentEvent {
   if (!isDynamicRecord(value) || !isString(value.type)) return false;
   switch (value.type) {
     case "channels-changed":
-      return (
-        isIdentifier(value.channelId) &&
-        typeof value.revision === "number" &&
-        Number.isSafeInteger(value.revision) &&
-        value.revision >= 0
-      );
+      return isIdentifier(value.channelId) && isCount(value.revision);
     case "status":
       return isDynamicRecord(value.status);
     case "usage-changed":
@@ -279,7 +325,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "email-sync-changed":
       return isEmailSyncStatusList(value.accounts);
     case "dashboard-changed":
-      return isNumber(value.cards) && Number.isSafeInteger(value.cards) && value.cards >= 0;
+      return isCount(value.cards);
     case "crm-changed":
     case "dashboard-pages-changed":
     case "custom-widgets-changed":
@@ -290,6 +336,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "browser-profiles-changed":
     case "host-turn-limits-changed":
     case "library-folders-changed":
+    case "mcp-servers-changed":
     case "workflow-folders-changed":
     case "usage-credits-changed":
     case "openbot-credits-changed":
@@ -307,6 +354,12 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isAgentColors({ agents: value.agents });
     case "chat-colors-changed":
       return isChatColors({ agents: value.agents, members: value.members });
+    case "member-licensed-changed":
+      return (
+        Array.isArray(value.memberIds) &&
+        value.memberIds.length <= MEMBER_LICENSED_LIMIT &&
+        value.memberIds.every(isIdentifier)
+      );
     case "agent-voices-changed":
       return isAgentVoices({ agents: value.agents });
     case "agent-notification-levels-changed":
@@ -318,16 +371,11 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "sidebar-pins-changed":
       return isSidebarPinsSnapshot({ items: value.items, folderItems: value.folderItems, updatedAt: value.updatedAt });
     case "agent-access-changed":
-      return isNumber(value.revision) && Number.isSafeInteger(value.revision) && value.revision >= 0;
+      return isCount(value.revision);
     case "conversation":
       return isConversationSnapshot(value.snapshot);
     case "conversation-invalidated":
-      return (
-        isIdentifier(value.agentId) &&
-        isNumber(value.revision) &&
-        Number.isInteger(value.revision) &&
-        value.revision >= 0
-      );
+      return isIdentifier(value.agentId) && isCount(value.revision);
     case "conversation-page": {
       const page = value.page;
       if (!isDynamicRecord(page)) return false;
@@ -362,6 +410,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isQueueSnapshot(value.snapshot);
     case "waits-changed":
       return isAgentWaitsSnapshot(value.snapshot);
+    case "waits-invalidated":
+      return isIdentifier(value.agentId);
     case "agent-tasks-changed":
       return isAgentTasksSnapshot(value.snapshot);
     case "agent-thread-reads-changed":
@@ -382,6 +432,10 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isNumber(value.revision) &&
         (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier))
       );
+    case "agent-task-step":
+      return isAgentTaskStepEvent(value);
+    case "running-turn-steps":
+      return isRunningTurnStepsEvent(value);
     case "turn-progress":
       return (
         isIdentifier(value.agentId) &&
@@ -393,7 +447,9 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         (value.running === undefined || typeof value.running === "boolean") &&
         (value.activity === undefined || isBoundedString(value.activity, INPUT_LIMITS.identifier)) &&
         (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT)) &&
-        (value.retry === undefined || isTurnRetryWait(value.retry))
+        (value.retry === undefined || isTurnRetryWait(value.retry)) &&
+        (value.callId === undefined || isIdentifier(value.callId)) &&
+        (value.openCalls === undefined || isTurnOpenCalls(value.openCalls))
       );
     case "thread-turn-completed":
       return (
@@ -424,7 +480,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         Array.isArray(value.questions) &&
         value.questions.length <= INPUT_LIMITS.promptQuestions &&
         value.questions.every(isAgentPromptQuestion) &&
-        (value.detached === undefined || value.detached === true)
+        (value.detached === undefined || value.detached === true) &&
+        (value.teammateAsked === undefined || value.teammateAsked === true)
       );
     case "agent-input-resolved":
       return (
@@ -466,6 +523,11 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
             request.permission === "geolocation",
         )
       );
+    case "browser-app-links-changed":
+      return (
+        Array.isArray(value.tabs) &&
+        value.tabs.every((tab) => isDynamicRecord(tab) && isString(tab.tabId) && isString(tab.id))
+      );
     case "browser-http-sign-in-changed":
       return (
         Array.isArray(value.tabs) &&
@@ -502,6 +564,13 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isIdentifier(value.subagentId) &&
         isBoundedString(value.title, CONVERSATION_SUBAGENT_TITLE_LIMIT)
       );
+    case "routine-paused":
+      return (
+        isIdentifier(value.agentId) &&
+        isIdentifier(value.routineId) &&
+        isBoundedString(value.name, CONVERSATION_SUBAGENT_TITLE_LIMIT) &&
+        isOneOf(ROUTINE_FAILURE_KINDS, value.reason)
+      );
     case "model-switch-error":
       return isModelSwitchErrorEvent(value);
     case "prompt-suggestion":
@@ -531,6 +600,8 @@ export interface ScopedAgentEvent {
   event: AgentEvent;
   bufferedLive?: boolean;
 }
+
+export const AGENT_TASKS_SYNC_NAME = "agent-tasks";
 
 export interface AgentSyncChangedEvent {
   serverId: string;

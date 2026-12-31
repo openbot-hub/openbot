@@ -16,6 +16,22 @@ export class ProviderSignInError extends Schema.TaggedError<ProviderSignInError>
   message: Schema.String,
 }) {}
 
+export class ProviderWithoutModelsError extends Schema.TaggedError<ProviderWithoutModelsError>()(
+  "ProviderWithoutModelsError",
+  {
+    message: Schema.String,
+  },
+) {}
+
+export class ProviderUnreachableError extends Schema.TaggedError<ProviderUnreachableError>()(
+  "ProviderUnreachableError",
+  {
+    message: Schema.String,
+  },
+) {}
+
+export class CompactionCancelledError extends Error {}
+
 const SIGN_IN_REASON_LIMIT = 200;
 
 export function signInReason(text: string | null | undefined): string | null {

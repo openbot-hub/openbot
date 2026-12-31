@@ -2,6 +2,21 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot non riesce a leggere il Vault",
+  "vault.unreadableDescription":
+    "Il file del Vault esiste ancora, ma OpenBot non riesce a decifrarlo. Può succedere quando il portachiavi di sistema è bloccato o è cambiato. Sul computer che conserva questo Vault, sblocca il portachiavi, poi esci da OpenBot e riaprilo. Reimposta il Vault solo se non basta.",
+  "vault.reset": "Reimposta",
+  "vault.resetTitle": "Reimpostare il Vault?",
+  "vault.resetDescription":
+    "Prima di reimpostare, sblocca il portachiavi di sistema, poi esci da OpenBot e riaprilo. La reimpostazione elimina il file del Vault e tutti gli elementi al suo interno. Non puoi annullare questa operazione.",
+  "vault.cardLimit.payment": "Limite per pagamento (USD)",
+  "vault.cardLimit.day": "Limite al giorno (USD)",
+  "vault.cardLimit.overDay": "È più del limite giornaliero.",
+  "vault.cardLimit.underPayment": "È meno di questo pagamento.",
+  "vault.cardPayment.title": "Pagare {amount} a {site}?",
+  "vault.cardPayment.noAmount": "Pagare {site}?",
+  "vault.cardPayment.alwaysBody":
+    "Gli agenti usano {card} su {site} e sugli altri siti approvati senza chiedere, entro questi limiti. Per gli altri pagamenti ti chiedono comunque in chat.",
   "vault.near.tab": "Crypto",
   "vault.near.name": "Wallet crypto",
   "vault.near.open": "Apri wallet crypto",

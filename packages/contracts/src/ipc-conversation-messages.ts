@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentInstructionsChange, isAgentInstructionsChange } from "./ipc-agent-instructions";
 import { type AttachmentSummary, isAttachmentSummary } from "./ipc-attachments";
-import { isBoundedString, isIdentifier, isRequestId } from "./ipc-bounded-values";
+import { integerInRange, isBoundedString, isIdentifier, isRequestId } from "./ipc-bounded-values";
 import { type ConversationMemoryChange, isConversationMemoryChanges } from "./ipc-conversation-memory-changes";
 import { CONVERSATION_PLAN_ITEM_TYPE, type ConversationPlan, isConversationPlan } from "./ipc-conversation-plan";
 import {
@@ -109,6 +109,30 @@ export interface AgentPromptQuestion {
   isSecret: boolean;
   options: Array<{ label: string; description: string }> | null;
   multiSelect?: boolean;
+  maxChoices?: number;
+  typedTextApart?: boolean;
+}
+
+export function isPromptChoiceLimit(value: unknown): value is number {
+  return integerInRange(value, 1, Number.MAX_SAFE_INTEGER);
+}
+
+export function takesMoreChoices(question: AgentPromptQuestion, picked: number, typed = false): boolean {
+  const typedChoices = typed && !question.typedTextApart ? 1 : 0;
+  return question.maxChoices === undefined || picked + typedChoices < question.maxChoices;
+}
+
+export function takesTypedAnswer(question: AgentPromptQuestion, picked: number): boolean {
+  return question.typedTextApart === true || takesMoreChoices(question, picked);
+}
+
+export function promptQuestionDetail(
+  { detail, maxChoices }: AgentPromptQuestion,
+  translate: (text: string) => string,
+): string | undefined {
+  if (!detail || maxChoices === undefined) return detail;
+  const limitEnd = detail.indexOf(".") + 1;
+  return `${translate(detail.slice(0, limitEnd))}${detail.slice(limitEnd)}`;
 }
 
 export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuestion {
@@ -120,6 +144,8 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
     (value.detail === undefined || isBoundedString(value.detail, INPUT_LIMITS.promptQuestion)) &&
     isBoolean(value.isSecret) &&
     (value.multiSelect === undefined || isBoolean(value.multiSelect)) &&
+    (value.maxChoices === undefined || isPromptChoiceLimit(value.maxChoices)) &&
+    (value.typedTextApart === undefined || isBoolean(value.typedTextApart)) &&
     (value.options === null ||
       (Array.isArray(value.options) &&
         value.options.length <= INPUT_LIMITS.promptOptions &&
@@ -135,14 +161,32 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
 export type AgentPromptQuestionResolution = { status: "answered"; answers?: string[] } | { status: "skipped" };
 
 export type AgentPromptResolution =
-  | { status: "answered"; responses: Record<string, AgentPromptQuestionResolution> }
-  | { status: "cancelled" }
+  | { status: "answered"; responses: Record<string, AgentPromptQuestionResolution>; answeredBy?: string }
+  | { status: "cancelled"; closedBy?: "message" }
   | { status: "expired" };
+
+export function answeredPromptResolution(
+  questions: readonly AgentPromptQuestion[],
+  answers: Readonly<Record<string, string[]>>,
+): AgentPromptResolution {
+  if (Object.keys(answers).length === 0) return { status: "cancelled" };
+  return {
+    status: "answered",
+    responses: Object.fromEntries(
+      questions.map((question) => {
+        const values = Object.hasOwn(answers, question.id) ? (answers[question.id] ?? []) : [];
+        if (values.length === 0) return [question.id, { status: "skipped" }];
+        return [question.id, question.isSecret ? { status: "answered" } : { status: "answered", answers: [...values] }];
+      }),
+    ),
+  };
+}
 
 function isAgentPromptResolution(value: unknown): value is AgentPromptResolution {
   if (!isDynamicRecord(value)) return false;
   if (value.status === "cancelled" || value.status === "expired") return true;
   if (value.status !== "answered" || !isDynamicRecord(value.responses)) return false;
+  if (value.answeredBy !== undefined && !isBoundedString(value.answeredBy, INPUT_LIMITS.identifier)) return false;
   return Object.values(value.responses).every(
     (response) =>
       isDynamicRecord(response) &&
@@ -209,6 +253,7 @@ export interface AgentExchangeSummary {
   deliveries: Array<Pick<QueueDelivery, "id" | "recipientAgentId" | "status" | "position" | "error">>;
   expectsReply?: boolean;
   senderTaskId?: string;
+  recipientThread?: { taskId: string; title: string };
 }
 
 export function openExchangesOutside(
@@ -224,6 +269,29 @@ export function openExchangesOutside(
       ? [id]
       : [],
   );
+}
+
+export function lastRequestIndexByRecipient(
+  messages: readonly { exchange?: AgentExchangeSummary | undefined }[],
+): Map<string, number> {
+  const last = new Map<string, number>();
+  messages.forEach((message, index) => {
+    const exchange = message.exchange;
+    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
+    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
+  });
+  return last;
+}
+
+export function lastRequestIndexByThread(
+  messages: readonly { exchange?: AgentExchangeSummary | undefined }[],
+): Map<string, number> {
+  const last = new Map<string, number>();
+  messages.forEach(({ exchange }, index) => {
+    if (exchange?.direction === "outgoing" && exchange.recipientThread)
+      last.set(exchange.recipientThread.taskId, index);
+  });
+  return last;
 }
 
 function isAgentExchangeSummary(value: unknown): value is AgentExchangeSummary {
@@ -249,7 +317,11 @@ function isAgentExchangeSummary(value: unknown): value is AgentExchangeSummary {
         (delivery.error === null || isBoundedString(delivery.error, INPUT_LIMITS.messageText)),
     ) &&
     (value.expectsReply === undefined || isBoolean(value.expectsReply)) &&
-    (value.senderTaskId === undefined || isIdentifier(value.senderTaskId))
+    (value.senderTaskId === undefined || isIdentifier(value.senderTaskId)) &&
+    (value.recipientThread === undefined ||
+      (isDynamicRecord(value.recipientThread) &&
+        isIdentifier(value.recipientThread.taskId) &&
+        isBoundedString(value.recipientThread.title, INPUT_LIMITS.agentTaskTitle)))
   );
 }
 
@@ -331,7 +403,7 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (value.replyToMessageId === undefined || value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     (value.attachments === undefined ||
       (Array.isArray(value.attachments) &&
-        value.attachments.length <= INPUT_LIMITS.attachments &&
+        value.attachments.length <= INPUT_LIMITS.messageAttachments &&
         value.attachments.every(isAttachmentSummary))) &&
     (value.voiceRecording === undefined || isAttachmentSummary(value.voiceRecording)) &&
     (value.delivery === undefined || isConversationDelivery(value.delivery)) &&

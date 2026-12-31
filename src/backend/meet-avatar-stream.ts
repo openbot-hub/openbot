@@ -12,6 +12,14 @@ export interface PlushEye {
   mask: number[][] | null;
 }
 
+interface GlowStreamEye {
+  path: string;
+  matrix: number[];
+  alpha: number;
+  color: string;
+  stroke: number;
+}
+
 interface AvatarBase {
   fps: number;
   color: string;
@@ -26,6 +34,14 @@ export type MeetAvatar =
       ball: string;
       pads: string[];
       idle: PlushEye[][];
+      thinking: number[][][];
+    })
+  | (AvatarBase & {
+      kind: "glow";
+      body: string;
+      front: string;
+      ball: string;
+      idle: GlowStreamEye[][];
       thinking: number[][][];
     });
 
@@ -63,8 +79,9 @@ export async function createAvatarStream(avatar: MeetAvatar, signal: AvatarSigna
     return image;
   };
   const picture =
-    avatar.kind === "photo" ? await bitmap(avatar.image) : avatar.kind === "plush" ? await bitmap(avatar.body) : null;
-  const ball = avatar.kind === "plush" ? await bitmap(avatar.ball) : null;
+    avatar.kind === "photo" ? await bitmap(avatar.image) : avatar.kind === "flat" ? null : await bitmap(avatar.body);
+  const front = avatar.kind === "glow" ? await bitmap(avatar.front) : null;
+  const ball = avatar.kind === "plush" || avatar.kind === "glow" ? await bitmap(avatar.ball) : null;
   const pads = avatar.kind === "plush" ? await Promise.all(avatar.pads.map((pad) => bitmap(pad, "image/webp"))) : [];
   const prepare = (frames: FlatFrame[]) =>
     frames.map((frame) => ({
@@ -150,8 +167,36 @@ export async function createAvatarStream(avatar: MeetAvatar, signal: AvatarSigna
     paint.setTransform(2, 0, 0, 2, 0, 0);
     if (picture) paint.drawImage(picture, 0, 0, 316, 316);
     for (const eye of avatar.idle[index] ?? []) plushEye(eye);
+    thinkingBalls(avatar.thinking[frameIndex], thinking);
+  }
+
+  function glow(index: number, frameIndex: number, thinking: number) {
+    if (avatar.kind !== "glow") return;
+    clear(paint);
+    paint.setTransform(2, 0, 0, 2, 0, 0);
+    if (picture) paint.drawImage(picture, 0, 0, 316, 316);
+    paint.lineCap = "round";
+    paint.lineJoin = "round";
+    for (const eye of avatar.idle[index] ?? []) {
+      place(paint, eye.matrix, 0);
+      paint.globalAlpha = eye.alpha;
+      if (eye.stroke > 0) {
+        paint.lineWidth = eye.stroke;
+        paint.strokeStyle = eye.color;
+        paint.stroke(new Path2D(eye.path));
+      } else {
+        paint.fillStyle = eye.color;
+        paint.fill(new Path2D(eye.path));
+      }
+    }
+    paint.setTransform(2, 0, 0, 2, 0, 0);
+    paint.globalAlpha = 1;
+    if (front) paint.drawImage(front, 0, 0, 316, 316);
+    thinkingBalls(avatar.thinking[frameIndex], thinking);
+  }
+
+  function thinkingBalls(frame: number[][] | undefined, thinking: number) {
     if (!ball || thinking <= 0) return;
-    const frame = avatar.thinking[frameIndex];
     paint.setTransform(2, 0, 0, 2, 316, 316);
     for (const [x = 0, y = 0, size = 0, alpha = 0] of frame ?? []) {
       const grow = 0.5 + 0.5 * thinking;
@@ -267,13 +312,16 @@ export async function createAvatarStream(avatar: MeetAvatar, signal: AvatarSigna
     const span = Math.max(1, idleCount * 2 - 2);
     const bounce = frame % span;
     const index = bounce < idleCount ? bounce : span - bounce;
-    const unit = avatar.kind === "photo" ? 150 / 158 : avatar.kind === "plush" ? 1.25 : 1.5;
+    const unit = avatar.kind === "photo" ? 150 / 158 : avatar.kind === "flat" ? 1.5 : 1.25;
     const scale = unit / 2;
     context.save();
     context.translate(cx, cy);
     context.scale(scale, scale);
     if (avatar.kind === "plush") {
       plush(index, frame % thinkingCount, mood);
+      context.drawImage(layer.element, -316, -316);
+    } else if (avatar.kind === "glow") {
+      glow(index, frame % thinkingCount, mood);
       context.drawImage(layer.element, -316, -316);
     } else if (avatar.kind === "flat") {
       if (mood < 1) {

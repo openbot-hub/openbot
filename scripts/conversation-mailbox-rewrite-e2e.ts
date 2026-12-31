@@ -4,25 +4,30 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
-import { Effect, Exit, Scope } from "effect";
 import {
   CONVERSATION_CACHE_BYTES_LIMIT,
   CONVERSATION_CACHE_TOTAL_BYTES_LIMIT,
   ConversationRuntime,
 } from "../src/backend/agent/conversation-runtime";
-import { MailboxSync } from "../src/backend/agent/mailbox-sync";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT, MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { startTestScheduler } from "./routine-scheduler-fixture";
+import { startTestMailboxSync } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conversation-mailbox-rewrite-e2e");
 const SEEDED_TURNS = 120;
 const ROUNDS = 12;
 const TIMED_QUEUE_CHANGES = 50;
 
-type CaseName = "message-limit" | "byte-limit" | "provider-read" | "request-turns" | "mailbox-limit" | "total-budget";
+type CaseName =
+  | "message-limit"
+  | "byte-limit"
+  | "provider-read"
+  | "request-turns"
+  | "mailbox-limit"
+  | "total-budget"
+  | "past-senders";
 
 interface Round {
   round: number;
@@ -92,16 +97,7 @@ async function startRuntime() {
     (event) => events.push(event),
     () => store.list(),
   );
-  const { timer, scheduler: routines } = startTestScheduler({ store, mailbox, conversation });
-  const scope = Scope.makeUnsafe();
-  const sync = new MailboxSync({
-    database,
-    mailbox,
-    conversation,
-    routines,
-    scope: () => scope,
-    hooks: { emit: () => {}, emitError: () => {}, queueHold: () => null, threadRequestsChanged: () => {} },
-  });
+  const { sync, stop } = startTestMailboxSync({ store, mailbox, conversation });
 
   const writes: string[][] = [];
   const persistConversationChanges = database.persistConversationChanges.bind(database);
@@ -111,9 +107,7 @@ async function startRuntime() {
   };
 
   const close = async (): Promise<void> => {
-    timer.dispose();
-    conversation.dispose();
-    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await stop();
     database.close();
     await rm(root, { recursive: true, force: true });
   };
@@ -478,6 +472,148 @@ async function runBudgetCase(result: CaseReport): Promise<void> {
   }
 }
 
+async function runPastSendersCase(result: CaseReport): Promise<void> {
+  const { store, mailbox, conversation, sync, close } = await startRuntime();
+  try {
+    const create = async (name: string): Promise<string> => {
+      const agent = await runCauseEffect(
+        store.createAgent({
+          name,
+          description: "Sends work",
+          avatarSeed: `past-${name.toLowerCase()}`,
+          avatarHue: null,
+        }),
+      );
+      const message = assistantMessage(`first-${name}`, new Date().toISOString(), "Ready");
+      const threadId = store.ensureThreadIdNow(agent.id);
+      conversation.emitConversation(
+        { agentId: agent.id, threadId, activeTurnId: null, revision: 0, messages: [message] },
+        "e2e.chat-start",
+        {},
+      );
+      return agent.id;
+    };
+    const worker = await create("Worker");
+    const first = await create("First");
+    const second = await create("Second");
+    const third = await create("Third");
+    const senders = [first, second, third, await create("Fourth"), await create("Fifth")];
+    const send = async (sender: string): Promise<string> => {
+      const receipt = await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "agent", agentId: sender },
+          recipientAgentIds: [worker],
+          text: "Please check",
+          idempotencyKey: `${sender}:turn:${crypto.randomUUID()}`,
+        }),
+      );
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId);
+      return deliveryId;
+    };
+    const finish = async (deliveryId: string): Promise<void> => {
+      await runCauseEffect(mailbox.markStarting(deliveryId));
+      await runCauseEffect(mailbox.markRunning(deliveryId, `turn-${deliveryId}`));
+      await runCauseEffect(mailbox.markTerminal(deliveryId, "completed"));
+    };
+    let read: string[] = [];
+    const conversationMessages = mailbox.conversationMessages.bind(mailbox);
+    mailbox.conversationMessages = (agentId, options) => {
+      read.push(agentId);
+      return conversationMessages(agentId, options);
+    };
+    const refreshed = (): string[] => {
+      read = [];
+      sync.emitQueue(worker);
+      return read.sort();
+    };
+    const shown = (sender: string, deliveryId: string) =>
+      conversation
+        .loadedSnapshot(sender)
+        ?.messages.flatMap((message) => message.exchange?.deliveries ?? [])
+        .filter(({ id }) => id === deliveryId)
+        .map(({ status, position }) => ({ status, position }));
+
+    for (const sender of senders) await finish(await send(sender));
+    assert.deepEqual(refreshed(), [worker, ...senders].sort(), "Each finished request shows in the chat that sent it.");
+    assert.deepEqual(refreshed(), [worker], "A queue update with no change reads no chat of a past sender.");
+    result.checks.push("a queue update with no change reads only the chat of the agent itself");
+
+    const firstRequest = await send(first);
+    const secondRequest = await send(second);
+    assert.deepEqual(refreshed(), [worker, first, second].sort(), "Only the chats with a new request are read.");
+    assert.deepEqual(shown(first, firstRequest), [{ status: "queued", position: 1 }]);
+    assert.deepEqual(shown(second, secondRequest), [{ status: "queued", position: 2 }]);
+    await finish(firstRequest);
+    assert.deepEqual(refreshed(), [worker, first, second].sort(), "The chat of the next request in the queue is read.");
+    assert.deepEqual(shown(first, firstRequest), [{ status: "completed", position: null }]);
+    assert.deepEqual(shown(second, secondRequest), [{ status: "queued", position: 1 }]);
+    result.checks.push("a finished request and the new place of the next one show in the chats that sent them");
+
+    const cancelled = await send(third);
+    mailbox.cancelNow(worker, cancelled);
+    assert.deepEqual(refreshed(), [worker, third].sort(), "A request that ended before the queue update is read.");
+    assert.deepEqual(shown(third, cancelled), [{ status: "cancelled", position: null }]);
+    result.checks.push("a request that was sent and cancelled between two queue updates shows as cancelled");
+
+    await runCauseEffect(mailbox.markStarting(secondRequest));
+    await runCauseEffect(mailbox.markRunning(secondRequest, "turn-held"));
+    const request = mailbox.getDelivery(secondRequest)?.delivery.messageId;
+    assert.ok(request);
+    const thread = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: worker },
+        recipientAgentIds: [worker],
+        text: "Continue in a thread",
+        taskId: "task-held",
+        heldRequestIds: [request],
+        idempotencyKey: "hold:task-held",
+      }),
+    );
+    const threadDelivery = thread.deliveries[0]?.id;
+    assert.ok(threadDelivery);
+    await runCauseEffect(mailbox.markTerminal(secondRequest, "completed"));
+    refreshed();
+    assert.deepEqual(shown(second, secondRequest), [{ status: "running", position: null }]);
+    await finish(threadDelivery);
+    assert.deepEqual(refreshed(), [worker, second].sort(), "The end of the thread is read for the chat that waits.");
+    assert.deepEqual(shown(second, secondRequest), [{ status: "completed", position: null }]);
+    result.checks.push("a request that a thread continues shows as running until the thread ends");
+
+    let title: string | null = "Old title";
+    mailbox.useThreads((taskId) => (taskId === "task-renamed" && title ? { title, origin: "agent" } : null));
+    const job = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: third },
+        recipientAgentIds: [worker],
+        text: "Do this in a new thread",
+        taskId: "task-renamed",
+        idempotencyKey: `${third}:turn:thread`,
+      }),
+    );
+    const jobDelivery = job.deliveries[0]?.id;
+    assert.ok(jobDelivery);
+    await finish(jobDelivery);
+    refreshed();
+    const shownTitle = (): string | undefined =>
+      conversation.loadedSnapshot(third)?.messages.find((message) => message.exchange?.messageId === job.messageId)
+        ?.exchange?.recipientThread?.title;
+    assert.equal(shownTitle(), "Old title");
+    title = "New title";
+    mailbox.threadChanged(worker, "task-renamed");
+    assert.deepEqual(refreshed(), [worker, third].sort(), "The chat that started the renamed thread is read.");
+    assert.equal(shownTitle(), "New title");
+    title = null;
+    mailbox.threadChanged(worker, "task-renamed");
+    assert.deepEqual(refreshed(), [worker, third].sort(), "The chat that started the deleted thread is read.");
+    assert.equal(shownTitle(), undefined);
+    result.checks.push("a renamed or deleted thread changes the row in the chat that started it");
+    result.passed = true;
+  } finally {
+    await close();
+  }
+}
+
 try {
   for (const name of [
     "message-limit",
@@ -486,6 +622,7 @@ try {
     "request-turns",
     "mailbox-limit",
     "total-budget",
+    "past-senders",
   ] as const) {
     const result: CaseReport = { name, checks: [], rounds: [], passed: false };
     report.cases.push(result);
@@ -496,7 +633,9 @@ try {
           ? runMailboxLimitCase(result)
           : name === "total-budget"
             ? runBudgetCase(result)
-            : runCase(name, result);
+            : name === "past-senders"
+              ? runPastSendersCase(result)
+              : runCase(name, result);
     await run.catch((error: unknown) => {
       result.error = error instanceof Error ? error.message : String(error);
     });

@@ -9,10 +9,12 @@ import {
   BILLING_CURRENCIES,
   BILLING_PLAN_IDS,
   type BillingCurrency,
+  type BillingInterval,
   type BillingPlanChangeRequest,
   type BillingPlanId,
   type BillingPortalRequest,
   type BillingStorageRequest,
+  billingLookupKey,
   LEGACY_MEMBER_LIMITS,
   memberLimitForPlan,
   parseBillingLookupKey,
@@ -40,6 +42,7 @@ import {
   type LicensePlan,
   type LicensePlanRequest,
   type LicenseRenewalRequest,
+  type LicenseSeatRequest,
   type LicenseUsersRequest,
   licenseIncludedUsers,
   licenseLookupKey,
@@ -47,6 +50,7 @@ import {
   licensePeriodAmount,
   licensePlanPrice,
   ORDER_METADATA,
+  type OrganizationRequest,
 } from "@openbot/contracts/license";
 import { referralShare } from "@openbot/contracts/referral";
 import { redactText } from "@openbot/logging";
@@ -85,6 +89,7 @@ const SCENARIOS = [
   "license-currency",
   "license-isolation",
   "license-limit",
+  "license-organization",
   "license-prices",
   "license-starter",
   "license-bundle-align",
@@ -254,7 +259,16 @@ const licenseStateSchema = z.object({
   users: z.array(
     z.object({ name: z.string().nullable(), email: z.string(), servers: z.array(z.string()), owner: z.boolean() }),
   ),
-  coveredBy: z.array(z.object({ ownerName: z.string().nullable(), ownerEmail: z.string() })),
+  coveredBy: z.array(
+    z.object({
+      ownerName: z.string().nullable(),
+      ownerEmail: z.string(),
+      organization: z.string().optional(),
+      role: z.string().optional(),
+    }),
+  ),
+  organization: z.string().optional(),
+  licensed: z.boolean().optional(),
   bundle: z.boolean().optional(),
   trialEnd: z.number().optional(),
 });
@@ -322,7 +336,9 @@ const licenseItemSchema = z.object({
   }),
 });
 const licenseRowSchema = z.object({ tier: z.string().nullable(), billing_interval: z.string().nullable() });
-const hostListSchema = z.object({ hosts: z.array(z.object({ hostId: z.string(), memberLimit: z.number() })) });
+const hostListSchema = z.object({
+  hosts: z.array(z.object({ hostId: z.string(), memberLimit: z.number(), organization: z.string().optional() })),
+});
 
 type BrowserApiBody =
   | { name: string; plan: BillingPlanId; interval: "month"; currency: "eur"; license?: LicenseOrder }
@@ -330,14 +346,18 @@ type BrowserApiBody =
   | (LicenseCheckoutRequest & { promotionCode: string })
   | { promotionCode: string }
   | { confirmName: string }
+  | { action: "cancel" | "keep" }
   | BillingPortalRequest
   | BillingStorageRequest
   | BillingPlanChangeRequest
   | BillingDetailsRequest
   | LicenseCheckoutRequest
   | LicenseUsersRequest
+  | OrganizationRequest
+  | { role: "member"; email: string }
   | LicensePlanRequest
   | LicenseRenewalRequest
+  | LicenseSeatRequest
   | { role: "member"; reactivate?: true }
   | { token: string }
   | CreditCheckoutRequest
@@ -401,6 +421,7 @@ const d1ResultSchema = z.array(z.object({ results: z.array(z.unknown()) }));
 
 const REMOTE_D1 = process.argv.includes("--remote-d1");
 const REAL_CHECKOUT = process.argv.includes("--checkout");
+const SALES_FACTS = process.argv.includes("--sales-facts");
 
 function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
   const target = REMOTE_D1 ? ["openbot-auth-test", "--remote", "--env", "test"] : ["openbot-auth", "--local"];
@@ -455,6 +476,8 @@ class Account {
         `DELETE FROM hosted_servers WHERE owner_user_id = ${id}`,
         `DELETE FROM billing_subscriptions WHERE user_id = ${id}`,
         `DELETE FROM licenses WHERE user_id = ${id}`,
+        `DELETE FROM license_seats WHERE owner_user_id = ${id}`,
+        `DELETE FROM organizations WHERE owner_user_id = ${id}`,
         `DELETE FROM remote_hosts WHERE host_id LIKE ${quote(`e2e-${this.scenario}-%`)}`,
         `DELETE FROM remote_hosts WHERE owner_user_id = ${id}`,
         `DELETE FROM users WHERE id LIKE ${quote(`${this.id}-member-%`)}`,
@@ -580,6 +603,10 @@ class Account {
     };
   }
 
+  renewal(serverId: string, cancel: boolean) {
+    return this.request("POST", `v2/hosting/servers/${serverId}/lifecycle`, { action: cancel ? "cancel" : "keep" });
+  }
+
   changePlan(subscriptionId: string, plan: BillingPlanId, prorationDate?: number) {
     return this.request("POST", "v1/me/billing/plan", {
       subscriptionId,
@@ -610,12 +637,13 @@ class Account {
   async pay(serverId: string, startedDaysAgo?: number) {
     const session = this.row(serverId)?.checkout_session_id;
     if (session) await stripe("POST", `/v1/checkout/sessions/${session}/expire`, idSchema).catch(() => null);
-    const clock =
+    const startedAt =
       startedDaysAgo === undefined
         ? null
-        : await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema);
+        : (await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema)).frozen_time -
+          startedDaysAgo * DAY;
     const subscription = await stripe("POST", "/v1/subscriptions", idSchema, {
-      ...(clock ? { backdate_start_date: String(clock.frozen_time - (startedDaysAgo ?? 0) * 86_400) } : {}),
+      ...(startedAt === null ? {} : { backdate_start_date: String(startedAt) }),
       customer: this.customer,
       "items[0][price]": await priceId("standard", "month"),
       currency: "eur",
@@ -697,7 +725,7 @@ class Account {
     );
   }
 
-  addServers(servers: { name: string; members: { key: string; active?: boolean }[] }[]) {
+  addServers(servers: { name: string; members: { key: string; active?: boolean; role?: "admin" }[] }[]) {
     const now = Date.now();
     const statements: string[] = [];
     const people = new Set<string>();
@@ -721,7 +749,7 @@ class Account {
         }
         statements.push(
           `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at)
-           VALUES (${quote(crypto.randomUUID())}, ${quote(hostId)}, ${quote(memberId)}, 'member',
+           VALUES (${quote(crypto.randomUUID())}, ${quote(hostId)}, ${quote(memberId)}, ${quote(member.role ?? "member")},
                    ${member.active === false ? "'revoked'" : "'active'"}, ${now}, ${now})`,
         );
       }
@@ -753,6 +781,71 @@ class Account {
     return licenseStateSchema.parse(
       (await this.request("GET", "v1/me/license", undefined, {}, this.memberSession(key))).body,
     );
+  }
+
+  memberEmail(key: string) {
+    return `${this.memberId(key)}@example.com`;
+  }
+
+  changeSeat(action: LicenseSeatRequest["action"], email: string, memberKey?: string, ownerEmail?: string) {
+    return this.request(
+      "POST",
+      "v1/me/license/seats",
+      { action, email, ...(ownerEmail ? { ownerEmail } : {}) },
+      {},
+      memberKey === undefined ? this.token : this.memberSession(memberKey),
+    );
+  }
+
+  inviteEmail(key: string, hostId: string, session = this.token) {
+    return this.request(
+      "POST",
+      `v2/remote/hosts/${hostId}/invites`,
+      { role: "member", email: this.memberEmail(key) },
+      {},
+      session,
+    );
+  }
+
+  acceptInvite(key: string, invite: { body: unknown }) {
+    const token = z.object({ token: z.string() }).safeParse(invite.body).data?.token ?? "";
+    return this.request("POST", "v2/remote/invites/accept", { token }, {}, this.memberSession(key));
+  }
+
+  memberStatuses(hostId: string, keys: string[]) {
+    return d1(
+      `SELECT status FROM remote_memberships
+        WHERE host_id = ${quote(hostId)} AND user_id IN (${keys.map((key) => quote(this.memberId(key))).join(", ")})`,
+      z.object({ status: z.string() }),
+    ).map((row) => row.status);
+  }
+
+  licenseElsewhere(key: string) {
+    this.memberSession(key);
+    this.memberSession(`${key}-boss`);
+    const boss = quote(this.memberId(`${key}-boss`));
+    const now = Date.now();
+    d1(
+      `DELETE FROM license_seats WHERE owner_user_id = ${boss};
+       DELETE FROM licenses WHERE user_id = ${boss};
+       INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status,
+                            current_period_end, cancel_at_period_end, tier, billing_interval, bundle, updated_at,
+                            seats_assigned_at)
+       VALUES (${quote(`sub_e2e_${this.scenario}_${key}`)}, ${boss}, ${quote(`cus_e2e_${this.scenario}_${key}`)}, 2, 'eur',
+               'active', ${now + 30 * DAY * 1_000}, 0, 'team', 'month', 0, ${now}, ${now});
+       INSERT INTO license_seats(owner_user_id, seat, email, created_at)
+       VALUES (${boss}, 1, ${quote(this.memberEmail(key))}, ${now})`,
+      z.unknown(),
+    );
+  }
+
+  removedSeatEmails() {
+    return d1(
+      `SELECT e.event_id FROM licenses l
+         JOIN billing_webhook_events e ON instr(e.event_id, 'openbot_license_removed:' || l.stripe_subscription_id || ':') = 1
+       WHERE l.user_id = ${quote(this.id)} AND e.type = 'license_email_removed'`,
+      z.object({ event_id: z.string() }),
+    ).length;
   }
 
   async memberJoins(key: string, server: number) {
@@ -986,8 +1079,8 @@ async function connectWeb(account: Account, serverId: string, name: string, scre
 }
 
 const priceIds = new Map<string, string>();
-function priceId(plan: string, interval: string): Promise<string> {
-  return priceIdByLookupKey(`openbot_${plan}_${interval}`);
+function priceId(plan: BillingPlanId, interval: BillingInterval): Promise<string> {
+  return priceIdByLookupKey(billingLookupKey(plan, interval));
 }
 
 function licensePriceId(plan: LicensePlan): Promise<string> {
@@ -1008,6 +1101,8 @@ async function priceIdByLookupKey(key: string): Promise<string> {
 }
 
 const subscription = (id: string) => stripe("GET", `/v1/subscriptions/${id}`, subscriptionSchema);
+const subscriptionMetadata = (id: string) =>
+  stripe("GET", `/v1/subscriptions/${id}`, z.object({ metadata: z.record(z.string(), z.string()) }));
 
 async function invoices(subscriptionId: string) {
   const list = await stripe("GET", "/v1/invoices", invoiceListSchema, { subscription: subscriptionId, limit: "10" });
@@ -1069,11 +1164,12 @@ function factAttributes(json: string) {
 }
 
 async function recordsSales(invoiceId: string) {
+  if (!SALES_FACTS) return false;
   return waitFor(
     "payment fact",
     async () => facts(invoiceId).some((fact) => fact.fact_type === "payment_succeeded"),
     20_000,
-  ).catch(() => false);
+  );
 }
 
 async function waitFor<T>(label: string, check: () => Promise<T | null | undefined | false>, timeoutMs = 60_000) {
@@ -1143,6 +1239,16 @@ function inviteReversals(refundId: string) {
   );
 }
 
+function ossRow(label: string, invoiceId: string) {
+  return waitFor(label, async () => {
+    const rows = d1(
+      `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(invoiceId)}`,
+      z.object({ country: z.string(), amount_eur: z.number() }),
+    );
+    return rows[0] ?? null;
+  });
+}
+
 async function tickCron(api: string) {
   const response = await fetch(`${api}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*`);
   if (!response.ok) throw new Error(`The scheduled handler returned ${response.status}.`);
@@ -1181,7 +1287,8 @@ function welcomeClaims(account: Account) {
 
 function licenseCreditGrants(subscriptionId: string) {
   return d1(
-    `SELECT grant_id FROM credit_grants WHERE source = ${quote(`license:${subscriptionId}`)}`,
+    `SELECT grant_id FROM credit_grants WHERE source = ${quote(`license:${subscriptionId}`)}
+        OR source LIKE ${quote(`license:${subscriptionId}:seat:%`)}`,
     z.object({ grant_id: z.string() }),
   );
 }
@@ -1327,6 +1434,11 @@ function licenseRow(subscriptionId: string) {
       licenseRowSchema,
     )[0] ?? null
   );
+}
+
+async function hostOrganization(account: Account, hostId: string) {
+  const listed = hostListSchema.safeParse((await account.request("GET", "v2/remote/hosts")).body).data;
+  return listed?.hosts.find((host) => host.hostId === hostId)?.organization ?? null;
 }
 
 async function hostMemberLimit(account: Account, hostId: string) {
@@ -1744,6 +1856,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       { keptState, schedule: released.schedule ?? null },
     );
     await account.changePlan(sub, "standard");
+    const ended = await account.renewal(server.serverId, true);
+    const endedState = await account.changePlanState(sub);
+    const endedSubscription = await subscription(sub);
+    record(
+      "plan-change-self-serve",
+      "a cancel while a downgrade waits stops the renewal and removes the scheduled plan",
+      ended.status === 204 &&
+        endedState?.scheduledPlan === undefined &&
+        !endedSubscription.schedule &&
+        endedSubscription.cancel_at_period_end,
+      { status: ended.status, endedState, schedule: endedSubscription.schedule ?? null },
+    );
+    await account.renewal(server.serverId, false);
+    await account.changePlan(sub, "standard");
     await account.advance(35);
     const downgraded = await rowWhere(account, server.serverId, "standard", (row) => row.plan === "standard", 120_000);
     const after = await account.changePlanState(sub);
@@ -1829,6 +1955,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
       const working = await account.useCard("pm_card_visa");
       await stripe("POST", `/v1/subscriptions/${sub}`, idSchema, { default_payment_method: working });
+      await account.changePlan(sub, "starter");
       const second = await account.buyStorage(sub, 2);
       const tier2 = second.status === 200 ? await account.storagePlan(sub, second.body) : null;
       const itemsAfter = (await subscription(sub)).items.data.length;
@@ -1841,6 +1968,15 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
           account.storageTier(server.serverId) === 2 &&
           itemsAfter === 2,
         { status: second.status, code: second.code, plan: tier2, items: itemsAfter, invoices: await invoices(sub) },
+      );
+
+      const waiting = await account.changePlanState(sub);
+      const kept = await account.changePlan(sub, "standard");
+      record(
+        "storage-tier",
+        "storage that is bought while a downgrade waits stays, and the downgrade still waits",
+        second.status === 200 && waiting?.scheduledPlan === "starter" && kept.status === 200,
+        { status: second.status, code: second.code, waiting, kept: kept.status },
       );
 
       await account.advance(32);
@@ -1874,6 +2010,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     record("renew", "start of a server whose plan ended: 402 plan_required", woken.status === 402, {
       status: woken.status,
       code: woken.code,
+    });
+    await stripe("POST", `/v1/customers/${account.customer}`, idSchema, { address: "" });
+    if (readLocalRuntimeVars(process.env).BILLING_COUNTRY_REQUIRED !== "false") {
+      const refused = await account.checkout(server.serverId);
+      record(
+        "renew",
+        "renew of an account with no billing country: 409 billing_country_required",
+        refused.status === 409 && refused.code === "billing_country_required",
+        { status: refused.status, code: refused.code },
+      );
+    }
+    const country = await account.request("PUT", "v1/me/billing/details", { country: "PL" });
+    record("renew", "a billing country can be saved for the renewal", country.status === 200, {
+      status: country.status,
     });
     const renew = await account.checkout(server.serverId);
     record(
@@ -2089,7 +2239,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [refund] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [refund] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
     const second = await account.createServer("Refund fails");
     await account.useCard("pm_card_refundFail");
@@ -2199,7 +2349,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [dispute] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [dispute] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 
@@ -2263,10 +2413,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       print(`Checkout paid; returned to ${returned}`);
       return openPlan();
     };
-    const tick = () =>
-      REMOTE_D1
-        ? Promise.resolve()
-        : fetch(`${account.api}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*`).catch(() => null);
+    const tick = () => (REMOTE_D1 ? Promise.resolve() : tickCron(account.api).catch(() => null));
     const runningRow = (label: string, test: (row: Row) => boolean = () => true, timeoutMs = 600_000) =>
       waitFor(
         label,
@@ -2496,7 +2643,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     record(
       "license-buy",
       "an account with no license sees an available license and nothing to pay",
-      before.available && before.license === null && before.used === 1,
+      before.available && before.license === null && before.licensed === false,
       before,
     );
     const since = Date.now();
@@ -2555,12 +2702,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async "license-checkout"(account) {
     const opened = await account.request("POST", "v1/me/license/checkout", { users: 7, currency: "eur" });
     const url = licenseCheckoutSchema.safeParse(opened.body).data?.url ?? "";
-    const session = url
-      ? await stripe("GET", `/v1/checkout/sessions/${checkoutSessionId(url)}`, checkoutLinesSchema, {
-          "expand[0]": "line_items",
-          "expand[1]": "line_items.data.price",
-        })
-      : null;
+    const session = url ? await licenseSession(url) : null;
     const line = session?.line_items.data[0];
     record(
       "license-checkout",
@@ -2679,19 +2821,16 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     );
     const fewer = await account.request("POST", "v1/me/license/users", { users: 5 });
     const fewerInvoices = await invoices(sub);
-    const item = await stripe(
-      "GET",
-      `/v1/subscriptions/${sub}`,
-      z.object({ items: z.object({ data: z.array(z.object({ quantity: z.number() })) }) }),
-    );
+    const quantity = (await licenseItem(sub))?.quantity;
     record(
       "license-users",
       "8 → 5 users: no new invoice and no refund; the Stripe quantity is 5 for the next invoice",
-      fewer.status === 200 && fewerInvoices.length === moreInvoices.length && item.items.data[0]?.quantity === 5,
-      { status: fewer.status, invoices: fewerInvoices, quantity: item.items.data[0]?.quantity },
+      fewer.status === 200 && fewerInvoices.length === moreInvoices.length && quantity === 5,
+      { status: fewer.status, invoices: fewerInvoices, quantity },
     );
+    for (const key of ["a", "b", "c"]) await account.changeSeat("assign", account.memberEmail(key));
     const inUse = await account.request("POST", "v1/me/license/users", { users: 3 });
-    record("license-users", "3 users while 4 people use it: 409 license_users_in_use", inUse.status === 409, {
+    record("license-users", "3 seats while 4 people have one: 409 license_users_in_use", inUse.status === 409, {
       status: inUse.status,
       code: inUse.code,
     });
@@ -2734,94 +2873,264 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   },
 
   async "license-limit"(account) {
-    account.addServers([
-      { name: "Office", members: [{ key: "a" }] },
-      { name: "Studio", members: [{ key: "b" }, { key: "gone", active: false }] },
-      { name: "Shop", members: [{ key: "c" }] },
-      { name: "Lab", members: [{ key: "lab" }] },
-    ]);
-    await account.buyLicense(5);
-    await licenseWhere(account, "license active", (state) => state.license?.users === 5 && state.used === 5);
-    const refused = await account.memberJoins("new", 0);
+    account.addServers([{ name: "Office", members: [{ key: "a" }, { key: "b" }, { key: "gone", active: false }] }]);
+    const hostId = `e2e-${account.scenario}-0`;
+    const outcome = (join: { status: number; code: string | null }) => ({ status: join.status, code: join.code });
+    const before = await account.memberJoins("new", 0);
     record(
       "license-limit",
-      "5 of 5 users: a new person cannot join, 409 license_users_full",
-      refused.status === 409 && refused.code === "license_users_full",
-      { status: refused.status, code: refused.code },
+      "no license, 3 of 3 members: a new person cannot join, 409 member_limit_reached",
+      before.status === 409 && before.code === "member_limit_reached",
+      outcome(before),
     );
-    const counted = await account.memberJoins("lab", 0);
-    record("license-limit", "5 of 5 users: a member of another server of the owner joins", counted.status === 200, {
-      status: counted.status,
-      code: counted.code,
-    });
+    await account.buyLicense(4);
+    await licenseWhere(account, "license active", (state) => state.license?.users === 4);
+    const stranger = await account.memberJoins("new", 0);
+    const kept = account.memberStatuses(hostId, ["a", "b"]);
+    record(
+      "license-limit",
+      "a Team license: the members with no license stay, and a new person with no license gets organization_members_only",
+      stranger.code === "organization_members_only" && kept.every((status) => status === "active"),
+      { stranger: outcome(stranger), kept },
+    );
+    const assigned = await account.changeSeat("assign", account.memberEmail("new"));
+    const joined = await account.memberJoins("new", 0);
+    record(
+      "license-limit",
+      "a person with a license joins while 2 members have no license",
+      assigned.status === 200 && joined.status === 200,
+      { assigned: outcome(assigned), joined: outcome(joined) },
+    );
+    await account.changeSeat("assign", account.memberEmail("extra-1"));
+    await account.changeSeat("assign", account.memberEmail("extra-2"));
+    const full = await account.changeSeat("assign", account.memberEmail("late"));
+    record(
+      "license-limit",
+      "4 of 4 licenses: a fifth email gets 409 license_seats_full",
+      full.status === 409 && full.code === "license_seats_full",
+      outcome(full),
+    );
     const [gone] = d1(
       `SELECT membership_id FROM remote_memberships
-        WHERE host_id = ${quote(`e2e-${account.scenario}-1`)} AND user_id = ${quote(account.memberId("gone"))}`,
+        WHERE host_id = ${quote(hostId)} AND user_id = ${quote(account.memberId("gone"))}`,
       z.object({ membership_id: z.string() }),
     );
     const reactivate = () =>
-      account.request("PATCH", `v2/remote/hosts/e2e-${account.scenario}-1/members/${gone?.membership_id}`, {
+      account.request("PATCH", `v2/remote/hosts/${hostId}/members/${gone?.membership_id}`, {
         role: "member",
         reactivate: true,
       });
     const reactivated = await reactivate();
     record(
       "license-limit",
-      "5 of 5 users: the owner cannot reactivate a removed member, 409 license_users_full",
-      reactivated.status === 409 && reactivated.code === "license_users_full",
-      { status: reactivated.status, code: reactivated.code },
+      "4 of 4 active members: the owner cannot reactivate a removed member, 409 member_limit_reached",
+      reactivated.status === 409 && reactivated.code === "member_limit_reached",
+      outcome(reactivated),
     );
-    const more = await account.request("POST", "v1/me/license/users", { users: 6 });
-    const joined = await account.memberJoins("new", 2);
+    const more = await account.request("POST", "v1/me/license/users", { users: 5 });
+    const again = await reactivate();
     const state = await account.license();
     record(
       "license-limit",
-      "after the owner adds a user to the license, the new person joins and uses it",
-      more.status === 200 && joined.status === 200 && state.used === 6,
-      { users: more.status, join: joined.status, code: joined.code, used: state.used },
+      "after the owner buys a fifth license, the reactivation gives it to the member",
+      more.status === 200 &&
+        again.status === 204 &&
+        state.users.some((user) => user.email === account.memberEmail("gone")),
+      { more: outcome(more), again: outcome(again), users: state.users.map((user) => user.email) },
     );
-    const again = await reactivate();
+  },
+
+  async "license-organization"(account) {
+    account.addServers([
+      { name: "Office", members: [{ key: "old" }, { key: "manager", role: "admin" }] },
+      { name: "Lab", members: [{ key: "old" }] },
+    ]);
+    const office = `e2e-${account.scenario}-0`;
+    const lab = `e2e-${account.scenario}-1`;
+    const ownerEmail = `${account.id}@example.com`;
+    const outcome = (join: { status: number; code: string | null }) => ({ status: join.status, code: join.code });
+    const has = (state: LicenseView, key: string) =>
+      state.users.some((user) => user.email === account.memberEmail(key));
+    await account.buyLicense(4);
+    await licenseWhere(account, "license active", (state) => state.license?.users === 4);
+
+    const renamed = await account.request("POST", "v1/me/license/organization", { name: "Acme Studio" });
+    const listed = await hostOrganization(account, office);
     record(
-      "license-limit",
-      "6 of 6 users: the reactivation is refused again",
-      again.status === 409 && again.code === "license_users_full",
-      { status: again.status, code: again.code },
+      "license-organization",
+      "the owner names the organization, and the host list says that the server belongs to it",
+      renamed.status === 200 &&
+        licenseStateSchema.parse(renamed.body).organization === "Acme Studio" &&
+        listed === "Acme Studio",
+      { renamed: outcome(renamed), listed },
+    );
+
+    const byServerAdmin = await account.inviteEmail("ana", office, account.memberSession("manager"));
+    record(
+      "license-organization",
+      "a server admin who is not an organization admin cannot invite an email with no license: organization_license_needed",
+      byServerAdmin.code === "organization_license_needed" && !has(await account.license(), "ana"),
+      outcome(byServerAdmin),
+    );
+    const invited = await account.inviteEmail("ana", office);
+    const withAna = await account.license();
+    const anaJoins = [await account.acceptInvite("ana", invited), await account.memberJoins("ana", 1)];
+    record(
+      "license-organization",
+      "an email invite from the owner gives a free license, and the person joins each server of the organization",
+      invited.status === 201 && has(withAna, "ana") && anaJoins.every((join) => join.status === 200),
+      { invited: outcome(invited), joins: anaJoins.map(outcome) },
+    );
+    const anaView = await account.memberLicense("ana");
+    record(
+      "license-organization",
+      "the person sees the organization and the member role",
+      anaView.coveredBy.some((entry) => entry.organization === "Acme Studio" && entry.role === "member"),
+      { coveredBy: anaView.coveredBy },
+    );
+
+    const memberTries = await account.changeSeat("assign", account.memberEmail("ben"), "ana", ownerEmail);
+    const promoted = await account.changeSeat("make_admin", account.memberEmail("ana"));
+    const adminAssigns = await account.changeSeat("assign", account.memberEmail("ben"), "ana", ownerEmail);
+    await account.changeSeat("assign", account.memberEmail("carl"), "ana", ownerEmail);
+    const adminPromotes = await account.changeSeat("make_admin", account.memberEmail("ben"), "ana", ownerEmail);
+    const adminRemovesOwner = await account.changeSeat("remove", ownerEmail, "ana", ownerEmail);
+    const fullForAdmin = await account.changeSeat("assign", account.memberEmail("dora"), "ana", ownerEmail);
+    const fullInvite = await account.inviteEmail("dora", lab);
+    record(
+      "license-organization",
+      "an organization admin gives licenses; a member cannot, and an admin cannot change roles or remove the owner",
+      memberTries.status >= 400 &&
+        promoted.status === 200 &&
+        adminAssigns.status === 200 &&
+        adminPromotes.code === "organization_owner_only" &&
+        adminRemovesOwner.status >= 400,
+      {
+        memberTries: outcome(memberTries),
+        promoted: outcome(promoted),
+        adminAssigns: outcome(adminAssigns),
+        adminPromotes: outcome(adminPromotes),
+        adminRemovesOwner: outcome(adminRemovesOwner),
+      },
+    );
+    record(
+      "license-organization",
+      "4 of 4 licenses: a license from an admin and an email invite from the owner get organization_licenses_full",
+      fullForAdmin.code === "organization_licenses_full" && fullInvite.code === "organization_licenses_full",
+      { admin: outcome(fullForAdmin), invite: outcome(fullInvite) },
+    );
+
+    account.licenseElsewhere("guest");
+    const guest = await account.memberJoins("guest", 0);
+    const guestInvite = await account.inviteEmail("guest", lab);
+    const afterGuest = await account.license();
+    record(
+      "license-organization",
+      "a guest with a license from another organization joins and uses no license of this one",
+      guest.status === 200 && guestInvite.status === 201 && afterGuest.used === 4 && !has(afterGuest, "guest"),
+      { join: outcome(guest), invite: outcome(guestInvite), used: afterGuest.used },
+    );
+    const guestView = await account.memberLicense("guest");
+    const both = await account.changeSeat("remove", account.memberEmail("ben"));
+    await account.changeSeat("assign", account.memberEmail("guest"));
+    const inBoth = await account.memberLicense("guest");
+    record(
+      "license-organization",
+      "one person can be in two organizations",
+      both.status === 200 && guestView.coveredBy.length === 1 && inBoth.coveredBy.length === 2,
+      { before: guestView.coveredBy.length, after: inBoth.coveredBy.length },
+    );
+
+    const waiting = await account.inviteEmail("ana", lab);
+    const removed = await account.changeSeat("remove", account.memberEmail("ana"));
+    const statuses = [...account.memberStatuses(office, ["ana"]), ...account.memberStatuses(lab, ["ana"])];
+    const comesBack = [await account.acceptInvite("ana", waiting), await account.memberJoins("ana", 0)];
+    record(
+      "license-organization",
+      "a removed license ends the access to all servers of the organization, and the unused email invite is revoked",
+      removed.status === 200 &&
+        statuses.length === 2 &&
+        statuses.every((status) => status === "revoked") &&
+        comesBack.every((join) => join.status >= 400),
+      { removed: outcome(removed), statuses, comesBack: comesBack.map(outcome) },
+    );
+    const again = await account.changeSeat("remove", account.memberEmail("ana"));
+    const stay = [...account.memberStatuses(office, ["old", "manager"]), ...account.memberStatuses(lab, ["old"])];
+    record(
+      "license-organization",
+      "a second removal passes, and the members with no license stay on the servers",
+      again.status === 200 && stay.length === 3 && stay.every((status) => status === "active"),
+      { again: outcome(again), stay },
     );
   },
 
   async "license-count"(account) {
     account.addServers([
-      { name: "Office", members: [{ key: "shared" }, { key: "office" }, { key: "gone", active: false }] },
-      { name: "Lab", members: [{ key: "shared" }, { key: "lab" }] },
+      { name: "Office", members: [{ key: "office" }] },
+      { name: "Lab", members: [{ key: "lab" }] },
     ]);
-    const state = await account.license();
-    const shared = state.users.find((user) => user.email === `${account.memberId("shared")}@example.com`);
-    record(
-      "license-count",
-      "the owner plus 3 distinct active members: used is 4; a revoked member and the owner's memberships do not count",
-      state.used === 4 && state.users.filter((user) => user.owner).length === 1,
-      { used: state.used, users: state.users },
-    );
-    record(
-      "license-count",
-      "a member of two servers is one user with both server names",
-      shared?.servers.length === 2 && shared.servers.includes("Office") && shared.servers.includes("Lab"),
-      shared,
-    );
+    const ownerEmail = `${account.id}@example.com`;
     const before = await account.memberLicense("office");
-    await account.buyLicense(5);
-    await licenseWhere(account, "license active", (current) => current.license?.status === "active");
-    const covered = await account.memberLicense("office");
+    await account.buyLicense(3);
+    const bought = await licenseWhere(account, "license active", (current) => current.license?.status === "active");
     record(
       "license-count",
-      "a member sees the owner's license only when it is open, and buys nothing",
-      before.coveredBy.length === 0 &&
-        covered.coveredBy.some((entry) => entry.ownerEmail === `${account.id}@example.com`) &&
-        covered.license === null,
-      { before: before.coveredBy, after: covered.coveredBy },
+      "the buyer has the first seat and a license; the members of the buyer's servers use no seat",
+      bought.licensed === true &&
+        bought.used === 1 &&
+        bought.users.length === 1 &&
+        bought.users[0]?.email === ownerEmail,
+      { used: bought.used, users: bought.users, licensed: bought.licensed },
     );
-    const revoked = await account.memberLicense("gone");
-    record("license-count", "a revoked member is not covered", revoked.coveredBy.length === 0, revoked.coveredBy);
+    const unassigned = await account.memberLicense("office");
+    await account.changeSeat("assign", account.memberEmail("office"));
+    const assigned = await account.memberLicense("office");
+    record(
+      "license-count",
+      "a member gets a license from an assigned seat only, and sees the email of the buyer",
+      before.licensed === false &&
+        unassigned.licensed === false &&
+        assigned.licensed === true &&
+        assigned.license === null &&
+        assigned.coveredBy.some((entry) => entry.ownerEmail === ownerEmail),
+      { before: before.licensed, unassigned: unassigned.licensed, assigned },
+    );
+    const waiting = await account.changeSeat("assign", account.memberEmail("future"));
+    const waitingState = licenseStateSchema.parse(waiting.body);
+    const future = await account.memberLicense("future");
+    record(
+      "license-count",
+      "a seat for an email with no account waits, and the account that signs in with it has a license",
+      waiting.status === 200 && waitingState.used === 3 && future.licensed === true,
+      { used: waitingState.used, users: waitingState.users, future: future.licensed },
+    );
+    await account.changeSeat("remove", account.memberEmail("office"));
+    const removed = await account.memberLicense("office");
+    const moved = await account.changeSeat("assign", account.memberEmail("lab"));
+    const lab = await account.memberLicense("lab");
+    record(
+      "license-count",
+      "a removed person loses the license, and the buyer gives the seat to another person",
+      removed.licensed === false && removed.coveredBy.length === 0 && moved.status === 200 && lab.licensed === true,
+      { removed: removed.licensed, moved: moved.status, lab: lab.licensed },
+    );
+    await account.changeSeat("remove", account.memberEmail("nobody"));
+    const removedEmails = account.removedSeatEmails();
+    record(
+      "license-count",
+      "one message tells the removed person, and an address with no license gets none",
+      removedEmails === 1,
+      { removedEmails },
+    );
+    await account.changeSeat("remove", ownerEmail);
+    const givenAway = await account.license();
+    const other = await account.memberLicense("office");
+    record(
+      "license-count",
+      "the buyer can give the first seat away and keeps the license",
+      givenAway.licensed === false && givenAway.license?.users === 3 && givenAway.users.length === 2 && !other.licensed,
+      { licensed: givenAway.licensed, users: givenAway.users },
+    );
   },
 
   async "license-renewal"(account) {
@@ -3151,13 +3460,17 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       more.status === 409 && more.code === "license_one_user" && after.license?.users === 1,
       { status: more.status, code: more.code, users: after.license?.users },
     );
-    const refused = await account.memberJoins("new", 0);
+    const joins = [];
+    for (const key of ["a", "b", "c"]) joins.push(await account.memberJoins(key, 0));
     const memberLimit = await hostMemberLimit(account, `e2e-${account.scenario}-0`);
     record(
       "license-starter",
-      "1 of 1 users: the host list shows 1, and a member cannot join the owner's server, 409 license_users_full",
-      memberLimit === 1 && refused.status === 409 && refused.code === "license_users_full",
-      { memberLimit, status: refused.status, code: refused.code },
+      `a Starter license keeps the limit of ${DEFAULT_TEAM_MEMBER_LIMIT}: the host list shows it, 2 members join next to the owner, and the next gets 409 member_limit_reached`,
+      memberLimit === DEFAULT_TEAM_MEMBER_LIMIT &&
+        joins.slice(0, 2).every((join) => join.status === 200) &&
+        joins[2]?.status === 409 &&
+        joins[2].code === "member_limit_reached",
+      { memberLimit, joins: joins.map((join) => ({ status: join.status, code: join.code })) },
     );
   },
 
@@ -3316,11 +3629,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       120_000,
     );
     const licenseSub = licensed.license?.subscriptionId ?? "";
-    const split = await stripe(
-      "GET",
-      `/v1/subscriptions/${licenseSub}`,
-      z.object({ metadata: z.record(z.string(), z.string()) }),
-    );
+    const split = await subscriptionMetadata(licenseSub);
     const left = await waitFor(
       "no license item on the server plan",
       async () => ((await licenseItem(planSub)) === null ? "removed" : null),
@@ -3360,7 +3669,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [order-bundle] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [order-bundle] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
 
     const again = await account.orderServer("Second server", "standard", order);
@@ -3433,7 +3742,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [license-team-year] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [license-team-year] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 
@@ -3938,65 +4247,46 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
     const sub = await account.buyLicense(5);
     await licenseWhere(account, "license active", (state) => state.license?.status === "active");
-    const licensedLimit = await waitFor("host list shows the license users", async () => {
-      const limit = await hostMemberLimit(account, hostId);
-      return limit === 5 ? limit : null;
-    });
+    const licensedLimit = await hostMemberLimit(account, hostId);
+    const unlicensed = await account.memberJoins("c", 0);
     const licensed = [];
-    for (const key of ["c", "d", "e"]) licensed.push(await account.memberJoins(key, 0));
+    for (const key of ["c", "d", "e"]) {
+      await account.changeSeat("assign", account.memberEmail(key));
+      licensed.push(await account.memberJoins(key, 0));
+    }
     record(
       "license-self-hosted-limit",
-      "a Team license of 5: the host list shows 5, 2 more members join, and the next gets 409 license_users_full",
+      "a Team license of 5: the host list shows 5, a person with no license gets organization_members_only, 2 licensed people fill the 5 places, and the next gets member_limit_reached",
       licensedLimit === 5 &&
+        unlicensed.code === "organization_members_only" &&
         licensed[0]?.status === 200 &&
         licensed[1]?.status === 200 &&
         licensed[2]?.status === 409 &&
-        licensed[2].code === "license_users_full",
-      { memberLimit: licensedLimit, joins: licensed.map(outcome) },
-    );
-
-    const more = await account.request("POST", "v1/me/license/users", { users: 6 });
-    const sixth = await account.memberJoins("e", 0);
-    const sixLimit = await hostMemberLimit(account, hostId);
-    record(
-      "license-self-hosted-limit",
-      "after the owner adds a user to the license, the host list shows 6 and one more member joins",
-      more.status === 200 && sixth.status === 200 && sixLimit === 6,
-      { users: more.status, join: outcome(sixth), memberLimit: sixLimit },
+        licensed[2].code === "member_limit_reached",
+      { memberLimit: licensedLimit, unlicensed: outcome(unlicensed), joins: licensed.map(outcome) },
     );
 
     const now = Date.now();
-    d1(
-      `INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at)
-       VALUES (${quote(hostId)}, ${quote(userId(account.scenario))}, 10, ${now}, ${now})`,
-      z.unknown(),
-    );
+    const setLimit = (limit: number) =>
+      d1(
+        `INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at)
+         VALUES (${quote(hostId)}, ${quote(userId(account.scenario))}, ${limit}, ${now}, ${now})`,
+        z.unknown(),
+      );
+    setLimit(7);
     const customLimit = await hostMemberLimit(account, hostId);
-    const overCustom = await account.memberJoins("custom", 0);
+    const custom = [];
+    for (const key of ["custom-1", "custom-2", "over"]) custom.push(await account.memberJoins(key, 0));
     d1(`DELETE FROM server_member_limits WHERE server_id = ${quote(hostId)}`, z.unknown());
     record(
       "license-self-hosted-limit",
-      "a custom limit of 10 and a license of 6 users: the host list shows 6, and a join gets 409 license_users_full",
-      customLimit === 6 && overCustom.status === 409 && overCustom.code === "license_users_full",
-      { memberLimit: customLimit, join: outcome(overCustom) },
-    );
-
-    const legacyPlan = `sub_e2e_${account.scenario}_legacy`;
-    d1(
-      `INSERT INTO billing_subscriptions(stripe_subscription_id, user_id, stripe_customer_id, server_id, plan, interval,
-         currency, status, current_period_end, updated_at)
-       VALUES (${quote(legacyPlan)}, ${quote(userId(account.scenario))}, 'cus_e2e', ${quote(hostId)}, 'starter',
-         'month', 'eur', 'active', ${now + 30 * DAY * 1_000}, ${now})`,
-      z.unknown(),
-    );
-    const planLimit = await hostMemberLimit(account, hostId);
-    const overPlan = await account.memberJoins("custom", 0);
-    d1(`DELETE FROM billing_subscriptions WHERE stripe_subscription_id = ${quote(legacyPlan)}`, z.unknown());
-    record(
-      "license-self-hosted-limit",
-      "a Starter plan from before the license (3) and a license of 6 users: the host list shows 6, and a join gets 409 license_users_full",
-      planLimit === 6 && overPlan.status === 409 && overPlan.code === "license_users_full",
-      { memberLimit: planLimit, join: outcome(overPlan) },
+      "a custom limit of 7 replaces the rule of the license: the host list shows 7, 2 more members with no license join, and the next gets 409 member_limit_reached",
+      customLimit === 7 &&
+        custom[0]?.status === 200 &&
+        custom[1]?.status === 200 &&
+        custom[2]?.status === 409 &&
+        custom[2].code === "member_limit_reached",
+      { memberLimit: customLimit, joins: custom.map(outcome) },
     );
 
     await stripe("DELETE", `/v1/subscriptions/${sub}`, idSchema);
@@ -4018,9 +4308,9 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     });
     record(
       "license-self-hosted-limit",
-      `the license ends: the host list shows ${DEFAULT_TEAM_MEMBER_LIMIT}, the 6 active members stay, and a join and a reactivation get 409 member_limit_reached`,
+      `the license ends: the host list shows ${DEFAULT_TEAM_MEMBER_LIMIT}, the 7 active members stay, and a join and a reactivation get 409 member_limit_reached`,
       endedLimit === DEFAULT_TEAM_MEMBER_LIMIT &&
-        counted?.active === 6 &&
+        counted?.active === 7 &&
         late.status === 409 &&
         late.code === "member_limit_reached" &&
         reactivated.status === 409 &&
@@ -4117,19 +4407,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       120_000,
     );
     const licenseSub = licensed.license?.subscriptionId ?? "";
-    const split = await stripe(
-      "GET",
-      `/v1/subscriptions/${licenseSub}`,
-      z.object({ metadata: z.record(z.string(), z.string()) }),
-    );
+    const split = await subscriptionMetadata(licenseSub);
     const cleared = await waitFor(
       "no order metadata on the server plan",
       async () => {
-        const server = await stripe(
-          "GET",
-          `/v1/subscriptions/${planSub}`,
-          z.object({ metadata: z.record(z.string(), z.string()) }),
-        );
+        const server = await subscriptionMetadata(planSub);
         return Object.values(ORDER_METADATA).every((key) => server.metadata[key] === undefined)
           ? server.metadata
           : null;
@@ -4397,13 +4679,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       `/v1/invoices/${paid.latest_invoice}`,
       z.object({ total: z.number(), total_excluding_tax: z.number().nullable() }),
     );
-    const counted = await waitFor("OSS sale", async () => {
-      const rows = d1(
-        `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(paid.latest_invoice)}`,
-        z.object({ country: z.string(), amount_eur: z.number() }),
-      );
-      return rows[0] ?? null;
-    });
+    const counted = await ossRow("OSS sale", paid.latest_invoice);
     const subscriptionTax = async (id: string) => {
       const read = await stripe(
         "GET",
@@ -4473,14 +4749,6 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       const invoice = await stripe("GET", `/v1/invoices/${session.invoice}`, creditInvoiceSchema);
       return { session, invoice };
     };
-    const ossRow = (invoiceId: string) =>
-      waitFor("credit OSS sale", async () => {
-        const rows = d1(
-          `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(invoiceId)}`,
-          z.object({ country: z.string(), amount_eur: z.number() }),
-        );
-        return rows[0] ?? null;
-      });
 
     const before = await balance();
     const domestic = await open();
@@ -4541,7 +4809,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     if (REAL_CHECKOUT) {
       await payCheckout(german.url, account.api, "credits-e2e-checkout-de.png", "DE");
       const { invoice } = await paidInvoice(german.url);
-      const counted = await ossRow(invoice.id);
+      const counted = await ossRow("credit OSS sale", invoice.id);
       record(
         "credits",
         "a paid credit invoice of a consumer in Germany adds its net amount, not the VAT, to the One Stop Shop count",

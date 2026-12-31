@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { AgentEvent, BrowserTab } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { Effect, Exit } from "effect";
 import { app, type BrowserWindow, type WebContents, webContents } from "electron";
 import { z } from "zod";
@@ -27,10 +26,19 @@ import {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
+const heldSchema = z.object({ status: z.literal("user-control-held"), note: z.string(), next: z.string() });
+const waitingSchema = z.object({
+  status: z.literal("user-control-waiting"),
+  waitLeftSeconds: z.number().positive(),
+  note: z.string(),
+  next: z.string(),
+});
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
+  otherChatTabs: z.number().optional(),
+  note: z.string().optional(),
 });
 const fixtureChats = new Map([
   ["fixture-thread", { agentId: "fixture-agent", sideThread: null }],
@@ -47,6 +55,11 @@ const capturePage = `<!doctype html><meta charset="utf-8"><title>Capture</title>
 <label style="position:absolute;top:260px;left:10px">Remember me <input style="position:static" type="checkbox" value="checkbox-value-fixture"></label>
 <script>window.presses = 0; addEventListener("mousedown", () => { window.presses += 1; }, true);</script>`;
 
+const writingPage = `<!doctype html><meta charset="utf-8"><title>Writing</title>
+<style>body{margin:0}input,textarea{position:absolute;left:10px;width:300px;height:30px;margin:0}</style>
+<input id="subject" aria-label="Subject" style="top:10px"><textarea id="message" aria-label="Message" style="top:60px"></textarea>
+<script>window.presses = 0; addEventListener("mousedown", () => { window.presses += 1; }, true);</script>`;
+
 const framesPage = (frameOrigin: string) => `<!doctype html><meta charset="utf-8"><title>Frames</title>
 <style>body{margin:0}</style>
 <div id="host" style="position:absolute;top:10px;left:10px;width:200px;height:30px"></div>
@@ -59,6 +72,7 @@ const server = createServer((request, response) => {
   if (request.url === "/slow") return;
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   if (request.url?.startsWith("/capture")) return response.end(capturePage);
+  if (request.url?.startsWith("/writing")) return response.end(writingPage);
   const address = server.address();
   if (request.url === "/frames" && address && typeof address === "object")
     return response.end(framesPage(`http://localhost:${address.port}`));
@@ -68,6 +82,8 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
+let limitedBrowser: BrowserHost | undefined;
+let limitedWindow: BrowserWindow | undefined;
 let sequence = 0;
 
 void launchFixture(fixtureRoot, main);
@@ -105,12 +121,16 @@ async function main(): Promise<void> {
     const routed = (
       call: DynamicToolCallParams,
       signal: AbortSignal,
+      target = host,
+      answerBeforeMs?: number,
     ): Promise<Exit.Exit<DynamicToolResult, unknown>> => {
       const userControl = (tabId: string) =>
-        host.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+        target
+          .awaitUserControlRelease(tabId, call, answerBeforeMs)
+          .pipe(Effect.map((wait) => browserUserControlResult(wait, call.tool)));
       const operation = Effect.suspend(() => {
-        const heldTabId = host.userControlTabFor(call);
-        return heldTabId ? userControl(heldTabId) : host.handleDynamicTool(call, { onUserControl: userControl });
+        const heldTabId = target.userControlTabFor(call);
+        return heldTabId ? userControl(heldTabId) : target.handleDynamicTool(call, { onUserControl: userControl });
       });
       const cancelled = Effect.callback<never>((resume) => {
         const abort = () => resume(Effect.interrupt);
@@ -140,7 +160,7 @@ async function main(): Promise<void> {
       return exit.value;
     };
     const userControlEnded = (result: DynamicToolResult) => {
-      assert.equal(result.success, true);
+      assert.equal(result.success, true, JSON.stringify(result.contentItems));
       const text = result.contentItems.find((item) => item.type === "inputText");
       assert(text?.type === "inputText", "Missing user control result text.");
       resultSchema.parse(JSON.parse(text.text));
@@ -223,11 +243,12 @@ async function main(): Promise<void> {
         threadId,
         turnId: `${threadId}-turn`,
       });
-      const tabList = (result: DynamicToolResult) => {
+      const listing = (result: DynamicToolResult) => {
         const text = result.contentItems.find((item) => item.type === "inputText");
         assert(text?.type === "inputText", "Missing tab list text.");
-        return tabListSchema.parse(JSON.parse(text.text)).tabs;
+        return tabListSchema.parse(JSON.parse(text.text));
       };
+      const tabList = (result: DynamicToolResult) => listing(result).tabs;
       const sideTabs = tabList(success(await routed(inThread("fixture-side", "list_tabs", {}), never)));
       assert.equal(sideTabs.find((tab) => tab.id === mainTab.id)?.chat, "main chat");
       assert(!sideTabs.some((tab) => tab.id === channelTab.id), "A side thread listed a channel tab.");
@@ -314,12 +335,26 @@ async function main(): Promise<void> {
       const channelTabs = tabList(success(await routed(inThread("fixture-channel", "list_tabs", {}), never)));
       assert(!channelTabs.some((tab) => tab.id === mainTab.id), "A channel listed a tab of the main chat.");
       assert.equal(channelTabs.find((tab) => tab.id === channelTab.id)?.chat, "this chat");
+      for (const tool of ["list_tabs", "status"]) {
+        const adviceIn = async (threadId: string) => {
+          const result = success(await routed(inThread(threadId, tool, {}), never));
+          const { otherChatTabs, note } = listing(result);
+          assert(otherChatTabs, `${tool} did not count the tabs of the other chats.`);
+          return note ?? "";
+        };
+        assert.match(await adviceIn("fixture-thread"), /type @/u, `${tool} did not name the @ list in the main chat.`);
+        assert.match(await adviceIn("fixture-side"), /type @/u, `${tool} did not name the @ list in a side thread.`);
+        const channelAdvice = await adviceIn("fixture-channel");
+        assert.doesNotMatch(channelAdvice, /type @|"Browser tabs"/u, `${tool} named a missing @ list in a channel.`);
+        assert.match(channelAdvice, /open the page again/u, `${tool} gave a channel no way to go on.`);
+      }
       recordCases(
         "side-thread-lists-main-chat-tab",
         "side-thread-uses-main-chat-tab",
         "side-thread-skips-channel-tab",
         "owner-sees-other-chat-working",
         "channel-skips-main-chat-tab",
+        "other-chat-tabs-advice-fits-the-chat",
       );
     }
 
@@ -438,6 +473,13 @@ async function main(): Promise<void> {
         request: () => Effect.die(new Error("This fixture makes no request.")),
         hasServer: () => true,
         emit: (_serverId, event) => emitted.push(event),
+        onReceivedRuntimeSnapshot: () => undefined,
+        onMemberExtras: () => undefined,
+        hasUsageLimits: () => false,
+        hasModelSources: () => false,
+        hasAgentWaits: () => false,
+        hasSyncedQueue: () => false,
+        hasSyncedConversation: () => false,
       });
       const tab = {
         id: "remote-tab",
@@ -501,7 +543,6 @@ async function main(): Promise<void> {
 
     {
       const { tab, contents } = await open();
-      const clicks = captured.filter((item) => item.step.kind === "click");
       const nextClick = () =>
         new Promise<Omit<UserBrowsingStep, "at">>((resolve) => {
           const seen = captured.length;
@@ -586,7 +627,7 @@ async function main(): Promise<void> {
       });
       assert.deepEqual(
         captured.filter((item) => item.step.kind === "click").map((item) => item.step.name),
-        [...clicks.map((item) => item.step.name), "Proceed to checkout", "Email", "Marker", "Remember me"],
+        ["Proceed to checkout", "Email", "Marker", "Remember me"],
         "A password field or page text was recorded.",
       );
       const stored = JSON.stringify(captured);
@@ -727,30 +768,370 @@ async function main(): Promise<void> {
       recordCases("teach-other-holder-gets-no-step");
     }
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
+    {
+      const shown = { visible: true, target: "main" as const, bounds: { x: 0, y: 0, width: 800, height: 600 } };
+      const showFullView = () => runCauseEffect(host.setVisible({ ...shown, offersUserControl: true }));
+      const openWriting = async () => {
+        const { tab, contents } = await open();
+        await runCauseEffect(host.activate(tab.id));
+        await runCauseEffect(host.loadUrl(tab.id, `${origin}/writing-${++sequence}`));
+        const held = () => listed(tab.id)?.userControl === true;
+        const press = async (y: number) => {
+          const seen = contents.executeJavaScript(
+            "new Promise((resolve) => addEventListener('mousedown', () => resolve(true), { once: true, capture: true }))",
+          );
+          await contents.executeJavaScript("0");
+          contents.sendInputEvent({ type: "mouseDown", x: 50, y, button: "left", clickCount: 1 });
+          contents.sendInputEvent({ type: "mouseUp", x: 50, y, button: "left", clickCount: 1 });
+          assert.equal(await seen, true);
+        };
+        const value = async (id: string) =>
+          z.string().parse(await contents.executeJavaScript(`document.getElementById("${id}").value`));
+        const call = (tool: string, args: Record<string, string | boolean | object>) =>
+          routed(params(tool, { tabId: tab.id, ...args }), never);
+        const subject = { kind: "css", selector: "#subject" };
+        return { tab, contents, held, press, value, call, subject };
+      };
+
+      await showFullView();
+      const page = await openWriting();
+      await page.press(75);
+      assert(!page.held(), "A press held a page that no agent uses.");
+      host.endControl("fixture-thread", "fixture-turn");
+      recordCases("press-on-unused-page-does-not-hold");
+
+      success(await page.call("snapshot", { image: "never" }));
+      const everyKey = "The quick brown fox, 0123456789 !@#$%^&*()_+-=[]{}|;:'<>?/~` \u00e9\u4e16";
+      success(await page.call("type", { target: page.subject, text: everyKey }));
+      assert.equal(await page.value("subject"), everyKey);
+      for (const key of ["End", "Home", "Tab", "Shift+Tab", "ArrowLeft", "Backspace", "Space", "a", "Control+a"])
+        assert.equal(success(await page.call("press", { key })).success, true, `The agent could not press ${key}.`);
+      assert.equal(success(await page.call("click", { target: page.subject })).success, true);
+      assert(!page.held(), "The agent's own input held the page.");
+      recordCases("agent-input-does-not-hold");
+
+      captureState.enabled = true;
+      const stepsBefore = captured.length;
+      await page.press(75);
+      assert(page.held(), "A press on a page that the agent uses did not hold it.");
+      const nextStep = new Promise<void>((resolve) => {
+        captureState.onRecord = () => {
+          if (captured.at(-1)?.step.kind === "click") resolve();
+        };
+      });
+      await page.press(25);
+      await nextStep;
+      captureState.onRecord = () => {};
+      assert.deepEqual(
+        captured.slice(stepsBefore).flatMap(({ step }) => (step.kind === "click" ? [step.name] : [])),
+        ["Subject"],
+        "The press that started the hold was recorded.",
+      );
+      await page.press(75);
+      recordCases("press-holds-page-in-use", "first-press-is-not-recorded");
+
+      const waiting = page.call("type", { target: page.subject, text: "AGENT" });
+      const waitingState = settled(waiting);
+      for (const keyCode of "hi anna") page.contents.sendInputEvent({ type: "char", keyCode });
+      await page.contents.executeJavaScript(
+        "new Promise((resolve) => { const ready = () => (document.getElementById('message').value === 'hi anna' ? resolve() : requestAnimationFrame(ready)); ready(); })",
+      );
+      assert.equal(waitingState.done, false);
+      assert.equal(await page.value("message"), "hi anna");
+      host.releaseUserControl(page.tab.id);
+      userControlEnded(success(await waiting));
+      assert(!(await page.value("subject")).includes("AGENT"));
+      recordCases("person-text-stays-in-its-field");
+
+      const long = "agent text ".repeat(11);
+      const { debugger: commands } = page.contents;
+      const sendCommand = commands.sendCommand.bind(commands);
+      let agentKeys = 0;
+      const pressed = new Promise<void>((resolve) => {
+        commands.sendCommand = (method, commandParams, sessionId) => {
+          if (method === "Input.dispatchKeyEvent" && commandParams?.type === "rawKeyDown") agentKeys += 1;
+          if (agentKeys === 5) {
+            commands.sendCommand = sendCommand;
+            resolve(page.press(75));
+          }
+          return sendCommand(method, commandParams, sessionId);
+        };
+      });
+      const typing = page.call("type", { target: page.subject, text: long });
+      await pressed;
+      assert(page.held(), "A press during agent typing did not hold the page.");
+      const acting = () => host.getControlState().sessions.some((session) => session.phase === "acting");
+      if (acting())
+        await new Promise<void>((resolve) => {
+          const stop = host.onControlChanged(() => {
+            if (acting()) return;
+            stop();
+            resolve();
+          });
+        });
+      host.releaseUserControl(page.tab.id);
+      userControlEnded(success(await typing));
+      const partial = await page.value("subject");
+      assert(partial.length < long.length, "The agent typed on after the press.");
+      assert.equal(await page.value("message"), "hi anna");
+      recordCases("press-stops-agent-typing");
+
+      success(await page.call("snapshot", { image: "never" }));
+      await page.press(75);
+      await runCauseEffect(host.setVisible({ visible: false, target: "main", offersUserControl: true }));
+      assert(page.held(), "A dialog over the page ended the hold.");
+      await runCauseEffect(host.setVisible({ visible: false, target: "main", offersUserControl: false }));
+      assert(!page.held(), "The hold stayed after the person left the page.");
+      await showFullView();
+      recordCases("dialog-keeps-press-hold", "leaving-view-ends-press-hold");
+
+      await page.press(75);
+      const other = await openWriting();
+      assert(!page.held(), "The hold stayed after the person opened another tab.");
+      await runCauseEffect(host.close(other.tab.id));
+      await runCauseEffect(host.activate(page.tab.id));
+      recordCases("other-tab-ends-press-hold");
+
+      await runCauseEffect(host.takeUserControl(page.tab.id, { kind: "local" }));
+      await runCauseEffect(host.setVisible(shown));
+      assert(page.held(), "Leaving the full view ended a Take over.");
+      host.releaseUserControl(page.tab.id);
+      await page.press(75);
+      assert(!page.held(), "A press held a page with no way to release it.");
+      recordCases("take-over-stays-on-view-change", "view-without-release-does-not-hold");
+
+      await showFullView();
+      let focused = false;
+      Object.defineProperty(page.contents, "isFocused", { value: () => focused });
+      host.endControl("fixture-thread", "fixture-turn");
+      await page.press(75);
+      success(await page.call("snapshot", { image: "never" }));
+      assert(!page.held(), "The agent waited for a person who left the page.");
+      host.endControl("fixture-thread", "fixture-turn");
+      await page.press(75);
+      assert(!page.held());
+      focused = true;
+      const first = page.call("type", { target: page.subject, text: "AGENT" });
+      await turn();
+      assert(page.held(), "The first agent action took the cursor of the person.");
+      host.releaseUserControl(page.tab.id);
+      userControlEnded(success(await first));
+      recordCases("agent-acts-when-person-left-page", "first-agent-action-waits-for-person");
+
+      const now = Date.now;
+      host.endControl("fixture-thread", "fixture-turn");
+      await page.press(75);
+      try {
+        Date.now = () => now() + 61_000;
+        assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      } finally {
+        Date.now = now;
+      }
+      assert(!page.held(), "An old press made a later turn wait.");
+      recordCases("old-press-does-not-hold-later-turn");
+
+      await page.press(75);
+      assert(page.held());
+      const stopped = page.call("snapshot", { image: "never" });
+      host.endControl("other-thread", "other-turn");
+      assert(page.held(), "The end of another turn ended the hold.");
+      host.endControl("fixture-thread", "fixture-turn");
+      assert(!page.held(), "The hold stayed after the turn that used the page.");
+      userControlEnded(success(await stopped));
+      const next = page.call("type", { target: page.subject, text: "AGENT" });
+      await turn();
+      assert(page.held(), "The next turn took the cursor of a person who still typed.");
+      host.endControl("fixture-thread", "fixture-turn");
+      userControlEnded(success(await next));
+      assert(!page.held(), "The hold of a first call stayed after its turn.");
+      recordCases("turn-end-ends-press-hold", "next-turn-waits-for-recent-press");
+
+      await runCauseEffect(host.takeUserControl(page.tab.id, { kind: "local" }));
+      host.endControl("fixture-thread", "fixture-turn");
+      assert(page.held(), "The end of a turn ended a Take over.");
+      host.releaseUserControl(page.tab.id);
+      recordCases("turn-end-keeps-take-over");
+
+      const labels = {
+        placeholder: "Note",
+        add: "Add",
+        save: "Save",
+        remove: "Remove",
+        close: "Close",
+        parent: "Parent",
+        openNote: "Open",
+      };
+      success(await page.call("snapshot", { image: "never" }));
+      await runCauseEffect(host.changeElementNotes({ tabId: page.tab.id, kind: "start", labels }));
+      assert.equal(listed(page.tab.id)?.elementNotes?.picking, true);
+      page.contents.sendInputEvent({ type: "keyDown", keyCode: "a" });
+      page.contents.sendInputEvent({ type: "mouseDown", x: 50, y: 300, button: "left", clickCount: 1 });
+      page.contents.sendInputEvent({ type: "mouseUp", x: 50, y: 300, button: "left", clickCount: 1 });
+      await page.contents.executeJavaScript("new Promise((resolve) => requestAnimationFrame(() => resolve(0)))");
+      await runCauseEffect(host.changeElementNotes({ tabId: page.tab.id, kind: "stop" }));
+      assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      assert(!page.held(), "A press in the element picker made the agent wait.");
+      recordCases("picker-press-does-not-hold");
+
+      focused = false;
+      success(await page.call("snapshot", { image: "never" }));
+      await page.press(75);
+      assert(page.held());
+      await runCauseEffect(host.beginTakeover(page.tab.id));
+      assert(!page.held(), "A takeover request kept the hold of a press.");
+      await page.press(75);
+      focused = true;
+      host.endTakeover(page.tab.id, true);
+      assert.equal(success(await page.call("snapshot", { image: "never" })).success, true);
+      assert(!page.held(), "The agent waited again after the person finished the takeover.");
+      recordCases("takeover-replaces-press-hold", "agent-continues-after-takeover");
+
+      await runCauseEffect(host.takeUserControl(page.tab.id, { kind: "local" }));
+      await runCauseEffect(host.beginTakeover(page.tab.id));
+      host.endTakeover(page.tab.id, true);
+      assert(page.held(), "A takeover request ended a Take over.");
+      host.releaseUserControl(page.tab.id);
+      recordCases("takeover-keeps-take-over");
+
+      await runCauseEffect(host.loadUrl(page.tab.id, `${origin}/capture`));
+      success(await page.call("snapshot", { image: "never" }));
+      await page.press(75);
+      assert(page.held());
+      const secretCall = params("submit_secret", {
+        tabId: page.tab.id,
+        method: "password",
+        targets: [{ kind: "css", selector: "input[type=password]" }],
+        submission: "enter",
+      });
+      assert.equal(host.userControlTabFor(secretCall), null, "A secret request waited for a press.");
+      const secret = await runCauseEffect(host.prepareSecret(secretCall));
+      assert(!page.held(), "A secret request kept the hold of a press.");
+      secret.cancel();
+      recordCases("secret-request-replaces-press-hold");
+
+      for (const holder of [
+        { kind: "local" as const },
+        { kind: "member" as const, memberId: "fixture-member", sessionId: "fixture-session" },
+      ]) {
+        await runCauseEffect(host.takeUserControl(page.tab.id, holder));
+        assert.equal(host.userControlTabFor(secretCall), page.tab.id, "A secret request did not wait.");
+        host.releaseUserControl(page.tab.id);
+        assert.equal(host.userControlTabFor(secretCall), null);
+      }
+      recordCases("secret-request-waits-for-take-over", "secret-request-waits-for-member");
+      await runCauseEffect(host.setVisible({ ...shown, visible: false }));
+    }
+
+    {
+      limitedWindow = hiddenFixtureWindow();
+      limitedBrowser = new BrowserHost(
+        limitedWindow,
+        join(fixtureRoot, "limited-downloads"),
+        join(fixtureRoot, "limited-tabs.json"),
+        { userControlWaitMs: 1_000 },
+      );
+      const limited = limitedBrowser;
+      const tab = await runCauseEffect(limited.open(`${origin}/page-${++sequence}`, "fixture-thread", "fixture-agent"));
+      const resultText = (exit: Exit.Exit<DynamicToolResult, unknown>) => {
+        const text = success(exit).contentItems.find((item) => item.type === "inputText");
+        assert(text?.type === "inputText", "Missing result text.");
+        return JSON.parse(text.text);
+      };
+      const held = () => limited.listTabs().find((item) => item.id === tab.id)?.userControl === true;
+      const read = () => params("snapshot", { tabId: tab.id, image: "never" });
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const first = routed(read(), never, limited);
+      const firstState = settled(first);
+      await turn();
+      assert.equal(firstState.done, false, "A call on a held tab did not wait.");
+      heldSchema.parse(resultText(await first));
+      assert(held(), "The end of the wait released the tab.");
+      recordCases("held-call-ends-at-limit", "limit-keeps-take-over");
+
+      assert.equal(limited.userControlTabFor(read()), tab.id);
+      assert.equal(await runCauseEffect(limited.awaitUserControlRelease(tab.id, read())), "held");
+      heldSchema.parse(resultText(await routed(read(), never, limited)));
+      for (const tool of ["list_tabs", "status"]) {
+        const listedTabs = tabListSchema.parse(resultText(await routed(params(tool, {}), never, limited))).tabs;
+        assert(!listedTabs.some((item) => item.id === tab.id), `${tool} listed the held tab.`);
+      }
+      const url = `${origin}/page-${++sequence}`;
+      assert.equal(success(await routed(params("open", { url }), never, limited)).success, true);
+      assert(held());
+      recordCases("held-call-after-limit-does-not-wait", "same-turn-uses-other-tabs-after-limit");
+
+      const later = routed({ ...read(), turnId: "later-turn" }, never, limited);
+      const laterState = settled(later);
+      await turn();
+      assert.equal(laterState.done, false, "A later turn did not wait for the person.");
+      limited.releaseUserControl(tab.id);
+      userControlEnded(success(await later));
+      recordCases("later-turn-continues-after-release");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const again = routed(read(), never, limited);
+      const againState = settled(again);
+      await turn();
+      assert.equal(againState.done, false, "A new hold did not wait again.");
+      limited.releaseUserControl(tab.id);
+      userControlEnded(success(await again));
+      recordCases("new-hold-waits-again");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const provider = new AbortController();
+      const cutOff = routed(read(), provider.signal, limited);
+      await turn();
+      provider.abort();
+      assert(Exit.isFailure(await cutOff), "The provider did not end its call.");
+      assert.equal(limited.userControlTabFor(params("status", {})), tab.id, "A call that was cut off ended the wait.");
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      assert.equal(limited.userControlTabFor(params("status", {})), null, "A retry started a new wait.");
+      heldSchema.parse(resultText(await routed(read(), never, limited)));
+      assert(held());
+      limited.releaseUserControl(tab.id);
+      recordCases("retry-after-cut-off-keeps-the-limit");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const left: number[] = [];
+      for (const call of [params("list_tabs", {}), params("status", {}), read()]) {
+        const partial = waitingSchema.parse(resultText(await routed(call, never, limited, 250)));
+        assert(partial.next.includes(`Call ${call.tool} again`), "A partial answer did not name the tool.");
+        assert(held(), "A partial answer released the tab.");
+        const wait = await runCauseEffect(limited.awaitUserControlRelease(tab.id, call, 0));
+        assert(typeof wait === "object", "A partial answer ended the wait.");
+        left.push(wait.waitLeftMs);
+      }
+      assert(
+        left.every((ms, index) => ms < (left[index - 1] ?? 1_000)),
+        "A partial answer started a new wait.",
+      );
+      heldSchema.parse(resultText(await routed(read(), never, limited, 5_000)));
+      limited.releaseUserControl(tab.id);
+      recordCases("short-provider-limit-answers-in-parts", "answers-in-parts-keep-the-limit");
+
+      for (const next of [read(), params("list_tabs", {})]) {
+        await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+        waitingSchema.parse(resultText(await routed(read(), never, limited, 100)));
+        limited.releaseUserControl(tab.id);
+        const otherTurn = { ...params("status", {}), turnId: "other-turn" };
+        assert.equal(limited.userControlTabFor(otherTurn), null, "Another turn got the release of this turn.");
+        userControlEnded(success(await routed(next, never, limited)));
+        assert.equal(limited.userControlTabFor(next), null, "The release was reported two times.");
+        assert.equal(success(await routed(next, never, limited)).success, true);
+      }
+      recordCases("release-between-parts-is-reported-once");
+    }
+
+    const report = passedReport({
       scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport, no secret request.",
-    };
+        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport.",
+    });
     await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
+    await destroyFixture(limitedBrowser, limitedWindow);
     await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

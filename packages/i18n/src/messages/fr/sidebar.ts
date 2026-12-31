@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Onglets de discussion",
   "sidebar.tabs.all": "Tous",
   "sidebar.tabs.edit": "Modifier les onglets",
+  "sidebar.tabs.show": "Afficher les onglets",
   "sidebar.order.title": "Trier les discussions",
   "sidebar.order.manual": "Manuel",
   "sidebar.order.recent": "Activité récente",
@@ -50,6 +51,7 @@ export const messages = {
   "sidebar.topbar.forward": "Suivant",
   "sidebar.topbar.forwardTo": "Aller à {name}",
   "sidebar.empty.noAgents": "Aucun agent pour l’instant",
+  "sidebar.empty.notConnected": "Non connecté",
   "sidebar.empty.firstAgent": "Créez votre premier agent",
   "sidebar.section.layoutUnsupported": "Ce serveur ne prend pas en charge les modifications de la barre latérale.",
   "sidebar.section.actions": "Actions du dossier",
@@ -134,6 +136,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state} : {detail}",
   "sidebar.waiting.title": "Besoin de vous",
   "sidebar.waiting.label": { one: "Besoin de vous, {count} discussion", other: "Besoin de vous, {count} discussions" },
+  "sidebar.openRequests.title": "Demandes en attente",
+  "sidebar.openRequests.label": {
+    one: "Besoin de vous, {count} demande en attente",
+    other: "Besoin de vous, {count} demandes en attente",
+  },
   "sidebar.unread.title": "Non lues",
   "sidebar.unread.label": { one: "Non lues, {count} discussion", other: "Non lues, {count} discussions" },
   "sidebar.unread.actions": "Actions des non lues",
@@ -158,6 +165,8 @@ export const messages = {
   "sidebar.delete.title": "Supprimer {name} ?",
   "sidebar.delete.agentDescription":
     "Cette action retire l’agent et sa conversation OpenBot de l’application. Sa file d’attente, ses souvenirs, ses routines et son espace de travail sont supprimés. L’historique conservé séparément par le fournisseur CLI connecté n’est pas supprimé.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "Cette action retire l’agent et sa conversation OpenBot de l’application. Sa file d’attente, ses souvenirs, ses routines et son espace de travail sont supprimés. L’historique de ses discussions conservé par le fournisseur CLI connecté est aussi supprimé. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester.",
   "sidebar.delete.channelDescription":
     "Cette action arrête le canal. Son historique reste dans « Canaux supprimés », en aperçu uniquement. Vous pouvez le restaurer depuis cette liste. Les agents membres sont conservés.",
   "sidebar.delete.sectionDescription":

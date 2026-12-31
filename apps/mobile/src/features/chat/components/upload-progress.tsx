@@ -1,9 +1,8 @@
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect, useState } from "react";
+import { type PropsWithChildren, useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, {
   type CSSTransitionProperties,
-  cubicBezier,
   Easing,
   useAnimatedProps,
   useAnimatedStyle,
@@ -12,11 +11,11 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
 const GLIDE = 180;
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const UPLOAD_SETTLE_MS = GLIDE + 220;
 export const UPLOAD_BLUR_RADIUS = 24;
 
@@ -56,7 +55,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const CROSSFADE: CSSTransitionProperties = {
   transitionProperty: ["opacity", "transform"],
   transitionDuration: 200,
-  transitionTimingFunction: EASE_OUT,
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 
 export function UploadProgressCircle({ progress }: { progress: number }) {
@@ -105,6 +104,31 @@ export function UploadProgressCircle({ progress }: { progress: number }) {
       <Animated.View style={{ opacity: done ? 1 : 0, transform: [{ scale: done ? 1 : 0.9 }], ...CROSSFADE }}>
         <Check size={16} color={String(accent)} />
       </Animated.View>
+    </View>
+  );
+}
+
+export function TransferRing({
+  progress,
+  size,
+  color,
+  children,
+}: PropsWithChildren<{ progress: number; size: number; color: string }>) {
+  const value = useGlidingProgress(progress);
+  const radius = (size - CIRCLE_STROKE) / 2;
+  const length = 2 * Math.PI * radius;
+  const arcProps = useAnimatedProps(() => ({
+    strokeDashoffset: length * (1 - value.get()),
+    strokeOpacity: value.get() > 0.002 ? 1 : 0,
+  }));
+  const circle = { cx: size / 2, cy: size / 2, r: radius, stroke: color, strokeWidth: CIRCLE_STROKE, fill: "none" };
+  return (
+    <View className="items-center justify-center" style={{ width: size, height: size }}>
+      <Svg width={size} height={size} style={{ position: "absolute", transform: [{ rotate: "-90deg" }] }}>
+        <Circle {...circle} opacity={0.2} />
+        <AnimatedCircle {...circle} strokeLinecap="round" strokeDasharray={[length, length]} animatedProps={arcProps} />
+      </Svg>
+      {children}
     </View>
   );
 }

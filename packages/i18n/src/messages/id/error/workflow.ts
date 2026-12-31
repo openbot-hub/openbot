@@ -23,6 +23,8 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot gagal mengirim langkah ini ke agennya.",
   "error.workflow.agentStepEnded": "Pesan agen untuk langkah ini dihapus sebelum agen menjawab.",
   "error.workflow.agentStepStopped": "Agen berhenti sebelum menjawab langkah ini. Jalankan langkah ini lagi.",
+  "error.workflow.questionClosed":
+    "Pertanyaan langkah ini ditutup sebelum ada yang menjawab. Jalankan langkah ini lagi.",
   "error.workflow.conditionUnclear": "Model tidak menjawab ya atau tidak.",
   "error.workflow.answerInvalid":
     "Jawaban tidak memuat kolom yang diminta langkah ini: {fields}. Jalankan langkah ini lagi.",
@@ -36,6 +38,9 @@ export const messages = {
     "Salah satu langkah sebelumnya gagal atau berhenti saat terakhir dijalankan. Jalankan ulang langkah itu terlebih dahulu.",
   "error.workflow.checkInvalid": "Pemeriksaan langkah ini tidak valid. Perbaiki, lalu jalankan langkah ini lagi.",
   "error.workflow.modelFailed": "Model gagal menjawab. Jalankan langkah ini lagi.",
+  "error.workflow.modelNoAnswer":
+    "Model tidak memberikan jawaban yang dapat dipakai. Pilih model lain atau jalankan langkah ini lagi.",
+  "error.workflow.modelStopped": "Model berhenti sebelum menjawab. Jalankan langkah ini lagi atau pilih model lain.",
   "error.workflow.modelTimedOut":
     "Model tidak menjawab tepat waktu. Pilih tingkat upaya lebih rendah atau model yang lebih cepat untuk langkah ini, lalu jalankan lagi.",
   "error.workflow.modelToolUse":
@@ -45,6 +50,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Langkah model hanya dapat membaca gambar PNG, JPEG, GIF, dan WebP. Hubungkan gambar dengan salah satu format tersebut.",
   "error.workflow.modelUnavailable": "Model pada langkah ini tidak tersedia. Pilih model lain untuk langkah ini.",
+  "error.workflow.providerNoSteps":
+    "{provider} tidak dapat menjalankan langkah alur kerja. Pilih model dari penyedia lain untuk langkah ini.",
   "error.workflow.providerBusy": "Penyedia sedang sibuk. Tunggu beberapa menit, lalu jalankan langkah ini lagi.",
   "error.workflow.providerOffline":
     "OpenBot gagal menghubungi penyedia. Periksa koneksi internet, lalu jalankan langkah ini lagi.",
@@ -107,6 +114,10 @@ export const messages = {
   "error.workflow.emailRefused": "Server email menolak email ini. Periksa alamat dan ukuran email.",
   "error.workflow.emailUncertain":
     "Pengiriman email terhenti. Email mungkin sudah terkirim. Periksa folder Terkirim sebelum mencoba lagi.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot tidak mengirim email ini karena berisi kata sandi atau kunci yang tersimpan. Email ada di Draf, dengan [redacted] di tempat itu. Periksa draf dan kirim dari sana.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot tidak mengirim email ini karena berisi kata sandi atau kunci yang tersimpan. OpenBot juga tidak dapat menyimpan draf. Hapus kata sandi atau kunci dari alur kerja, lalu coba lagi.",
   "error.workflow.emailDisabled":
     "Email nonaktif di server ini. Pemilik atau admin dapat mengaktifkannya di pengaturan server.",
   "error.workflow.outputConnectionOff":
@@ -124,6 +135,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Pilih repositori untuk keluaran ini.",
   "error.workflow.githubItemMissing":
     "Keluaran ini tidak memiliki isu atau pull request. Mulai pelaksanaan dari peristiwa GitHub atau masukkan nomornya di bagian masukan.",
+  "error.workflow.githubItemOtherRepository":
+    "Peristiwa GitHub berasal dari {eventRepository}, tetapi keluaran ini diatur ke {repository}. Atur repositorinya ke “Sama dengan pemicu” atau masukkan nomornya di bagian masukan.",
   "error.workflow.githubPullRequestOnly": "Tindakan ini hanya berlaku untuk pull request.",
   "error.workflow.githubTextMissing":
     "Keluaran ini tidak memiliki teks untuk dikirim. Hubungkan langkah yang menulis teks.",
@@ -159,6 +172,8 @@ export const messages = {
     "Model Higgsfield ini memerlukan paket Higgsfield. Dapatkan paket di higgsfield.ai/pricing atau pilih model lain.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield tidak membuat file karena pemeriksaan kontennya menghentikan proses. Ubah prompt atau gambar masukan, lalu jalankan langkah ini lagi.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Model Higgsfield ini tidak dapat memakai bingkai pertama atau terakhir bersama media referensi. Hapus bingkai atau referensinya, lalu jalankan langkah ini lagi.",
   "error.workflow.higgsfieldFailed": "Higgsfield gagal membuat file: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield tidak menyelesaikan file tepat waktu. Periksa riwayat Anda di higgsfield.ai sebelum menjalankan langkah ini lagi.",

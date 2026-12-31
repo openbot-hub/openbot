@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   createMcpServerId,
@@ -15,10 +16,38 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type Logger } from "@openbot/logging";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
-import { registerMcpSecretValues } from "./mcp-redaction";
+import { cachedStatement } from "./database/statement-cache";
+import {
+  isCurrentWatchedEnvironment,
+  registerMcpSecretValues,
+  sameMcpServerConfigList,
+  type WatchedMcpEnvironment,
+  watchedMcpEnvironment,
+} from "./mcp-redaction";
 import type { OpenBotDatabase } from "./openbot-database";
 
 export class McpServerError extends Error {}
+
+const serverRevisions = new WeakMap<DatabaseSync, number>();
+
+function serverRevision(db: DatabaseSync): number {
+  return serverRevisions.get(db) ?? 0;
+}
+
+function bumpServerRevision(db: DatabaseSync): void {
+  serverRevisions.set(db, serverRevision(db) + 1);
+}
+
+const DATA_VERSION_TTL_MS = 2_000;
+
+interface KeptServers {
+  connection: DatabaseSync;
+  revision: number;
+  dataVersion: unknown;
+  checkedAt: number;
+  environment: WatchedMcpEnvironment;
+  configs: readonly McpServerConfig[];
+}
 
 const MCP_REMOTE_BRIDGES: ReadonlyArray<{ name: string; remoteUrl: string; url: string }> = [
   { name: "canva", remoteUrl: "https://mcp.canva.com/mcp", url: "https://mcp.canva.com/mcp" },
@@ -35,7 +64,16 @@ export const CATALOG_PIN_MOVES: ReadonlyArray<{
   name: string;
   earlier: ReadonlyArray<readonly string[]>;
   current: readonly string[];
-}> = [{ name: "apple-apps", earlier: [["-y", "mcp-icloud@2.1.3"]], current: ["-y", "mcp-icloud@2.1.4"] }];
+}> = [
+  {
+    name: "apple-apps",
+    earlier: [
+      ["-y", "mcp-icloud@2.1.3"],
+      ["-y", "mcp-icloud@2.1.4"],
+    ],
+    current: ["-y", "mcp-icloud@2.2.1"],
+  },
+];
 
 function isCatalogNpxRow(row: DynamicRecord, name: string, args: readonly string[]): boolean {
   return row.name === name && row.transport === "stdio" && row.command === "npx" && isStringList(row.args_json, args);
@@ -43,6 +81,7 @@ function isCatalogNpxRow(row: DynamicRecord, name: string, args: readonly string
 
 export class McpServerStore {
   private readonly reported = new Set<string>();
+  private kept: KeptServers | null = null;
 
   constructor(
     private readonly database: OpenBotDatabase,
@@ -51,12 +90,49 @@ export class McpServerStore {
 
   list(): McpServerConfig[] {
     return databaseRows(
-      this.database.connection.prepare("SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id").all(),
+      cachedStatement(
+        this.database.connection,
+        "SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id",
+      ).all(),
     ).flatMap((row) => readServer(row, this.report)?.config ?? []);
   }
 
+  listKept(): readonly McpServerConfig[] {
+    const connection = this.database.connection;
+    const revision = serverRevision(connection);
+    const now = performance.now();
+    const kept = this.kept;
+    if (
+      kept?.connection === connection &&
+      kept.revision === revision &&
+      isCurrentWatchedEnvironment(kept.environment)
+    ) {
+      if (now - kept.checkedAt < DATA_VERSION_TTL_MS) return kept.configs;
+      if (connection.isTransaction) return this.list();
+      const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+      if (kept.dataVersion === dataVersion) {
+        kept.checkedAt = now;
+        return kept.configs;
+      }
+      const configs = this.list();
+      const environment = watchedMcpEnvironment(configs);
+      if (sameMcpServerConfigList(kept.configs, configs)) {
+        this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs: kept.configs };
+        return kept.configs;
+      }
+      this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
+      return configs;
+    }
+    if (connection.isTransaction) return this.list();
+    const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+    const configs = this.list();
+    const environment = watchedMcpEnvironment(configs);
+    this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
+    return configs;
+  }
+
   listEnabled(): McpServerConfig[] {
-    return this.list().filter((config) => config.enabled);
+    return this.listKept().filter((config) => config.enabled);
   }
 
   get(mcpServerId: string): McpServerConfig | null {
@@ -71,6 +147,7 @@ export class McpServerStore {
     if (!isMcpServerConfig(normalized)) throw new McpServerError(sourceText("error.backend.mcpServerInvalid"));
 
     const db = this.database.connection;
+    bumpServerRevision(db);
     return withTransaction(db, () => {
       const existing = normalized.id ? this.get(normalized.id) : null;
       const fixedId = isAgentMemoryAppServerId(normalized.id) ? normalized.id : "";
@@ -110,7 +187,7 @@ export class McpServerStore {
         stored.workingDirectory,
         stored.url,
         JSON.stringify(stored.headers),
-        existing ? this.positionOf(stored.id) : this.nextPosition(),
+        this.nextPosition(),
         now,
         now,
       );
@@ -119,6 +196,7 @@ export class McpServerStore {
   }
 
   remove(mcpServerId: string): void {
+    bumpServerRevision(this.database.connection);
     this.database.connection.prepare("DELETE FROM projection_mcp_servers WHERE mcp_server_id = ?").run(mcpServerId);
   }
 
@@ -127,6 +205,7 @@ export class McpServerStore {
     if (!stored) throw new McpServerError(sourceText("error.backend.mcpServerGone"));
     const current = stored.config;
     if (enabled && stored.unreadable.length > 0) return this.save({ ...current, enabled }, now);
+    bumpServerRevision(this.database.connection);
     this.database.connection
       .prepare("UPDATE projection_mcp_servers SET enabled = ?, updated_at = ? WHERE mcp_server_id = ?")
       .run(enabled ? 1 : 0, now, mcpServerId);
@@ -136,6 +215,7 @@ export class McpServerStore {
   migrateCatalogRows(now = new Date().toISOString()): number {
     const db = this.database.connection;
     let converted = 0;
+    bumpServerRevision(db);
     return withTransaction(db, () => {
       const rows = databaseRows(
         db.prepare("SELECT mcp_server_id, name, transport, command, args_json FROM projection_mcp_servers").all(),
@@ -196,15 +276,6 @@ export class McpServerStore {
       .prepare("SELECT 1 AS taken FROM projection_mcp_servers WHERE name = ? AND mcp_server_id IS NOT ?")
       .get(name, exceptId);
     return databaseRow(row) !== null;
-  }
-
-  private positionOf(mcpServerId: string): number {
-    const row = databaseRow(
-      this.database.connection
-        .prepare("SELECT position FROM projection_mcp_servers WHERE mcp_server_id = ?")
-        .get(mcpServerId),
-    );
-    return row ? requiredNumberColumn(row, "position") : this.nextPosition();
   }
 
   private nextPosition(): number {

@@ -1,5 +1,14 @@
-import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { integerInRange, isBoundedString, isCount, isIdentifier, isIdList } from "./ipc-bounded-values";
+import {
+  type DynamicRecord,
+  hasOnly,
+  isBoolean,
+  isDynamicRecord,
+  isNullable,
+  isNumber,
+  isOneOf,
+  isString,
+} from "./runtime-values";
 
 export const CRM_LIMITS = {
   name: 200,
@@ -186,6 +195,7 @@ export interface CrmOverview {
   tags: CrmTag[];
   privateFields: CrmPrivateField[];
   agentIds: string[];
+  trustedAgentIds?: string[];
   proposals: CrmProposal[];
   sources: CrmSource[];
 }
@@ -299,6 +309,10 @@ export const CRM_PROPOSED_KINDS = [
   "payment-split",
 ] as const satisfies readonly CrmProposedChange["kind"][];
 
+export const CRM_AGENT_LEVELS = ["none", "suggest", "edit"] as const;
+
+export type CrmAgentLevel = (typeof CRM_AGENT_LEVELS)[number];
+
 export type CrmChange =
   | Exclude<CrmProposedChange, { kind: "customer-update" }>
   | { kind: "customer-update"; customerId: string; patch: CrmCustomerPatch; baseRevision: number }
@@ -312,26 +326,10 @@ export type CrmChange =
   | { kind: "payment-delete"; paymentId: string }
   | { kind: "private-fields"; fields: CrmPrivateField[] }
   | { kind: "agent-access"; agentIds: string[] }
+  | { kind: "agent-level"; agentId: string; level: CrmAgentLevel }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
-export const CRM_CHANGE_KINDS = [
-  ...CRM_PROPOSED_KINDS,
-  "customer-delete",
-  "tag-create",
-  "tag-delete",
-  "status-create",
-  "status-rename",
-  "status-delete",
-  "plan-delete",
-  "payment-delete",
-  "private-fields",
-  "agent-access",
-  "proposal-decide",
-] as const satisfies readonly CrmChange["kind"][];
-
-export type CrmApplyResult =
-  | { ok: true /** The id of a new customer, tag, status, plan or payment. */; id: string | null }
-  | { ok: false; conflict: "revision" };
+export type CrmApplyResult = { ok: true; id: string | null } | { ok: false; conflict: "revision" };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -343,6 +341,19 @@ export function isCrmDate(value: unknown): value is string {
 
 export function isCrmTimestamp(value: unknown): value is string {
   return isString(value) && value.length <= 64 && !Number.isNaN(Date.parse(value));
+}
+
+const fractionDigits = new Map<string, number>();
+
+export function crmFractionDigits(currency: string): number {
+  const known = fractionDigits.get(currency);
+  if (known !== undefined) return known;
+  let digits = 2;
+  try {
+    digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {}
+  fractionDigits.set(currency, digits);
+  return digits;
 }
 
 export function isCrmCurrency(value: unknown): value is string {
@@ -362,22 +373,8 @@ function isText(field: CrmTextField, value: unknown): value is string {
   return isBoundedString(value, field === "notes" ? CRM_LIMITS.notes : CRM_LIMITS.text);
 }
 
-function isIdList(value: unknown, maximum: number): value is string[] {
-  return (
-    Array.isArray(value) && value.length <= maximum && value.every(isIdentifier) && new Set(value).size === value.length
-  );
-}
-
-function isNullable<T>(value: unknown, guard: (value: unknown) => value is T): value is T | null {
-  return value === null || guard(value);
-}
-
 function isMethod(value: unknown): value is CrmMethod {
   return isOneOf(CRM_METHODS, value);
-}
-
-function hasOnly(value: DynamicRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
 }
 
 const CUSTOMER_KEYS = [...CRM_TEXT_FIELDS, "statusId", "ownerAgentId", "method", "currency", "tagIds"] as const;
@@ -571,6 +568,12 @@ export function isCrmChange(value: unknown): value is CrmChange {
       );
     case "agent-access":
       return hasOnly(value, ["kind", "agentIds"]) && isIdList(value.agentIds, CRM_LIMITS.agents);
+    case "agent-level":
+      return (
+        hasOnly(value, ["kind", "agentId", "level"]) &&
+        isIdentifier(value.agentId) &&
+        isOneOf(CRM_AGENT_LEVELS, value.level)
+      );
     case "proposal-decide":
       return (
         hasOnly(value, ["kind", "proposalId", "approve"]) && isIdentifier(value.proposalId) && isBoolean(value.approve)
@@ -611,10 +614,6 @@ function isSourceKind(value: unknown): value is CrmSourceKind | null {
   return value === null || isOneOf(CRM_SOURCE_KINDS, value);
 }
 
-function isMoney(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
-}
-
 export function isCrmCustomer(value: unknown): value is CrmCustomer {
   return (
     isDynamicRecord(value) &&
@@ -632,9 +631,9 @@ export function isCrmCustomer(value: unknown): value is CrmCustomer {
     isCrmTimestamp(value.createdAt) &&
     isCrmTimestamp(value.updatedAt) &&
     integerInRange(value.revision, 1, Number.MAX_SAFE_INTEGER) &&
-    isMoney(value.paidMinor) &&
-    isMoney(value.openMinor) &&
-    isMoney(value.lateMinor) &&
+    isCount(value.paidMinor) &&
+    isCount(value.openMinor) &&
+    isCount(value.lateMinor) &&
     isNullable(value.nextDueOn, isCrmDate) &&
     isNullable(value.lastPaidAt, isCrmTimestamp) &&
     isSourceKind(value.source)
@@ -694,10 +693,6 @@ export function isCrmProposal(value: unknown): value is CrmProposal {
   );
 }
 
-function isSkipCount(value: unknown): boolean {
-  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
-}
-
 export function isCrmSource(value: unknown): value is CrmSource {
   return (
     isDynamicRecord(value) &&
@@ -711,9 +706,9 @@ export function isCrmSource(value: unknown): value is CrmSource {
     isNullable(value.syncedAt, isCrmTimestamp) &&
     isCrmTimestamp(value.connectedAt) &&
     isDynamicRecord(value.skipped) &&
-    isSkipCount(value.skipped.currency) &&
-    isSkipCount(value.skipped.interval) &&
-    isSkipCount(value.skipped.limit)
+    isCount(value.skipped.currency) &&
+    isCount(value.skipped.interval) &&
+    isCount(value.skipped.limit)
   );
 }
 
@@ -729,6 +724,7 @@ export function isCrmOverview(value: unknown): value is CrmOverview {
     Array.isArray(value.privateFields) &&
     value.privateFields.every((field) => isOneOf(CRM_PRIVATE_FIELDS, field)) &&
     isIdList(value.agentIds, CRM_LIMITS.agents) &&
+    (value.trustedAgentIds === undefined || isIdList(value.trustedAgentIds, CRM_LIMITS.agents)) &&
     Array.isArray(value.proposals) &&
     value.proposals.length <= CRM_LIMITS.pendingProposals &&
     value.proposals.every(isCrmProposal) &&

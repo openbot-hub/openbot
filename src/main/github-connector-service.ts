@@ -17,11 +17,12 @@ import {
 import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
-import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, type Layer, Option, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
 import type { AgentGitConfigForm } from "../backend/provider-drivers";
+import type { WorkflowGitHubAccess } from "../backend/workflows/workflow-github-api";
 import { GitHubBotTokens } from "./github-bot-tokens";
 import type { GitHubAppConfig } from "./github-connector-config";
 import type { GitHubConnectorRecord, GitHubConnectorStore } from "./github-connector-store";
@@ -52,7 +53,9 @@ const githubUserSchema = z.object({
 });
 const GITHUB_PAGE_SIZE = 100;
 const MAX_LISTED_REPOSITORIES = 500;
+const MAX_PUBLICLY_LISTED_INSTALLATIONS = 20;
 const PUBLIC_REPOSITORIES_CACHE_MS = 60_000;
+const WORKFLOW_ACCESS_WAIT_MS = 5_000;
 const githubInstallationsSchema = z.object({
   installations: z.array(z.object({ id: z.number(), events: z.array(z.string()).optional() })),
 });
@@ -74,7 +77,7 @@ export interface GitHubConnectorServiceOptions {
   toolDirectory: string;
   apiUrl: string;
   openExternal: (url: string) => Promise<void>;
-  fetch?: GitHubFetch;
+  fetch: GitHubFetch;
   now?: () => number;
 }
 
@@ -126,7 +129,7 @@ export class GitHubConnectorService {
     this.#app = options.app;
     this.#store = options.store;
     this.#toolDirectory = options.toolDirectory;
-    this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
+    this.#fetch = options.fetch;
     this.#platform = GitHubPlatform.layer(this.#fetch, options.openExternal);
     this.#now = options.now ?? Date.now;
     this.#apiUrl = options.apiUrl;
@@ -224,20 +227,18 @@ export class GitHubConnectorService {
       this.#pending = pending;
       this.#error = null;
       this.#emitStatus();
-      const attempt0 = yield* Effect.gen({ self: this }, function* () {
-        return yield* requestGitHubDeviceCode({
-          clientId: app.clientId,
-          fetch: this.#fetch,
-          now: this.#now,
-          signal: pending.controller.signal,
-        });
+      const requested = yield* requestGitHubDeviceCode({
+        clientId: app.clientId,
+        fetch: this.#fetch,
+        now: this.#now,
+        signal: pending.controller.signal,
       }).pipe(Effect.result);
-      if (Result.isFailure(attempt0)) {
-        const error = attempt0.failure.cause;
+      if (Result.isFailure(requested)) {
+        const error = requested.failure.cause;
         if (this.#pending === pending && !pending.controller.signal.aborted) this.#fail(pending, error);
         return this.status();
       }
-      pending.device = attempt0.success;
+      pending.device = requested.success;
       if (this.#pending !== pending) return this.status();
       this.#emitStatus();
       if (opensPage) yield* Effect.forkIn(this.openVerification(), this.#scope);
@@ -266,7 +267,7 @@ export class GitHubConnectorService {
       const hadRecord = this.#store.read().length > 0;
       yield* this.#serialize(() =>
         Effect.gen({ self: this }, function* () {
-          yield* this.#store.clear();
+          yield* this.#store.write([]);
           for (const runtime of this.#runtimes.values()) runtime.botTokens.clear();
           this.#runtimes.clear();
           this.#expired.clear();
@@ -373,6 +374,36 @@ export class GitHubConnectorService {
     },
     (operation) => this.#owned(operation),
   ).bind(this);
+
+  readonly workflowAccess = Effect.fn("GitHubConnector.workflowAccess")(function* (
+    this: GitHubConnectorService,
+    repositories: readonly string[],
+  ) {
+    const reading = yield* Effect.forkIn(this.#owned(this.#readWorkflowAccess(repositories)), this.#scope);
+    const answer = yield* Fiber.await(reading).pipe(Effect.timeoutOption(WORKFLOW_ACCESS_WAIT_MS));
+    return Option.isSome(answer) && Exit.isSuccess(answer.value) ? answer.value.value : null;
+  }).bind(this);
+
+  readonly #readWorkflowAccess = Effect.fn("GitHubConnector.readWorkflowAccess")(function* (
+    this: GitHubConnectorService,
+    names: readonly string[],
+  ): Effect.fn.Return<WorkflowGitHubAccess | null, GitHubOperationError, GitHubPlatform> {
+    const listed = yield* this.#accountRepositories();
+    const connected = this.#connectedRecords();
+    if (!connected.length) return { connected: false, missing: [], eventsOff: [] };
+    if (!connected.every(({ userId }) => listed.some((account) => account.userId === userId && account.complete)))
+      return null;
+    const events = new Map<string, boolean>();
+    for (const repository of listed.flatMap((account) => account.repositories)) {
+      const key = repository.fullName.toLowerCase();
+      events.set(key, repository.events || events.get(key) === true);
+    }
+    return {
+      connected: true,
+      missing: names.filter((name) => !events.has(name.toLowerCase())),
+      eventsOff: names.filter((name) => events.get(name.toLowerCase()) === false),
+    };
+  });
 
   readonly #accountRepositories = Effect.fn("GitHubConnector.accountRepositories")(function* (
     this: GitHubConnectorService,
@@ -734,7 +765,11 @@ export class GitHubConnectorService {
   readonly #installationRepositories = Effect.fn("GitHubConnector.installationRepositories")(function* (
     this: GitHubConnectorService,
     token: string,
-  ): Effect.fn.Return<{ repositories: InstallationRepository[]; total: number }, GitHubOperationError, GitHubPlatform> {
+  ): Effect.fn.Return<
+    { repositories: InstallationRepository[]; total: number; complete: boolean },
+    GitHubOperationError,
+    GitHubPlatform
+  > {
     const [{ installations }, publicRepositories] = yield* Effect.all(
       [
         this.#getGitHubEffect(
@@ -742,7 +777,7 @@ export class GitHubConnectorService {
           token,
           githubInstallationsSchema,
         ),
-        this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => [])),
+        this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => null)),
       ],
       { concurrency: "unbounded" },
     );
@@ -772,7 +807,7 @@ export class GitHubConnectorService {
       if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
     }
     const listed = new Set(repositories.map((repository) => repository.fullName.toLowerCase()));
-    for (const repository of publicRepositories) {
+    for (const repository of publicRepositories ?? []) {
       if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
       const events = eventsByInstallation.get(repository.installationId);
       if (events === undefined || listed.has(repository.fullName.toLowerCase())) continue;
@@ -784,13 +819,17 @@ export class GitHubConnectorService {
     return {
       repositories: repositories.slice(0, MAX_LISTED_REPOSITORIES),
       total: Math.max(total, repositories.length),
+      complete:
+        publicRepositories !== null &&
+        installations.length <= MAX_PUBLICLY_LISTED_INSTALLATIONS &&
+        repositories.length < MAX_LISTED_REPOSITORIES,
     };
   });
 
   readonly #publicRepositories = Effect.fn("GitHubConnector.publicRepositories")(function* (
     this: GitHubConnectorService,
     token: string,
-  ): Effect.fn.Return<PublicRepositories, GitHubOperationError, GitHubPlatform> {
+  ): Effect.fn.Return<PublicRepositories | null, GitHubOperationError, GitHubPlatform> {
     const now = this.#now();
     for (const [cachedToken, entry] of this.#publicRepositoriesCache) {
       if (now - entry.at >= PUBLIC_REPOSITORIES_CACHE_MS) this.#publicRepositoriesCache.delete(cachedToken);
@@ -806,10 +845,10 @@ export class GitHubConnectorService {
     );
     if (!response.ok) {
       void response.body?.cancel();
-      return [];
+      return null;
     }
     const answer = publicRepositoriesSchema.safeParse(yield* githubCall(() => response.json().catch(() => null)));
-    if (!answer.success) return [];
+    if (!answer.success) return null;
     this.#publicRepositoriesCache.set(token, { at: this.#now(), repositories: answer.data.repositories });
     return answer.data.repositories;
   });
@@ -845,20 +884,18 @@ export class GitHubConnectorService {
     signal?: AbortSignal,
   ): Effect.fn.Return<T, GitHubOperationError, GitHubPlatform> {
     const timeout = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
-    const attempt2 = yield* Effect.gen({ self: this }, function* () {
-      return yield* GitHubPlatform.use((platform) =>
-        platform.fetch(url, {
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-          headers: githubApiHeaders(accessToken),
-        }),
-      );
-    }).pipe(Effect.result);
-    if (Result.isFailure(attempt2)) {
-      const cause = attempt2.failure.cause;
+    const fetched = yield* GitHubPlatform.use((platform) =>
+      platform.fetch(url, {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        headers: githubApiHeaders(accessToken),
+      }),
+    ).pipe(Effect.result);
+    if (Result.isFailure(fetched)) {
+      const cause = fetched.failure.cause;
       if (signal?.aborted) return yield* new GitHubOperationError({ cause: signal.reason });
       return yield* new GitHubOperationError({ cause: githubUnreachable(cause) });
     }
-    const response = attempt2.success;
+    const response = fetched.success;
     const answer = schema.safeParse(yield* githubCall(() => response.json().catch(() => null)));
     if (response.status === 401) yield* this.#refused(accessToken);
     if (!response.ok || !answer.success) {
@@ -984,6 +1021,7 @@ export class GitHubConnectorService {
     const done = Deferred.makeUnsafe<GitHubConnectorRecord | null, GitHubOperationError>();
     runtime.refreshing = done;
     return yield* this.#runRefresh(userId, runtime).pipe(
+      Effect.uninterruptible,
       Effect.onExit((exit) => Deferred.done(done, exit)),
       Effect.ensuring(
         Effect.sync(() => {
@@ -1002,15 +1040,11 @@ export class GitHubConnectorService {
     const record = this.#record(userId);
     const app = this.#app;
     if (!record || !app || this.#expired.has(userId)) return null;
-    const current = () => {
+    const holdsUsedTokens = () => {
       const latest = this.#record(userId);
-      return (
-        !this.#disposed &&
-        this.#generation === generation &&
-        latest?.accessToken === record.accessToken &&
-        latest.refreshToken === record.refreshToken
-      );
+      return latest?.accessToken === record.accessToken && latest.refreshToken === record.refreshToken;
     };
+    const current = () => !this.#disposed && this.#generation === generation && holdsUsedTokens();
     return yield* Effect.gen({ self: this }, function* () {
       if (!record.refreshToken || !this.#canRefresh(record)) {
         yield* this.#serialize(() =>
@@ -1021,16 +1055,14 @@ export class GitHubConnectorService {
         return null;
       }
       const refreshToken = record.refreshToken;
-      const attempt4 = yield* Effect.gen({ self: this }, function* () {
-        return yield* refreshGitHubToken({
-          clientId: app.clientId,
-          refreshToken,
-          fetch: this.#fetch,
-          now: this.#now,
-        });
+      const refreshed = yield* refreshGitHubToken({
+        clientId: app.clientId,
+        refreshToken,
+        fetch: this.#fetch,
+        now: this.#now,
       }).pipe(Effect.result);
-      if (Result.isFailure(attempt4)) {
-        const error = attempt4.failure.cause;
+      if (Result.isFailure(refreshed)) {
+        const error = refreshed.failure.cause;
         if (!(error instanceof GitHubDeviceFlowError && error.failure === "refresh_rejected"))
           return yield* new GitHubOperationError({ cause: error });
         yield* this.#serialize(() =>
@@ -1048,7 +1080,7 @@ export class GitHubConnectorService {
         );
         return null;
       }
-      const tokens = attempt4.success;
+      const tokens = refreshed.success;
       registerTokenSecrets(tokens);
       const next: GitHubConnectorRecord = {
         ...record,
@@ -1058,6 +1090,7 @@ export class GitHubConnectorService {
       };
       const committed = yield* this.#serialize(() =>
         Effect.gen({ self: this }, function* () {
+          if (this.#disposed && holdsUsedTokens()) yield* this.#replaceRecordEffect(next);
           if (!current()) return null;
           const saved = yield* this.#replaceRecordEffect(next);
           yield* this.#writeToolFilesEffect();
@@ -1186,15 +1219,13 @@ export class GitHubConnectorService {
       canRead: (owner, name, signal) => this.#canRead(owner, name, signal),
       refused: (token) => this.#refused(token),
     });
-    const attempt5 = yield* Effect.gen({ self: this }, function* () {
-      return yield* proxy.start(record?.mcpProxy?.port ?? null);
-    }).pipe(Effect.result);
-    if (Result.isFailure(attempt5)) {
-      const error = attempt5.failure.cause;
+    const started = yield* proxy.start(record?.mcpProxy?.port ?? null).pipe(Effect.result);
+    if (Result.isFailure(started)) {
+      const error = started.failure.cause;
       logger.warn("The GitHub MCP server of this computer did not start.", { cause: toLogValue(error) });
       return;
     }
-    const port = attempt5.success;
+    const port = started.success;
     this.#mcpProxy = proxy;
     if (!record || record.mcpProxy?.port === port) return;
     if (record.mcpProxy) {
@@ -1304,6 +1335,7 @@ interface AccountRepositories {
   userId: number;
   repositories: InstallationRepository[];
   total: number;
+  complete: boolean;
 }
 
 function listedRepositoriesChanged(

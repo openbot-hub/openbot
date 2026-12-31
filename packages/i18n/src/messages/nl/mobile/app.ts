@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "Scan QR-code",
   "mobile.app.route.actionsNeeded": "Actie nodig",
   "mobile.app.route.newChannel": "Nieuw kanaal",
   "mobile.app.route.createAgent": "Maak een agent",
@@ -14,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "Over",
   "mobile.app.route.support": "Ondersteuning",
   "mobile.app.route.supportLog": "Ondersteuningslog",
-  "mobile.app.route.hiddenChats": "Verborgen chats",
   "mobile.app.route.share": "Delen",
   "mobile.app.route.deletedChannels": "Verwijderde kanalen",
   "mobile.app.route.cropPhoto": "Verplaats en schaal",
@@ -94,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Bedankt, we lezen elk bericht.",
   "mobile.app.rate.openFailed": "Kan de pagina niet openen.",
   "mobile.app.notification.unreadable": "Je hebt een nieuwe melding. Open OpenBot om die te zien.",
+  "mobile.app.screenError.title": "Dit scherm kon niet worden geopend",
 } as const satisfies PartialTranslation<typeof source>;

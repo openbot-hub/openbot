@@ -5,12 +5,20 @@ export const messages = {
   "composer.queueEdit.body":
     "Je bewerkt een bericht in de wachtrij. Sla de wijziging op of annuleer hem om het bericht te laten uitvoeren.",
   "composer.queueEdit.cancel": "Bewerking annuleren",
+  "composer.queueEdit.discardBody":
+    "Je bewerkt een ander bericht in de wachtrij. Je niet-opgeslagen wijzigingen aan dat bericht gaan verloren.",
   "composer.feedbackFix.body":
     "Melding #{number} wordt gecorrigeerd. Verstuur het verzoek, of annuleer om de melding te laten zoals hij is.",
   "composer.feedbackFix.cancel": "Annuleren",
   "composer.providerWait.offlineTitle": "Geen internetverbinding",
   "composer.providerWait.offline": "{provider} kan pas antwoorden als deze computer weer online is.",
   "composer.providerWait.silent": "{provider} heeft al {duration} geen update gestuurd.",
+  "composer.providerWait.noAnswerTitle": "Nog geen antwoord",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen stopt deze beurt en stuurt je bericht nog een keer.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen kan niet, omdat de agent misschien al iets heeft gedaan. Wacht, of stop de agent.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fout sluiten",
   "composer.signIn.title": "Inloggen vereist",
   "composer.signIn.body": "Log in bij {provider} om berichten te sturen.",
@@ -39,6 +47,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Je hebt de volledige planlimiet van {provider} gebruikt. Je agents gebruiken je tegoed tot de limiet {reset} wordt gereset.",
   "composer.usageLimit.creditsTitle": "Tegoed in gebruik",
+  "composer.usageLimit.groupResets":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. De limiet wordt op {reset} gereset.",
+  "composer.usageLimit.groupSelectModel":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. Kies een ander model om door te gaan.",
   "composer.usageLimit.resets":
     "Je hebt je limiet voor {provider} volledig gebruikt. De limiet wordt op {reset} gereset.",
   "composer.usageLimit.selectModel":
@@ -78,13 +90,18 @@ export const messages = {
   "composer.voice.starting": "Spraakopname starten",
   "composer.voice.requesting": "Toegang tot microfoon vragen",
   "composer.voice.transcribing": "Gesproken prompt uitschrijven",
+  "composer.voice.transcribingPlaceholder": "Opname uitschrijven…",
+  "composer.voice.textAfterStop": "De tekst verschijnt hier als je de opname stopt.",
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef OpenBot toegang tot de microfoon in de systeeminstellingen.",
-  "composer.voice.noMicrophone": "Er is geen microfoon beschikbaar.",
+  "composer.voice.noMicrophone":
+    "OpenBot heeft geen microfoon gevonden. Sluit er een aan en kies hem in de geluidsinstellingen. Werkt hij in andere apps, sta OpenBot dan toe in je beveiligingssoftware en probeer het opnieuw.",
   "composer.voice.startFailed": "OpenBot kan de spraakopname niet starten.",
   "composer.voice.microphoneUnavailable":
     "OpenBot kan de microfoon niet openen. Sluit andere apps die hem gebruiken, controleer of hij is aangesloten en is toegestaan in de systeeminstellingen, en probeer het opnieuw.",
+  "composer.voice.microphoneDidNotStart":
+    "De microfoon is niet gestart. Sluit andere apps die de microfoon gebruiken of het geluid van deze computer aanpassen, en probeer het opnieuw.",
   "composer.voice.transcribeFailed": "OpenBot kan deze opname niet uitschrijven.",
   "composer.reply.toYou": "Antwoord op je bericht",
   "composer.reply.toAgent": "Antwoord aan agent",
@@ -96,6 +113,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} opnieuw toevoegen",
   "composer.placeholder.hostSetup": "Rond de configuratie van de aanbieder op je host af om te beginnen",
   "composer.placeholder.connectHost": "Maak verbinding met je host om te beginnen",
+  "composer.placeholder.sendLater": "Schrijf een bericht. Het wordt verstuurd als {server} terug is",
   "composer.placeholder.hostSleeping": "Deze server slaapt. Druk op een toets of klik om hem te wekken",
   "composer.placeholder.hostWaking": "Server wekken…",
   "composer.placeholder.cliSetup": "Rond de configuratie van de agent-CLI af om te beginnen",
@@ -108,11 +126,13 @@ export const messages = {
     "Voorgesteld bericht: {text}. Druk op Tab om het te gebruiken of op Esc om het te verwijderen.",
   "composer.add.label": "Toevoegen aan prompt",
   "composer.add.files": "Bestanden bijvoegen",
+  "composer.add.tooltip": "Bestanden bijvoegen en meer",
   "composer.add.teach": "Een taak aanleren",
   "composer.add.skill": "Vaardigheid gebruiken",
   "composer.upload.cancel": "Uploaden annuleren",
   "composer.upload.uploading": "{name} wordt geüpload",
   "composer.upload.progress": "{sent} van {total}",
+  "composer.upload.stalled": "Geen voortgang. Check je verbinding.",
   "composer.upload.failed": "Uploaden mislukt",
   "composer.upload.retry": "{name} opnieuw proberen",
   "composer.voice.progress": "Spraakmodel downloaden {progress}%",
@@ -120,9 +140,22 @@ export const messages = {
   "composer.voice.limitSoon": "De opname stopt over {seconds} seconden.",
   "composer.voice.limitReached": "De opname is gestopt bij de limiet van 10 minuten. Wat je zei staat in het bericht.",
   "composer.voice.microphoneStopped": "De microfoon is gestopt. Wat je tot dan zei, staat in het bericht.",
+  "composer.voice.leftChat":
+    "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde. Wat je zei staat in dat bericht.",
+  "composer.voice.stopped.limit": "De opname is gestopt bij de limiet van 10 minuten.",
+  "composer.voice.stopped.microphone": "De microfoon is gestopt.",
+  "composer.voice.stopped.left": "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde.",
   "composer.voice.languageNotice":
-    "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, gebruik je een groter model ({size}). De tekst verschijnt dan pas na het stoppen.",
+    "Dicteren installeert standaard Engels en je gekozen taal. Kies een andere taal om het kleine pakket ({size}) uit 65 talen te installeren, of schakel voor andere talen over naar een groter model.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
+  "composer.voice.liveLanguageNotice":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
+  "composer.voice.gptLiveNotice":
+    "Dit spraakgesprek gebruikt de stem van deze computer. GPT live spraak kan in realtime met je praten met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan dan naar OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live spraak staat uit. Het praat in realtime met je met de ChatGPT-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Gebruik GPT live spraak",
+  "composer.voice.gptLiveNotice.saved": "GPT live spraak staat aan. Het start bij je volgende spraakgesprek.",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
   "composer.send.message": "Bericht sturen",
@@ -140,6 +173,7 @@ export const messages = {
   "composer.error.editEnded": "De bewerking in de wachtrij is beëindigd.",
   "composer.error.keepAttachments": "Kan deze bijlagen niet bij de bewerking houden.",
   "composer.error.attachmentLimit": "Je kunt maximaal {limit} bestanden bijvoegen.",
+  "composer.error.folderNotAttached": "Mappen kun je niet bijvoegen: {name}. Voeg de bestanden uit de map toe.",
   "composer.error.queuedUnavailable": "Dit bericht in de wachtrij is niet meer beschikbaar.",
   "composer.error.holdQueued": "Kan het bericht in de wachtrij niet vasthouden om te bewerken.",
   "composer.error.cancelEdit": "Kan de bewerking in de wachtrij niet annuleren. Probeer het opnieuw.",
@@ -154,6 +188,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Kan het spraakmodel niet voorbereiden. Probeer het opnieuw.",
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
+  "composer.voice.otherLanguageOffer":
+    "Dicteren installeert standaard Engels en je gekozen taal. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
   "composer.voice.silentMicrophone": "De microfoon ‘{microphone}’ stuurde geen geluid.",
   "composer.voice.silentMicrophoneUnnamed": "De microfoon stuurde geen geluid.",
@@ -163,6 +199,7 @@ export const messages = {
     "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open de geluidsinstellingen van je computer en kies je microfoon als invoerapparaat.",
+  "composer.voice.dictationFailed": "Kan het dicteren niet starten.",
   "composer.voice.readFailed": "Kan het antwoord niet voorlezen.",
   "composer.voice.languageUnsupported": "Kan het antwoord niet voorlezen. Deze taal is nog niet beschikbaar.",
   "composer.error.saveEditTryAgain": "Kan deze wijziging niet opslaan op deze computer. Probeer het opnieuw.",
@@ -215,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Browsertabbladen",
   "composer.picker.section.threads": "Threads",
   "composer.picker.section.messages": "In berichten",
+  "composer.runner.label": "Draait op",
+  "composer.runner.menu": "Computer voor deze chat",
+  "composer.runner.copying": "Bestanden kopiëren {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Update nodig",
+  "composer.runner.off": "Geen runner",
+  "composer.runner.noProvider": "Geen AI-provider",
+  "composer.runner.removed": "Verwijderde computer",
+  "composer.runner.changeFailed": "Kan de computer niet wijzigen.",
   "composer.token.tab": "Browsertabblad {name}",
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Gesloten browsertabblad {name}",

@@ -478,6 +478,10 @@
     border-radius: var(--openbot-radius-pill);
   }
 
+  & .voice-pill-mode-hint {
+    display: flex;
+  }
+
   & .voice-pill-mode {
     padding: 0;
     display: inline-grid;
@@ -499,6 +503,13 @@
 
 .voice-pill-error-action {
   margin-inline-start: var(--openbot-space-1-5);
+}
+
+.voice-pill-error-link {
+  white-space: nowrap;
+}
+
+.voice-pill-error-button {
   color: inherit;
   font-size: inherit;
   text-decoration: underline;
@@ -510,7 +521,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .speaking-bar {
+  .speaking-bar,
+  .covered-voice-recording {
     animation: none;
   }
 
@@ -553,6 +565,21 @@
   height: 24px;
 }
 
+.voice-player[data-waiting] .voice-player-bars {
+  visibility: hidden;
+}
+
+.voice-player-wait {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .voice-player-bar {
   width: 2px;
   height: calc(3px + var(--voice-peak, 0) * 17px);
@@ -584,5 +611,9 @@
 @media (max-width: 720px) {
   .voice-pill-dock {
     padding-inline: var(--openbot-space-2);
+  }
+
+  .speaking-bar[data-waiting] .speaking-bar-waveform {
+    display: none;
   }
 }

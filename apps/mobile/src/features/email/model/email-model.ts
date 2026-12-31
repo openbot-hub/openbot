@@ -12,6 +12,8 @@ import {
   emailDraftsFolder,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, MobileTextKey } from "@openbot/i18n/mobile";
+import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
+import type { EmailSort } from "@openbot/team-client/email-tag-order";
 
 export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
@@ -42,6 +44,11 @@ export const EMAIL_FILTER_NAMES = {
   unread: "mobile.email.filter.unread",
   attachments: "mobile.email.filter.attachments",
 } as const satisfies Record<EmailFilter, MobileTextKey>;
+
+export const EMAIL_SORT_NAMES = {
+  date: "mobile.email.sort.date",
+  tags: "mobile.email.sort.tags",
+} as const satisfies Record<EmailSort, MobileTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",
@@ -134,12 +141,13 @@ export function initials(name: string): string {
 
 const GREETING = /^(hi|hello|hey|dear)\b[^.!?]*,$/iu;
 
-const OUTLOOK_CONDITION =
-  /(?:<!--|<)!?\[if\s+[^\]<>\n]*\bmso\b[^\]<>\n]*\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
+const OUTLOOK_CONDITION = /(?:<!--|<)!?\[if\s([^\]<>\n]*)\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
 
 function paragraphsOf(text: string): string[] {
   return text
-    .replace(OUTLOOK_CONDITION, "")
+    .replace(OUTLOOK_CONDITION, (match, condition?: string) =>
+      condition === undefined || /\bmso\b/iu.test(condition) ? "" : match,
+    )
     .split(/\n\s*\n/u)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
@@ -253,16 +261,19 @@ export function ruleOf(overview: EmailOverview | null, accountId: string, addres
   return overview?.rules.find((rule) => rule.accountId === accountId && rule.address.toLowerCase() === lower);
 }
 
+function rankOf(order: readonly string[]): ReadonlyMap<string, number> {
+  return new Map(order.map((id, index) => [id, index]));
+}
+
 function inOrder<T>(
   items: readonly T[],
-  order: readonly string[],
+  rank: ReadonlyMap<string, number>,
   key: (item: T) => string,
   name: (item: T) => string,
 ) {
-  const rank = new Map(order.map((id, index) => [id, index]));
   return [...items].sort((left, right) => {
-    const leftRank = rank.get(key(left)) ?? order.length;
-    const rightRank = rank.get(key(right)) ?? order.length;
+    const leftRank = rank.get(key(left)) ?? Number.MAX_SAFE_INTEGER;
+    const rightRank = rank.get(key(right)) ?? Number.MAX_SAFE_INTEGER;
     return leftRank === rightRank ? name(left).localeCompare(name(right)) : leftRank - rightRank;
   });
 }
@@ -270,7 +281,7 @@ function inOrder<T>(
 export function sortedTags(overview: EmailOverview | null): EmailTag[] {
   return inOrder(
     overview?.tags ?? [],
-    overview?.order?.tags ?? [],
+    rankOf(overview?.order?.tags ?? []),
     (tag) => tag.id,
     (tag) => tag.name,
   );
@@ -280,28 +291,23 @@ export function tagsOf(overview: EmailOverview | null, tagIds: readonly string[]
   return sortedTags(overview).filter((tag) => tagIds.includes(tag.id));
 }
 
-export function movedTo<T>(items: readonly T[], item: T, index: number): T[] {
-  const rest = items.filter((entry) => entry !== item);
-  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, item);
-  return rest;
-}
-
 export interface EmailFolderEntry {
   folder: EmailFolder;
   parent: string | null;
   depth: number;
+  group: boolean;
 }
 
 export function folderTree(overview: EmailOverview | null, accountId: string, withDrafts: boolean): EmailFolderEntry[] {
   const folders = (overview?.folders ?? []).filter((folder) => folder.accountId === accountId);
   const byPath = new Map(folders.map((folder) => [folder.path, folder]));
   const drafts = withDrafts ? emailDraftsFolder(folders, accountId)?.path : undefined;
-  const custom = folders.filter((folder) => folder.role === null && folder.path !== drafts);
+  const isGroup = (folder: EmailFolder) => folder.role !== null || folder.path === drafts;
   const shown = new Set<string>();
-  for (const folder of custom) {
-    if (!folder.selectable) continue;
+  for (const folder of folders) {
+    if (!folder.selectable || isGroup(folder)) continue;
     let current: EmailFolder | undefined = folder;
-    while (current && current.role === null && !shown.has(current.path)) {
+    while (current && current.role !== "inbox" && !shown.has(current.path)) {
       shown.add(current.path);
       current = current.parentPath === null ? undefined : byPath.get(current.parentPath);
     }
@@ -315,28 +321,28 @@ export function folderTree(overview: EmailOverview | null, accountId: string, wi
     return null;
   };
   const childrenByParent = new Map<string | null, EmailFolder[]>();
-  for (const folder of custom) {
+  for (const folder of folders) {
     if (!shown.has(folder.path)) continue;
     const parent = parentOf(folder);
     const children = childrenByParent.get(parent);
     if (children) children.push(folder);
     else childrenByParent.set(parent, [folder]);
   }
-  const order = (overview?.order?.folders ?? [])
-    .filter((place) => place.accountId === accountId)
-    .map((place) => place.path);
+  const rank = rankOf(
+    (overview?.order?.folders ?? []).filter((place) => place.accountId === accountId).map((place) => place.path),
+  );
   const list: EmailFolderEntry[] = [];
   const walk = (parent: string | null, depth: number) => {
     const entries = childrenByParent.get(parent);
     if (!entries) return;
     const children = inOrder(
       entries,
-      order,
+      rank,
       (folder) => folder.path,
       (folder) => folder.name,
     );
-    for (const folder of children) {
-      list.push({ folder, parent, depth });
+    for (const folder of [...children.filter((child) => !isGroup(child)), ...children.filter(isGroup)]) {
+      list.push({ folder, parent, depth, group: isGroup(folder) });
       walk(folder.path, depth + 1);
     }
   };
@@ -360,7 +366,7 @@ export function folderLabel(overview: EmailOverview | null, accountId: string, p
   const names: string[] = [];
   let current = folders.find((folder) => folder.accountId === accountId && folder.path === path);
   while (current) {
-    if (current.role === null || current.role === "inbox") names.unshift(current.name);
+    if (current.role === null || current.role === "inbox" || names.length > 0) names.unshift(current.name);
     const parent: string | null = current.parentPath;
     current =
       parent === null ? undefined : folders.find((folder) => folder.accountId === accountId && folder.path === parent);
@@ -406,23 +412,6 @@ export function messageFiles(message: EmailMessage): EmailThreadFile[] {
     size: file.size,
     type: file.type,
   }));
-}
-
-export interface EmailSender {
-  address: string;
-  name: string;
-  count: number;
-}
-
-export function sendersOf(threads: readonly EmailListItem[]): EmailSender[] {
-  const entries = new Map<string, EmailSender>();
-  for (const thread of threads) {
-    const address = thread.from.address.toLowerCase();
-    const entry = entries.get(address);
-    if (entry) entry.count += 1;
-    else entries.set(address, { address, name: senderName(thread.from), count: 1 });
-  }
-  return [...entries.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
 export function filteredSenders(
@@ -547,13 +536,6 @@ export function senderPictures(avatars: ReadonlyMap<string, string>, remoteConte
     known.set(wanted, pictures);
     return pictures;
   };
-}
-
-export function folderDeletable(overview: EmailOverview | null, folder: EmailFolder, withDrafts: boolean): boolean {
-  return (
-    folder.total === 0 &&
-    !folderTree(overview, folder.accountId, withDrafts).some((entry) => entry.parent === folder.path)
-  );
 }
 
 export function refsParam(refs: readonly EmailMessageRef[]): string {

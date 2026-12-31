@@ -1,9 +1,9 @@
 import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { Children, createContext, memo, type PropsWithChildren, useContext, useMemo, useState } from "react";
+import { createContext, memo, type PropsWithChildren, useCallback, useContext, useMemo, useState } from "react";
 import { View } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useAgentChatPreview } from "@/features/agents/components/agent-chat-preview";
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
 import { type AgentListRevealState, AgentListRowReveal } from "@/features/agents/components/agent-list-reveal";
@@ -22,25 +22,21 @@ import {
   useHoldMenu,
 } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
-import { PINNED_AVATAR_SIZE } from "@/features/agents/components/chat-row";
+import { PINNED_AVATAR_SIZE, PrimaryAgentMark } from "@/features/agents/components/chat-row";
+import { useChatRowsAsleep } from "@/features/agents/components/chat-row-activation";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
-import {
-  agentListWaitReason,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
-} from "@/features/workspace/components/use-agent-activity";
+import { useAgentRowState } from "@/features/agents/components/use-agent-row-state";
+import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
+import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
-import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { fitTallScript } from "@/shared/lib/tall-script";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const PINNED_LAYOUT = LinearTransition.duration(240).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const PINNED_ENTER = FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const PINNED_EXIT = FadeOut.duration(140).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
@@ -48,30 +44,19 @@ const PINNED_COLUMNS = 4;
 const PINNED_PADDING_X = 12;
 const TILE_REVEAL_STYLE = { width: "100%", alignItems: "center" } as const;
 
-const PinnedRevealContext = createContext<{ reveal: AgentListRevealState; index: number } | null>(null);
-
-function PinnedReveal({
-  reveal,
-  index,
-  children,
-}: PropsWithChildren<{ reveal: AgentListRevealState | undefined; index: number }>) {
-  const value = useMemo(() => (reveal ? { reveal, index } : null), [reveal, index]);
-  return <PinnedRevealContext.Provider value={value}>{children}</PinnedRevealContext.Provider>;
-}
+const PinnedRevealContext = createContext<AgentListRevealState | null>(null);
 
 export function PinnedAgentsGrid({
   agents,
-  animateLayout = true,
-  dropZone = false,
+  animateLayout,
+  dropZone,
   reveal,
-  revealOffset = 0,
   children,
 }: PropsWithChildren<{
   agents: MobileAgent[];
-  animateLayout?: boolean;
-  dropZone?: boolean;
-  reveal?: AgentListRevealState;
-  revealOffset?: number;
+  animateLayout: boolean;
+  dropZone: boolean;
+  reveal: AgentListRevealState;
 }>) {
   const dropTarget = useChatDropTarget(PIN_AREA_KEY);
   return (
@@ -90,16 +75,12 @@ export function PinnedAgentsGrid({
               paddingBottom: 18,
             }}
           >
-            {agents.map((agent, index) => (
-              <PinnedReveal key={agent.id} reveal={reveal} index={revealOffset + index}>
-                <PinnedAgentItem agent={agent} />
-              </PinnedReveal>
-            ))}
-            {Children.map(children, (child, index) => (
-              <PinnedReveal reveal={reveal} index={revealOffset + agents.length + index}>
-                {child}
-              </PinnedReveal>
-            ))}
+            <PinnedRevealContext.Provider value={reveal}>
+              {agents.map((agent) => (
+                <PinnedAgentItem key={agent.id} agent={agent} />
+              ))}
+              {children}
+            </PinnedRevealContext.Provider>
           </View>
         </Animated.View>
       ) : dropZone ? (
@@ -136,6 +117,7 @@ function PinDropZone({ dropTarget }: { dropTarget: ReturnType<typeof useChatDrop
 const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent: MobileAgent }) {
   const agent = useAgentRecord(listed);
   const { t } = useText();
+  const primary = usePrimaryAgentId(agent.serverId) === agent.id;
   const agentChatPreview = useAgentChatPreview(agent);
   const [menuKey, setMenuKey] = useState(0);
   const drag = useChatDrag("pin", () => ({
@@ -145,30 +127,35 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
     preview: <AgentDragPreview agent={agent} />,
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
-  const activity = useAgentRowActivity(agent.id);
-  const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
+  const { waitReason, mood, unreadTotal, openThreadTaskId, unreadInThreads } = useAgentRowState(agent);
+  const asleep = useChatRowsAsleep();
   const openHref = agentOpenHref(agent, openThreadTaskId);
   const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
+
+  const handleOpen = useCallback(() => {
+    agentChatPreview.onPress?.();
+    prefetchChat();
+  }, [agentChatPreview.onPress, prefetchChat]);
+  const handlePressOut = useCallback(() => {
+    agentChatPreview.onPressOut?.();
+    holdMenu.onPressOut();
+  }, [agentChatPreview.onPressOut, holdMenu.onPressOut]);
 
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openPinnedWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.openPinned", { name: agent.name });
+  const stateLabel = agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads);
   const trigger = (
     <ChatLinkPressable
       chatId={openThreadTaskId ?? agent.id}
-      accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads)}
+      accessibilityLabel={primary ? `${stateLabel}, ${t("followUps.primary")}` : stateLabel}
       accessibilityRole="button"
       className="w-full items-center gap-2 px-1"
       onPressIn={openThreadTaskId ? undefined : agentChatPreview.onPressIn}
-      onOpen={prefetchChat}
+      onOpen={handleOpen}
       delayLongPress={longPressDelay}
       onLongPress={holdMenu.onLongPress}
-      onPressOut={holdMenu.onPressOut}
+      onPressOut={handlePressOut}
       style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
     >
       <View style={{ width: PINNED_AVATAR_SIZE, height: PINNED_AVATAR_SIZE }}>
@@ -178,7 +165,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
             waitReason ? (
               <AgentWaitBadge reason={waitReason} size={22} />
             ) : mood === "working" ? (
-              <AgentWorkingBadge avatarSize={PINNED_AVATAR_SIZE} />
+              <AgentWorkingBadge avatarSize={PINNED_AVATAR_SIZE} still={asleep} />
             ) : unreadTotal > 0 ? (
               <AgentUnreadBadge count={unreadTotal} avatarSize={PINNED_AVATAR_SIZE} />
             ) : null
@@ -193,20 +180,23 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
             avatarUrl={agent.avatarUrl}
             size={PINNED_AVATAR_SIZE}
             animateIdle={false}
-            rings
             thinkingDots={false}
+            paused={asleep}
             activityMood={mood}
           />
         </AvatarCutout>
       </View>
-      <Typography.Paragraph
-        align="center"
-        className="w-full text-text-secondary"
-        numberOfLines={1}
-        style={fitTallScript(typeScale.pinnedName, agent.name)}
-      >
-        {agent.name}
-      </Typography.Paragraph>
+      <View className="w-full flex-row items-center justify-center gap-1">
+        {primary ? <PrimaryAgentMark /> : null}
+        <Typography.Paragraph
+          align="center"
+          className="shrink text-text-secondary"
+          numberOfLines={1}
+          style={fitTallScript(typeScale.pinnedName, agent.name)}
+        >
+          {agent.name}
+        </Typography.Paragraph>
+      </View>
       {agentChatPreview.measurer}
     </ChatLinkPressable>
   );
@@ -225,6 +215,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
             agent={agent}
             href={openHref}
             preview={openThreadTaskId ? null : agentChatPreview.preview}
+            dormant={asleep}
           >
             {trigger}
           </AgentContextMenuLink>
@@ -235,7 +226,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
 });
 
 export function PinnedChatItem({ chatId, children }: PropsWithChildren<{ chatId: string }>) {
-  const place = useContext(PinnedRevealContext);
+  const reveal = useContext(PinnedRevealContext);
   const motion = usePinMotion(chatId);
   const reducedMotion = useReducedMotion();
   const exiting = useMemo(() => pinnedTileExiting(chatId), [chatId]);
@@ -246,8 +237,8 @@ export function PinnedChatItem({ chatId, children }: PropsWithChildren<{ chatId:
       layout={PINNED_LAYOUT}
       style={{ width: `${100 / PINNED_COLUMNS}%`, alignItems: "center" }}
     >
-      {place ? (
-        <AgentListRowReveal index={place.index} reveal={place.reveal} style={TILE_REVEAL_STYLE}>
+      {reveal ? (
+        <AgentListRowReveal reveal={reveal} style={TILE_REVEAL_STYLE}>
           {children}
         </AgentListRowReveal>
       ) : (

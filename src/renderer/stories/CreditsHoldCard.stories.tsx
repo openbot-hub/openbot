@@ -35,7 +35,6 @@ function controls(hold: CreditsHold): MediaApprovalControls {
     read: fn(async () => ({ media: null, hold })),
     allow: fn(async () => false),
     hold: {
-      agent: () => AGENT,
       balance: () => hold.balance,
       buy: fn(),
       respond: fn(async (_approval: AgentApproval, action: CreditsHoldAction) => (action === "continue" ? hold : null)),
@@ -69,6 +68,21 @@ type Story = StoryObj<typeof meta>;
 export const Balance: Story = {};
 export const OwnCredits: Story = {
   args: { media: controls({ ...BALANCE, own: 145.7 }) },
+};
+export const FreeCreditsNotForModel: Story = {
+  args: {
+    media: controls({
+      ...BALANCE,
+      images: 0,
+      videos: 1,
+      cost: 4,
+      balance: 0,
+      free: { credits: 4.7, model: "Wan 3.0" },
+    }),
+  },
+};
+export const FreeCreditsNotForModels: Story = {
+  args: { media: controls({ ...BALANCE, images: 2, own: 145.7, free: { credits: 4.7, model: null } }) },
 };
 export const ManyImages: Story = {
   args: { media: controls({ ...BALANCE, images: 3, cost: 21.3 }) },

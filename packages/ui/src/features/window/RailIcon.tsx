@@ -1,6 +1,7 @@
 import { Dynamic } from "@solidjs/web";
 import {
   Activity,
+  AppTile,
   Bot,
   BriefcaseBusiness,
   CalendarDays,
@@ -24,6 +25,7 @@ const pages = {
   schedule: CalendarDays,
   usage: Activity,
   library: Folders,
+  "game-studio": AppTile,
   providers: Sparkles,
   crm: BriefcaseBusiness,
   email: Mail,

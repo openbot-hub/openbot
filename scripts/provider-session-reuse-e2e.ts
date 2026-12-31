@@ -1,30 +1,23 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import {
-  AGENT_PROVIDERS,
-  type AgentProviderId,
-  defaultProviderModel,
-  type McpServerConfig,
-} from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentProviderId, defaultProviderModel } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { automaticApiReference } from "../src/backend/agent/api-reference";
 import type { AgentClientFactory } from "../src/backend/agent/provider-runtime";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { referenceTask, telegramPage } from "./provider-fakes/api-reference";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser, unusedInCheck } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-session-reuse-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-session-reuse-"));
@@ -35,11 +28,13 @@ const claudeMessages = join(root, "claude-messages.jsonl");
 const fakeCodex = join(root, "codex");
 const codexLog = join(root, "codex.jsonl");
 const searchMode = join(root, "web-search");
+const codexProvider = join(root, "codex-model-provider");
 const codexConfig = join(root, "codex-mcp-servers.json");
 const mcpScript = join(root, "echo-mcp.js");
 const agyInstall = join(root, "antigravity");
 const fakeAgy = join(agyInstall, "1.5.4", "bin", "antigravity");
 const agyLog = join(root, "agy.jsonl");
+const finishSideTurn = join(root, "finish-side-turn");
 const groupSocket = join(root, "group.sock");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 
@@ -59,6 +54,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { CODEX_PLACEHOLDER_COMMAND, codexMcpServerKey } = await import("../src/backend/mcp-provider-shapes");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
+const { SESSION_RELOAD_NOTE } = await import("../src/backend/agent/developer-instructions");
 const { localSkillLearner } = await import("../src/main/local-skill-learner");
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
@@ -118,75 +114,38 @@ process.stdin.on("data", (chunk) => {
 process.stdin.on("end", () => process.exit(0));
 `;
 
-const FAKE_CODEX = `#!/usr/bin/env node
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: codexLog,
+  setup: `${START_GROUP_CHILD}
 const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-${START_GROUP_CHILD}
-const log = (entry) => fs.appendFileSync(${JSON.stringify(codexLog)}, JSON.stringify(entry) + "\\n");
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
+const threadTurns = new Map();
+const threadProviders = new Map();
+const modelProvider = () => fs.existsSync(${JSON.stringify(codexProvider)}) ? fs.readFileSync(${JSON.stringify(codexProvider)}, "utf8") : undefined;
+const logRequest = (message) => {
   const params = message.params || {};
-  const reference=params.input?.find?.(item=>item.text?.startsWith("<openbot_api_reference>"));
-  log({ method: message.method, threadId: params.threadId ?? null, reference: Boolean(reference), member: reference?.text.includes("workspace_mode"), choices: reference?.text.includes("compact-view") && reference?.text.includes("expanded-view") });
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
+  const reference = params.input?.find?.((item) => item.text?.startsWith("<openbot_api_reference>"));
+  log({ method: message.method, threadId: params.threadId ?? null, text: inputText({ params }), reference: Boolean(reference), member: reference?.text.includes("workspace_mode"), choices: reference?.text.includes("compact-view") && reference?.text.includes("expanded-view") });
+};`,
+  onMessage: "if (message.method && message.id !== undefined) logRequest(message);",
+  cases: `
     case "config/read": {
       const servers = JSON.parse(fs.readFileSync(${JSON.stringify(codexConfig)}, "utf8"));
-      return write({ id: message.id, result: { config: { web_search: fs.existsSync(${JSON.stringify(searchMode)}) ? fs.readFileSync(${JSON.stringify(searchMode)}, "utf8") : "disabled", mcp_servers: servers }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: servers } }] } });
+      return reply(message, { config: { model_provider: modelProvider(), web_search: fs.existsSync(${JSON.stringify(searchMode)}) ? fs.readFileSync(${JSON.stringify(searchMode)}, "utf8") : "disabled", mcp_servers: servers }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: servers } }] });
     }
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/archive": return write({ id: message.id, result: {} });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "thread/archive": return reply(message, {});
+    case "thread/turns/list": return reply(message, { data: (threadTurns.get(params.threadId) || []).map((id) => ({ id, status: "completed", items: [] })).reverse(), nextCursor: null });
+    case "thread/items/list": return reply(message, { data: [{ turnId: params.turnId, item: { type: "commandExecution", id: "command-" + params.turnId, command: "run-in-" + params.threadId, status: "completed", exitCode: 0, aggregatedOutput: "" } }], nextCursor: null });
+    case "thread/start":
+      threadProviders.set("thread-" + (++threads), modelProvider() ?? "openai");
+      return reply(message, { thread: { id: "thread-" + threads, turns: [] } });
+    case "thread/read": return reply(message, { thread: { id: params.threadId, modelProvider: threadProviders.get(params.threadId), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-      write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      threadTurns.set(params.threadId, [...(threadTurns.get(params.threadId) || []), turnId]);
+      startTurn(message, turnId);
+      return finish(params.threadId, turnId);
+    }`,
 });
-`;
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -211,6 +170,14 @@ function handle(message) {
   if (message.method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("");
     log({ sessionId: params.sessionId, length: text.length, text });
+    if (text.includes("hold-side-turn")) {
+      const timer = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(finishSideTurn)})) return;
+        clearInterval(timer);
+        write({ id: message.id, result: { stopReason: "end_turn" } });
+      }, 25);
+      return;
+    }
     const used = text.includes("usage-high") ? 900000 : text.includes("usage-drop") ? 1000 : 400000;
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "usage_update", used, size: 1000000 } } });
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
@@ -232,84 +199,13 @@ process.stdin.on("data", (chunk) => {
 setInterval(() => {}, 1000);
 `;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
 interface PromptReport {
   sessionId: string;
   length: number;
 }
 
 interface CaseDetails {
+  sessions?: Record<string, string[]>;
   references?: boolean[];
   sessionRows?: { session: string; state: string }[];
   spawns?: { resume: string | null; sessionId: string }[];
@@ -322,6 +218,7 @@ interface CaseDetails {
   afterCompaction?: { sessionId: string; repeatsFirstRequest: boolean };
   afterRotation?: { sessionId: string; repeatsFirstRequest: boolean };
   channelPromptCount?: number;
+  compactedAfterRestart?: boolean;
   tasks?: string[];
   groupChildren?: { pid: number; endedWithProvider: boolean }[];
 }
@@ -335,48 +232,6 @@ interface CaseReport {
 
 const report: { cases: CaseReport[]; passed: boolean } = { cases: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function entries<T>(path: string): T[] {
-  try {
-    return completeLines(readFileSync(path, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
 type Service = InstanceType<typeof AgentService>;
 type Mailbox = InstanceType<typeof MailboxStore>;
 type Store = InstanceType<typeof AgentStore>;
@@ -386,6 +241,7 @@ interface Profile {
   store: Store;
   mailbox: Mailbox;
   sqlite: () => DatabaseSync;
+  restart: () => Promise<Service>;
 }
 
 async function runCase(
@@ -400,16 +256,24 @@ async function runCase(
   const database = new OpenBotDatabase(join(root, `user-data-${name}`));
   const store = new AgentStore(database.userDataPath, home, database);
   const mailbox = new MailboxStore(database.userDataPath, store.sharedRoot, store.database);
-  const agents = new AgentService({
-    store,
-    mailbox,
-    browser,
-    preferredProvider: provider,
-    offProviders: AGENT_PROVIDERS.filter((candidate) => candidate !== provider),
-    timezone: () => "UTC",
-    ...(clientFactory ? { clientFactory } : {}),
-    ...(apiReference ? { apiReference } : {}),
-  });
+  const createService = () =>
+    new AgentService({
+      store,
+      mailbox,
+      browser,
+      preferredProvider: provider,
+      offProviders: AGENT_PROVIDERS.filter((candidate) => candidate !== provider),
+      timezone: () => "UTC",
+      ...(clientFactory ? { clientFactory } : {}),
+      ...(apiReference ? { apiReference } : {}),
+    });
+  let agents = createService();
+  const restart = async () => {
+    await runCauseEffect(agents.stop());
+    agents = createService();
+    await runCauseEffect(agents.initialize());
+    return agents;
+  };
   let connection: DatabaseSync | null = null;
   const sqlite = () => {
     connection ??= new DatabaseSync(database.path);
@@ -418,7 +282,7 @@ async function runCase(
   const closeReader = () => connection?.close();
   try {
     await runCauseEffect(agents.initialize());
-    await run({ agents, store, mailbox, sqlite }, result.details);
+    await run({ agents, store, mailbox, sqlite, restart }, result.details);
     result.passed = true;
   } catch (error) {
     result.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -429,10 +293,52 @@ async function runCase(
   }
 }
 
-const idle = (agents: Service, agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const prompts = () => readJsonLines<{ sessionId: string; length: number; text: string }>(agyLog);
+const channelActor = { id: "local", name: "Alex" };
+
+async function createChannel(agents: Service, agentId: string): Promise<string> {
+  const channelId = randomUUID();
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "reuse",
+          title: "",
+          instructions: "Answer each request.",
+          members: [{ agentId }],
+          leadAgentId: agentId,
+        },
+      },
+      channelActor,
+    ),
+  );
+  return channelId;
+}
+
+async function sendToChannel(agents: Service, channelId: string, agentId: string, text: string): Promise<void> {
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text,
+        recipientAgentId: agentId,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      channelActor,
+    ),
+  );
+  await waitFor(`the channel prompt with ${text}`, () => prompts().some((prompt) => prompt.text.includes(text)));
+  await waitFor(`the channel task of ${text} to end`, () =>
+    agents.channels.store.tasks(channelId).every((task) => !["queued", "running", "waiting"].includes(task.state)),
+  );
+  await waitFor(`${text}: the queue to be idle`, () => isIdle(agents, agentId));
+}
 
 async function createAgent(agents: Service, name: string, provider: AgentProviderId, model?: string) {
   const agent = await runCauseEffect(
@@ -447,12 +353,17 @@ async function createAgent(agents: Service, name: string, provider: AgentProvide
     }),
   );
   await waitFor(`${name}: a delivery`, () => agents.listQueue(agent.id).deliveries.length > 0);
-  await waitFor(`${name}: the first turn to end`, () => idle(agents, agent.id));
+  await waitFor(`${name}: the first turn to end`, () => isIdle(agents, agent.id));
   return agent;
 }
 
-async function sendTurn({ agents, mailbox }: Profile, agentId: string, text: string): Promise<void> {
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+async function sendAndWait(
+  { agents, mailbox }: Profile,
+  agentId: string,
+  text: string,
+  taskId?: string,
+): Promise<void> {
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text, ...(taskId ? { taskId } : {}) }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${text}: no delivery`);
   const status = await waitFor(`${text} to end`, () => {
@@ -460,7 +371,11 @@ async function sendTurn({ agents, mailbox }: Profile, agentId: string, text: str
     return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
   });
   assert.equal(status, "completed", `${text}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
-  await waitFor(`${text}: the queue to be idle`, () => idle(agents, agentId));
+}
+
+async function sendTurn(profile: Profile, agentId: string, text: string): Promise<void> {
+  await sendAndWait(profile, agentId, text);
+  await waitFor(`${text}: the queue to be idle`, () => isIdle(profile.agents, agentId));
 }
 
 function sessionRows(sqlite: () => DatabaseSync, threadId: string) {
@@ -563,14 +478,17 @@ try {
         "the agent's own thread",
         () => store.list().find((a) => a.id === agent.id)?.threadId,
       );
-      const firstSpawn = await waitFor("the first Claude start", () => entries<{ sessionId: string }>(claudeSpawns)[0]);
+      const firstSpawn = await waitFor(
+        "the first Claude start",
+        () => readJsonLines<{ sessionId: string }>(claudeSpawns)[0],
+      );
       const firstSession = firstSpawn.sessionId;
       await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
       await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
-      const messagesBefore = entries(claudeMessages).length;
+      const messagesBefore = readJsonLines(claudeMessages).length;
       await sendTurn(profile, agent.id, "second-turn");
-      const spawns = entries<{ resume: string | null; sessionId: string }>(claudeSpawns);
-      const secondMessage = entries<{ sessionId: string; text: string }>(claudeMessages)[messagesBefore];
+      const spawns = readJsonLines<{ resume: string | null; sessionId: string }>(claudeSpawns);
+      const secondMessage = readJsonLines<{ sessionId: string; text: string }>(claudeMessages)[messagesBefore];
       const rows = sessionRows(sqlite, threadId);
       details.sessionRows = rows;
       details.spawns = spawns.map((spawn) => ({ resume: spawn.resume, sessionId: spawn.sessionId }));
@@ -586,24 +504,17 @@ try {
       assert.equal(secondMessage.sessionId, firstSession, "The second message goes to the same session.");
       assert.equal(details.secondTurnHasHandoff, false, "The second message has no history handoff.");
     },
-    (_provider, cli) => new ClaudeStandIn(cli),
+    (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   );
 
   await runCase("codex-approval-grant-keeps-session", "codex", async (profile, details) => {
     const { agents } = profile;
-    const server: McpServerConfig = {
-      id: "",
+    const server = mcpServerConfig({
       name: "echo",
       transport: "stdio",
-      enabled: true,
       command: process.execPath,
       args: [mcpScript],
-      env: [],
-      envPassthrough: [],
-      workingDirectory: "",
-      url: "",
-      headers: [],
-    };
+    });
     const key = codexMcpServerKey(server);
     const writeConfig = (tools: { echo: { approval_mode: "approve" | "prompt" } } | null) =>
       writeFileSync(
@@ -615,7 +526,7 @@ try {
     writeConfig(null);
     await runCauseEffect(agents.saveMcpServer({ config: server }));
     const starts = () =>
-      entries<{ method: string }>(codexLog).filter((entry) => entry.method === "thread/start").length;
+      readJsonLines<{ method: string }>(codexLog).filter((entry) => entry.method === "thread/start").length;
     await createAgent(agents, "Codex reuse", "codex");
     const agent = await waitFor("the Codex agent", () => profile.store.list().find((a) => a.provider === "codex"));
     const afterTurn1 = starts();
@@ -634,6 +545,164 @@ try {
     assert.equal(counts.afterGrantTurn2, 1, "A granted approval keeps the Codex session.");
     assert.equal(counts.afterRevokeTurn3, 2, "A revoked approval replaces the Codex session.");
     assert.equal(counts.afterPromptTurn4, 3, "A tool set to ask every time replaces the Codex session.");
+  });
+
+  await runCase("codex-new-session-keeps-work-steps", "codex", async (profile, details) => {
+    const { agents } = profile;
+    const agent = await createAgent(agents, "Codex steps", "codex");
+    const lastTurn = () => {
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, "Codex got no turn.");
+      return turn;
+    };
+    const changes: Record<string, () => Promise<unknown>> = {
+      skill: () => runCauseEffect(agents.skillsChanged(agent.id, "manual")),
+      app: () => runCauseEffect(agents.refreshAllAgentRuntimes("now")),
+    };
+    const sessions: Record<string, string[]> = {};
+    details.sessions = sessions;
+    for (const [name, change] of Object.entries(changes)) {
+      await sendTurn(profile, agent.id, `work-before-${name}`);
+      const before = lastTurn();
+      await change();
+      await sendTurn(profile, agent.id, `turn-after-${name}`);
+      const after = lastTurn();
+      sessions[name] = [before.threadId, after.threadId];
+      assert.notEqual(after.threadId, before.threadId, `${name}: Codex did not start a new session.`);
+      assert.ok(
+        after.text.split("--- captured work steps ---")[1]?.includes(`$ run-in-${before.threadId} (exit 0)`),
+        `${name}: the new session did not get the work steps of the old one.`,
+      );
+    }
+    await sendTurn(profile, agent.id, "work-before-new-chat");
+    await runCauseEffect(agents.clearAgentContext(agent.id));
+    await sendTurn(profile, agent.id, "turn-after-new-chat");
+    assert.ok(!lastTurn().text.includes("run-in-"), "A new chat got the work steps of the chat before it.");
+  });
+
+  await runCase("codex-profile-change-keeps-session", "codex", async (profile, details) => {
+    const agent = await createAgent(profile.agents, "Codex profile", "codex");
+    const instructionsPath = join(agent.workspacePath, "AGENTS.md");
+    const turns: { step: string; threadId: string; context: boolean; file: boolean; text: string }[] = [];
+    let current = profile;
+    const restart = async () => {
+      current = { ...profile, agents: await profile.restart() };
+    };
+    const send = async (step: string) => {
+      await sendTurn(current, agent.id, step);
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, `${step}: Codex got no turn.`);
+      const sent = {
+        step,
+        threadId: turn.threadId,
+        context: turn.text.includes("<openbot_agent_context>"),
+        file: turn.text.includes("<openbot_agent_instructions>"),
+        text: turn.text,
+      };
+      turns.push(sent);
+      return sent;
+    };
+    const blocks = ({ context, file }: { context: boolean; file: boolean }) => ({ context, file });
+    const none = { context: false, file: false };
+
+    assert.deepEqual(blocks(await send("nothing-changed")), none, "An unchanged agent got a context block.");
+    await restart();
+    assert.deepEqual(blocks(await send("restart-unchanged")), none, "A restart sent an unchanged context.");
+    await restart();
+    assert.deepEqual(blocks(await send("second-restart")), none, "The history read marked the session as changed.");
+
+    await runCauseEffect(
+      current.agents.updateAgent({ agentId: agent.id, title: "Release lead", description: "Checks each release." }),
+    );
+    const changed = await send("profile-changed");
+    assert.deepEqual(blocks(changed), { context: true, file: false });
+    assert.ok(changed.text.includes("Release lead") && changed.text.includes("Checks each release."));
+    assert.ok(changed.text.includes("is off now: do not follow it"), "The block does not end the start rules.");
+    assert.deepEqual(blocks(await send("profile-delivered")), none, "The changed profile was sent twice.");
+
+    await writeFile(instructionsPath, "- Answer in short sentences.\n");
+    const file = await send("instructions-changed");
+    assert.deepEqual(blocks(file), { context: false, file: true });
+    assert.ok(file.text.includes("- Answer in short sentences."));
+    assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
+
+    await restart();
+    assert.deepEqual(
+      blocks(await send("restart-changed")),
+      { context: true, file: true },
+      "A restart must send the changed profile and file again.",
+    );
+    await runCauseEffect(current.agents.updateAgent({ agentId: agent.id, title: "", description: agent.description }));
+    const reverted = await send("profile-reverted");
+    assert.ok(reverted.context && !reverted.text.includes("Release lead"), "The first profile was not sent again.");
+    const endsFile = (turn: { file: boolean; text: string }) =>
+      turn.file && turn.text.includes("Its earlier text no longer applies.");
+    await rm(instructionsPath);
+    await restart();
+    assert.ok(endsFile(await send("instructions-removed")), "A file removed before a restart still applies.");
+
+    details.sessions = Object.fromEntries(turns.map((turn) => [turn.step, [turn.threadId]]));
+    assert.equal(new Set(turns.map((turn) => turn.threadId)).size, 1, "A profile change started a new session.");
+  });
+
+  await runCase("codex-removed-start-file-ends", "codex", async (profile, details) => {
+    const agent = await createAgent(profile.agents, "Codex start file", "codex");
+    const claudeFile = join(agent.workspacePath, "CLAUDE.md");
+    const lastTurn = () => {
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, "Codex got no turn.");
+      return turn;
+    };
+    await writeFile(claudeFile, "- Use metric units.\n");
+    await runCauseEffect(profile.agents.refreshAllAgentRuntimes("now"));
+    await sendTurn(profile, agent.id, "file-in-start-instructions");
+    const started = lastTurn();
+    assert.ok(!started.text.includes("<openbot_agent_instructions>"), "The start instructions already have the file.");
+    await rm(claudeFile);
+    const agents = await profile.restart();
+    await sendTurn({ ...profile, agents }, agent.id, "file-removed");
+    const ended = lastTurn();
+    details.sessions = { start: [started.threadId], removed: [ended.threadId] };
+    assert.equal(ended.threadId, started.threadId, "The removed file started a new session.");
+    assert.ok(
+      ended.text.includes("Its earlier text no longer applies."),
+      "A CLAUDE.md of the start instructions still applies after its removal.",
+    );
+  });
+
+  await runCase("codex-model-provider-change-starts-session", "codex", async (profile, details) => {
+    writeFileSync(codexConfig, "{}");
+    const agent = await createAgent(profile.agents, "Codex provider", "codex");
+    const turns: Record<string, { threadId: string; text: string }> = {};
+    const send = async (name: string) => {
+      await sendTurn(profile, agent.id, name);
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, `${name}: Codex got no turn.`);
+      turns[name] = turn;
+      return turn;
+    };
+    const first = await send("turn-with-openai");
+    writeFileSync(codexProvider, "openai");
+    const named = await send("turn-with-openai-named");
+    writeFileSync(codexProvider, "custom");
+    const custom = await send("turn-with-custom");
+    const customAgain = await send("turn-with-custom-again");
+    rmSync(codexProvider);
+    const back = await send("turn-with-openai-back");
+    details.sessions = Object.fromEntries(Object.entries(turns).map(([name, turn]) => [name, [turn.threadId]]));
+    assert.equal(named.threadId, first.threadId, "The default provider and its name are the same provider.");
+    assert.notEqual(custom.threadId, first.threadId, "Another provider starts a new Codex session.");
+    assert.ok(custom.text.includes("turn-with-openai-named"), "The new session gets the earlier messages.");
+    assert.equal(customAgain.threadId, custom.threadId, "The same provider keeps the Codex session.");
+    assert.notEqual(back.threadId, custom.threadId, "The return to the default provider starts a new session.");
   });
 
   const urls: string[] = [];
@@ -661,7 +730,7 @@ try {
     async (profile, details) => {
       writeFileSync(codexConfig, "{}");
       const turns = () =>
-        entries<{ method: string; reference: boolean; member?: boolean; choices?: boolean }>(codexLog).filter(
+        readJsonLines<{ method: string; reference: boolean; member?: boolean; choices?: boolean }>(codexLog).filter(
           (row) => row.method === "turn/start",
         );
       const before = turns().length;
@@ -779,7 +848,7 @@ try {
       provider,
       async (profile, details) => {
         const log = provider === "claude" ? claudeMessages : agyLog;
-        const prompts = () => entries<{ text: string }>(log).map((entry) => entry.text);
+        const prompts = () => readJsonLines<{ text: string }>(log).map((entry) => entry.text);
         const agent = await createAgent(
           profile.agents,
           "Reference",
@@ -808,7 +877,9 @@ try {
           ["first-turn", ...messages],
         );
       },
-      provider === "claude" ? (_provider, cli) => new ClaudeStandIn(cli) : undefined,
+      provider === "claude"
+        ? (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL)
+        : undefined,
       (client, text) =>
         automaticApiReference(client, text, async (url) => {
           requests.push(url);
@@ -825,12 +896,12 @@ try {
     const original = sessionRows(sqlite, threadId);
     assert.equal(original.length, 1);
     assert.equal(original[0]?.state, "active");
-    const prompts = () => entries<{ pid: number; sessionId: string; text: string }>(agyLog);
+    const prompts = () => readJsonLines<{ pid: number; sessionId: string; text: string }>(agyLog);
     const first = prompts().find((entry) => entry.sessionId === original[0]?.session);
     assert.ok(first);
     const list = () => agents.listAgents();
     const skills = new SkillMarketplaceService(
-      { requestAuthorized: unused, downloadAuthorized: unused, resolveApiUrl: (value) => value },
+      { requestAuthorized: unusedInCheck, downloadAuthorized: unusedInCheck, resolveApiUrl: (value) => value },
       list,
       (id, source) => agents.skillsChanged(id, source),
       new LocalSkillLibrary(join(root, "local-skills"), list),
@@ -889,56 +960,107 @@ try {
     assert.equal(changes, 3);
   });
 
+  await runCase("antigravity-refresh-busy-sibling", "antigravity", async (profile, details) => {
+    const { agents, store, sqlite } = profile;
+    const agent = await createAgent(agents, "Gemini refresh", "antigravity");
+    const main = store.get(agent.id)?.threadId;
+    assert.ok(main);
+    const side = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "hold-side-turn" }));
+    const task = () => agents.listTasks(agent.id).tasks.find((candidate) => candidate.id === side.id);
+    await waitFor("the side turn to start", () => task()?.activeTurnId);
+    const original = sessionRows(sqlite, side.threadId);
+    assert.equal(original[0]?.state, "active");
+    try {
+      store.setSessionSettingOverrides(agent.id, {}, agent.provider);
+      for (const refresh of [agents.skillsChanged(agent.id, "manual"), agents.refreshAllAgentRuntimes("now")]) {
+        const before = sessionRows(sqlite, main);
+        await runCauseEffect(refresh);
+        await sendAndWait(profile, agent.id, "after refresh");
+        const refreshed = sessionRows(sqlite, main);
+        assert.equal(refreshed.length, before.length + 1);
+        assert.equal(refreshed.at(-2)?.state, "inactive");
+        assert.equal(refreshed.at(-1)?.state, "active");
+        await sendAndWait(profile, agent.id, "same session");
+        details.sessionRows = sessionRows(sqlite, main);
+        assert.deepEqual(details.sessionRows, refreshed);
+        assert.deepEqual(sessionRows(sqlite, side.threadId), original);
+        assert.ok(task()?.activeTurnId);
+        assert.ok(store.get(agent.id)?.sessionSettingResets?.includes(agent.provider));
+      }
+    } finally {
+      writeFileSync(finishSideTurn, "");
+    }
+    await waitFor("the side turn to finish", () => task()?.outcome === "completed");
+    await sendAndWait(profile, agent.id, "side after refresh", side.id);
+    assert.ok(!store.get(agent.id)?.sessionSettingResets?.includes(agent.provider));
+    const resumed = sessionRows(sqlite, side.threadId);
+    assert.deepEqual(
+      resumed.map((row) => row.state),
+      ["inactive", "active"],
+    );
+    await sendAndWait(profile, agent.id, "same side session", side.id);
+    assert.deepEqual(sessionRows(sqlite, side.threadId), resumed);
+    assert.deepEqual(sessionRows(sqlite, main), details.sessionRows);
+  });
+
+  await runCase("antigravity-tool-runtime-ready", "antigravity", async (profile, details) => {
+    const { agents, store, sqlite } = profile;
+    const agent = await createAgent(agents, "Gemini runtime", "antigravity");
+    const main = store.get(agent.id)?.threadId;
+    assert.ok(main);
+    const toolRuntimeReady = () => runCauseEffect(agents.refreshAfterToolRuntimeReady());
+    const appChanged = () => runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+    const orders = {
+      runtime: { changes: [toolRuntimeReady], newSessions: 0 },
+      "runtime-then-app": { changes: [toolRuntimeReady, appChanged], newSessions: 1 },
+      "app-then-runtime": { changes: [appChanged, toolRuntimeReady], newSessions: 1 },
+    };
+    const sessions: Record<string, string[]> = {};
+    details.sessions = sessions;
+    for (const [name, { changes, newSessions }] of Object.entries(orders)) {
+      await rm(finishSideTurn, { force: true });
+      const side = await runCauseEffect(agents.startTask({ agentId: agent.id, text: `hold-side-turn ${name}` }));
+      const task = () => agents.listTasks(agent.id).tasks.find((candidate) => candidate.id === side.id);
+      await waitFor(`${name}: the side turn to start`, () => task()?.activeTurnId);
+      const before: number = sessionRows(sqlite, main).length;
+      try {
+        for (const change of changes) await change();
+      } finally {
+        writeFileSync(finishSideTurn, "");
+      }
+      await waitFor(`${name}: the side turn to finish`, () => task()?.outcome === "completed");
+      await sendAndWait(profile, agent.id, `main-after-${name}`);
+      await sendAndWait(profile, agent.id, `side-after-${name}`, side.id);
+      const mainRows = sessionRows(sqlite, main);
+      const sideRows = sessionRows(sqlite, side.threadId);
+      sessions[name] = [...mainRows, ...sideRows].map((row) => `${row.session} ${row.state}`);
+      assert.equal(mainRows.length, before + newSessions, `${name}: wrong session count in the main chat.`);
+      assert.equal(sideRows.length, 1 + newSessions, `${name}: wrong session count in the side chat.`);
+      for (const [chat, rows] of Object.entries({ main: mainRows, side: sideRows })) {
+        const prompt = prompts().find((entry) => entry.text.includes(`${chat}-after-${name}`));
+        assert.ok(prompt, `${name}: the ${chat} chat sent no prompt.`);
+        assert.equal(prompt.sessionId, rows.at(-1)?.session);
+        assert.equal(
+          prompt.text.includes(HANDOFF_START),
+          newSessions > 0,
+          `${name}: wrong history in the ${chat} chat.`,
+        );
+        assert.equal(prompt.text.includes(SESSION_RELOAD_NOTE), newSessions === 0, `${name}: wrong restart note.`);
+      }
+    }
+  });
+
   await runCase("antigravity-channel-delta", "antigravity", async (profile, details) => {
     const { agents } = profile;
     const agent = await createAgent(agents, "Gemini reuse", "antigravity");
-    const actor = { id: "local", name: "Alex" };
-    const channelId = randomUUID();
-    await runCauseEffect(
-      agents.channels.command(
-        {
-          type: "save",
-          operationId: randomUUID(),
-          channelId,
-          draft: {
-            name: "reuse",
-            title: "",
-            instructions: "Answer each request.",
-            members: [{ agentId: agent.id }],
-            leadAgentId: agent.id,
-          },
-        },
-        actor,
-      ),
-    );
+    const channelId = await createChannel(agents, agent.id);
     const FIRST = "first-channel-request-7c1e";
     const SECOND = "second-channel-request-9b4d";
     const THIRD = "third-channel-request-usage-drop-2f6a";
     const FOURTH = "fourth-channel-request-usage-high-5d3c";
     const FIFTH = "fifth-channel-request-a81b";
-    const prompts = () => entries<{ sessionId: string; length: number; text: string }>(agyLog);
     const beforeChannel = prompts().length;
-    for (const text of [FIRST, SECOND, THIRD, FOURTH, FIFTH]) {
-      await runCauseEffect(
-        agents.channels.command(
-          {
-            type: "send",
-            operationId: randomUUID(),
-            channelId,
-            text,
-            recipientAgentId: agent.id,
-            replyToMessageId: null,
-            attachmentDraftIds: [],
-          },
-          actor,
-        ),
-      );
-      await waitFor(`the channel prompt with ${text}`, () => prompts().some((prompt) => prompt.text.includes(text)));
-      await waitFor(`the channel task of ${text} to end`, () =>
-        agents.channels.store.tasks(channelId).every((task) => !["queued", "running", "waiting"].includes(task.state)),
-      );
-      await waitFor(`${text}: the queue to be idle`, () => idle(agents, agent.id));
-    }
+    for (const text of [FIRST, SECOND, THIRD, FOURTH, FIFTH]) await sendToChannel(agents, channelId, agent.id, text);
     const first = prompts().find((prompt) => prompt.text.includes(FIRST));
     const second = prompts().find((prompt) => prompt.text.includes(SECOND));
     assert.ok(first && second, "Both channel prompts reached Antigravity.");
@@ -965,16 +1087,42 @@ try {
     assert.equal(prompts().length - beforeChannel, 5, "Each channel message is one prompt, with no summary prompts.");
   });
 
+  await runCase("antigravity-channel-compact-after-restart", "antigravity", async (profile, details) => {
+    const { agents, store } = profile;
+    const agent = await createAgent(agents, "Gemini compact", "antigravity");
+    const channelId = await createChannel(agents, agent.id);
+    await sendToChannel(agents, channelId, agent.id, "channel-request-before-restart-3e8d");
+    const channelThreadId = agents.channels.store.contexts(channelId)[0]?.threadId;
+    assert.ok(channelThreadId, "The member has a channel thread.");
+    const channelSession = () =>
+      store.database.activeProviderSession(channelThreadId, "antigravity")?.externalSessionId;
+    const mainSession = () => store.activeProviderSession(agent.id)?.externalSessionId;
+    const channelBefore = channelSession();
+    const mainBefore = mainSession();
+    assert.ok(channelBefore && mainBefore, "The member has a channel session and a main chat session.");
+
+    const restarted = await profile.restart();
+    assert.equal(channelSession(), channelBefore, "The restart keeps the channel session.");
+    await runCauseEffect(restarted.compactChannelContext(channelId));
+    const channelAfter = channelSession();
+    details.compactedAfterRestart = channelAfter !== undefined && channelAfter !== channelBefore;
+    assert.ok(details.compactedAfterRestart, "After a restart, the channel compaction replaces the channel session.");
+    assert.equal(mainSession(), mainBefore, "The channel compaction keeps the session of the agent's own chat.");
+  });
+
   await runGroupCase(
     "claude-release-ends-process-group",
     "claude",
     (profile) => runCauseEffect(profile.agents.refreshAllAgentRuntimes("now")),
-    { model: CLAUDE_MODEL, clientFactory: (_provider, cli) => new ClaudeStandIn(cli) },
+    {
+      model: CLAUDE_MODEL,
+      clientFactory: (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
+    },
   );
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 9 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 16 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

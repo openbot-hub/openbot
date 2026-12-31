@@ -1,8 +1,15 @@
+import { LOCAL_SERVER_ID, type McpServerConfig, type McpTestResult } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
+import { matchingSourceKeys } from "@openbot/i18n";
 import { ConfirmDialog } from "@openbot/ui";
+import { connectorNeedsAgent } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { AgentUpdateDialog } from "@openbot/ui/features/marketplace/AgentUpdateDialog";
 import { Marketplace } from "@openbot/ui/features/marketplace/Marketplace";
+import "@openbot/ui/features/settings/github-connector.css";
+import "@openbot/ui/features/settings/onepassword-connector.css";
+import "../servers/server-mcp.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
 import type { MarketplaceApp } from "@openbot/ui/features/marketplace/marketplace-model";
 import {
   connectorOpensSetup,
@@ -19,6 +26,7 @@ import { McpSignInPageDialog, McpSignInRelayDialog } from "@openbot/ui/features/
 import { PluginUninstallDialog } from "@openbot/ui/features/settings/PluginUninstallDialog";
 import type { SettingsPageBack } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { useText } from "@openbot/ui/text";
+import { normalizeMessage } from "@openbot/user-errors/reference";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { McpServerControls } from "../servers/McpServerControls";
 import { McpServerForm } from "../servers/McpServerForm";
@@ -40,6 +48,14 @@ export interface MarketplaceModalProps extends MarketplaceControllerProps {
   onBack?: ((back: SettingsPageBack | null) => void) | undefined;
 }
 
+function isGoogleHostRemoved(error: unknown): boolean {
+  return (
+    error !== undefined &&
+    error !== null &&
+    matchingSourceKeys(normalizeMessage(error)).includes("error.backend.googleSignInHostRemoved")
+  );
+}
+
 export function MarketplaceModal(props: MarketplaceModalProps) {
   const { t } = useText();
   const nav = createMarketplaceNavigation();
@@ -57,15 +73,30 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
   const skillConfirmLabel = (confirm: PendingSkillConfirm) =>
     t(confirm.kind === "replace" ? "skill.confirm.replace" : "skill.confirm.remove");
   const skillConfirmTone = (confirm: PendingSkillConfirm) => (confirm.kind === "replace" ? "default" : "destructive");
+  const [hostRemoved, setHostRemoved] = createSignal(false);
+  const signInPluginApp = async (config: McpServerConfig): Promise<McpTestResult> => {
+    setHostRemoved(false);
+    try {
+      const result = await controller.signInPluginApp(config);
+      setHostRemoved(isGoogleHostRemoved(result.error));
+      return result;
+    } catch (cause) {
+      setHostRemoved(isGoogleHostRemoved(cause));
+      throw cause;
+    }
+  };
+  const connectHostAgain = () =>
+    props.pluginServerId === LOCAL_SERVER_ID && hostRemoved() ? () => window.openbot.events.connectAgain() : undefined;
   const [connectWhenReady, setConnectWhenReady] = createSignal<string | null>(null);
   const startConnect = (slug: string) => {
     const model = controller.model;
     const app = model.apps().find((candidate) => candidate.id === slug);
     if (!app || app.status === "connected") return;
     if (app.kind === "connector") {
-      if (app.status !== "idle") return;
-      if (connectorOpensSetup(app)) openAppSetup(nav, app.id);
-      else model.connector(app.connector)?.connect?.();
+      const connector = model.connector(app.connector);
+      const needsAgent = connector !== undefined && connectorNeedsAgent(connector.detail);
+      if (needsAgent || (app.status === "idle" && connectorOpensSetup(app))) openAppSetup(nav, app.id);
+      else if (app.status === "idle") connector?.connect?.();
     } else if (app.kind === "x") nav.go({ kind: "app", id: app.id, setup: true });
     else if (app.kind === "plugin" && model.canConnectApps()) void model.connectApp(app);
   };
@@ -249,6 +280,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
           steps={controller.t3Connect.steps}
           found={controller.t3Connect.found}
           finding={controller.t3Connect.finding}
+          connectedUrls={controller.t3Connect.connectedUrls}
           hostName={props.pluginHostName}
           onContinue={(url) => void controller.continueT3Code(url)}
           onCancel={controller.cancelT3Code}
@@ -272,7 +304,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
             subject={pending.subject}
             flows={pending.flows}
             onTest={controller.testPluginApp}
-            onSignIn={controller.signInPluginApp}
+            onSignIn={signInPluginApp}
             onConnected={(config) => pending.settle(config)}
             onCancel={() => pending.settle(null)}
             onOpenUrl={controller.openPluginUrl}
@@ -280,8 +312,9 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
             signInHostName={props.pluginSignInRelay ? props.pluginHostName : undefined}
             onCancelSignIn={controller.cancelSignIn}
             signInStepper={pending.steps ? <T3CodeSignInStepper steps={pending.steps} /> : undefined}
-            onCopySignInLink={props.pluginHostName ? undefined : controller.copySignInLink()}
+            signInLink={controller.signInLink()}
             onPasteSignInAddress={props.pluginHostName ? undefined : controller.pasteSignInAddress()}
+            onConnectAgain={connectHostAgain()}
             signInExtra={
               <>
                 <Show when={controller.signInHostPage()} keyed>

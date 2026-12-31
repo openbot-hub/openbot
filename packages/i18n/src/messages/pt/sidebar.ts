@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Abas de chats",
   "sidebar.tabs.all": "Todos",
   "sidebar.tabs.edit": "Editar abas",
+  "sidebar.tabs.show": "Mostrar abas",
   "sidebar.order.title": "Ordenar conversas",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Atividade recente",
@@ -50,6 +51,7 @@ export const messages = {
   "sidebar.topbar.forward": "Avançar",
   "sidebar.topbar.forwardTo": "Avançar para {name}",
   "sidebar.empty.noAgents": "Ainda sem agentes",
+  "sidebar.empty.notConnected": "Sem conexão",
   "sidebar.empty.firstAgent": "Crie o seu primeiro agente",
   "sidebar.section.layoutUnsupported": "Este servidor não permite alterar a organização da barra lateral.",
   "sidebar.section.actions": "Ações da pasta",
@@ -140,6 +142,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Precisam de você",
   "sidebar.waiting.label": { one: "Precisa de você, {count} conversa", other: "Precisam de você, {count} conversas" },
+  "sidebar.openRequests.title": "Pedidos em aberto",
+  "sidebar.openRequests.label": {
+    one: "Precisa de você, {count} pedido em aberto",
+    other: "Precisa de você, {count} pedidos em aberto",
+  },
   "sidebar.unread.title": "Não lidas",
   "sidebar.unread.label": { one: "Não lidas, {count} conversa", other: "Não lidas, {count} conversas" },
   "sidebar.unread.actions": "Ações de Não lidas",
@@ -173,6 +180,8 @@ export const messages = {
   "sidebar.delete.title": "Apagar {name}?",
   "sidebar.delete.agentDescription":
     "Isso remove o agente e a conversa dele no OpenBot do app. A fila, as memórias, as rotinas e a área de trabalho dele são excluídas. O histórico guardado separadamente pelo provedor de CLI conectado não é excluído.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "Isso remove o agente e a conversa dele no OpenBot do app. A fila, as memórias, as rotinas e a área de trabalho dele são excluídas. O histórico dos chats guardado pelo provedor de CLI conectado também é excluído. O Codex só arquiva os chats dele, e parte do histórico do provedor pode ficar.",
   "sidebar.delete.channelDescription":
     "Isso interrompe o canal. O histórico dele fica em Canais excluídos, só para visualização. Você pode restaurá-lo de lá. Os agentes membros são mantidos.",
   "sidebar.delete.sectionDescription":

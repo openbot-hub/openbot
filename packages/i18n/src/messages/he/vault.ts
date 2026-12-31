@@ -109,7 +109,7 @@ export const messages = {
     "OpenBot מצפין את הכספת באמצעות אחסון הסודות של המערכת. יש להגדיר מחזיקת מפתחות ולפתוח את העמוד הזה שוב.",
   "vault.unreadableTitle": "OpenBot אינו יכול לקרוא את הכספת",
   "vault.unreadableDescription":
-    "קובץ הכספת נמצא במחשב הזה, אבל OpenBot אינו מצליח לפענח אותו. זה יכול לקרות כששרשרת המפתחות של המערכת משתנה. איפוס הכספת מתחיל מחדש בלי פריטים.",
+    "קובץ הכספת עדיין קיים, אבל OpenBot אינו מצליח לפענח אותו. זה יכול לקרות כשמחזיק המפתחות של המערכת נעול או השתנה. במחשב ששומר את הכספת הזו, יש לבטל את הנעילה שלו, ואז לצאת מ-OpenBot ולפתוח אותו שוב. יש לאפס את הכספת רק אם זה לא עוזר.",
   "vault.link.group": "חשבונות תשלום",
   "vault.link.name": "Link",
   "vault.link.connect": "חיבור",
@@ -123,7 +123,8 @@ export const messages = {
     "הסוכנים לא יוכלו עוד לבקש לשלם עם Link. חשבון Link והכרטיסים שבו נשארים כפי שהם.",
   "vault.reset": "איפוס הכספת",
   "vault.resetTitle": "לאפס את הכספת?",
-  "vault.resetDescription": "OpenBot מוחק את קובץ הכספת ואת כל הפריטים שבו. אי אפשר לבטל את הפעולה.",
+  "vault.resetDescription":
+    "לפני האיפוס, יש לבטל את הנעילה של מחזיק המפתחות של המערכת, ואז לצאת מ-OpenBot ולפתוח אותו שוב. איפוס מוחק את קובץ הכספת ואת כל הפריטים שבו. אי אפשר לבטל את הפעולה.",
   "vault.request.private": "נשמר בכספת שלך. {agent} אינו רואה אותו לעולם.",
   "vault.request.privateUnnamed": "נשמר בכספת שלך. הסוכן אינו רואה אותו לעולם.",
   "vault.request.addLogin": "הוספת התחברות",
@@ -157,6 +158,14 @@ export const messages = {
     two: "הקוד מתחלף כל {count} שניות. האתר מקבל גם את הקוד הקודם.",
     other: "הקוד מתחלף כל {count} שניות. האתר מקבל גם את הקוד הקודם.",
   },
+  "vault.cardLimit.payment": "מגבלה לתשלום (בדולר)",
+  "vault.cardLimit.day": "מגבלה ליום (בדולר)",
+  "vault.cardLimit.overDay": "זה יותר מהמגבלה היומית.",
+  "vault.cardLimit.underPayment": "זה פחות מהתשלום הזה.",
+  "vault.cardPayment.title": "לשלם {amount} ל-{site}?",
+  "vault.cardPayment.noAmount": "לשלם ל-{site}?",
+  "vault.cardPayment.alwaysBody":
+    "הסוכנים משתמשים ב-{card} ב-{site} ובשאר האתרים המאושרים בלי לשאול, עד המגבלות האלה. תשלומים אחרים עדיין ממתינים לאישור שלך בצ'אט.",
   "vault.twoStep.theSite": "האתר",
   "vault.near.tab": "קריפטו",
   "vault.near.name": "ארנק קריפטו",

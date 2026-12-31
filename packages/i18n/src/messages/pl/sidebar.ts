@@ -40,6 +40,7 @@ export const messages = {
   "sidebar.tabs.label": "Karty czatów",
   "sidebar.tabs.all": "Wszystkie",
   "sidebar.tabs.edit": "Edytuj karty",
+  "sidebar.tabs.show": "Pokaż karty",
   "sidebar.order.title": "Sortuj czaty",
   "sidebar.order.manual": "Ręcznie",
   "sidebar.order.recent": "Ostatnia aktywność",
@@ -57,6 +58,7 @@ export const messages = {
   "sidebar.topbar.forward": "Dalej",
   "sidebar.topbar.forwardTo": "Przejdź do {name}",
   "sidebar.empty.noAgents": "Brak agentów",
+  "sidebar.empty.notConnected": "Brak połączenia",
   "sidebar.empty.firstAgent": "Utwórz pierwszego agenta",
   "sidebar.section.layoutUnsupported": "Ten serwer nie obsługuje zmian układu paska bocznego.",
   "sidebar.section.actions": "Akcje folderu",
@@ -175,6 +177,13 @@ export const messages = {
     many: "Potrzebuje cię {count} czatów",
     other: "Potrzebuje cię {count} czatu",
   },
+  "sidebar.openRequests.title": "Otwarte prośby",
+  "sidebar.openRequests.label": {
+    one: "Czeka na ciebie {count} otwarta prośba",
+    few: "Czekają na ciebie {count} otwarte prośby",
+    many: "Czeka na ciebie {count} otwartych próśb",
+    other: "Czeka na ciebie {count} otwartej prośby",
+  },
   "sidebar.unread.title": "Nieprzeczytane",
   "sidebar.unread.label": {
     one: "Nieprzeczytane, {count} czat",
@@ -224,6 +233,8 @@ export const messages = {
   "sidebar.delete.title": "Usunąć {name}?",
   "sidebar.delete.agentDescription":
     "To usunie agenta i jego rozmowę OpenBot z aplikacji. Jego kolejka, wspomnienia, rutyny i obszar roboczy zostaną usunięte. Historia przechowywana osobno przez połączonego dostawcę CLI nie zostanie usunięta.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "To usunie agenta i jego rozmowę OpenBot z aplikacji. Jego kolejka, wspomnienia, rutyny i obszar roboczy zostaną usunięte. Historia jego czatów przechowywana przez połączonego dostawcę CLI też zostanie usunięta. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać.",
   "sidebar.delete.channelDescription":
     "To zatrzyma kanał. Jego historia zostanie w sekcji „Usunięte kanały” tylko do podglądu. Można go stamtąd przywrócić. Agenci należący do kanału zostaną zachowani.",
   "sidebar.delete.sectionDescription":

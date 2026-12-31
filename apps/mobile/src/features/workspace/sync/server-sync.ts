@@ -59,6 +59,7 @@ type SendSync = (message: SyncClientMessage) => void;
 export type ConfirmSync = (serverId: string) => Promise<readonly string[]>;
 
 const MAX_REFUSED_MESSAGES = 3;
+const SETTLE_WAIT_MS = 1_500;
 
 type ScopeCounts = Record<SyncWriteScope, number>;
 
@@ -147,9 +148,9 @@ function seedOfCheckpoint<Entity>(checkpoint: SyncLogCheckpoint<Entity> | null):
 
 export class MobileServerSync {
   readonly #servers = new Map<string, ServerSync>();
-  readonly #confirm: ConfirmSync | null;
+  readonly #confirm: ConfirmSync;
 
-  constructor(confirm: ConfirmSync | null = null) {
+  constructor(confirm: ConfirmSync) {
     this.#confirm = confirm;
   }
 
@@ -218,6 +219,14 @@ export class MobileServerSync {
     server.logSeeds.set(name, checkpoint);
   }
 
+  retainLogs(serverId: string, spec: { readonly name: string }, params: ReadonlySet<string>): void {
+    const server = this.#servers.get(serverId);
+    if (!server) return;
+    const prefix = `${spec.name}:`;
+    for (const name of server.logSeeds.keys())
+      if (name.startsWith(prefix) && !params.has(name.slice(prefix.length))) server.logSeeds.delete(name);
+  }
+
   collectionVersions(
     serverId: string,
     names: ReadonlySet<string> | null = null,
@@ -254,11 +263,18 @@ export class MobileServerSync {
     const client = server?.client;
     if (!server || !client || server.settled[scope] >= server.writes[scope]) return true;
     const target = { ...server.writes };
-    const answered = await client.barrier();
-    if (!answered) return false;
-    for (const settled of SYNC_WRITE_SCOPES)
-      server.settled[settled] = Math.max(server.settled[settled], target[settled]);
-    return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), SETTLE_WAIT_MS);
+    });
+    const barrier = client.barrier().then((settled) => {
+      if (settled)
+        for (const name of SYNC_WRITE_SCOPES) server.settled[name] = Math.max(server.settled[name], target[name]);
+      return settled;
+    });
+    const answered = await Promise.race([barrier, late]);
+    clearTimeout(timer);
+    return answered;
   }
 
   configure(serverId: string, capabilities: readonly string[], send: SendSync): void {
@@ -385,7 +401,7 @@ export class MobileServerSync {
   #reconfirm(serverId: string, server: ServerSync, background: boolean): void {
     const confirm = this.#confirm;
     const send = server.send;
-    if (!confirm || !send || (!server.client && !server.confirmRefused)) return;
+    if (!send || (!server.client && !server.confirmRefused)) return;
     const epoch = server.epoch;
     const current = () =>
       this.#servers.get(serverId) === server && server.epoch === epoch && server.online && server.send === send;

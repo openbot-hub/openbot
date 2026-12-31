@@ -1,7 +1,11 @@
 import {
+  CHAT_BACKDROP_PAUSE_PARAMETER,
+  CHAT_BACKDROP_SCRIPTED_PAUSE_BRIDGE,
+  CHAT_BACKDROP_STATIC_PAUSE_STYLE,
+  CHAT_BACKDROP_STATIC_REST_STYLE,
   CHAT_VISUAL_FRAME_SANDBOX,
   CHAT_VISUAL_NO_DNS_PREFETCH,
-  CHAT_VISUAL_PAGE_LIMIT,
+  CHAT_VISUAL_STANDALONE_PARAMETER,
   CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER,
   CHAT_VISUAL_STATIC_PARAMETER,
   type ChatVisualDocumentOptions,
@@ -9,6 +13,7 @@ import {
   chatVisualDocument,
   withoutResourceHints,
 } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const DOCUMENT_MIME_TYPES = new Set(["text/html", "application/xhtml+xml", "image/svg+xml"]);
@@ -30,8 +35,28 @@ const STATIC_PAGE_POLICY = `sandbox; ${STATIC_PREVIEW_POLICY}`;
 
 export function staticChatVisualOptions(url: URL): ChatVisualDocumentOptions | null {
   if (url.searchParams.get(CHAT_VISUAL_STATIC_PARAMETER) !== "1") return null;
+  const backdrop = url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER);
+  if (backdrop !== null && backdrop !== "still" && backdrop !== "rest") return null;
   const appearance = url.searchParams.get(CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER);
   return appearance === "light" || appearance === "dark" ? { theme: chatVisualAppTheme(appearance), appearance } : {};
+}
+
+export function isBackdropBridgeUrl(url: URL): boolean {
+  return url.searchParams.size === 1 && url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER) === "bridge";
+}
+
+export function backdropPauseHead(url: URL, staticPage: boolean): string {
+  if (staticPage) {
+    const backdrop = url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER);
+    if (backdrop === "still") return CHAT_BACKDROP_STATIC_PAUSE_STYLE;
+    if (backdrop === "rest") return CHAT_BACKDROP_STATIC_REST_STYLE;
+    return "";
+  }
+  return isBackdropBridgeUrl(url) ? CHAT_BACKDROP_SCRIPTED_PAUSE_BRIDGE : "";
+}
+
+export function isStandaloneChatVisual(url: URL): boolean {
+  return url.searchParams.get(CHAT_VISUAL_STANDALONE_PARAMETER) === "1";
 }
 
 export function chatVisualResponse(
@@ -40,7 +65,7 @@ export function chatVisualResponse(
   staticOptions: ChatVisualDocumentOptions | null = null,
   staticPolicy = STATIC_PAGE_POLICY,
 ): Response {
-  if (bytes.byteLength > CHAT_VISUAL_PAGE_LIMIT) return new Response("Not found", { status: 404 });
+  if (bytes.byteLength > PAGE_FILE_LIMIT) return new Response("Not found", { status: 404 });
   const staticPage = staticOptions !== null;
   const html = new TextDecoder().decode(bytes);
   const document = staticPage

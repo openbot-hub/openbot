@@ -97,10 +97,11 @@ export const messages = {
     "OpenBot versleutelt de kluis met de geheimenopslag van het systeem. Stel een sleutelhanger in en open deze pagina daarna opnieuw.",
   "vault.unreadableTitle": "OpenBot kan de kluis niet lezen",
   "vault.unreadableDescription":
-    "Het kluisbestand staat op deze computer, maar OpenBot kan het niet ontsleutelen. Dit kan gebeuren als de sleutelhanger van het systeem verandert. Reset de kluis om opnieuw te beginnen zonder items.",
+    "Het kluisbestand is er nog, maar OpenBot kan het niet ontsleutelen. Dit kan gebeuren als de sleutelhanger van het systeem vergrendeld of veranderd is. Ontgrendel die op de computer die deze kluis bewaart, stop OpenBot daarna en open het opnieuw. Reset de kluis alleen als dat niet helpt.",
   "vault.reset": "Kluis resetten",
   "vault.resetTitle": "De kluis resetten?",
-  "vault.resetDescription": "OpenBot verwijdert het kluisbestand en alle items erin. Je kunt dit niet ongedaan maken.",
+  "vault.resetDescription":
+    "Ontgrendel vóór het resetten de sleutelhanger van het systeem, stop OpenBot daarna en open het opnieuw. Een reset verwijdert het kluisbestand en alle items erin. Je kunt dit niet ongedaan maken.",
   "vault.request.private": "Gaat naar je Kluis. {agent} ziet het nooit.",
   "vault.request.privateUnnamed": "Gaat naar je Kluis. De agent ziet het nooit.",
   "vault.request.addLogin": "Login toevoegen",
@@ -133,6 +134,14 @@ export const messages = {
     one: "De code verandert elke {count} seconde. De site accepteert ook de vorige.",
     other: "De code verandert elke {count} seconden. De site accepteert ook de vorige.",
   },
+  "vault.cardLimit.payment": "Limiet per betaling (USD)",
+  "vault.cardLimit.day": "Limiet per dag (USD)",
+  "vault.cardLimit.overDay": "Dit is meer dan de daglimiet.",
+  "vault.cardLimit.underPayment": "Dit is minder dan deze betaling.",
+  "vault.cardPayment.title": "{amount} betalen aan {site}?",
+  "vault.cardPayment.noAmount": "Betalen aan {site}?",
+  "vault.cardPayment.alwaysBody":
+    "Agents gebruiken {card} op {site} en de andere goedgekeurde sites zonder te vragen, tot deze limieten. Voor andere betalingen krijg je nog steeds een vraag in de chat.",
   "vault.twoStep.theSite": "de site",
   "vault.near.tab": "Crypto",
   "vault.near.name": "Cryptowallet",

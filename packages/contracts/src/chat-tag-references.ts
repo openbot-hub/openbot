@@ -62,6 +62,19 @@ export function serializeChatTagReference(kind: ChatTagKind, name: string, id: s
   return `@[${encodeChatTagComponent(name)}](${kind}+uri:${encodeChatTagComponent(id)})`;
 }
 
+export function withCurrentAgentNames(value: string, agentName: (agentId: string) => string | undefined): string {
+  if (!value.includes("@[")) return value;
+  return value.replace(
+    CHAT_TAG_REFERENCE_PATTERN,
+    (marker, _name: string, kind: string, encoding: string | undefined, encodedId: string) => {
+      if (kind !== "agent") return marker;
+      const id = decodeChatTagComponent(encodedId, encoding !== undefined);
+      const name = agentName(id);
+      return name ? serializeChatTagReference("agent", name, id) : marker;
+    },
+  );
+}
+
 const CHAT_TAG_REFERENCE_AT_START = new RegExp(`^(?:${CHAT_TAG_REFERENCE_PATTERN.source})`, "u");
 
 function chatTagReference(match: RegExpExecArray | RegExpMatchArray): ChatTagReference {
@@ -75,10 +88,12 @@ function chatTagReference(match: RegExpExecArray | RegExpMatchArray): ChatTagRef
 }
 
 export function chatTagReferences(value: string): ChatTagReference[] {
+  if (!value.includes("@[")) return [];
   return [...value.matchAll(CHAT_TAG_REFERENCE_PATTERN)].map(chatTagReference);
 }
 
 export function chatTagReferenceAt(value: string): ChatTagReference | undefined {
+  if (!value.startsWith("@[")) return undefined;
   const match = CHAT_TAG_REFERENCE_AT_START.exec(value);
   return match ? chatTagReference(match) : undefined;
 }
@@ -112,6 +127,7 @@ export function expandChatTagReferences(
   resolveName?: (reference: ChatTagReference) => string | undefined,
   options: { fileHeadings?: boolean } = {},
 ): string {
+  if (!value.includes("@[")) return value;
   const text = { first: value.search(/\S/u), last: value.trimEnd().length, quoteEnd: -1 };
   return value.replace(
     CHAT_TAG_REFERENCE_PATTERN,

@@ -22,6 +22,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot bu adımı ajanına gönderemedi.",
   "error.workflow.agentStepEnded": "Ajana giden mesaj, ajan yanıt vermeden kaldırıldı.",
   "error.workflow.agentStepStopped": "Ajan bu adımı yanıtlamadan durdu. Adımı yeniden çalıştırın.",
+  "error.workflow.questionClosed": "Bu adımın sorusu yanıtlanmadan kapandı. Adımı yeniden çalıştırın.",
   "error.workflow.conditionUnclear": "Model evet ya da hayır yanıtı vermedi.",
   "error.workflow.answerInvalid": "Yanıt bu adımın istediği alanları içermiyordu: {fields}. Adımı yeniden çalıştırın.",
   "error.workflow.answerSetup":
@@ -34,6 +35,9 @@ export const messages = {
     "Önceki bir adım son çalıştığında başarısız oldu veya durduruldu. Önce o adımı yeniden çalıştırın.",
   "error.workflow.checkInvalid": "Bu adımın denetimi geçerli değil. Düzeltin, sonra adımı yeniden çalıştırın.",
   "error.workflow.modelFailed": "Model yanıt veremedi. Adımı yeniden çalıştırın.",
+  "error.workflow.modelNoAnswer":
+    "Model kullanılabilir bir yanıt vermedi. Başka bir model seçin ya da adımı yeniden çalıştırın.",
+  "error.workflow.modelStopped": "Model yanıt vermeden durdu. Adımı yeniden çalıştırın ya da başka bir model seçin.",
   "error.workflow.modelTimedOut":
     "Model zamanında yanıt vermedi. Bu adım için daha düşük bir efor veya daha hızlı bir model seçin, sonra adımı yeniden çalıştırın.",
   "error.workflow.modelToolUse":
@@ -43,6 +47,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Model adımı yalnızca PNG, JPEG, GIF ve WebP resimlerini okuyabilir. Bu türlerden birinde bir resim bağlayın.",
   "error.workflow.modelUnavailable": "Bu adımın modeli kullanılamıyor. Bu adım için başka bir model seçin.",
+  "error.workflow.providerNoSteps":
+    "{provider} iş akışı adımlarını çalıştıramaz. Bu adım için başka bir sağlayıcının modelini seçin.",
   "error.workflow.providerBusy": "Sağlayıcı meşgul. Birkaç dakika bekleyin, sonra adımı yeniden çalıştırın.",
   "error.workflow.providerOffline":
     "OpenBot sağlayıcıya ulaşamadı. İnternet bağlantısını kontrol edin, sonra adımı yeniden çalıştırın.",
@@ -98,6 +104,10 @@ export const messages = {
   "error.workflow.emailRefused": "Posta sunucusu e-postayı reddetti. Adresleri ve e-postanın boyutunu kontrol edin.",
   "error.workflow.emailUncertain":
     "E-posta yolda durdu. Gönderilmiş olabilir. Yeniden denemeden önce Gönderilen klasörüne bakın.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot e-postayı göndermedi, çünkü içinde kayıtlı bir parola veya anahtar var. E-posta Taslaklar klasöründe ve o yerde [redacted] yazıyor. Taslağı kontrol edip oradan gönderin.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot e-postayı göndermedi, çünkü içinde kayıtlı bir parola veya anahtar var. Taslak da kaydedilemedi. Parolayı veya anahtarı iş akışından çıkarıp yeniden deneyin.",
   "error.workflow.emailDisabled":
     "Bu sunucuda e-posta kapalı. Bir sahip veya yönetici bunu sunucu ayarlarından açabilir.",
   "error.workflow.outputConnectionOff":
@@ -116,6 +126,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Bu çıktı için bir depo seçin.",
   "error.workflow.githubItemMissing":
     "Bu çıktının bir sorunu veya çekme isteği yok. Çalıştırmayı bir GitHub olayından başlatın ya da numarayı girdisine yazın.",
+  "error.workflow.githubItemOtherRepository":
+    'GitHub olayı {eventRepository} deposundan geliyor, ancak bu çıktı {repository} olarak ayarlı. Deposunu "Tetikleyiciyle aynı" yapın ya da numarayı girdisine yazın.',
   "error.workflow.githubPullRequestOnly": "Bu eylem yalnızca çekme isteklerinde çalışır.",
   "error.workflow.githubTextMissing": "Bu çıktının gönderecek metni yok. Metni yazan bir adım bağlayın.",
   "error.workflow.githubEventText":
@@ -150,6 +162,8 @@ export const messages = {
     "Bu Higgsfield modeli bir Higgsfield planı gerektirir. higgsfield.ai/pricing adresinden bir plan seçin veya başka bir model seçin.",
   "error.workflow.higgsfieldBlocked":
     "İçerik denetimi durdurduğu için Higgsfield dosyayı oluşturmadı. İstemi veya giriş resimlerini değiştirin, ardından adımı yeniden çalıştırın.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Bu Higgsfield modeli başlangıç veya bitiş karelerini referans medyayla birlikte kullanamaz. Kareleri ya da referansları kaldırın, ardından adımı yeniden çalıştırın.",
   "error.workflow.higgsfieldFailed": "Higgsfield dosyayı oluşturamadı: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield dosyayı zamanında bitirmedi. Adımı yeniden çalıştırmadan önce higgsfield.ai üzerindeki geçmişinize bakın.",

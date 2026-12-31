@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Ist der Schalter schon an, entferne OpenBot mit − aus „Bedienungshilfen“ und füge es erneut hinzu.",
   "computerUse.permission.accessibility.pane": "Bedienungshilfen",
+  "computerUse.permission.accessibility.newName":
+    "In macOS 27 heißt die Seite „Bedienungshilfen“ jetzt „Umgehen von Schutzfunktionen für System und Apps“.",
   "computerUse.error.check": "OpenBot konnte die Computersteuerung nicht prüfen.",
   "computerUse.error.openSettings": "OpenBot konnte die Systemeinstellungen nicht öffnen.",
   "computerUse.error.startDriver": "OpenBot konnte den Treiber für die Computersteuerung nicht starten.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "{permission} verwalten",
   "computerUse.grantLabel": "{permission} erteilen",
   "computerUse.help.title": "{permission} aktivieren",
+  "computerUse.help.macos27Title": "{name} erlauben",
   "computerUse.help.enabled": "{permission} ist aktiv",
   "computerUse.help.enableApp": "Aktiviere den Schalter neben {name}.",
+  "computerUse.help.macos27Drag": "Ziehe {name} in „Umgehen von Schutzfunktionen für System und Apps“.",
+  "computerUse.help.alreadyListed": "Schon in der Liste?",
+  "computerUse.help.resetEntry": "Eintrag zurücksetzen",
+  "computerUse.help.resetDone": "Eintrag gelöscht. Ziehe {name} jetzt in die Liste.",
+  "computerUse.help.resetFailed": "OpenBot konnte den Berechtigungseintrag nicht zurücksetzen.",
   "computerUse.help.ifMissing": "Fehlt die App? Ziehe sie in die Liste.",
   "computerUse.help.select": "Drücke {shortcut}, um einen Bereich auszuwählen.",
   "computerUse.help.reopen": "Wenn macOS dich dazu auffordert, beende und öffne {name} erneut.",

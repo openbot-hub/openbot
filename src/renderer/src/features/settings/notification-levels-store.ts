@@ -1,3 +1,4 @@
+import { withoutStudioProjects } from "@openbot/contracts/game-studio";
 import {
   type AgentNotificationLevelsSnapshot,
   agentNotificationLevelMap,
@@ -10,6 +11,7 @@ import {
   AGENTS_SYNC_COLLECTION,
   NOTIFICATION_LEVELS_SYNC_COLLECTION,
 } from "@openbot/contracts/team-protocol/sync-collections";
+import { ownServerPause } from "@openbot/team-client/notification-rules";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
@@ -70,7 +72,7 @@ export function createNotificationLevelsStore(options: {
     const port = settingsPort().agent;
     try {
       const [agents, levels] = await Promise.all([
-        port.listAgents(serverId),
+        port.listAgents(serverId).then(withoutStudioProjects),
         serverKeepsLevels(server) ? port.listAgentNotificationLevels(serverId) : Promise.resolve(null),
       ]);
       if (generations.get(serverId) !== generation) return;
@@ -133,7 +135,7 @@ export function createNotificationLevelsStore(options: {
       name: server.name,
       logoUrl: server.logoUrl,
       level: server.notificationLevel,
-      muted: server.notificationsMuted,
+      muted: ownServerPause(server) !== null,
       mutedUntil: server.notificationsMutedUntil,
       offline: serverOffline(server),
       deviceOnly: !serverKeepsLevels(server),

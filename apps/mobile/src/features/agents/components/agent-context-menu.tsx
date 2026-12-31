@@ -4,10 +4,14 @@ import { type Href, Link, router } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
+import { useChatRowLight } from "@/features/agents/components/chat-row-activation";
 import { useChatFolderPin } from "@/features/agents/components/use-chat-folder-pin";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
+import { agentDeleteBodyKey } from "@/features/agents/model/agent-delete-text";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useAgentThreadUnread, useMarkAgentThreadsRead } from "@/features/chat/components/use-agent-thread-reads";
+import { usePrimaryAgentAction } from "@/features/servers/model/use-primary-agent";
 import {
   setSyncedNotificationLevels,
   showAgentNotificationLevel,
@@ -43,12 +47,16 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     isPinned,
   );
   const canPublish = useMobileWorkspaceSelector(({ canPublishAgent }) => canPublishAgent(agent.serverId));
-  const isUnread = useAgentUnread(agent.id);
+  const mainChatUnread = useAgentUnread(agent.id);
+  const threadsUnread = useAgentThreadUnread(agent.serverId, agent.id) > 0;
+  const isUnread = mainChatUnread || threadsUnread;
+  const markThreadsRead = useMarkAgentThreadsRead(agent.serverId, agent.id);
   const levels = useSyncedNotificationLevels((state) => state.servers[agent.serverId]);
   const canMute =
     useMobileWorkspaceSelector(({ canSetAgentNotificationLevel }) => canSetAgentNotificationLevel(agent.serverId)) &&
     levels !== undefined;
   const isMuted = levels ? agentNotificationLevelMap(levels).get(agent.id) === "nothing" : false;
+  const { canMakePrimary, makePrimary } = usePrimaryAgentAction(agent);
   const actionPending = useRef(false);
   const { t } = useText();
 
@@ -81,7 +89,8 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
   const handleCopyId = useCallback(() => copyWithHaptic(agentId), [agentId]);
 
   const handleDelete = useCallback(() => {
-    showConfirmSheet(t("mobile.agent.menu.deleteTitle", { name }), t("mobile.agent.menu.deleteBody"), [
+    const body = agentDeleteBodyKey(workspace(), serverId);
+    showConfirmSheet(t("mobile.agent.menu.deleteTitle", { name }), t(body), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -91,13 +100,23 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
         },
       },
     ]);
-  }, [t, name, runAgentAction]);
+  }, [t, name, serverId, workspace, runAgentAction]);
 
   const handleRead = useCallback(() => {
-    if (isUnread) workspace().markAgentRead(agentId);
-    else workspace().markAgentUnread(agentId);
+    if (mainChatUnread) workspace().markAgentRead(agentId);
+    if (threadsUnread)
+      markThreadsRead().catch((error: unknown) => {
+        const text = currentText();
+        showFailureAlert(
+          error,
+          "settings",
+          text.t("mobile.workspace.alert.markAllReadTitle"),
+          text.t("mobile.workspace.alert.markAllReadBody"),
+        );
+      });
+    if (!mainChatUnread && !threadsUnread) workspace().markAgentUnread(agentId);
     void haptics.selection();
-  }, [isUnread, workspace, agentId]);
+  }, [mainChatUnread, threadsUnread, markThreadsRead, workspace, agentId]);
   const handleMute = useCallback(() => {
     void haptics.selection();
     const level = isMuted ? null : "nothing";
@@ -140,6 +159,8 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -154,7 +175,7 @@ function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) 
   };
 }
 
-function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
+function useAgentContextMenu(agent: MobileAgent, dormant: boolean, light: boolean) {
   const { t } = useText();
   const {
     isPinned,
@@ -165,6 +186,8 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -177,6 +200,7 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
     handleDuplicate,
     handleDelete,
   } = useAgentMenuActions(agent, !dormant);
+  if (light) return <Link.Menu>{null}</Link.Menu>;
   return (
     <Link.Menu>
       <Link.MenuAction icon={isUnread ? "envelope.open" : "envelope.badge"} onPress={handleRead}>
@@ -201,6 +225,11 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
           {t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute")}
         </Link.MenuAction>
       ) : null}
+      {canMakePrimary ? (
+        <Link.MenuAction icon="sparkles" onPress={makePrimary}>
+          {t("followUps.makePrimary")}
+        </Link.MenuAction>
+      ) : null}
       <Link.MenuAction icon="eye.slash" onPress={handleHide}>
         {t("mobile.agent.menu.hide")}
       </Link.MenuAction>
@@ -220,9 +249,11 @@ function useAgentContextMenu(agent: MobileAgent, dormant: boolean) {
         <Link.MenuAction icon="plus.square.on.square" onPress={handleDuplicate}>
           {t("mobile.agent.menu.duplicate")}
         </Link.MenuAction>
-        <Link.MenuAction destructive icon="trash" onPress={handleDelete}>
-          {t("common.delete")}
-        </Link.MenuAction>
+        {agent.setupGuide ? null : (
+          <Link.MenuAction destructive icon="trash" onPress={handleDelete}>
+            {t("common.delete")}
+          </Link.MenuAction>
+        )}
       </Link.Menu>
     </Link.Menu>
   );
@@ -245,11 +276,12 @@ export function AgentContextMenuLink({
   dormant?: boolean;
   children: ReactNode;
 }) {
-  const agentContextMenu = useAgentContextMenu(agent, dormant);
+  const light = useChatRowLight(dormant);
+  const agentContextMenu = useAgentContextMenu(agent, dormant, light);
   return (
     <Link href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
-      {preview}
+      {light ? null : preview}
       {agentContextMenu}
     </Link>
   );
@@ -329,6 +361,8 @@ function OpenAgentMenu({
     toggleFolderPin,
     canMute,
     isMuted,
+    canMakePrimary,
+    makePrimary,
     sectionMenu,
     handleRead,
     handlePin,
@@ -346,10 +380,17 @@ function OpenAgentMenu({
     title: t(isMuted ? "mobile.agent.menu.unmute" : "mobile.agent.menu.mute"),
     image: isMuted ? "bell" : "bell.slash",
   };
+  const primaryAction: MenuAction = { id: "primary", title: t("followUps.makePrimary"), image: "sparkles" };
   const publishAction: MenuAction = {
     id: "publish",
     title: t("mobile.agent.publish.title"),
     image: "square.and.arrow.up",
+  };
+  const deleteAction: MenuAction = {
+    id: "delete",
+    title: t("common.delete"),
+    image: "trash",
+    attributes: { destructive: true },
   };
   const actions: MenuAction[] = [
     {
@@ -379,6 +420,7 @@ function OpenAgentMenu({
           attributes: { disabled: !canPin },
         },
     ...(canMute ? [muteAction] : []),
+    ...(canMakePrimary ? [primaryAction] : []),
     { id: "hide", title: t("mobile.agent.menu.hide"), image: "eye.slash" },
     ...sectionMenu.androidActions,
     { id: "info", title: t("mobile.agent.menu.info"), image: "info.circle" },
@@ -390,7 +432,7 @@ function OpenAgentMenu({
         ...(canPublish ? [publishAction] : []),
         { id: "copy", title: t("mobile.agent.menu.copyId"), image: "doc.on.doc" },
         { id: "duplicate", title: t("mobile.agent.menu.duplicate"), image: "plus.square.on.square" },
-        { id: "delete", title: t("common.delete"), image: "trash", attributes: { destructive: true } },
+        ...(agent.setupGuide ? [] : [deleteAction]),
       ],
     },
   ];
@@ -399,6 +441,7 @@ function OpenAgentMenu({
     pin: handlePin,
     "folder-pin": toggleFolderPin,
     mute: handleMute,
+    primary: makePrimary,
     hide: handleHide,
     info: handleInfo,
     copy: handleCopyId,

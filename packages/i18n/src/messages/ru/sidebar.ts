@@ -40,6 +40,7 @@ export const messages = {
   "sidebar.tabs.label": "Вкладки чатов",
   "sidebar.tabs.all": "Все",
   "sidebar.tabs.edit": "Изменить вкладки",
+  "sidebar.tabs.show": "Показать вкладки",
   "sidebar.order.title": "Сортировка чатов",
   "sidebar.order.manual": "Вручную",
   "sidebar.order.recent": "Недавняя активность",
@@ -57,6 +58,7 @@ export const messages = {
   "sidebar.topbar.forward": "Вперёд",
   "sidebar.topbar.forwardTo": "Вперёд к {name}",
   "sidebar.empty.noAgents": "Агентов ещё нет",
+  "sidebar.empty.notConnected": "Нет подключения",
   "sidebar.empty.firstAgent": "Создайте своего первого агента",
   "sidebar.section.layoutUnsupported": "Этот сервер не поддерживает изменение структуры боковой панели.",
   "sidebar.section.actions": "Действия с папкой",
@@ -175,6 +177,13 @@ export const messages = {
     many: "Ждут вас: {count} чатов",
     other: "Ждут вас: {count} чата",
   },
+  "sidebar.openRequests.title": "Открытые запросы",
+  "sidebar.openRequests.label": {
+    one: "Вас ждёт {count} открытый запрос",
+    few: "Вас ждут {count} открытых запроса",
+    many: "Вас ждут {count} открытых запросов",
+    other: "Вас ждут {count} открытого запроса",
+  },
   "sidebar.unread.title": "Непрочитанные",
   "sidebar.unread.label": {
     one: "Непрочитанные: {count} чат",
@@ -224,6 +233,8 @@ export const messages = {
   "sidebar.delete.title": "Удалить {name}?",
   "sidebar.delete.agentDescription":
     "Агент и его диалог в OpenBot будут удалены из приложения. Его очередь, воспоминания, регулярные задачи и рабочее пространство удаляются. История, которую отдельно хранит подключённый CLI-провайдер, не удаляется.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "Агент и его диалог в OpenBot будут удалены из приложения. Его очередь, воспоминания, регулярные задачи и рабочее пространство удаляются. История его чатов, которую хранит подключённый CLI-провайдер, тоже удаляется. Codex только архивирует свои чаты, и часть истории провайдера может остаться.",
   "sidebar.delete.channelDescription":
     "Канал будет остановлен. Его история останется в разделе «Удалённые каналы» только для просмотра, и оттуда канал можно восстановить. Агенты-участники сохраняются.",
   "sidebar.delete.sectionDescription":

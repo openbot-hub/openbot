@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -58,6 +58,8 @@ const credentialsFile = "openbot-messaging-credentials-v1.json";
 const history = join(userData, "provider-handoffs", "conversation.txt");
 await mkdir(join(userData, "provider-handoffs"));
 await writeFile(history, "conversation");
+const studioHistory = join(userData, "app-studio-history", "project.git");
+await mkdir(studioHistory, { recursive: true });
 let now = Date.now();
 let failDatabaseTrash = true;
 let failures = 0;
@@ -99,11 +101,96 @@ const team = new TeamStore(join(userData, TEAM_STORE_FILE));
 await runCauseEffect(team.initialize());
 await runCauseEffect(team.activateAccount(owner));
 const published = await runCauseEffect(team.configureWithAccount("Desktop", owner));
+const unnamedFile = join(root, "unnamed", TEAM_STORE_FILE);
+async function openUnnamed() {
+  const store = new TeamStore(unnamedFile);
+  await runCauseEffect(store.initialize());
+  await runCauseEffect(store.activateAccount(owner));
+  return store;
+}
+async function chosenAndSavedName() {
+  const identity = (await openUnnamed()).getIdentity();
+  return [identity?.chosenServerName, identity?.serverName];
+}
+async function unnamedAgain() {
+  await mkdir(join(root, "unnamed"), { recursive: true });
+  await writeFile(unnamedFile, unnamedContents);
+  return openUnnamed();
+}
+let unnamedContents = JSON.stringify({ version: 2, activeAccountId: null, hosts: [] });
+const unnamed = await runCauseEffect(
+  (await unnamedAgain()).configureWithAccount("OpenBot", owner, null, { automaticName: true }),
+);
+unnamedContents = await readFile(unnamedFile, "utf8");
+assert.deepEqual(await chosenAndSavedName(), [null, "OpenBot"], "an automatic name must not count as chosen");
+await runCauseEffect((await unnamedAgain()).updateIdentity({ appearance: null }));
+assert.deepEqual(await chosenAndSavedName(), [null, "OpenBot"], "a look change must not choose the name");
+await runCauseEffect((await unnamedAgain()).updateIdentity({ serverName: "OpenBot" }));
+assert.deepEqual(await chosenAndSavedName(), ["OpenBot", "OpenBot"], "a typed name must count as chosen");
+await runCauseEffect((await unnamedAgain()).setEnabledOnLaunch(unnamed.serverId, true));
+assert.deepEqual(await chosenAndSavedName(), ["OpenBot", "OpenBot"], "a published server must show its name");
+unnamedContents = unnamedContents.replace(/"serverName":\s*"OpenBot"/u, '"serverName":"Renamed by an older app"');
+await unnamedAgain();
+assert.deepEqual(
+  await chosenAndSavedName(),
+  ["Renamed by an older app", "Renamed by an older app"],
+  "a rename in an older app must show",
+);
 let restarts = 0;
 let permitted = false;
 let user = owner;
 const actions = { team, user: () => user, agents: () => [agent], busy: () => !permitted };
-function localService(state: DefaultServer) {
+const leftId = "agent-6f0c9a51-3f0d-4a55-9a0e-0f1f6b1f7c11";
+const leftFolder = join(home, "OpenBot", "Agents", leftId);
+async function deletedServerWithLeftFolder(name: string, whileDeleted?: () => Promise<void>) {
+  const profile = join(root, name);
+  const removal = join(profile, "agent-folder-removals", `${leftId}.json`);
+  await mkdir(join(profile, "agent-folder-removals"), { recursive: true });
+  await writeFile(join(profile, "openbot.db"), name);
+  await writeFile(
+    removal,
+    JSON.stringify({ version: 1, workspacePath: leftFolder, providers: ["cursor"], noticeShown: false }),
+  );
+  await mkdir(leftFolder, { recursive: true });
+  await writeFile(join(leftFolder, "note.txt"), "left");
+  const leftTeam = new TeamStore(join(profile, TEAM_STORE_FILE));
+  await runCauseEffect(leftTeam.initialize());
+  const leftActions = { ...actions, team: leftTeam, agents: () => [], busy: () => false };
+  let trashed = 0;
+  const open = async () => {
+    const server = new DefaultServer({
+      home,
+      userData: profile,
+      serverFiles: [],
+      trash: (path) => rename(path, join(trash, `${name}-${trashed++}`)),
+      warn: (cause) => assert.fail(String(cause)),
+    });
+    await runCauseEffect(server.load());
+    return server;
+  };
+  await runCauseEffect((await open()).request(leftActions, () => false));
+  await whileDeleted?.();
+  const server = await open();
+  assert.equal(existsSync(removal), false);
+  assert.equal(existsSync(leftFolder), false);
+  return { server, removal, actions: leftActions, database: join(profile, "openbot.db") };
+}
+const leftRestored = await deletedServerWithLeftFolder("left-restored");
+await runCauseEffect(leftRestored.server.recover(leftRestored.actions, () => false, "restore"));
+assert.ok(existsSync(leftRestored.removal));
+assert.equal(await readFile(join(leftFolder, "note.txt"), "utf8"), "left");
+const leftGone = await deletedServerWithLeftFolder("left-gone", () =>
+  rename(leftFolder, join(trash, "closed-by-hand")),
+);
+await runCauseEffect(leftGone.server.recover(leftGone.actions, () => false, "restore"));
+assert.equal(await readFile(leftGone.database, "utf8"), "left-gone");
+const leftDiscarded = await deletedServerWithLeftFolder("left-discarded");
+await runCauseEffect(leftDiscarded.server.recover(leftDiscarded.actions, () => false, "discard"));
+assert.equal(existsSync(leftFolder), false);
+assert.equal(existsSync(leftDiscarded.database), false);
+assert.ok((await readdir(trash)).some((entry) => entry.startsWith("left-discarded-")));
+let removeHost: (hostId: string) => Effect.Effect<void, RemoteWorkflowError> = () => Effect.void;
+function localService(state: DefaultServer, options: Partial<ConstructorParameters<typeof LocalServers>[0]> = {}) {
   return new LocalServers({
     defaultServer: {
       state,
@@ -127,19 +214,21 @@ function localService(state: DefaultServer) {
       registerRetryAfterMs: () => null,
       credential: () => null,
       listMembers: () => Effect.succeed([]),
-      remove: () => Effect.void,
+      remove: removeHost,
       apiOrigin: "https://example.invalid",
       requestAuthorized: () => Effect.die("Unexpected request"),
       downloadAuthorized: () => Effect.die("Unexpected download"),
+      createServerClaim: () => Effect.die("Unexpected server claim"),
     },
     log: { info: () => undefined, warn: () => undefined },
     platform: process.platform,
     telemetryOff: () => false,
+    ...options,
   });
 }
 const local = localService(before);
 await runCauseEffect(local.load());
-setLocalServerAvailable(() => !local.defaultServerDeleted);
+setLocalServerAvailable(() => !before.deleted);
 const routes = { local: () => "desktop", remote: (id: string) => id };
 assert.equal(await routeToServer(LOCAL_SERVER_ID, routes), "desktop");
 await assert.rejects(runCauseEffect(local.delete(LOCAL_SERVER_ID)), /agents/u);
@@ -158,7 +247,19 @@ await Promise.all([
   runCauseEffect(team.setEnabledOnLaunch(published.serverId, true)),
   runCauseEffect(local.delete(LOCAL_SERVER_ID)),
 ]);
-await assert.rejects(runCauseEffect(team.syncRemoteDirectory(published.serverId, [])), /no longer the active/u);
+const lateMember = {
+  membershipId: "late",
+  email: "late@example.invalid",
+  name: null,
+  avatarUrl: null,
+  role: "member" as const,
+  status: "active" as const,
+  createdAt: now,
+};
+await assert.rejects(
+  runCauseEffect(team.syncRemoteDirectory(published.serverId, [lateMember])),
+  /no longer the active/u,
+);
 await assert.rejects(runCauseEffect(local.delete(LOCAL_SERVER_ID)));
 assert.equal(restarts, 1);
 await assert.rejects(routeToServer(LOCAL_SERVER_ID, routes));
@@ -178,6 +279,7 @@ assert.equal(moved.size, 0);
 assert.ok(!existsSync(databasePath));
 assert.ok(!existsSync(join(userData, TEAM_STORE_FILE)));
 assert.ok(!existsSync(history));
+assert.ok(!existsSync(studioHistory));
 assert.ok(!existsSync(join(userData, credentialsFile)));
 assert.equal(await readFile(replaced, "utf8"), "new");
 assert.ok(!existsSync(workspaceFile));
@@ -303,6 +405,7 @@ const restoredCredentials = new MessagingCredentialStore(join(userData, credenti
 await runCauseEffect(restoredCredentials.load());
 assert.equal(restoredCredentials.status("chat"), "saved");
 assert.equal(await readFile(history, "utf8"), "conversation");
+assert.ok(existsSync(studioHistory));
 const verification = spawnSync(process.execPath, [import.meta.filename, "verify", basename(root), agent.id], {
   encoding: "utf8",
 });
@@ -401,6 +504,262 @@ assert.equal(expiryWarnings, 1);
 assert.equal(discarded.deleted, true);
 assert.equal(discarded.recoveryAvailable(owner.id), false);
 await assert.rejects(runCauseEffect(discarded.recover(standaloneActions, () => false, "restore")));
+const sharedProfile = join(root, "shared-profile");
+await mkdir(sharedProfile);
+const sharedDb = join(sharedProfile, "openbot.db");
+await writeFile(sharedDb, "both accounts");
+async function sharedDesktop() {
+  const state = new DefaultServer({
+    home,
+    now: () => now,
+    userData: sharedProfile,
+    serverFiles: [],
+    trash: async () => assert.fail("Unexpected trash"),
+    warn: (cause) => assert.fail(String(cause)),
+  });
+  await runCauseEffect(state.load());
+  const workspace = state.deleted ? join(sharedProfile, "desktop-client") : sharedProfile;
+  const sharedTeam = new TeamStore(join(workspace, TEAM_STORE_FILE));
+  await runCauseEffect(sharedTeam.initialize());
+  await runCauseEffect(sharedTeam.activateAccount(user));
+  const list = new RemoteServerStore({
+    path: join(sharedProfile, "servers.json"),
+    cipher,
+    defaultServerDeleted: state.deleted,
+    leftHost: (accountId) => sharedTeam.leftHost(accountId),
+  });
+  list.openAccount(user.id);
+  const service = localService(state, {
+    registryPath: join(sharedProfile, LOCAL_SERVERS_FILE),
+    defaultServer: {
+      state,
+      owner: { ...actions, team: sharedTeam, agents: () => [] },
+      restartApp: () => {
+        restarts++;
+      },
+    },
+  });
+  await runCauseEffect(service.load());
+  return { team: sharedTeam, state, list, service };
+}
+user = owner;
+const firstOwner = await sharedDesktop();
+const firstHost = await runCauseEffect(firstOwner.team.configureWithAccount("First server", owner));
+assert.equal(firstOwner.team.sharedWithAnotherAccount, false);
+user = other;
+const leaving = await sharedDesktop();
+const secondHost = await runCauseEffect(leaving.team.configureWithAccount("Second server", other));
+assert.equal(leaving.team.sharedWithAnotherAccount, true);
+const sharedManager = new RemoteServerManager(join(sharedProfile, "servers.json"), cipher, account, {
+  localServerShared: () => leaving.team.sharedWithAnotherAccount,
+});
+await runCauseEffect(sharedManager.initialize());
+assert.equal(sharedManager.list()[0]?.sharedWithAnotherAccount, true);
+await runCauseEffect(sharedManager.stop());
+restarts = 0;
+permitted = false;
+await assert.rejects(runCauseEffect(leaving.service.delete(LOCAL_SERVER_ID)), /agents/u);
+assert.equal(leaving.team.getIdentity()?.serverId, secondHost.serverId);
+permitted = true;
+await runCauseEffect(leaving.service.delete(LOCAL_SERVER_ID));
+assert.equal(restarts, 1);
+const offlineRemovals: string[] = [];
+removeHost = (hostId) => {
+  offlineRemovals.push(hostId);
+  return Effect.fail(new RemoteWorkflowError({ cause: new Error("Offline") }));
+};
+const left = await sharedDesktop();
+assert.equal(left.state.deleted, false);
+assert.equal(await readFile(sharedDb, "utf8"), "both accounts");
+assert.equal(left.team.getIdentity(), null);
+assert.equal(left.list.localServerGone, true);
+assert.equal(left.list.activeServerId, "");
+assert.equal(left.service.leftDefault(), true);
+assert.equal(left.service.recoveryAvailable(), false);
+await runCauseEffect(left.service.accountChanged());
+assert.ok(offlineRemovals.length > 0);
+assert.ok(offlineRemovals.every((id) => id === secondHost.serverId));
+assert.equal(left.team.leftHost(other.id)?.serverId, secondHost.serverId);
+const removals: string[] = [];
+removeHost = (hostId) => {
+  removals.push(hostId);
+  return Effect.void;
+};
+user = owner;
+const stays = await sharedDesktop();
+assert.equal(stays.team.getIdentity()?.serverId, firstHost.serverId);
+assert.equal(stays.list.localServerGone, false);
+assert.equal(stays.list.activeServerId, LOCAL_SERVER_ID);
+stays.list.openAccount(other.id);
+assert.equal(stays.list.localServerGone, true);
+stays.list.openAccount(owner.id);
+assert.equal(stays.list.localServerGone, false);
+await runCauseEffect(stays.service.accountChanged());
+assert.deepEqual(removals, [], "another account must not remove the server that this account left");
+user = other;
+const online = await sharedDesktop();
+await runCauseEffect(online.service.accountChanged());
+assert.deepEqual([...new Set(removals)], [secondHost.serverId]);
+assert.equal(online.team.leftHost(other.id)?.serverId, null);
+await runCauseEffect(online.service.recoverDefault("restore"));
+assert.equal(restarts, 2);
+const rejoined = await sharedDesktop();
+assert.equal(rejoined.list.localServerGone, false);
+assert.deepEqual(rejoined.team.getIdentity(), secondHost, "a restored server must keep its identity");
+assert.ok(rejoined.state.shouldRegister(other.id, secondHost.serverId));
+assert.equal(rejoined.state.deleted, false);
+user = owner;
+const beside = await sharedDesktop();
+assert.equal(beside.team.sharedWithAnotherAccount, true, "a restored account must keep its data safe");
+await runCauseEffect(beside.service.delete(LOCAL_SERVER_ID));
+const ownerLeft = await sharedDesktop();
+await runCauseEffect(ownerLeft.service.recoverDefault("restore"));
+const bothRestored = await sharedDesktop();
+assert.ok(bothRestored.state.shouldRegister(owner.id, firstHost.serverId));
+assert.ok(bothRestored.state.shouldRegister(other.id, secondHost.serverId), "each restored server must register again");
+await runCauseEffect(bothRestored.state.registered(firstHost.serverId));
+user = other;
+const again = await sharedDesktop();
+assert.ok(!again.state.shouldRegister(owner.id, firstHost.serverId));
+assert.ok(again.state.shouldRegister(other.id, secondHost.serverId));
+await runCauseEffect(again.service.delete(LOCAL_SERVER_ID));
+removals.length = 0;
+user = owner;
+const last = await sharedDesktop();
+await runCauseEffect(last.service.delete(LOCAL_SERVER_ID));
+const gone = await sharedDesktop();
+assert.equal(gone.state.deleted, true);
+assert.equal(existsSync(sharedDb), false);
+user = other;
+const goneForOther = await sharedDesktop();
+assert.equal(goneForOther.state.leftHost(other.id)?.serverId, secondHost.serverId);
+await runCauseEffect(goneForOther.service.accountChanged());
+assert.deepEqual(removals, [secondHost.serverId], "a full deletion must keep the removal that still waits");
+assert.equal(goneForOther.state.leftHost(other.id), null);
+user = owner;
+const goneForOwner = await sharedDesktop();
+await runCauseEffect(goneForOwner.service.recoverDefault("restore"));
+assert.equal(await readFile(sharedDb, "utf8"), "both accounts");
+const returned = await sharedDesktop();
+assert.equal(returned.team.getIdentity()?.serverId, firstHost.serverId);
+assert.notEqual(returned.team.leftHost(other.id), null);
+const sharedTeamFile = join(sharedProfile, TEAM_STORE_FILE);
+const olderRelease = JSON.parse(await readFile(sharedTeamFile, "utf8"));
+olderRelease.hosts.push(olderRelease.leftHosts[0].host);
+await writeFile(sharedTeamFile, JSON.stringify(olderRelease));
+user = other;
+const upgraded = await sharedDesktop();
+assert.equal(upgraded.team.leftHost(other.id), null);
+assert.equal(upgraded.team.getIdentity()?.serverId, secondHost.serverId);
+for (const { service } of [
+  firstOwner,
+  leaving,
+  left,
+  stays,
+  online,
+  rejoined,
+  beside,
+  ownerLeft,
+  bothRestored,
+  again,
+  last,
+  gone,
+  goneForOther,
+  goneForOwner,
+  returned,
+  upgraded,
+])
+  await runCauseEffect(service.stop());
+const accountServersFile = join(root, "account-servers.json");
+const addressServer = {
+  id: "office",
+  name: "office",
+  apiUrl: "https://office.invalid",
+  username: "person",
+  encryptedToken: "",
+  fingerprint: fingerprint("office"),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+};
+const joinedServer = (id: string) => ({
+  id,
+  name: id,
+  apiUrl: "",
+  username: "",
+  encryptedToken: "",
+  publicKey: `key-${id}`,
+  fingerprint: fingerprint(`key-${id}`),
+  remoteDesktopAvailable: false,
+  role: "member" as const,
+  transport: "webrtc-v2" as const,
+});
+await writeFile(
+  accountServersFile,
+  JSON.stringify({
+    version: 2,
+    activeServerId: "a-2",
+    servers: [addressServer, joinedServer("a-2"), joinedServer("a-1")],
+  }),
+);
+let signedInAccount = "account-a";
+let savedAccounts: Set<string> | null = new Set(["account-b"]);
+async function openAccountServers() {
+  const servers = new RemoteServerManager(accountServersFile, cipher, {
+    ...account,
+    getAccountId: () => signedInAccount,
+    savedAccountIds: () => savedAccounts,
+  });
+  await runCauseEffect(servers.initialize());
+  return servers;
+}
+function changeAccount(servers: RemoteServerManager, accountId: string) {
+  savedAccounts = new Set(["account-a", "account-b"].filter((id) => id !== accountId));
+  signedInAccount = accountId;
+  servers.openSignedInAccount();
+}
+function serversOf(servers: RemoteServerManager) {
+  return servers
+    .list()
+    .map((server) => server.id)
+    .join();
+}
+const accountServers = await openAccountServers();
+assert.equal(accountServers.activeServerId, "a-2");
+const serversOfA = serversOf(accountServers);
+assert.ok(serversOfA.endsWith("a-2,a-1"), serversOfA);
+changeAccount(accountServers, "account-b");
+assert.equal(accountServers.activeServerId, LOCAL_SERVER_ID);
+assert.ok(!serversOf(accountServers).includes("a-"), "a second account must not see the servers of the first");
+assert.ok(serversOf(accountServers).includes("office"), "a server with an address must stay for all accounts");
+await runCauseEffect(accountServers.stop());
+const restartedAccountServers = await openAccountServers();
+assert.ok(!serversOf(restartedAccountServers).includes("a-"));
+changeAccount(restartedAccountServers, "account-a");
+assert.equal(serversOf(restartedAccountServers), serversOfA, "the server order must survive a switch and a restart");
+assert.equal(restartedAccountServers.activeServerId, "a-2");
+savedAccounts = null;
+signedInAccount = "account-b";
+restartedAccountServers.openSignedInAccount();
+signedInAccount = "account-a";
+restartedAccountServers.openSignedInAccount();
+assert.equal(serversOf(restartedAccountServers), serversOfA, "an unknown account list must not delete servers");
+await runCauseEffect(restartedAccountServers.stop());
+const accountStore = new RemoteServerStore({ path: accountServersFile, cipher });
+await runCauseEffect(accountStore.load());
+assert.equal(accountStore.accountId, "account-a");
+assert.equal(accountStore.require("a-1").publicKey, "key-a-1", "the pinned host key must survive a switch");
+const sharingSaved = runCauseEffect(accountStore.setComputerSharing("a-1", "ask"));
+accountStore.openAccount("account-b");
+await Promise.all([sharingSaved, runCauseEffect(accountStore.persist())]);
+assert.equal(accountStore.computerSharing("a-1"), null, "computer sharing must not move to another account");
+await runCauseEffect(accountStore.load());
+accountStore.openAccount("account-a");
+assert.equal(accountStore.computerSharing("a-1"), "ask", "a switch during a write must keep computer sharing");
+accountStore.openAccount("account-b");
+accountStore.keepAccounts(new Set());
+accountStore.openAccount("account-a");
+assert.ok(!accountStore.has("a-1"), "a removed account must not keep its servers");
+
 await writeFile(
   join(out, "report.json"),
   JSON.stringify(
@@ -415,11 +774,14 @@ await writeFile(
       incompleteArchiveSurvivedExpiry: true,
       replacementKeptAfterDiscard: true,
       manualDiscard: true,
+      leftAgentFolder: true,
       retentionDays: 30,
       restarts,
       moved: moved.size,
       retried: failures,
       remainingServers: after.list().length,
+      serversPerAccount: true,
+      automaticServerName: true,
     },
     null,
     2,

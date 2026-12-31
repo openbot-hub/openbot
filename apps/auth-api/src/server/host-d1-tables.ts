@@ -32,7 +32,18 @@ const HOST_D1_TABLE_SPECS: readonly D1SplitTable[] = [
   d1SplitTable(
     "remote_memberships",
     ["membership_id"],
-    ["membership_id", "host_id", "user_id", "role", "status", "created_at", "updated_at", "removed_at", "hidden_at"],
+    [
+      "membership_id",
+      "host_id",
+      "user_id",
+      "role",
+      "status",
+      "created_at",
+      "updated_at",
+      "removed_at",
+      "hidden_at",
+      "guest",
+    ],
   ),
   d1SplitTable(
     "remote_invites",
@@ -189,6 +200,7 @@ const HOST_D1_TABLE_SPECS: readonly D1SplitTable[] = [
       "restore_failures",
       "configuration",
       "delivery_host",
+      "move_due_at",
     ],
   ),
   d1SplitTable("hosting_webhook_deliveries", ["delivery_id"], ["delivery_id", "received_at"]),

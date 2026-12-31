@@ -14,6 +14,11 @@ import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
   AGENT_NOTIFICATION_LEVELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import {
+  CHANNEL_THREADS_CAPABILITY,
+  CHANNEL_THREADS_PAGE_SIZE,
+  CHANNEL_THREADS_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_CAPABILITY, CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import {
@@ -23,6 +28,7 @@ import {
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
   AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
   CHANNELS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
   CRM_CUSTOMERS_SYNC_COLLECTION,
@@ -47,10 +53,12 @@ import type {
   TeamApiSidebarPins,
   TeamApiWorkflows,
 } from "./dependencies";
+import { peerAgent } from "./peer-instructions";
 import { visibleSnapshot } from "./route-agent-hidden";
-import { queueResponse } from "./route-agent-queue";
+import { channelRequestViewFor, queueResponse } from "./route-agent-queue";
 import { isReleasedRoutine } from "./route-agent-routines";
 import { visibleConversationReads } from "./route-agents";
+import { visibleChannelThreads } from "./route-channel-threads";
 import { visiblePeerChannels, visiblePeerChannelsByIds } from "./route-channels";
 import { crmCustomerPage, crmCustomersByIds } from "./route-crm";
 import { peerSidebarPins } from "./route-sidebar-pins";
@@ -77,17 +85,19 @@ export interface TeamSyncSources {
   response(viewer: TeamSyncViewer, method: string, path: string, value: object): unknown;
 }
 
-export function teamSyncSharedKey(viewer: TeamSyncViewer): string {
-  return [
-    viewer.member.role ?? "",
-    String(viewer.protocol),
-    [...viewer.capabilities].sort().join(","),
-    [...viewer.hiddenAgentIds].sort().join(","),
-  ].join("\n");
+const sortedSetKeys = new WeakMap<ReadonlySet<string>, string>();
+
+function sortedSetKey(values: ReadonlySet<string>): string {
+  if (values.size === 0) return "";
+  const cached = sortedSetKeys.get(values);
+  if (cached !== undefined) return cached;
+  const key = [...values].sort().join(",");
+  sortedSetKeys.set(values, key);
+  return key;
 }
 
-export function teamSyncViewerKey(viewer: TeamSyncViewer): string {
-  return `${viewer.member.id}\n${teamSyncSharedKey(viewer)}`;
+export function teamSyncSharedKey(viewer: TeamSyncViewer): string {
+  return `${viewer.member.role ?? ""}\n${viewer.protocol}\n${sortedSetKey(viewer.capabilities)}\n${sortedSetKey(viewer.hiddenAgentIds)}`;
 }
 
 export function teamSyncViewer(viewer: TeamSyncViewer): SyncHubViewer<TeamSyncViewer> {
@@ -173,11 +183,28 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
   const channelRows = (viewer: TeamSyncViewer, channelIds: readonly string[] | null) => {
     const channels = sources.channels();
     if (!channels || !viewer.capabilities.has(CHANNEL_CHATS_CAPABILITY)) return null;
+    const knowsThreads = viewer.capabilities.has(CHANNEL_THREADS_CAPABILITY);
     const visible =
       channelIds === null
-        ? visiblePeerChannels(channels, viewer.member, viewer.hiddenAgentIds)
-        : visiblePeerChannelsByIds(channels, viewer.member, viewer.hiddenAgentIds, channelIds);
+        ? visiblePeerChannels(channels, viewer.member, viewer.hiddenAgentIds, knowsThreads)
+        : visiblePeerChannelsByIds(channels, viewer.member, viewer.hiddenAgentIds, channelIds, knowsThreads);
     return listRows(encodedList(encode(viewer, "GET", CHANNEL_ROUTES.list, visible), null));
+  };
+  const channelThreadRows = (viewer: TeamSyncViewer, threadIds: readonly string[] | null) => {
+    const channels = sources.channels();
+    if (
+      !channels ||
+      !viewer.capabilities.has(CHANNEL_CHATS_CAPABILITY) ||
+      !viewer.capabilities.has(CHANNEL_THREADS_CAPABILITY)
+    )
+      return null;
+    const visible = visibleChannelThreads(channels, viewer.member, viewer.hiddenAgentIds, threadIds);
+    const rows: unknown[] = [];
+    for (let start = 0; start < visible.length; start += CHANNEL_THREADS_PAGE_SIZE) {
+      const threads = visible.slice(start, start + CHANNEL_THREADS_PAGE_SIZE);
+      rows.push(...encodedList(encode(viewer, "POST", CHANNEL_THREADS_ROUTES.list, { threads }), "threads"));
+    }
+    return listRows(rows);
   };
   const workflowRows = (viewer: TeamSyncViewer, summaries: readonly WorkflowSummary[]) =>
     listRows(encodedList(encode(viewer, "POST", WORKFLOWS_ROUTES.list, { workflows: summaries }), "workflows"));
@@ -194,13 +221,27 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
       },
     },
     {
+      name: CHANNEL_THREADS_SYNC_COLLECTION.name,
+      read(viewer) {
+        return channelThreadRows(viewer, null);
+      },
+      readKeys(viewer, _param, keys) {
+        return channelThreadRows(viewer, keys);
+      },
+    },
+    {
       name: AGENTS_SYNC_COLLECTION.name,
       shared: true,
       read(viewer) {
         const rows = () =>
           listRows(
             encodedList(
-              encode(viewer, "GET", TEAM_API_ROUTES.agents.all, withoutWorkflowBuilder(sources.agents().listAgents())),
+              encode(
+                viewer,
+                "GET",
+                TEAM_API_ROUTES.agents.all,
+                withoutWorkflowBuilder(sources.agents().listAgents()).map(peerAgent),
+              ),
               null,
             ),
           );
@@ -214,7 +255,7 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
             .agents()
             .listAgents()
             .filter((agent) => wanted.has(agent.id) && !isWorkflowBuilderAgentId(agent.id));
-          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents), null));
+          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents.map(peerAgent)), null));
         };
         const ready = sources.agentsReady();
         return ready ? ready.then(rows) : rows();
@@ -314,7 +355,12 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
       shared: true,
       read(viewer, agentId) {
         if (!visibleAgent(sources, viewer, agentId)) return null;
-        const snapshot = queueResponse(viewer.protocol, viewer.capabilities, sources.agents().listQueue(agentId));
+        const snapshot = queueResponse(
+          viewer.protocol,
+          viewer.capabilities,
+          sources.agents().listQueue(agentId),
+          channelRequestViewFor(sources.channels(), viewer.member, viewer.hiddenAgentIds),
+        );
         return snapshotRow(encode(viewer, "GET", TEAM_API_ROUTES.agent.queue(agentId), snapshot));
       },
     },

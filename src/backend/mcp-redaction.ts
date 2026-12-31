@@ -1,13 +1,13 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import type { McpKeyValue, McpServerConfig } from "@openbot/contracts/ipc";
 import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
   isSecretName,
   type LogValue,
-  longestSpacedSecretLength,
   longestSpacedValue,
   redactPostText,
   redactText,
   registerSecretValue,
+  secretHoldBackLength,
   toSecretSafeValue,
   wholeTokenMask,
 } from "@openbot/logging";
@@ -20,56 +20,118 @@ export function redactMcpSecrets(text: string, config: McpServerConfig): string 
 }
 
 export function redactMcpValues(text: string, values: Iterable<string>, rules = redactText): string {
-  return rules(maskValues(text, values));
+  return rules(maskWithCompiled(text, compileMask(values)));
 }
 
 export function redactMcpRecord(record: unknown, values: Iterable<string>): LogValue {
-  const known = [...values];
+  const compiled = compileMask(values);
+  const safe = toSecretSafeValue(record);
+  if (!compiled.pattern) return safe;
   const mask = (value: LogValue): LogValue => {
-    if (typeof value === "string") return maskValues(value, known);
+    if (typeof value === "string") return maskWithCompiled(value, compiled);
     if (typeof value === "number") {
-      const masked = maskValues(String(value), known);
-      return masked === String(value) ? value : masked;
+      if (Number.isInteger(value) && value > -100 && value < 1000) return value;
+      const text = String(value);
+      const masked = maskWithCompiled(text, compiled);
+      return masked === text ? value : masked;
     }
     if (Array.isArray(value)) return value.map(mask);
     if (value === null || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [maskValues(key, known), mask(entry)]));
+    const result: { [key: string]: LogValue } = {};
+    for (const [key, entry] of Object.entries(value)) {
+      const maskedKey = maskWithCompiled(key, compiled);
+      const maskedEntry = mask(entry);
+      if (maskedKey === "__proto__") {
+        Object.defineProperty(result, maskedKey, {
+          value: maskedEntry,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      } else {
+        result[maskedKey] = maskedEntry;
+      }
+    }
+    return result;
   };
-  return mask(toSecretSafeValue(record));
+  return mask(safe);
 }
 
 export function redactMcpModelText(text: string, values: Iterable<string>): string {
-  return wholeValueMask(values)(redactPostText(text));
+  const masked = [...values].filter(isMaskedValue);
+  return wholeTokenMask(masked, MASK)(redactPostText(text, masked));
 }
 
 export interface ModelTextMask {
   mask(text: string): string;
-  holdBack: number;
+  readonly holdBack: number;
 }
 
 export function modelTextMask(values: readonly string[]): ModelTextMask {
-  const maskWholeValues = wholeValueMask(values);
+  const masked = values.filter(isMaskedValue);
+  const maskWholeValues = wholeTokenMask(masked, MASK);
+  const longestValue = longestSpacedValue(values);
   return {
-    mask: (text) => maskWholeValues(redactPostText(text)),
-    holdBack: Math.max(longestSpacedSecretLength(), longestSpacedValue(values)),
+    mask: (text) => maskWholeValues(redactPostText(text, masked)),
+    get holdBack() {
+      return Math.max(secretHoldBackLength(), longestValue);
+    },
   };
 }
 
+interface CompiledMask {
+  readonly length: number;
+  readonly values: readonly string[];
+  readonly pattern: RegExp | null;
+}
+
+const MIN_MASKED_VALUE_LENGTH = 4;
 const CONFIG_LITERALS = new Set(["true", "false", "null", "none"]);
+const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\]/gu;
+const EMPTY_MASK_VALUES: readonly string[] = [];
+const compiledMasks = new WeakMap<readonly string[], CompiledMask>();
 
 function isMaskedValue(value: string): boolean {
-  return value.length >= 4 && !CONFIG_LITERALS.has(value.toLowerCase());
+  const length = value.length;
+  if (length < MIN_MASKED_VALUE_LENGTH) return false;
+  if (length > 5) return true;
+  return !CONFIG_LITERALS.has(value.toLowerCase());
 }
 
-function wholeValueMask(values: Iterable<string>): (text: string) => string {
-  return wholeTokenMask([...values].filter(isMaskedValue), MASK);
+function compileMask(values: Iterable<string>): CompiledMask {
+  if (Array.isArray(values)) {
+    const cached = compiledMasks.get(values);
+    if (cached !== undefined && cached.length === values.length) return cached;
+    const compiled = buildMask(values, values.length);
+    compiledMasks.set(values, compiled);
+    return compiled;
+  }
+  return buildMask(values, 0);
 }
 
-function maskValues(text: string, values: Iterable<string>): string {
-  let result = text;
+function buildMask(values: Iterable<string>, length: number): CompiledMask {
+  const filtered: string[] = [];
+  const seen = new Set<string>();
   for (const value of values) {
-    if (!isMaskedValue(value)) continue;
-    result = result.split(value).join(MASK);
+    if (!isMaskedValue(value) || seen.has(value)) continue;
+    seen.add(value);
+    filtered.push(value);
+  }
+  if (filtered.length === 0) return { length, values: EMPTY_MASK_VALUES, pattern: null };
+  const longestFirst = [...filtered].sort((left, right) => right.length - left.length);
+  return {
+    length,
+    values: filtered,
+    pattern: new RegExp(longestFirst.map((value) => value.replace(REGEXP_SPECIAL, "\\$&")).join("|")),
+  };
+}
+
+function maskWithCompiled(text: string, compiled: CompiledMask): string {
+  const pattern = compiled.pattern;
+  if (!pattern || text.length < MIN_MASKED_VALUE_LENGTH || !pattern.test(text)) return text;
+  let result = text;
+  for (const value of compiled.values) {
+    if (result.includes(value)) result = result.split(value).join(MASK);
   }
   return result;
 }
@@ -81,6 +143,10 @@ export function registerMcpSecretValues(config: McpServerConfig): void {
   for (const pair of config.headers) {
     if (isSecretName(pair.key)) registerSecretValue(pair.value);
   }
+}
+
+export function withJsonForms(values: readonly string[]): string[] {
+  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
 }
 
 export function mcpSecretValues(configs: readonly McpServerConfig[]): string[] {
@@ -141,8 +207,104 @@ const USER_PROFILE_VARIABLES = new Set([
   "WINDIR",
 ]);
 
+function isUserProfileVariable(name: string): boolean {
+  return USER_PROFILE_VARIABLES.has(name.toUpperCase());
+}
+
 export function isInheritedProfileValue(name: string, value: string): boolean {
-  return USER_PROFILE_VARIABLES.has(name.toUpperCase()) && process.env[name] === value;
+  return isUserProfileVariable(name) && process.env[name] === value;
+}
+
+export interface WatchedMcpEnvironment {
+  readonly names: readonly string[];
+  readonly values: readonly (string | undefined)[];
+}
+
+const EMPTY_WATCHED_ENVIRONMENT: WatchedMcpEnvironment = { names: [], values: [] };
+
+export function watchedMcpEnvironment(configs: readonly McpServerConfig[]): WatchedMcpEnvironment {
+  let seen: Set<string> | null = null;
+  let names: string[] | null = null;
+  let values: (string | undefined)[] | null = null;
+  const watch = (name: string) => {
+    if (seen?.has(name)) return;
+    if (!seen) {
+      seen = new Set();
+      names = [];
+      values = [];
+    }
+    seen.add(name);
+    names?.push(name);
+    values?.push(process.env[name]);
+  };
+  for (let index = 0; index < configs.length; index += 1) {
+    const config = configs[index];
+    if (!config) continue;
+    for (let i = 0; i < config.envPassthrough.length; i += 1) {
+      const name = config.envPassthrough[i];
+      if (name !== undefined) watch(name);
+    }
+    for (let i = 0; i < config.env.length; i += 1) {
+      const pair = config.env[i];
+      if (pair && isUserProfileVariable(pair.key)) watch(pair.key);
+    }
+  }
+  return names && values ? { names, values } : EMPTY_WATCHED_ENVIRONMENT;
+}
+
+export function isCurrentWatchedEnvironment(environment: WatchedMcpEnvironment): boolean {
+  const { names, values } = environment;
+  for (let index = 0; index < names.length; index += 1) {
+    const name = names[index];
+    if (name !== undefined && process.env[name] !== values[index]) return false;
+  }
+  return true;
+}
+
+function sameStringList(left: readonly string[], right: readonly string[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+function sameKeyValueList(left: readonly McpKeyValue[], right: readonly McpKeyValue[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === b) continue;
+    if (!a || !b || a.key !== b.key || a.value !== b.value) return false;
+  }
+  return true;
+}
+
+export function sameMcpServerConfig(left: McpServerConfig | null, right: McpServerConfig | null): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return (
+    left.id === right.id &&
+    left.name === right.name &&
+    left.transport === right.transport &&
+    left.enabled === right.enabled &&
+    left.command === right.command &&
+    left.workingDirectory === right.workingDirectory &&
+    left.url === right.url &&
+    sameStringList(left.args, right.args) &&
+    sameStringList(left.envPassthrough, right.envPassthrough) &&
+    sameKeyValueList(left.env, right.env) &&
+    sameKeyValueList(left.headers, right.headers)
+  );
+}
+
+export function sameMcpServerConfigList(left: readonly McpServerConfig[], right: readonly McpServerConfig[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (!sameMcpServerConfig(left[index] ?? null, right[index] ?? null)) return false;
+  }
+  return true;
 }
 
 function urlQueryValues(url: string): string[] {

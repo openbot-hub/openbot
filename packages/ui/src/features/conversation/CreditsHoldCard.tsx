@@ -1,23 +1,19 @@
-import type { AgentApproval, CreditsHold, CreditsHoldAction } from "@openbot/contracts/ipc";
+import type { AgentApproval, CreditsHold, CreditsHoldAction, CreditsHoldFree } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
-import { Button, LabelTooltip, LabelTooltipTrigger, toast } from "@openbot/ui";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
+import { Button, CreditCard, LabelTooltip, LabelTooltipTrigger, toast } from "@openbot/ui";
 import { CreditAmount } from "@openbot/ui/features/credits/CreditIcon";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js";
-import type { AgentProfile } from "../../data";
 import { CreditsBuyButton } from "../credits/CreditsRailChip";
+import type { HoldAnswer } from "./answer-hold";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 const THANKS_MS = 1_400;
 const COST_MARK = "";
 const BALANCE_MARK = "";
 
-export type CreditsHoldAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
-
 export interface CreditsHoldControls {
-  agent: (agentId: string) => CreditsHoldAgent | undefined;
   balance: () => number | null | undefined;
   buy: () => void;
   respond: (approval: AgentApproval, action: CreditsHoldAction) => Promise<CreditsHold | null>;
@@ -36,7 +32,7 @@ function WithAmounts(props: { text: string; cost: number; balance: number }) {
         ) : part === BALANCE_MARK ? (
           <CreditAmount credits={props.balance} class="credits-hold-amount" />
         ) : (
-          part
+          part.replace(/ $/, "\u00a0")
         )
       }
     </For>
@@ -55,10 +51,25 @@ function CostLine(props: { hold: CreditsHold }) {
   return <WithAmounts text={text()} cost={props.hold.cost} balance={props.hold.balance ?? 0} />;
 }
 
+function FreeLine(props: { free: CreditsHoldFree }) {
+  const { t } = useText();
+  const text = () => {
+    const { model } = props.free;
+    return model === null
+      ? t("prompt.creditsHold.freeNotForModels", { free: BALANCE_MARK })
+      : t("prompt.creditsHold.freeNotForModel", { free: BALANCE_MARK, model });
+  };
+  return (
+    <span class="credits-hold-line">
+      <WithAmounts text={text()} cost={0} balance={props.free.credits} />
+    </span>
+  );
+}
+
 function OwnLine(props: { cost: number; own: number }) {
   const { t } = useText();
   return (
-    <span class="credits-hold-own">
+    <span class="credits-hold-line">
       <WithAmounts
         text={t("prompt.creditsHold.ownUse", { cost: COST_MARK, balance: BALANCE_MARK })}
         cost={props.cost}
@@ -68,12 +79,21 @@ function OwnLine(props: { cost: number; own: number }) {
   );
 }
 
-export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsHold; controls: CreditsHoldControls }) {
+export function CreditsHoldCard(props: {
+  approval: AgentApproval;
+  hold: CreditsHold;
+  controls: CreditsHoldControls;
+  onHold?: HoldAnswer;
+}) {
   const { t, errorMessage } = useText();
   const [hold, setHold] = createSignal(untrack(() => props.hold));
   const [phase, setPhase] = createSignal<Phase>("held");
   let thanksTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(thanksTimer));
+  let endThanks: (() => void) | undefined;
+  onCleanup(() => {
+    clearTimeout(thanksTimer);
+    endThanks?.();
+  });
   createEffect(
     () => props.hold,
     (next) => {
@@ -98,14 +118,19 @@ export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsH
   };
 
   const thankThen = (action: CreditsHoldAction) => {
+    const keepCard = untrack(() => props.onHold);
     setPhase("thanks");
-    clearTimeout(thanksTimer);
-    thanksTimer = setTimeout(() => {
-      void respond(action).then((still) => {
-        if (still) setHold(still);
-        if (still !== null) setPhase("held");
-      });
-    }, THANKS_MS);
+    keepCard?.(true);
+    const thanked = new Promise<void>((resolve) => {
+      endThanks = resolve;
+      thanksTimer = setTimeout(resolve, THANKS_MS);
+    });
+    void respond(action).then(async (still) => {
+      if (still !== undefined) await thanked;
+      keepCard?.(false);
+      if (still) setHold(still);
+      if (still !== null) setPhase("held");
+    });
   };
 
   createEffect(
@@ -164,6 +189,7 @@ export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsH
       return (
         <>
           <CostLine hold={current} />
+          <Show when={current.free}>{(free) => <FreeLine free={free()} />}</Show>
           <Show when={own()}>{(credits) => <OwnLine cost={current.cost} own={credits()} />}</Show>
         </>
       );
@@ -172,18 +198,9 @@ export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsH
 
   return (
     <UiBlockCard
-      class="approval-card credits-hold-card"
+      class="approval-card"
       status="pending"
-      icon={
-        <AgentAvatar
-          agent={props.controls.agent(props.approval.agentId)}
-          mood={phase() === "thanks" ? "responded" : "working"}
-          workingFaces
-          transition="dissolve"
-          motion="always"
-          class="credits-hold-avatar"
-        />
-      }
+      icon={<CreditCard />}
       title={title()}
       subtitle={subtitle()}
       actions={
@@ -197,7 +214,6 @@ export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsH
               variant="ghost"
               size="sm"
               type="button"
-              class="credits-hold-dont-ask"
               disabled={phase() !== "held"}
               onClick={() => void answer("mute")}
             >
@@ -205,7 +221,7 @@ export function CreditsHoldCard(props: { approval: AgentApproval; hold: CreditsH
             </LabelTooltipTrigger>
           </LabelTooltip>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             type="button"
             disabled={phase() !== "held"}

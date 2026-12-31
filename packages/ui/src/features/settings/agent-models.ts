@@ -9,10 +9,12 @@ import {
   type ClientAgentSummary,
   type CustomProviderSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  fixedModelSettings,
+  isReasoningEffort,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { findModelOption } from "../../components/provider-accounts";
+import { choosableBesidePool, findModelOption, isAgentAccount } from "../../components/provider-accounts";
 
 export type AgentModelsAgent = Pick<
   ClientAgentSummary,
@@ -21,6 +23,7 @@ export type AgentModelsAgent = Pick<
   | "title"
   | "avatarSeed"
   | "avatarHue"
+  | "avatarColor"
   | "avatarUrl"
   | "provider"
   | "model"
@@ -28,7 +31,7 @@ export type AgentModelsAgent = Pick<
   | "providerAccountId"
   | "pendingRuntime"
   | "access"
->;
+> & { hasOwnPicture?: boolean | undefined };
 
 export interface AgentModelsCatalog {
   models: ClientAgentModelOption[];
@@ -40,7 +43,15 @@ export interface AgentModelTarget {
   provider: AgentProviderId;
   model: string;
   reasoningEffort: AgentReasoningEffort;
+  providerAccountId?: string | null;
 }
+
+export type AgentBulkEffort = AgentReasoningEffort | "keep";
+
+export type AgentBulkTarget = Pick<AgentModelTarget, "provider" | "model"> & {
+  reasoningEffort: AgentBulkEffort;
+  providerAccountId?: string | null | undefined;
+};
 
 export interface AgentModelGroup {
   key: string;
@@ -82,6 +93,60 @@ export function supportedEffort(
   return option.defaultReasoningEffort;
 }
 
+export function effortChoices(option: ClientAgentModelOption | undefined): AgentReasoningEffort[] {
+  if (!option || option.reasoningEffortConfigurable === false || fixedModelSettings(option)) return [];
+  return option.supportedReasoningEfforts.length > 1 ? option.supportedReasoningEfforts : [];
+}
+
+function modelIdEffort(option: ClientAgentModelOption | undefined): AgentReasoningEffort | null {
+  const fixed = fixedModelSettings(option)?.effort;
+  if (fixed) return fixed;
+  if (option?.provider !== "opencode") return null;
+  const effort = option.id.slice(option.id.lastIndexOf("/") + 1);
+  return isReasoningEffort(effort) && option.name.endsWith(` (${effort})`) ? effort : null;
+}
+
+function shownEffort(agent: AgentModelsAgent, catalog: AgentModelsCatalog): AgentReasoningEffort | null {
+  const { provider, model, reasoningEffort } = nextAgentRuntime(agent);
+  const option = modelOptionOf(catalog, provider, model);
+  return modelIdEffort(option) ?? (effortChoices(option).length > 0 ? reasoningEffort : null);
+}
+
+function bulkAccountFor(
+  agent: AgentModelsAgent,
+  { provider, providerAccountId }: AgentBulkTarget,
+  catalog: AgentModelsCatalog,
+): string | null | undefined {
+  const status = catalog.status.providers?.find((row) => row.id === provider);
+  if (providerAccountId !== null || !status?.accountPool) return providerAccountId;
+  const current = nextAgentRuntime(agent);
+  const leavesOwnAccount =
+    current.provider === provider &&
+    status.accounts?.some(
+      (account) => isAgentAccount(current.providerAccountId, account.id) && choosableBesidePool(account, provider),
+    );
+  return leavesOwnAccount ? null : undefined;
+}
+
+export function bulkTargetFor(
+  agent: AgentModelsAgent,
+  target: AgentBulkTarget,
+  catalog: AgentModelsCatalog,
+): AgentModelTarget {
+  const { provider, model, reasoningEffort } = target;
+  const providerAccountId = bulkAccountFor(agent, target, catalog);
+  const effort =
+    reasoningEffort === "keep"
+      ? (shownEffort(agent, catalog) ?? nextAgentRuntime(agent).reasoningEffort)
+      : reasoningEffort;
+  return {
+    provider,
+    model,
+    reasoningEffort: supportedEffort(modelOptionOf(catalog, provider, model), effort),
+    ...(providerAccountId === undefined ? {} : { providerAccountId }),
+  };
+}
+
 export function agentModelGroups(agents: readonly AgentModelsAgent[], catalog: AgentModelsCatalog): AgentModelGroup[] {
   const groups = new Map<string, AgentModelGroup>();
   for (const agent of agents) {
@@ -97,43 +162,58 @@ export function agentModelGroups(agents: readonly AgentModelsAgent[], catalog: A
 export function newestModelTarget(
   agents: readonly AgentModelsAgent[],
   catalog: AgentModelsCatalog,
-): AgentModelTarget | null {
+): AgentBulkTarget | null {
   const current = agents.map(agentTarget).find((target) => target !== null);
   if (!current) return null;
   const newest = catalog.models.find((option) => option.provider === current.provider && option.listing !== "kept");
-  if (!newest) return current;
-  return { ...current, model: newest.id, reasoningEffort: supportedEffort(newest, current.reasoningEffort) };
+  return { provider: current.provider, model: newest?.id ?? current.model, reasoningEffort: "keep" };
 }
 
 export function splitByTarget(
   agents: readonly AgentModelsAgent[],
-  target: AgentModelTarget,
+  target: AgentBulkTarget,
   catalog: AgentModelsCatalog,
 ) {
-  const blocksFolderAgents = Boolean(modelOptionOf(catalog, target.provider, target.model)?.workspaceOnlyUnavailable);
+  const option = modelOptionOf(catalog, target.provider, target.model);
+  const blocksFolderAgents = Boolean(option?.workspaceOnlyUnavailable);
+  const keepsEffort = target.reasoningEffort === "keep" && effortChoices(option).length > 0;
   const changing: AgentModelsAgent[] = [];
   let unchanged = 0;
   let blocked = 0;
+  let effortReplaced = 0;
   for (const agent of agents) {
     const current = nextAgentRuntime(agent);
-    if (usesTarget(agent, target)) unchanged++;
+    const next = bulkTargetFor(agent, target, catalog);
+    if (usesTarget(agent, next)) unchanged++;
     else if (blocksFolderAgents && workspaceAccessEnforced(agent) && current.provider !== target.provider) blocked++;
-    else changing.push(agent);
+    else {
+      changing.push(agent);
+      const shown = keepsEffort ? shownEffort(agent, catalog) : null;
+      if (shown && next.reasoningEffort !== shown) effortReplaced++;
+    }
   }
-  return { changing, unchanged, blocked };
+  return { changing, unchanged, blocked, effortReplaced };
 }
 
-export function restoreAgentModel(agent: AgentModelsAgent): AgentModelChange | null {
+export function restoreAgentModel(agent: AgentModelsAgent, accountChanges: boolean): AgentModelChange | null {
   const target = agentTarget(agent);
   if (!target) return null;
-  const providerAccountId = agentNextProviderAccountId(agent) ?? (agent.providerAccountId ? null : undefined);
+  const providerAccountId =
+    agentNextProviderAccountId(agent) ?? (agent.providerAccountId || accountChanges ? null : undefined);
   return { agentId: agent.id, ...target, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-export function usesTarget(agent: AgentModelsAgent, target: AgentModelTarget): boolean {
+export function usesTarget(
+  agent: AgentModelsAgent,
+  target: Omit<AgentModelTarget, "providerAccountId"> & Pick<AgentBulkTarget, "providerAccountId">,
+): boolean {
   const next = nextAgentRuntime(agent);
   return (
-    next.provider === target.provider && next.model === target.model && next.reasoningEffort === target.reasoningEffort
+    next.provider === target.provider &&
+    next.model === target.model &&
+    next.reasoningEffort === target.reasoningEffort &&
+    (target.providerAccountId === undefined ||
+      isAgentAccount(next.providerAccountId, target.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID))
   );
 }
 

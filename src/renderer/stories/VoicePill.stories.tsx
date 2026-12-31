@@ -164,6 +164,26 @@ export const NotUnderstood: Story = {
   },
 };
 
+export const AccountRefused: Story = {
+  args: {
+    muted: true,
+    error: "OpenAI refused this ChatGPT account. Choose another or sign in again.",
+    errorLinks: [
+      { text: "Choose another", onOpen: fn() },
+      { text: "sign in again", onOpen: fn() },
+    ],
+  },
+};
+
+export const CallEnded: Story = {
+  args: {
+    phase: "ended",
+    muted: true,
+    error: "Call ended. Your unsent words are in the message box.",
+    onCycleSpeed: undefined,
+  },
+};
+
 export const ServerOffline: Story = {
   args: {
     phase: "offline",

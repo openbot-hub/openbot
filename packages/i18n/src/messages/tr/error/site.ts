@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ gerçek bir dizin olmalı.",
   "error.site.astroDistOutside": "Astro dist/ proje dizininin içinde kalmalı.",
   "error.site.directoryOutsideRoot": "Site dizinleri kaynak kökünün içinde kalmalı.",
-  "error.site.siteTooLarge": "Sitenin boyutu 2 MB sınırını aşıyor.",
+  "error.site.siteTooLarge": "Sitenin boyutu 25 MB sınırını aşıyor.",
   "error.site.missingIndex": "Site kökü index.html içermeli.",
   "error.site.symlink": "Sembolik bağlantı kullanılamaz: {name}",
   "error.site.unsupportedEntry": "Site girdisi desteklenmiyor: {name}",
@@ -25,14 +25,22 @@ export const messages = {
   "error.site.secretFile": "Kimlik bilgilerine, özel anahtarlara ve sunucu kaynak koduna izin verilmez: {path}",
   "error.site.fileType": "Bu dosya türü kabul edilmez: {path}",
   "error.site.fileOutsideRoot": "Site dosyaları kaynak kökünün içinde kalmalı: {path}",
-  "error.site.fileTooLarge": "Bir dosyanın boyutu 1 MB sınırının üzerinde: {path}",
+  "error.site.fileTooLarge": "Bir dosyanın boyutu 25 MB sınırının üzerinde: {path}",
+  "error.site.uploadReleased":
+    "OpenBot site için ayrılan yeri boşalttı. Bir sonraki yayında yeni bir yükleme başlayacak. {reason}",
+  "error.site.uploadUnconfirmed":
+    "Site listesini kontrol edin. Site yoksa OpenBot’u yeniden başlatmadan aynı yayınlama işlemine başladığınız yerde devam etmeyi deneyin. Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutabilir. Başka bir yayın bu yeri daha erken kullanabilir. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Tamamlanmamış bir yükleme en fazla {minutes} dk. boyunca bir yer tutar ve site listesinde görünmez. Tamamlamak için aynı dosyaları yeniden yayınlayın. {reason}",
+  "error.site.notListedHere":
+    "Bu sunucu bu siteyi bulamıyor. Site başka bir sunucuya veya başka bir OpenBot hesabına ait olabilir, süresi dolmuş ya da silinmiş olabilir. Siteyi yayımlayan sunucudaki bir ajandan isteyin veya yeni bir adreste yeni bir site yayımlayın.",
   "error.site.serverLimit": {
     one: "Bu sunucu {count} etkin site sınırına ulaştı. Başka bir site yayımlamak için bir siteyi silin veya daha fazla site içeren bir plana sahip bulut sunucusu kullanın.",
     other:
       "Bu sunucu {count} etkin site sınırına ulaştı. Başka bir site yayımlamak için bir siteyi silin veya daha fazla site içeren bir plana sahip bulut sunucusu kullanın.",
   },
-  "error.site.sharedLimit":
-    "Hesabınızın planı olmayan sunucuları etkin sitelerini paylaşır ve hepsi kullanımda. Burada bir site yayımlamak için bu sunuculardan birindeki bir siteyi silin, lisansınıza kullanıcı ekleyin veya daha fazla site içeren bir plana sahip bir bulut sunucusu kullanın.",
+  "error.site.sharedLimitLicensed":
+    "Hesabınızın planı olmayan sunucuları etkin sitelerini paylaşır ve hepsi kullanımda. Burada bir site yayımlamak için bu sunuculardan birindeki bir siteyi silin veya daha fazla site içeren bir plana sahip bir bulut sunucusu kullanın.",
   "error.site.accountLimit":
     "Hesabınız tüm sunucularında en fazla sayıda etkin siteye sahip: {count}. Başka bir site yayımlamak için bir siteyi silin.",
   "error.site.unlinkedLimit": {

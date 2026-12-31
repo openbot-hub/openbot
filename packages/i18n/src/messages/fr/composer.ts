@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Vous modifiez un message en attente. Enregistrez ou annulez la modification pour permettre son exécution.",
   "composer.queueEdit.cancel": "Annuler",
+  "composer.queueEdit.discardBody":
+    "Vous modifiez un autre message en attente. Vos modifications non enregistrées de ce message seront perdues.",
   "composer.feedbackFix.body":
     "Correction du rapport #{number}. Envoyez la demande, ou annulez pour garder le rapport tel quel.",
   "composer.feedbackFix.cancel": "Annuler",
@@ -12,6 +14,12 @@ export const messages = {
   "composer.providerWait.offline":
     "{provider} ne peut pas répondre tant que cet ordinateur n’est pas de nouveau en ligne.",
   "composer.providerWait.silent": "{provider} n’a rien envoyé depuis {duration}.",
+  "composer.providerWait.noAnswerTitle": "Pas encore de réponse",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} n’a rien envoyé depuis quelques minutes. Réessayer arrête ce tour et renvoie votre message.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} n’a rien envoyé depuis quelques minutes. Impossible de réessayer, car l’agent a peut-être déjà fait une partie du travail. Attendez ou arrêtez-le.",
+  "composer.providerWait.stop": "Arrêter",
   "composer.notice.dismiss": "Fermer l’erreur",
   "composer.signIn.title": "Connexion requise",
   "composer.signIn.body": "Connectez-vous à {provider} pour envoyer des messages.",
@@ -40,6 +48,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Vous avez utilisé toute la limite de votre forfait {provider}. Vos agents utilisent vos crédits jusqu’à sa réinitialisation {reset}.",
   "composer.usageLimit.creditsTitle": "Crédits utilisés",
+  "composer.usageLimit.groupResets":
+    "Vous avez utilisé toute votre limite {provider} pour {group}. Elle se réinitialise {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Vous avez utilisé toute votre limite {provider} pour {group}. Sélectionnez un autre modèle pour continuer.",
   "composer.usageLimit.resets": "Vous avez utilisé toute votre limite {provider}. Elle se réinitialise {reset}.",
   "composer.usageLimit.selectModel":
     "Vous avez utilisé toute votre limite {provider}. Sélectionnez un autre modèle pour continuer.",
@@ -78,13 +90,18 @@ export const messages = {
   "composer.voice.starting": "Démarrage de l’enregistrement vocal",
   "composer.voice.requesting": "Demande d’accès au microphone",
   "composer.voice.transcribing": "Transcription de la demande vocale",
+  "composer.voice.transcribingPlaceholder": "Transcription de l’enregistrement…",
+  "composer.voice.textAfterStop": "Le texte s’affiche ici quand vous arrêtez l’enregistrement.",
   "composer.voice.start": "Créer une demande à la voix",
   "composer.voice.blocked":
     "L’accès au microphone est bloqué. Autorisez OpenBot à utiliser le microphone dans les réglages du système.",
-  "composer.voice.noMicrophone": "Aucun microphone n’est disponible.",
+  "composer.voice.noMicrophone":
+    "OpenBot n’a trouvé aucun microphone. Branchez-en un et choisissez-le dans les réglages du son. S’il fonctionne dans d’autres apps, autorisez OpenBot dans votre logiciel de sécurité, puis réessayez.",
   "composer.voice.startFailed": "OpenBot n’a pas pu démarrer l’enregistrement vocal.",
   "composer.voice.microphoneUnavailable":
     "OpenBot n’a pas pu ouvrir le microphone. Fermez les autres apps qui l’utilisent, vérifiez qu’il est branché et autorisé dans les réglages du système, puis réessayez.",
+  "composer.voice.microphoneDidNotStart":
+    "Le microphone n’a pas démarré. Fermez les autres apps qui utilisent le microphone ou modifient le son de cet ordinateur, puis réessayez.",
   "composer.voice.transcribeFailed": "OpenBot n’a pas pu transcrire cet enregistrement.",
   "composer.reply.toYou": "Réponse à votre message",
   "composer.reply.toAgent": "Réponse à l’agent",
@@ -96,6 +113,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Joindre à nouveau {name}",
   "composer.placeholder.hostSetup": "Terminez la configuration du fournisseur sur votre hôte pour commencer",
   "composer.placeholder.connectHost": "Connectez-vous à votre hôte pour commencer",
+  "composer.placeholder.sendLater": "Écrivez un message. Il sera envoyé au retour de {server}",
   "composer.placeholder.hostSleeping": "Ce serveur est en veille. Appuyez sur une touche ou cliquez pour le réveiller",
   "composer.placeholder.hostWaking": "Réveil du serveur…",
   "composer.placeholder.cliSetup": "Terminez la configuration de la CLI d’agent pour commencer",
@@ -109,11 +127,13 @@ export const messages = {
     "Message suggéré : {text}. Appuyez sur Tab pour l’utiliser ou sur Échap pour le retirer.",
   "composer.add.label": "Ajouter à la demande",
   "composer.add.files": "Joindre des fichiers",
+  "composer.add.tooltip": "Joindre des fichiers et plus",
   "composer.add.teach": "Enseigner une tâche",
   "composer.add.skill": "Utiliser une compétence",
   "composer.upload.cancel": "Annuler l’envoi",
   "composer.upload.uploading": "Envoi de {name}",
   "composer.upload.progress": "{sent} sur {total}",
+  "composer.upload.stalled": "Aucun progrès. Vérifiez la connexion.",
   "composer.upload.failed": "Échec de l’envoi",
   "composer.upload.retry": "Réessayer {name}",
   "composer.voice.progress": "Téléchargement du modèle vocal {progress} %",
@@ -122,9 +142,23 @@ export const messages = {
   "composer.voice.limitReached":
     "L’enregistrement s’est arrêté à la limite de 10 minutes. Ce que vous avez dit est dans le message.",
   "composer.voice.microphoneStopped": "Le micro s’est arrêté. Ce que vous avez dit jusque-là est dans le message.",
+  "composer.voice.leftChat":
+    "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez. Ce que vous avez dit est dans ce message.",
+  "composer.voice.stopped.limit": "L’enregistrement s’est arrêté à la limite de 10 minutes.",
+  "composer.voice.stopped.microphone": "Le micro s’est arrêté.",
+  "composer.voice.stopped.left": "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez.",
   "composer.voice.languageNotice":
-    "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, utilisez un modèle plus grand ({size}). Le texte s’affiche alors après l’arrêt.",
+    "La dictée installe l’anglais et votre langue choisie par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.liveLanguageNotice":
+    "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
+  "composer.voice.gptLiveNotice":
+    "Cette conversation vocale utilise la voix de cet ordinateur. La voix en direct GPT peut vous parler en temps réel avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont alors envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "La voix en direct GPT est désactivée. Elle vous parle en temps réel avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Utiliser la voix en direct GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "La voix en direct GPT est activée. Elle démarre lors de votre prochaine conversation vocale.",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
   "composer.send.message": "Envoyer le message",
@@ -143,6 +177,7 @@ export const messages = {
   "composer.error.editEnded": "La modification du message en attente est terminée.",
   "composer.error.keepAttachments": "Impossible de conserver ces pièces jointes avec la modification.",
   "composer.error.attachmentLimit": "Vous pouvez joindre au maximum {limit} fichiers.",
+  "composer.error.folderNotAttached": "Impossible de joindre des dossiers : {name}. Joignez les fichiers du dossier.",
   "composer.error.queuedUnavailable": "Ce message en attente n’est plus disponible.",
   "composer.error.holdQueued": "Impossible de réserver le message en attente pour le modifier.",
   "composer.error.cancelEdit": "Impossible d’annuler la modification du message en attente. Réessayez.",
@@ -157,6 +192,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.otherLanguageOffer":
+    "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",
@@ -166,6 +203,7 @@ export const messages = {
     "Ouvrez Paramètres → Système → Son et choisissez votre microphone sous Entrée.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Ouvrez les réglages du son de l’ordinateur et choisissez votre microphone comme périphérique d’entrée.",
+  "composer.voice.dictationFailed": "Impossible de démarrer la dictée.",
   "composer.voice.readFailed": "Impossible de lire la réponse à voix haute.",
   "composer.voice.languageUnsupported":
     "Impossible de lire la réponse à voix haute. Cette langue n’est pas encore disponible.",
@@ -220,6 +258,15 @@ export const messages = {
   "composer.picker.section.tabs": "Onglets du navigateur",
   "composer.picker.section.threads": "Fils",
   "composer.picker.section.messages": "Dans les messages",
+  "composer.runner.label": "S’exécute sur",
+  "composer.runner.menu": "Ordinateur de cette discussion",
+  "composer.runner.copying": "Copie des fichiers {done}/{total}",
+  "composer.runner.offline": "Hors ligne",
+  "composer.runner.update": "Mise à jour requise",
+  "composer.runner.off": "Pas un runner",
+  "composer.runner.noProvider": "Aucun fournisseur d’IA",
+  "composer.runner.removed": "Ordinateur supprimé",
+  "composer.runner.changeFailed": "Impossible de changer d’ordinateur.",
   "composer.token.tab": "Onglet du navigateur {name}",
   "composer.token.thread": "Fil {name}",
   "composer.token.unavailableTab": "Onglet du navigateur fermé {name}",

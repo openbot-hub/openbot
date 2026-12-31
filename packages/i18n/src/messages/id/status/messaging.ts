@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Agen tidak menunjukkan kemajuan dalam waktu lama sehingga OpenBot mengakhiri permintaan ini. Kirim ulang pesan.",
   "status.messaging.noAnswer": "OpenBot selesai tanpa jawaban tertulis.",
+  "status.messaging.answerNotPosted":
+    "Agen sudah selesai, tetapi OpenBot tidak dapat memastikan bahwa jawabannya sudah diposting di sini. Jika Anda tidak melihatnya, kirim ulang pesan Anda.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot tidak dapat memastikan bahwa jawaban ini sudah diposting sehingga penerima mungkin tidak mendapatkannya.",
   "status.messaging.noAgent": "Belum ada agen yang dapat menjawab di sini. Tambahkan Slack Orchestrator di OpenBot.",
   "status.messaging.delegated": "Rekan tim sedang mengerjakannya. Jawaban akan muncul di sini.",
   "status.messaging.delegatedBehindOtherWork":
@@ -33,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Permintaan ini sudah tidak aktif.",
   "status.messaging.onlyRequester": "Hanya {user} yang dapat melakukannya. Host OpenBot juga dapat menjawab.",
   "status.messaging.hostOnly": "Hanya host OpenBot yang dapat menjawab permintaan ini.",
+  "status.messaging.approvalTooLong":
+    "Permintaan ini terlalu panjang untuk ditampilkan di sini. Baca seluruhnya di OpenBot, di host OpenBot, untuk mengizinkannya.",
   "status.messaging.filesSkipped": "Beberapa file tidak terkirim: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Membalas di Slack dan bertanya kepada tim",
@@ -48,24 +54,26 @@ export const messages = {
   "status.messaging.telegramLinked":
     "OpenBot terhubung ke obrolan ini. Sebut {bot} atau balas pesan OpenBot untuk bertanya kepada agen.",
   "status.messaging.telegramNotLinked":
-    "OpenBot belum terhubung ke obrolan ini. Untuk menghubungkannya, buka aplikasi OpenBot, buka Marketplace → Aplikasi → Telegram, lalu pilih Tambahkan ke grup atau Buka obrolan langsung.",
+    "OpenBot belum terhubung ke obrolan ini. Untuk menghubungkannya, buka aplikasi OpenBot, buka Marketplace → Aplikasi → Telegram. Di komputer, pilih dulu Hubungkan Telegram, atau Tautkan obrolan jika sudah ada obrolan yang tertaut. Lalu pilih Tambahkan ke grup atau Buka obrolan langsung.",
   "status.messaging.telegramLinkTaken":
     "Akun OpenBot lain terhubung ke obrolan ini. Untuk menghubungkannya ke OpenBot Anda, putuskan dahulu koneksi di akun lain melalui Marketplace → Aplikasi → Telegram → Putuskan koneksi.",
   "status.messaging.telegramLinkLimit":
     "Jumlah obrolan Telegram di server OpenBot ini sudah mencapai batas. Untuk menghubungkan obrolan ini, putuskan koneksi obrolan lain di OpenBot melalui Marketplace → Aplikasi → Telegram.",
   "status.messaging.telegramLinkExpired":
-    "Tautan ini kedaluwarsa atau sudah digunakan. Di OpenBot, buka Marketplace → Aplikasi → Telegram dan pilih lagi Buka obrolan langsung atau Tambahkan ke grup.",
+    "Tautan ini kedaluwarsa atau sudah digunakan. Di OpenBot, buka Marketplace → Aplikasi → Telegram. Di komputer, pilih dulu Hubungkan Telegram, atau Tautkan obrolan jika sudah ada obrolan yang tertaut. Lalu pilih lagi Buka obrolan langsung atau Tambahkan ke grup.",
   "status.messaging.telegramLinkFailed":
-    "OpenBot gagal menghubungkan obrolan ini. Tunggu beberapa menit. Lalu di OpenBot, buka Marketplace → Aplikasi → Telegram dan pilih lagi Tambahkan ke grup atau Buka obrolan langsung.",
+    "OpenBot gagal menghubungkan obrolan ini. Tunggu beberapa menit. Lalu di OpenBot, buka Marketplace → Aplikasi → Telegram. Di komputer, pilih dulu Hubungkan Telegram, atau Tautkan obrolan jika sudah ada obrolan yang tertaut. Setelah itu, pilih lagi Tambahkan ke grup atau Buka obrolan langsung.",
   "status.messaging.telegramLinkRefusedGroup":
-    "OpenBot gagal menghubungkan grup ini. Tautan mungkin kedaluwarsa, jumlah obrolan di server OpenBot sudah mencapai batas, atau akun OpenBot lain terhubung ke grup ini. Di OpenBot, buka Marketplace → Aplikasi → Telegram dan pilih Tambahkan ke grup lagi.",
+    "OpenBot gagal menghubungkan grup ini. Tautan mungkin kedaluwarsa, jumlah obrolan di server OpenBot sudah mencapai batas, atau akun OpenBot lain terhubung ke grup ini. Di OpenBot, buka Marketplace → Aplikasi → Telegram. Di komputer, pilih dulu Hubungkan Telegram, atau Tautkan obrolan jika sudah ada obrolan yang tertaut. Lalu pilih lagi Tambahkan ke grup.",
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "Membalas di Telegram dan bertanya kepada tim",
   "status.messaging.whatsappGroupFailed": "Saya gagal menyelesaikan permintaan Anda.",
   "status.messaging.whatsappNoAgent":
-    "Belum ada agen yang dapat menjawab di sini. Tambahkan WhatsApp Orchestrator di OpenBot.",
+    "Belum ada agen yang dapat menjawab di sini. Di OpenBot, buka Marketplace > Aplikasi > WhatsApp dan tambahkan WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "Balas 1 untuk menyetujui atau 2 untuk menolak.",
+  "status.messaging.whatsappDenyMenu": "Balas 2 untuk menolak.",
   "status.messaging.whatsappStopMenu": "Balas stop untuk menghentikan.",
+  "status.messaging.whatsappQuotedMedia": "Lampiran",
   "status.messaging.whatsappPairingCode":
     "Nomor ini hanya menjawab orang yang diizinkan pemiliknya. Berikan kode ini kepada pemilik: {code}",
   "status.messaging.whatsappPairingApproved": "Anda kini dapat mengirim permintaan ke nomor ini.",

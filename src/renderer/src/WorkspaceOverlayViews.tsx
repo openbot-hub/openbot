@@ -1,12 +1,11 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
-import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { SettingsPageBack } from "@openbot/ui/features/settings/SettingsDialogShell";
 import type { ComponentProps } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
+import { createMemo, createSignal, omit, onSettled, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
@@ -14,7 +13,12 @@ import type { ConnectorRegistry } from "./features/connectors/connector-registry
 import { useConversationController } from "./features/conversation/conversation-controller-context";
 import { conversationPort } from "./features/conversation/conversation-port";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
-import { canManageStorage, serverHasBackgroundProcesses, serverHasStorage } from "./features/files/storage-usage";
+import {
+  canManageStorage,
+  serverHasBackgroundProcesses,
+  serverHasRetention,
+  serverHasStorage,
+} from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
 import type { ServerUpdateOptions } from "./features/servers/ServerUpdatePanel";
 import {
@@ -22,6 +26,7 @@ import {
   remoteUpdateServer,
   serverCanAdminister,
   serverCanManageMcp,
+  serverMacAppsUnavailable,
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./features/servers/server-capabilities";
@@ -34,6 +39,7 @@ import {
   marketplacePluginsForServer,
 } from "./features/settings/marketplace-plugin-source";
 import { matchesShortcut } from "./keyboard-shortcut-preference";
+import { LatePage, LateWindow } from "./LateScreen";
 import {
   AgentTemplateInstall,
   GlobalSearch,
@@ -46,14 +52,14 @@ export function JoinServerOverlay(props: { open: boolean } & ComponentProps<type
   const dialog = omit(props, "open");
   return (
     <Show when={props.open}>
-      <Loading>
+      <LateWindow onClose={props.onClose}>
         <JoinServerDialog {...dialog} />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
 
-export function MarketplaceOverlay(props: {
+interface MarketplaceOverlayProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBack?: ((back: SettingsPageBack | null) => void) | undefined;
@@ -78,7 +84,18 @@ export function MarketplaceOverlay(props: {
   mcpSignInRequest?: string | null | undefined;
   onMcpSignInRequestHandled?: (() => void) | undefined;
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
-}) {
+}
+
+export function MarketplaceOverlay(props: MarketplaceOverlayProps) {
+  const content = omit(props, "open");
+  return (
+    <Show when={props.open}>
+      <MarketplaceOverlayContent {...content} />
+    </Show>
+  );
+}
+
+function MarketplaceOverlayContent(props: Omit<MarketplaceOverlayProps, "open">) {
   const controller = useConversationController();
   const manage = createMemo(() => serverCanAdminister(props.server, "skills-admin-v1"));
   const pluginServerId = createMemo(() => (serverCanManageMcp(props.server) ? props.server.id : undefined));
@@ -115,16 +132,15 @@ export function MarketplaceOverlay(props: {
       !controller.editingDeliveryId(),
   );
   const [pluginCatalogSettled, setPluginCatalogSettled] = createSignal(false);
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) return;
-      setPluginCatalogSettled(false);
-      void loadMarketplacePlugins((props.calls ?? desktopMarketplaceCalls()).pluginCatalog).then(() =>
-        setPluginCatalogSettled(true),
-      );
-    },
-  );
+  onSettled(() => {
+    let active = true;
+    void loadMarketplacePlugins((props.calls ?? desktopMarketplaceCalls()).pluginCatalog).then(() => {
+      if (active) setPluginCatalogSettled(true);
+    });
+    return () => {
+      active = false;
+    };
+  });
   const plugins = createMemo(() => marketplacePluginsForServer(props.server));
   const initialPluginSlug = createMemo(() => {
     const slug = props.pluginSlug ?? undefined;
@@ -139,77 +155,76 @@ export function MarketplaceOverlay(props: {
     props.onOpenChange(false);
   };
 
+  const changeOpen = (open: boolean) => {
+    if (!open) {
+      props.onPluginSlugConsumed();
+      props.onMarketplaceListingConsumed?.();
+      props.onMcpInstallConsumed?.();
+    }
+    props.onOpenChange(open);
+  };
+
   return (
-    <Show when={props.open}>
-      <Loading>
-        <MarketplaceModal
-          open={true}
-          calls={props.calls}
-          macOS={props.macOS}
-          macAppsUnavailable={
-            props.server?.kind === "remote"
-              ? serverSupportsCapability(props.server, MAC_APPS_LIMIT_CAPABILITY)
-              : props.macOS === false
-          }
-          connectors={props.connectors}
-          agents={manage() ? props.agents : []}
-          activeAgentId={manage() ? props.activeAgentId : ""}
-          hostServerId={remoteAdminServer(props.server, "skills-admin-v1")?.id}
-          agentServerId={remoteAdminServer(props.server, "agent-install-v1")?.id}
-          agentUpdateServerId={remoteAdminServer(props.server, "agent-update-v1")?.id}
-          xApp={manage() && serverCanAdminister(props.server, "agent-install-v1")}
-          githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
-          skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
-          onOpenChange={(open) => {
-            if (!open) {
-              props.onPluginSlugConsumed();
-              props.onMarketplaceListingConsumed?.();
-              props.onMcpInstallConsumed?.();
-            }
-            props.onOpenChange(open);
-          }}
-          onBack={props.onBack}
-          onTrySkill={
-            composerFree()
-              ? (agentId, skill) => appendExample(agentId, (target) => controller.appendSkillExample(target, skill))
-              : undefined
-          }
-          onCreateSkill={
-            composerFree()
-              ? (agentId) => appendExample(agentId, (target) => controller.startSkillCreation(target))
-              : undefined
-          }
-          onAgentInstalled={props.onAgentInstalled}
-          plugins={plugins()}
-          initialPluginSlug={initialPluginSlug()}
-          initialPluginConnect={props.pluginConnect}
-          onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
-          initialListing={props.marketplaceListing ?? undefined}
-          onInitialListingConsumed={props.onMarketplaceListingConsumed}
-          initialMcpInstall={pluginServerId() ? (props.mcpInstall ?? undefined) : undefined}
-          onInitialMcpInstallConsumed={props.onMcpInstallConsumed}
-          pluginServerId={pluginServerId()}
-          pluginsBlocked={pluginsBlocked()}
-          pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
-          mcpToolRuntimeNote={props.mcpToolRuntimeNote}
-          mcpSignInRequest={props.mcpSignInRequest}
-          onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
-          onMcpSignIns={props.onMcpSignIns}
-          pluginHostName={pluginHostName()}
-          pluginSignInRelay={pluginSignInRelay()}
-          pluginHostView={pluginHostView()}
-          pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
-          pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
-          t3CodeFind={serverCanAdminister(props.server, "t3-code-v1")}
-          onRunPluginPrompt={
-            composerFree()
-              ? (agentId, prompt) =>
-                  appendExample(agentId, (target) => controller.appendPluginPrompt(target, prompt.text))
-              : undefined
-          }
-        />
-      </Loading>
-    </Show>
+    <LatePage onClose={() => changeOpen(false)}>
+      <MarketplaceModal
+        open={true}
+        calls={props.calls}
+        macOS={props.macOS}
+        macAppsUnavailable={serverMacAppsUnavailable(props.server, props.macOS)}
+        connectors={props.connectors}
+        agents={manage() ? props.agents : []}
+        activeAgentId={manage() ? props.activeAgentId : ""}
+        hostServerId={remoteAdminServer(props.server, "skills-admin-v1")?.id}
+        agentServerId={remoteAdminServer(props.server, "agent-install-v1")?.id}
+        agentUpdateServerId={remoteAdminServer(props.server, "agent-update-v1")?.id}
+        xApp={manage() && serverCanAdminister(props.server, "agent-install-v1")}
+        githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
+        skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
+        newAgentSkills={manage() && serverCanAdminister(props.server, "new-agent-skills-v1")}
+        onOpenChange={changeOpen}
+        onBack={props.onBack}
+        onTrySkill={
+          composerFree()
+            ? (agentId, skill) => appendExample(agentId, (target) => controller.appendSkillExample(target, skill))
+            : undefined
+        }
+        onCreateSkill={
+          composerFree()
+            ? (agentId) => appendExample(agentId, (target) => controller.startSkillCreation(target))
+            : undefined
+        }
+        onAgentInstalled={props.onAgentInstalled}
+        plugins={plugins()}
+        initialPluginSlug={initialPluginSlug()}
+        initialPluginConnect={props.pluginConnect}
+        onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
+        initialListing={props.marketplaceListing ?? undefined}
+        onInitialListingConsumed={props.onMarketplaceListingConsumed}
+        initialMcpInstall={pluginServerId() ? (props.mcpInstall ?? undefined) : undefined}
+        onInitialMcpInstallConsumed={props.onMcpInstallConsumed}
+        pluginServerId={pluginServerId()}
+        pluginsBlocked={pluginsBlocked()}
+        pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
+        mcpToolRuntimeNote={props.mcpToolRuntimeNote}
+        mcpSignInRequest={props.mcpSignInRequest}
+        onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
+        onMcpSignIns={props.onMcpSignIns}
+        pluginHostName={pluginHostName()}
+        pluginSignInRelay={pluginSignInRelay()}
+        pluginHostView={pluginHostView()}
+        pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
+        pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
+        t3CodeFind={serverCanAdminister(props.server, "t3-code-v1")}
+        openbotMcp={serverCanAdminister(props.server, "openbot-mcp-v1")}
+        notionWebhooks={serverCanAdminister(props.server, "events-v1")}
+        onRunPluginPrompt={
+          composerFree()
+            ? (agentId, prompt) =>
+                appendExample(agentId, (target) => controller.appendPluginPrompt(target, prompt.text))
+            : undefined
+        }
+      />
+    </LatePage>
   );
 }
 
@@ -224,7 +239,7 @@ export function SharedAgentInstallOverlay(props: {
   return (
     <Show when={props.templateId}>
       {(templateId) => (
-        <Loading>
+        <LateWindow onClose={props.onClose}>
           <AgentTemplateInstall
             templateId={templateId()}
             server={remoteAdminServer(props.server, "agent-install-v1")}
@@ -233,7 +248,7 @@ export function SharedAgentInstallOverlay(props: {
             onClose={props.onClose}
             onInstalled={props.onInstalled}
           />
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );
@@ -243,11 +258,12 @@ export function ServerSettingsOverlay(
   props: Omit<ServerSettingsModalProps, "storage" | "hostUpdate"> & {
     storage: Omit<ServerStorageOptions, "canManage">;
     hostUpdate: ServerUpdateOptions;
+    onClose: () => void;
   },
 ) {
-  const modal = omit(props, "storage", "hostUpdate");
+  const modal = omit(props, "storage", "hostUpdate", "onClose");
   return (
-    <Loading>
+    <LateWindow open={props.open} onClose={props.onClose}>
       <ServerSettingsModal
         {...modal}
         storage={
@@ -256,6 +272,7 @@ export function ServerSettingsOverlay(
                 ...props.storage,
                 canManage: canManageStorage(props.server),
                 backgroundProcesses: serverHasBackgroundProcesses(props.server),
+                retention: serverHasRetention(props.server),
               }
             : undefined
         }
@@ -269,17 +286,17 @@ export function ServerSettingsOverlay(
             : undefined
         }
       />
-    </Loading>
+    </LateWindow>
   );
 }
 
-export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch>) {
+export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch> & { open: boolean }) {
   const search = omit(props, "open");
   return (
     <Show when={props.open}>
-      <Loading>
-        <GlobalSearch open={true} {...search} isToggleShortcut={(event) => matchesShortcut(event, "globalSearch")} />
-      </Loading>
+      <LateWindow onClose={() => props.onOpenChange(false)}>
+        <GlobalSearch {...search} isToggleShortcut={(event) => matchesShortcut(event, "globalSearch")} />
+      </LateWindow>
     </Show>
   );
 }

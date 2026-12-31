@@ -1,12 +1,11 @@
 import type { UpdateStatus } from "@openbot/contracts/ipc";
-import { isUpdateActivePhase, isUpdateBusyPhase } from "@openbot/contracts/ipc";
+import { isUpdateBusyPhase } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source-english";
 import { currentText, type TextValue } from "../../text";
 
 export interface UpdateStatusPresentation {
   actionLabel: string;
-  available: boolean;
   busy: boolean;
   detail: string;
   supported: boolean;
@@ -14,11 +13,19 @@ export interface UpdateStatusPresentation {
 }
 
 export function needsManualDownload(status: UpdateStatus): boolean {
+  if (status.managedByHost) return false;
+  if (status.phase === "ready") return status.message === sourceText("error.update.notInstalledAgain");
   return (
-    !status.managedByHost &&
     status.phase === "error" &&
     status.errorCode === "install_failed" &&
     status.message === sourceText("error.update.macSignatureRejected")
+  );
+}
+
+export function waitsForIdleInstall(status: UpdateStatus): boolean {
+  const restart = status.idleRestart;
+  return (
+    status.phase === "ready" && !status.managedByHost && restart?.target === "update" && restart.error === undefined
   );
 }
 
@@ -26,7 +33,6 @@ export function presentUpdateStatus(
   status: UpdateStatus,
   text: Pick<TextValue, "t" | "format"> = currentText(),
 ): UpdateStatusPresentation {
-  const available = isUpdateActivePhase(status.phase);
   const busy = isUpdateBusyPhase(status.phase);
   const managed = status.managedByHost === true;
   let actionLabel: AppTextKey = "update.action.check";
@@ -42,7 +48,7 @@ export function presentUpdateStatus(
       actionLabel = "update.action.downloading";
       break;
     case "ready":
-      actionLabel = "update.action.restart";
+      actionLabel = needsManualDownload(status) ? "update.required.download" : "update.action.restart";
       break;
     case "installing":
       actionLabel = "update.action.restarting";
@@ -62,7 +68,6 @@ export function presentUpdateStatus(
 
   return {
     actionLabel: text.t(managed ? "update.managedByHost" : actionLabel),
-    available,
     busy,
     detail,
     supported: status.phase !== "unsupported",

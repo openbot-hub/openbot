@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Tab obrolan",
   "sidebar.tabs.all": "Semua",
   "sidebar.tabs.edit": "Edit tab",
+  "sidebar.tabs.show": "Tampilkan tab",
   "sidebar.order.title": "Urutkan obrolan",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Aktivitas terbaru",
@@ -47,6 +48,7 @@ export const messages = {
   "sidebar.topbar.forward": "Maju",
   "sidebar.topbar.forwardTo": "Maju ke {name}",
   "sidebar.empty.noAgents": "Belum ada agen",
+  "sidebar.empty.notConnected": "Tidak terhubung",
   "sidebar.empty.firstAgent": "Buat agen pertama Anda",
   "sidebar.section.layoutUnsupported": "Server ini tidak mendukung perubahan tata letak bilah sisi.",
   "sidebar.section.actions": "Tindakan folder",
@@ -125,6 +127,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Perlu perhatian Anda",
   "sidebar.waiting.label": { other: "Perlu perhatian Anda, {count} obrolan" },
+  "sidebar.openRequests.title": "Permintaan terbuka",
+  "sidebar.openRequests.label": { other: "Membutuhkan Anda, {count} permintaan terbuka" },
   "sidebar.unread.title": "Belum dibaca",
   "sidebar.unread.label": { other: "Belum dibaca, {count} obrolan" },
   "sidebar.unread.actions": "Tindakan untuk yang belum dibaca",
@@ -149,6 +153,8 @@ export const messages = {
   "sidebar.delete.title": "Hapus {name}?",
   "sidebar.delete.agentDescription":
     "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat yang disimpan secara terpisah oleh penyedia CLI yang terhubung tidak dihapus.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "Tindakan ini menghapus agen dan percakapan OpenBot-nya dari aplikasi. Antrean, memori, rutinitas, dan ruang kerjanya dihapus. Riwayat obrolannya yang disimpan oleh penyedia CLI yang terhubung juga dihapus. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada.",
   "sidebar.delete.channelDescription":
     "Tindakan ini menghentikan saluran. Riwayatnya tetap tersedia di Saluran yang dihapus hanya untuk pratinjau. Anda dapat memulihkannya dari sana. Agen anggota tetap ada.",
   "sidebar.delete.sectionDescription":

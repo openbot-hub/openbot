@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";
 
 export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
 
@@ -40,6 +40,7 @@ export interface McpServerConfig {
 export interface McpTestResult {
   toolCount: number;
   error: string | null;
+  providerNote?: string;
 }
 
 export interface McpConfigErrors {
@@ -150,6 +151,12 @@ export function isMcpHeaderName(key: string): boolean {
   return !name || /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name);
 }
 
+const MCP_CREDENTIAL_HEADER = /auth|key|token|secret/i;
+
+export function hasMcpCredentialHeader(config: Pick<McpServerConfig, "headers">): boolean {
+  return config.headers.some(({ key, value }) => MCP_CREDENTIAL_HEADER.test(key) && value.trim().length > 0);
+}
+
 export function mcpConfigIsValid(config: McpServerConfig): boolean {
   return Object.keys(mcpConfigErrors(config)).length === 0;
 }
@@ -195,7 +202,12 @@ export function isMcpServerConfig(value: unknown): value is McpServerConfig {
 }
 
 export function isMcpTestResult(value: unknown): value is McpTestResult {
-  return isDynamicRecord(value) && isToolCount(value.toolCount) && isErrorText(value.error);
+  return (
+    isDynamicRecord(value) &&
+    isToolCount(value.toolCount) &&
+    isErrorText(value.error) &&
+    (value.providerNote === undefined || (value.providerNote !== null && isErrorText(value.providerNote)))
+  );
 }
 
 export function decodeMcpServerConfigs(value: unknown): McpServerConfig[] {
@@ -330,6 +342,11 @@ export function decodeMcpSignInPage(value: unknown): string | null {
   return value;
 }
 
+export function decodeMcpSignInLinkReady(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid MCP server response.");
+  return value;
+}
+
 export function decodeMcpSignInAppState(value: unknown): McpSignInAppState {
   if (
     !isDynamicRecord(value) ||
@@ -389,11 +406,5 @@ function isErrorText(value: unknown): value is string | null {
 
 function isHttpUrl(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > INPUT_LIMITS.mcpUrl) return false;
-  try {
-    const { protocol } = new URL(trimmed);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
+  return trimmed.length <= INPUT_LIMITS.mcpUrl && parseHttpUrl(trimmed) !== null;
 }

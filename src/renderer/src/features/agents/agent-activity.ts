@@ -8,29 +8,33 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useServers } from "../servers/servers-context";
 import { attentionByAgent, keepEqualRecord } from "./agent-runtime-snapshot";
-import { agentThreadAttention, threadWaitsOf, withSideThreadAttention } from "./agent-thread-attention";
+import {
+  agentThreadAttention,
+  threadRoutineRuns,
+  threadWaitsOf,
+  turnRunsIn,
+  withSideThreadAttention,
+} from "./agent-thread-attention";
 import { useAgents } from "./agents-context";
 
 export function createAgentActivity() {
   const { agentList, mutedAgentIds } = useAgents();
   const { activeServerSupportsCapability } = useServers();
-  const { activeTurns, subagentTurns, queues, failedTurns, usageLimits, pendingPrompts, pendingApprovals, approvals } =
-    useTurns();
+  const {
+    activeTurns,
+    queues,
+    workingAgentIds,
+    failedTurns,
+    usageLimits,
+    pendingPrompts,
+    pendingApprovals,
+    approvals,
+  } = useTurns();
+  const workingIds = createMemo(() => new Set(workingAgentIds()));
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
   const waits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
-
-  const workingTurns = createMemo((previous?: Record<string, string | null>) => {
-    const turns = { ...activeTurns() };
-    const subagents = subagentTurns();
-    for (const agent of agentList()) {
-      const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
-      if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
-      const subagentTurn = subagents[agent.id];
-      if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
-    }
-    return keepPrevious(previous, turns);
-  });
+  const workingTurns = createWorkingTurns();
 
   const agentStates = createMemo((previous?: Record<string, SidebarAgentState>) =>
     keepPrevious(
@@ -39,6 +43,12 @@ export function createAgentActivity() {
         agentIds: agentList().map((agent) => agent.id),
         activeTurns: workingTurns(),
         queues: queues(),
+        workingAgentIds: workingIds(),
+        threadRoutineRuns: threadRoutineRuns(
+          agentTasks,
+          agentList().map((agent) => agent.id),
+          activeTurns(),
+        ),
         unreadReplies: unreadReplies(),
         unreadThreadReplies: agentTasks.unreadTotals(),
         recentReplies: recentReplies(),
@@ -64,8 +74,9 @@ export function createAgentActivity() {
         agentIds: agentList().map((agent) => agent.id),
         activeTurns: workingTurns(),
         queues: queues(),
+        workingAgentIds: workingIds(),
         failedTurns: failedTurns(),
-        pendingPrompts: attentionByAgent(pendingPrompts(), agentList()),
+        pendingPrompts: attentionByAgent(pendingPrompts(), agentList(), turnRunsIn(agentTasks, activeTurns())),
         pendingApprovals: pendingApprovals(),
         recentReplies: recentReplies(),
       }),
@@ -73,6 +84,23 @@ export function createAgentActivity() {
   );
 
   return { workingTurns, agentStates, agentMoods };
+}
+
+export function createWorkingTurns() {
+  const { agentList } = useAgents();
+  const { activeTurns, subagentTurns } = useTurns();
+  const agentTasks = useAgentTasks();
+  return createMemo((previous?: Record<string, string | null>) => {
+    const turns = { ...activeTurns() };
+    const subagents = subagentTurns();
+    for (const agent of agentList()) {
+      const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
+      if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
+      const subagentTurn = subagents[agent.id];
+      if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
+    }
+    return keepPrevious(previous, turns);
+  });
 }
 
 function keepPrevious<Value>(

@@ -1,5 +1,7 @@
+import { signInPageReturnsToLoopback } from "@openbot/contracts/mcp-sign-in-return";
+import { BROWSER_VIEW_VIEWPORT_LIMITS } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { Alert, AlertDescription, Button, CopyButton, Field, Input, ShieldCheck, Text } from "@openbot/ui";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import BrowserLiveView, { type BrowserViewRuntime } from "../browser/BrowserLiveView";
 import { WizardDialog } from "./IntegrationLayout";
@@ -11,17 +13,35 @@ export interface McpSignInPageSource {
   clipboard: boolean;
 }
 
+const SIGN_IN_PAGE_MIN_WIDTH = 640;
+const SIGN_IN_PAGE_HEIGHT_PER_WIDTH = 3 / 4;
+
+function signInPageSize(boxWidth: number) {
+  const width = Math.min(BROWSER_VIEW_VIEWPORT_LIMITS.maxWidth, Math.max(SIGN_IN_PAGE_MIN_WIDTH, Math.round(boxWidth)));
+  return { width, height: Math.round(width * SIGN_IN_PAGE_HEIGHT_PER_WIDTH) };
+}
+
 export function McpSignInPage(props: { page: McpSignInPageSource }) {
   const [shape, setShape] = createSignal("4 / 3");
+  const [pageSize, setPageSize] = createSignal<{ width: number; height: number }>();
+  let box: HTMLDivElement | undefined;
+  onSettled(() => {
+    setPageSize(signInPageSize(box?.clientWidth ?? 0));
+  });
   return (
-    <div class="mcp-sign-in-page" style={{ "aspect-ratio": shape() }}>
-      <BrowserLiveView
-        runtime={props.page.runtime}
-        tabId={props.page.tabId}
-        active
-        clipboard={props.page.clipboard}
-        onFrameSize={(size) => setShape(`${size.width} / ${size.height}`)}
-      />
+    <div ref={(element) => (box = element)} class="mcp-sign-in-page" style={{ "aspect-ratio": shape() }}>
+      <Show when={pageSize()}>
+        {(size) => (
+          <BrowserLiveView
+            runtime={props.page.runtime}
+            tabId={props.page.tabId}
+            active
+            clipboard={props.page.clipboard}
+            viewport={size()}
+            onFrameSize={(frame) => setShape(`${frame.width} / ${frame.height}`)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -101,9 +121,20 @@ export interface McpSignInRelayDialogProps extends McpSignInRelayActions {
   onCancel: () => void;
 }
 
+const UNLOADED_PAGE_STEPS = [
+  "mcp.signIn.relayStepAllow",
+  "mcp.signIn.relayStepNotLoaded",
+  "mcp.signIn.relayStepCopy",
+  "mcp.signIn.relayStepPaste",
+] as const;
+
+function endsOnUnloadedPage(page: McpSignInRelaySource): boolean {
+  return page.pasteable && !page.listening && page.url !== null && signInPageReturnsToLoopback(page.url);
+}
+
 export function relayDescriptionKey(page: McpSignInRelaySource) {
   if (!page.pasteable) return "mcp.signIn.relayDeviceDescription";
-  return page.listening ? "mcp.signIn.relayDescription" : "mcp.signIn.relayOpenDescription";
+  return page.listening || endsOnUnloadedPage(page) ? "mcp.signIn.relayDescription" : "mcp.signIn.relayOpenDescription";
 }
 
 export function McpSignInRelayControls(
@@ -120,8 +151,17 @@ export function McpSignInRelayControls(
       setError(errorMessage(cause, t("error.mcp.relayEnded")));
     }
   };
+  const pasteDescription = () => {
+    if (endsOnUnloadedPage(props.page)) return undefined;
+    return t(props.page.listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired");
+  };
   return (
     <>
+      <Show when={endsOnUnloadedPage(props.page)}>
+        <ol class="mcp-sign-in-relay-steps">
+          <For each={UNLOADED_PAGE_STEPS}>{(step) => <li>{t(step)}</li>}</For>
+        </ol>
+      </Show>
       <Show when={props.onOpen}>
         <div class="mcp-sign-in-relay-open">
           <Button type="button" onClick={() => void openPage()}>
@@ -145,7 +185,7 @@ export function McpSignInRelayControls(
         }
       >
         <McpSignInAddressForm
-          description={t(props.page.listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")}
+          description={pasteDescription()}
           error={error()}
           onError={setError}
           onPaste={props.onPaste}
@@ -156,7 +196,7 @@ export function McpSignInRelayControls(
 }
 
 export function McpSignInAddressForm(props: {
-  description: string;
+  description: string | undefined;
   error: string | null;
   onError: (message: string | null) => void;
   onPaste: (address: string) => Promise<void>;

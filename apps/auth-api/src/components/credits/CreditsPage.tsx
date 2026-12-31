@@ -8,7 +8,7 @@ import {
 import { creditModelMakerNamed } from "@openbot/contracts/credits";
 import { CreditIcon } from "@openbot/ui/features/credits/CreditIcon";
 import { MakerLogo } from "@openbot/ui/features/credits/MakerLogo";
-import { ChevronDown, CreditCard, Gift, Search } from "@openbot/ui/icons";
+import { ChevronDown, CreditCard, Gift, Globe2, Search } from "@openbot/ui/icons";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import { CREDITS_ROUTE } from "../../lib/credits-page";
@@ -17,6 +17,9 @@ import { LandingFooter } from "../landing/LandingFooter";
 import { SiteHeader } from "../landing/SiteHeader";
 import { CREDITS_AMOUNT_SLOT, CREDITS_QUERY_SLOT, type CreditsPageText } from "./credits-page-text";
 import "./CreditsPage.css";
+import "../compare/Compare.css";
+import "../marketplace/Marketplace.css";
+import "../plugins/Plugin.css";
 
 type CreditsFilter = "all" | CreditMediaGenerationKind | "welcome";
 
@@ -77,6 +80,13 @@ function CreditsGuide(props: { text: CreditsPageText }) {
           </h2>
           <p>{props.text.googleAppsBody}</p>
         </section>
+        <section>
+          <h2>
+            <Globe2 size={18} aria-hidden="true" />
+            {props.text.hosting}
+          </h2>
+          <p>{props.text.hostingBody}</p>
+        </section>
       </div>
     </details>
   );
@@ -98,7 +108,7 @@ function CreditsModelIdentity(props: { model: CreditMediaModel; text: CreditsPag
           <Show when={props.model.welcome}>
             <span class="credits-model-welcome" title={props.text.welcome}>
               <Gift size={15} aria-hidden="true" />
-              <span class="landing-visually-hidden">{props.text.welcome}</span>
+              <span class="sr-only">{props.text.welcome}</span>
             </span>
           </Show>
         </span>
@@ -120,7 +130,7 @@ function CreditsPriceCell(
             <span class="credits-cell-none" aria-hidden="true">
               –
             </span>
-            <span class="landing-visually-hidden">{props.text.notAvailable}</span>
+            <span class="sr-only">{props.text.notAvailable}</span>
           </>
         }
       >
@@ -130,7 +140,7 @@ function CreditsPriceCell(
             <span class="credits-cell-amount">
               <CreditIcon />
               {props.format(available().credits)}
-              <span class="landing-visually-hidden">{props.text.credits}</span>
+              <span class="sr-only">{props.text.credits}</span>
             </span>
             <Show when={props.showUnit}>
               <span class="credits-cell-unit">{priceUnit(props.model.kind, available(), props.text)}</span>
@@ -257,7 +267,7 @@ function CreditsCatalog(props: CreditsPriceProps & { catalog: readonly CreditMed
           />
         </div>
         <fieldset class="plugin-filters credits-filters">
-          <legend class="landing-visually-hidden">{props.text.categories}</legend>
+          <legend class="sr-only">{props.text.categories}</legend>
           <For each={filters()}>
             {(value) => (
               <button

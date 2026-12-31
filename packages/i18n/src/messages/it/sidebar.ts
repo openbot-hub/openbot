@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Schede chat",
   "sidebar.tabs.all": "Tutte",
   "sidebar.tabs.edit": "Modifica schede",
+  "sidebar.tabs.show": "Mostra schede",
   "sidebar.order.title": "Ordina chat",
   "sidebar.order.manual": "Manuale",
   "sidebar.order.recent": "Attività recente",
@@ -47,6 +48,7 @@ export const messages = {
   "sidebar.topbar.forward": "Avanti",
   "sidebar.topbar.forwardTo": "Vai a {name}",
   "sidebar.empty.noAgents": "Non ci sono ancora agenti",
+  "sidebar.empty.notConnected": "Non connesso",
   "sidebar.empty.firstAgent": "Crea il primo agente",
   "sidebar.section.layoutUnsupported": "Questo server non supporta le modifiche al layout della barra laterale.",
   "sidebar.section.actions": "Azioni della cartella",
@@ -137,6 +139,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Serve il tuo intervento",
   "sidebar.waiting.label": { one: "Ha bisogno di te, {count} chat", other: "Hanno bisogno di te, {count} chat" },
+  "sidebar.openRequests.title": "Richieste aperte",
+  "sidebar.openRequests.label": {
+    one: "Serve il tuo intervento, {count} richiesta aperta",
+    other: "Serve il tuo intervento, {count} richieste aperte",
+  },
   "sidebar.unread.title": "Non lette",
   "sidebar.unread.label": { one: "Non lette, {count} chat", other: "Non lette, {count} chat" },
   "sidebar.unread.actions": "Azioni per Non lette",
@@ -170,6 +177,8 @@ export const messages = {
   "sidebar.delete.title": "Vuoi eliminare {name}?",
   "sidebar.delete.agentDescription":
     "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Coda, memorie, routine e workspace dell’agente vengono eliminati. La cronologia salvata a parte dal provider CLI collegato non viene eliminata.",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Coda, memorie, routine e workspace dell’agente vengono eliminati. Viene eliminata anche la cronologia delle sue chat salvata dal provider CLI collegato. Codex archivia soltanto le sue chat e parte della cronologia del provider può restare.",
   "sidebar.delete.channelDescription":
     "Questo ferma il canale. La sua cronologia resta in Canali eliminati solo per l’anteprima. Da lì puoi ripristinarlo. Gli agenti membri vengono mantenuti.",
   "sidebar.delete.sectionDescription":

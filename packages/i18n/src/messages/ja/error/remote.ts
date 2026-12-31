@@ -9,6 +9,9 @@ export const messages = {
   "error.remote.controlSessionNotFound": "リモート操作のセッションが見つかりません。",
   "error.remote.controlNotAllowed": "このコンピューターのオーナーは、あなたのロールによる操作を許可していません。",
   "error.remote.controlDeclined": "このコンピューターの前にいるユーザーがリモート操作を許可しませんでした。",
+  "error.remote.controlAskUnavailable":
+    "このサーバーには確認を表示するウィンドウがないため、リモート操作の前に確認できません。",
+  "error.remote.controlAskLocalOnly": "この確認をオフにできるのは、このコンピューターの前にいるユーザーだけです。",
   "error.remote.testRuntimeUpdate":
     "このテストを実行するには、macOS のリモートデスクトップのランタイムを更新してください。",
   "error.remote.testOtherSessions": "テストを開始する前に、ほかのリモートデスクトップのセッションを終了してください。",
@@ -76,6 +79,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "アカウントサービスが別のホストを承認しました。",
   "error.remote.inviteIdentityChanged": "招待の承認中に、ホストの ID が変わりました。",
   "error.remote.localServerRemove": "ローカルサーバーは削除できません。",
+  "error.remote.localServerTrashFailed":
+    "OpenBot はこのサーバーのファイルをゴミ箱に移動できません。これらのファイルを使っているプログラムを閉じるか、コンピューターを再起動してから、もう一度お試しください。",
   "error.remote.desktopSetupHostUpdate":
     "リモートデスクトップの設定を確認するには、ホストの OpenBot を更新してください。",
   "error.remote.desktopTestHostUpdate":
@@ -130,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "開いているホストのストリームが多すぎます。",
   "error.remote.streamSocketFailed": "ホストのストリームソケットに失敗しました。",
   "error.remote.signalRecoveryFailed": "Remote Signal の復旧に失敗しました。",
+  "error.remote.hostConnectionServiceTimeout":
+    "このコンピューターは時間内に OpenBot の接続サービスに接続できませんでした。インターネット接続、VPN、プロキシを確認して、もう一度お試しください。",
   "error.remote.signalTimeout": "Remote Signal への接続がタイムアウトしました。",
   "error.remote.serverConnectionReplaced": "サーバーへの接続が置き換えられました。",
   "error.remote.selectedServerOffline": "選択したサーバーはオフラインです。",
@@ -179,12 +186,15 @@ export const messages = {
   "error.remote.attachmentBusy": "現在の添付ファイルが完了するまでお待ちください。",
   "error.remote.attachmentChanged": "ファイルが変更されたか、利用できません。もう一度選択してください。",
   "error.remote.uploadTimeout": "添付ファイルのアップロードがタイムアウトしました。",
+  "error.remote.uploadStopped": "アップロードが止まりました。接続を確認してから、もう一度お試しください。",
   "error.remote.hostSessionActive": "ホストにはすでに有効なリモートセッションがあります。",
   "error.remote.tooManyConnections": "有効なリモート接続が多すぎます。",
   "error.remote.serverRequestFailed": "サーバーへのリクエストに失敗しました。",
   "error.remote.sessionNotActive": "リモートセッションは有効ではありません。",
   "error.remote.accountSessionEnded": "アカウントのセッションが終了しました。",
   "error.remote.hostOffline": "ホストはオフラインです。",
+  "error.remote.ownerSignedOutHere":
+    "このサーバーはこのコンピューター上にあります。所有者のアカウントがここで OpenBot にサインインしている間だけ動作します。開くには所有者のアカウントでサインインしてください。",
   "error.remote.sessionEnded": "リモートセッションが終了しました。",
   "error.remote.ticketInvalidOrExpired": "リモートチケットが無効か、期限が切れています。",
   "error.remote.signalInvalidMessage": "Signal が無効なメッセージを返しました。",
@@ -216,10 +226,14 @@ export const messages = {
   "error.remote.directoryTimeout": "OpenBot サービスが時間内に応答しませんでした。もう一度お試しください。",
   "error.remote.inviteAlreadyUsed": "この招待はすでに使用されています。新しい招待を依頼してください。",
   "error.remote.inviteNotFound": "この招待は存在しないか、期限が切れています。新しい招待を依頼してください。",
-  "error.remote.licenseUsersFull":
-    "サーバー所有者のライセンスに空きユーザーがありません。所有者にライセンスへのユーザー追加を依頼してください。",
   "error.remote.memberLimitReached":
     "このホストはメンバーの上限に達しました。オーナーに空きを作るよう依頼してください。",
+  "error.remote.organizationLicenseNeeded":
+    "このサーバーは組織のものです。この人の招待を組織の管理者に依頼してください。",
+  "error.remote.organizationLicensesFull":
+    "組織のライセンスはすべて使用中です。ライセンスの追加をオーナーに依頼してください。",
+  "error.remote.organizationMembersOnly":
+    "このサーバーは組織のものです。参加するには、オーナーまたは管理者にライセンスを依頼してください。",
   "error.remote.hostNotRegistered": "このホストは OpenBot サービスに登録されなくなりました。",
   "error.remote.membershipEnded":
     "あなたはこのホストのメンバーではなくなりました。オーナーに新しい招待を依頼してください。",
@@ -231,6 +245,8 @@ export const messages = {
   "error.remote.hostRefused": "ホストがリクエストを拒否しました ({status})。",
   "error.remote.formUnavailable": "このフォームは利用できなくなりました。",
   "error.remote.hostedServerRemoval": "ホスト型サーバーを削除するには「お支払い」を使用してください。",
+  "error.remote.hostInUseElsewhere":
+    "別の OpenBot がこのサーバーを使用しています。もう一方のコンピューターで OpenBot を終了するか、10 分後にもう一度お試しください。",
   "error.remote.hostRemoved": "所有者がこのサーバーをアカウントから削除しました。",
   "error.remote.ownerTransferSelf":
     "このサーバーはすでにあなたのものです。新しい所有者のメールアドレスを入力してください。",
@@ -238,12 +254,13 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "この所有権の移行は利用できなくなりました。所有者にもう一度送るよう依頼してください。",
   "error.remote.channelsUnsupported": "チャンネルを使うには、このデスクトップサーバーを更新してください。",
-  "error.remote.channelDeleteUnsupported": "チャンネルを削除するには、このデスクトップサーバーを更新してください。",
   "error.remote.historyRefreshFailed": "メッセージは送信されましたが、チャット履歴を更新できませんでした。",
   "error.remote.taskHistoryRefreshFailed": "タスクは変更されましたが、チャット履歴を更新できませんでした。",
   "error.remote.serverNotLoaded": "OpenBot はサーバーを読み込めませんでした。もう一度お試しください。",
   "error.remote.localServerNotStarted":
     "このコンピューターのサーバーが起動しませんでした。もう一度お試しください。起動しない場合は、このコンピューターで OpenBot を再起動してください。",
+  "error.remote.localServerDatabaseDamaged":
+    "このサーバーのデータが破損しているため、サーバーを起動できません。OpenBot はデータを変更も削除もしていません。ほかのサーバーは引き続き使えます。ヘルプ > 問題を報告 を選んでサポートを受けてください。",
   "error.remote.restoreConflict":
     "一部のサーバーファイルが存在しないか、変更されています。OpenBot はサーバーを安全に復元できません。",
   "error.remote.localServerShared":

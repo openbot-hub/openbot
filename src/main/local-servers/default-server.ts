@@ -6,6 +6,7 @@ import { legacyAgentId } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema, Semaphore } from "effect";
 import { parseStoredJson, writeJsonFileAtomically } from "../../backend/atomic-json-file";
+import { LEFT_AGENT_FOLDERS, LeftAgentFolders } from "../../backend/left-agent-folders";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "../remote-service-effects";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, type TeamStore } from "../team-store";
 
@@ -20,20 +21,37 @@ const recoverySchema = Schema.Struct({
   restoreRequested: Schema.optionalKey(Schema.Boolean),
   phase: Schema.Literals(["saving", "ready", "restoring", "discarding"]),
   agents: Schema.Array(agentId),
+  leftAgents: Schema.optionalKey(Schema.Array(agentId)),
   identities: Schema.Record(Schema.String, Schema.String),
 });
 type Recovery = typeof recoverySchema.Type;
+const accountHost = Schema.Struct({ accountId: Schema.String, serverId: Schema.String });
+type AccountHost = typeof accountHost.Type;
 const deletion = Schema.Struct({
   version: Schema.Literal(1),
-  host: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
+  host: Schema.NullOr(accountHost),
   recovery: Schema.NullOr(recoverySchema),
-  restored: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
+  restored: Schema.NullOr(accountHost),
+  moreRestored: Schema.optionalKey(Schema.Array(accountHost)),
+  leftHosts: Schema.optionalKey(Schema.Array(accountHost)),
 });
 type Deletion = typeof deletion.Type;
 const decode = Schema.decodeUnknownSync(deletion);
 
 export interface DefaultServerOwner {
-  team: Pick<TeamStore, "getIdentity" | "assertDefaultServerOwner" | "withDefaultServerDeletion">;
+  team: Pick<
+    TeamStore,
+    | "getIdentity"
+    | "assertDefaultServerOwner"
+    | "withDefaultServerDeletion"
+    | "sharedWithAnotherAccount"
+    | "leftHost"
+    | "leftServerId"
+    | "unremovedLeftHosts"
+    | "leaveSharedHost"
+    | "leftHostRemoved"
+    | "rejoinSharedHost"
+  >;
   user: () => CentralAuthUser;
   agents: () => readonly Pick<AgentSummary, "id" | "workspacePath">[];
   busy: () => boolean;
@@ -70,7 +88,8 @@ function recoveryPath(path: string, recovery: Recovery): string {
   return join(dirname(path), `.openbot-recovery-${recovery.id}`, basename(path));
 }
 
-function requiredFile(key: string): boolean {
+function requiredFile(key: string, { leftAgents = [] }: Recovery): boolean {
+  if (leftAgents.some((id) => [id, legacyAgentId(id)].includes(basename(key)))) return false;
   return (
     key === "openbot.db" ||
     key === TEAM_STORE_FILE ||
@@ -85,7 +104,7 @@ export class DefaultServer {
   readonly #path: string;
   readonly #writes = Semaphore.makeUnsafe(1);
   #deleted: Deletion | null = null;
-  #restored: Deletion["restored"] = null;
+  #restored: readonly AccountHost[] = [];
   #restarting = false;
 
   constructor(options: DefaultServerOptions) {
@@ -108,17 +127,40 @@ export class DefaultServer {
   }
 
   shouldRegister(accountId: string, serverId: string): boolean {
-    return this.#restored?.accountId === accountId && this.#restored.serverId === serverId;
+    return this.#restored.some((entry) => entry.accountId === accountId && entry.serverId === serverId);
   }
 
   readonly registered = Effect.fn("DefaultServer.registered")(
     function* (this: DefaultServer, serverId: string) {
-      if (this.#restored?.serverId !== serverId || this.deleted) return;
-      yield* remoteCall(() => unlink(this.#path));
-      this.#restored = null;
+      if (this.deleted || !this.#restored.some((entry) => entry.serverId === serverId)) return;
+      yield* this.#saveRestored(this.#restored.filter((entry) => entry.serverId !== serverId));
     },
     (operation) => this.#writes.withPermit(operation),
   );
+
+  readonly registerAgain = Effect.fn("DefaultServer.registerAgain")(
+    function* (this: DefaultServer, accountId: string, serverId: string) {
+      const others = this.#restored.filter((entry) => entry.accountId !== accountId);
+      yield* this.#saveRestored([...others, { accountId, serverId }]);
+    },
+    (operation) => this.#writes.withPermit(operation),
+  );
+
+  readonly #saveRestored = Effect.fn("DefaultServer.saveRestored")(function* (
+    this: DefaultServer,
+    entries: readonly AccountHost[],
+  ) {
+    const [restored, ...moreRestored] = entries;
+    if (restored) {
+      const state: Deletion = { version: 1, host: null, recovery: null, restored, moreRestored };
+      yield* writeJsonFileAtomically(this.#path, state).pipe(toRemoteWorkflowError);
+    } else yield* remoteCall(() => unlink(this.#path));
+    this.#restored = entries;
+  });
+
+  leftHost(accountId: string | null): AccountHost | null {
+    return this.#deleted?.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
 
   get removedHostId(): string | null {
     return this.#deleted?.host?.serverId ?? null;
@@ -129,7 +171,7 @@ export class DefaultServer {
     this.#deleted = state;
   });
 
-  async #files(agents: readonly string[]): Promise<Map<string, string>> {
+  async #files({ agents, leftAgents = [] }: Pick<Recovery, "agents" | "leftAgents">): Promise<Map<string, string>> {
     const { userData, home, serverFiles } = this.#options;
     const files = new Map<string, string>();
     for (const name of [
@@ -142,7 +184,10 @@ export class DefaultServer {
       "legacy-backup-v1",
       "attachment-drafts",
       "agent-duplications",
+      LEFT_AGENT_FOLDERS,
       "agent-profile-creations",
+      "app-studio-history",
+      "app-studio-data",
       "agent-api-keys",
       "provider-handoffs",
       "provider-toolsets",
@@ -161,7 +206,7 @@ export class DefaultServer {
     if (await fileIdentity(root)) {
       for (const folder of ["Agents", "Bots"]) {
         if (!(await fileIdentity(join(root, folder)))) continue;
-        for (const id of agents) {
+        for (const id of [...agents, ...leftAgents]) {
           const key = folder === "Bots" ? legacyAgentId(id) : id;
           files.set(`${folder}/${key}`, join(root, folder, key));
         }
@@ -185,8 +230,12 @@ export class DefaultServer {
       yield* remoteDecode(authorize);
       const agents = actions.agents();
       const ids = agents.map((agent) => agent.id);
-      const workspaces = new Set(agents.map((agent) => agent.workspacePath));
-      const files = yield* remoteCall(() => this.#files(ids));
+      const left = (yield* new LeftAgentFolders(join(this.#options.userData, LEFT_AGENT_FOLDERS))
+        .list()
+        .pipe(toRemoteWorkflowError)).filter((folder) => !ids.includes(folder.agentId));
+      const leftAgents = left.map((folder) => folder.agentId);
+      const workspaces = new Set([...agents, ...left].map((folder) => folder.workspacePath));
+      const files = yield* remoteCall(() => this.#files({ agents: ids, leftAgents }));
       const identities: Record<string, string> = {};
       for (const [key, path] of files) {
         if ((key.startsWith("Agents/") || key.startsWith("Bots/")) && !workspaces.has(path)) continue;
@@ -200,6 +249,7 @@ export class DefaultServer {
         version: 1,
         host,
         restored: null,
+        leftHosts: actions.team.unremovedLeftHosts,
         recovery: {
           id: randomUUID(),
           accountId: owner.id,
@@ -207,6 +257,7 @@ export class DefaultServer {
           expiresAt: (this.#options.now ?? Date.now)() + retentionMs,
           phase: "saving",
           agents: ids,
+          leftAgents,
           identities,
         },
       });
@@ -225,7 +276,7 @@ export class DefaultServer {
     if (contents === null) return;
     const state = yield* remoteDecode(() => parseStoredJson(this.#path, contents, decode));
     if (state.restored) {
-      this.#restored = state.restored;
+      this.#restored = [state.restored, ...(state.moreRestored ?? [])];
       return;
     }
     this.#deleted = state;
@@ -260,13 +311,13 @@ export class DefaultServer {
   ) {
     if (discard && recovery.phase !== "discarding")
       yield* this.#save({ ...state, recovery: { ...recovery, phase: "discarding" } });
-    const files = yield* remoteCall(() => this.#files(recovery.agents));
+    const files = yield* remoteCall(() => this.#files(recovery));
     const identities: Record<string, string> = {};
     const folders = new Set<string>();
     for (const [key, identity] of Object.entries(recovery.identities)) {
       const path = files.get(key);
       if (!path) {
-        if (!discard && requiredFile(key)) identities[key] = identity;
+        if (!discard && requiredFile(key, recovery)) identities[key] = identity;
         continue;
       }
       const saved = recoveryPath(path, recovery);
@@ -282,7 +333,7 @@ export class DefaultServer {
           return;
         }
         if ((await fileIdentity(path)) !== identity) {
-          if (!discard && requiredFile(key)) identities[key] = identity;
+          if (!discard && requiredFile(key, recovery)) identities[key] = identity;
           return;
         }
         if (discard) {
@@ -306,7 +357,7 @@ export class DefaultServer {
   });
 
   readonly #restorePlan = Effect.fn("DefaultServer.restorePlan")(function* (this: DefaultServer, recovery: Recovery) {
-    const files = yield* remoteCall(() => this.#files(recovery.agents));
+    const files = yield* remoteCall(() => this.#files(recovery));
     const moves = new Map<string, string>();
     const folders = new Set<string>();
     yield* remoteCall(async () => {
@@ -387,7 +438,13 @@ export class DefaultServer {
       remove: (serverId: string) => Effect.Effect<void, RemoteWorkflowError>,
     ) {
       const state = this.#deleted;
-      if (this.#restarting || state?.host?.accountId !== accountId) return;
+      if (this.#restarting || !state) return;
+      const left = this.leftHost(accountId);
+      if (left) {
+        yield* remove(left.serverId);
+        yield* this.#save({ ...state, leftHosts: (state.leftHosts ?? []).filter((entry) => entry !== left) });
+      }
+      if (state.host?.accountId !== accountId) return;
       yield* remove(state.host.serverId);
       yield* this.#save({ ...state, host: null });
     },

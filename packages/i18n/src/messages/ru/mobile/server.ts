@@ -3,14 +3,14 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
+  "mobile.server.incomingMcp.action.apps": "Использовать подключённые приложения агентов",
+  "mobile.server.incomingMcp.short.apps": "Приложения",
   "mobile.server.drawer.local": "Локальный",
   "mobile.server.remoteDesktop.title": "Управление компьютером",
   "mobile.server.remoteDesktop.unlockPrompt": "Разблокируйте, чтобы управлять компьютером",
   "mobile.server.remoteDesktop.connecting": "Подключение к компьютеру…",
   "mobile.server.remoteDesktop.unsupported":
     "Этот сервер не может показать свой экран. Обновите OpenBot на компьютере.",
-  "mobile.server.remoteDesktop.notReady":
-    "Удалённый рабочий стол не настроен на этом компьютере. Настройте его в OpenBot на компьютере, в разделе «Настройки».",
   "mobile.server.remoteDesktop.offline": "Сервер не подключён. Повторите попытку, когда он будет в сети.",
   "mobile.server.remoteDesktop.appUpdate": "Обновите приложение, чтобы управлять компьютером.",
   "mobile.server.remoteDesktop.streamNotReady": "Компьютер не передал изображение экрана. Повторите попытку.",
@@ -295,27 +295,11 @@ export const messages = {
   "mobile.server.role.memberLabel": "Участник",
   "mobile.server.unavailable": "Этот сервер уже недоступен.",
   "mobile.server.openUpdates": "Открыть «Обновления»",
-  "mobile.server.routines.timeZone": "Часовой пояс: {zone}",
-  "mobile.server.routines.todayTitle": "Сегодня, {day}",
   "mobile.server.routines.view": "Режим",
-  "mobile.server.routines.viewDay": "День",
   "mobile.server.routines.viewWeek": "Неделя",
-  "mobile.server.routines.more": {
-    one: "Ещё {count}",
-    few: "Ещё {count}",
-    many: "Ещё {count}",
-    other: "Ещё {count}",
-  },
-  "mobile.server.routines.showAll": {
-    one: "Показать {count} запуск на {day}",
-    few: "Показать все {count} запуска на {day}",
-    many: "Показать все {count} запусков на {day}",
-    other: "Показать все {count} запуска на {day}",
-  },
   "mobile.server.routines.previousWeek": "Неделя назад",
   "mobile.server.routines.nextWeek": "Неделя вперёд",
   "mobile.server.routines.today": "Сегодня",
-  "mobile.server.routines.range": "{start} – {end}",
   "mobile.server.routines.dayLabel": {
     one: "{day}, запусков: {count}",
     few: "{day}, запусков: {count}",
@@ -323,21 +307,95 @@ export const messages = {
     other: "{day}, запусков: {count}",
   },
   "mobile.server.routines.dayEmpty": "Запусков в этот день нет.",
-  "mobile.server.routines.upcoming": "Ближайшие",
-  "mobile.server.routines.upcomingEmpty": "Ближайших запусков нет.",
   "mobile.server.routines.empty": "Нет запланированных регулярных задач.",
   "mobile.server.routines.loading": "Регулярные задачи загружаются…",
   "mobile.server.routines.loadFailed": "Регулярные задачи не загрузились.",
   "mobile.server.routines.offline": "Подключитесь к этому серверу, чтобы увидеть его регулярные задачи.",
+  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
+  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.viewMonth": "Месяц",
+  "mobile.server.routines.previousMonth": "Предыдущий месяц",
+  "mobile.server.routines.nextMonth": "Следующий месяц",
+  "mobile.server.routines.chooseMonth": "Выбрать месяц",
+  "mobile.server.routines.pickerMonth": "Месяц",
+  "mobile.server.routines.pickerYear": "Год",
+  "mobile.server.routines.showMonth": "Показать месяц",
+  "mobile.server.routines.showWeek": "Показать неделю",
+  "mobile.server.routines.filter": "Фильтр",
+  "mobile.server.routines.filterOn": {
+    one: "Фильтр, включён {count}",
+    few: "Фильтр, включено {count}",
+    many: "Фильтр, включено {count}",
+    other: "Фильтр, включено {count}",
+  },
+  "mobile.server.routines.filterRemove": "Убрать фильтр: {name}",
+  "mobile.server.routines.filterReset": "Сбросить",
+  "mobile.server.routines.filterResetAll": "Сбросить фильтры",
+  "mobile.server.routines.agent": "Агент",
+  "mobile.server.routines.all": "Все",
+  "mobile.server.routines.agentCount": {
+    one: "{count} агент",
+    few: "{count} агента",
+    many: "{count} агентов",
+    other: "{count} агента",
+  },
+  "mobile.server.routines.noMatches": "Нет запусков, подходящих под фильтры.",
+  "mobile.server.routines.frequentRoutines": "Частые задачи",
+  "mobile.server.routines.frequentDetail": "Больше 3 запусков в день",
+  "mobile.server.routines.frequentHidden": "Частые скрыты",
+  "mobile.server.routines.statusTitle": "Статус",
+  "mobile.server.routines.runCount": {
+    one: "{count} запуск",
+    few: "{count} запуска",
+    many: "{count} запусков",
+    other: "{count} запуска",
+  },
+  "mobile.server.routines.withRoutines": "С регулярными задачами",
+  "mobile.server.routines.withoutRoutines": "Без регулярных задач",
   "mobile.server.routines.todayAt": "Сегодня, {time}",
   "mobile.server.routines.tomorrowAt": "Завтра, {time}",
   "mobile.server.routines.dayAt": "{day}, {time}",
-  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
-  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.more": {
+    one: "Ещё {count}",
+    few: "Ещё {count}",
+    many: "Ещё {count}",
+    other: "Ещё {count}",
+  },
+  "mobile.server.routines.needsAttention": "Требует внимания",
+  "mobile.server.routines.upNext": "Далее",
+  "mobile.server.routines.planned": "Запланировано",
+  "mobile.server.routines.failedAt": "Сбой в {time}",
+  "mobile.server.routines.failedOf": {
+    one: "Сбой: {failed} из {count} запуска",
+    few: "Сбой: {failed} из {count} запусков",
+    many: "Сбой: {failed} из {count} запусков",
+    other: "Сбой: {failed} из {count} запуска",
+  },
+  "mobile.server.routines.now": "Сейчас",
+  "mobile.server.routines.inMinutes": {
+    one: "Через {count} мин",
+    few: "Через {count} мин",
+    many: "Через {count} мин",
+    other: "Через {count} мин",
+  },
+  "mobile.server.routines.inHours": {
+    one: "Через {count} ч",
+    few: "Через {count} ч",
+    many: "Через {count} ч",
+    other: "Через {count} ч",
+  },
+  "mobile.server.routines.inHoursMinutes": "Через {hours} ч {minutes} мин",
+  "mobile.server.routines.completedTitle": "Завершённые",
+  "mobile.server.routines.frequentTitle": "Частые",
+  "mobile.server.routines.filterNeedsUpdate":
+    "На этом сервере слишком много запусков для фильтров. Обновите OpenBot на хосте.",
+  "mobile.server.routines.partialDay":
+    "На этом сервере больше запусков, чем его версия может показать здесь. Обновите OpenBot на хосте, чтобы увидеть все.",
   "mobile.server.routines.status.active": "Включена",
   "mobile.server.routines.status.paused": "На паузе",
   "mobile.server.routines.status.failed": "Сбой",
   "mobile.server.routines.status.completed": "Выполнена",
+  "mobile.server.routines.zoneTime": "По времени: {city}",
   "mobile.server.threads.unsupported": "Этот хост не поддерживает ветки. Обновите OpenBot на хосте.",
   "mobile.server.threads.agentLabel": "Начать ветку с {name}",
   "mobile.server.threads.section.needsYou": "Ждёт вас",
@@ -387,7 +445,7 @@ export const messages = {
     one: "Ожидание свободной ветки. Сейчас работает {count} ветка.",
     other: "Ожидание свободной ветки. Сейчас работает веток: {count}.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
+  "mobile.server.threads.hold.agentRestarting": "Ожидание. Агент перезапустится сам после завершения текущих задач.",
   "mobile.server.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
   "mobile.server.threads.hold.serverBusy": "Ожидание. Хост выполняет столько ходов, сколько позволяет его память.",
   "mobile.server.threads.hold.agentBusy": "Ожидание завершения другой работы этого агента.",
@@ -401,13 +459,31 @@ export const messages = {
   "mobile.server.threads.actions": "Действия с веткой",
   "mobile.server.threads.stop": "Остановить ветку",
   "mobile.server.threads.close": "Архивировать",
+  "mobile.server.threads.archiveFinished.title": "Архивировать завершённые ветки",
+  "mobile.server.threads.archiveFinished.day": "Старше 1 дня",
+  "mobile.server.threads.archiveFinished.threeDays": "Старше 3 дней",
+  "mobile.server.threads.archiveFinished.week": "Старше 1 недели",
+  "mobile.server.threads.archiveFinished.all": "Все завершённые",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} ветка в архиве",
+    few: "{count} ветки в архиве",
+    many: "{count} веток в архиве",
+    other: "Веток в архиве: {count}",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Отменить",
   "mobile.server.threads.reopen": "Восстановить",
-  "mobile.server.threads.closedNote": "Эта ветка в архиве. Восстановите её, чтобы отправить сообщение.",
   "mobile.server.threads.queued": "Сообщения, ожидающие в этой ветке",
+  "mobile.server.threads.queuedCount": {
+    one: "{count} сообщение ожидает",
+    few: "{count} сообщения ожидают",
+    many: "{count} сообщений ожидают",
+    other: "{count} сообщения ожидают",
+  },
   "mobile.server.threads.failedTitle": "Ветка завершилась с ошибкой",
   "mobile.server.threads.failedBody": "Провайдер не указал причину. Отправьте сообщение, чтобы повторить попытку.",
   "mobile.server.threads.messagePlaceholder": "Сообщение в ветку",
   "mobile.server.threads.continuePlaceholder": "Продолжить ветку",
+  "mobile.server.threads.restorePlaceholder": "Отправьте сообщение, чтобы восстановить ветку",
   "mobile.server.threads.notFound": "Этой ветки больше нет на сервере.",
   "mobile.server.threads.error.start": "Не удалось начать ветку.",
   "mobile.server.threads.error.send": "Не удалось отправить сообщение в ветку.",
@@ -476,6 +552,20 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Чтобы создать новую постоянную ссылку, сначала отзовите прежнюю.",
   "mobile.server.members.full":
     "На этом сервере уже максимум участников: {limit}. Удалите участника, чтобы пригласить нового человека.",
+  "mobile.server.members.planFull": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+  },
   "mobile.server.members.inviteUsed": "Приглашение принято. Участник присоединился к этому серверу.",
   "mobile.server.members.inviteSent": "Приглашение выслано на адрес {email}.",
   "mobile.server.members.permanentCreated":
@@ -495,6 +585,20 @@ export const messages = {
     many: "Участников: {count} из {limit}",
     other: "Участников: {count} из {limit}",
   },
+  "mobile.server.members.licensed": "Лицензия OpenBot",
+  "mobile.server.organization.access": "Этот сервер принадлежит {name}. Присоединиться могут только люди с лицензией.",
+  "mobile.server.organization.emailHint":
+    "Пригласить человека без лицензии может только владелец или админ организации. Он получит свободную лицензию.",
+  "mobile.server.organization.linkHint":
+    "По ссылке могут присоединиться только люди, у которых уже есть лицензия. Чтобы дать человеку лицензию, пригласите его по почте.",
+  "mobile.server.organization.guest": "Гость",
+  "mobile.server.organization.noLicense": "Нет лицензии",
+  "mobile.server.members.licensedCredits": {
+    one: "{amount} кредит в месяц",
+    few: "{amount} кредита в месяц",
+    many: "{amount} кредитов в месяц",
+    other: "{amount} кредита в месяц",
+  },
   "mobile.server.members.loadFailedTitle": "Не удалось загрузить участников",
   "mobile.server.members.empty": "Пока нет участников.",
   "mobile.server.members.loading": "Участники загружаются…",
@@ -508,15 +612,13 @@ export const messages = {
   "mobile.server.route.settings": "Настройки сервера",
   "mobile.server.route.invite": "Пригласить людей",
   "mobile.server.route.member": "Участник",
-  "mobile.server.route.timezone": "Часовой пояс",
   "mobile.server.route.signalHome": "Сервер Signal",
   "mobile.server.route.personality": "Личность агента",
   "mobile.server.route.agents": "Агенты",
   "mobile.server.route.voiceModel": "Распознавание речи",
   "mobile.server.settings.storage": "Хранилище",
-  "mobile.server.route.storage": "Хранилище",
-  "mobile.server.route.storageFiles": "Все файлы",
   "mobile.server.storage.group.workspaces": "Рабочие пространства агентов",
+  "mobile.server.storage.group.shared": "Общая папка",
   "mobile.server.storage.group.files": "Файлы чатов",
   "mobile.server.storage.group.chats": "История чатов",
   "mobile.server.storage.group.downloads": "Загрузки",
@@ -564,6 +666,7 @@ export const messages = {
   "mobile.server.library.fileType": "Тип файла",
   "mobile.server.library.emptyTitle": "Файлов пока нет",
   "mobile.server.library.emptyBody": "Здесь появятся файлы, которые вы прикрепляете, и файлы, которые создают агенты.",
+  "mobile.server.library.leftOut": "Некоторые файлы не показаны. Библиотека показывает до {limit} файлов.",
   "mobile.server.library.noMatches": "Подходящих файлов нет",
   "mobile.server.library.showInChat": "Показать в чате",
   "mobile.server.library.share": "Поделиться",
@@ -595,9 +698,7 @@ export const messages = {
   "mobile.server.library.folders.fileGone": "Этого файла больше нет на сервере, или вы не можете его переместить.",
   "mobile.server.library.folders.unsupported":
     "На этом сервере нет папок в Библиотеке. Обновите сервер, чтобы ими пользоваться.",
-  "mobile.server.route.providers": "Провайдеры",
   "mobile.server.route.provider": "Провайдер",
-  "mobile.server.route.providerModels": "Модели",
   "mobile.server.route.mcpServer": "Сервер MCP",
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (вы)",
@@ -670,6 +771,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "Сан-Паулу",
   "mobile.server.settings.voiceModelDescription":
     "Агенты на этом сервере используют эту модель, чтобы расшифровывать звук видео без субтитров.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Язык, на котором вы говорите. «Автоматически» определяет его по записи.",
   "mobile.server.settings.voiceModelLoading": "Загрузка распознавания речи…",
   "mobile.server.settings.voiceModelLoadFailed": "Не удалось загрузить модель распознавания речи сервера.",
   "mobile.server.settings.voiceModelSaveFailed": "Не удалось изменить модель распознавания речи. Попробуйте ещё раз.",
@@ -709,7 +814,7 @@ export const messages = {
     "Обновите OpenBot на этом сервере, чтобы изменить здесь его ограничение веток.",
   "mobile.server.settings.agentTaskLimit": "Параллельные ветки на агента",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения.",
+    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения. Если значение больше 8, агент также может сам запускать больше веток.",
   "mobile.server.settings.agentTaskLimitDefault": "По умолчанию ({count})",
   "mobile.server.settings.agentLimit": "Агенты на этом сервере",
   "mobile.server.settings.agentLimitDescription": {
@@ -755,6 +860,12 @@ export const messages = {
     other: "Каждые {count} хода",
   },
   "mobile.server.settings.memoryReviewLoadFailed": "Не удалось загрузить настройку проверки памяти.",
+  "mobile.server.settings.skillLimit": "Навыков на агента",
+  "mobile.server.settings.skillLimitDescription": "Сколько навыков может быть у каждого агента на этом сервере.",
+  "mobile.server.settings.skillLimitLoadFailed": "Не удалось загрузить лимит навыков этого сервера.",
+  "mobile.server.settings.skillLimitSaveFailed": "Не удалось сохранить лимит навыков. Повторите попытку.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Обновите OpenBot на этом сервере, чтобы изменить здесь его лимит навыков.",
   "mobile.server.settings.skillLearning": "Обучение навыкам",
   "mobile.server.settings.skillLearningDescription":
     "Сохраняют ли агенты на этом сервере то, чему научились, как навыки.",
@@ -907,7 +1018,18 @@ export const messages = {
     "«Автоматически» использует настройки прокси компьютера, на котором работает сервер. Изменение закрывает открытые вкладки профиля.",
   "mobile.server.browserProxies.shareHint":
     "Чтобы использовать свой компьютер, откройте к нему доступ в настольном приложении OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot на {host} не может прочитать файл Vault. На {host} разблокируйте связку ключей системы, затем выйдите из OpenBot и откройте его снова. Сбрасывайте Vault там, только если это не помогло.",
   "mobile.server.vault.importFailedTitle": "Не удалось импортировать пароли",
+  "mobile.server.vault.payWithoutAsking": "Платить без вопросов",
+  "mobile.server.vault.cardLimitPayment": "Лимит на платёж (USD)",
+  "mobile.server.vault.cardLimitDay": "Лимит на день (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Введите сумму больше 0, например 50 или 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Это больше дневного лимита.",
+  "mobile.server.vault.cardSpent": "{spent} из {limit} сегодня",
+  "mobile.server.vault.cardAsks": "Агенты спрашивают перед каждым платежом",
+  "mobile.server.vault.fillSitesFooter":
+    "Агенты спрашивают владельца, прежде чем использовать эту карту на другом сайте.",
   "mobile.server.route.connectors": "Коннекторы",
   "mobile.server.connectors.unavailable":
     "Подключитесь к этому серверу как владелец или администратор, чтобы управлять его коннекторами.",
@@ -922,6 +1044,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Истекло",
   "mobile.server.connectors.statusPaused": "Приостановлена",
   "mobile.server.connectors.readFailed": "Не удалось прочитать состояние этого подключения.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot сам снова подключается к {app}. До этого он не отвечает там на сообщения.",
   "mobile.server.connectors.loadFailedTitle": "Не удалось загрузить это подключение",
   "mobile.server.connectors.actionFailed": "Не удалось изменить подключение к {name}. Повторите попытку.",
   "mobile.server.connectors.openFailed": "Не удалось открыть страницу, которую указал сервер.",
@@ -960,7 +1084,7 @@ export const messages = {
     "{host} удалит ключ API и мастер-пароль. Агенты на {host} больше не смогут подставлять логины из Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Каждый агент на сервере {host} может работать с вашими репозиториями, задачами и пул-реквестами GitHub, а также с gh и git.",
+    "Агенты на сервере {host} могут работать с вашими репозиториями, задачами и пул-реквестами GitHub, а также с gh и git.",
   "mobile.server.connectors.github.unavailable": "OpenBot на этом сервере не может подключить GitHub.",
   "mobile.server.connectors.github.connect": "Подключить GitHub",
   "mobile.server.connectors.github.codeTitle": "Введите этот код на GitHub",
@@ -969,6 +1093,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Скопировать код и открыть GitHub",
   "mobile.server.connectors.github.accountTitle": "Аккаунт",
   "mobile.server.connectors.github.connectedAs": "Подключено как @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Относится к инструментам GitHub, gh и git. Агент всё равно может найти данные входа в GitHub, сохранённые на компьютере, где он работает.",
   "mobile.server.connectors.github.chooseRepositories": "Выбрать репозитории",
   "mobile.server.connectors.github.repositoriesFooter":
     "Агенты могут использовать только те репозитории, где установлено приложение OpenBot GitHub App.",
@@ -1221,6 +1347,47 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Это последний чат, поэтому Оркестратор Telegram и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Кто может писать",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Кто отвечает",
+  "mobile.server.connectors.whatsapp.addSender": "Добавить человека или группу",
+  "mobile.server.connectors.whatsapp.onlyYou": "Только вы",
+  "mobile.server.connectors.whatsapp.requestsNote": "Одобряйте, только если человек назвал вам тот же код.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Другие люди",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Без ответа",
+  "mobile.server.connectors.whatsapp.otherCode": "Получают код",
+  "mobile.server.connectors.whatsapp.replies": "Ответы",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Его получает только чат «Сообщение себе».",
+  "mobile.server.connectors.whatsapp.statusReactions": "Реагировать 👀 и ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Сбои в группах сообщать только мне",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Писать можете только вы.",
+  "mobile.server.connectors.whatsapp.note": "Вы пишете в чат «Сообщение себе».",
+  "mobile.server.connectors.whatsapp.replyDetail": "Агенты отвечают этому человеку.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Отвечает, когда кто-то упоминает номер или отвечает ему.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Поиск людей и групп",
+  "mobile.server.connectors.whatsapp.senderGone": "Этого человека или группы больше нет в списке.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Нет человека или группы с таким именем.",
+  "mobile.server.connectors.whatsapp.numberGone": "Этот номер больше не привязан.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Когда другие люди получают код, их личные чаты также получают ваш собственный текст «Передано коллеге» и короткое сообщение, когда запрос остановлен или завершился без ответа.",
+  "mobile.server.connectors.whatsapp.accessReply": "Может давать задачи",
+  "mobile.server.connectors.whatsapp.accessMentions": "Только упоминания",
+  "mobile.server.connectors.whatsapp.accessEvery": "Каждое сообщение",
+  "mobile.server.connectors.whatsapp.accessRead": "Только чтение",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Агент читает каждое сообщение в этой группе и отвечает на просьбы.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Агенты могут читать этот чат, а OpenBot никогда в нём не пишет.",
+  "mobile.server.connectors.whatsapp.chats": {
+    one: "{count} чат",
+    few: "{count} чата",
+    many: "{count} чатов",
+    other: "{count} чата",
+  },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} человек хочет написать",
+    few: "{count} человека хотят написать",
+    many: "{count} человек хотят написать",
+    other: "{count} человека хотят написать",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Привяжите номер WhatsApp к этому серверу. Оркестратор WhatsApp спрашивает нужного агента и отвечает.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1231,10 +1398,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Номера",
   "mobile.server.connectors.whatsapp.linkNumber": "Привязать номер",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "OpenBot получает сообщения из вашего чата «Сообщение себе» и от людей, которым вы разрешили писать.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "OpenBot получает сообщения из вашего чата «Сообщение себе» и от людей, которым вы разрешили писать. Остальные получают код, который нужно передать вам.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp удалил этот сервер из связанных устройств. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1245,27 +1408,13 @@ export const messages = {
     "OpenBot не может прочитать сохранённые ключи этого номера. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp попросил OpenBot подождать. Следующая попытка в {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Привязать заново",
-  "mobile.server.connectors.whatsapp.ownNumber": "Личный номер",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Писать могут только вы в чате «Сообщение себе» и люди, которым вы разрешили. Другие люди не получают ответа. Если выключено, OpenBot отвечает незнакомым людям кодом.",
   "mobile.server.connectors.whatsapp.workingMessage": "Сообщение «Уже работаю…»",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Выключите, чтобы отправлять только ответ.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Реакции статуса",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot ставит 👀, когда приходит сообщение, и ✅, когда ответ готов. Выключите, чтобы не отправлять реакции.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Отправлять уведомления об ошибках в группах лично",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot отправляет уведомление, название группы и время в чат «Сообщение себе». Группа не получает ни уведомления, ни реакции ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Язык уведомления",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "Оркестратор WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Этот агент получает сообщения для OpenBot со всех ваших привязанных номеров. Короткие он обрабатывает сам, остальную работу передаёт нужному агенту и отвечает в WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Добавьте Оркестратора WhatsApp, иначе WhatsApp не получит ответа.",
   "mobile.server.connectors.whatsapp.addAgent": "Добавьте Оркестратора WhatsApp",
-  "mobile.server.connectors.whatsapp.note":
-    "На личном номере пишите в чат «Сообщение себе». Люди, которым вы разрешили, пишут на этот номер.",
   "mobile.server.connectors.whatsapp.linkTitle": "Привязка WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Выберите номер, затем привяжите этот сервер в WhatsApp на телефоне.",
@@ -1298,6 +1447,8 @@ export const messages = {
     "Уже идёт другая привязка. Дождитесь её завершения и повторите попытку.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot не может связаться с WhatsApp. Проверьте подключение к интернету.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp не принял подключение от OpenBot. Подождите несколько минут и повторите попытку.",
   "mobile.server.connectors.whatsapp.tryAgain": "Повторить",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Этот новый агент отвечает на сообщения для OpenBot на {number} и на каждом номере, который вы привяжете позже.",
@@ -1309,25 +1460,16 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Люди больше не смогут обращаться к вашим агентам через {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Диалоги и Оркестратор WhatsApp останутся в OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Диалоги и Оркестратор WhatsApp останутся в OpenBot. Вы можете удалить агента, если он больше не нужен.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Это последний номер, поэтому Оркестратор WhatsApp и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Оставить привязанным",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Кто может писать на {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription": "Эти контакты и группы могут поручать работу вашим агентам.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Писать можете только вы. Добавьте контакт или группу.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Этот номер на паузе. Чтобы добавить группу, сначала включите «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Группа",
   "mobile.server.connectors.whatsapp.removeSender": "Удалить",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Только чтение",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Сделать только для чтения",
-  "mobile.server.connectors.whatsapp.allowWork": "Разрешить давать задачи",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Только чтение: агенты могут читать этот чат, а OpenBot никогда в нём не пишет.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Каждое сообщение",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Отвечать на каждое сообщение",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Отвечать только на упоминания",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Каждое сообщение: агент читает каждое сообщение в этой группе и отвечает, только когда сообщение адресовано ему.",
   "mobile.server.connectors.whatsapp.addContact": "Добавить контакт",
   "mobile.server.connectors.whatsapp.addGroup": "Добавить группу",
   "mobile.server.connectors.whatsapp.contactTitle": "Добавить контакт",
@@ -1346,10 +1488,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Этот номер не состоит ни в одной группе.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Нет группы с таким названием.",
   "mobile.server.connectors.whatsapp.groupAdded": "Добавлена",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Запросы на {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Эти люди написали на номер и получили код. Одобряйте человека, только если он назвал вам тот же код. Если вы отклоните запрос, человек может написать снова и получить новый код.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Запросов нет.",
   "mobile.server.connectors.whatsapp.requestDetail": "Код {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Одобрить",
   "mobile.server.connectors.whatsapp.deny": "Отклонить",
@@ -1463,6 +1601,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Добавить аккаунт по коду",
   "mobile.server.providers.addAccountWithKey": "Добавить аккаунт по API-ключу",
   "mobile.server.providers.accountFailedTitle": "Не удалось изменить аккаунт",
+  "mobile.server.providers.accountSignInAgain": "Войти снова",
   "mobile.server.providers.accountSignInWithCode": "Войти по коду",
   "mobile.server.providers.accountsKeyHint":
     "Каждый агент использует один аккаунт. Выберите его в настройках агента. Новому аккаунту нужен API-ключ этого аккаунта.",
@@ -1556,6 +1695,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Не удалось загрузить переменные {name}.",
   "mobile.server.environment.invalid": "Сначала исправьте имена.",
   "mobile.server.providers.disconnect": "Отключить",
+  "mobile.server.providers.deleteTitle": "Удалить {name}",
+  "mobile.server.providers.deleteBody":
+    "Удаляет CLI, который OpenBot загрузил для {name} ({size}). Аккаунты, входы и агенты останутся.",
   "mobile.server.providers.disconnectTitle": "Отключить {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot выходит из {provider} на сервере. Агенты ждут, пока вы снова не подключите {provider}.",
@@ -1594,7 +1736,7 @@ export const messages = {
     "Или используйте ключ API Anthropic. Он работает без тарифа Claude. Anthropic списывает оплату за каждый запрос с ключа.",
   "mobile.server.providers.claudePlanHint": "Для входа в Claude нужен тариф Claude, который включает Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
+    "Muse Code использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
   "mobile.server.providers.sectionUse": "Использование",
   "mobile.server.providers.useProvider": "Использовать {name}",
   "mobile.server.providers.turnOnToUse": "Включите {name}, чтобы использовать его.",
@@ -1613,7 +1755,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Не удалось обновить агента",
   "mobile.server.acpRegistry.removeFailedTitle": "Не удалось удалить среду выполнения",
   "mobile.server.acpRegistry.cancelFailedTitle": "Не удалось отменить установку",
+  "mobile.server.customProviders.tooManyModels":
+    "Максимальное число моделей в эндпоинте: {max}. Измените этот эндпоинт и удалите ненужные модели.",
   "mobile.server.customProviders.removeFailedTitle": "Не удалось удалить эндпоинт",
+  "mobile.server.customProviders.unreadableUnnamed": "Эндпоинт без имени",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Сохранённые адрес, модели и ключ API будут удалены. Это действие нельзя отменить.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot не может прочитать файл с сохранёнными эндпоинтами, поэтому агенты не могут использовать их модели. Начните новый список, затем добавьте эндпоинты снова. OpenBot сохранит старый файл.",
+  "mobile.server.customProviders.newList": "Начать новый список",
+  "mobile.server.customProviders.newListTitle": "Начать новый список?",
+  "mobile.server.customProviders.newListBody":
+    "Новый список пуст, поэтому эндпоинты и их ключи API нужно добавить снова. OpenBot сохранит старый файл.",
+  "mobile.server.customProviders.newListFailed": "Не удалось начать новый список.",
   "mobile.server.mcp.unsupported": "Обновите OpenBot на этом сервере, чтобы управлять его серверами MCP здесь.",
   "mobile.server.mcp.accessUnsupported":
     "Обновите OpenBot на этом сервере, чтобы выбирать, кто получает его серверы MCP.",
@@ -1632,7 +1788,8 @@ export const messages = {
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "Сервер запускает эту команду на своём компьютере.",
   "mobile.server.mcp.httpDescription": "Любой провайдер может использовать HTTP-сервер MCP.",
-  "mobile.server.mcp.providerLimit": "Только Claude и Codex: другие провайдеры не получают сервер с рабочей папкой.",
+  "mobile.server.mcp.providerLimit":
+    "Некоторые провайдеры не получают этот сервер, потому что не могут запустить его в рабочей папке.",
   "mobile.server.mcp.command": "Команда",
   "mobile.server.mcp.commandHint": "Только программа. Каждое следующее слово укажите в аргументах.",
   "mobile.server.mcp.arguments": "Аргументы",
@@ -1764,6 +1921,9 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ни один провайдер ещё не сообщил свои лимиты.",
   "mobile.server.planLimits.notReported": "Нет данных об использовании",
   "mobile.server.planLimits.readFailed": "Не удалось прочитать данные",
+  "mobile.server.planLimits.sameAccount": "Тот же аккаунт, что и {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Этот чат могут открыть другие люди, поэтому некоторые аккаунты здесь не показаны. «Лимиты тарифа» над списком агентов показывают все аккаунты, которые вам видны.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Лимит",
   "mobile.server.planLimits.window.weekly": "Неделя",
@@ -1781,9 +1941,10 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Всего",
   "mobile.server.planLimits.window.cursorModels": "Модели Cursor",
   "mobile.server.planLimits.window.otherModels": "Другие модели",
+  "mobile.server.planLimits.money.balance": "Баланс",
+  "mobile.server.planLimits.money.spentThisMonth": "Потрачено за месяц",
   "mobile.server.settings.updates": "Обновления",
   "mobile.server.settings.updateAvailable": "Доступно обновление",
-  "mobile.server.route.updates": "Обновления",
   "mobile.server.update.hostTitle": "OpenBot · {name}",
   "mobile.server.update.version": "OpenBot {version}",
   "mobile.server.update.status.idle": "Проверьте обновления, чтобы найти последний релиз.",
@@ -1821,6 +1982,7 @@ export const messages = {
   "mobile.server.update.cancel": "Отменить обновление",
   "mobile.server.update.scheduledTitle": "{name} перезапустится, когда его агенты освободятся",
   "mobile.server.update.scheduledNowTitle": "{name} перезапустится, когда обновление скачается",
+  "mobile.server.update.waitingTitle": "Обновление {name}",
   "mobile.server.update.requestedBy": "Это обновление запросил(а) {member}.",
   "mobile.server.update.automatic": "{name} устанавливает обновления автоматически.",
   "mobile.server.update.autoDownloadTitle": "Скачивать обновления автоматически",
@@ -1864,13 +2026,13 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "передача файла",
   "mobile.server.update.reason.browserControl": "управление браузером агентом",
   "mobile.server.update.reason.updateOperation": "другой шаг обновления",
+  "mobile.server.update.reason.temporarySpace": "свободное место для временных файлов на сервере",
   "mobile.server.update.reason.initialization": "запуск OpenBot",
   "mobile.server.update.reason.other": "другая работа",
   "mobile.server.update.actionFailed": "Не удалось выполнить действие с сервером.",
   "mobile.server.update.actionFailedTitle": "Не удалось выполнить действие обновления",
   "mobile.server.update.unavailable": "Подключитесь к этому серверу, чтобы увидеть его обновления OpenBot.",
   "mobile.server.update.loading": "Загрузка обновлений…",
-  "mobile.server.route.sites": "Сайты",
   "mobile.server.settings.sites": "Сайты",
   "mobile.server.settings.siteCount": {
     one: "{count} из {limit}",
@@ -1885,7 +2047,7 @@ export const messages = {
     other: "{used} из {count} сайта",
   },
   "mobile.server.sites.expiryNote":
-    "Сайты перестают работать через 30 дней после публикации. Попросите агента опубликовать или обновить сайт.",
+    "Сайты остаются онлайн, пока вы их не удалите. Попросите агента опубликовать или обновить сайт.",
   "mobile.server.sites.empty": "На этом сервере пока нет размещённого сайта. Попросите агента опубликовать его.",
   "mobile.server.sites.loading": "Загрузка сайтов…",
   "mobile.server.sites.loadFailed": "Не удалось загрузить размещённые сайты.",
@@ -2005,7 +2167,6 @@ export const messages = {
   "mobile.server.audit.roleMemberRemoved": "Участник {member} удалён из роли {role}",
   "mobile.server.audit.agentLevel": "{agent} для {role}: {change}",
   "mobile.server.settings.importAgents": "Импорт агентов",
-  "mobile.server.route.import": "Импорт агентов",
   "mobile.server.import.unsupported": "Обновите OpenBot на этом сервере, чтобы импортировать агентов отсюда.",
   "mobile.server.import.unavailable": "Подключитесь к этому серверу, чтобы импортировать агентов.",
   "mobile.server.import.count.agent": {
@@ -2092,6 +2253,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Импортировать: {agents}",
   "mobile.server.import.importBoth": "Импортировать: {agents} и {channels}",
   "mobile.server.import.importing": "Импорт…",
+  "mobile.server.import.waitForResult":
+    "Агенты могут появиться до того, как OpenBot завершит импорт файлов, навыков, воспоминаний и каналов. Дождитесь результата. Не запускайте импорт повторно.",
   "mobile.server.import.applyFailed": "Импорт не завершён.",
   "mobile.server.import.duplicatesTitle": "Импортировать дубликаты агентов?",
   "mobile.server.import.duplicatesBody":
@@ -2107,10 +2270,8 @@ export const messages = {
   "mobile.server.import.notImportedTitle": "Не импортировано",
   "mobile.server.import.resultWarnings": "Часть элементов не перенесена",
   "mobile.server.settings.transfer": "Перенос",
-  "mobile.server.route.transfer": "Перенос",
   "mobile.server.route.transferExport": "Экспорт",
   "mobile.server.route.transferImport": "Импорт",
-  "mobile.server.route.transferCopy": "Копировать на другой сервер",
   "mobile.server.transfer.unsupported": "Обновите OpenBot на этом сервере, чтобы выполнить перенос отсюда.",
   "mobile.server.transfer.unavailable":
     "Подключитесь к этому серверу как владелец или администратор, чтобы выполнить перенос.",
@@ -2255,19 +2416,8 @@ export const messages = {
   "mobile.server.dashboard.reconnect": "Переподключитесь, чтобы загрузить панель.",
   "mobile.server.dashboard.loading": "Загрузка панели…",
   "mobile.server.dashboard.loadFailed": "Не удалось загрузить панель.",
-  "mobile.server.dashboard.empty": "Попросите агента добавить на панель график, число или заметку.",
-  "mobile.server.dashboard.options": "Параметры: {title}",
-  "mobile.server.dashboard.askUpdate": "Попросить {agent} обновить",
-  "mobile.server.dashboard.remove": "Удалить",
   "mobile.server.dashboard.moveUp": "Выше",
   "mobile.server.dashboard.moveDown": "Ниже",
-  "mobile.server.dashboard.chartUnavailable": "Не удаётся показать график.",
-  "mobile.server.dashboard.up": "Рост",
-  "mobile.server.dashboard.down": "Снижение",
-  "mobile.server.dashboard.flat": "Без изменений",
-  "mobile.server.dashboard.trend": "Динамика",
-  "mobile.server.dashboard.autoUpdate": "Обновляется автоматически",
-  "mobile.server.dashboard.autoUpdateFailed": "Последнее автоматическое обновление не удалось",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
   "mobile.server.dashboard.updatedNow": "Обновлено только что",
   "mobile.server.dashboard.updatedMinutes": {
@@ -2289,9 +2439,10 @@ export const messages = {
     other: "Обновлено {count} дня назад",
   },
   "mobile.server.dashboard.updatedOn": "Обновлено {date}",
-  "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
-  "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
-  "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",
+  "mobile.server.dashboard.dataTable": "Таблица с данными",
+  "mobile.server.dashboard.pageStatic":
+    "Показано без скриптов и внешнего контента, потому что внешний контент на этом сервере выключен.",
+  "mobile.server.dashboard.quote": "Цитировать",
   "mobile.server.providers.updateAllFailedTitle": "Некоторые обновления не запустились",
   "mobile.server.route.googleApps": "Приложения Google",
   "mobile.server.googleApps.unsupported":
@@ -2329,6 +2480,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Баланс",
   "mobile.server.googleApps.addCredits": "Добавить кредиты",
   "mobile.server.googleApps.addCreditsHint": "Перенесите кредиты со своего аккаунта на этот сервер.",
+  "mobile.server.googleApps.noBuyInApp": "В приложении нельзя купить кредиты.",
   "mobile.server.googleApps.limitSection": "Месячный лимит кредитов",
   "mobile.server.googleApps.limit": "Месячный лимит кредитов",
   "mobile.server.googleApps.limitAmount": "Лимит",

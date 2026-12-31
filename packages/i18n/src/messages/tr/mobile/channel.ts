@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "Aynı anda çalışan aracılar",
   "mobile.channel.parallel.hint": "Aynı anda kaç üyenin çalışabileceği.",
   "mobile.channel.parallel.default": "{count} (varsayılan)",
+  "mobile.channel.handoffs.label": "İstek başına aktarım",
+  "mobile.channel.handoffs.hint": "Bir görev durmadan önce üyelerin birbirine kaç kez iş verebileceği.",
   "mobile.channel.retry.when": "Aracı yanıt vermedi",
   "mobile.channel.retry.wait": "Beni bekle",
   "mobile.channel.retry.backup": "En fazla 3 kez dene, sonra yedek modeli kullan",
@@ -36,9 +38,11 @@ export const messages = {
   "mobile.channel.task.task": "Görev",
   "mobile.channel.task.failed": "Başarısız",
   "mobile.channel.task.paused": "Duraklatıldı",
-  "mobile.channel.task.resume": "Sürdür",
+  "mobile.channel.task.resume": "Devam et",
   "mobile.channel.task.reassign": "Yeniden ata",
   "mobile.channel.task.cancel": "Görevi iptal et",
+  "mobile.channel.task.confirmRequest":
+    "Bu işlem yalnızca bu görevi değil, isteğin tamamını iptal eder. Hâlâ üzerinde çalışan ajanlar durur ve isteğe devam edemezsiniz. Diğer işleri korumak için bu göreve devam edin veya görevi yeniden atayın.",
   "mobile.channel.task.assignmentLoop":
     "{names} bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -60,6 +64,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Bu kanal geri yüklenemedi. Tekrar deneyin.",
   "mobile.channel.chat.fallbackName": "Kanal",
   "mobile.channel.chat.deletedNotice": "Silinmiş kanal. Yalnızca önizleme.",
+  "mobile.channel.threads.draftNote":
+    "İlk mesajınız yeni bir mesaj dizisi başlatır. {name} kanalının ana sohbeti değişmez.",
+  "mobile.channel.threads.archivedNotice": "Arşivlenmiş dizi. Yeniden yazmak için geri yükleyin.",
+  "mobile.channel.threads.empty": "Henüz mesaj dizisi yok. Bu kanalda dizi başlatmak için + simgesine dokunun.",
+  "mobile.channel.threads.loadFailed": "Bu kanalın dizileri yüklenemedi.",
   "mobile.channel.chat.waitBusy": "Bekliyor - {name} {channel} kanalında çalışıyor",
   "mobile.channel.chat.waitFull": "Bekliyor - {name}, devam eden bir görev bitince başlayacak",
   "mobile.channel.chat.waitPlace": "Bekliyor - {name}, yer açılınca başlayacak. Şu an çalışanlar: {working}",
@@ -67,9 +76,11 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Bekliyor - tarayıcıyı önce {holder}, sonra {name} kullanacak",
   "mobile.channel.chat.waitLimit": "Bekliyor - {name} kullanım sınırına ulaştı",
   "mobile.channel.chat.waitLimitReset": "Bekliyor - {name}, {reset} saatine kadar kullanım sınırında",
+  "mobile.channel.chat.serviceSilent":
+    "{name}, birkaç dakikadır bir şey göndermeyen {service} için bekliyor. Bekleyin veya işi durdurun.",
   "mobile.channel.chat.waitWork": "Bekliyor - {name}, mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitStart": "Bekliyor - {name} henüz başlamadı",
-  "mobile.channel.chat.waitRestart": "Bekliyor - {name}, yeniden başladıktan sonra başlayacak",
+  "mobile.channel.chat.waitRestart": "Bekliyor - {name}, çalışan görevler bitince yeniden başlatılır",
   "mobile.channel.chat.waitServerBusy":
     "Bekliyor - {name}, bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "mobile.channel.chat.waitOneTurn": "Bekliyor - {name} sağlayıcısı aynı anda tek tur çalıştırır",
@@ -80,9 +91,10 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Devam eden bir görev bitince başlayacak",
   "mobile.channel.chat.waitReasonFolder": "Önce {holder}, {folder} klasörünü kullanıyor",
   "mobile.channel.chat.waitReasonBrowser": "Önce {holder} tarayıcıyı kullanıyor",
+  "mobile.channel.chat.serviceSilentReason": "{service} birkaç dakikadır bir şey göndermedi",
   "mobile.channel.chat.waitReasonWork": "Mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitReasonStart": "Henüz başlamadı",
-  "mobile.channel.chat.waitReasonRestart": "Yeniden başladıktan sonra başlayacak",
+  "mobile.channel.chat.waitReasonRestart": "Çalışan görevler bitince yeniden başlatılır",
   "mobile.channel.chat.waitReasonServerBusy": "Bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "mobile.channel.chat.waitReasonOneTurn": "Sağlayıcısı aynı anda tek tur çalıştırır",
   "mobile.channel.chat.waitReasonLimit": "Kullanım sınırına ulaştı",
@@ -152,7 +164,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "Mesajlar silinir ve üyeler onları unutur. Kanal kurulumu kalır.",
   "mobile.channel.deleteHistory.confirmTitle": "{name} geçmişi silinsin mi?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Bu kanalın tüm mesajları ve dosyaları OpenBot'tan silinir ve üyeler onları unutur. Bu işlem geri alınamaz. Üyeler, talimatlar, anılar, rutinler ve görevler değişmez.",
+    "Bu kanalın tüm mesajları ve dosyaları OpenBot'tan silinir ve üyeler onları unutur. Bu işlem geri alınamaz. Üyeler, talimatlar, anılar, rutinler ve görevler değişmez. OpenBot, CLI sağlayıcısının sakladığı geçmişi de siler. Bir kısmı kalabilir: Codex sohbetlerini yalnızca arşivler, bazı sağlayıcılar kendi geçmişini silemez ve eski sürümlü bir sunucu bu geçmişi saklar.",
   "mobile.channel.deleteHistory.confirm": "Geçmişi sil",
   "mobile.channel.deleteHistory.failed": "Geçmiş silinemedi",
   "mobile.channel.deleteHistory.failedBody": "Ana makine geçmişi silemedi.",

@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "หากสวิตช์เปิดอยู่แล้ว ให้นำ OpenBot ออกจาก “การช่วยการเข้าถึง” ด้วยปุ่ม − แล้วเพิ่มกลับเข้าไปใหม่",
   "computerUse.permission.accessibility.pane": "การช่วยการเข้าถึง",
+  "computerUse.permission.accessibility.newName":
+    "ใน macOS 27 หน้า “การช่วยการเข้าถึง” มีชื่อว่า “การแทนที่การปกป้องของระบบและแอป”",
   "computerUse.error.check": "OpenBot ไม่สามารถตรวจสอบการควบคุมคอมพิวเตอร์ได้",
   "computerUse.error.openSettings": "OpenBot ไม่สามารถเปิดการตั้งค่าระบบได้",
   "computerUse.error.startDriver": "OpenBot ไม่สามารถเริ่มไดรเวอร์ควบคุมคอมพิวเตอร์ได้",
@@ -40,8 +42,14 @@ export const messages = {
   "computerUse.manageLabel": "จัดการ {permission}",
   "computerUse.grantLabel": "อนุญาต {permission}",
   "computerUse.help.title": "เปิด {permission}",
+  "computerUse.help.macos27Title": "อนุญาต {name}",
   "computerUse.help.enabled": "เปิด{permission}แล้ว",
   "computerUse.help.enableApp": "เปิดสวิตช์ข้าง {name}",
+  "computerUse.help.macos27Drag": "ลาก {name} ไปยัง “การแทนที่การปกป้องของระบบและแอป”",
+  "computerUse.help.alreadyListed": "อยู่ในรายการแล้วหรือไม่?",
+  "computerUse.help.resetEntry": "รีเซ็ตรายการ",
+  "computerUse.help.resetDone": "ล้างรายการแล้ว ตอนนี้ลาก {name} ไปยังรายการได้เลย",
+  "computerUse.help.resetFailed": "OpenBot ไม่สามารถรีเซ็ตรายการสิทธิ์ได้",
   "computerUse.help.ifMissing": "หากไม่มีแอปในรายการ ให้ลากแอปไปไว้ในรายการ",
   "computerUse.help.select": "กด {shortcut} เพื่อเลือกพื้นที่",
   "computerUse.help.reopen": "หาก macOS ขอ ให้ปิดแล้วเปิด {name} อีกครั้ง",

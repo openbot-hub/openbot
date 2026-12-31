@@ -4,8 +4,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { WorkflowGraph, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type {
+  AgentStatus,
+  WorkflowFields,
+  WorkflowGraph,
+  WorkflowRunDetail,
+  WorkflowStep,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -14,34 +21,43 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-agent-step-e2e");
 const WAIT_MS = 5_000;
 const STEP_NAME = "Research competitors";
+const FULL_AGENT = "agent-full";
+const NO_THREAD_LEFT = sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentRoutines });
+const PROVIDER_STATUS: AgentStatus = {
+  phase: "starting",
+  cliVersion: null,
+  auth: { kind: "unknown" },
+  capabilities: { chat: "ready", browser: "ready", computerUse: "ready" },
+  message: null,
+  fullAccess: true,
+};
 
 interface Report {
   checks: string[];
-  handoffs: { agentId: string; deliveryId: string; text: string; sourcePaths: readonly string[] }[];
+  handoffs: { agentId: string; deliveryId: string; text: string; sourcePaths: readonly string[]; inThread: boolean }[];
+  removed: string[];
   stopped: { agentId: string; deliveryId: string }[];
   modelRequests: { prompt: string; images: readonly string[] }[];
   passed: boolean;
   failure?: string;
 }
 
-const report: Report = { checks: [], handoffs: [], stopped: [], modelRequests: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const report: Report = { checks: [], handoffs: [], removed: [], stopped: [], modelRequests: [], passed: false };
+const check = makeCheck(report.checks);
 
-const graphOf = (agentId: string): WorkflowGraph => ({
+const graphOf = (agentId: string, fields: WorkflowFields = {}): WorkflowGraph => ({
   nodes: [
     { id: "prompt", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Check the competitor sites." } },
     {
       id: "agent",
       kind: "agent",
       at: { x: 300, y: 0 },
-      fields: { agentId, task: "Write a short note.", stepName: STEP_NAME },
+      fields: { agentId, task: "Write a short note.", stepName: STEP_NAME, ...fields },
     },
   ],
   edges: [{ id: "edge", from: "prompt", to: "agent", type: "text" }],
@@ -105,9 +121,73 @@ const assetsGraph = (agentId: string, fileIds: readonly string[]): WorkflowGraph
   strokes: [],
 });
 
+const APPROVED = "A person clicked Approve in this workflow for";
+const approvalGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    { id: "plan", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Publish the plan." } },
+    { id: "gate", kind: "approval", at: { x: 300, y: 0 }, fields: { question: "Publish it?" } },
+    { id: "check", kind: "condition", at: { x: 600, y: 0 }, fields: { rule: "Is it a plan?" } },
+    { id: "notes", kind: "prompt", at: { x: 600, y: 300 }, fields: { text: "Use short words." } },
+    { id: "photo", kind: "asset", at: { x: 600, y: 900 }, fields: { fileId: "asset-file" } },
+    { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the approved work." } },
+    { id: "mixed", kind: "agent", at: { x: 900, y: 300 }, fields: { agentId, task: "Do the mixed work." } },
+    { id: "open", kind: "agent", at: { x: 900, y: 600 }, fields: { agentId, task: "Do the other work." } },
+    { id: "joined", kind: "condition", at: { x: 600, y: 1200 }, fields: { rule: "Is it a plan?" } },
+    { id: "partly", kind: "agent", at: { x: 900, y: 1200 }, fields: { agentId, task: "Do the partly approved work." } },
+    { id: "unused", kind: "approval", at: { x: 900, y: 1350 }, fields: { question: "Publish the other?" } },
+    { id: "rejoin", kind: "condition", at: { x: 1200, y: 1350 }, fields: { rule: "Is it a plan?" } },
+    { id: "after", kind: "agent", at: { x: 1500, y: 1350 }, fields: { agentId, task: "Do the rejoined work." } },
+    { id: "blank", kind: "prompt", at: { x: 0, y: 1500 }, fields: { text: "" } },
+    { id: "go", kind: "approval", at: { x: 300, y: 1500 }, fields: { question: "Continue?" } },
+    { id: "next", kind: "agent", at: { x: 900, y: 1500 }, fields: { agentId, task: "Do the next work." } },
+  ],
+  edges: [
+    { id: "plan>gate", from: "plan", to: "gate", type: "text" },
+    { id: "gate>check", from: "gate", to: "check", type: "text" },
+    { id: "check>agent", from: "check", to: "agent", type: "text", branch: "yes" },
+    { id: "photo>agent", from: "photo", to: "agent", type: "file" },
+    { id: "notes>mixed", from: "notes", to: "mixed", type: "text" },
+    { id: "gate>mixed", from: "gate", to: "mixed", type: "text" },
+    { id: "notes>open", from: "notes", to: "open", type: "text" },
+    { id: "gate>joined", from: "gate", to: "joined", type: "text" },
+    { id: "notes>joined", from: "notes", to: "joined", type: "text" },
+    { id: "joined>partly", from: "joined", to: "partly", type: "text", branch: "yes" },
+    { id: "check>unused", from: "check", to: "unused", type: "text", branch: "no" },
+    { id: "gate>rejoin", from: "gate", to: "rejoin", type: "text" },
+    { id: "unused>rejoin", from: "unused", to: "rejoin", type: "text" },
+    { id: "rejoin>after", from: "rejoin", to: "after", type: "text", branch: "yes" },
+    { id: "blank>go", from: "blank", to: "go", type: "text" },
+    { id: "go>next", from: "go", to: "next", type: "text" },
+  ],
+  strokes: [],
+});
+
+const READY_RULE = "Is the draft ready?";
+const readyReplies = ["no", null, "yes"];
+const approvalLoopGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    { id: "plan", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Publish the plan." } },
+    { id: "gate", kind: "approval", at: { x: 300, y: 0 }, fields: { question: "Publish it?" } },
+    { id: "ready", kind: "condition", at: { x: 600, y: 0 }, fields: { rule: READY_RULE } },
+    { id: "rewrite", kind: "llm", at: { x: 900, y: 300 }, fields: { prompt: "Rewrite the draft." } },
+    { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the rewritten work." } },
+  ],
+  edges: [
+    { id: "plan>gate", from: "plan", to: "gate", type: "text" },
+    { id: "gate>ready", from: "gate", to: "ready", type: "text" },
+    { id: "ready>rewrite", from: "ready", to: "rewrite", type: "text", branch: "no" },
+    { id: "rewrite>ready", from: "rewrite", to: "ready", type: "text" },
+    { id: "ready>agent", from: "ready", to: "agent", type: "text", branch: "yes" },
+  ],
+  strokes: [],
+});
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-step-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
+let providerWait: NonNullable<WorkflowStep["startWait"]> | null = null;
+let waitsInQueue = false;
+const published: string[] = [];
 
 async function open() {
   await Effect.runPromise(database.initialize());
@@ -118,34 +198,49 @@ async function open() {
       runs,
       github: new WorkflowGitHubStore({ database }),
       githubApp: () => null,
-      delivery: () => ({ status: "running", turnId: null, error: null }),
+      delivery: () =>
+        waitsInQueue
+          ? { status: "queued", turnId: null, error: null, startWait: providerWait }
+          : { status: "running", turnId: null, error: null },
       turnAnswer: () => null,
       sendHandoff: (input) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (input.agentId === FULL_AGENT) return Effect.fail({ cause: new RoutineInputError(NO_THREAD_LEFT) });
           const deliveryId = `delivery-${report.handoffs.length + 1}`;
           report.handoffs.push({
             agentId: input.agentId,
             deliveryId,
             text: input.text,
             sourcePaths: input.sourcePaths,
+            inThread: input.inThread,
           });
-          return deliveryId;
+          return Effect.succeed(deliveryId);
         }),
       stopDelivery: (agentId, deliveryId) =>
         Effect.sync(() => {
           report.stopped.push({ agentId, deliveryId });
         }),
       generateText: (request) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           report.modelRequests.push({ prompt: request.prompt, images: request.images });
-          return "Seen";
+          if (request.prompt.includes(READY_RULE)) {
+            const reply = readyReplies.shift();
+            return reply ? Effect.succeed(reply) : Effect.fail({ message: "The model did not answer." });
+          }
+          return Effect.succeed(request.prompt.startsWith("You judge one condition") ? "yes" : "Seen");
         }),
       generateMedia: () => Effect.succeed(GENERATED_FILE),
       filePath: (attachmentId) => Effect.succeed(attachmentId === DELETED_FILE ? null : storedPath(attachmentId)),
       notify: () => {},
       connectionOn: () => false,
       post: () => Effect.die(new Error("No output step runs in this test.")),
-      changed: () => {},
+      changed: (workflowId) => {
+        published.push(workflowId);
+      },
+      removed: (workflowId) =>
+        Effect.sync(() => {
+          report.removed.push(workflowId);
+        }),
       rearm: () => {},
       timezone: () => "UTC",
     }),
@@ -290,6 +385,108 @@ try {
     report.handoffs,
   );
 
+  const approval = await startRun(workflows, "Publish", "agent-approved", approvalGraph("agent-approved"));
+  const asked = await runUntil(workflows, approval.runId, (detail) =>
+    ["gate", "go"].every((id) => detail.steps.some((step) => step.nodeId === id && step.status === "approval")),
+  );
+  const sentFor = (task: string) => report.handoffs.find((handoff) => handoff.text.includes(task))?.text;
+  check("no step after an approval starts before the person decides", !sentFor("Do the approved work."), asked);
+  for (const step of asked.steps.filter((each) => each.status === "approval"))
+    await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
+  await runUntil(workflows, approval.runId, (detail) =>
+    ["agent", "mixed", "open", "partly", "after", "next"].every((id) =>
+      detail.steps.some((step) => step.nodeId === id),
+    ),
+  );
+  const approvedText = sentFor("Do the approved work.") ?? "";
+  check(
+    "an agent step after an approval learns that a person approved its input, before the input",
+    approvedText.includes(`${APPROVED} the text input of this step.`) &&
+      approvedText.indexOf(APPROVED) < approvedText.indexOf("--- input ---"),
+    approvedText,
+  );
+  check(
+    "the approval note does not cover a file that the person did not see",
+    approvedText.includes("The attached file comes from a step before this one.") &&
+      approvedText.includes("It does not cover attached files, other values in the task, or other actions."),
+    approvedText,
+  );
+  check(
+    "an agent step with one approved input learns which input a person approved",
+    sentFor("Do the mixed work.")?.includes(`${APPROVED} Input 2.`) === true,
+    sentFor("Do the mixed work."),
+  );
+  check(
+    "an agent step gets no approval note when a condition joined approved text with other text",
+    sentFor("Do the partly approved work.")?.includes(APPROVED.slice(0, -4)) === false,
+    sentFor("Do the partly approved work."),
+  );
+  check(
+    "an agent step keeps the approval note when a branch that was not taken also joins at the condition",
+    sentFor("Do the rejoined work.")?.includes(`${APPROVED} the text input of this step.`) === true,
+    sentFor("Do the rejoined work."),
+  );
+  check(
+    "an agent step after an approval with no text learns of the approval and of no input",
+    sentFor("Do the next work.")?.includes("in this workflow right before this step.") === true,
+    sentFor("Do the next work."),
+  );
+  check(
+    "an agent step with no approval before it gets no approval note",
+    sentFor("Do the other work.")?.includes(APPROVED) === false,
+    sentFor("Do the other work."),
+  );
+
+  const loop = await startRun(workflows, "Rewrite", "agent-loop", approvalLoopGraph("agent-loop"));
+  const loopAsked = await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "gate" && step.status === "approval"),
+  );
+  const loopGate = loopAsked.steps.find((step) => step.nodeId === "gate");
+  assert.ok(loopGate);
+  await runCauseEffect(workflows.decide({ stepId: loopGate.id, approved: true }));
+  const loopFailed = await runUntil(workflows, loop.runId, (detail) => detail.run.status === "failed");
+  const failedCondition = loopFailed.steps.find((step) => step.nodeId === "ready" && step.status === "failed");
+  assert.ok(failedCondition);
+  await runCauseEffect(workflows.retryStep({ stepId: failedCondition.id, requestId: crypto.randomUUID() }));
+  await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "agent" && step.status === "running"),
+  );
+  const rewritten = sentFor("Do the rewritten work.");
+  check(
+    "a retried condition that also read an unapproved answer gives the next agent no approval note",
+    rewritten?.includes("Seen") === true && !rewritten.includes("A person clicked Approve"),
+    rewritten,
+  );
+
+  const threaded = await startRun(
+    workflows,
+    "Quiet research",
+    "agent-quiet",
+    graphOf("agent-quiet", { runIn: "thread" }),
+  );
+  await runUntil(workflows, threaded.runId, answering);
+  check(
+    "only the step with its own thread asks for a thread",
+    report.handoffs.every((handoff) => handoff.inThread === (handoff.agentId === "agent-quiet")) &&
+      report.handoffs.some((handoff) => handoff.inThread),
+    report.handoffs,
+  );
+  await runCauseEffect(workflows.remove(threaded.workflowId));
+  check(
+    "a deleted workflow stops its step and gives up its threads",
+    report.stopped.some((stop) => stop.agentId === "agent-quiet") &&
+      JSON.stringify(report.removed) === JSON.stringify([threaded.workflowId]),
+    { stopped: report.stopped, removed: report.removed },
+  );
+
+  const full = await startRun(workflows, "No thread left", FULL_AGENT, graphOf(FULL_AGENT, { runIn: "thread" }));
+  const fullEnd = await runUntil(workflows, full.runId, (detail) => detail.run.status !== "running");
+  check(
+    "a step that gets no thread fails and says why",
+    agentStep(fullEnd)?.status === "failed" && agentStep(fullEnd)?.error === NO_THREAD_LEFT,
+    agentStep(fullEnd),
+  );
+
   const lost = await startRun(workflows, "Lost picture", "agent-lost", assetsGraph("agent-lost", [DELETED_FILE]));
   const lostEnd = await runUntil(workflows, lost.runId, (detail) => detail.run.status !== "running");
   check(
@@ -364,6 +561,49 @@ try {
     modelStep(crowd),
   );
   check("the model of too many pictures gets no request", requestFor("Count the pictures.") === undefined);
+
+  waitsInQueue = true;
+  const waits = await startRun(workflows, "Provider wait", "waiting-agent");
+  const shownWait = async () => {
+    published.length = 0;
+    await runCauseEffect(workflows.sweep());
+    await runCauseEffect(workflows.sweep());
+    const step = agentStep(await runCauseEffect(workflows.run(waits.runId)));
+    return { step, updates: published.filter((id) => id === step?.workflowId).length };
+  };
+  await shownWait();
+  for (const wait of [
+    { provider: "ChatGPT", retryAt: "2026-12-24T14:20:00.000Z" },
+    { provider: "ChatGPT", retryAt: null },
+  ]) {
+    providerWait = wait;
+    const { step, updates } = await shownWait();
+    check(
+      `a queued step shows the start wait of its provider, and the screen gets it one time (${wait.retryAt})`,
+      step?.status === "running" &&
+        step.waiting === true &&
+        JSON.stringify(step.startWait) === JSON.stringify(wait) &&
+        updates === 1,
+      { step, updates },
+    );
+  }
+  const afterStatusEvent = async () => {
+    published.length = 0;
+    await Effect.runPromise(workflows.notice({ type: "status", status: PROVIDER_STATUS }));
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((done) => setImmediate(done));
+    return published.filter((id) => id === waits.workflowId).length;
+  };
+  providerWait = { provider: "ChatGPT", retryAt: "2026-12-24T14:50:00.000Z" };
+  check("a provider status event refreshes the start wait", (await afterStatusEvent()) === 1);
+  check("the same provider status event sends no second update", (await afterStatusEvent()) === 0);
+  waitsInQueue = false;
+  check("a provider status event starts no other workflow work", (await afterStatusEvent()) === 0);
+  const started = await shownWait();
+  check(
+    "a step that starts shows no start wait",
+    started.step?.waiting === undefined && started.step?.startWait === undefined && started.updates === 1,
+    started,
+  );
 
   report.passed = true;
 } catch (error) {

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
+import type { AudienceSlug } from "@openbot/contracts/landing-preview-messages";
 import { createOpenBotLogger } from "@openbot/logging";
-import { type Browser, chromium, type FrameLocator, type Page } from "playwright-core";
+import { type Browser, chromium, type FrameLocator, type Locator, type Page } from "playwright-core";
+import { freePort } from "./free-port";
 
 const logger = createOpenBotLogger("landing-demo-e2e");
 
@@ -38,20 +39,94 @@ const SCENE_ENDINGS: Record<string, string> = {
 const TYPED_MESSAGE = "Watch the replies about pricing too.";
 const TYPED_REPLY = "Good call. I will watch the reactions to this and tell you if anything changes before Friday.";
 const SCENE_TIMEOUT_MS = 40_000;
+const AUTO_ANSWER_MS = 3_000;
+const AUDIENCE_IFRAME = 'iframe[title="The OpenBot app"]';
+
+const DEMO_ANSWER = "This is a demo. Download OpenBot to try it with your own work.";
+const PRIVATE_TEXT = /norbert|alice|maya/iu;
+
+interface AudienceCase {
+  slug: Exclude<AudienceSlug, "founders">;
+  roles: Record<(typeof AGENTS)[number], string>;
+  request: string;
+  question: string;
+  picked: readonly string[];
+  notPicked: readonly string[];
+  ending: string;
+  file: string;
+  fileHeading: string;
+  messages: Record<"Scout" | "Forge" | "Pulse", string>;
+}
+
+const AUDIENCE_CASES: readonly AudienceCase[] = [
+  {
+    slug: "agencies",
+    roles: { Atlas: "Account lead", Scout: "Research", Forge: "Reports", Pulse: "Content" },
+    request: "Prepare Client A's October report with the team.",
+    question: "What should the report open with?",
+    picked: ["Leads"],
+    notPicked: ["Traffic", "Next steps"],
+    ending: "Client A's report is ready for your review. I have not sent anything to the client.",
+    file: "client-a-october-report.md",
+    fileHeading: "Client A: October report",
+    messages: {
+      Scout: "I found 6 sources for Client B's article.",
+      Forge: "The October numbers for Client A are in one table.",
+      Pulse: "Client B's article draft is ready.",
+    },
+  },
+  {
+    slug: "small-business",
+    roles: { Atlas: "Office manager", Scout: "Inbox", Forge: "Quotes", Pulse: "Invoices" },
+    request: "Which quotes are still waiting for an answer?",
+    question: "Which follow-ups do you approve?",
+    picked: ["Kitchen, 8 days", "Office, 12 days", "Garage, 15 days"],
+    notPicked: [],
+    ending: "Your approved follow-ups are ready to send. Nothing goes out without your OK.",
+    file: "follow-ups.md",
+    fileHeading: "Follow-ups",
+    messages: {
+      Scout: "4 emails need you today. 19 can wait.",
+      Forge: "The kitchen quote is ready to check.",
+      Pulse: "3 invoice reminders are ready to review.",
+    },
+  },
+  {
+    slug: "ai-consultants",
+    roles: { Atlas: "Process lead", Scout: "Intake", Forge: "Quotes", Pulse: "Review" },
+    request: "Test Client A's quote process with a sample request.",
+    question: "Who should approve offers at Client A?",
+    picked: ["Sales manager"],
+    notPicked: ["Owner", "Office manager"],
+    ending: "The test is done. Here is the process, with each role and the approval step.",
+    file: "client-a-quote-process.md",
+    fileHeading: "Client A: quote process",
+    messages: {
+      Scout: "I read each new request and list what is missing.",
+      Forge: "I prepare the offer from the client's price list.",
+      Pulse: "I check the offer and ask a person to approve it.",
+    },
+  },
+  {
+    slug: "claude-chatgpt",
+    roles: { Atlas: "Team lead", Scout: "Research", Forge: "Files", Pulse: "Writing" },
+    request: "I type the same prompt every morning: news, my notes, a short plan. Can the team do it?",
+    question: "When should I prepare this?",
+    picked: ["Every day at 8:00"],
+    notPicked: ["Every day at 7:00", "Weekdays at 9:00"],
+    ending: "Here is today's brief. I will prepare the next one at the time you picked.",
+    file: "morning-brief.md",
+    fileHeading: "Morning brief",
+    messages: {
+      Scout: "I found three articles worth your time.",
+      Forge: "Your notes from yesterday are in one document.",
+      Pulse: "The first draft is ready.",
+    },
+  },
+];
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-
-const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      server.close(() => done(address.port));
-    });
-  });
 
 function waitForSite(child: ChildProcess, address: string): Promise<void> {
   return new Promise((done, fail) => {
@@ -77,18 +152,21 @@ async function openDemo(
   origin: string,
   viewport: { width: number; height: number },
   reducedMotion: "reduce" | "no-preference",
+  path = "/",
+  iframe = IFRAME,
 ): Promise<OpenedDemo> {
   const context = await browser.newContext({ viewport, timezoneId: TIME_ZONE, reducedMotion, colorScheme: "dark" });
+  await context.addCookies([{ name: "openbot_consent", value: "v=1&analytics=0&marketing=0", url: origin }]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.goto(`${origin}/`);
+  await page.goto(`${origin}${path}`);
   await page.locator(".landing-app-preview").scrollIntoViewIfNeeded();
   await page.locator('.landing-app-preview[data-preview-state="shown"]').waitFor({ timeout: SCENE_TIMEOUT_MS });
-  const app = page.frameLocator(IFRAME);
+  const app = page.frameLocator(iframe);
   assert.equal(await app.locator(".app-loading").count(), 0, "A loading screen covers the shown demo.");
   return { page, app, errors };
 }
@@ -122,6 +200,197 @@ async function checkRoster(app: FrameLocator): Promise<string[]> {
   assert.equal(await app.getByText("New update available").count(), 0);
   assert.equal(await app.getByText(/^Your time zone is now/u).count(), 0);
   return names;
+}
+
+const conversation = (app: FrameLocator) => app.getByLabel("Conversation", { exact: true });
+const answersSent = (app: FrameLocator) => app.getByRole("region", { name: "Answers sent" });
+const questionChoices = (app: FrameLocator, name: string) =>
+  app.getByRole("group", { name }).or(app.getByRole("radiogroup", { name }));
+const previewShot = async (page: Page, name: string) => {
+  await page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, name) });
+  return name;
+};
+
+async function openAgent(app: FrameLocator, agent: string): Promise<void> {
+  await agentRow(app, agent).click();
+  await app.getByRole("heading", { name: agent, level: 1 }).waitFor();
+}
+
+async function checkDemoAnswer(app: FrameLocator, agent: string): Promise<void> {
+  const composer = app.getByRole("textbox", { name: `Message ${agent}` });
+  await composer.fill("Can you do this for my company?");
+  await composer.press("Enter");
+  await conversation(app).getByText(DEMO_ANSWER).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await app.getByRole("button", { name: "Send message" }).waitFor({ timeout: SCENE_TIMEOUT_MS });
+}
+
+async function checkAudienceSidebar(app: FrameLocator, slug: AudienceSlug): Promise<void> {
+  for (const agent of AGENTS) assert.equal(await agentRow(app, agent).count(), 1, `${slug}: ${agent}`);
+  assert.equal(await chatList(app).getByRole("button", { name: CHANNEL_ROW }).count(), 0, slug);
+  const text = await app.locator("body").innerText();
+  assert.doesNotMatch(text, PRIVATE_TEXT, slug);
+  if (slug !== "founders") assert.doesNotMatch(text, /launch|PR #/iu, slug);
+}
+
+async function checkAudienceScene(browser: Browser, origin: string, scene: AudienceCase): Promise<string[]> {
+  const viewport = { width: 1440, height: 900 };
+  const path = `/for/${scene.slug}`;
+  const screenshots: string[] = [];
+
+  const played = await openDemo(browser, origin, viewport, "no-preference", path, AUDIENCE_IFRAME);
+  const { app, page } = played;
+  await questionChoices(app, scene.question).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  screenshots.push(await previewShot(page, `audience-${scene.slug}-question.png`));
+  await conversation(app).getByText(scene.ending).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await app.getByRole("button", { name: "Send message" }).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  for (const answer of scene.picked) await answersSent(app).getByText(answer).waitFor();
+  for (const answer of scene.notPicked) assert.equal(await answersSent(app).getByText(answer).count(), 0, answer);
+  await conversation(app).getByText(scene.file).first().waitFor();
+  await checkAudienceSidebar(app, scene.slug);
+  await conversation(app).getByText(scene.file).first().click();
+  await app.getByRole("heading", { name: scene.fileHeading, level: 1 }).waitFor();
+  screenshots.push(await previewShot(page, `audience-${scene.slug}-end.png`));
+
+  for (const agent of ["Scout", "Forge", "Pulse"] as const) {
+    await openAgent(app, agent);
+    await conversation(app).getByText(scene.messages[agent]).waitFor();
+    assert.equal(await conversation(app).getByRole("article").count(), 1, `${scene.slug}: ${agent}`);
+  }
+  await checkDemoAnswer(app, "Pulse");
+  screenshots.push(await previewShot(page, `audience-${scene.slug}-typed.png`));
+  for (const agent of AGENTS) {
+    await openAgent(app, agent);
+    await app.getByText(scene.roles[agent], { exact: true }).first().waitFor();
+  }
+  await checkDemoAnswer(app, "Pulse");
+  assert.equal(await app.getByText(/Mock reply/u).count(), 0, scene.slug);
+  assert.deepEqual(played.errors, [], scene.slug);
+  await page.context().close();
+
+  const still = await openDemo(browser, origin, viewport, "reduce", path, AUDIENCE_IFRAME);
+  await conversation(still.app).getByText(scene.request).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await conversation(still.app).getByText(scene.ending).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  assert.equal(await still.app.getByRole("button", { name: "Stop agent" }).count(), 0, scene.slug);
+  assert.deepEqual(still.errors, [], scene.slug);
+  await still.page.context().close();
+  return screenshots;
+}
+
+interface VisitorAnswer {
+  slug: "agencies" | "small-business";
+  question: string;
+  answer: (app: FrameLocator, choices: Locator, page: Page) => Promise<void>;
+  ending: string;
+  file: string;
+  fileHeading: string;
+  content: RegExp[];
+}
+
+const VISITOR_ANSWERS: readonly VisitorAnswer[] = [
+  {
+    slug: "agencies",
+    question: "What should the report open with?",
+    answer: (_app, choices) => choices.locator('input[value="Traffic"]').press("Space"),
+    ending: "Client A's report is ready for your review.",
+    file: "client-a-october-report.md",
+    fileHeading: "Client A: October report",
+    content: [/October report\s+Traffic\s/u],
+  },
+  {
+    slug: "small-business",
+    question: "Which follow-ups do you approve?",
+    answer: async (app, choices, page) => {
+      await choices.locator('input[value="Kitchen, 8 days"]').press("Space");
+      await page.waitForTimeout(AUTO_ANSWER_MS + 1_000);
+      await app.getByRole("button", { name: "Done", exact: true }).click();
+    },
+    ending: "Your approved follow-ups are ready to send.",
+    file: "follow-ups.md",
+    fileHeading: "Follow-ups",
+    content: [/Kitchen, 8 days\s+Ready to send/u, /Office, 12 days\s+Draft/u, /Garage, 15 days\s+Draft/u],
+  },
+  {
+    slug: "small-business",
+    question: "Which follow-ups do you approve?",
+    answer: async (app, choices, page) => {
+      await choices.locator('input[value="Kitchen, 8 days"]').press("2");
+      await page.waitForTimeout(AUTO_ANSWER_MS + 1_000);
+      await app.getByRole("button", { name: "Done", exact: true }).click();
+    },
+    ending: "Your approved follow-ups are ready to send.",
+    file: "follow-ups.md",
+    fileHeading: "Follow-ups",
+    content: [/Kitchen, 8 days\s+Draft/u, /Office, 12 days\s+Ready to send/u, /Garage, 15 days\s+Draft/u],
+  },
+  {
+    slug: "small-business",
+    question: "Which follow-ups do you approve?",
+    answer: (app) => app.getByRole("button", { name: "Skip", exact: true }).press("Enter"),
+    ending: "The follow-ups stay as drafts.",
+    file: "follow-ups.md",
+    fileHeading: "Follow-ups",
+    content: [/Kitchen, 8 days\s+Draft/u, /Office, 12 days\s+Draft/u, /Garage, 15 days\s+Draft/u],
+  },
+];
+
+async function checkVisitorAnswer(browser: Browser, origin: string, visitor: VisitorAnswer): Promise<void> {
+  const viewport = { width: 1440, height: 900 };
+  const path = `/for/${visitor.slug}`;
+  const { app, page, errors } = await openDemo(browser, origin, viewport, "no-preference", path, AUDIENCE_IFRAME);
+  const choices = questionChoices(app, visitor.question);
+  await choices.waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await visitor.answer(app, choices, page);
+  await conversation(app).getByText(visitor.ending).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await conversation(app).getByText(visitor.file).first().click({ timeout: SCENE_TIMEOUT_MS });
+  await app.getByRole("heading", { name: visitor.fileHeading, level: 1 }).waitFor();
+  const text = await app.locator("body").innerText();
+  for (const expected of visitor.content) assert.match(text, expected, visitor.slug);
+  assert.deepEqual(errors, []);
+  await page.context().close();
+}
+
+async function checkFoundersScene(browser: Browser, origin: string): Promise<string[]> {
+  const viewport = { width: 1440, height: 900 };
+  const { app, page, errors } = await openDemo(
+    browser,
+    origin,
+    viewport,
+    "no-preference",
+    "/for/founders",
+    AUDIENCE_IFRAME,
+  );
+  await launchPlan(app)
+    .getByRole("group", { name: /^Reactions: / })
+    .waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await answersSent(app).getByText(AUTO_ANSWER).waitFor();
+  await checkAudienceSidebar(app, "founders");
+  const screenshot = await previewShot(page, "audience-founders-end.png");
+  await openAgent(app, "Scout");
+  await conversation(app)
+    .getByText(SCENE_ANSWERS.Scout ?? "")
+    .waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await app.getByRole("button", { name: "Send message" }).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await checkDemoAnswer(app, "Scout");
+  assert.deepEqual(errors, []);
+  await page.context().close();
+  return [screenshot];
+}
+
+async function checkPageKeepsItsPlace(browser: Browser, origin: string): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/for/agencies`);
+  await page.locator(`${AUDIENCE_IFRAME}[src]`).waitFor({ timeout: SCENE_TIMEOUT_MS });
+  const end = await page.evaluate(() => {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    return window.scrollY;
+  });
+  const app = page.frameLocator(AUDIENCE_IFRAME);
+  await app.getByRole("tab", { selected: true }).first().waitFor({ timeout: SCENE_TIMEOUT_MS });
+  await page.waitForTimeout(1_500);
+  const position = await page.evaluate(() => window.scrollY);
+  assert.ok(position >= end, `The demo moved the page from ${end} to ${position}.`);
+  await context.close();
 }
 
 const port = givenOrigin ? 0 : await freePort();
@@ -164,9 +433,11 @@ try {
     await choices.waitFor({ timeout: SCENE_TIMEOUT_MS });
     await desktop.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-question.png") });
     for (const channel of ["LinkedIn", "Product Hunt"]) {
-      await choices.locator(`input[value="${channel}"]`).check();
+      const choice = choices.locator(`input[value="${channel}"]`);
+      await choice.press("Space");
+      assert.equal(await choice.isChecked(), true, channel);
     }
-    await app.getByRole("button", { name: "Done", exact: true }).click();
+    await app.getByRole("button", { name: "Done", exact: true }).press("Enter");
     const sent = app.getByRole("region", { name: "Answers sent" });
     for (const channel of ["LinkedIn", "Product Hunt"]) await sent.getByText(channel).waitFor();
 
@@ -190,11 +461,11 @@ try {
     const contextAfter = (await contextMeter(app).getAttribute("aria-label")) ?? "";
     const unread: Record<string, boolean> = {};
     for (const agent of AGENTS.slice(1)) {
-      unread[agent] = (await agentRow(app, agent).textContent())?.includes("1 new reply") === true;
+      unread[agent] = (await agentRow(app, agent).getAttribute("aria-label"))?.includes("1 new reply") === true;
     }
     assert.deepEqual(unread, { Scout: true, Forge: true, Pulse: true });
     const models: Record<string, string> = { Atlas: await modelLabel(app) };
-    assert.ok(models.Atlas?.includes("Claude Opus 5.5"), models.Atlas);
+    assert.ok(models.Atlas?.includes("Claude Opus 5.6"), models.Atlas);
     await desktop.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-autoplay-end.png") });
 
     for (const agent of AGENTS.slice(1)) {
@@ -204,7 +475,7 @@ try {
       const answer = SCENE_ANSWERS[agent];
       assert.ok(prompt && answer);
       await app.getByRole("article", { name: "Message from You" }).filter({ hasText: prompt }).waitFor();
-      await app.getByText(answer).waitFor({ timeout: SCENE_TIMEOUT_MS });
+      await app.getByLabel("Conversation", { exact: true }).getByText(answer).waitFor({ timeout: SCENE_TIMEOUT_MS });
       models[agent] = await modelLabel(app);
       await desktop.page
         .locator(".landing-app-preview")
@@ -216,25 +487,26 @@ try {
     const composer = app.getByRole("textbox", { name: "Message Pulse" });
     await composer.fill(TYPED_MESSAGE);
     await composer.press("Enter");
-    await app.getByText(TYPED_REPLY).waitFor({ timeout: SCENE_TIMEOUT_MS });
+    await app.getByLabel("Conversation", { exact: true }).getByText(TYPED_REPLY).waitFor({ timeout: SCENE_TIMEOUT_MS });
     await app.getByRole("button", { name: "Send message" }).waitFor();
     assert.equal(await app.getByText(/Mock reply/u).count(), 0);
     await desktop.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-typed-reply.png") });
 
     const leftUnread: Record<string, string> = {};
     for (const agent of ["Scout", "Forge"]) {
-      leftUnread[agent] = (await agentRow(app, agent).textContent())?.match(/\d+ new repl(y|ies)/u)?.[0] ?? "none";
+      leftUnread[agent] =
+        (await agentRow(app, agent).getAttribute("aria-label"))?.match(/\d+ new repl(y|ies)/u)?.[0] ?? "none";
       await agentRow(app, agent).click();
       await app.getByRole("heading", { name: agent, level: 1 }).waitFor();
       const ending = SCENE_ENDINGS[agent];
       assert.ok(ending);
-      await app.getByText(ending).waitFor();
-      assert.equal(await app.getByText(ending).count(), 1, agent);
+      await app.getByLabel("Conversation", { exact: true }).getByText(ending).waitFor();
+      assert.equal(await app.getByLabel("Conversation", { exact: true }).getByText(ending).count(), 1, agent);
       assert.equal(await app.getByRole("button", { name: "Stop agent" }).count(), 0, agent);
     }
 
     await chatList(app).getByRole("button", { name: CHANNEL_ROW }).click();
-    await app.getByLabel("Conversation").getByText(CHANNEL_LAST_LINE).waitFor();
+    await app.getByLabel("Conversation", { exact: true }).getByText(CHANNEL_LAST_LINE).waitFor();
     await desktop.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-channel.png") });
     assert.deepEqual(desktop.errors, []);
     await desktop.page.context().close();
@@ -245,10 +517,13 @@ try {
     });
     await agentRow(early.app, "Scout").click();
     await early.app.getByRole("heading", { name: "Scout", level: 1 }).waitFor();
-    await agentRow(early.app, "Atlas")
-      .filter({ hasText: /new repl/u })
+    await chatList(early.app)
+      .getByRole("button", { name: /^Atlas, .*new repl/u })
       .waitFor();
-    await early.app.getByText(SCENE_ANSWERS.Scout ?? "").waitFor({ timeout: SCENE_TIMEOUT_MS });
+    await early.app
+      .getByLabel("Conversation", { exact: true })
+      .getByText(SCENE_ANSWERS.Scout ?? "")
+      .waitFor({ timeout: SCENE_TIMEOUT_MS });
     await agentRow(early.app, "Atlas").click();
     await launchPlan(early.app)
       .getByRole("group", { name: /^Reactions: / })
@@ -257,24 +532,37 @@ try {
     assert.equal(await early.app.getByRole("button", { name: "Done", exact: true }).count(), 0);
     assert.equal(await early.app.getByRole("button", { name: "Stop agent" }).count(), 0);
     await early.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-left-mid-scene.png") });
+    for (let opening = 1; opening <= 2; opening += 1) {
+      await early.app
+        .getByRole("navigation", { name: "Pages" })
+        .getByRole("button", { name: "Settings", exact: true })
+        .click();
+      await early.app.getByRole("heading", { name: "General", exact: true, level: 2 }).waitFor();
+      if (opening === 1)
+        await early.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "desktop-settings.png") });
+      await early.app.getByRole("button", { name: "Close", exact: true }).first().click();
+      await early.app.getByRole("heading", { name: "Atlas", level: 1 }).waitFor();
+    }
     assert.deepEqual(early.errors, []);
     await early.page.context().close();
 
+    const below = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+    const belowPage = await below.newPage();
+    await belowPage.goto(`${origin}/#teams`);
+    await belowPage.waitForFunction(() => {
+      const top = document.querySelector("#teams")?.getBoundingClientRect().top;
+      return document.readyState === "complete" && top !== undefined && top >= 0 && top < window.innerHeight;
+    });
+    assert.equal(
+      await belowPage.locator(IFRAME).getAttribute("src"),
+      null,
+      "The demo loads before it is near the screen.",
+    );
+    await belowPage.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await belowPage.locator('.landing-app-preview[data-preview-state="shown"]').waitFor({ timeout: SCENE_TIMEOUT_MS });
+    await below.close();
+
     const mobile = await openDemo(browser, origin, { width: 390, height: 844 }, "no-preference");
-    const mobileList = await mobile.app.getByRole("navigation", { name: "Chat list" }).boundingBox();
-    assert.ok(mobileList, "The phone chat list has no box.");
-    const mobileAvatars: { agent: string; x: number; y: number }[] = [];
-    for (const agent of AGENTS) {
-      const box = await agentRow(mobile.app, agent).boundingBox();
-      assert.ok(box, `${agent} has no box on the phone.`);
-      assert.ok(
-        box.y >= mobileList.y && box.y + box.height <= mobileList.y + mobileList.height,
-        `${agent} is outside the phone agent row.`,
-      );
-      mobileAvatars.push({ agent, x: Math.round(box.x), y: Math.round(box.y) });
-    }
-    const avatarTops = mobileAvatars.map((avatar) => avatar.y);
-    assert.ok(Math.max(...avatarTops) - Math.min(...avatarTops) < 8, JSON.stringify(mobileAvatars));
     await mobile.app
       .getByRole("region", { name: "Answers sent" })
       .getByText(AUTO_ANSWER)
@@ -284,6 +572,19 @@ try {
       .waitFor({ timeout: SCENE_TIMEOUT_MS });
     await mobile.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "mobile-autoplay-end.png") });
     await mobile.page.screenshot({ path: resolve(OUT, "mobile-page.png") });
+    await mobile.app
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Agents", exact: true })
+      .click();
+    const mobileAgents: { agent: string; x: number; y: number }[] = [];
+    for (const agent of AGENTS) {
+      const row = agentRow(mobile.app, agent);
+      await row.waitFor();
+      const box = await row.boundingBox();
+      assert.ok(box && box.width > 0, `${agent} is not in the phone agent list.`);
+      mobileAgents.push({ agent, x: Math.round(box.x), y: Math.round(box.y) });
+    }
+    await mobile.page.locator(".landing-app-preview").screenshot({ path: resolve(OUT, "mobile-agents.png") });
     assert.deepEqual(mobile.errors, []);
     await mobile.page.context().close();
 
@@ -298,6 +599,17 @@ try {
     assert.deepEqual(still.errors, []);
     await still.page.context().close();
 
+    await checkPageKeepsItsPlace(browser, origin);
+    const audienceScreenshots = Object.fromEntries(
+      await Promise.all([
+        checkFoundersScene(browser, origin).then((names) => ["founders", names]),
+        ...AUDIENCE_CASES.map((scene) =>
+          checkAudienceScene(browser, origin, scene).then((names) => [scene.slug, names]),
+        ),
+      ]),
+    );
+    await Promise.all(VISITOR_ANSWERS.map((visitor) => checkVisitorAnswer(browser, origin, visitor)));
+
     const report = {
       ok: true,
       timeZone: TIME_ZONE,
@@ -310,7 +622,8 @@ try {
       context: { before: contextBefore, after: contextAfter },
       unread,
       unreadAfterLeavingMidStream: leftUnread,
-      mobileAvatars,
+      mobileAgents,
+      audienceScreenshots,
       screenshots: [
         "desktop-question.png",
         "desktop-autoplay-end.png",
@@ -320,8 +633,10 @@ try {
         "desktop-typed-reply.png",
         "desktop-channel.png",
         "desktop-left-mid-scene.png",
+        "desktop-settings.png",
         "mobile-autoplay-end.png",
         "mobile-page.png",
+        "mobile-agents.png",
         "desktop-reduced-motion.png",
       ],
     };
@@ -336,7 +651,9 @@ try {
   throw error;
 } finally {
   if (site) {
-    const exited = new Promise<void>((done) => (site.exitCode === null ? site.once("exit", () => done()) : done()));
+    const exited = new Promise<void>((done) =>
+      site.exitCode === null && site.signalCode === null ? site.once("exit", () => done()) : done(),
+    );
     site.kill("SIGTERM");
     await exited;
   }

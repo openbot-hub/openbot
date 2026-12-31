@@ -1,4 +1,5 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { isStudioProject } from "@openbot/contracts/game-studio";
 import {
   type AgentNotificationLevelsSnapshot,
   type AgentStatus,
@@ -11,16 +12,19 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { createFirstAgentDraft, type FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_STATUS } from "../../app-defaults";
-import { agentProfilesEqual, toAgentProfile } from "../../app-message-projection";
+import { agentProfilesEqual } from "../../app-message-projection";
 import { createStoredProfile, updateStored } from "../../app-stored-values";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -28,11 +32,12 @@ import { createSimpleContext } from "../../simple-context";
 import { useUiErrors } from "../../ui-errors";
 import type { AgentSettingsRequest } from "../conversation/conversation-types";
 import { useDirectMessages } from "../conversation/direct-messages-context";
-import { remoteAdminServer } from "../servers/server-capabilities";
+import { remoteAdminServer, serverReconnectStopped } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { AGENT_SELECTION_STORAGE_KEY, readAgentSelection, writeAgentSelection } from "./agent-selection";
 import { agentsPort } from "./agents-port";
+import { createHostCreationDefault } from "./host-creation-default";
 import {
   createHostAccounts,
   withHostAccounts,
@@ -48,7 +53,9 @@ const Agents = createSimpleContext({
     const windowPage = useWindowPage();
     const { uiErrors, setUiErrors, appendUiError } = useUiErrors();
 
-    const [agentList, setAgentList] = createSignal<AgentProfile[]>([]);
+    const [allProfiles, setAgentList] = createSignal<AgentProfile[]>([]);
+    const agentList = createMemo(() => allProfiles().filter((profile) => !isStudioProject(profile)));
+    const studioProjects = createMemo(() => allProfiles().filter(isStudioProject));
     const [agentListSettled, setAgentListSettled] = createSignal(false);
     const [duplicatingAgentIds, setDuplicatingAgentIds] = createSignal<Set<string>>(new Set());
     const [modelOptions, setModelOptions] = createSignal<ClientAgentModelOption[]>([]);
@@ -58,13 +65,33 @@ const Agents = createSimpleContext({
     let savedAgentId = chatWindowAgentId ?? readAgentSelection(AGENT_SELECTION_STORAGE_KEY)[selectionServerId] ?? "";
     const [activeAgentId, updateActiveAgentId] = createSignal("");
     const [agentChatOpenRevision, setAgentChatOpenRevision] = createSignal(0);
+    const agentListStyle = createMemo(() => sharedAvatarStyle(agentList()));
     const [agentSetupOpen, setAgentSetupOpen] = createSignal(false);
+    const agentSetupPage = createMemo(
+      (open?: boolean) => agentSetupOpen() && (open === true || agentList().length === 0),
+    );
     const [setupDraft, setAgentSetupDraft] = createSignal<FirstAgentDraft>();
-    const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft());
+    const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft(agentListStyle()));
     const [agentSetupModelTouched, setAgentSetupModelTouched] = createSignal(false);
     const [agentSetupError, setAgentSetupError] = createSignal<string | null>(null);
     const [creatingAgent, setCreatingAgent] = createSignal(false);
     const [serverSetupChoice, setServerSetupChoice] = createSignal<CreationPreference | null>(null);
+    const hostCreationDefault = createHostCreationDefault({
+      serverId: () => {
+        const server = activeServer();
+        return server?.kind === "remote" &&
+          server.state === "online" &&
+          activeServerSupportsCapability(DEFAULT_MODEL_CAPABILITY)
+          ? server.id
+          : undefined;
+      },
+      dialogOpen: agentSetupOpen,
+      read: (serverId) => agentsPort().providerAdmin.hostDefaultProvider(serverId),
+    });
+    const creationPreference = () =>
+      agentList().length === 0
+        ? (serverSetupChoice() ?? hostCreationDefault())
+        : (hostCreationDefault() ?? serverSetupChoice());
     const serverOnboardingOpen = createMemo(
       () =>
         agentSetupOpen() &&
@@ -75,17 +102,9 @@ const Agents = createSimpleContext({
     const agentListConnecting = createMemo(() => {
       if (agentListSettled()) return false;
       const host = activeServer();
-      if (!host || host.kind === "local") return true;
-      if (host.issue != null || host.hostedSleep === "sleeping") return false;
-      switch (host.state) {
-        case "connecting":
-        case "offline":
-        case "online":
-          return true;
-        default:
-          return false;
-      }
+      return !host || host.kind === "local" || !serverReconnectStopped(host);
     });
+    const agentListDisconnected = createMemo(() => !agentListSettled() && !agentListConnecting());
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);
     const hostAccounts = createHostAccounts({
@@ -98,7 +117,7 @@ const Agents = createSimpleContext({
       accounts: (serverId, reload) => agentsPort().providerAdmin.accounts(reload, serverId),
       usage: (serverId) => agentsPort().providerAdmin.accountUsage(serverId),
       applied: (host) => {
-        for (const profile of agentList()) {
+        for (const profile of allProfiles()) {
           const next = withHostProfileAccount(profile, host);
           if (next !== profile) updateStored(profile, next);
         }
@@ -183,9 +202,9 @@ const Agents = createSimpleContext({
     }
 
     function applyStoredAgents(storedAgents: ClientAgentSummary[]): void {
-      const currentById = new Map(agentList().map((agent) => [agent.id, agent]));
+      const currentById = new Map(allProfiles().map((agent) => [agent.id, agent]));
       const host = untrack(hostAccounts.host);
-      const profiles = storedAgents.flatMap((stored) => {
+      const all = storedAgents.flatMap((stored) => {
         if (hiddenAgentIds.has(stored.id)) return [];
         const next = toAgentProfile(withHostAgentAccount(stored, host));
         const existing = currentById.get(next.id);
@@ -194,10 +213,9 @@ const Agents = createSimpleContext({
         return [existing];
       });
       setAgentList((current) =>
-        current.length === profiles.length && current.every((agent, index) => agent === profiles[index])
-          ? current
-          : profiles,
+        current.length === all.length && current.every((agent, index) => agent === all[index]) ? current : all,
       );
+      const profiles = all.filter((profile) => !isStudioProject(profile));
       setAgentListSettled(true);
       setActiveAgentId((current) => {
         const preferred = current || savedAgentId;
@@ -224,8 +242,9 @@ const Agents = createSimpleContext({
     }
 
     function hideAgent(agentId: string): (() => void) | null {
-      const index = agentList().findIndex((agent) => agent.id === agentId);
-      const agent = agentList()[index];
+      const profiles = allProfiles();
+      const index = profiles.findIndex((agent) => agent.id === agentId);
+      const agent = profiles[index];
       if (!agent) return null;
       hiddenAgentIds.add(agentId);
       setAgentList((current) => current.filter((candidate) => candidate.id !== agentId));
@@ -244,7 +263,7 @@ const Agents = createSimpleContext({
     }
 
     function resetAgentSetupDraft(): void {
-      setAgentSetupDraft(createFirstAgentDraft());
+      setAgentSetupDraft(createFirstAgentDraft(agentListStyle()));
       setAgentSetupModelTouched(false);
     }
 
@@ -254,7 +273,7 @@ const Agents = createSimpleContext({
       setDirectTyping(false);
       resetAgentSetupDraft();
       setAgentSetupError(null);
-      openedAgentChatId = null;
+      if (agentList().length === 0) openedAgentChatId = null;
       setAgentSetupOpen(true);
     }
 
@@ -333,10 +352,24 @@ const Agents = createSimpleContext({
 
     return {
       agentList,
+      allProfiles,
+      studioProjects,
+      rememberStudioProject(stored: ClientAgentSummary) {
+        if (!scopeIsCurrent() || !isStudioProject(stored)) return;
+        setAgentList((current) =>
+          current.some((item) => item.id === stored.id)
+            ? current
+            : [createStoredProfile(toAgentProfile(stored)), ...current],
+        );
+      },
+      forgetStudioProject(id: string) {
+        if (scopeIsCurrent())
+          setAgentList((current) => current.filter((item) => item.id !== id || !isStudioProject(item)));
+      },
       setAgentList,
       agentListConnecting,
+      agentListDisconnected,
       agentListSettled,
-      setAgentListSettled,
       duplicatingAgentIds,
       setDuplicatingAgentIds,
       modelOptions,
@@ -350,8 +383,9 @@ const Agents = createSimpleContext({
       setUiErrors,
       appendUiError,
       agentSetupOpen,
+      agentSetupPage,
       serverOnboardingOpen,
-      serverSetupChoice,
+      creationPreference,
       setServerSetupChoice,
       setAgentSetupOpen,
       agentSetupDraft,

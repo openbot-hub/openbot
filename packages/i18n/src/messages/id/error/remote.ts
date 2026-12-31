@@ -9,6 +9,10 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Sesi kendali jarak jauh tidak ditemukan.",
   "error.remote.controlNotAllowed": "Pemilik komputer ini tidak mengizinkan peran Anda mengendalikannya.",
   "error.remote.controlDeclined": "Orang yang menggunakan komputer ini tidak mengizinkan kendali jarak jauh.",
+  "error.remote.controlAskUnavailable":
+    "Server ini tidak memiliki jendela untuk bertanya, jadi tidak dapat bertanya sebelum kendali jarak jauh.",
+  "error.remote.controlAskLocalOnly":
+    "Hanya orang yang menggunakan komputer ini yang dapat menonaktifkan pertanyaan ini.",
   "error.remote.testRuntimeUpdate": "Perbarui runtime desktop jarak jauh macOS untuk menjalankan uji ini.",
   "error.remote.testOtherSessions": "Akhiri sesi desktop jarak jauh lain sebelum memulai uji.",
   "error.remote.testPermissions": "Periksa izin dan sesi GUI di host sebelum memulai uji.",
@@ -73,6 +77,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "Layanan akun menerima host yang berbeda.",
   "error.remote.inviteIdentityChanged": "Identitas host undangan berubah saat undangan diterima.",
   "error.remote.localServerRemove": "Server lokal tidak dapat dihapus.",
+  "error.remote.localServerTrashFailed":
+    "OpenBot tidak dapat memindahkan file server ini ke tempat sampah. Tutup program yang memakai file ini, atau mulai ulang komputer, lalu coba lagi.",
   "error.remote.desktopSetupHostUpdate": "Perbarui OpenBot di host untuk memeriksa penyiapan desktop jarak jauh.",
   "error.remote.desktopTestHostUpdate": "Perbarui OpenBot di host untuk menguji penyiapan desktop jarak jauh.",
   "error.remote.viewerProxyUnavailable": "Proksi lokal untuk penampil jarak jauh tidak tersedia.",
@@ -125,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Terlalu banyak aliran data host yang terbuka.",
   "error.remote.streamSocketFailed": "Soket aliran data host gagal.",
   "error.remote.signalRecoveryFailed": "Pemulihan Signal jarak jauh gagal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Komputer ini tidak dapat terhubung ke layanan koneksi OpenBot tepat waktu. Periksa koneksi internet, VPN, atau proksinya, lalu coba lagi.",
   "error.remote.signalTimeout": "Waktu koneksi Signal jarak jauh habis.",
   "error.remote.serverConnectionReplaced": "Koneksi server diganti.",
   "error.remote.selectedServerOffline": "Server yang dipilih sedang offline.",
@@ -174,12 +182,15 @@ export const messages = {
   "error.remote.attachmentBusy": "Tunggu hingga lampiran saat ini selesai diproses.",
   "error.remote.attachmentChanged": "File berubah atau tidak tersedia. Pilih lagi.",
   "error.remote.uploadTimeout": "Waktu unggahan lampiran habis.",
+  "error.remote.uploadStopped": "Unggahan berhenti. Periksa koneksi dan coba lagi.",
   "error.remote.hostSessionActive": "Host sudah memiliki sesi jarak jauh aktif.",
   "error.remote.tooManyConnections": "Terlalu banyak koneksi jarak jauh aktif.",
   "error.remote.serverRequestFailed": "Permintaan ke server gagal.",
   "error.remote.sessionNotActive": "Sesi jarak jauh tidak aktif.",
   "error.remote.accountSessionEnded": "Sesi akun telah berakhir.",
   "error.remote.hostOffline": "Host sedang offline.",
+  "error.remote.ownerSignedOutHere":
+    "Server ini ada di komputer ini. Server hanya berjalan selama akun pemiliknya masuk ke OpenBot di sini. Masuk dengan akun pemilik untuk membukanya.",
   "error.remote.sessionEnded": "Sesi jarak jauh berakhir.",
   "error.remote.ticketInvalidOrExpired": "Tiket jarak jauh tidak valid atau kedaluwarsa.",
   "error.remote.signalInvalidMessage": "Signal mengembalikan pesan yang tidak valid.",
@@ -210,9 +221,13 @@ export const messages = {
   "error.remote.directoryTimeout": "Layanan OpenBot tidak merespons tepat waktu. Coba lagi.",
   "error.remote.inviteAlreadyUsed": "Undangan ini sudah digunakan. Minta undangan baru.",
   "error.remote.inviteNotFound": "Undangan ini tidak ada atau sudah kedaluwarsa. Minta undangan baru.",
-  "error.remote.licenseUsersFull":
-    "Semua tempat pengguna di lisensi pemilik server sudah terisi. Minta pemilik menambahkan pengguna ke lisensi.",
   "error.remote.memberLimitReached": "Host ini telah mencapai batas anggota. Minta pemilik menyediakan tempat.",
+  "error.remote.organizationLicenseNeeded":
+    "Server ini milik sebuah organisasi. Minta admin organisasi untuk mengundang orang ini.",
+  "error.remote.organizationLicensesFull":
+    "Semua lisensi organisasi sedang dipakai. Minta pemilik untuk menambahkan lisensi.",
+  "error.remote.organizationMembersOnly":
+    "Server ini milik sebuah organisasi. Untuk bergabung, minta lisensi kepada pemilik atau admin.",
   "error.remote.hostNotRegistered": "Host ini sudah tidak terdaftar di layanan OpenBot.",
   "error.remote.membershipEnded": "Anda bukan lagi anggota host ini. Minta undangan baru kepada pemilik.",
   "error.remote.membershipChanged":
@@ -223,17 +238,20 @@ export const messages = {
   "error.remote.hostRefused": "Host menolak permintaan ({status}).",
   "error.remote.formUnavailable": "Formulir ini sudah tidak tersedia.",
   "error.remote.hostedServerRemoval": "Gunakan Tagihan untuk menghapus server terkelola.",
+  "error.remote.hostInUseElsewhere":
+    "Salinan OpenBot lain sedang memakai server ini. Tutup OpenBot di komputer lain itu, atau coba lagi dalam 10 menit.",
   "error.remote.hostRemoved": "Pemilik menghapus server ini dari akun.",
   "error.remote.ownerTransferSelf": "Anda sudah memiliki server ini. Masukkan email pemilik baru.",
   "error.remote.ownerTransferHosted": "Pemilik server yang dikelola OpenBot tidak dapat diganti.",
   "error.remote.ownerTransferInvalid": "Pengalihan kepemilikan ini sudah tidak tersedia. Minta pemilik mengirim ulang.",
   "error.remote.channelsUnsupported": "Perbarui server desktop ini untuk menggunakan saluran.",
-  "error.remote.channelDeleteUnsupported": "Perbarui server desktop ini untuk menghapus saluran.",
   "error.remote.historyRefreshFailed": "Pesan terkirim, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.taskHistoryRefreshFailed": "Tugas diubah, tetapi riwayat obrolan gagal disegarkan.",
   "error.remote.serverNotLoaded": "OpenBot gagal memuat server. Coba lagi.",
   "error.remote.localServerNotStarted":
     "Server di komputer ini gagal dimulai. Coba lagi. Jika tetap gagal, mulai ulang OpenBot di komputer ini.",
+  "error.remote.localServerDatabaseDamaged":
+    "Data server ini rusak, sehingga server tidak dapat dimulai. OpenBot tidak mengubah atau menghapus data tersebut. Server Anda yang lain tetap berfungsi. Pilih Bantuan > Laporkan masalah untuk mendapatkan bantuan.",
   "error.remote.restoreConflict":
     "Beberapa file server hilang atau berubah. OpenBot tidak dapat memulihkan server dengan aman.",
   "error.remote.localServerShared":

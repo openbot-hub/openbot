@@ -36,6 +36,8 @@ const cardSchema = Schema.Struct({
   fillSites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ page: Schema.String, frames: Schema.Array(Schema.String) })),
   ),
+  limit: Schema.optionalKey(Schema.Struct({ paymentCents: Schema.Number, dayCents: Schema.Number })),
+  spent: Schema.optionalKey(Schema.Struct({ day: Schema.String, cents: Schema.Number })),
   addedBy,
   agents,
 });
@@ -81,13 +83,15 @@ export type VaultRecord = typeof recordSchema.Type;
 const EMPTY_VAULT_RECORD: VaultRecord = { logins: [], cards: [], contacts: [], apiKeys: [] };
 
 const envelopeSchema = Schema.Struct({ version: Schema.Literal(1), record: Schema.String });
+const decodeEnvelope = Schema.decodeUnknownSync(envelopeSchema);
+const decodeRecord = Schema.decodeUnknownSync(recordSchema);
 
 const MAX_VAULT_ENVELOPE_BYTES = 4 * 1024 * 1024;
 
 const logger = createOpenBotLogger("vault");
 
 function unreadable() {
-  return new PasswordVaultError({ cause: new Error(sourceText("error.vault.unreadable")) });
+  return new PasswordVaultError({ cause: new Error(sourceText("error.vault.closed")) });
 }
 
 function errorKind(cause: unknown): string {
@@ -175,7 +179,7 @@ export class VaultStore {
     );
     if (source === null) return null;
     if (source.length > MAX_VAULT_ENVELOPE_BYTES) return yield* unreadable();
-    const envelope = yield* vaultDecode(() => Schema.decodeUnknownSync(envelopeSchema)(JSON.parse(source))).pipe(
+    const envelope = yield* vaultDecode(() => decodeEnvelope(JSON.parse(source))).pipe(
       Effect.tapError(this.#logUnreadable("envelope")),
       Effect.mapError(unreadable),
     );
@@ -183,7 +187,7 @@ export class VaultStore {
       Effect.tapError(this.#logUnreadable("decrypt")),
       Effect.mapError(unreadable),
     );
-    return yield* vaultDecode(() => Schema.decodeUnknownSync(recordSchema)(JSON.parse(text))).pipe(
+    return yield* vaultDecode(() => decodeRecord(JSON.parse(text))).pipe(
       Effect.tapError(this.#logUnreadable("items")),
       Effect.mapError(unreadable),
     );

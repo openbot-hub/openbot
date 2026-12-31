@@ -22,6 +22,7 @@ import {
   serializeStoredRemoteServers,
 } from "./remote-server-stored-shape";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
+import type { LeftHost } from "./team-store";
 
 export interface TokenCipher {
   encrypt: (value: string) => Buffer;
@@ -45,6 +46,7 @@ export interface RemoteServerPatch {
   name?: string;
   username?: string;
   role?: TeamRole;
+  memberId?: string;
   encryptedToken?: string;
   logoVersion?: string | null;
   appearance?: ServerAppearance | null;
@@ -67,10 +69,18 @@ export class RemoteServerStore implements RemoteServerDirectory {
   #writes = Semaphore.makeUnsafe(1);
   #activeServerRevision = 0;
 
-  readonly defaultServerDeleted: boolean;
+  readonly #defaultServerDeleted: boolean;
 
-  constructor(options: { path: string; cipher: TokenCipher; defaultServerDeleted?: boolean }) {
-    this.defaultServerDeleted = options.defaultServerDeleted ?? false;
+  readonly #leftHost: (accountId: string | null) => LeftHost | null;
+
+  constructor(options: {
+    path: string;
+    cipher: TokenCipher;
+    defaultServerDeleted?: boolean;
+    leftHost?: ((accountId: string | null) => LeftHost | null) | undefined;
+  }) {
+    this.#defaultServerDeleted = options.defaultServerDeleted ?? false;
+    this.#leftHost = options.leftHost ?? (() => null);
     this.#path = options.path;
     this.#cipher = options.cipher;
   }
@@ -78,9 +88,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
   readonly load = Effect.fn("RemoteStore.load")(function* (
     this: RemoteServerStore,
   ): Effect.fn.Return<void, RemoteWorkflowError> {
-    const attempt0 = yield* Effect.gen({ self: this }, function* () {
-      return yield* remoteCall(() => readFile(this.#path, "utf8"));
-    }).pipe(Effect.result);
+    const attempt0 = yield* remoteCall(() => readFile(this.#path, "utf8")).pipe(Effect.result);
     if (Result.isFailure(attempt0)) {
       const error = attempt0.failure.cause;
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
@@ -95,13 +103,21 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this.#selectFallback();
   });
 
+  get localServerGone(): boolean {
+    return this.#defaultServerDeleted || this.leftHost !== null;
+  }
+
+  get leftHost(): LeftHost | null {
+    return this.#leftHost(this.#state.accountId);
+  }
+
   get activeServerId(): string {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
     return this.#state.activeServerId;
   }
 
   #selectFallback(): void {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
       this.#state.activeServerId = this.#state.servers[0].id;
   }
 
@@ -284,16 +300,55 @@ export class RemoteServerStore implements RemoteServerDirectory {
     yield* this.persist();
   });
 
+  get accountId(): string | null {
+    return this.#state.accountId;
+  }
+
+  openAccount(accountId: string): boolean {
+    const state = this.#state;
+    if (state.accountId === accountId) return false;
+    if (state.accountId === null) {
+      state.accountId = accountId;
+      return false;
+    }
+    const opened = state.otherAccounts[accountId];
+    const { [accountId]: _opened, ...otherAccounts } = state.otherAccounts;
+    const computerServers = state.servers.filter((server) => server.transport !== "webrtc-v2");
+    const computerServerIds = new Set(computerServers.map((server) => server.id));
+    state.otherAccounts = {
+      ...otherAccounts,
+      [state.accountId]: {
+        activeServerId: state.activeServerId,
+        servers: state.servers,
+        computerSharing: state.computerSharing,
+      },
+    };
+    state.accountId = accountId;
+    state.servers = accountServers(opened?.servers ?? [], computerServers);
+    state.computerSharing = {
+      ...opened?.computerSharing,
+      ...Object.fromEntries(
+        Object.entries(state.computerSharing).filter(([serverId]) => computerServerIds.has(serverId)),
+      ),
+    };
+    const selected = opened?.activeServerId ?? state.activeServerId;
+    this.setActiveServerId(this.has(selected) ? selected : LOCAL_SERVER_ID);
+    this.#selectFallback();
+    return true;
+  }
+
+  keepAccounts(accountIds: ReadonlySet<string>): void {
+    this.#state.otherAccounts = Object.fromEntries(
+      Object.entries(this.#state.otherAccounts).filter(([accountId]) => accountIds.has(accountId)),
+    );
+  }
+
   muteState(serverId: string, now = Date.now()): { muted: boolean; mutedUntil: number | null } {
     if (this.#state.mutedServerIds.includes(serverId)) return { muted: true, mutedUntil: null };
     const mutedUntil = this.#state.serverNotifications[serverId]?.mutedUntil;
     return mutedUntil !== undefined && mutedUntil > now
       ? { muted: true, mutedUntil }
       : { muted: false, mutedUntil: null };
-  }
-
-  isMuted(serverId: string, now = Date.now()): boolean {
-    return this.muteState(serverId, now).muted;
   }
 
   notificationLevel(serverId: string): ServerNotificationLevel {
@@ -411,12 +466,16 @@ export class RemoteServerStore implements RemoteServerDirectory {
         Effect.gen({ self: this }, function* () {
           if (!this.has(serverId))
             return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
+          const { accountId } = this.#state;
           const computerSharing = { ...this.#state.computerSharing };
           delete computerSharing[serverId];
           if (access) computerSharing[serverId] = access;
           const computerId = this.computerId();
           yield* this.#writeSnapshot({ ...structuredClone(this.#state), computerSharing, computerId });
-          this.#state.computerSharing = computerSharing;
+          const parked = accountId === null ? undefined : this.#state.otherAccounts[accountId];
+          if (parked) parked.computerSharing = computerSharing;
+          else if (accountId === null || accountId === this.#state.accountId)
+            this.#state.computerSharing = computerSharing;
         }),
       ),
     );
@@ -453,7 +512,10 @@ export class RemoteServerStore implements RemoteServerDirectory {
             mutedServerIds: [...this.#state.mutedServerIds],
             serverNotifications: structuredClone(this.#state.serverNotifications),
             browserEgressServerIds: [...this.#state.browserEgressServerIds],
-            computerSharing: { ...this.#state.computerSharing },
+            ...(snapshot.accountId === this.#state.accountId && {
+              computerSharing: { ...this.#state.computerSharing },
+              otherAccounts: structuredClone(this.#state.otherAccounts),
+            }),
             computerId: this.#state.computerId,
             computerName: this.#state.computerName,
           }),
@@ -468,6 +530,20 @@ export class RemoteServerStore implements RemoteServerDirectory {
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     yield* writeJsonFileAtomically(this.#path, serializeStoredRemoteServers(snapshot)).pipe(toRemoteWorkflowError);
   });
+}
+
+function accountServers(
+  saved: readonly StoredRemoteServer[],
+  computerServers: readonly StoredRemoteServer[],
+): StoredRemoteServer[] {
+  const remaining = new Map(computerServers.map((server) => [server.id, server]));
+  const servers = saved.flatMap((server) => {
+    const onComputer = remaining.get(server.id);
+    remaining.delete(server.id);
+    if (onComputer) return [onComputer];
+    return server.transport === "webrtc-v2" ? [server] : [];
+  });
+  return [...servers, ...remaining.values()];
 }
 
 function withServerEntry(

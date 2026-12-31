@@ -10,27 +10,34 @@ import {
   type AgentEvent,
   type CentralAuthUser,
   CHANNEL_CHATS_CAPABILITY,
+  type ChannelPage,
+  type ChannelSideThread,
+  type ChannelSummary,
   type ConversationMessage,
   type ConversationPage,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
 import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
+  CHANNEL_THREADS_CAPABILITY,
+  CHANNEL_THREADS_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { encodeTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/current";
+import { AGENT_SETUP_GUIDE_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import {
   FOLLOW_UPS_CAPABILITY,
   type FollowUpsEvent,
   followUpsEvent,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
+import {
+  AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
+  CHANNELS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import {
   AGENT_MESSAGES_SYNC_LOG,
+  CHANNEL_MESSAGES_SYNC_LOG,
   CONVERSATION_PAGE_META_SYNC_COLLECTION,
 } from "@openbot/contracts/team-protocol/sync-logs";
 import {
@@ -40,8 +47,10 @@ import {
   type SyncServerMessage,
   syncName,
 } from "@openbot/contracts/team-protocol/sync-v1";
-import { TEAM_ABSENT_CAPABILITIES_HEADER, TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v8";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
+import { createFormat } from "@openbot/i18n";
 import {
   requestFollowUpServer,
   requestFollowUpStatus,
@@ -53,7 +62,6 @@ import { plugin } from "bun";
 import { Effect } from "effect";
 import { type QueryScope, queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
 import { queryClient as client } from "../apps/mobile/src/shared/lib/query-client";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -62,9 +70,12 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { AgentAccessState } from "../src/main/agent-access-store";
 import { decodeCentralAuthUser } from "../src/main/central-auth-records";
-import type { TeamApiAgentAccess, TeamApiBrowser } from "../src/main/team-api/dependencies";
+import type { TeamApiAgentAccess } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
+import { createTeamApiCall, login, record, text } from "./team-api-test-client";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-server-sync-e2e");
@@ -74,10 +85,16 @@ const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const SERVER = "mobile-server-sync-e2e";
 const STEP_DEADLINE_MS = 30_000;
-const CAPABILITIES = [CHANNEL_CHATS_CAPABILITY, FOLLOW_UPS_CAPABILITY];
+const CAPABILITIES = [
+  CHANNEL_CHATS_CAPABILITY,
+  FOLLOW_UPS_CAPABILITY,
+  TEAM_OPEN_PROVIDERS_CAPABILITY,
+  AGENT_SETUP_GUIDE_CAPABILITY,
+];
 const SYNC_CAPABILITIES = [...CAPABILITIES, SYNC_CAPABILITY];
 const BASE_TIME = Date.UTC(2026, 11, 1, 10, 0, 0);
 const BULK_MESSAGES = 100;
+const THREADS = 300;
 const LOG_LIMIT = 50;
 const LOG_ROWS = 100;
 const MAX_REFUSED_MESSAGES = 3;
@@ -90,7 +107,7 @@ plugin({
   name: "mobile-server-sync-boundaries",
   setup(build) {
     build.onResolve({ filter: /^@\// }, ({ path }) => ({ path: require.resolve(join(MOBILE_SRC, path.slice(2))) }));
-    build.module("expo-web-browser", () => ({ loader: "object", exports: { openAuthSessionAsync: unused } }));
+    build.module("expo-web-browser", () => ({ loader: "object", exports: { openAuthSessionAsync: unusedInCheck } }));
     for (const name of ["expo-device", "expo-crypto", "expo-secure-store"])
       build.module(name, () => ({ loader: "object", exports: {} }));
     build.onLoad({ filter: /locked-keychain\.ts$/ }, () => ({
@@ -109,9 +126,13 @@ plugin({
         },
       },
     }));
+    build.onLoad({ filter: /agent-avatar-cache\.ts$/ }, () => ({
+      loader: "object",
+      exports: { savedChannelImage: () => null, saveChannelImage: async () => {} },
+    }));
     build.onLoad({ filter: /shared[/\\]lib[/\\]text\.ts$/ }, () => ({
       loader: "object",
-      exports: { currentText: () => ({ t: (key: string) => key }) },
+      exports: { currentText: () => ({ t: (key: string) => key, format: createFormat("en") }) },
     }));
   },
 });
@@ -153,6 +174,7 @@ interface MobileSync {
   seedCollection(serverId: string, name: string, entries: readonly SeedEntry[]): void;
   seedLog(serverId: string, name: string, checkpoint: SeedLog): void;
   collectionVersions(serverId: string, names?: ReadonlySet<string> | null): ReadonlyMap<string, readonly SeedEntry[]>;
+  retainLogs(serverId: string, spec: { readonly name: string }, params: ReadonlySet<string>): void;
   logCheckpoints(serverId: string): ReadonlyMap<string, SeedLog>;
   noteWrite(serverId: string, method: string, path: string): void;
   settle(serverId: string, scope: "workflows" | "messages" | "channels" | "workspace"): Promise<boolean>;
@@ -182,11 +204,51 @@ interface MessageLogsModule {
   ): ConversationLogs;
 }
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
+interface ChannelStoreView {
+  summary: ChannelSummary | undefined;
+  page: ChannelPage | undefined;
+  thread: ChannelSideThread | null;
+  draft: boolean;
+}
+
+interface ChannelStoreApi {
+  configure(serverId: string, capabilities: string[]): void;
+  refresh(serverId: string): Promise<void>;
+  changed(serverId: string, channelId: string): void;
+  get(serverId: string): {
+    channels: ChannelSummary[];
+    threads: readonly ChannelSideThread[];
+    listed: boolean;
+    threadsListed: boolean;
+  };
+  channelView(serverId: string, channelId: string): ChannelStoreView;
+  threadsOf(serverId: string, channelId: string): readonly ChannelSideThread[];
+  threadOfContext(serverId: string, contextId: string): ChannelSideThread | null;
+  observe(serverId: string, channelId: string): () => void;
+  subscribe(serverId: string, listener: () => void): () => void;
+  makeDraftThread(serverId: string, threadId: string, title: string): Promise<void>;
+  threadCommand(
+    serverId: string,
+    command:
+      | { type: "rename"; operationId: string; threadId: string; title: string }
+      | { type: "archive" | "restore" | "delete"; operationId: string; threadId: string },
+  ): Promise<void>;
+  markAllRead(serverId: string, operationId: () => string): Promise<void>;
+  dispose(): void;
+}
+
+interface ChannelStoreModule {
+  MobileChannelStore: new (
+    request: <T>(method: string, path: string, decode: (value: unknown) => T, body: unknown) => Promise<T>,
+    onList: undefined,
+    sync: MobileSync | undefined,
+    onObserve: undefined,
+    drafts: {
+      parentOf(serverId: string, threadId: string): string | null;
+      forget(serverId: string, channelId: string): void;
+      title(): string;
+    },
+  ) => ChannelStoreApi;
 }
 
 interface Link {
@@ -204,7 +266,7 @@ interface Mark {
   received: number;
 }
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 const wakers = new Set<() => void>();
 
 function wake(): void {
@@ -223,107 +285,15 @@ function waitFor(ready: () => boolean): Promise<void> {
   });
 }
 
-function deferred<Value>(): { promise: Promise<Value>; resolve(value: Value): void; reject(error: unknown): void } {
-  let resolvePromise: (value: Value) => void = () => {};
-  let rejectPromise: (error: unknown) => void = () => {};
-  const promise = new Promise<Value>((resolveValue, rejectValue) => {
-    resolvePromise = resolveValue;
-    rejectPromise = rejectValue;
-  });
-  return { promise, resolve: resolvePromise, reject: rejectPromise };
-}
-
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-function record(value: unknown, label: string): DynamicRecord {
-  assert.ok(isDynamicRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const accessLevels: AgentAccessState = { revision: 0, everyone: {}, roles: [] };
 const agentAccess: TeamApiAgentAccess = {
   get: () => accessLevels,
   levels: () => accessLevels,
   subscribe: () => () => {},
-  set: () => Effect.die(new Error("Not used by this check.")),
-  copyAgent: () => Effect.die(new Error("Not used by this check.")),
+  set: unusedInCheck,
+  copyAgent: unusedInCheck,
 };
 
 const { MobileServerSync, SyncConfirmRefused }: ServerSyncModule = await import(
@@ -331,6 +301,10 @@ const { MobileServerSync, SyncConfirmRefused }: ServerSyncModule = await import(
 );
 const { createConversationLogs }: MessageLogsModule = await import(
   pathToFileURL(join(SYNC_DIR, "message-logs.ts")).href
+);
+
+const { MobileChannelStore }: ChannelStoreModule = await import(
+  pathToFileURL(join(MOBILE_SRC, "features/channels/model/channel-store.ts")).href
 );
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mobile-server-sync-"));
@@ -346,7 +320,7 @@ let server: TeamApiServer | null = null;
 let agents: AgentService | null = null;
 let port = 0;
 
-async function openSocket(token: string): Promise<WebSocket> {
+async function openSocket(token: string, capabilities: readonly string[]): Promise<WebSocket> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
     TEAM_PROTOCOL_V1_WEBSOCKET,
     `openbot-token.${token}`,
@@ -355,13 +329,15 @@ async function openSocket(token: string): Promise<WebSocket> {
     socket.addEventListener("open", () => resolveOpen(), { once: true });
     socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
   });
-  socket.send(
-    JSON.stringify({ type: "agent-event-scope", includeConversations: false, capabilities: SYNC_CAPABILITIES }),
-  );
+  socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: false, capabilities }));
   return socket;
 }
 
-async function openLink(token: string, target: MobileSync): Promise<Link> {
+async function openLink(
+  token: string,
+  target: MobileSync,
+  capabilities: readonly string[] = SYNC_CAPABILITIES,
+): Promise<Link> {
   const sent: SyncClientMessage[] = [];
   const received: SyncServerMessage[] = [];
   let active: WebSocket | null = null;
@@ -377,7 +353,7 @@ async function openLink(token: string, target: MobileSync): Promise<Link> {
       wake();
     });
   };
-  attach(await openSocket(token));
+  attach(await openSocket(token, capabilities));
   const link: Link = {
     sent,
     received,
@@ -400,7 +376,7 @@ async function openLink(token: string, target: MobileSync): Promise<Link> {
       old?.close();
       target.connection(SERVER, { state: "offline" });
       before?.();
-      attach(await openSocket(token));
+      attach(await openSocket(token, capabilities));
       target.connection(SERVER, { state: "online" });
     },
     close() {
@@ -451,35 +427,12 @@ function unavailableSince(link: Link, from: Mark, name: string): boolean {
     .some((message) => message.type === "sync-unavailable" && message.collection === name);
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-  };
-  const lists = encodeTeamCapabilitiesV10(CAPABILITIES);
-  headers[TEAM_CAPABILITIES_HEADER] = lists.capabilities.join(",");
-  if (lists.absent.length) headers[TEAM_ABSENT_CAPABILITIES_HEADER] = lists.absent.join(",");
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
+const call = createTeamApiCall({
+  port: () => port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V10,
+  capabilities: CAPABILITIES,
+});
 
 async function httpMessageIds(token: string, agentId: string, limit: number): Promise<string[]> {
   const response = await call("GET", `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=${limit}`, { token });
@@ -560,10 +513,19 @@ try {
   const agent = await runCauseEffect(
     agentStore.createAgent({ name: "Visible", description: "", avatarSeed: "visible", avatarHue: null }),
   );
+  const guide = await runCauseEffect(
+    agentStore.createAgent({
+      name: "OpenBot",
+      setupGuide: true,
+      description: "",
+      avatarSeed: "openbot:face:243",
+      avatarHue: null,
+    }),
+  );
   const service = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     followUpSources: {
       active: () => true,
@@ -571,8 +533,8 @@ try {
       canUseConnectors: () => false,
       mailboxes: () => [],
       githubAvailable: () => false,
-      readMail: unused,
-      readPull: unused,
+      readMail: unusedInCheck,
+      readPull: unusedInCheck,
     },
   });
   agents = service;
@@ -580,20 +542,22 @@ try {
     store: team,
     agents: service,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
-    createInvite: unused,
+    createInvite: unusedInCheck,
     agentAccess,
     channels: service.channels,
     hiddenAgents: service,
   });
   port = await Effect.runPromise(server.start());
-  const token = await login();
+  const token = await login(call, OWNER);
   await step("Personal follow-ups only refresh the matching account and server on the phone", async () => {
     const {
+      expectConnectionSnapshot,
       syncEventQueries,
     }: {
+      expectConnectionSnapshot: (scope: QueryScope, serverId: string) => void;
       syncEventQueries: (queryClient: typeof client, scope: QueryScope, serverId: string, event: AgentEvent) => void;
     } = await import(pathToFileURL(join(MOBILE_SRC, "features/workspace/model/team-events.ts")).href);
     const scope: QueryScope = ["http://localhost", "member", 1];
@@ -604,8 +568,8 @@ try {
       assert.equal(response.status, 200);
       return decode(response.body);
     };
-    const socket = await openSocket(token);
-    const changed = deferred<FollowUpsEvent>();
+    const socket = await openSocket(token, SYNC_CAPABILITIES);
+    const changed = Promise.withResolvers<FollowUpsEvent>();
     try {
       socket.addEventListener("message", (message) => {
         const event = followUpsEvent(JSON.parse(String(message.data)));
@@ -630,7 +594,7 @@ try {
       assert.deepEqual(event, { type: "follow-ups-changed", alert: false, ready: false });
       const updating = [...queryKeys.followUpsReady(scope, SERVER), 1];
       const unavailable = [...queryKeys.followUpsReady(scope, SERVER), 2];
-      const applied = deferred<boolean>();
+      const applied = Promise.withResolvers<boolean>();
       const saved = client.fetchQuery({ queryKey: updating, queryFn: () => applied.promise, retry: false });
       await assert.rejects(
         client.fetchQuery({
@@ -659,6 +623,17 @@ try {
       assert.equal(client.getQueryData(keys(scope, SERVER)), false);
       assert.equal(client.getQueryState(queryKeys.followUps(scope, SERVER))?.isInvalidated, true);
       assert.equal(client.getQueryState(queryKeys.followUpServer(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 1 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 2 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, false);
+      expectConnectionSnapshot(scope, SERVER);
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 3 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
       syncEventQueries(client, scope, SERVER, { type: "agent-access-changed", revision: 1 });
       assert.equal(client.getQueryData(queryKeys.followUps(scope, SERVER)), undefined);
       assert.equal(client.getQueryData(queryKeys.followUpServer(scope, SERVER)), undefined);
@@ -793,7 +768,7 @@ try {
   await step(
     "fast reconnect: the client resubscribes before the confirm ends; the same capabilities keep the handles",
     async () => {
-      const confirmed = deferred<readonly string[]>();
+      const confirmed = Promise.withResolvers<readonly string[]>();
       const agentsHandle = agentsBinding.current();
       const channelsHandle = channelsBinding.current();
       assert.ok(agentsHandle && channelsHandle, "The handles are missing before the reconnect.");
@@ -899,7 +874,7 @@ try {
   );
 
   await step("transport reset: the client confirms before it resubscribes", async () => {
-    const confirmed = deferred<readonly string[]>();
+    const confirmed = Promise.withResolvers<readonly string[]>();
     const before = mark(link);
     mobile.transportReset(SERVER);
     await link.reconnect(() => {
@@ -1001,6 +976,35 @@ try {
     return { unavailable: true };
   });
 
+  await step("The phone keeps protection only on the setup agent in its saved list", async () => {
+    const records: {
+      decodeAgent(value: unknown): unknown;
+      projectAgent(serverId: string, agent: unknown, color: null): { setupGuide?: true; title: string };
+    } = await import(pathToFileURL(join(MOBILE_SRC, "features/workspace/model/workspace-records.ts")).href);
+    const rows = mobile.collectionVersions(SERVER).get(agentsName);
+    const read = (id: string) =>
+      records.projectAgent(SERVER, records.decodeAgent(rows?.find((row) => row.key === id)?.value), null);
+    const saved = read(guide.id);
+    assert.equal(saved.setupGuide, true);
+    assert.equal(saved.title, "");
+    assert.equal(read(agent.id).setupGuide, undefined);
+    return { setupGuide: saved.setupGuide, title: saved.title };
+  });
+
+  await step("removed agent: the phone keeps only the saved logs of the agents that the server still has", async () => {
+    const checkpoint = mobile.logCheckpoints(SERVER).get(agentLog);
+    assert.ok(checkpoint, "The first client has no checkpoint to save.");
+    const saved = new MobileServerSync(confirm);
+    syncs.push(saved);
+    const removedLog = syncName(AGENT_MESSAGES_SYNC_LOG.name, "removed-agent");
+    const channelLog = syncName(CHANNEL_MESSAGES_SYNC_LOG.name, "channel");
+    for (const name of [agentLog, removedLog, channelLog]) saved.seedLog(SERVER, name, checkpoint);
+    saved.retainLogs(SERVER, AGENT_MESSAGES_SYNC_LOG, new Set([agent.id]));
+    const kept = [...saved.logCheckpoints(SERVER).keys()].sort();
+    assert.deepEqual(kept, [agentLog, channelLog].sort());
+    return { kept: kept.length };
+  });
+
   await step("cold start: a new MobileServerSync resumes from the saved versions and checkpoint", async () => {
     const versions = mobile.collectionVersions(SERVER).get(agentsName);
     const checkpoint = mobile.logCheckpoints(SERVER).get(agentLog);
@@ -1038,6 +1042,192 @@ try {
     assert.equal(cold.logCheckpoints(SERVER).size, 0, "Server removal kept a log checkpoint.");
     assert.equal(cold.collectionVersions(SERVER).size, 0, "Server removal kept collection versions.");
     return { versions: versions.length, cursor: checkpoint.cursor };
+  });
+
+  const threadCapabilities = [...SYNC_CAPABILITIES, CHANNEL_THREADS_CAPABILITY];
+  const threadChannelId = "channel-with-threads";
+  const channelStore = service.channels.store;
+  const openThreadStore = (sync: MobileSync | undefined) => {
+    const calls: string[] = [];
+    const drafts = new Map<string, string>();
+    const store = new MobileChannelStore(
+      async (method, path, decode, body) => {
+        calls.push(path);
+        sync?.noteWrite(SERVER, method, path);
+        const response = await call(method, path, { token, body, capabilities: threadCapabilities });
+        assert.ok(response.status < 300, `${method} ${path} returned ${response.status}.`);
+        return decode(response.body);
+      },
+      undefined,
+      sync,
+      undefined,
+      {
+        parentOf: (_serverId, threadId) => drafts.get(threadId) ?? null,
+        forget: (_serverId, channelId) => {
+          for (const [threadId, parentId] of drafts) if (parentId === channelId) drafts.delete(threadId);
+        },
+        title: () => "New thread",
+      },
+    );
+    store.subscribe(SERVER, wake);
+    return { store, calls, drafts, count: (path: string) => calls.filter((item) => item === path).length };
+  };
+  const addThread = (threadId: string, title: string) => {
+    const thread = channelStore.createThread(threadId, channelStore.get(threadChannelId), title);
+    channelStore.update(thread);
+    service.emit("event", { type: "channels-changed", channelId: threadId, revision: thread.revision });
+  };
+  const reply = (channelId: string, id: string) => {
+    const channel = channelStore.get(channelId);
+    channelStore.commit(id, {
+      channel,
+      messages: [
+        {
+          id,
+          channelId,
+          sequence: 0,
+          author: { kind: "agent", id: agent.id, name: agent.name },
+          superseded: false,
+          taskId: null,
+          message: { ...message(id, 90, `Reply ${id}.`), author: "assistant" },
+        },
+      ],
+      tasks: [],
+      assignments: [],
+    });
+    service.emit("event", { type: "channels-changed", channelId, revision: channel.revision });
+  };
+
+  await step("channel threads: the phone gets one row for one change, and no full list", async () => {
+    const saved = await call("POST", CHANNEL_ROUTES.command, {
+      token,
+      body: {
+        type: "save",
+        operationId: "save-threads",
+        channelId: threadChannelId,
+        draft: { name: "Team", title: "", instructions: "", members: [{ agentId: agent.id }], leadAgentId: agent.id },
+      },
+    });
+    assert.equal(saved.status, 200);
+    for (let index = 0; index < THREADS; index += 1) addThread(`thread-${index}`, `Thread ${index}`);
+    const sync = new MobileServerSync(() => Promise.resolve(threadCapabilities));
+    syncs.push(sync);
+    const { store, count, drafts } = openThreadStore(sync);
+    const phone = await openLink(token, sync, threadCapabilities);
+    store.configure(SERVER, threadCapabilities);
+    sync.configure(SERVER, threadCapabilities, (value) => phone.send(value));
+    await store.refresh(SERVER);
+    await waitFor(() => store.get(SERVER).threadsListed && store.threadsOf(SERVER, threadChannelId).length === THREADS);
+    assert.equal(count(CHANNEL_THREADS_ROUTES.list), 0, "The phone read the full thread list.");
+    const listBytes = Buffer.byteLength(
+      JSON.stringify(
+        (await call("POST", CHANNEL_THREADS_ROUTES.list, { token, body: {}, capabilities: threadCapabilities })).body,
+      ),
+    );
+    await phone.reconnect();
+    const before = mark(phone);
+    const kept = store.threadsOf(SERVER, threadChannelId).find((thread) => thread.id === "thread-1");
+    for (let index = 0; index < 20; index += 1) reply("thread-7", `busy-${index}`);
+    await waitFor(() => store.channelView(SERVER, "thread-7").thread?.unreadCount === 20);
+    const changes = phone.received
+      .slice(before.received)
+      .filter((item) => item.type === "sync-changes" && item.collection === CHANNEL_THREADS_SYNC_COLLECTION.name);
+    const keys = new Set(
+      changes.flatMap((item) => (item.type === "sync-changes" ? item.upserts.map((row) => row.key) : [])),
+    );
+    assert.deepEqual([...keys], ["thread-7"], "Another thread row came with the change.");
+    assert.equal(
+      store.threadsOf(SERVER, threadChannelId).find((thread) => thread.id === "thread-1"),
+      kept,
+      "An unchanged thread row became a new object.",
+    );
+    const bytes = Buffer.byteLength(JSON.stringify(changes));
+
+    const listed = store.get(SERVER).channels.find((channel) => channel.id === threadChannelId);
+    assert.equal(listed?.unreadCount, 20, "The channel row does not count the replies of its threads.");
+    assert.equal(store.channelView(SERVER, threadChannelId).summary?.unreadCount, 0, "The main chat counts a thread.");
+    const { threadId: contextId } = channelStore.context("thread-7", agent.id);
+    service.emit("event", { type: "channels-changed", channelId: "thread-7", revision: 1 });
+    await waitFor(() => store.threadOfContext(SERVER, contextId)?.id === "thread-7");
+
+    for (let index = 20; index < 60; index += 1) reply(`thread-${index}`, `many-${index}`);
+    const unreadShown = () => store.get(SERVER).channels.reduce((total, channel) => total + channel.unreadCount, 0);
+    await waitFor(() => unreadShown() === 60);
+    const pageReads = count(CHANNEL_ROUTES.read);
+    const shownCounts: number[] = [];
+    const stopCounts = store.subscribe(SERVER, () => shownCounts.push(unreadShown()));
+    await store.markAllRead(SERVER, () => crypto.randomUUID());
+    stopCounts();
+    assert.ok(shownCounts.length > 0 && shownCounts.every((shown) => shown === 0), "Read counts came back.");
+    assert.equal(count(CHANNEL_ROUTES.read), pageReads, "Mark all read loaded the pages of the threads.");
+    await store.refresh(SERVER);
+    assert.equal(store.channelView(SERVER, "thread-7").thread?.unreadCount, 0);
+
+    drafts.set("thread-draft", threadChannelId);
+    const leave = store.observe(SERVER, "thread-draft");
+    assert.equal(store.channelView(SERVER, "thread-draft").draft, true);
+    assert.deepEqual(store.channelView(SERVER, "thread-draft").page?.messages, []);
+    await store.refresh(SERVER);
+    assert.equal(count(CHANNEL_ROUTES.read), pageReads, "The phone read a thread that the host does not have.");
+    const draftSummary = store.channelView(SERVER, "thread-draft").summary;
+    assert.equal(draftSummary?.leadAgentId, agent.id);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary, draftSummary);
+    const { revision } = channelStore.update({ ...channelStore.get(threadChannelId), leadAgentId: null });
+    service.emit("event", { type: "channels-changed", channelId: threadChannelId, revision });
+    await waitFor(() => store.channelView(SERVER, threadChannelId).summary?.leadAgentId === null);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary?.leadAgentId, null, "A draft kept the old lead.");
+    await store.makeDraftThread(SERVER, "thread-draft", "First words");
+    const made = store.channelView(SERVER, "thread-draft");
+    assert.equal(made.draft, false);
+    assert.equal(made.thread?.title, "First words");
+    assert.ok(made.page, "The page went away when the host made the thread.");
+    assert.equal(drafts.size, 0);
+    assert.equal(channelStore.get("thread-draft").parentChannelId, threadChannelId);
+    reply("thread-draft", "draft-reply");
+    await waitFor(() => store.channelView(SERVER, "thread-draft").page?.messages.length === 1);
+
+    const operationId = () => crypto.randomUUID();
+    await store.threadCommand(SERVER, {
+      type: "rename",
+      operationId: operationId(),
+      threadId: "thread-draft",
+      title: "Plan",
+    });
+    assert.equal(store.channelView(SERVER, "thread-draft").summary?.name, "Plan");
+    await store.threadCommand(SERVER, { type: "archive", operationId: operationId(), threadId: "thread-draft" });
+    await store.refresh(SERVER);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary?.archived, true);
+    await store.threadCommand(SERVER, { type: "restore", operationId: operationId(), threadId: "thread-draft" });
+    await store.refresh(SERVER);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary?.archived, false);
+    leave();
+    await store.threadCommand(SERVER, { type: "delete", operationId: operationId(), threadId: "thread-draft" });
+    await store.refresh(SERVER);
+    assert.equal(store.channelView(SERVER, "thread-draft").summary, undefined);
+    assert.equal(store.channelView(SERVER, "thread-draft").page, undefined);
+    assert.equal(count(CHANNEL_THREADS_ROUTES.list), 0);
+    store.dispose();
+    phone.close();
+    return { threads: THREADS, listBytes, bytesFor20Changes: bytes };
+  });
+
+  await step("channel threads: a host without the collection gives the pages, at most once in 3 seconds", async () => {
+    const { store, count } = openThreadStore(undefined);
+    store.configure(SERVER, threadCapabilities);
+    await store.refresh(SERVER);
+    assert.equal(store.threadsOf(SERVER, threadChannelId).length, THREADS);
+    assert.equal(count(CHANNEL_THREADS_ROUTES.list), 1);
+    for (let index = 0; index < 10; index += 1) {
+      addThread(`late-${index}`, `Late ${index}`);
+      store.changed(SERVER, `late-${index}`);
+      await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    }
+    assert.equal(count(CHANNEL_THREADS_ROUTES.list), 1, "Each change read the full thread list.");
+    await waitFor(() => store.threadsOf(SERVER, threadChannelId).length === THREADS + 10);
+    const reads = count(CHANNEL_THREADS_ROUTES.list);
+    assert.equal(reads, 2);
+    store.dispose();
+    return { changes: 10, reads };
   });
 
   await step("remove: server removal deletes the versions and checkpoints of a bound server", async () => {

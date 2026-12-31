@@ -8,9 +8,9 @@ import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 const logger = createOpenBotLogger("linux-hyprland-overlay");
 
 const REQUEST_TIMEOUT = "2 seconds";
-const SIZE_TOLERANCE = 2;
 const OPEN_WINDOW_EVENT = "openwindow>>";
 const HYPRLAND_ADDRESS = /^0x[0-9a-f]+$/;
+const TEXT_DIRECTION_MARKS = /\p{Bidi_Control}/gu;
 const CLASSIC_CONFIG_ANSWER = "Invalid dispatcher";
 const RESERVED_AREA_EVENTS = ["openlayer>>", "closelayer>>", "monitoradded", "monitorremoved", "configreloaded>>"];
 const ASPECT_RATIO_TOLERANCE = 0.02;
@@ -25,7 +25,7 @@ const HyprlandClient = Schema.Struct({
   pid: Schema.Number,
   xwayland: Schema.Boolean,
   pinned: Schema.Boolean,
-  size: Schema.Tuple([Schema.Number, Schema.Number]),
+  title: Schema.String,
 });
 type HyprlandClient = typeof HyprlandClient.Type;
 
@@ -44,10 +44,40 @@ type HyprlandMonitor = typeof HyprlandMonitor.Type;
 
 const decodeMonitors = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitor)));
 
-type OverlayScreen = Pick<
+const HyprlandMonitorScale = Schema.Struct({ scale: Schema.Finite.check(Schema.isGreaterThan(0)) });
+const decodeMonitorScales = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitorScale)));
+
+const HyprlandSwitchOption = Schema.Union([
+  Schema.Struct({ bool: Schema.Boolean }),
+  Schema.Struct({ int: Schema.Number }),
+]);
+const decodeSwitchOption = Schema.decodeUnknownOption(Schema.fromJsonString(HyprlandSwitchOption));
+
+export type OverlayScreen = Pick<
   Screen,
   "getAllDisplays" | "getPrimaryDisplay" | "getDisplayMatching" | "getCursorScreenPoint"
 >;
+
+export interface OverlayWorkAreas {
+  onChange: (listener: () => void) => void;
+  refresh: () => void;
+  screen: (screen: OverlayScreen) => OverlayScreen;
+  dispose: () => void;
+}
+
+export function overlayScreenWithWorkAreas(
+  screen: OverlayScreen,
+  withWorkAreas: (displays: Display[]) => Display[],
+): OverlayScreen {
+  const displays = () => withWorkAreas(screen.getAllDisplays());
+  const current = (display: Display) => displays().find((candidate) => candidate.id === display.id) ?? display;
+  return {
+    getAllDisplays: displays,
+    getPrimaryDisplay: () => current(screen.getPrimaryDisplay()),
+    getDisplayMatching: (rectangle) => current(screen.getDisplayMatching(rectangle)),
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+  };
+}
 
 function hyprlandDirectory(environment: NodeJS.ProcessEnv): string | null {
   const signature = environment.HYPRLAND_INSTANCE_SIGNATURE?.trim();
@@ -81,12 +111,32 @@ function request(directory: string, command: string): Effect.Effect<string, Hypr
   );
 }
 
-function sameSize(client: HyprlandClient, window: BrowserWindow): boolean {
-  const bounds = window.getBounds();
-  return (
-    Math.abs(client.size[0] - bounds.width) <= SIZE_TOLERANCE &&
-    Math.abs(client.size[1] - bounds.height) <= SIZE_TOLERANCE
+export const readLargestHyprlandXWaylandScale = Effect.fn("readLargestHyprlandXWaylandScale")(function* (
+  environment: NodeJS.ProcessEnv,
+) {
+  const directory = hyprlandDirectory(environment);
+  if (!directory) return null;
+  const answers = yield* Effect.all(
+    [request(directory, "j/monitors"), request(directory, "j/getoption xwayland:force_zero_scaling")],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logger.warn("Could not read the Hyprland monitor scale:", toLogValue(error.cause));
+        return null;
+      }),
+    ),
   );
+  if (!answers) return null;
+  const monitors = decodeMonitorScales(answers[0]);
+  const option = decodeSwitchOption(answers[1]);
+  if (Option.isNone(monitors) || Option.isNone(option) || monitors.value.length === 0) return null;
+  const appsScaleThemselves = "bool" in option.value ? option.value.bool : option.value.int !== 0;
+  return appsScaleThemselves ? Math.max(...monitors.value.map((monitor) => monitor.scale)) : 1;
+});
+
+function sameTitle(first: string, second: string): boolean {
+  return first.replace(TEXT_DIRECTION_MARKS, "") === second.replace(TEXT_DIRECTION_MARKS, "");
 }
 
 function luaPropCommand(target: string, prop: string): string {
@@ -113,13 +163,13 @@ const keepOverlayClient = Effect.fn("keepOverlayClient")(function* (
   const clients = decodeClients(yield* request(directory, "j/clients"));
   if (Option.isNone(clients) || window.isDestroyed()) return;
   const client = clients.value.find(
-    (candidate) =>
-      candidate.address === address &&
-      candidate.pid === process.pid &&
-      candidate.xwayland &&
-      sameSize(candidate, window),
+    (candidate) => candidate.address === address && candidate.pid === process.pid && candidate.xwayland,
   );
   if (!client || !HYPRLAND_ADDRESS.test(client.address)) return;
+  if (!sameTitle(client.title, window.getTitle())) {
+    logger.debug("Skipped an OpenBot window with a different title on Hyprland.");
+    return;
+  }
   const target = `address:${client.address}`;
   const luaPin = `dispatch hl.dsp.window.pin({ action = "on", window = "${target}" })`;
   const luaPinAnswer = (yield* request(directory, luaPin)).trim();
@@ -193,7 +243,7 @@ function byPosition(first: { x: number; y: number }, second: { x: number; y: num
   return first.x - second.x || first.y - second.y;
 }
 
-export class HyprlandWorkAreas {
+export class HyprlandWorkAreas implements OverlayWorkAreas {
   readonly #directory: string;
   readonly #listeners = new Set<() => void>();
   readonly #oneRead = Semaphore.makeUnsafe(1);
@@ -218,14 +268,7 @@ export class HyprlandWorkAreas {
   }
 
   screen(screen: OverlayScreen): OverlayScreen {
-    const displays = () => this.#withReservedAreas(screen.getAllDisplays());
-    const current = (display: Display) => displays().find((candidate) => candidate.id === display.id) ?? display;
-    return {
-      getAllDisplays: displays,
-      getPrimaryDisplay: () => current(screen.getPrimaryDisplay()),
-      getDisplayMatching: (rectangle) => current(screen.getDisplayMatching(rectangle)),
-      getCursorScreenPoint: () => screen.getCursorScreenPoint(),
-    };
+    return overlayScreenWithWorkAreas(screen, (displays) => this.#withReservedAreas(displays));
   }
 
   dispose(): void {

@@ -1,4 +1,10 @@
-import type { SpeechLanguage } from "./ipc-voice";
+import {
+  isSpeechLanguage,
+  type LocalSpeechLanguage,
+  type LocalSpeechModelId,
+  localSpeechModelReads,
+  type SpeechLanguage,
+} from "./ipc-voice";
 
 const PORTUGUESE_OWN_WORDS: ReadonlySet<string> = new Set([
   "ao",
@@ -107,6 +113,23 @@ const SWEDISH_OWN_WORDS: ReadonlySet<string> = new Set([
   "fråga",
   "också",
   "hur",
+]);
+
+const WORDS_ALSO_ENGLISH: ReadonlySet<string> = new Set([
+  "a",
+  "at",
+  "come",
+  "do",
+  "for",
+  "i",
+  "in",
+  "is",
+  "no",
+  "on",
+  "see",
+  "so",
+  "to",
+  "v",
 ]);
 
 const LATIN_LANGUAGES: readonly {
@@ -335,7 +358,7 @@ const LATIN_LANGUAGES: readonly {
       "til",
       "af",
     ]),
-    letters: /[æø]/gu,
+    letters: /[æøå]/gu,
   },
   {
     language: "fi",
@@ -551,6 +574,49 @@ export function speechLanguageOf(text: string, fallback: SpeechLanguage): Speech
   return latin ?? fallback;
 }
 
+function writtenInCantonese(text: string): boolean {
+  return count(text, /[嘅咗喺唔佢哋咁啲嘢冇嚟嗰]/gu) >= 1;
+}
+
+function writtenInUrdu(text: string, letters: number): boolean {
+  const urduOnly = count(text, /[ٹڈڑںےھ]/gu);
+  return urduOnly > 0 && urduOnly / letters > 0.02;
+}
+
+function detectExtendedLanguage(
+  text: string,
+  fallback: LocalSpeechLanguage,
+  modelId: LocalSpeechModelId,
+): LocalSpeechLanguage | null {
+  const letters = count(text, /\p{L}/gu);
+  const safeFallback: LocalSpeechLanguage = localSpeechModelReads(modelId, fallback) ? fallback : "en";
+  if (letters === 0) return safeFallback;
+  const share = (pattern: RegExp) => count(text, pattern) / letters;
+  if (share(/[぀-ヿ]/gu) > 0.05) return "ja";
+  if (share(/[가-힯ᄀ-ᇿ㄰-㆏]/gu) > 0.2) return "ko";
+  if (share(/\p{Script=Han}/gu) > 0.2) return fallback === "yue" || writtenInCantonese(text) ? "yue" : "zh";
+  if (share(/\p{Script=Thai}/gu) > 0.2) return "th";
+  if (share(/\p{Script=Bengali}/gu) > 0.2) return "bn";
+  if (share(/\p{Script=Arabic}/gu) > 0.2) {
+    if (writtenInUrdu(text, letters)) return "ur";
+    return writtenInPersian(text, letters) ? "fa" : "ar";
+  }
+  const baseFallback: SpeechLanguage = isSpeechLanguage(safeFallback) ? safeFallback : "en";
+  return speechLanguageOf(text, baseFallback);
+}
+
+export function localSpeechLanguageOf(
+  text: string,
+  fallback: LocalSpeechLanguage,
+  modelId: LocalSpeechModelId,
+): LocalSpeechLanguage | null {
+  const detected = detectExtendedLanguage(text, fallback, modelId);
+  if (!detected) return null;
+  if (localSpeechModelReads(modelId, detected)) return detected;
+  if (detected === "yue" && localSpeechModelReads(modelId, "zh")) return "zh";
+  return null;
+}
+
 export function writtenInNorwegian(text: string): boolean {
   const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
   const own = (known: ReadonlySet<string>) => words.filter((word) => known.has(word)).length;
@@ -564,18 +630,42 @@ function writtenInPersian(text: string, letters: number): boolean {
   return persianOnly > arabicOnly && persianOnly / letters > 0.02;
 }
 
+interface LanguageGuess {
+  language: SpeechLanguage;
+  score: number;
+  isClear: boolean;
+}
+
 function latinLanguage(text: string, fallback: SpeechLanguage): SpeechLanguage | null {
   const lower = text.toLowerCase();
   const words = lower.match(/\p{L}+/gu) ?? [];
+  const otherFallbackWords = LATIN_LANGUAGES.find(({ language }) => language === fallback && language !== "en")?.words;
+  const guesses = LATIN_LANGUAGES.map(
+    ({ language, words: known, letters, sharedWords, ownWords, ownLetters }): LanguageGuess => {
+      const knownWords = words.filter((word) => known.has(word));
+      const letterCount = letters ? count(lower, letters) : 0;
+      let score = knownWords.length + 2 * letterCount;
+      const anchored = ownWords
+        ? Boolean(ownLetters?.test(lower)) || words.some((word) => ownWords.has(word))
+        : score > 0;
+      if (anchored && sharedWords) score += words.filter((word) => sharedWords.has(word)).length;
+      const unclearWords = language === "en" ? otherFallbackWords : WORDS_ALSO_ENGLISH;
+      const isClear = letterCount > 0 || knownWords.some((word) => !unclearWords?.has(word));
+      return { language, score, isClear };
+    },
+  );
+  const clearLanguage = highestGuess(
+    guesses.filter(({ isClear }) => isClear),
+    fallback,
+  );
+  if (clearLanguage === null || clearLanguage === "en" || clearLanguage === fallback) return clearLanguage;
+  return highestGuess(guesses, fallback);
+}
+
+function highestGuess(guesses: readonly LanguageGuess[], fallback: SpeechLanguage): SpeechLanguage | null {
   let best: SpeechLanguage | null = null;
   let bestScore = 0;
-  for (const { language, words: known, letters, sharedWords, ownWords, ownLetters } of LATIN_LANGUAGES) {
-    let score = words.filter((word) => known.has(word)).length;
-    if (letters) score += 2 * count(lower, letters);
-    const anchored = ownWords
-      ? Boolean(ownLetters?.test(lower)) || words.some((word) => ownWords.has(word))
-      : score > 0;
-    if (anchored && sharedWords) score += words.filter((word) => sharedWords.has(word)).length;
+  for (const { language, score } of guesses) {
     if (score > bestScore || (score > 0 && score === bestScore && language === fallback)) {
       best = language;
       bestScore = score;

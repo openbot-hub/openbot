@@ -24,9 +24,10 @@ const INDENT = "\u2003";
 function accountMenu(context: ThreadMenuContext, accountId: string) {
   const { overview, drafts } = context;
   const folders = folderTree(overview, accountId, drafts)
-    .filter(({ folder }) => folder.selectable)
-    .map(({ folder, depth }) => ({
+    .filter(({ folder, group }) => group || folder.selectable)
+    .map(({ folder, depth, group }) => ({
       path: folder.path,
+      group,
       title: `${INDENT.repeat(depth)}${folder.icon ? `${folder.icon} ` : ""}${folder.name}`,
       hasIcon: Boolean(folder.icon),
     }));
@@ -77,7 +78,7 @@ function inboxPath(overview: EmailOverview | null, accountId: string): string | 
 }
 
 function folderTargets(
-  folders: { path: string; title: string; hasIcon: boolean }[],
+  folders: { path: string; group: boolean; title: string; hasIcon: boolean }[],
   t: MobileTranslate,
   prefix: "move" | "rule",
 ) {
@@ -98,7 +99,7 @@ function folderTargets(
       title: folder.title,
       ...(folder.hasIcon ? {} : { image: "folder" as const }),
       state: "off",
-      attributes: { disabled: false },
+      attributes: { disabled: folder.group },
     });
   }
   const create: MenuAction = {
@@ -124,8 +125,9 @@ export function moveActions(item: EmailListItem, context: ThreadMenuContext): Me
 }
 
 export function senderActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {
-  const rule = ruleOf(context.overview, item.accountId, item.from.address);
-  return menuFor(context, item.accountId).rule(rule?.folderPath ?? null);
+  const menu = menuFor(context, item.accountId);
+  const path = ruleOf(context.overview, item.accountId, item.from.address)?.folderPath ?? null;
+  return menu.rule(menu.inbox === path ? null : path);
 }
 
 export function tagActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {

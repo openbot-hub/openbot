@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Beceri paketleri sembolik bağlantılar içeremez.",
-  "error.skill.expandedTooLarge": "Açılmış beceri 10 MB altında olmalı.",
+  "error.skill.expandedTooLarge": "Açılmış beceri {limit} MB altında olmalı.",
   "error.skill.irregularEntry": "Beceri paketleri yalnızca normal dosya ve klasörler içerebilir.",
-  "error.skill.packageTooLarge": "Beceri paketi 10 MB altında olmalı.",
+  "error.skill.packageTooLarge": "Beceri paketi {limit} MB altında olmalı.",
   "error.skill.missingSkillFile": "Beceri paketinin kökünde SKILL.md bulunmalı.",
   "error.skill.frontmatterMissing": "SKILL.md, YAML ön bilgisiyle başlamalı.",
   "error.skill.metadataInvalid": "SKILL.md meta verileri geçerli değil.",
@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "SKILL.md ön bilgisi geçerli bir YAML değil.",
   "error.skill.descriptionLength": "SKILL.md için 1 ile {limit} karakter arasında bir açıklama gerekli.",
   "error.skill.nameMismatch": "SKILL.md içinde klasör adıyla aynı olan “name: {slug}” bulunmalı.",
-  "error.skill.draftExpired": "Seçtiğiniz beceri paketinin süresi bitti. Onu yeniden seçin.",
   "error.skill.localHasNoVersion": "Yerel bir becerinin yayımlanmış sürümü yoktur.",
   "error.skill.publishLocalFirst": "Bu ajanı yayımlamadan önce yerel becerileri ayrı olarak yayımlayın.",
   "error.skill.bundleMismatch": "İndirilen beceri, imzalı katalog kaydıyla eşleşmedi.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "Bu becerinin yerel değişiklikleri var. Devam etmek için değiştirmeyi onaylayın.",
   "error.skill.removeModified": "Bu becerinin yerel değişiklikleri var. Onları silmek için kaldırmayı onaylayın.",
   "error.skill.notFound": "Böyle bir beceri yok.",
+  "error.skill.folderSkillToggle":
+    "OpenBot bu beceriyi yüklemedi, bu yüzden açıp kapatamaz. {location} içinde düzenleyin veya kaldırın.",
   "error.skill.disableModified":
     "Bu becerinin yerel değişiklikleri var. Devre dışı bırakmadan önce her iki sağlayıcı kopyasını kaydedin veya uzlaştırın.",
   "error.skill.disableDifferentChanges":
@@ -40,7 +41,12 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Önce bir yerel ajan seçin.",
   "error.skill.localLibraryUnavailable": "Yerel beceri kitaplığına ulaşılamıyor.",
   "error.skill.lockInvalid": "Yüklü beceri kaydı geçersiz. Değiştirilmeden bırakıldı.",
+  "error.skill.recordDamaged": "Bu becerinin kurulum kaydı bozuk. Beceriyi onarın veya kaldırın.",
   "error.skill.installPathSymlink": "Beceri kurulum yolları sembolik bağlantılar içeremez.",
+  "error.skill.installPathLinked":
+    "OpenBot bu beceriyi değiştiremiyor, çünkü ajanın klasöründeki {path} bir bağlantı. Bağlantıya ihtiyacınız yoksa onu, gösterdiği dosyaların bir kopyasıyla değiştirin ve yeniden deneyin.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot bu beceriyi değiştiremiyor, çünkü ajanın klasörü hiçbir klasörü açmayan bir bağlantı. Gösterdiği klasörü geri yükleyin ve yeniden deneyin.",
   "error.skill.duplicateSlug": 'İki beceri "{slug}" olarak adlandırılmış. Yayımlamadan önce birini yeniden adlandırın.',
   "error.skill.publishNeedsRepair": "{name} yerel değişikliklere sahip veya yayımlanmadan önce onarılması gerekiyor.",
   "error.skill.publishUntracked":
@@ -48,11 +54,19 @@ export const messages = {
   "error.skill.tooManySkills": "Bir ajana en çok {limit} beceri eklenebilir.",
   "error.skill.ownSkillExists":
     "Bu ajanın zaten {slug} adlı kendi becerisi var. Ajandan o beceriyi yeniden adlandırmasını veya silmesini isteyin, ardından bu beceriyi yeniden ekleyin.",
+  "error.skill.ownCopyOlder":
+    "Bu ajanın kendi {slug} becerisi bu becerinin daha eski bir revizyonu. Dosyalarını bu revizyonla değiştirin, ardından beceriyi yeniden ekleyin.",
   "error.skill.managedSlug": "OpenBot her ajana kendi {slug} becerisini verir. Bu beceriye başka bir ad verin.",
+  "error.skill.managedReadOnly":
+    "Yerleşik {slug} becerisi salt okunurdur. Kişisel kurallar eklemek için ajan ayarlarında Talimatlar’ı açın.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md 64 KB'tan daha büyük. Yayımlamadan önce kısaltın.",
   "error.skill.localNoRevisions": "Yerel becerinin yayımlanmış revizyonu yok.",
   "error.skill.localNotFound": "Bu yerel beceri yok. Kimliğini yerel beceriler listesinden kontrol edin.",
+  "error.skill.localIdNear":
+    "{id} kimliğine sahip bir yerel beceri yok. {name} becerisinin kimliği {nearId} ve neredeyse aynı. Bu beceriyi kastediyorsanız onun kimliğiyle tekrar deneyin.",
   "error.skill.localRevisionNotFound": "Bu yerel becerinin {revision} revizyonu yok. En son revizyonu {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Bu becerinin {revision} revizyonu bozuk. Beceriyi klasöründen yeniden kaydedin. Bu işe yaramazsa klasörünü kopyalayın, beceriyi kaldırın ve kopyadan yeniden oluşturun.",
   "error.skill.localRevisionAhead":
     "Bu becerinin {revision} revizyonu henüz yok. En son revizyonu {latest}. expectedRevision değerini {latest} yapın.",
   "error.skill.localRevisionChanged":

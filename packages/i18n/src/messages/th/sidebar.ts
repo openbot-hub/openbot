@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "แท็บแชท",
   "sidebar.tabs.all": "ทั้งหมด",
   "sidebar.tabs.edit": "แก้ไขแท็บ",
+  "sidebar.tabs.show": "แสดงแท็บ",
   "sidebar.order.title": "เรียงแชท",
   "sidebar.order.manual": "กำหนดเอง",
   "sidebar.order.recent": "กิจกรรมล่าสุด",
@@ -47,6 +48,7 @@ export const messages = {
   "sidebar.topbar.forward": "ไปข้างหน้า",
   "sidebar.topbar.forwardTo": "ไปข้างหน้าที่ {name}",
   "sidebar.empty.noAgents": "ยังไม่มีเอเจนต์",
+  "sidebar.empty.notConnected": "ไม่ได้เชื่อมต่อ",
   "sidebar.empty.firstAgent": "สร้างเอเจนต์แรกของคุณ",
   "sidebar.section.layoutUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับการเปลี่ยนเลย์เอาต์แถบข้าง",
   "sidebar.section.actions": "การทำงานของโฟลเดอร์",
@@ -125,6 +127,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "รอคุณอยู่",
   "sidebar.waiting.label": { other: "รอคุณอยู่ {count} แชท" },
+  "sidebar.openRequests.title": "คำขอที่รออยู่",
+  "sidebar.openRequests.label": { other: "ต้องการคุณ คำขอที่รออยู่ {count} รายการ" },
   "sidebar.unread.title": "ยังไม่อ่าน",
   "sidebar.unread.label": { other: "ยังไม่อ่าน {count} แชท" },
   "sidebar.unread.actions": "การทำงานของกลุ่มที่ยังไม่อ่าน",
@@ -149,6 +153,8 @@ export const messages = {
   "sidebar.delete.title": "ลบ {name} ไหม",
   "sidebar.delete.agentDescription":
     "การดำเนินการนี้จะนำเอเจนต์และบทสนทนา OpenBot ของเอเจนต์ออกจากแอป คิว ความจำ งานประจำ และเวิร์กสเปซของเอเจนต์จะถูกลบ ประวัติที่ผู้ให้บริการ CLI ที่เชื่อมต่อเก็บแยกไว้จะไม่ถูกลบ",
+  "sidebar.delete.agentDescriptionWithProviderHistory":
+    "การดำเนินการนี้จะนำเอเจนต์และบทสนทนา OpenBot ของเอเจนต์ออกจากแอป คิว ความจำ งานประจำ และเวิร์กสเปซของเอเจนต์จะถูกลบ ประวัติแชทที่ผู้ให้บริการ CLI ที่เชื่อมต่อเก็บไว้จะถูกลบด้วย Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่",
   "sidebar.delete.channelDescription":
     "การดำเนินการนี้จะหยุดช่อง ประวัติของช่องจะอยู่ใน “ช่องที่ลบแล้ว” เพื่อดูตัวอย่างเท่านั้น คุณกู้คืนได้จากที่นั่น เอเจนต์สมาชิกจะยังคงอยู่",
   "sidebar.delete.sectionDescription": "แชทและโฟลเดอร์ในโฟลเดอร์นี้จะย้ายขึ้นหนึ่งระดับ ไม่มีเอเจนต์หรือช่องใดถูกลบ",

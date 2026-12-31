@@ -9,11 +9,13 @@ import {
   type MobileConnectedDevice,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
+import { readOrganizationName } from "@openbot/contracts/license";
 import { type DynamicRecord, isBoolean, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   optionalServerAppearanceField,
   type ServerAppearance,
 } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import type { RemoteTeamInvite } from "@openbot/team-client/remote-directory";
 
 export interface RegisteredRemoteHost {
   hostId: string;
@@ -34,24 +36,15 @@ export interface RemoteHostSummary {
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   restartAvailable?: boolean;
   storageGb?: number;
   paymentRequired?: true;
   customPlan?: CustomServerPlan;
   hidden?: true;
-}
-
-export interface RemoteInviteRecord {
-  inviteId: string;
-  email: string | null;
-  role: "admin" | "member";
-  expiresAt: number;
-  usedAt: number | null;
-  revokedAt: number | null;
-  permanent: boolean;
-  useCount: number;
 }
 
 export interface RemoteInvitePreview {
@@ -72,6 +65,8 @@ export interface RemoteMemberRecord {
   name: string | null;
   avatarUrl: string | null;
   chatColor?: AvatarColor | null;
+  licensed?: true;
+  guest?: true;
   role: "owner" | "admin" | "member";
   status: "active" | "revoked";
   createdAt: number;
@@ -201,6 +196,7 @@ export function decodeRemoteHosts(value: unknown): RemoteHostSummary[] {
       throw new Error("Invalid remote host role.");
     const memberLimit = host.memberLimit;
     const validLimit = isNumber(memberLimit) && Number.isSafeInteger(memberLimit) && memberLimit >= 1;
+    const organization = readOrganizationName(host.organization);
     const storageGb = host.storageGb;
     const validStorage = isNumber(storageGb) && Number.isSafeInteger(storageGb) && storageGb >= 1;
     return {
@@ -214,7 +210,9 @@ export function decodeRemoteHosts(value: unknown): RemoteHostSummary[] {
       membershipId: requiredString(host, "membershipId"),
       role: host.role,
       ...(validLimit ? { memberLimit } : {}),
+      ...(organization === null ? {} : { organization }),
       ...(isBoolean(host.licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit: host.licenseRaisesMemberLimit } : {}),
+      ...(isBoolean(host.planRaisesMemberLimit) ? { planRaisesMemberLimit: host.planRaisesMemberLimit } : {}),
       ...(isBoolean(host.hosted) ? { hosted: host.hosted } : {}),
       ...(isBoolean(host.restartAvailable) ? { restartAvailable: host.restartAvailable } : {}),
       ...(validStorage ? { storageGb } : {}),
@@ -242,7 +240,7 @@ export function decodeCreatedRemoteInvite(value: unknown): {
   };
 }
 
-function decodeRemoteInvite(value: unknown): RemoteInviteRecord {
+function decodeRemoteInvite(value: unknown): RemoteTeamInvite {
   const record = decodeRecord(value, "remote invitation");
   if (record.role !== "admin" && record.role !== "member") throw new Error("Invalid remote invitation role.");
   if (!isNumber(record.expiresAt)) throw new Error("Invalid remote invitation expiration.");
@@ -262,7 +260,7 @@ function decodeRemoteInvite(value: unknown): RemoteInviteRecord {
   };
 }
 
-export function decodeRemoteInvites(value: unknown): RemoteInviteRecord[] {
+export function decodeRemoteInvites(value: unknown): RemoteTeamInvite[] {
   const record = decodeRecord(value, "remote invitation list");
   if (!Array.isArray(record.invites)) throw new Error("Invalid remote invitation list.");
   return record.invites.map(decodeRemoteInvite);
@@ -319,6 +317,8 @@ function decodeRemoteMember(value: unknown): RemoteMemberRecord {
     role: record.role,
     status: record.status,
     createdAt: record.createdAt,
+    ...(record.licensed === true ? { licensed: true } : {}),
+    ...(record.guest === true ? { guest: true } : {}),
   };
 }
 

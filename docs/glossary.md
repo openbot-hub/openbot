@@ -2,7 +2,7 @@
 
 The product terms OpenBot uses, and the identifiers each one owns. Read this when naming a new type,
 table, IPC channel or product string, or when a term in the code disagrees with the term in the UI.
-[AGENTS.md](../AGENTS.md#terms) carries the two naming rules that are decisions rather than lookup.
+[AGENTS.md](../AGENTS.md#terms-and-task-instructions) carries the two naming rules that are decisions rather than lookup.
 
 - **agent**: the product object (`AgentStore`, `AgentSummary`, `agent-${uuid}`,
   `~/OpenBot/Agents/<id>`, `projection_agents`), a coding agent, or a marketplace agent
@@ -43,6 +43,18 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   `credit_ledger`, Stripe lookup keys `openbot_credits_<n>`). They are not the Stripe customer
   credit of invite links (`billing-referral.ts`), the usage credits of `usage-credits-v1`, or the media credits of a provider
   (`mediaCredits`).
+- **runner**: another computer of the owner that runs the provider CLI for the agents of this one
+  (`RunnerService`, `RunnerHost`, `runners:*`, `runner-v1`). The computer that keeps the chats is the
+  **home**. It is not a CI runner. See [Runners](architecture/runners.md).
+- **license**: the only product word for what a buyer buys, assigns to an email address, and a person
+  has (`LicenseState.licensed`, `TeamMemberSummary.licensed`, `member-licensed-v1`). In code, a **seat** is
+  one assigned license (`license_seats`, `LicenseSeatRequest`; the released name of the count is `users`).
+  Do not show "seat" or "Premium" in the product; the license agreement keeps "Seat". A **place** is room for a member on a server
+  (`memberLimit`). The things that a person buys are the "Starter license" and the "Team license".
+- **organization**: the named group owned by a Team license buyer. The buyer assigns licenses to people by email,
+  and the buyer's servers without a custom member limit belong to the organization. A person can belong to many
+  organizations. A licensed person from another organization can join as a guest. Guests do not use a self-hosted
+  organization server's member place.
 - **server**: a joined team server (`ServerSummary`, `servers:*`), the local Team API host
   (`HostStatus`, `host:*`, `src/main/team-api-server.ts`), the account API (`apps/auth-api`,
   `auth:*`), or an MCP server (`createSdkMcpServer`).
@@ -56,7 +68,9 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   "Archived"; it is the task close (`closed`, `archived_at`). A **tab** is a device-local view of a
   thread; closing it does not change the thread. A **branch** is a side thread that starts with a
   copy of another thread through one finished turn (`AgentTaskBranch`, `branch_*` columns). It is
-  not a git branch.
+  not a git branch. A channel also has side threads (`ChannelSideThread`, `Channel.parentChannelId`):
+  each is a child row of the channel, not a `projection_agent_threads` row. A **channel thread** is
+  the execution thread of one agent in a channel or in its side thread.
 - **role**: a custom role of a server that sets which agents its members can use, and at which
   level (`AgentAccessRole`, `agent-access-v1`, `openbot-agent-access-v1.json`). The **Everyone** role
   applies to every member. It is not the team role (`TeamRole`: owner, admin, member), which the UI

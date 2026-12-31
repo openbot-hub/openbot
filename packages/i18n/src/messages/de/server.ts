@@ -2,6 +2,12 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Verbundene Apps der Agenten nutzen",
+  "server.mcp.appsShort": "Apps",
+  "server.mcp.place": "Wo die App läuft",
+  "server.mcp.placeLocal": "Auf dem Computer dieses Servers",
+  "server.mcp.placeLocalHint": "Verwendet eine lokale Adresse. Andere Computer können sich nicht verbinden.",
+  "server.mcp.placeRemote": "Auf einem anderen Computer oder in der Cloud",
   "server.mcp.relayHint": "Anfragen und Antworten laufen über OpenBot. OpenBot speichert sie nicht.",
   "server.connection.planEnded": "Der Tarif für {name} ist beendet",
   "server.connection.wakeFailed": "{name} konnte nicht gestartet werden",
@@ -25,6 +31,17 @@ export const messages = {
   "server.connection.loadingHint": "Du kannst einen anderen Server auswählen, während dieser geladen wird.",
   "server.connection.cachedHint":
     "Geladene Inhalte und Entwürfe bleiben erhalten. Serveraktionen werden nach dem erneuten Verbinden fortgesetzt.",
+  "server.connection.waitingMessages": {
+    one: "{count} Nachricht wird gesendet, wenn {name} wieder da ist.",
+    other: "{count} Nachrichten werden gesendet, wenn {name} wieder da ist.",
+  },
+  "server.connection.editWaiting": "In Entwürfe verschieben",
+  "server.connection.offlineReason":
+    "Der Computer ist wahrscheinlich im Ruhezustand oder ausgeschaltet, oder OpenBot ist dort geschlossen. OpenBot verbindet sich automatisch wieder, sobald er zurück ist.",
+  "server.connection.offlineOwnerStep":
+    "Wenn es ein Mac oder Windows-Computer ist, aktiviere dort in den OpenBot-Einstellungen „{setting}“. Prüfe auch, ob „{publish}“ aktiviert ist.",
+  "server.connection.offlineMemberStep": "Wenn er offline bleibt, bitte den Besitzer, ihn zu starten.",
+  "server.connection.lastOnline": "Zuletzt online: {time}",
   "server.connection.computerOffline":
     "{name} ist offline. Prüfe, ob sein Computer eingeschaltet und OpenBot geöffnet ist und Server veröffentlichen unter Servereinstellungen > Mitglieder aktiviert ist.",
   "server.connection.conversationFailed": "Die Unterhaltung konnte nicht geladen werden. Versuche es erneut.",
@@ -32,6 +49,7 @@ export const messages = {
     "Einige Bereiche des Arbeitsbereichs konnten nicht geladen werden. Versuche es erneut.",
   "server.connection.retry": "Wiederholen",
   "server.connection.manage": "Einstellungen öffnen",
+  "server.connection.switchAccount": "Konto wechseln",
   "server.connection.restored": "Verbindung mit {name} wiederhergestellt",
   "server.connection.details": "Details",
 
@@ -101,8 +119,8 @@ export const messages = {
   "server.add.use.work": "Beruflich",
   "server.add.license.people": "Personen bei der Arbeit",
   "server.add.license.minimum": {
-    one: "{count} Person nutzt deine Server bereits, daher kannst du nicht weniger wählen.",
-    other: "{count} Personen nutzen deine Server bereits, daher kannst du nicht weniger wählen.",
+    one: "{count} Lizenz ist bereits zugewiesen, daher kannst du nicht weniger wählen.",
+    other: "{count} Lizenzen sind bereits zugewiesen, daher kannst du nicht weniger wählen.",
   },
   "server.add.license.bundle": "Paket −{percent}%",
   "server.add.license.included": "Inklusive {license}",
@@ -133,6 +151,8 @@ export const messages = {
     "OpenBot stoppt den Server und verschiebt seine Agenten, Chats und Dateien in den Papierkorb.",
   "server.local.deleteDefaultDescription":
     "OpenBot startet neu. Nach 30 Tagen verschiebt es die Datenbank, Chats und Agentenordner in den Papierkorb des Systems. Geteilte Dateien, Downloads und andere Server bleiben erhalten.",
+  "server.local.deleteSharedDescription":
+    "OpenBot startet neu und entfernt diesen Server aus deinem Konto. Ein anderes Konto auf diesem Computer nutzt ihn weiter. Deshalb bleiben Agenten, Chats und Dateien auf diesem Computer.",
   "server.local.pairingHost": "Mobile Connect verwendet {name}.",
   "server.local.pairingUnavailable":
     "Wähle zum Koppeln einen eigenen Server aus oder melde dich auf deinem Telefon an.",
@@ -141,6 +161,10 @@ export const messages = {
   "server.local.restore": "Wiederherstellen",
   "server.local.restoreDescription":
     "OpenBot stellt die lokalen Dateien wieder her und startet neu. Möglicherweise musst du Mitglieder erneut einladen.",
+  "server.local.leftDescription":
+    "Ein anderes Konto auf diesem Computer nutzt die Agenten, Chats und Dateien dieses Servers weiter. Du kannst den Server wieder zu deinem Konto hinzufügen.",
+  "server.local.rejoinDescription":
+    "OpenBot zeigt diesen Server wieder in deinem Konto an und startet neu. Möglicherweise musst du Mitglieder erneut einladen.",
   "server.local.discard": "In den Papierkorb",
   "server.local.discardDescription":
     "OpenBot verschiebt die Dateien jetzt in den Papierkorb des Systems. Du kannst diesen Server dann in OpenBot nicht mehr wiederherstellen.",
@@ -208,14 +232,13 @@ export const messages = {
   "server.hosted.tryAgain": "Wiederholen",
   "server.role.admin": "Administrator",
   "server.role.member": "Mitglied",
-  "server.mute.for15Minutes": "Für 15 Minuten",
-  "server.mute.for1Hour": "Für 1 Stunde",
-  "server.mute.for3Hours": "Für 3 Stunden",
-  "server.mute.for8Hours": "Für 8 Stunden",
-  "server.mute.for24Hours": "Für 24 Stunden",
-  "server.mute.untilTurnedOn": "Bis ich sie wieder einschalte",
-  "server.mute.muted": "Stummgeschaltet",
-  "server.mute.mutedUntil": "Stummgeschaltet bis {time}",
+  "server.pause.pause": "Pausieren",
+  "server.pause.for1Hour": "1 Stunde pausieren",
+  "server.pause.untilTomorrow": "Bis morgen pausieren",
+  "server.pause.resume": "Fortsetzen",
+  "server.pause.resumeNow": "Jetzt fortsetzen",
+  "server.pause.paused": "Pausiert",
+  "server.pause.pausedUntil": "Pausiert bis {time}",
   "server.notificationLevel.all": "Alle Aktivitäten",
   "server.notificationLevel.needsMe": "Nur wenn ich gebraucht werde",
   "server.notificationLevel.nothing": "Nichts",
@@ -242,8 +265,6 @@ export const messages = {
   "server.rail.thisComputer": "auf diesem Computer",
   "server.rail.notificationsMuted": "Benachrichtigungen stummgeschaltet",
   "server.rail.actions": "Serveraktionen",
-  "server.rail.unmute": "Stummschaltung aufheben",
-  "server.rail.mute": "Server stummschalten",
   "server.rail.notificationSettings": "Benachrichtigungseinstellungen",
   "server.rail.settings": "Servereinstellungen",
   "server.rail.remove": "Server entfernen",
@@ -380,6 +401,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Die CRM-Seite für Eigentümer und Admins zeigen, Agenten das CRM lesen lassen und Stripe synchronisieren. Beim Ausschalten bleiben die Daten erhalten.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "App Studio allen Mitgliedern dieses Servers zeigen. Sie können dort per Chat Apps machen. Beim Ausschalten bleiben die Apps erhalten. Mitglieder an anderen Computern sehen die Änderung, wenn sie sich neu verbinden.",
+  "server.settings.appStudioLoadFailed": "Die App Studio-Einstellung dieses Servers konnte nicht geladen werden.",
   "server.settings.backgroundCompaction": "Komprimierung im Hintergrund",
   "server.settings.backgroundCompactionDescription":
     "Claude- und Pi-Agenten bereiten eine Komprimierung vor, während sie arbeiten, damit ein langer Chat nicht darauf wartet. Jede vorbereitete Komprimierung ist ein weiterer Modellaufruf.",
@@ -471,7 +496,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Die Thread-Limits dieses Servers konnten nicht geladen werden.",
   "server.settings.agentTaskLimit": "Parallele Threads pro Agent",
   "server.settings.agentTaskLimitDescription":
-    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
+    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat. Bei mehr als 8 kann ein Agent auch selbst mehr Threads starten.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
   "server.settings.agentLimit": "Agenten auf diesem Server",
   "server.settings.agentLimitDescription": {
@@ -497,6 +522,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Aus",
   "server.settings.memoryReviewTurns": { one: "Alle {count} Runde", other: "Alle {count} Runden" },
   "server.settings.memoryReviewLoadFailed": "Die Einstellung für die Erinnerungsprüfung konnte nicht geladen werden.",
+  "server.settings.skillLimit": "Fähigkeiten pro Agent",
+  "server.settings.skillLimitDescription": "Wie viele Fähigkeiten jeder Agent auf diesem Server haben kann.",
+  "server.settings.skillLimitLoadFailed": "Das Fähigkeitenlimit dieses Servers konnte nicht geladen werden.",
   "server.settings.skillLearning": "Fähigkeiten lernen",
   "server.settings.skillLearningDescription": "Ob Agenten auf diesem Server das Gelernte als Fähigkeiten speichern.",
   "server.settings.skillLearningAutomatic": "Automatisch",
@@ -512,6 +540,8 @@ export const messages = {
     "Wähle die Agenten, die Mitglieder nutzen können. Ein Mitglied hat den höchsten Zugriff aus Alle und seinen Rollen. Inhaber und Admins können alle Agenten nutzen.",
   "server.settings.remoteOnline": "Der Host ist online. Sein Eigentümer steuert die Veröffentlichung.",
   "server.settings.remoteOffline": "Der Host ist offline. Sein Eigentümer steuert die Veröffentlichung.",
+  "server.settings.thisComputerPublication":
+    "OpenBot veröffentlicht die Server auf diesem Computer, solange du angemeldet bist.",
   "server.settings.reachable": "Online erreichbar. Nur eingeladene Personen können sich anmelden.",
   "server.settings.notReachable": "Online nicht erreichbar. Bestehende Mitglieder und Einladungen bleiben erhalten.",
   "server.settings.notPublished": "Online nicht erreichbar.",
@@ -529,6 +559,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. Der vorherige und der neue Schlüssel haben diese Änderung signiert.",
   "server.settings.hostKeyOwnerOnly": "Nur der Eigentümer kann den Serverschlüssel ändern.",
+  "server.settings.newServerTitle": "Zu neuem Server machen",
+  "server.settings.newServerDescription":
+    "Nutze dies, wenn dieser Computer von einem anderen Computer kopiert wurde, zum Beispiel mit dem Migrationsassistenten, und die beiden Computer den Server des anderen nicht sehen.",
+  "server.settings.newServerAction": "Neuer Server",
+  "server.settings.newServerConfirmTitle": "Diesen Computer zu einem neuen Server machen?",
+  "server.settings.newServerConfirmDescription":
+    "Dieser Computer erhält eine neue Serveridentität. Seine Agenten, Chats und Dateien bleiben hier. Der alte Server bleibt mit seinen Mitgliedern, Einladungen, Credits, veröffentlichten Websites, Webhook-Links, Verknüpfungen mit anderen Servern und Verbindungen zu Slack, Discord und Telegram auf dem anderen Computer. Lade auf dem neuen Server Personen erneut ein, veröffentliche Websites erneut und verbinde Server und Chat-Apps erneut.",
+  "server.settings.newServerDone": "Dieser Computer ist jetzt ein neuer Server",
   "server.settings.removeTitle": "Server entfernen",
   "server.settings.removeDescription":
     "Entferne diesen Server für alle Mitglieder aus dem Kontodienst. Nutze dies, wenn sein Computer nicht mehr verfügbar ist.",
@@ -627,6 +665,21 @@ export const messages = {
   "server.invite.description":
     "Einmalige Einladungen laufen nach 24 Stunden ab. Ein dauerhafter Link läuft nie ab und funktioniert für jeden, der ihn hat.",
   "server.invite.method": "Einladungsmethode",
+  "server.organization.owner": "Dieser Server gehört zu {name}",
+  "server.organization.access": "Nur Personen mit einer Lizenz können beitreten.",
+  "server.organization.inviteDescription":
+    "Einmal-Einladungen laufen nach 24 Stunden ab. Ein dauerhafter Link läuft nie ab.",
+  "server.organization.emailHint":
+    "Nur der Eigentümer oder ein Administrator der Organisation kann eine Person ohne Lizenz einladen. Sie erhält eine freie Lizenz.",
+  "server.organization.linkHint":
+    "Über einen Link können nur Personen beitreten, die schon eine Lizenz haben. Um jemandem eine Lizenz zu geben, lade die Person per E-Mail ein.",
+  "server.organization.guest": "Gast",
+  "server.organization.guestLicense": "Lizenz von einer anderen Organisation",
+  "server.organization.noLicense": "Keine Lizenz",
+  "server.organization.unlicensed":
+    "Personen ohne Lizenz behalten ihren Zugriff. Gib ihnen eine Lizenz unter „Abrechnung“ in den Einstellungen.",
+  "server.organization.unlicensedAdmin":
+    "Personen ohne Lizenz behalten ihren Zugriff. Ein Administrator der Organisation kann ihnen eine Lizenz geben.",
   "server.invite.email": "E-Mail",
   "server.invite.link": "Einladungslink",
   "server.invite.permaLink": "Dauerlink",
@@ -649,6 +702,21 @@ export const messages = {
     one: "Dieser Server hat die maximale Anzahl von {count} Mitglied. Entferne ein Mitglied, um eine neue Person einzuladen.",
     other:
       "Dieser Server hat die maximale Anzahl von {count} Mitgliedern. Entferne ein Mitglied, um eine neue Person einzuladen.",
+  },
+  "server.invite.planFull": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif unter „Abrechnung“.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif unter „Abrechnung“.",
+  },
+  "server.invite.fullLicense": {
+    one: "Dieser Server hat die maximale Anzahl von {count} Mitglied. Um mehr Personen einzuladen, hole dir weitere Lizenzen unter Einstellungen > Abrechnung. Dein Server kann dann eine Person pro Lizenz haben.",
+    other:
+      "Dieser Server hat die maximale Anzahl von {count} Mitgliedern. Um mehr Personen einzuladen, hole dir weitere Lizenzen unter Einstellungen > Abrechnung. Dein Server kann dann eine Person pro Lizenz haben.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
   },
   "server.invite.qrLabel": "Einladungs-QR-Code",
   "server.invite.qrDescription": "Scanne diesen Code in OpenBot Mobile, um diesem Server beizutreten.",
@@ -794,6 +862,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Download wird vorbereitet…",
   "server.update.dialog.downloadRunning": "{progress} · Agenten arbeiten weiter.",
   "server.update.dialog.downloadDone": "Heruntergeladen.",
+  "server.update.dialog.downloadFailed":
+    "Der letzte Download ist fehlgeschlagen. Wenn er erneut fehlschlägt, kontaktiere den Host-Administrator.",
   "server.update.dialog.restartStep": "{name} neu starten",
   "server.update.dialog.restartPending": "Mitglieder verlieren die Verbindung für etwa eine Minute.",
   "server.update.dialog.restartWaiting": "Warten auf {reasons}.",
@@ -827,8 +897,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "eine Dateiübertragung",
   "server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "server.update.reason.updateOperation": "einen weiteren Update-Schritt",
+  "server.update.reason.temporarySpace": "freien Platz für temporäre Dateien auf dem Server",
   "server.update.reason.initialization": "den Start von OpenBot",
   "server.update.reason.openQuestion": "eine Antwort auf die Frage eines Agenten",
+  "server.update.reason.computerInUse": "eine Pause von dir am Computer",
+  "server.update.reason.unsavedWork": "ungespeicherten Text oder Dateien",
+  "server.update.reason.openWindow": "ein offenes OpenBot-Fenster",
+  "server.update.reason.openTerminal": "ein offenes Terminal",
+  "server.update.reason.voiceCall": "einen Sprachanruf oder eine Aufnahme",
+  "server.update.reason.battery": "das Netzteil",
+  "server.update.reason.routineDue": "eine Routine, die bald startet",
+  "server.update.reason.releaseCheck": "eine Prüfung der Version",
+  "server.update.reason.clientUse": "eine Person, die diesen Server nutzt",
   "server.update.reason.other": "andere Aufgaben",
   "server.restartNotice.waitingTitle": "{name} startet neu, um ein Update zu installieren",
   "server.restartNotice.waitingVersionTitle": "{name} startet neu, um OpenBot {version} zu installieren",
@@ -923,8 +1003,56 @@ export const messages = {
     "Maus, Tastatur und Bildschirm dieses Computers verwenden: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Ablehnen",
   "server.computer.approve.allow": "Erlauben",
-  "server.computer.approve.always": "Diesem Agenten immer erlauben",
+  "server.computer.approve.always": "Diesem Agenten erlauben, bis du das Teilen beendest",
   "server.settings.computerName": "Computername",
   "server.settings.computerNameDescription":
     "Agenten verwenden diesen Namen für diesen Computer. Alle Server, mit denen du ihn teilst, sehen denselben Namen. Lass das Feld leer, um den Systemnamen zu verwenden.",
+  "server.install.sshAddress": "SSH-Adresse",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot installiert sich mit deinem SSH-Schlüssel auf einem Linux-Server. Oder führe dort diesen Befehl aus:",
+  "server.install.sshInstall": "Über SSH installieren",
+  "server.install.sshFailed": "OpenBot konnte sich nicht über SSH installieren.",
+  "server.install.sshChecking": "Server wird geprüft …",
+  "server.install.sshInstalling": "OpenBot wird installiert …",
+  "server.install.sshWaiting": "Warten, bis sich der Server verbindet …",
+  "server.install.sshConnecting": "Verbinden über SSH …",
+  "server.settings.runnerSshConnected": "Verbunden mit {address}",
+  "server.settings.runnerSshConnecting": "Verbinden mit {address} …",
+  "server.settings.runnerSshConnect": "Verbinden",
+  "server.settings.sharingTitle": "Freigabe",
+  "server.settings.sharingDescription": "Führe Agenten auf deinen anderen Computern aus.",
+  "server.settings.sharingExperimental":
+    "Agenten auf einem anderen Computer auszuführen ist eine experimentelle Funktion. Sie kann sich ändern, und Teile davon können fehlschlagen.",
+  "server.settings.sharingAddComputer": "Computer hinzufügen",
+  "server.settings.sharingHosts": "Aus deinen SSH-Einstellungen",
+  "server.settings.sharingComputers": "Deine Computer",
+  "server.settings.sharingHost": "IP-Adresse oder SSH-Name",
+  "server.settings.sharingPort": "Port",
+  "server.settings.sharingUser": "Benutzername",
+  "server.settings.sharingSshHint": "OpenBot meldet sich mit deinem SSH-Schlüssel an und sucht dort nach OpenBot.",
+  "server.settings.sharingAdded": "{name} ist verbunden.",
+  "server.settings.sharingFailed": "OpenBot konnte keine SSH-Verbindung herstellen.",
+  "server.settings.sharingNotInstalled": "OpenBot ist auf {address} nicht installiert.",
+  "server.settings.sharingInstall": "OpenBot installieren",
+  "server.settings.sharingSignedOut": "OpenBot ist auf {address}, aber nicht bei deinem Konto angemeldet.",
+  "server.settings.sharingSignIn": "Anmelden",
+  "server.settings.sharingEditComputer": "{name} bearbeiten",
+  "server.settings.sharingIconOption": "Symbol {number}",
+  "server.settings.sharingLookFailed": "Der Computer konnte nicht gespeichert werden.",
+  "server.settings.sharingUnknownHost":
+    "Dies ist die erste Verbindung zu {address}. Der SSH-Schlüssel ist {fingerprint}. Fahre nur fort, wenn das dein Computer ist.",
+  "server.settings.sharingChangedHost":
+    "Der SSH-Schlüssel von {address} ist nicht der, den dieser Computer kennt. Nach einer Neuinstallation ist das normal. Wenn du ihn nicht neu installiert hast, fahre nicht fort. Der neue Schlüssel ist {fingerprint}.",
+  "server.settings.sharingTrust": "Vertrauen und verbinden",
+  "server.settings.sharingFromAccount": "Aus deinem Konto",
+  "server.settings.sharingRemoveTitle": "{name} entfernen?",
+  "server.settings.sharingRemoveDescription":
+    "Agenten, die dort laufen, nutzen wieder diesen Computer. Die von OpenBot kopierten Dateien bleiben auf {name}. Du kannst ihn wieder hinzufügen.",
+  "server.settings.sharingOverSsh": "Über SSH verbunden",
+  "server.settings.sharingDirect": "Direkte Verbindung",
+  "server.settings.sharingRelayed": "Über das OpenBot-Relay verbunden",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Direkt",
+  "server.settings.sharingMapRelay": "Relay",
 } as const satisfies PartialTranslation<typeof source>;

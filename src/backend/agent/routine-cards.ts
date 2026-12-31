@@ -6,6 +6,8 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentAnswer,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
+  PLAN_STOPPED_ID_SUFFIX,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
   type RoutineRun,
   routineCardMessageId,
@@ -13,19 +15,30 @@ import {
   routineRunConversationEventItemType,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import { AgentThreadStore, agentThreadCreationKey, HIDDEN_ROUTINE_THREAD } from "../agent-threads/agent-thread-store";
 import { readCommandResults } from "../database/database-core";
 import type { MailboxStore } from "../mailbox-store";
-import type { ConversationRuntime, ConversationTransaction } from "./conversation-runtime";
+import {
+  type ConversationRuntime,
+  type ConversationTransaction,
+  type ConversationTransactionResult,
+  withDatabaseTransaction,
+} from "./conversation-runtime";
 import { isNoUpdateAnswer } from "./routine-quiet-runs";
 
-interface RoutineCardRoute {
+export interface RoutineCardRoute {
   sideThreadId: string | null;
   taskId: string;
   returnAnswer: boolean;
+}
+
+export interface RoutineReportThreads {
+  reportThreadHasRoom(agentId: string, taskId: string): boolean;
+  openReportThread(agentId: string, taskId: string): boolean;
 }
 
 export interface RoutineProviderFailure {
@@ -39,6 +52,35 @@ function threadOpenKey(threadId: string, readerId: string): string {
 
 function cardKey(runId: string): string {
   return `routine:card:${runId}`;
+}
+
+function movedCardKey(runId: string): string {
+  return `routine:card-moved:${runId}`;
+}
+
+function waitThreadKey(runId: string): string {
+  return `routine:wait-thread:${runId}`;
+}
+
+function waitThreadMessageId(runId: string): string {
+  return `routine-wait-run:${runId}`;
+}
+
+function cardMessage(
+  run: RoutineRun,
+  status: RoutineRun["status"],
+  id = routineCardMessageId(run.id),
+): ConversationMessage {
+  return {
+    id,
+    author: "system",
+    source: "system",
+    text: run.routineName,
+    createdAt: run.createdAt,
+    status: "completed",
+    routine: { routineId: run.routineId, runId: run.id, name: run.routineName, scheduledFor: run.scheduledFor },
+    itemType: status === "queued" ? "routine" : routineRunConversationEventItemType(status, run.routineId, run.id),
+  };
 }
 
 function cardRoute(stored: unknown): RoutineCardRoute | null {
@@ -56,30 +98,47 @@ function cardRoute(stored: unknown): RoutineCardRoute | null {
   };
 }
 
+function currentRoute(stored: unknown, moved: unknown): RoutineCardRoute | null {
+  const route = cardRoute(stored);
+  return route && moved === true ? { ...route, sideThreadId: null } : route;
+}
+
 export class RoutineCards {
   readonly #store: AgentStore;
   readonly #threads: AgentThreadStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
   readonly #routines: AgentRoutineStore;
+  readonly #reportThreads: RoutineReportThreads;
 
   constructor(
     store: AgentStore,
     mailbox: MailboxStore,
     conversation: ConversationRuntime,
     routines: AgentRoutineStore,
+    reportThreads: RoutineReportThreads,
   ) {
     this.#store = store;
     this.#threads = new AgentThreadStore(store.database);
     this.#mailbox = mailbox;
     this.#conversation = conversation;
     this.#routines = routines;
+    this.#reportThreads = reportThreads;
+  }
+
+  #sourceTask(agentId: string, threadId: unknown) {
+    if (!isString(threadId)) return null;
+    const task = this.#threads.taskForThread(threadId);
+    return task?.agentId === agentId && !task.workflowId && !task.routineId ? task : null;
   }
 
   #source(agentId: string, threadId: unknown): string | null {
-    if (!isString(threadId)) return null;
-    const task = this.#threads.taskForThread(threadId);
-    return task?.agentId === agentId && !task.workflowId && !task.routineId ? task.threadId : null;
+    return this.#sourceTask(agentId, threadId)?.threadId ?? null;
+  }
+
+  #openSource(agentId: string, threadId: string | null): string | null {
+    const task = this.#sourceTask(agentId, threadId);
+    return task && this.#reportThreads.openReportThread(agentId, task.taskId) ? task.threadId : null;
   }
 
   threadsToRecover() {
@@ -104,13 +163,13 @@ export class RoutineCards {
     if (!routines.length) return tasks;
     const open = routines.find((task) => task.state !== "closed");
     const runs = open ? this.#routines.openRuns(open.agentId) : [];
-    const keys = runs.map((run) => cardKey(run.id));
+    const keys = runs.flatMap((run) => [cardKey(run.id), movedCardKey(run.id)]);
     for (const { threadId } of routines) keys.push(agentThreadCreationKey(threadId), threadOpenKey(threadId, readerId));
     const results = readCommandResults(this.#store.database.connection, keys);
     const active = new Map<string, ActiveRoutineCard[]>();
     for (const run of runs) {
       if (run.status !== "running" && run.status !== "queued" && run.status !== "needs-attention") continue;
-      const route = cardRoute(results.get(cardKey(run.id)));
+      const route = currentRoute(results.get(cardKey(run.id)), results.get(movedCardKey(run.id)));
       if (!route) continue;
       const cards = active.get(route.taskId) ?? [];
       cards.push({
@@ -202,14 +261,84 @@ export class RoutineCards {
     this.transition(run, route, "queued", null);
   }
 
+  rememberWaitThread(run: RoutineRun, threadId: string): void {
+    this.#store.database.dispatch(
+      waitThreadKey(run.id),
+      [
+        {
+          aggregateType: "routine-run",
+          aggregateId: run.routineId,
+          eventType: "routine.wait-thread",
+          payload: { runId: run.id, threadId },
+        },
+      ],
+      () => threadId,
+    );
+  }
+
+  waitThread(run: RoutineRun): string | null {
+    const threadId = this.#store.database.commandResult(waitThreadKey(run.id));
+    return isString(threadId) ? threadId : null;
+  }
+
+  transitionInWaitThread(
+    run: RoutineRun,
+    threadId: string,
+    status: RoutineRun["status"],
+    error: string | null,
+  ): RoutineRun {
+    return this.#threads.taskForThread(threadId)?.agentId === run.agentId
+      ? this.#record(run, threadId, status, error, undefined, "wait-thread")
+      : this.#routines.updateRunStatus(run.id, status, error);
+  }
+
   route(run: RoutineRun): RoutineCardRoute | null {
-    return cardRoute(this.#store.database.commandResult(cardKey(run.id)));
+    const { database } = this.#store;
+    return currentRoute(database.commandResult(cardKey(run.id)), database.commandResult(movedCardKey(run.id)));
+  }
+
+  contextThread(run: RoutineRun): string | null | undefined {
+    const route = cardRoute(this.#store.database.commandResult(cardKey(run.id)));
+    return route?.sideThreadId ? this.#source(run.agentId, route.sideThreadId) : undefined;
+  }
+
+  reportThread(agentId: string, route: RoutineCardRoute): string | null {
+    const task = this.#sourceTask(agentId, route.sideThreadId);
+    return task && this.#reportThreads.reportThreadHasRoom(agentId, task.taskId) ? task.threadId : null;
+  }
+
+  openRoute({ id }: RoutineRun): RoutineCardRoute | null {
+    const run = this.#routines.run(id);
+    const route = run && this.route(run);
+    if (!run || !route?.sideThreadId || run.status === "cancelled") return route;
+    if (this.#openSource(run.agentId, route.sideThreadId)) return route;
+    const source = this.#source(run.agentId, route.sideThreadId);
+    return withDatabaseTransaction(this.#store.database, () => {
+      this.#store.database.dispatch(
+        movedCardKey(run.id),
+        [
+          {
+            aggregateType: "routine-run",
+            aggregateId: run.routineId,
+            eventType: "routine.card-moved",
+            payload: { runId: run.id },
+          },
+        ],
+        () => true,
+      );
+      if (source && run.status !== "succeeded") this.#record(run, source, run.status, run.error, undefined, "removed");
+      this.#record(run, null, run.status, run.error);
+      return { ...route, sideThreadId: null };
+    });
   }
 
   #quiet(run: RoutineRun): boolean {
-    const turnId = run.deliveryId && this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
     if (!turnId) return false;
-    const answers = this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    const answers = [...new Set([turnId, ...(context.planContinuation?.turnIds ?? [])])].flatMap((id) =>
+      this.#store.database.readTurnAssistantMessages(run.agentId, id),
+    );
     return !answers.some(
       (message) => (isAgentAnswer(message) && !isNoUpdateAnswer(message.text)) || message.attachments?.length,
     );
@@ -223,9 +352,6 @@ export class RoutineCards {
     failure?: RoutineProviderFailure,
   ): RoutineRun {
     if (this.hasSource(run.agentId, route)) return this.#record(run, route.sideThreadId, status, error, failure);
-    const worker = failure?.notice && this.#threads.task(route.taskId);
-    if (worker?.agentId === run.agentId && worker.routineId === run.routineId)
-      return this.#record(run, worker.threadId, status, error, failure, "notice-only");
     return this.#routines.updateRunStatus(run.id, status, error, failure?.count);
   }
 
@@ -236,6 +362,7 @@ export class RoutineCards {
     requestedThreadId?: string | null,
   ): RoutineRun {
     const destination = this.#destination(run, requestedThreadId);
+    if (status === "failed") return this.#record(run, this.#openSource(run.agentId, destination), status, error);
     if (destination && !this.#source(run.agentId, destination))
       return this.#routines.updateRunStatus(run.id, status, error);
     return this.#record(run, destination, status, error);
@@ -247,26 +374,17 @@ export class RoutineCards {
     status: RoutineRun["status"],
     error: string | null,
     failure?: RoutineProviderFailure,
-    mode: "card" | "notice-only" = "card",
+    mode: "card" | "removed" | "wait-thread" = "card",
   ): RoutineRun {
-    const id = routineCardMessageId(run.id);
-    const hide = status === "succeeded" && this.#quiet(run);
+    const id = mode === "wait-thread" ? waitThreadMessageId(run.id) : routineCardMessageId(run.id);
+    const promptShowsQueue = mode === "wait-thread" && status === "queued";
+    const hide = mode === "removed" || promptShowsQueue || (status === "succeeded" && this.#quiet(run));
     const record = ({ threadId, snapshot }: ConversationTransaction) => {
       const updated =
         run.status === status && run.error === error
           ? run
           : this.#routines.updateRunStatus(run.id, status, error, failure?.count);
-      const message: ConversationMessage = {
-        id,
-        author: "system",
-        source: "system",
-        text: run.routineName,
-        createdAt: run.createdAt,
-        status: "completed",
-        routine: { routineId: run.routineId, runId: run.id, name: run.routineName, scheduledFor: run.scheduledFor },
-        itemType: status === "queued" ? "routine" : routineRunConversationEventItemType(status, run.routineId, run.id),
-      };
-      const changedMessages = hide || mode === "notice-only" ? [] : [message];
+      const changedMessages = hide ? [] : [cardMessage(run, status, id)];
       if (failure?.notice) changedMessages.push(failure.notice);
       snapshot.messages = snapshot.messages.filter((entry) => entry.id !== id && entry.id !== failure?.notice?.id);
       snapshot.messages.push(...changedMessages);
@@ -281,9 +399,47 @@ export class RoutineCards {
       });
       return { result: updated, snapshot };
     };
-    if (!sideThreadId) return this.#conversation.withConversationTransaction(run.agentId, record);
-    this.#conversation.registerTaskThread(run.agentId, sideThreadId);
-    return this.#conversation.withThreadTransaction(run.agentId, sideThreadId, record);
+    return this.#inDestination(run.agentId, sideThreadId, record);
+  }
+
+  #inDestination<T>(
+    agentId: string,
+    sideThreadId: string | null,
+    work: (transaction: ConversationTransaction) => ConversationTransactionResult<T>,
+  ): T {
+    if (!sideThreadId) return this.#conversation.withConversationTransaction(agentId, work);
+    this.#conversation.registerTaskThread(agentId, sideThreadId);
+    return this.#conversation.withThreadTransaction(agentId, sideThreadId, work);
+  }
+
+  #quietlyRemovedCard(run: RoutineRun, threadId: string): ConversationMessage | null {
+    if (run.status !== "succeeded") return null;
+    const card = cardMessage(run, run.status);
+    const database = this.#store.database;
+    if (database.readConversationMessages(run.agentId, threadId, [card.id]).length) return null;
+    return database.deletedConversationMessageIds(threadId).has(card.id) ? null : card;
+  }
+
+  lacksCard(run: RoutineRun, route: RoutineCardRoute): boolean {
+    const threadId = route.sideThreadId ?? this.#store.ensureThreadIdNow(run.agentId);
+    return this.#quietlyRemovedCard(run, threadId) !== null;
+  }
+
+  restoreCard(run: RoutineRun, route: RoutineCardRoute): void {
+    if (!this.hasSource(run.agentId, route) || !this.lacksCard(run, route)) return;
+    this.#inDestination(run.agentId, route.sideThreadId, ({ threadId, snapshot }) => {
+      const card = cardMessage(run, run.status);
+      snapshot.messages = [...snapshot.messages.filter((message) => message.id !== card.id), card];
+      snapshot.revision = this.#store.database.persistConversationChanges({
+        agentId: run.agentId,
+        threadId,
+        activeTurnId: snapshot.activeTurnId,
+        changedMessages: [card],
+        eventType: "routine.card-restored",
+        detail: { routineId: run.routineId, runId: run.id },
+      });
+      return { result: undefined, snapshot };
+    });
   }
 
   readonly report = Effect.fn("RoutineCards.report")(function* (
@@ -301,9 +457,10 @@ export class RoutineCards {
       firstTurn && answer.turnId && answer.turnId !== firstTurn ? `${reportId}:reply:${answer.turnId}` : reportId;
     const files = new Map<string, AttachmentSummary>();
     const staged: string[] = [];
-    const originals = worker.messages.filter(
-      (message) => message.turnId === answer.turnId && message.author === "assistant",
-    );
+    const originals = [
+      ...this.#earlierFiles(run, answer, worker),
+      ...worker.messages.filter((message) => message.turnId === answer.turnId && message.author === "assistant"),
+    ];
     const markReported = () => {
       worker.messages = worker.messages.map((message) => {
         if (message.turnId !== answer.turnId || message.author !== "assistant") return message;
@@ -324,7 +481,7 @@ export class RoutineCards {
           const file = yield* this.#mailbox.resolveAttachment(attachment.id).pipe(Effect.orElseSucceed(() => null));
           if (!file) continue;
           const copy = yield* this.#mailbox
-            .stageGeneratedCopy({
+            .stageGenerated({
               sourcePath: file.path,
               name: file.name,
               mimeType: file.mimeType,
@@ -338,12 +495,7 @@ export class RoutineCards {
         }
       }
       const current = this.#routines.run(run.id);
-      if (
-        !current ||
-        current.status === "cancelled" ||
-        !this.hasSource(agentId, route) ||
-        this.route(current)?.sideThreadId !== route.sideThreadId
-      ) {
+      if (!current || current.status === "cancelled" || this.openRoute(current)?.sideThreadId !== route.sideThreadId) {
         yield* discard();
         return null;
       }
@@ -354,25 +506,75 @@ export class RoutineCards {
         return markReported();
       }
       const cardId = routineCardMessageId(run.id);
-      const replyTo =
-        snapshot.messages.at(-1)?.id !== cardId && snapshot.messages.some((message) => message.id === cardId)
-          ? cardId
-          : null;
+      const card = this.#quietlyRemovedCard(current, threadId);
+      const shown = card ? [...snapshot.messages, card] : snapshot.messages;
+      if (card) sortConversationMessages(shown);
+      const replyTo = shown.at(-1)?.id !== cardId && shown.some((message) => message.id === cardId) ? cardId : null;
       const reports = reportMessages(id, answer, originals, files, replyTo);
       if (!reports.length) {
         yield* discard();
         return null;
       }
-      this.#publish(snapshot, threadId, run, reports, staged);
+      if (this.#stoppedWithOpenSteps(run, answer, worker))
+        reports.push({
+          id: `${id}:stopped`,
+          author: "system",
+          source: "system",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+          text: sourceText("status.agent.planStopped"),
+        });
+      this.#publish(snapshot, threadId, run, card ? [card, ...reports] : reports, staged);
       return markReported();
     }).pipe(Effect.onError(discard));
   });
+
+  #earlierFiles(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): ConversationMessage[] {
+    const ownTurnIds = this.#ownTurnIds(run);
+    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return [];
+    const otherTurnIds = ownTurnIds.filter((turnId) => turnId !== answer.turnId);
+    const messagesOf = (turnId: string) => {
+      const loaded = worker.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
+      return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    };
+    const fileKey = ({ name, size }: AttachmentSummary) => JSON.stringify([name, size]);
+    const taken = new Set(
+      messagesOf(answer.turnId ?? "").flatMap(({ attachments }) => attachments?.map(fileKey) ?? []),
+    );
+    return otherTurnIds
+      .toReversed()
+      .map((turnId) => {
+        const found = messagesOf(turnId).flatMap((message) => {
+          const attachments = message.attachments?.filter((file) => !taken.has(fileKey(file))) ?? [];
+          return attachments.length > 0 ? [{ ...message, attachments, text: "" }] : [];
+        });
+        for (const { attachments } of found) for (const file of attachments) taken.add(fileKey(file));
+        return found;
+      })
+      .toReversed()
+      .flat();
+  }
+
+  #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
+    if (!answer.turnId) return false;
+    const ownTurnIds = this.#ownTurnIds(run);
+    const turnIds = ownTurnIds.includes(answer.turnId) ? ownTurnIds : [answer.turnId];
+    const stopLineIds = new Set(turnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
+    return worker.messages.some(({ id }) => stopLineIds.has(id));
+  }
+
+  #ownTurnIds(run: RoutineRun): string[] {
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
+    return [...new Set([...(context?.planContinuation?.turnIds ?? []), ...(turnId ? [turnId] : [])])];
+  }
 
   #publish(
     snapshot: ConversationSnapshot,
     threadId: string,
     run: RoutineRun,
-    reports: ConversationMessage[],
+    added: ConversationMessage[],
     staged: string[],
   ): void {
     const detail = { routineId: run.routineId, runId: run.id };
@@ -381,12 +583,12 @@ export class RoutineCards {
         agentId: run.agentId,
         threadId,
         activeTurnId: snapshot.activeTurnId,
-        changedMessages: reports,
+        changedMessages: added,
         eventType: "routine.report",
         detail,
       }),
     );
-    snapshot.messages.push(...reports);
+    snapshot.messages.push(...added);
     sortConversationMessages(snapshot.messages);
     this.#conversation.publishConversation(snapshot);
   }

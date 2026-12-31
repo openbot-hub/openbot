@@ -5,6 +5,9 @@ export const messages = {
   "mobile.channel.parallel.label": "Агентов одновременно",
   "mobile.channel.parallel.hint": "Сколько участников могут работать одновременно.",
   "mobile.channel.parallel.default": "{count} (по умолчанию)",
+  "mobile.channel.handoffs.label": "Передач на запрос",
+  "mobile.channel.handoffs.hint":
+    "Сколько раз участники могут передать работу друг другу, прежде чем задача остановится.",
   "mobile.channel.retry.when": "Агент не ответил",
   "mobile.channel.retry.wait": "Ждать меня",
   "mobile.channel.retry.backup": "Повторить до 3 раз, затем использовать резервную модель",
@@ -38,9 +41,11 @@ export const messages = {
   "mobile.channel.task.task": "Задача",
   "mobile.channel.task.failed": "Ошибка",
   "mobile.channel.task.paused": "Приостановлена",
-  "mobile.channel.task.resume": "Возобновить",
+  "mobile.channel.task.resume": "Продолжить",
   "mobile.channel.task.reassign": "Переназначить",
   "mobile.channel.task.cancel": "Отменить задачу",
+  "mobile.channel.task.confirmRequest":
+    "Будет отменён весь запрос, а не только эта задача. Агенты, которые ещё над ним работают, остановятся, и продолжить его будет нельзя. Чтобы сохранить остальную работу, продолжите или переназначьте эту задачу.",
   "mobile.channel.task.assignmentLoop":
     "{names} передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -62,6 +67,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Не удалось восстановить этот канал. Попробуйте ещё раз.",
   "mobile.channel.chat.fallbackName": "Канал",
   "mobile.channel.chat.deletedNotice": "Канал удалён. Только просмотр.",
+  "mobile.channel.threads.draftNote": "Первое сообщение начнёт новую ветку. Основной чат канала {name} не изменится.",
+  "mobile.channel.threads.archivedNotice": "Ветка в архиве. Восстановите её, чтобы писать снова.",
+  "mobile.channel.threads.empty": "Веток пока нет. Нажмите +, чтобы начать ветку в этом канале.",
+  "mobile.channel.threads.loadFailed": "Не удалось загрузить ветки этого канала.",
   "mobile.channel.chat.waitBusy": "Ожидание — {name} работает в канале {channel}",
   "mobile.channel.chat.waitFull": "Ожидание — {name} начнёт, когда завершится одна из текущих задач",
   "mobile.channel.chat.waitPlace": "Ожидание — {name} начнёт, когда освободится место. Сейчас работают: {working}",
@@ -69,9 +78,11 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Ожидание — сначала браузер использует {holder}, затем {name}",
   "mobile.channel.chat.waitLimit": "Ожидание — {name} достиг лимита использования",
   "mobile.channel.chat.waitLimitReset": "Ожидание — {name} достиг лимита использования до {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} ждёт {service}. Оттуда уже несколько минут ничего не приходит. Подождите или остановите работу.",
   "mobile.channel.chat.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitStart": "Ожидание — {name}: работа ещё не началась",
-  "mobile.channel.chat.waitRestart": "Ожидание — {name} начнёт после перезапуска",
+  "mobile.channel.chat.waitRestart": "Ожидание — {name} перезапустится после завершения текущих задач",
   "mobile.channel.chat.waitServerBusy":
     "Ожидание — {name} начнёт, когда этот компьютер сможет запустить ещё одну ветку",
   "mobile.channel.chat.waitOneTurn": "Ожидание — провайдер агента {name} выполняет один ход за раз",
@@ -82,9 +93,10 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Начнёт, когда завершится текущая задача",
   "mobile.channel.chat.waitReasonFolder": "Сначала папку {folder} использует {holder}",
   "mobile.channel.chat.waitReasonBrowser": "Сначала браузер использует {holder}",
+  "mobile.channel.chat.serviceSilentReason": "{service} ничего не присылает уже несколько минут",
   "mobile.channel.chat.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitReasonStart": "Работа ещё не началась",
-  "mobile.channel.chat.waitReasonRestart": "Начнёт после перезапуска",
+  "mobile.channel.chat.waitReasonRestart": "Перезапустится после завершения текущих задач",
   "mobile.channel.chat.waitReasonServerBusy": "Начнёт, когда компьютер сможет запустить ещё одну ветку",
   "mobile.channel.chat.waitReasonOneTurn": "Провайдер выполняет один ход за раз",
   "mobile.channel.chat.waitReasonLimit": "Достиг лимита использования",
@@ -164,7 +176,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "Сообщения удаляются, и участники их забывают. Настройки канала остаются.",
   "mobile.channel.deleteHistory.confirmTitle": "Удалить историю канала {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Все сообщения и файлы этого канала будут удалены из OpenBot, и участники их забудут. Это нельзя отменить. Участники, инструкции, воспоминания, рутины и задачи не изменятся.",
+    "Все сообщения и файлы этого канала будут удалены из OpenBot, и участники их забудут. Это нельзя отменить. Участники, инструкции, воспоминания, рутины и задачи не изменятся. OpenBot также удаляет историю, которую хранит CLI-провайдер. Часть может остаться: Codex только архивирует свои чаты, некоторые провайдеры не могут удалить свою историю, а сервер со старой версией её сохраняет.",
   "mobile.channel.deleteHistory.confirm": "Удалить историю",
   "mobile.channel.deleteHistory.failed": "Не удалось удалить историю",
   "mobile.channel.deleteHistory.failedBody": "Хосту не удалось удалить историю.",

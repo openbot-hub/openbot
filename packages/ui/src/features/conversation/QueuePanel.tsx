@@ -1,33 +1,63 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { type QueueDelivery, type QueueHold, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import {
+  isQueueWorkHold,
+  type QueueDelivery,
+  type QueueHold,
+  type QueueWait,
+  type QueueWorkHold,
+  queuedMessageRunsInNewThread,
+} from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { createVerticalDragScroll } from "../../components/createDragScroll";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
+import {
+  closestSlotId,
+  type DragSlot,
+  dragStep,
+  moveToTarget,
+  type Reorder,
+  swapNeighbor,
+} from "../../components/vertical-reorder";
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
+import { formatUsageReset } from "../account/account-usage-view";
 import { fileBadge } from "./AttachmentCards";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
 
+const WORK_HOLD_TEXT = {
+  "server-busy": "conversation.threads.hold.serverBusy",
+  "turn-limit": "queue.hold.turnLimit",
+  "agent-busy": "conversation.threads.hold.agentBusy",
+  "one-turn": "conversation.threads.hold.oneTurn",
+} as const satisfies Record<QueueWorkHold, AppTextKey>;
+
+export interface QueueUsageLimitWait {
+  resetsAt: number | null;
+  nextModel?: string | undefined;
+  onChange?: (() => void) | undefined;
+}
+
 interface QueuePanelProps {
   deliveries: QueueDelivery[];
   hold?: QueueHold | null | undefined;
+  usageLimitWait?: QueueUsageLimitWait | undefined;
   agents?: ComposerAgent[];
   skills?: ComposerSkill[] | undefined;
   editingDeliveryId?: string | null | undefined;
   canSteer: boolean;
   onSteer?: ((deliveryId: string) => void) | undefined;
   sendsNow?: boolean | undefined;
-  routineRuns?: boolean | undefined;
+  wait?: QueueWait | null | undefined;
   routineThread?: boolean | undefined;
-  agentRequestRuns?: boolean | undefined;
   onRunAsTask?: ((deliveryId: string) => void) | undefined;
   onCancel: (deliveryId: string) => void;
-  onEdit: (delivery: QueueDelivery) => void;
+  onEdit?: ((delivery: QueueDelivery) => void) | undefined;
   onReorder: (deliveryIds: string[]) => void;
   variant?: "docked" | "floating";
 }
@@ -37,21 +67,30 @@ interface QueueRow {
   delivery: QueueDelivery;
 }
 
-interface DragSlot {
-  id: string;
-  centerY: number;
+function withoutIds(ids: readonly string[]) {
+  return (current: ReadonlySet<string>): ReadonlySet<string> => {
+    const remaining = new Set(current);
+    for (const id of ids) remaining.delete(id);
+    return remaining;
+  };
 }
 
 export function QueuePanel(props: QueuePanelProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const steerFailedReason = () =>
     t(
-      props.routineRuns
+      props.wait?.cause === "routine"
         ? "queue.item.steerFallback.routineRun"
-        : props.agentRequestRuns
+        : props.wait?.cause === "agent"
           ? "queue.item.steerFallback.agentRequest"
-          : "queue.item.steerFallback.steerFailed",
+          : props.wait?.cause === "report"
+            ? "queue.item.steerFallback.agentReport"
+            : "queue.item.steerFallback.steerFailed",
     );
+  const notSteered = (delivery: QueueDelivery) =>
+    delivery.status === "queued" &&
+    (delivery.steerFallback === "steer-failed" ||
+      (props.wait?.marksUserMessages === true && delivery.sender.kind === "user"));
   const [deleteHeldId, setDeleteHeldId] = createSignal<string | null>(null);
   const [draggedId, setDraggedId] = createSignal<string | null>(null);
   const [dragOverId, setDragOverId] = createSignal<string | null>(null);
@@ -115,15 +154,7 @@ export function QueuePanel(props: QueuePanelProps) {
         setHiddenEditingId(null);
         if (restoredId) {
           setEnteringIds((current) => new Set([...current, restoredId]));
-          scheduleAnimationCleanup(
-            () =>
-              setEnteringIds((current) => {
-                const remaining = new Set(current);
-                remaining.delete(restoredId);
-                return remaining;
-              }),
-            200,
-          );
+          scheduleAnimationCleanup(() => setEnteringIds(withoutIds([restoredId])));
         }
         return;
       }
@@ -160,11 +191,7 @@ export function QueuePanel(props: QueuePanelProps) {
         if (!timer) continue;
         clearTimeout(timer);
         removalTimers.delete(id);
-        setRemovingIds((ids) => {
-          const next = new Set(ids);
-          next.delete(id);
-          return next;
-        });
+        setRemovingIds(withoutIds([id]));
       }
 
       const retainedExits: Array<{ row: QueueRow; index: number }> = [];
@@ -177,11 +204,7 @@ export function QueuePanel(props: QueuePanelProps) {
         const timer = setTimeout(() => {
           removalTimers.delete(row.id);
           setRenderedDeliveries((items) => items.filter((item) => item.id !== row.id));
-          setRemovingIds((ids) => {
-            const next = new Set(ids);
-            next.delete(row.id);
-            return next;
-          });
+          setRemovingIds(withoutIds([row.id]));
         }, 200);
         removalTimers.set(row.id, timer);
       }
@@ -194,15 +217,7 @@ export function QueuePanel(props: QueuePanelProps) {
 
       if (addedIds.length > 0) {
         setEnteringIds((current) => new Set([...current, ...addedIds]));
-        scheduleAnimationCleanup(
-          () =>
-            setEnteringIds((current) => {
-              const remaining = new Set(current);
-              for (const id of addedIds) remaining.delete(id);
-              return remaining;
-            }),
-          200,
-        );
+        scheduleAnimationCleanup(() => setEnteringIds(withoutIds(addedIds)));
       }
     },
   );
@@ -221,29 +236,12 @@ export function QueuePanel(props: QueuePanelProps) {
     skip: () => Boolean(queueList?.querySelector(".agent-queue-item-removing")),
   });
 
-  function scheduleAnimationCleanup(callback: () => void, delay: number) {
+  function scheduleAnimationCleanup(callback: () => void) {
     const timer = setTimeout(() => {
       animationTimers.delete(timer);
       callback();
-    }, delay);
+    }, 200);
     animationTimers.add(timer);
-  }
-
-  function dragStep(deliveryId: string): number {
-    const sourceId = draggedId();
-    const targetId = dragOverId();
-    if (!sourceId || !targetId || sourceId === targetId) return 0;
-
-    const ids = queueIds();
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    const deliveryIndex = ids.indexOf(deliveryId);
-    if (sourceIndex < 0 || targetIndex < 0 || deliveryIndex < 0) return 0;
-
-    if (deliveryId === sourceId) return 0;
-    if (sourceIndex < targetIndex && deliveryIndex > sourceIndex && deliveryIndex <= targetIndex) return -1;
-    if (sourceIndex > targetIndex && deliveryIndex >= targetIndex && deliveryIndex < sourceIndex) return 1;
-    return 0;
   }
 
   function measureDragSlots() {
@@ -259,18 +257,9 @@ export function QueuePanel(props: QueuePanelProps) {
   }
 
   function updateDragTarget(clientY: number) {
-    const [first] = dragSlots;
-    if (!queueList || !first) return;
-    const scrollDelta = queueList.scrollTop - dragStartScrollTop;
-    let closest = first;
-    let closestDistance = Math.abs(clientY - (closest.centerY - scrollDelta));
-    for (const slot of dragSlots.slice(1)) {
-      const distance = Math.abs(clientY - (slot.centerY - scrollDelta));
-      if (distance >= closestDistance) continue;
-      closest = slot;
-      closestDistance = distance;
-    }
-    if (dragOverId() !== closest.id) setDragOverId(closest.id);
+    if (!queueList) return;
+    const closestId = closestSlotId(dragSlots, clientY, queueList.scrollTop - dragStartScrollTop);
+    if (closestId && dragOverId() !== closestId) setDragOverId(closestId);
   }
 
   function setDragPreview(event: DragEvent & { currentTarget: HTMLFieldSetElement }) {
@@ -283,30 +272,10 @@ export function QueuePanel(props: QueuePanelProps) {
     });
   }
 
-  function moveDelivery(deliveryId: string, direction: -1 | 1) {
-    const ids = [...queueIds()];
-    const index = ids.indexOf(deliveryId);
-    const target = index + direction;
-    const moved = ids[index];
-    const displaced = ids[target];
-    if (index < 0 || moved === undefined || displaced === undefined) return;
-    ids[index] = displaced;
-    ids[target] = moved;
-    props.onReorder(ids);
-    setAnnouncement(t("queue.moved", { position: target + 1, total: ids.length }));
-  }
-
-  function dropDelivery(targetId: string) {
-    const sourceId = draggedId();
-    if (!sourceId || sourceId === targetId) return;
-    const ids = [...queueIds()];
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    if (sourceIndex < 0 || targetIndex < 0) return;
-    ids.splice(sourceIndex, 1);
-    ids.splice(targetIndex, 0, sourceId);
-    props.onReorder(ids);
-    setAnnouncement(t("queue.moved", { position: targetIndex + 1, total: ids.length }));
+  function reorder(next: Reorder | null) {
+    if (!next) return;
+    props.onReorder(next.ids);
+    setAnnouncement(t("queue.moved", { position: next.position, total: next.ids.length }));
   }
 
   function requestCancel(deliveryId: string) {
@@ -330,10 +299,19 @@ export function QueuePanel(props: QueuePanelProps) {
     if (hold.reason === "provider-restart")
       return t("queue.hold.providerRestart", { provider: providerDisplayName(hold.provider) });
     if (hold.reason === "sign-in") return t("queue.hold.signIn", { provider: providerDisplayName(hold.provider) });
+    if (hold.reason !== "channel-task") return t(WORK_HOLD_TEXT[hold.reason]);
     const name = (props.agents ?? []).find((agent) => agent.id === hold.agentId)?.name;
     return name
       ? t("queue.hold.named", { name, channel: hold.channelName })
       : t("queue.hold.unnamed", { channel: hold.channelName });
+  }
+
+  const shownHold = () => (props.usageLimitWait && isQueueWorkHold(props.hold?.reason) ? null : props.hold);
+
+  function usageLimitText(wait: QueueUsageLimitWait): string {
+    if (wait.nextModel) return t("conversation.header.modelAfterWorkDetail", { next: wait.nextModel });
+    const reset = formatUsageReset(wait.resetsAt, { t, format });
+    return reset ? t("queue.hold.usageLimitReset", { reset }) : t("queue.hold.usageLimit");
   }
 
   return (
@@ -358,18 +336,34 @@ export function QueuePanel(props: QueuePanelProps) {
         onDrop={(event) => {
           event.preventDefault();
           const targetId = dragOverId();
-          if (targetId) dropDelivery(targetId);
+          if (targetId) reorder(moveToTarget(queueIds(), draggedId(), targetId));
           setDraggedId(null);
           setDragOverId(null);
           dragScroll.stop();
           dragPreview.stop();
         }}
       >
-        <Show when={props.hold}>
+        <Show when={shownHold()}>
           {(hold) => (
             <p class="agent-queue-hold" role="status">
               {holdText(hold())}
             </p>
+          )}
+        </Show>
+        <Show when={!shownHold() && props.usageLimitWait}>
+          {(wait) => (
+            <div class="agent-queue-limit">
+              <p class="agent-queue-hold" role="status">
+                {usageLimitText(wait())}
+              </p>
+              <Show when={wait().onChange}>
+                {(change) => (
+                  <Button variant="ghost" size="sm" type="button" onClick={() => change()()}>
+                    {t("queue.hold.usageLimitChange")}
+                  </Button>
+                )}
+              </Show>
+            </div>
           )}
         </Show>
         <div class="agent-queue-panel-resize" ref={(element) => (queueResizeContainer = element)}>
@@ -394,7 +388,7 @@ export function QueuePanel(props: QueuePanelProps) {
                         "agent-queue-item-has-attachment": Boolean(firstAttachment()),
                       },
                     ]}
-                    style={{ "--queue-drag-step": dragStep(delivery.id) }}
+                    style={{ "--queue-drag-step": dragStep(queueIds(), delivery.id, draggedId(), dragOverId()) }}
                     data-queue-delivery-id={delivery.id}
                     draggable={actionable() && !removing() ? "true" : "false"}
                     disabled={removing()}
@@ -423,10 +417,10 @@ export function QueuePanel(props: QueuePanelProps) {
                       if (!actionable() || !event.altKey) return;
                       if (event.key === "ArrowUp") {
                         event.preventDefault();
-                        moveDelivery(delivery.id, -1);
+                        reorder(swapNeighbor(queueIds(), delivery.id, -1));
                       } else if (event.key === "ArrowDown") {
                         event.preventDefault();
-                        moveDelivery(delivery.id, 1);
+                        reorder(swapNeighbor(queueIds(), delivery.id, 1));
                       }
                     }}
                     tabindex={delivery.status === "queued" && !removing() ? 0 : -1}
@@ -457,9 +451,7 @@ export function QueuePanel(props: QueuePanelProps) {
                       <Show when={editing()}>
                         <span class="agent-queue-editing-badge">{t("queue.item.editing")}</span>
                       </Show>
-                      <Show
-                        when={!editing() && delivery.status === "queued" && delivery.steerFallback === "steer-failed"}
-                      >
+                      <Show when={!editing() && notSteered(delivery)}>
                         <span class="agent-queue-editing-badge" title={steerFailedReason()}>
                           {t("queue.item.notSteered")}
                           <span class="sr-only"> {steerFailedReason()}</span>
@@ -468,7 +460,7 @@ export function QueuePanel(props: QueuePanelProps) {
                       <Show when={!(props.routineThread && delivery.sender.kind === "routine") && props.onSteer}>
                         {(steer) => {
                           const steerWaitsForRoutine = () =>
-                            !props.sendsNow && Boolean(props.routineRuns) && !props.canSteer;
+                            !props.sendsNow && props.wait?.cause === "routine" && !props.canSteer;
                           const steerTooltip = () =>
                             t(
                               props.sendsNow
@@ -567,19 +559,21 @@ export function QueuePanel(props: QueuePanelProps) {
                           <TrashIcon />
                         </LabelTooltipTrigger>
                       </LabelTooltip>
-                      <LabelTooltip content={t("queue.item.editTooltip")}>
-                        <LabelTooltipTrigger
-                          as={Button}
-                          variant="ghost"
-                          type="button"
-                          class="agent-queue-icon-button agent-queue-edit"
-                          disabled={!actionable()}
-                          aria-label={t("queue.item.editLabel", { position: delivery.position ?? "" })}
-                          onClick={() => props.onEdit(delivery)}
-                        >
-                          <EditIcon />
-                        </LabelTooltipTrigger>
-                      </LabelTooltip>
+                      <Show when={props.onEdit}>
+                        <LabelTooltip content={t("queue.item.editTooltip")}>
+                          <LabelTooltipTrigger
+                            as={Button}
+                            variant="ghost"
+                            type="button"
+                            class="agent-queue-icon-button agent-queue-edit"
+                            disabled={!actionable()}
+                            aria-label={t("queue.item.editLabel", { position: delivery.position ?? "" })}
+                            onClick={() => props.onEdit?.(delivery)}
+                          >
+                            <EditIcon />
+                          </LabelTooltipTrigger>
+                        </LabelTooltip>
+                      </Show>
                     </div>
                   </fieldset>
                 );

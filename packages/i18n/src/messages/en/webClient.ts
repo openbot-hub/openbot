@@ -11,6 +11,9 @@ export const messages = defineMessages("webClient", {
   "webClient.slowLoad.title": "OpenBot is taking longer than usual",
   "webClient.slowLoad.body": "Check your internet connection, then reload the page.",
   "webClient.slowLoad.reload": "Reload page",
+  "webClient.oldBrowser.title": "This browser is too old for OpenBot",
+  "webClient.oldBrowser.body":
+    "Update your browser or your device, then open this page again. If there is no update, use OpenBot on a newer device.",
   "webClient.login.failed": "Sign-in failed.",
   "webClient.login.requestFailed": "The account request failed.",
   "webClient.login.sessionFailed": "Could not check this session.",
@@ -46,6 +49,11 @@ export const messages = defineMessages("webClient", {
   "webClient.otherTab.title": "{name} is open in another tab",
   "webClient.otherTab.description": "OpenBot can use a server in one tab at a time.",
   "webClient.otherTab.useHere": "Use here",
+  "webClient.identityChanged.title": "{name} has a new identity",
+  "webClient.identityChanged.description":
+    "This browser knows a different identity for {name}. This is normal when the owner sets up the server again. Ask the owner before you trust the new identity.",
+  "webClient.identityChanged.code": "New identity code: {code}",
+  "webClient.identityChanged.trust": "Trust new identity",
   "webClient.agent.modelsFailed": "Could not load the server models.",
   "webClient.agent.refreshFailed":
     "The agent was created, but the workspace could not refresh. Reload before trying again.",
@@ -57,6 +65,9 @@ export const messages = defineMessages("webClient", {
     "Speech recognition is not set up on this server. Its owner or an admin can choose a model in Server settings → Agents → Speech recognition.",
   "webClient.voice.notUnderstood":
     "OpenBot could not understand this recording. Speak again. If this keeps happening, an owner or an admin of this server can choose another model in Server settings → Agents → Speech recognition.",
+  "webClient.voice.liveTimedOut": "GPT live voice did not start in time. Check the internet connection and try again.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI could not start live voice. The cause can be the ChatGPT account of this server or a problem at OpenAI. Try again later, or use a different ChatGPT account on this server.",
   "webClient.settings.preferences.title": "Preferences",
   "webClient.settings.preferences.description": "Choose the language and sounds of OpenBot in this browser.",
   "webClient.error.checkConversation": "Check the conversation before sending again.",

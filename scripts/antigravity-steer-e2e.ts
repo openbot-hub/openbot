@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { steerAnswerNoteIds, type TurnTimelineEntry } from "@openbot/contracts/conversation-narration";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-steer-e2e");
 const TURN_TIMEOUT_MS = 60_000;
@@ -39,6 +43,7 @@ interface CompletedItem {
   type: string | null;
   phase: string | null;
   text: string | null;
+  beforeWake: boolean;
 }
 
 interface CommandWake {
@@ -53,10 +58,17 @@ interface Report {
   steered?: Finished & { turnId: string; prompts: LogEntry[]; cancelSent: boolean };
   twice?: Finished & { prompts: LogEntry[] };
   answerBeforeSteer?: { status: string | null; items: CompletedItem[] };
+  codeBeforeSteer?: Record<string, { status: string | null; items: CompletedItem[] }>;
+  readLate?: Record<string, { items: CompletedItem[]; reply: string[] }>;
   beforeAnswer?: Finished & { events: string[] };
   wrongTurn?: { refused: string; prompts: number };
   afterTurn?: { refused: string; prompts: number };
   waitingOnUser?: { refused: string; prompts: number; reply: string; status: string | null };
+  processExit?: { unread: string[]; duringAnswer: string[]; read: string[] };
+  failedRun?: Record<
+    string,
+    { status: string | null; error: string | null; unread: string[]; cancels: number; reply: string }
+  >;
   refusedByCli?: { refused: string; cliRefusals: number; reply: string; status: string | null };
   oldCli?: { refused: string; prompts: number; status: string | null };
   heldWork?: { status: string | null; releasable: boolean | undefined; closedSessions: number; daemonRuns: boolean };
@@ -89,19 +101,35 @@ async function open(
   return { client, log };
 }
 
-async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await readJsonl<LogEntry>(log)).some(match)) {
-    if (Date.now() > deadline) throw new Error("The fake agent did not log the expected request.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitForEntry = (log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000) =>
+  waitFor(
+    "the expected request in the fake agent's log",
+    async () => (await readJsonl<LogEntry>(log)).some(match),
+    timeoutMs,
+  );
 
 const prompts = async (log: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
 
 interface RunningTurn {
   id: string;
   done: Promise<Finished>;
+}
+
+function collectCompletedItems(client: AgentClient, thread: string): { items: CompletedItem[]; stop: () => void } {
+  const items: CompletedItem[] = [];
+  const collect = (notification: AppServerNotification) => {
+    if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
+    const item = getRecord(notification.params, "item");
+    items.push({
+      id: getString(item, "id"),
+      type: getString(item, "type"),
+      phase: getString(item, "phase"),
+      text: getString(item, "text"),
+      beforeWake: item?.beforeWake === true,
+    });
+  };
+  client.on("notification", collect);
+  return { items, stop: () => client.off("notification", collect) };
 }
 
 async function startTurn(
@@ -142,11 +170,7 @@ async function startTurn(
   );
   const id = getString(getRecord(response, "turn"), "id");
   if (!id) throw new Error("turn/start answers no turn id.");
-  const deadline = Date.now() + 10_000;
-  while ((await prompts(log)).length <= before) {
-    if (Date.now() > deadline) throw new Error(`The fake agent did not get the prompt "${text}".`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
+  await waitFor(`the fake agent to get the prompt "${text}"`, async () => (await prompts(log)).length > before, 10_000);
   return { id, done };
 }
 
@@ -156,6 +180,7 @@ function steer(
   turnId: string,
   text: string,
   steerDuringCommand = false,
+  messageId = `delivery-${text}`,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -163,7 +188,7 @@ function steer(
       {
         threadId: thread,
         expectedTurnId: turnId,
-        clientUserMessageId: `delivery-${text}`,
+        clientUserMessageId: messageId,
         steerDuringCommand,
         input: [{ type: "text", text, text_elements: [] }],
       },
@@ -179,22 +204,7 @@ async function sessionPid(log: string, text: string, index: number): Promise<num
   return pid;
 }
 
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForExit(pid: number): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (isRunning(pid)) {
-    if (Date.now() > deadline) throw new Error(`The session process ${pid} did not end.`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitForExit = (pid: number) => waitFor(`the session process ${pid} to end`, () => !isProcessAlive(pid), 10_000);
 
 async function commandWake(name: string, env: Readonly<Record<string, string>>): Promise<CommandWake> {
   const run = await open(name, env, "antigravity-command-wake");
@@ -246,7 +256,7 @@ async function checkCommandProgress() {
       ? execFileSync("cmd.exe", ["/d", "/s", "/c", cmd], options)
       : execFileSync("/bin/sh", ["-c", cmd], options);
   const change = JSON.parse(result);
-  assert.deepEqual(change, { overwrite: { WaitMsBeforeAsync: 1000 } });
+  assert.deepEqual(change, { decision: "allow", overwrite: { WaitMsBeforeAsync: 1000 } });
   const events: string[] = [];
   client.on("notification", ({ method, params }) => {
     if (method !== "item/completed" || getString(params, "threadId") !== thread) return;
@@ -282,7 +292,111 @@ async function checkCommandProgress() {
   report.commandProgress = { waitMs: change.overwrite.WaitMsBeforeAsync, events, oldCliUnchanged: true };
 }
 
+async function steersUnreadAtExit(name: string, prompt: string, text: string): Promise<string[]> {
+  const { client, log } = await open(name, {});
+  client.start();
+  const thread = await startThread(client, { cwd: root });
+  const unread: string[] = [];
+  let answered: () => void = () => undefined;
+  const answer = new Promise<void>((done) => {
+    answered = done;
+  });
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    if (method === "item/agentMessage/delta") answered();
+    const reported = method === "turn/completed" ? getRecord(params, "turn") : params;
+    if (isRecord(reported) && Array.isArray(reported.unreadSteers)) unread.push(...reported.unreadSteers.map(String));
+  });
+  const turn = await startTurn(client, thread, log, prompt);
+  assert.equal(await steer(client, thread, turn.id, text), turn.id);
+  if (text === "report both") await answer;
+  if (text === "shorter") await new Promise((done) => setTimeout(done, 400));
+  process.kill(await sessionPid(log, prompt, 0), "SIGKILL");
+  assert.equal((await turn.done).status, "failed");
+  return unread;
+}
+
+async function wakeTurn(client: AgentClient, thread: string, log: string): Promise<RunningTurn> {
+  let reply = "";
+  let id = "";
+  let finish: (turn: Finished) => void = () => undefined;
+  const done = new Promise<Finished>((resolve) => {
+    finish = resolve;
+  });
+  await (await startTurn(client, thread, log, "build in the background", OWN_CHAT)).done;
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    const turn = getRecord(params, "turn");
+    if (method === "turn/started" && !id) id = getString(turn, "id") ?? "";
+    if (method === "item/agentMessage/delta") reply += getString(params, "delta") ?? "";
+    if (method === "turn/completed" && id && getString(turn, "id") === id)
+      finish({ reply, status: getString(turn, "status"), started: 1, usage: 0 });
+  });
+  await waitFor("the turn that the agent starts itself", () => id !== "", TURN_TIMEOUT_MS);
+  return { id, done };
+}
+
+async function failedRunAfterSteer(text: string, before: "wake" | "helper" | "command" | null = null) {
+  const { client, log } = await open(`failed-run-${before ?? text.replaceAll(" ", "-")}`, {});
+  client.start();
+  const thread = await startThread(client, { cwd: root });
+  const unread: string[] = [];
+  let error: string | null = null;
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    if (method === "error") error = getString(params, "message");
+    const turn = method === "turn/completed" ? getRecord(params, "turn") : null;
+    if (isRecord(turn) && Array.isArray(turn.unreadSteers)) unread.push(...turn.unreadSteers.map(String));
+  });
+  if (before === "helper") {
+    assert.equal((await (await startTurn(client, thread, log, "fail with a helper")).done).status, "failed");
+    assert.equal((await (await startTurn(client, thread, log, "hello")).done).status, "completed");
+  }
+  if (before === "command") await (await startTurn(client, thread, log, "build in the background", OWN_CHAT)).done;
+  const turn = before === "wake" ? await wakeTurn(client, thread, log) : await startTurn(client, thread, log, "work");
+  if (before === "command") await waitForEntry(log, (entry) => entry.event === "build-ended");
+  assert.equal(await steer(client, thread, turn.id, text), turn.id);
+  const { status, reply } = await turn.done;
+  const cancels = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "cancel").length;
+  const next = await (await startTurn(client, thread, log, "hello")).done;
+  assert.equal(next.status, "completed", "The chat must work after the failed turn.");
+  return { status, error, unread, cancels, reply };
+}
+
 try {
+  const [failed, answered, recovered, woken, helper, earlierHelper, endedCommand] = await Promise.all([
+    failedRunAfterSteer("then fail"),
+    failedRunAfterSteer("then answer"),
+    failedRunAfterSteer("then recover"),
+    failedRunAfterSteer("then fail", "wake"),
+    failedRunAfterSteer("then start a helper"),
+    failedRunAfterSteer("then wait for the helper", "helper"),
+    failedRunAfterSteer("then fail", "command"),
+  ]);
+  report.failedRun = { failed, answered, recovered, woken, helper, earlierHelper, endedCommand };
+  assert.equal(failed.status, "failed", "A failed request must end the turn when the CLI leaves the prompt open.");
+  assert.match(failed.error ?? "", /invalid argument/iu, "The turn must name the failure.");
+  assert.deepEqual(failed.unread, ["delivery-then fail"], "The unread message must run again.");
+  assert.equal(failed.cancels, 1, "The CLI must get one cancel for the open prompt.");
+  assert.equal(answered.status, "failed");
+  assert.deepEqual(answered.unread, [], "A message that Gemini answered must not run again.");
+  assert.equal(woken.status, "failed", "A turn that the agent started itself must also fail.");
+  assert.match(woken.error ?? "", /invalid argument/iu);
+  assert.deepEqual(woken.unread, ["delivery-then fail"]);
+  assert.equal(woken.reply, "", "The raw failure text must not show as a reply.");
+  assert.deepEqual(endedCommand.unread, ["delivery-then fail"], "An ended command must not hold the failed turn.");
+  assert.equal(helper.cancels, 0, "A failed request must not stop a subagent that this turn started.");
+  assert.equal(earlierHelper.cancels, 0, "A failed request must not stop a subagent of an earlier turn.");
+  assert.equal(recovered.cancels, 0, "A CLI that continues after a failure text must keep its turn.");
+  const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
+    steersUnreadAtExit("exit-unread", "work", "more context"),
+    steersUnreadAtExit("exit-during-answer", "long report", "shorter"),
+    steersUnreadAtExit("exit-read", "parallel work", "report both"),
+  ]);
+  report.processExit = { unread: unreadAtExit, duringAnswer, read: readAtExit };
+  assert.deepEqual(duringAnswer, ["delivery-shorter"], "Text of the earlier answer is not an answer to the message.");
+  assert.deepEqual(unreadAtExit, ["delivery-more context"], "A message with no answer at the exit must run again.");
+  assert.deepEqual(readAtExit, [], "A message that Gemini answered must not run again.");
   await checkCommandProgress();
   const firstUpdateRelease = join(root, "native-release", "first-update");
   const afterSteerRelease = join(root, "native-release", "after-steer");
@@ -345,23 +459,12 @@ try {
   );
   report.twice = { ...twice, prompts: twicePrompts };
 
-  const completedItems: CompletedItem[] = [];
-  const collectItems = (notification: AppServerNotification) => {
-    if (notification.method !== "item/completed" || getString(notification.params, "threadId") !== thread) return;
-    const item = getRecord(notification.params, "item");
-    completedItems.push({
-      id: getString(item, "id"),
-      type: getString(item, "type"),
-      phase: getString(item, "phase"),
-      text: getString(item, "text"),
-    });
-  };
-  client.on("notification", collectItems);
+  const { items: completedItems, stop: stopCollecting } = collectCompletedItems(client, thread);
   const explainTurn = await startTurn(client, thread, log, "explain");
   assert.equal(await steer(client, thread, explainTurn.id, "use the other branch"), explainTurn.id);
   await writeFile(afterSteerRelease, "");
   const explained = await explainTurn.done;
-  client.off("notification", collectItems);
+  stopCollecting();
   report.answerBeforeSteer = { status: explained.status, items: completedItems };
   assert.equal(explained.status, "completed");
   const answers = completedItems.filter((item) => item.type === "agentMessage" && item.phase !== "commentary");
@@ -378,6 +481,100 @@ try {
     completedItems.every((item) => item.text !== EXPLANATION || item.phase === "final_answer"),
     "The answer before a steer must not also show as a step note.",
   );
+
+  report.codeBeforeSteer = {};
+  for (const prompt of [
+    "code",
+    "code on an old CLI",
+    "code with ids",
+    "code during a command",
+    "code while a subagent works",
+  ]) {
+    const duringCommand = prompt === "code during a command";
+    const { items, stop } = collectCompletedItems(client, thread);
+    const codeTurn = await startTurn(client, thread, log, prompt);
+    assert.equal(await steer(client, thread, codeTurn.id, "explain it", duringCommand), codeTurn.id);
+    const coded = await codeTurn.done;
+    stop();
+    report.codeBeforeSteer[prompt] = { status: coded.status, items };
+    assert.equal(coded.status, "completed");
+    assert.deepEqual(
+      items.filter((item) => item.type === "agentMessage").map(({ phase, text }) => ({ phase, text })),
+      [
+        {
+          phase: "final_answer",
+          text: "Here is the code:\n\n```python\ndef a():\n    return 1\n```\n\nThat is the code.",
+        },
+        { phase: "final_answer", text: "steered: explain it" },
+        ...(duringCommand ? [{ phase: "final_answer", text: "Done." }] : []),
+      ],
+      `The reply that streams on after a steer must stay whole (${prompt}).`,
+    );
+    assert.equal(
+      items.filter((item) => item.id?.includes(":before-steer") || item.id?.includes(":after-steer")).length,
+      prompt === "code while a subagent works" ? 2 : 0,
+      `The steps of a subagent must stay in the chat (${prompt}).`,
+    );
+  }
+
+  const { items: subagentItems, stop: stopSubagentItems } = collectCompletedItems(client, thread);
+  await (await startTurn(client, thread, log, "report after a subagent")).done;
+  stopSubagentItems();
+  assert.deepEqual(
+    subagentItems
+      .filter((item) => item.type === "agentMessage")
+      .map(({ phase, text, beforeWake }) => ({ phase, text, beforeWake })),
+    [
+      { phase: "commentary", text: "The helper works.", beforeWake: true },
+      { phase: "final_answer", text: "The helper is done.", beforeWake: false },
+    ],
+    "A reply that ended before a subagent runs a command must stay apart from the report after it.",
+  );
+
+  report.readLate = {};
+  for (const prompt of ["old step", "old answer", "open answer", "fast reply on an old CLI"]) {
+    const oldCli = prompt === "fast reply on an old CLI";
+    const { items, stop } = collectCompletedItems(client, thread);
+    const readTurn = await startTurn(client, thread, log, prompt);
+    await waitFor("the first command to end", () => items.some((item) => item.type === "toolCall"), 10_000);
+    const messageId = randomUUID();
+    assert.equal(await steer(client, thread, readTurn.id, "why is it slow?", false, messageId), readTurn.id);
+    assert.equal((await readTurn.done).status, "completed");
+    stop();
+    const at = (second: number) => new Date(second * 1000).toISOString();
+    const input = { kind: "input", turnId: readTurn.id, turnStartedAt: at(0), fromPerson: true } as const;
+    const entries: TurnTimelineEntry[] = [
+      { ...input, id: "first", createdAt: at(0), steered: false },
+      { ...input, id: messageId, createdAt: at(1), steered: true },
+      ...items.flatMap((item, index): TurnTimelineEntry[] =>
+        item.id && item.phase === "commentary"
+          ? [
+              {
+                kind: "note",
+                turnId: readTurn.id,
+                id: item.id,
+                text: item.text ?? "",
+                createdAt: at(index + 2),
+                streaming: false,
+              },
+            ]
+          : [],
+      ),
+    ];
+    const replies = steerAnswerNoteIds(entries);
+    const reply = items.filter((item) => item.id && replies.has(item.id)).map((item) => item.text?.trim() ?? "");
+    report.readLate[prompt] = { items, reply };
+    assert.deepEqual(
+      reply,
+      [`${oldCli ? "The first request is done.\n\n" : ""}It is slow because the disk is full.`],
+      `A text that Gemini was already writing must not count as the reply to a later message (${prompt}).`,
+    );
+    assert.deepEqual(
+      items.filter((item) => item.phase === "final_answer").map((item) => item.text?.trim()),
+      [...(prompt === "old step" || oldCli ? [] : ["The first request is done."]), "All done."],
+      `Only a finished answer stays a reply of its own (${prompt}).`,
+    );
+  }
 
   const slow = await startTurn(client, thread, log, "slow start");
   const beforeSlow = await readJsonl<LogEntry>(log);
@@ -445,11 +642,7 @@ try {
   ]);
   const cliRefusals = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "refused").length;
   assert.equal(cliRefusals, 2, "Both steers must reach the CLI before its permission request.");
-  const deadline = Date.now() + 10_000;
-  while (approvals === approvalsBefore) {
-    if (Date.now() > deadline) throw new Error("The CLI did not ask for the permission.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
+  await waitFor("the CLI to ask for the permission", () => approvals !== approvalsBefore, 10_000);
   heldApproval?.();
   const holdFinished = await holding.done;
   assert.equal(holdFinished.status, "completed");
@@ -487,9 +680,9 @@ try {
     laterPids.push(await sessionPid(held.log, "hello", index));
   }
   await Promise.all(laterPids.slice(0, 2).map((pid) => waitForExit(pid)));
-  const daemonRuns = isRunning(await sessionPid(held.log, "daemon", 0));
+  const daemonRuns = isProcessAlive(await sessionPid(held.log, "daemon", 0));
   assert.ok(daemonRuns, "The idle limit closed the session whose daemon command runs.");
-  const closedSessions = laterPids.filter((pid) => !isRunning(pid)).length;
+  const closedSessions = laterPids.filter((pid) => !isProcessAlive(pid)).length;
   report.heldWork = { status: daemon.status, releasable, closedSessions, daemonRuns };
 
   const notedPrompt = async (thread: string, text: string) => {

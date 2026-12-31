@@ -61,10 +61,10 @@ as in a container, start it with `--appimage-extract-and-run`.
 
 ## Remote desktop is missing on Linux
 
-Remote desktop on Linux needs the x64 AppImage and an X11 session. Sunshine captures the X11 screen
+Remote desktop on Linux needs the x64 or arm64 AppImage and an X11 session. Sunshine captures the X11 screen
 and sends mouse and keyboard input through the XTest extension. Under Wayland, or with no `DISPLAY`,
 remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
-under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
+under `xvfb-run` on a server.
 
 ## Voice prompts fail on an older Linux
 
@@ -76,10 +76,10 @@ voice prompts show an error. Use a newer distribution. The arm64 AppImage needs 
 
 On Linux, OpenBot uses the GPU until the GPU fails on your computer. If the GPU process crashes, or a
 start stops in its first 30 seconds, OpenBot writes `gpu-crash.json` or `gpu-start.json` in
-`~/.config/OpenBot`. While one of these files is there, OpenBot renders on the CPU. A start that
-stops with no crash, for example a kill or a power loss, gets one more try with the GPU; a second
-stop in a row turns it off. An update with a new Chromium version tries the GPU again. OpenBot
-ignores these files when OpenBot 0.75.0 or earlier wrote them: those versions could write them by
+`~/.config/OpenBot`. While one of these files is there, OpenBot renders on the CPU, except after a crash
+on Wayland (see below). A start that stops with no crash, for example a kill or a power loss, gets one
+more try with the GPU; a second stop in a row turns it off. An update with a new Chromium version tries
+the GPU again. OpenBot ignores these files when OpenBot 0.75.0 or earlier wrote them: those versions could write them by
 mistake after a reboot or a GPU reset. A GPU process restart after a lost GPU context, for example
 after suspend, does not count. A GPU process that stops while OpenBot quits or the computer shuts down
 or restarts does not count either. A server (`OPENBOT_SERVER=1` or a hosted server) always renders on the
@@ -98,6 +98,13 @@ bottom edges. These effects used the most CPU time.
 The agents' browser keeps WebGL on the CPU (SwiftShader), so sites such as CapCut and the Figma editor
 still open.
 
+On a Wayland session, a GPU process crash first moves OpenBot to XWayland with the GPU on. Some GPU
+drivers fail only on Wayland, for example AMD Polaris cards with Mesa 26.3. `gpu-crash.json` names the
+platform of the crash. While it names `wayland`, each start uses XWayland and the GPU, and the log shows
+"The GPU failed on Wayland, so OpenBot uses XWayland with the GPU". If the GPU also fails on XWayland,
+OpenBot renders on the CPU. A file from an earlier version names no platform: OpenBot then tries the GPU
+on XWayland once.
+
 On a Wayland session, a start that renders on the CPU opens OpenBot again on XWayland: on Wayland,
 Chromium can leave the window empty, and KDE then shows only a 1x1 taskbar entry. The log then shows
 "Software rendering is on, so OpenBot uses XWayland". Without XWayland (no `DISPLAY`), OpenBot stays
@@ -108,6 +115,16 @@ agent dock above other apps can still move OpenBot to XWayland (see below).
 - To always use the GPU, start OpenBot with `OPENBOT_DISABLE_GPU=0`. A server ignores this value.
 - If OpenBot stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
   This value also turns off WebGL.
+
+## 3D stops working on a Mac
+
+When the GPU process stops on a Mac, OpenBot starts it again. After some stops in a short time, Chromium
+blocks 3D (WebGL) in all pages for about 2 minutes. 3D then returns by itself: load the page or start
+the game again. Earlier versions showed no 3D until you opened OpenBot again.
+
+When the GPU process stops 6 times in 10 minutes, the next stop makes Chromium draw on the CPU, with no
+3D, until you quit and open OpenBot. OpenBot saves no file for this. The log names each stop
+(`mac-gpu`).
 
 ## OpenBot stops after a GPU driver reset on Windows
 
@@ -155,6 +172,21 @@ Restart button.
 On Hyprland, OpenBot pins the island and the dock, so they show on each workspace, and turns off blur and shadow
 for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
 
+On KDE Plasma 6.5 and later, KWin ignores the X11 request to show a window on all virtual desktops. Each time the
+island or the dock shows, OpenBot runs a short KWin script that puts only these windows on all desktops. A window
+rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
+always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
+
+On XWayland, the island and the dock are windows of their own. Each time one of them shows, OpenBot asks the desktop to
+keep it off the taskbar. If a taskbar still shows them, a window rule can use their titles, such as "OpenBot — Agent dock".
+
+On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
+such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
+and `GDK_SCALE` is larger than the scale of every monitor, it uses the largest monitor scale. The log then shows
+"GDK_SCALE is larger than the monitor scale". To use a different size, start OpenBot with
+`--force-device-scale-factor=2`, for example. OpenBot does not change the scale when you start it with
+`--ozone-platform=x11` yourself.
+
 ## Computer Use is unavailable
 
 Computer Use needs the `cua-driver` binary. An installed release carries it, so the panel reporting
@@ -181,7 +213,8 @@ through XWayland. Window rectangles under GNOME also need the driver's own `winr
 extension, which its installer refreshes but does not enable for you.
 
 If the panel reports that permissions are needed, open **System Settings → Privacy & Security** and
-grant both **Screen & System Audio Recording** and **Accessibility**, then press **Check again**. A
+grant both **Screen & System Audio Recording** and **Accessibility**, then press **Check again**. On
+macOS 27, **Accessibility** is named **System & App Protection Override**. A
 development build asks for the grants as **Electron**, not as OpenBot, because the development binary
 is the responsible process. For the same reason a development grant does not carry over to an
 installed release, and each build must be granted once.
@@ -239,24 +272,39 @@ below, and keep the folder where it is until then.
 
 ## Facebook shows "App inactive" when you connect Meta Ads
 
-Facebook cannot give your account access through that sign-in app. A new password or a
-reinstallation of OpenBot will not change the app status. Check the
-[Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
+Older versions of OpenBot use a sign-in app or permissions that Facebook does not accept for every account.
+Update OpenBot, and the server if you connect from a joined server. Then connect Meta Ads again.
 
-If your organization has its own approved Meta app, ask its administrator to check the
-[sign-in app and callback address](architecture/integrations.md#add-an-application).
+If you see "Feature unavailable", Meta possibly has not turned on this feature for your ad account.
+Check the [Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
 Do not post a sign-in link, code or access token in the issue.
 
 ## Use a site where you already signed in to Chrome
 
 1. In the OpenBot Chrome extension, open **Settings** and turn on **Share browser tabs**.
    Agents can see open tab titles and addresses without query parameters.
-2. Ask the agent to use the open tab. Check the site and the agent before you select **Allow once**.
-   Select **Deny** if you do not recognize the request.
-3. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
+2. To let the agent use a tab that you have open, send the message from the OpenBot side panel in
+   Chrome. In the OpenBot app, ask the agent to open the site in your Chrome: it opens a new tab there.
+3. The request to use a site shows in the OpenBot side panel in Chrome. To open the panel, click the
+   Extensions icon in the Chrome toolbar, then click **OpenBot**. Keep it open while the agent works.
+   Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
+   recognize the request.
+4. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
    **Shared tabs** and remove the site.
 
 ## OpenBot shows setup again or your agents are missing
+
+OpenBot keeps a second name for its data file and for its small workspace files in the `kept-data`
+folder of the data folder. When a file is missing at a start, OpenBot restores it from there, and
+`logs/main/main.log` has a `Restored missing or damaged data files:` line with the file names. This
+does not help when the whole data folder is gone, or when the disk format has no hard links (such as
+exFAT). The desktop app then asks before it starts empty, if agent folders of an earlier use are on
+the computer. A server, and an app with its own `--user-data-dir`, writes a line to the log and
+starts empty.
+
+When you put another `openbot.db` in the data folder, OpenBot uses it and keeps the earlier one as
+`kept-data/earlier-<time>.db`. OpenBot does not delete the `earlier-` and `unused-` files. They hold
+your old chats and can be large. Delete them when you do not need them.
 
 1. Check that you opened the same computer account and the same OpenBot server as before.
    If you used a joined server, select that server in the server list.
@@ -270,6 +318,24 @@ Do not post a sign-in link, code or access token in the issue.
    the database is empty.
 4. Report the app version, the time of the restart and the values from that log entry. Older versions
    can have no entry. Keep your database, private paths, full logs and chat text out of the report.
+
+## The Shared folder is a link to Shared-data
+
+A different app that is also named OpenBot (CopilotKit/OpenBot) keeps its files in the same `OpenBot`
+folder. Its update deletes a folder named `shared`. macOS and Windows usually ignore upper and lower
+case, so this is also your `Shared` folder.
+
+When OpenBot finds the record file of that app (`.openbot-deployment`), at a start or while it runs, it
+moves your files to `OpenBot/Shared-data/OpenBot/Shared` and puts a link with the name `Shared` in the old
+place. Do not delete `Shared-data`: it holds your files, not a copy. Agents and chats continue to use
+`OpenBot/Shared`. When the update takes the link, OpenBot puts it back.
+
+- `Shared-data/OpenBot` also has links to the folders beside `Shared`, such as `Agents`. They keep relative
+  paths from your shared files correct.
+- When two Shared folders have a file with the same name, the newer folder's file is in
+  `Shared/Recovered files`.
+- Files that an update deleted before this do not come back. Restore them from a backup.
+- To copy or move your files to a different computer, copy the whole `OpenBot` folder.
 
 ## OpenBot will not start and names a stored agent profile
 
@@ -366,8 +432,8 @@ A routine runs only while the computer is awake and OpenBot is open.
 
 - After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After OpenBot was closed, the routine setting "If OpenBot was closed or busy at the scheduled time"
+  ("If OpenBot was closed at the scheduled time" for channels and one-time routines) decides: skip the run, or run it one time when OpenBot opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed
@@ -375,9 +441,22 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show an OpenBot entry named `WebRTC has active PeerConnections`. It
-exists only while another device is connected to this computer, so the computer can sleep after that
-device disconnects. With the setting on, the entry is named `Electron`.
+An open connection can also keep the computer awake with the setting off. On a Mac,
+`pmset -g assertions` then shows an OpenBot entry named `WebRTC has active PeerConnections`:
+
+- **You joined a server.** A Mac can sleep when idle while OpenBot stays connected to the server. If
+  the entry stays for more than 6 minutes with no use, look for `Unable to let this Mac sleep` in
+  `logs/main/main.log` and report it. On Windows and Linux, the connection keeps the computer awake
+  until OpenBot uses Electron 47. Quit OpenBot to let the computer sleep.
+- **A phone, a browser or another computer is connected to this computer.** The computer stays awake
+  until the device disconnects, and a Mac 5 minutes longer. A device that can connect only through
+  the encrypted relay does not keep it awake. This also changes with Electron 47. A
+  computer that must stay reachable then needs the setting on. Linux has no such setting: change the
+  sleep time of the system.
+
+An entry named `Electron` is from the setting, or from a connection in use: a file transfer, a remote
+desktop session, shared browsing, a Google Meet call of an agent, or on a Mac a connected device. It
+goes away 5 minutes after the use.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot
@@ -449,6 +528,9 @@ To also reset agent workspaces, managed transfers, and downloads, move this fold
 ~/OpenBot
 ```
 
+Move the whole folder: when only `openbot.db` is gone, OpenBot restores it. If you keep `~/OpenBot`,
+the next start says that the data file is missing. Select **Start empty**.
+
 OpenBot creates fresh folders on the next launch. Review and back up their contents first. Do not
 remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI login and history.
 
@@ -456,8 +538,8 @@ remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI log
 
 Quit OpenBot. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
 uninstaller; on Linux delete the AppImage, `~/.local/share/applications/openbot.desktop`,
-`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, and
-`/etc/apparmor.d/openbot` if you installed the profile. If
+`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, the
+`~/.local/share/openbot` folder, and `/etc/apparmor.d/openbot` if you installed the profile. If
 you also want to remove local OpenBot data, follow the reset steps above. Agent CLIs and their data
 are independent and are not removed with OpenBot.
 
@@ -471,7 +553,7 @@ menu and paste the result into the form.
 
 For a problem in the iPhone or Android app, use the
 [mobile app bug report form](https://github.com/openbot-hub/openbot/issues/new?template=mobile_bug_report.yml).
-It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
+It asks for the full app version line from Settings → About. Settings → Support → Support log → **Save log file**
 makes a log that you can attach. Attach it for a connection or network problem: we will most
 probably close such a report without it.
 

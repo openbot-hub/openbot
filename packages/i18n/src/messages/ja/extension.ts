@@ -13,9 +13,16 @@ export const messages = {
   "extension.signIn.tipFirewall": "ファイアウォールで Chrome を許可してください。",
   "extension.signIn.connected": "OpenBot に接続しました",
   "extension.home.settings": "設定",
+  "extension.chat.queued": "待機中",
+  "extension.browserStep.title": "{name} があなたの対応を待っています",
+  "extension.browserStep.body": "openbot.run でこのチャットを開き、そこでブラウザーの操作を完了してください。",
+  "extension.browserStep.desktopBody":
+    "このサイトはサーバーからのサインインを受け付けません。お使いのコンピューターの OpenBot デスクトップアプリでこのチャットを開き、そこでサインインしてください。",
+  "extension.chat.sendNowFailed": "今はメッセージを送信できませんでした。エージェントの作業が終わると届きます。",
   "extension.browser.shareTabs": "ブラウザのタブを共有",
   "extension.browser.shareTabsDescription":
     "開いているタブのタイトルとクエリパラメーターを除いたアドレスをエージェントに表示し、タブを使う前に確認します。",
+  "extension.browser.action.select": "{detail} でオプションを選択",
   "extension.signIn.withApp": "OpenBot アプリに送信",
   "extension.signIn.appDescription": "コンピューターとスマートフォンの OpenBot にサインインリクエストを送信します。",
   "extension.signIn.email": "メールアドレス",
@@ -29,6 +36,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "リクエストの期限が切れました",
   "extension.signIn.expiredBody": "5 分以内に応答がありませんでした。サインインは行われませんでした。",
   "extension.signIn.rateLimited": "サインインリクエストが多すぎます。{minutes} 分後にもう一度お試しください。",
+  "extension.signIn.appHint":
+    "入力したメールアドレスを使う OpenBot アプリだけがリクエストを受け取ります。OpenBot の「設定 → プロフィール」でメールアドレスを確認してください。そこでサインインリクエストがスヌーズされている場合は、「再びオンにする」をクリックしてください。",
   "extension.obsidian.open": "チャットを開く",
   "extension.obsidian.ask": "選択したテキストについて質問する",
   "extension.obsidian.service": "アカウントサービスの URL",

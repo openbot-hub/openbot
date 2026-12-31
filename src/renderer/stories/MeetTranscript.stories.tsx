@@ -20,7 +20,16 @@ const meetings = [
   { time: "14:03", count: 97, phase: "ended", speaker: "Maya", last: "We agreed to launch on Friday." },
   { time: "14:21", count: 9, phase: "live", speaker: "Alex", last: "Can we send the release notes by Thursday?" },
 ] as const;
-type Meeting = { time: string; phase: Phase; count: number; speaker: string; last: string; thinking?: boolean };
+type Meeting = {
+  time: string;
+  phase: Phase;
+  count: number;
+  speaker: string;
+  last: string;
+  thinking?: boolean;
+  stopped?: boolean;
+  recorded?: boolean;
+};
 const discussion = [
   ["Maya", "The build is ready for review."],
   ["Alex", "Is the new sign-in flow in this build?"],
@@ -67,8 +76,17 @@ function callMessages(meeting: Meeting): AgentMessage[] {
   if (phase !== "failed" || count) messages.push(status(`${id}-live`, sourceText("status.agent.meetJoined")));
   messages.push(...lines);
   if (meeting.thinking) messages.push(status(`${id}-thinking`, sourceText("status.agent.meetThinking")));
+  if (meeting.stopped) messages.push(status(`${id}-open`, sourceText("status.agent.meetStepOpen")));
+  if (meeting.recorded) messages.push(status(`${id}-recorded`, sourceText("status.agent.meetRecorded")));
   if (phase === "failed")
-    messages.push(status(`${id}-failed`, sourceText(count ? "status.agent.meetFailed" : "status.agent.meetDeclined")));
+    messages.push(
+      status(
+        `${id}-failed`,
+        sourceText(
+          count || meeting.stopped || meeting.recorded ? "status.agent.meetFailed" : "status.agent.meetDeclined",
+        ),
+      ),
+    );
   if (phase === "ended") messages.push(status(`${id}-ended`, sourceText("status.agent.meetEnded")));
   if (phase === "leaving") messages.push(status(`${id}-leaving`, sourceText("status.agent.meetLeaving")));
   return messages;
@@ -84,6 +102,8 @@ const states = {
   Ended: { phase: "ended", count: 9 },
   Interrupted: { phase: "failed", count: 9 },
   "Not admitted": { phase: "failed", count: 0 },
+  "Stopped while opening": { phase: "failed", count: 0, stopped: true },
+  "Recorded call": { phase: "failed", count: 0, recorded: true },
 } as const;
 
 interface Options {
@@ -118,6 +138,7 @@ type Story = StoryObj<Options>;
 export const Live: Story = {};
 export const Thinking: Story = { args: { state: "Thinking" } };
 export const Joining: Story = { args: { state: "Joining" } };
+export const RecordedCall: Story = { args: { state: "Recorded call" } };
 export const NarrowChat: Story = { args: { narrow: true } };
 export const Controls: Story = {
   render: () => (

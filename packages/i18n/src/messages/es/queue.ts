@@ -9,6 +9,10 @@ export const messages = {
   "queue.hold.unnamed": "En espera: este agente está trabajando en {channel}",
   "queue.hold.providerRestart": "En espera: {provider} se reinicia cuando terminen sus tareas en curso",
   "queue.hold.signIn": "En espera: {provider} necesita iniciar sesión",
+  "queue.hold.turnLimit": "En espera. Este servidor ejecuta tantos hilos como permite su límite.",
+  "queue.hold.usageLimitReset": "En espera: límite de uso, se envía: {reset}",
+  "queue.hold.usageLimit": "En espera: límite de uso, se envía cuando termine el límite",
+  "queue.hold.usageLimitChange": "Otras opciones",
   "queue.item.label": "Mensaje en cola {position}: {preview}",
   "queue.item.labelEditing": "Mensaje en cola {position}, en edición: {preview}",
   "queue.item.editing": "En edición",
@@ -24,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Ahora se ejecuta una rutina, así que el mensaje espera en la cola.",
   "queue.item.steerFallback.agentRequest":
     "Ahora se ejecuta la solicitud de otro agente, así que el mensaje espera en la cola.",
+  "queue.item.steerFallback.agentReport": "El agente está leyendo un informe, así que el mensaje espera en la cola.",
   "queue.item.runAsTask": "Ejecutar en un hilo nuevo",
   "queue.item.runAsTaskLabel": "Ejecutar el mensaje en cola {position} en un hilo nuevo",
   "queue.item.deleteLabel": "Eliminar mensaje en cola {position}",

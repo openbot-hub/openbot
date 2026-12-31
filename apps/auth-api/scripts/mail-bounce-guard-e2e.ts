@@ -1,14 +1,13 @@
 import { execFile } from "node:child_process";
 import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import { getPlatformProxy } from "wrangler";
+import { Effect, Schema } from "effect";
 import { pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import { AuthService, AuthServiceError } from "../src/server/auth-service";
+import { sendComputerLinkEmail } from "../src/server/computer-link-email";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { EmailDeliveryError } from "../src/server/email-delivery";
 import { HumanCheckError, recordHumanCheck } from "../src/server/human-check";
@@ -16,12 +15,13 @@ import { createD1MailGuard, humanCheckTokens, mailAddressHasher } from "../src/s
 import { checkMailReputation } from "../src/server/mail-reputation-alert";
 import { handleResendWebhook, ResendWebhookError } from "../src/server/resend-webhook";
 import { handleSesWebhook, SesWebhookError } from "../src/server/ses-webhook";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { localD1 } from "./local-d1";
+import { type LoadedRoute, mockWorkerModules } from "./worker-modules";
 
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
-const SOURCE = join(ROOT, "apps", "auth-api");
 const OUT_DIR = join(ROOT, ".openbot-build", "mail-bounce-guard");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const DAY_MS = 24 * 60 * 60_000;
 const START = Date.UTC(2026, 11, 9, 1, 0, 0);
 const SES_TOPIC = "arn:aws:sns:us-east-1:123456789012:openbot-ses-events";
@@ -32,10 +32,19 @@ const TURNSTILE_FAIL_SECRET = "2x0000000000000000000000000000000AA";
 const TURNSTILE_TEST_RESPONSE = "XXXX.DUMMY.TOKEN.XXXX";
 const SUBSCRIBE_URL = `${SNS_ORIGIN}/?Action=ConfirmSubscription&TopicArn=${encodeURIComponent(SES_TOPIC)}&Token=e2e-token`;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) => {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-};
+const RelayedMail = Schema.Struct({
+  message: Schema.Struct({
+    email: Schema.String,
+    content: Schema.Struct({
+      subject: Schema.String,
+      preheader: Schema.String,
+      text: Schema.String,
+      html: Schema.String,
+    }),
+  }),
+});
+
+const { checks, check } = createChecks();
 
 type Outcome =
   | { accepted: true; value: string | null }
@@ -141,38 +150,10 @@ function signSns(type: SnsType, fields: Readonly<Record<string, string>>, key: s
   return createSign("RSA-SHA256").update(text).sign(key, "base64");
 }
 
-const work = await mkdtemp(join(tmpdir(), "mail-bounce-guard-e2e-"));
-const state = join(work, "state");
-const config = join(work, "wrangler.jsonc");
-await writeFile(
-  config,
-  JSON.stringify({
-    name: "mail-bounce-guard-e2e",
-    compatibility_date: "2026-08-18",
-    compatibility_flags: ["nodejs_compat"],
-    d1_databases: [
-      {
-        binding: "DB",
-        database_name: "openbot-auth-mail-bounce",
-        database_id: "mail-bounce-e2e",
-        migrations_dir: join(SOURCE, "migrations"),
-      },
-    ],
-  }),
-);
-await run(
-  WRANGLER,
-  ["d1", "migrations", "apply", "openbot-auth-mail-bounce", "--local", "--persist-to", state, "-c", config],
-  { cwd: work, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" }, maxBuffer: 64 * 1024 * 1024 },
-);
-const proxy = await getPlatformProxy<{ DB: D1Database }>({
-  configPath: config,
-  persist: { path: join(state, "v3") },
-  envFiles: [],
-});
+const local = await localD1("mail-bounce-guard-e2e");
 
 try {
-  const database = proxy.env.DB;
+  const database = local.database;
   const addressHash = mailAddressHasher("mail-bounce-guard-e2e-secret");
   const mailGuard = createD1MailGuard(database, addressHash);
   const webhookSecret = randomSecret();
@@ -262,6 +243,72 @@ try {
       knownTypo.result.suggestion === "person@proton.me" &&
       !knownTypo.delivered,
     knownTypo.result,
+  );
+
+  const linkOwner = { id: "computer-link-owner", email: "computer.link@gmail.com" };
+  const linksSent: string[] = [];
+  let linkDeliveryFails = false;
+  const linkDelivery = {
+    send: (email: string) =>
+      linkDeliveryFails
+        ? Effect.fail(new EmailDeliveryError({ message: "email_delivery_rejected" }))
+        : Effect.sync(() => void linksSent.push(email)),
+  };
+  const sendLink = (user = linkOwner, delivery: typeof linkDelivery | null = linkDelivery) =>
+    outcome(sendComputerLinkEmail({ auth, delivery: () => delivery }, user, nextSourceIp()));
+  const noDelivery = await sendLink(linkOwner, null);
+  check(
+    "the download link email answers 503 when the service has no mail provider",
+    failedWith(noDelivery, "email_delivery_not_configured") && linksSent.length === 0,
+    noDelivery,
+  );
+  const firstLink = await sendLink();
+  const secondLink = await sendLink();
+  check(
+    "the download link goes one time for each request, only to the address of the account",
+    firstLink.accepted && secondLink.accepted && linksSent.join() === [linkOwner.email, linkOwner.email].join(),
+    linksSent,
+  );
+  const thirdLink = await sendLink();
+  check(
+    "a third download link in 15 minutes is refused",
+    failedWith(thirdLink, "rate_limited") && linksSent.length === 2,
+    thirdLink,
+  );
+  clock += 16 * 60_000;
+  linkDeliveryFails = true;
+  const failedLink = await sendLink();
+  linkDeliveryFails = false;
+  const afterFailure = await sendLink();
+  check(
+    "a download link that did not go out does not use the daily limit",
+    !failedLink.accepted &&
+      failedLink.message === sourceText("error.auth.computerLinkFailed") &&
+      afterFailure.accepted &&
+      linksSent.length === 3,
+    { failedLink, afterFailure },
+  );
+  clock += 16 * 60_000;
+  const dailyLink = await sendLink();
+  check(
+    "the fourth download link in one day is refused with the time to wait",
+    failedWith(dailyLink, "rate_limited") &&
+      !dailyLink.accepted &&
+      dailyLink.message === sourceText("error.auth.computerLinkLimit") &&
+      (dailyLink.retryAfterSeconds ?? 0) > 60 * 60 &&
+      linksSent.length === 3,
+    dailyLink,
+  );
+  const codeAfterLinks = await signIn(linkOwner.email);
+  check(
+    "the download links do not use up the sign-in codes that the computer needs",
+    codeAfterLinks.result.accepted &&
+      codeAfterLinks.delivered &&
+      (await countRows(
+        "SELECT sends AS n FROM mail_recipient_days WHERE address_hash = ?",
+        await Effect.runPromise(addressHash(linkOwner.email)),
+      )) === 1,
+    codeAfterLinks.result,
   );
 
   const deliver = async (
@@ -446,18 +493,18 @@ try {
       "rsa:2048",
       "-nodes",
       "-keyout",
-      join(work, "sns-key.pem"),
+      join(local.work, "sns-key.pem"),
       "-out",
-      join(work, "sns-cert.pem"),
+      join(local.work, "sns-cert.pem"),
       "-subj",
       "/CN=sns.amazonaws.com",
       "-days",
       "1",
     ],
-    { cwd: work },
+    { cwd: local.work },
   );
-  const snsKey = await readFile(join(work, "sns-key.pem"), "utf8");
-  const snsCertificate = await readFile(join(work, "sns-cert.pem"), "utf8");
+  const snsKey = await readFile(join(local.work, "sns-key.pem"), "utf8");
+  const snsCertificate = await readFile(join(local.work, "sns-cert.pem"), "utf8");
   const strangerKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
   const fetched: string[] = [];
   const snsFetch = async (input: string) => {
@@ -676,12 +723,7 @@ try {
     );
 
   const capped = "capped@gmail.com";
-  await database
-    .prepare(
-      "INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, ?, ?)",
-    )
-    .bind("capped-user", `email:${capped}`, capped, clock, clock)
-    .run();
+  await addAccount("capped-user", capped);
   clock = startOfNextDay();
   const capResults: Outcome[] = [];
   for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -934,15 +976,10 @@ try {
     mailGuard,
   });
   const failing = "failing@gmail.com";
-  const failingHash = await Effect.runPromise(addressHash(failing));
   const failedSend = await outcome(failingAuth.startEmailSignIn(failing, nextSourceIp()));
   check(
     "a failed send does not use the daily quota",
-    !failedSend.accepted &&
-      (await countRows(
-        "SELECT COALESCE(SUM(sends), 0) AS n FROM mail_recipient_days WHERE address_hash = ?",
-        failingHash,
-      )) === 0,
+    !failedSend.accepted && (await sendsTo(failing)) === 0,
     failedSend,
   );
 
@@ -1031,6 +1068,223 @@ try {
   );
   check("the check runs with no alert webhook", quietAlert === "ok");
 
+  const siteOrigin = "https://openbot.run";
+  const linkMails: (typeof RelayedMail.Type)["message"][] = [];
+  const relay = { error: "" };
+  const ipLimiter = { refuse: false };
+  const unusedBucket = { get: async () => null, put: async () => null, delete: async () => undefined };
+  const openLimiter = { limit: async () => ({ success: true }) };
+  const linkBindings = {
+    DB: database,
+    AVATARS: unusedBucket,
+    SKILLS: unusedBucket,
+    SITES: unusedBucket,
+    MARKETPLACE_INGRESS_RATE_LIMITER: openLimiter,
+    MARKETPLACE_MUTATION_RATE_LIMITER: openLimiter,
+    MARKETPLACE_UPLOAD_RATE_LIMITER: openLimiter,
+    SITE_REPORT_RATE_LIMITER: openLimiter,
+    GITHUB_TOKEN_RATE_LIMITER: openLimiter,
+    SITE_REPORT_HASH_SECRET: "mail-bounce-guard-e2e-secret",
+    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+    EMAIL_SMTP_HOST: "smtp.example.test",
+    EMAIL_SMTP_PORT: "465",
+    EMAIL_SMTP_USERNAME: "no_reply@example.test",
+    EMAIL_SMTP_PASSWORD: "local-password",
+    EMAIL_FROM: "no_reply@example.test",
+    CONTACT_IP_RATE_LIMITER: { limit: async () => ({ success: !ipLimiter.refuse }) },
+    EMAIL_RELAY: {
+      fetch: async (request: Request) => {
+        if (relay.error) return Response.json({ error: relay.error }, { status: 502 });
+        linkMails.push(Schema.decodeUnknownSync(RelayedMail)(await request.json()).message);
+        return new Response(null, { status: 204 });
+      },
+    },
+  };
+  mockWorkerModules({ env: linkBindings, waitUntil: () => undefined });
+  const linkRoute: LoadedRoute = await import(join(ROOT, "apps/auth-api/src/routes/v1/computer-link.ts"));
+  let linkClock = (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+  const systemNow = Date.now;
+  Date.now = () => linkClock;
+  const logged: string[] = [];
+  const consoleMethods = ["log", "info", "warn", "error", "debug"] as const;
+  const withConsoleCaptured = async <A>(operation: () => Promise<A>) => {
+    const before = consoleMethods.map((method) => [method, console[method]] as const);
+    for (const method of consoleMethods) {
+      console[method] = (...values: unknown[]) => void logged.push(values.map(String).join(" "));
+    }
+    try {
+      return await operation();
+    } finally {
+      for (const [method, original] of before) console[method] = original;
+    }
+  };
+  const askLink = async (
+    body: unknown,
+    { ip = nextSourceIp(), origin = siteOrigin }: { ip?: string; origin?: string | null } = {},
+  ) => {
+    const headers = new Headers({ "Content-Type": "application/json", "CF-Connecting-IP": ip });
+    if (origin) headers.set("Origin", origin);
+    const handler = linkRoute.Route.options.server.handlers.POST;
+    if (!handler) throw new Error("The computer link route has no POST handler.");
+    const response = await withConsoleCaptured(() =>
+      handler({
+        request: new Request(`${siteOrigin}/v1/computer-link`, { method: "POST", headers, body: JSON.stringify(body) }),
+        params: {},
+      }),
+    );
+    return {
+      status: response.status,
+      retryAfter: Number(response.headers.get("Retry-After") ?? 0),
+      text: await response.text(),
+    };
+  };
+  try {
+    const visitor = "visitor@example.com";
+    const sentLink = await askLink({
+      email: visitor,
+      audience: "agencies",
+      utm: {
+        utmSource: "facebook",
+        utmMedium: "paid",
+        utmCampaign: "Win <b>money</b>",
+        utmContent: 7,
+        utmTerm: "ai-agents",
+        next: "https://evil.example",
+      },
+    });
+    const [linkMail] = linkMails;
+    const trackedLink = "https://openbot.run/for/agencies?utm_source=facebook&utm_medium=paid&utm_term=ai-agents";
+    check(
+      "a visitor with no account gets one email with the page link and the valid campaign values",
+      sentLink.status === 204 &&
+        sentLink.text === "" &&
+        linkMails.length === 1 &&
+        linkMail?.email === visitor &&
+        linkMail.content.text.split("\r\n").includes(trackedLink) &&
+        linkMail.content.html.includes(`href="${trackedLink.replaceAll("&", "&amp;")}"`),
+      { sentLink, linkMail },
+    );
+    check(
+      "the visitor email contains no invalid campaign value and no other text of the request",
+      linkMail !== undefined && !/money|evil|utm_campaign|utm_content|visitor@/u.test(JSON.stringify(linkMail.content)),
+      linkMail?.content.text,
+    );
+    const plainLink = await askLink({ email: "plain@example.com", audience: "founders", utm: "facebook" });
+    check(
+      "a request with an unusable campaign still sends the plain page link",
+      plainLink.status === 204 &&
+        linkMails.at(-1)?.content.text.split("\r\n").includes("https://openbot.run/for/founders") === true,
+      { plainLink, text: linkMails.at(-1)?.content.text },
+    );
+
+    const mailsBeforeRefusals = linkMails.length;
+    const foreignOrigin = await askLink({ email: visitor, audience: "agencies" }, { origin: "https://evil.example" });
+    const noOrigin = await askLink({ email: visitor, audience: "agencies" }, { origin: null });
+    const badSlug = await askLink({ email: visitor, audience: "../join" });
+    const badEmail = await askLink({ email: "visitor@", audience: "agencies" });
+    const typoEmail = await askLink({ email: "visitor@gmial.com", audience: "agencies" });
+    const noEmail = await askLink({ audience: "agencies" });
+    check(
+      "a visitor link from another origin answers 403, and a bad page or address answers 400, with no email",
+      foreignOrigin.status === 403 &&
+        noOrigin.status === 403 &&
+        [badSlug, badEmail, typoEmail, noEmail].every((answer) => answer.status === 400) &&
+        linkMails.length === mailsBeforeRefusals,
+      { foreignOrigin, noOrigin, badSlug, badEmail, typoEmail, noEmail },
+    );
+
+    const suppressedLinks: Awaited<ReturnType<typeof askLink>>[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      suppressedLinks.push(await askLink({ email: "spam@gmail.com", audience: "agencies" }));
+    }
+    check(
+      "a suppressed address gets no email, and its answers and daily limit are the same as for other addresses",
+      suppressedLinks.slice(0, 3).every((link) => link.status === sentLink.status && link.text === sentLink.text) &&
+        suppressedLinks[3]?.status === 429 &&
+        linkMails.length === mailsBeforeRefusals,
+      suppressedLinks,
+    );
+
+    const shared = "shared@example.com";
+    const signedInAdmission = await Effect.runPromise(mailGuard.admitComputerLink(shared, linkClock));
+    relay.error = "smtp_recipient_rejected";
+    const refusedByMail = await askLink({ email: shared, audience: "agencies" });
+    relay.error = "";
+    const secondShared = await askLink({ email: shared, audience: "agencies" });
+    relay.error = "smtp_delivery_unknown";
+    const unknownShared = await askLink({ email: shared, audience: "agencies" });
+    relay.error = "";
+    const mailsBeforeLimit = linkMails.length;
+    const overShared = await askLink({ email: shared, audience: "agencies" });
+    check(
+      "the visitor link and the signed-in link share 3 emails a day; only a certain failure gives one back",
+      signedInAdmission.kind === "allowed" &&
+        refusedByMail.status === 502 &&
+        secondShared.status === 204 &&
+        unknownShared.status === 502 &&
+        overShared.status === 429 &&
+        overShared.retryAfter > 60 * 60 &&
+        linkMails.length === mailsBeforeLimit,
+      { signedInAdmission, refusedByMail, secondShared, unknownShared, overShared },
+    );
+
+    linkClock += 15 * 60_000;
+    const oneIp: number[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      oneIp.push(
+        (await askLink({ email: `ip${index}@example.com`, audience: "agencies" }, { ip: "203.0.113.9" })).status,
+      );
+    }
+    const overIp = await askLink({ email: "ip10@example.com", audience: "agencies" }, { ip: "203.0.113.9" });
+    const otherIp = await askLink({ email: "ip10@example.com", audience: "agencies" }, { ip: "203.0.113.10" });
+    check(
+      "the eleventh visitor link from one source IP in 15 minutes answers 429 with the time to wait",
+      oneIp.every((status) => status === 204) &&
+        overIp.status === 429 &&
+        overIp.retryAfter === 15 * 60 &&
+        otherIp.status === 204,
+      { oneIp, overIp, otherIp },
+    );
+
+    linkClock += 15 * 60_000;
+    const mailsBeforeTotal = linkMails.length;
+    const total: number[] = [];
+    for (let index = 0; index < 61; index += 1) {
+      const answer = await askLink(
+        { email: `total${index}@example.com`, audience: "agencies" },
+        { ip: `192.0.2.${index + 1}` },
+      );
+      total.push(answer.status);
+    }
+    check(
+      "at most 60 visitor links go out in 15 minutes from all sources together",
+      total.slice(0, 60).every((status) => status === 204) &&
+        total[60] === 429 &&
+        linkMails.length === mailsBeforeTotal + 60,
+      total,
+    );
+
+    linkClock += 15 * 60_000;
+    ipLimiter.refuse = true;
+    const floodedLink = await askLink({ email: visitor, audience: "agencies" });
+    ipLimiter.refuse = false;
+    check(
+      "a flood of visitor links from one source IP answers 429",
+      floodedLink.status === 429 && floodedLink.retryAfter === 60,
+      floodedLink,
+    );
+    check(
+      "the visitor link stores and logs no address and no link",
+      (await countRows("SELECT COUNT(*) AS n FROM mail_recipient_days WHERE address_hash LIKE '%@%'")) === 0 &&
+        (await countRows("SELECT COUNT(*) AS n FROM auth_rate_limits WHERE key_hash LIKE '%visitor%'")) === 0 &&
+        (await countRows("SELECT COUNT(*) AS n FROM users WHERE email LIKE '%@example.com'")) === 0 &&
+        !logged.some((line) => /example\.com|\/for\//u.test(line)),
+      logged,
+    );
+  } finally {
+    Date.now = systemNow;
+  }
+
   const retentionNow = now + 40 * DAY_MS;
   const pruned = await Effect.runPromise(pruneExpiredAuthData(database, retentionNow));
   check(
@@ -1043,13 +1297,7 @@ try {
     pruned,
   );
 } finally {
-  await proxy.dispose();
-  await rm(work, { recursive: true, force: true });
+  await local.dispose();
 }
 
-await mkdir(OUT_DIR, { recursive: true });
-const report = { checkedAt: new Date().toISOString(), passed: checks.every((item) => item.passed), checks };
-await writeFile(join(OUT_DIR, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "pass" : "FAIL"}  ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT_DIR, "report.json")}\n`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT_DIR, checks, { fields: { checkedAt: new Date().toISOString() } }))) process.exitCode = 1;

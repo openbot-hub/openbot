@@ -1,7 +1,9 @@
 import {
   AGENT_MEMORY_APP_NAMES,
+  type AgentAutoContinueSettings,
   type AgentBackupModelSettings,
   type AgentBuiltinMemorySettings,
+  type AgentCompactionSizeSettings,
   type AgentEmailSendSettings,
   type AgentFastModel,
   type AgentFastModeSettings,
@@ -15,7 +17,9 @@ import {
   type AgentSteeringModel,
   type AgentSummary,
   type AgentTaskLimitSettings,
+  agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentComputerUseEnabled,
   agentFastModeSettings,
   agentMemoryAppHasAuthHeader,
@@ -27,9 +31,12 @@ import {
   agentOpenBotMemoryActive,
   agentQuickAcknowledgementEnabled,
   agentSpeed,
+  automationLevelFields,
   isAgentMemoryApp,
+  type UpdateAgentAutoContinueInput,
   type UpdateAgentBackupModelsInput,
   type UpdateAgentBuiltinMemoryInput,
+  type UpdateAgentCompactionSizeInput,
   type UpdateAgentEmailSendInput,
   type UpdateAgentFastModeInput,
   type UpdateAgentHostSettingsInput,
@@ -78,6 +85,14 @@ export interface AgentHostSettingsService {
   updateNewChat(input: UpdateAgentNewChatInput): Effect.Effect<AgentNewChatSettings, AgentHostSettingsFailure>;
   readPlanCard(agentId: string): AgentPlanCardSettings;
   updatePlanCard(input: UpdateAgentPlanCardInput): Effect.Effect<AgentPlanCardSettings, AgentHostSettingsFailure>;
+  readAutoContinue(agentId: string): AgentAutoContinueSettings;
+  updateAutoContinue(
+    input: UpdateAgentAutoContinueInput,
+  ): Effect.Effect<AgentAutoContinueSettings, AgentHostSettingsFailure>;
+  readCompactionSize(agentId: string): AgentCompactionSizeSettings;
+  updateCompactionSize(
+    input: UpdateAgentCompactionSizeInput,
+  ): Effect.Effect<AgentCompactionSizeSettings, AgentHostSettingsFailure>;
   readEmailSend(agentId: string): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   updateEmailSend(input: UpdateAgentEmailSendInput): Effect.Effect<AgentEmailSendSettings, AgentHostSettingsFailure>;
   readBuiltinMemory(agentId: string): AgentBuiltinMemorySettings;
@@ -112,9 +127,11 @@ export function createAgentHostSettings({
     return agent;
   }
   function settings(agent: AgentSummary): AgentHostSettings {
+    const defaults = agentDefaults.get();
     return {
       computerUse: agentComputerUseEnabled(agent),
-      allowAutomation: agentAutomationAllowed(agent, agentDefaults.get()),
+      allowAutomation: agentAutomationAllowed(agent, defaults),
+      automationLevel: agentAutomationLevel(agent, defaults),
       busyMessageMode: agent.busyMessageMode ?? null,
       defaultBusyMessageMode: busyMessageMode.get().mode,
     };
@@ -123,11 +140,14 @@ export function createAgentHostSettings({
     agentId,
     ...changes
   }: UpdateAgentHostSettingsInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
-    const agent = yield* agents.updateAgent({ agentId, ...changes }).pipe(toAgentHostSettingsFailure);
+    yield* sync(() => requireAgent(agentId));
+    const normalized =
+      changes.automationLevel !== undefined
+        ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+        : changes.allowAutomation !== undefined
+          ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+          : changes;
+    const agent = yield* agents.updateAgent({ agentId, ...normalized }).pipe(toAgentHostSettingsFailure);
     return settings(agent);
   });
   const backupModels = (agent: AgentSummary): AgentBackupModelSettings => ({
@@ -138,10 +158,7 @@ export function createAgentHostSettings({
     agentId,
     backupModels: next,
   }: UpdateAgentBackupModelsInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, backupModels: next }).pipe(toAgentHostSettingsFailure);
     return backupModels(agent);
   });
@@ -150,10 +167,7 @@ export function createAgentHostSettings({
     agentId,
     taskLimit: next,
   }: UpdateAgentTaskLimitInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, taskLimit: next }).pipe(toAgentHostSettingsFailure);
     return taskLimit(agent);
   });
@@ -164,10 +178,7 @@ export function createAgentHostSettings({
     agentId,
     allowNewChat,
   }: UpdateAgentNewChatInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, allowNewChat }).pipe(toAgentHostSettingsFailure);
     return newChat(agent);
   });
@@ -178,19 +189,35 @@ export function createAgentHostSettings({
     agentId,
     quickAcknowledgement,
   }: UpdateAgentPlanCardInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, quickAcknowledgement }).pipe(toAgentHostSettingsFailure);
     return planCard(agent);
   });
+  const autoContinue = (agent: AgentSummary): AgentAutoContinueSettings => ({
+    autoContinue: agentAutoContinueEnabled(agent),
+  });
+  const updateAutoContinue = Effect.fn("AgentHostSettings.updateAutoContinue")(function* ({
+    agentId,
+    autoContinue: next,
+  }: UpdateAgentAutoContinueInput) {
+    yield* sync(() => requireAgent(agentId));
+    const agent = yield* agents.updateAgent({ agentId, autoContinue: next }).pipe(toAgentHostSettingsFailure);
+    return autoContinue(agent);
+  });
+  const compactionSize = (agent: AgentSummary): AgentCompactionSizeSettings => ({
+    compactChatsAt: agent.compactChatsAt ?? null,
+  });
+  const updateCompactionSize = Effect.fn("AgentHostSettings.updateCompactionSize")(function* ({
+    agentId,
+    compactChatsAt,
+  }: UpdateAgentCompactionSizeInput) {
+    yield* sync(() => requireAgent(agentId));
+    const agent = yield* agents.updateAgent({ agentId, compactChatsAt }).pipe(toAgentHostSettingsFailure);
+    return compactionSize(agent);
+  });
   const toEmailFailure = Effect.mapError((cause: unknown) => new AgentHostSettingsFailure({ cause }));
   const readEmailSend = Effect.fn("AgentHostSettings.readEmailSend")(function* (agentId: string) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const { enabled } = yield* email.settings().pipe(toEmailFailure);
     if (!enabled) return { emailEnabled: false, sendWithoutAsking: false } satisfies AgentEmailSendSettings;
     const sendWithoutAsking = yield* email.sendsWithoutAsking(agentId).pipe(toEmailFailure);
@@ -200,10 +227,7 @@ export function createAgentHostSettings({
     agentId,
     sendWithoutAsking,
   }: UpdateAgentEmailSendInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     yield* email.setSendsWithoutAsking(agentId, sendWithoutAsking).pipe(toEmailFailure);
     return yield* readEmailSend(agentId);
   });
@@ -214,10 +238,7 @@ export function createAgentHostSettings({
     agentId,
     memory,
   }: UpdateAgentBuiltinMemoryInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const before = requireAgent(agentId).memorySource;
     const agent = yield* agents.updateAgent({ agentId, memory, memorySource: null }).pipe(toAgentHostSettingsFailure);
     yield* removeOldMemoryApp(agentId, before, null);
@@ -282,10 +303,7 @@ export function createAgentHostSettings({
     mcpServerId,
     bankId,
   }: UpdateAgentMemorySourceInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const before = requireAgent(agentId).memorySource;
     if (!isAgentMemoryApp(memory)) {
       const agent = yield* agents
@@ -294,10 +312,7 @@ export function createAgentHostSettings({
       yield* removeOldMemoryApp(agentId, before, null);
       return memorySource(agent);
     }
-    const id = yield* Effect.try({
-      try: () => requireMemoryApp(agentId, memory, mcpServerId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    const id = yield* sync(() => requireMemoryApp(agentId, memory, mcpServerId));
     yield* keepAppFromAgents(id);
     const agent = yield* agents
       .updateAgent({
@@ -315,10 +330,7 @@ export function createAgentHostSettings({
     next: boolean,
     ultrafast: boolean,
   ) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     return yield* agents
       .updateAgent({ agentId, fastMode: next, ...(next && ultrafast ? { ultrafast: true } : {}) })
       .pipe(toAgentHostSettingsFailure);
@@ -348,6 +360,10 @@ export function createAgentHostSettings({
     updateNewChat: (input) => updateNewChat(input).pipe(Effect.uninterruptible),
     readPlanCard: (agentId) => planCard(requireAgent(agentId)),
     updatePlanCard: (input) => updatePlanCard(input).pipe(Effect.uninterruptible),
+    readAutoContinue: (agentId) => autoContinue(requireAgent(agentId)),
+    updateAutoContinue: (input) => updateAutoContinue(input).pipe(Effect.uninterruptible),
+    readCompactionSize: (agentId) => compactionSize(requireAgent(agentId)),
+    updateCompactionSize: (input) => updateCompactionSize(input).pipe(Effect.uninterruptible),
     readEmailSend: (agentId) => readEmailSend(agentId),
     updateEmailSend: (input) => updateEmailSend(input).pipe(Effect.uninterruptible),
     readBuiltinMemory: (agentId) => builtinMemory(requireAgent(agentId)),
@@ -387,4 +403,4 @@ class AgentHostSettingsFailure extends Schema.TaggedError<AgentHostSettingsFailu
   cause: Schema.Defect(),
 }) {}
 
-const { rewrap: toAgentHostSettingsFailure } = causeHelpers(AgentHostSettingsFailure);
+const { rewrap: toAgentHostSettingsFailure, sync } = causeHelpers(AgentHostSettingsFailure);

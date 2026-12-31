@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "חבילות מיומנות אינן יכולות להכיל קישורים סמליים.",
-  "error.skill.expandedTooLarge": "המיומנות המורחבת חייבת להיות קטנה מ-10 MB.",
+  "error.skill.expandedTooLarge": "המיומנות המורחבת חייבת להיות קטנה מ-{limit} MB.",
   "error.skill.irregularEntry": "חבילות מיומנות יכולות להכיל רק קבצים ותיקיות רגילים.",
-  "error.skill.packageTooLarge": "חבילת המיומנות חייבת להיות קטנה מ-10 MB.",
+  "error.skill.packageTooLarge": "חבילת המיומנות חייבת להיות קטנה מ-{limit} MB.",
   "error.skill.missingSkillFile": "חבילת המיומנות חייבת להכיל SKILL.md בשורש שלה.",
   "error.skill.frontmatterMissing": "SKILL.md חייב להתחיל ב-YAML frontmatter.",
   "error.skill.metadataInvalid": "המטא-נתונים של SKILL.md אינם תקינים.",
@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "ה-frontmatter של SKILL.md אינו YAML תקין.",
   "error.skill.descriptionLength": "SKILL.md דורש תיאור באורך של 1 עד {limit} תווים.",
   "error.skill.nameMismatch": 'SKILL.md דורש "name: {slug}", זהה לשם התיקייה שלו.',
-  "error.skill.draftExpired": "תוקף חבילת המיומנות שנבחרה פג. יש לבחור אותה שוב.",
   "error.skill.localHasNoVersion": "למיומנות מקומית אין גרסה שפורסמה.",
   "error.skill.publishLocalFirst": "יש לפרסם מיומנויות מקומיות בנפרד לפני פרסום הסוכן הזה.",
   "error.skill.bundleMismatch": "המיומנות שהורדה אינה תואמת לרשומת הקטלוג החתומה שלה.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההחלפה כדי להמשיך.",
   "error.skill.removeModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההסרה כדי למחוק אותם.",
   "error.skill.notFound": "המיומנות לא נמצאה.",
+  "error.skill.folderSkillToggle":
+    "OpenBot לא התקין את המיומנות הזאת, ולכן אין לו אפשרות להפעיל או לכבות אותה. אפשר לערוך או להסיר אותה ב-{location}.",
   "error.skill.disableModified": "במיומנות הזו יש שינויים מקומיים. יש לשמור או ליישב את שני עותקי הספק לפני ההשבתה.",
   "error.skill.disableDifferentChanges":
     "המיומנות הזו שונתה בשתי דרכים שונות. יש לבקש מהסוכן לשמור רק גרסה אחת, ואז להשבית שוב את המיומנות.",
@@ -39,18 +40,31 @@ export const messages = {
   "error.skill.chooseLocalAgent": "יש לבחור קודם סוכן מקומי.",
   "error.skill.localLibraryUnavailable": "ספריית המיומנויות המקומית אינה זמינה.",
   "error.skill.lockInvalid": "רשומת המיומנות המותקנת אינה תקינה. היא נשארה ללא שינוי.",
+  "error.skill.recordDamaged": "רשומת ההתקנה של המיומנות הזו פגומה. תקנו את המיומנות או הסירו אותה.",
   "error.skill.installPathSymlink": "נתיבי התקנה של מיומנות אינם יכולים להכיל קישורים סמליים.",
+  "error.skill.installPathLinked":
+    "OpenBot לא יכול לשנות את המיומנות הזו, כי {path} בתיקיית הסוכן הוא קישור. אם אין צורך בקישור, יש להחליף אותו בעותק של הקבצים שהוא מצביע עליהם ולנסות שוב.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot לא יכול לשנות את המיומנות הזו, כי תיקיית הסוכן היא קישור שלא פותח תיקייה. יש לשחזר את התיקייה שהוא מצביע עליה ולנסות שוב.",
   "error.skill.duplicateSlug": 'לשתי מיומנויות יש את השם "{slug}". יש לשנות שם של אחת מהן לפני הפרסום.',
   "error.skill.publishNeedsRepair": "ב-{name} יש שינויים מקומיים או שהוא דורש תיקון לפני הפרסום.",
   "error.skill.publishUntracked": "{name} הותקן לפני מעקב אחר גרסה מדויקת. יש לעדכן או לתקן אותו לפני הפרסום.",
   "error.skill.tooManySkills": "לסוכן יכולות להיות עד {limit} מיומנויות.",
   "error.skill.ownSkillExists":
     "לסוכן הזה כבר יש מיומנות משלו בשם {slug}. יש לבקש מהסוכן לשנות את שם המיומנות הזו או למחוק אותה, ואז להוסיף את המיומנות הזו שוב.",
+  "error.skill.ownCopyOlder":
+    "המיומנות {slug} של הסוכן הזה היא גרסה ישנה יותר של המיומנות הזו. יש להחליף את הקבצים שלה בגרסה הזו, ואז להוסיף את המיומנות שוב.",
   "error.skill.managedSlug": "OpenBot נותן לכל סוכן מיומנות {slug} משלו. יש לתת למיומנות הזו שם אחר.",
+  "error.skill.managedReadOnly":
+    "המיומנות המובנית {slug} היא לקריאה בלבד. כדי להוסיף כללים אישיים, יש לפתוח את ״הנחיות״ בהגדרות הסוכן.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md גדול מ-64 KB. יש לקצר אותו לפני הפרסום.",
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",
   "error.skill.localNotFound": "המיומנות המקומית הזו לא קיימת. יש לבדוק את המזהה שלה ברשימת המיומנויות המקומיות.",
+  "error.skill.localIdNear":
+    "לאף מיומנות מקומית אין את המזהה {id}. למיומנות {name} יש את המזהה {nearId}, שהוא כמעט זהה. אם הכוונה למיומנות הזו, יש לנסות שוב עם המזהה שלה.",
   "error.skill.localRevisionNotFound": "למיומנות המקומית הזו אין גרסה {revision}. הגרסה האחרונה שלה היא {latest}.",
+  "error.skill.localRevisionDamaged":
+    "גרסה {revision} של המיומנות הזו פגומה. יש לשמור שוב את המיומנות מהתיקייה שלה. אם זה נכשל, יש להעתיק את התיקייה שלה, להסיר את התקנת המיומנות וליצור אותה מחדש מההעתק.",
   "error.skill.localRevisionAhead":
     "גרסה {revision} של המיומנות הזו עדיין לא קיימת. הגרסה האחרונה שלה היא {latest}. יש להגדיר את expectedRevision ל-{latest}.",
   "error.skill.localRevisionChanged":

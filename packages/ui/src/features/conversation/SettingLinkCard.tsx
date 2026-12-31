@@ -1,7 +1,6 @@
-import { Button, ChevronRight, Settings } from "@openbot/ui";
+import { ChevronRight, Settings } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
-import { useText } from "../../text";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 export interface SettingLinkCardProps {
@@ -12,18 +11,27 @@ export interface SettingLinkCardProps {
   icon?: JSX.Element | undefined;
 }
 
+function visiblePath(title: string, path: readonly string[]): readonly string[] {
+  if (path.length <= 1) return path;
+  const last = path[path.length - 1];
+  if (last && last.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase()) {
+    return path.slice(0, -1);
+  }
+  return path;
+}
+
 export function SettingLinkCard(props: SettingLinkCardProps) {
-  const { t } = useText();
+  const path = () => visiblePath(props.title, props.path);
   return (
     <UiBlockCard
-      class="marketplace-suggestion setting-link-card"
+      class="setting-link-card"
       status="pending"
-      inlineActions
-      icon={<span class="ui-block-icon setting-link-icon">{props.icon ?? <Settings aria-hidden="true" />}</span>}
+      report
+      icon={props.icon ?? <Settings aria-hidden="true" />}
       title={props.title}
       subtitle={
         <span class="setting-link-path">
-          <For each={props.path}>
+          <For each={path()}>
             {(part, index) => (
               <>
                 <Show when={index() > 0}>
@@ -35,15 +43,7 @@ export function SettingLinkCard(props: SettingLinkCardProps) {
           </For>
         </span>
       }
-      actions={
-        <Show when={props.onOpen}>
-          {(open) => (
-            <Button type="button" size="sm" onClick={() => open()()}>
-              {t("chat.actionCard.open")}
-            </Button>
-          )}
-        </Show>
-      }
+      onOpen={props.onOpen && (() => props.onOpen?.())}
     >
       <Show when={props.note}>{(note) => <p class="setting-link-note">{note()}</p>}</Show>
     </UiBlockCard>

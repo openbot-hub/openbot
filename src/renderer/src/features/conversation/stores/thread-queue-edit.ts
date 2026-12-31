@@ -2,6 +2,7 @@ import { agentSteersTurns } from "@openbot/contracts/agent-providers";
 import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import type { AgentTask, QueueDelivery } from "@openbot/contracts/ipc";
 import { isQueueEditRejected } from "@openbot/contracts/team-protocol/queue-edit-v1";
+import type { AgentProfile } from "@openbot/ui/data";
 import type { AgentThreadQueue } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
@@ -15,8 +16,8 @@ import {
   type StoredThreadQueueEdit,
   storeThreadQueueEdit,
 } from "../composer-draft";
-import { conversationRuntime } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps } from "../conversation-types";
+import { conversationRuntime, discardDraft } from "../conversation-runtime";
+import type { ComposerDraft, ConversationProps, ConversationThreads, QueueEditDiscard } from "../conversation-types";
 import { currentConversationTarget } from "./composer-store";
 
 const { t, errorMessage } = currentText();
@@ -30,7 +31,13 @@ export interface ThreadQueueDeps {
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   edit: () => ThreadQueueEdit | null;
   setEdit: (edit: ThreadQueueEdit | null) => void;
+  askEditDiscard: (ask: QueueEditDiscard) => void;
   persist: boolean;
+}
+
+export interface ThreadQueueTeammate {
+  agent: AgentProfile;
+  threads: ConversationThreads;
 }
 
 export function createThreadQueue(deps: ThreadQueueDeps) {
@@ -50,7 +57,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
   }
 
   function discard(ids: Iterable<string>, serverId: string): void {
-    for (const id of ids) void runtime().discardDraftAttachment(id, serverId);
+    for (const id of ids) discardDraft(runtime(), id, serverId);
   }
 
   function editOf(taskId: string | undefined): ThreadQueueEdit | null {
@@ -87,11 +94,36 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     if (deps.persist) clearStoredThreadQueueEdit();
   }
 
-  async function begin(task: AgentTask, delivery: QueueDelivery, key: string): Promise<void> {
+  function shownTask(taskId: string): AgentTask | undefined {
+    const threads = deps.props.threads;
+    return threads?.open?.id === taskId ? threads.open : (threads?.side.thread(taskId)?.task ?? undefined);
+  }
+
+  async function begin(task: AgentTask, delivery: QueueDelivery, key: string, discardChanges = false): Promise<void> {
     const target = currentConversationTarget(deps.props);
     if (!target || delivery.status !== "queued" || busy()) return;
-    if (deps.edit()?.pendingSave) return;
-    if (deps.edit() && !(await cancel())) return;
+    const open = deps.edit();
+    if (open?.pendingSave) return;
+    if (
+      open &&
+      !discardChanges &&
+      queueEditChanged(draft(open.draftKey), open.originalText, open.originalAttachmentIds)
+    ) {
+      const waiting = () =>
+        shownTask(task.id)?.queue?.find((item) => item.id === delivery.id && item.status === "queued" && !item.editing);
+      deps.askEditDiscard({
+        valid: () => {
+          const edit = deps.edit();
+          return edit?.editId === open.editId && !edit.pendingSave && waiting() !== undefined;
+        },
+        discard: () => {
+          const current = waiting();
+          if (current) void begin(task, current, key, true);
+        },
+      });
+      return;
+    }
+    if (open && !(await cancel())) return;
     const backup = copyComposerDraft(draft(key));
     const edit: ThreadQueueEdit = {
       ...target,
@@ -113,26 +145,28 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       store({ ...edit, draft: edited });
       deps.setEdit(edit);
       setDraft(key, edited);
-      await runtime().editQueuedMessage(
-        { agentId: target.agentId, action: "begin", deliveryId: delivery.id, editId: edit.editId },
-        target.serverId,
-      );
-      if (backup.attachments.length)
-        await runtime().editQueuedMessage(
-          {
-            agentId: target.agentId,
-            action: "retain-attachments",
-            deliveryId: delivery.id,
-            editId: edit.editId,
-            attachmentDraftIds: backup.attachments.map((attachment) => attachment.id),
-          },
-          target.serverId,
-        );
+      await holdDelivery(edit);
     } catch (error) {
       actionToast.error(errorMessage(error, t("composer.error.holdQueued")));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function holdDelivery(edit: ThreadQueueEdit): Promise<void> {
+    const { agentId, serverId, deliveryId, editId, backup } = edit;
+    await runtime().editQueuedMessage({ agentId, action: "begin", deliveryId, editId }, serverId);
+    if (backup.attachments.length)
+      await runtime().editQueuedMessage(
+        {
+          agentId,
+          action: "retain-attachments",
+          deliveryId,
+          editId,
+          attachmentDraftIds: backup.attachments.map((attachment) => attachment.id),
+        },
+        serverId,
+      );
   }
 
   async function cancel(): Promise<boolean> {
@@ -181,21 +215,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       if (!text && sent.length === 0) return false;
       setBusy(true);
       try {
-        await runtime().editQueuedMessage(
-          { agentId: edit.agentId, action: "begin", deliveryId: edit.deliveryId, editId: edit.editId },
-          edit.serverId,
-        );
-        if (edit.backup.attachments.length)
-          await runtime().editQueuedMessage(
-            {
-              agentId: edit.agentId,
-              action: "retain-attachments",
-              deliveryId: edit.deliveryId,
-              editId: edit.editId,
-              attachmentDraftIds: edit.backup.attachments.map((attachment) => attachment.id),
-            },
-            edit.serverId,
-          );
+        await holdDelivery(edit);
       } catch (error) {
         setBusy(false);
         if (isQueueEditRejected(error)) end(new Set());
@@ -267,9 +287,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     () => {
       const edit = deps.edit();
       if (!edit || edit.pendingSave || busy()) return false;
-      const threads = deps.props.threads;
-      const task =
-        threads?.open?.id === edit.taskId ? threads.open : (threads?.side.thread(edit.taskId)?.task ?? undefined);
+      const task = shownTask(edit.taskId);
       return Boolean(editOf(task?.id) && task?.queue && !task.queue.some((item) => item.id === edit.deliveryId));
     },
     (gone) => {
@@ -277,10 +295,13 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     },
   );
 
-  function view(task: AgentTask | null | undefined, key: string | undefined): AgentThreadQueue | undefined {
-    const threads = deps.props.threads;
+  function view(
+    task: AgentTask | null | undefined,
+    key: string | undefined,
+    teammate?: ThreadQueueTeammate,
+  ): AgentThreadQueue | undefined {
+    const { threads, agent } = teammate ?? deps.props;
     const actions = threads?.queueActions;
-    const agent = deps.props.agent;
     if (!task?.queue || !threads || !actions || !key) return undefined;
     const edit = editOf(task.id);
     const waits = task.state === "running" || task.hold !== null || threads.running >= threads.limit;
@@ -289,11 +310,11 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       editingDeliveryId: edit?.deliveryId ?? null,
       editBusy: busy(),
       onSteer:
-        agent && agentSteersTurns(agent, deps.props.modelOptions)
+        agent && agentSteersTurns(task.model ?? agent, deps.props.modelOptions)
           ? (deliveryId) => actions.steer(task, deliveryId)
           : undefined,
       onCancel: (deliveryId) => actions.cancel(deliveryId),
-      onEdit: (delivery) => void begin(task, delivery, key),
+      onEdit: teammate ? undefined : (delivery) => void begin(task, delivery, key),
       onCancelEdit: () => void cancel(),
       onReorder: (deliveryIds) => actions.reorder(task.id, deliveryIds),
     };

@@ -5,6 +5,7 @@ import type { HeroProviderPart, LandingPageText } from "../../lib/landing-page-t
 import { ContentCallToAction } from "../content/ContentCallToAction";
 import { ButtonLink } from "../ui/button";
 import { AgentMachineSection } from "./AgentMachineSection";
+import { beamPositionInside, latch } from "./beamPlacement";
 import { DownloadSection } from "./DownloadSection";
 import { FaqSection } from "./FaqSection";
 import { FeaturesSection } from "./FeaturesSection";
@@ -18,14 +19,6 @@ import { PricingSection } from "./PricingSection";
 import { SiteHeader } from "./SiteHeader";
 import { useSitePath } from "./SiteText";
 import { TeamsSection } from "./TeamsSection";
-
-function latch(): { open: () => void; opened: Promise<void> } {
-  let open = () => {};
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { open, opened };
-}
 
 export function LandingPage(props: { text: LandingPageText }) {
   return (
@@ -88,7 +81,7 @@ function LandingPageContent() {
             surface={() => preview}
             source={() => download}
             avoid={() => (copy ? [...copy.children] : [])}
-            beamPosition={0.78}
+            beamPosition={beamPositionInside(preview)}
             color="#a46cf5"
             start={previewReady.opened}
             onImpact={beamImpact.open}

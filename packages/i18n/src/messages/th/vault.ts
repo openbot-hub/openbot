@@ -108,7 +108,7 @@ export const messages = {
   "vault.unavailableDescription": "OpenBot เข้ารหัสห้องนิรภัยด้วยที่เก็บข้อมูลลับของระบบ ตั้งค่า keyring แล้วเปิดหน้านี้อีกครั้ง",
   "vault.unreadableTitle": "OpenBot อ่านห้องนิรภัยไม่ได้",
   "vault.unreadableDescription":
-    "ไฟล์ห้องนิรภัยอยู่บนคอมพิวเตอร์นี้ แต่ OpenBot ถอดรหัสไม่ได้ ปัญหานี้อาจเกิดขึ้นเมื่อ keychain ของระบบเปลี่ยนไป รีเซ็ตห้องนิรภัยเพื่อเริ่มใหม่โดยไม่มีรายการ",
+    "ไฟล์ห้องนิรภัยยังอยู่ แต่ OpenBot ถอดรหัสไม่ได้ ปัญหานี้อาจเกิดขึ้นเมื่อพวงกุญแจของระบบล็อกอยู่หรือเปลี่ยนไป บนคอมพิวเตอร์ที่เก็บห้องนิรภัยนี้ ให้ปลดล็อกพวงกุญแจ แล้วออกจาก OpenBot และเปิดใหม่ รีเซ็ตห้องนิรภัยเฉพาะเมื่อวิธีนี้ไม่ได้ผล",
   "vault.link.group": "บัญชีการชำระเงิน",
   "vault.link.name": "Link",
   "vault.link.connect": "เชื่อมต่อ",
@@ -121,7 +121,8 @@ export const messages = {
   "vault.link.disconnectDescription": "เอเจนต์จะขอชำระเงินด้วย Link ไม่ได้อีก บัญชี Link และบัตรของคุณยังคงเหมือนเดิม",
   "vault.reset": "รีเซ็ตห้องนิรภัย",
   "vault.resetTitle": "รีเซ็ตห้องนิรภัยไหม",
-  "vault.resetDescription": "OpenBot จะลบไฟล์ห้องนิรภัยและรายการทั้งหมดในไฟล์ คุณไม่สามารถเลิกทำได้",
+  "vault.resetDescription":
+    "ก่อนรีเซ็ต ให้ปลดล็อกพวงกุญแจของระบบ แล้วออกจาก OpenBot และเปิดใหม่ การรีเซ็ตจะลบไฟล์ห้องนิรภัยและรายการทั้งหมดในไฟล์ คุณไม่สามารถเลิกทำได้",
   "vault.request.private": "บันทึกไปยังห้องนิรภัยของคุณ {agent} จะไม่เห็นข้อมูลนี้",
   "vault.request.privateUnnamed": "บันทึกไปยังห้องนิรภัยของคุณ เอเจนต์จะไม่เห็นข้อมูลนี้",
   "vault.request.addLogin": "เพิ่มข้อมูลเข้าสู่ระบบ",
@@ -147,6 +148,14 @@ export const messages = {
   "vault.twoStep.noQrCode": "ไม่พบคิวอาร์โค้ดในรูปภาพนี้",
   "vault.twoStep.checkIntro": "ป้อนรหัสนี้บน {site} เพื่อเสร็จสิ้น เมื่อเว็บไซต์ยอมรับแล้ว ให้เลือก “เสร็จสิ้น”",
   "vault.twoStep.checkHint": { other: "รหัสจะเปลี่ยนทุก {count} วินาที เว็บไซต์ยอมรับรหัสก่อนหน้าด้วย" },
+  "vault.cardLimit.payment": "ขีดจำกัดต่อการจ่ายเงิน (USD)",
+  "vault.cardLimit.day": "ขีดจำกัดต่อวัน (USD)",
+  "vault.cardLimit.overDay": "มากกว่าขีดจำกัดรายวัน",
+  "vault.cardLimit.underPayment": "น้อยกว่าการจ่ายเงินครั้งนี้",
+  "vault.cardPayment.title": "จ่าย {amount} ให้ {site} ไหม",
+  "vault.cardPayment.noAmount": "จ่ายเงินให้ {site} ไหม",
+  "vault.cardPayment.alwaysBody":
+    "เอเจนต์จะใช้ {card} บน {site} และเว็บไซต์อื่นที่อนุมัติแล้วโดยไม่ต้องถาม ไม่เกินขีดจำกัดเหล่านี้ การจ่ายเงินอื่นจะยังคงถามคุณในแชท",
   "vault.twoStep.theSite": "เว็บไซต์",
   "vault.near.tab": "คริปโต",
   "vault.near.name": "กระเป๋าคริปโต",

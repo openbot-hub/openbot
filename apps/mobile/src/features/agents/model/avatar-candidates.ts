@@ -1,11 +1,10 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import type { GlowCharacterId } from "@norbert_bodziony/bloub/glow/appearance";
 import {
-  AVATAR_EXPRESSIONS,
   type AvatarStyle,
   avatarCandidateSeeds,
   avatarSeedForFace,
   bloubAvatarProfile,
-  SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/brand/bloub-avatar";
 import * as Crypto from "expo-crypto";
@@ -24,24 +23,17 @@ export function createAvatarCandidates(seed: string, previous?: AvatarCandidates
 
 export type AvatarFace = { shape: SupportedAvatarSilhouetteId; expression: ExpressionId };
 
-export function avatarSeedForStyledFace(faceKey: string, face: AvatarFace, style: AvatarStyle): string {
+export function avatarSeedForStyledFace(
+  faceKey: string,
+  face: AvatarFace,
+  style: AvatarStyle,
+  currentCharacter: GlowCharacterId | null,
+): string {
   if (style === "plush") {
     const own = bloubAvatarProfile(faceKey, null);
     if (own.shape === face.shape && own.expression === face.expression) return faceKey;
   }
-  return avatarSeedForFace(faceKey, face, style);
-}
-
-export function randomAvatarFace(current: AvatarFace): AvatarFace {
-  return {
-    shape: randomOther(SUPPORTED_AVATAR_SILHOUETTES, current.shape),
-    expression: randomOther(AVATAR_EXPRESSIONS, current.expression),
-  };
-}
-
-function randomOther<T>(items: readonly T[], current: T): T {
-  const others = items.filter((item) => item !== current);
-  return others[Math.floor(Math.random() * others.length)] ?? current;
+  return avatarSeedForFace(faceKey, face, style, currentCharacter);
 }
 
 export function newAvatarSeed(): string {

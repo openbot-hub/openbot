@@ -2,6 +2,21 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot no puede leer el Vault",
+  "vault.unreadableDescription":
+    "El archivo del Vault sigue ahí, pero OpenBot no puede descifrarlo. Esto puede ocurrir cuando el llavero del sistema está bloqueado o ha cambiado. En el equipo que guarda este Vault, desbloquea el llavero, luego sal de OpenBot y ábrelo de nuevo. Restablece el Vault solo si eso no ayuda.",
+  "vault.reset": "Restablecer",
+  "vault.resetTitle": "¿Restablecer el Vault?",
+  "vault.resetDescription":
+    "Antes de restablecerlo, desbloquea el llavero del sistema, luego sal de OpenBot y ábrelo de nuevo. Al restablecerlo se eliminan el archivo del Vault y todos sus elementos. No puedes deshacerlo.",
+  "vault.cardLimit.payment": "Límite por pago (USD)",
+  "vault.cardLimit.day": "Límite por día (USD)",
+  "vault.cardLimit.overDay": "Es más que el límite diario.",
+  "vault.cardLimit.underPayment": "Es menos que este pago.",
+  "vault.cardPayment.title": "¿Pagar {amount} a {site}?",
+  "vault.cardPayment.noAmount": "¿Pagar a {site}?",
+  "vault.cardPayment.alwaysBody":
+    "Los agentes usan {card} en {site} y en los demás sitios aprobados sin preguntar, hasta estos límites. Para los demás pagos, te seguirán preguntando en el chat.",
   "vault.near.tab": "Cripto",
   "vault.near.name": "Cartera cripto",
   "vault.near.open": "Abrir cartera cripto",

@@ -95,6 +95,11 @@ const PRICES: Readonly<Record<string, Price>> = {
     short: { input: 5, cached: 0.5, cacheWrite: 5, output: 30 },
     long: { from: OPENAI_LONG, input: 10, cached: 1, cacheWrite: 10, output: 45 },
   },
+  "codex:gpt-5.4-mini": {
+    source: OPENAI,
+    verified: "2026-12-31",
+    short: { input: 0.75, cached: 0.075, cacheWrite: 0.75, output: 4.5 },
+  },
   "grok:grok-4.6": {
     source: GROK,
     short: { input: 2, cached: 0.5, output: 6 },
@@ -166,6 +171,24 @@ function priceOf(provider: string, model: string): Price | undefined {
   const effort = /-(minimal|low|medium|high)$/.exec(model);
   const base = effort ? model.slice(0, effort.index) : model;
   return PRICES[`${provider}:${ANTIGRAVITY_PRICED_AS[base] ?? base}`];
+}
+
+const DEEPSEEK_PEAK_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
+const DEEPSEEK_PEAK_UTC_HOURS = [
+  { from: 1, to: 4 },
+  { from: 6, to: 10 },
+];
+const DEEPSEEK_OFF_PEAK_SHARE = 0.5;
+
+export function billedShareOfReportedCost(provider: string, occurredAt: string) {
+  if (provider !== "deepseek") return 1;
+  const at = new Date(occurredAt);
+  if (Number.isNaN(at.getTime())) return 1;
+  const hour = at.getUTCHours();
+  const peak =
+    DEEPSEEK_PEAK_WEEKDAYS.includes(at.getUTCDay()) &&
+    DEEPSEEK_PEAK_UTC_HOURS.some(({ from, to }) => hour >= from && hour < to);
+  return peak ? 1 : DEEPSEEK_OFF_PEAK_SHARE;
 }
 
 export function inputPrice(provider: string, model: string): number | null {

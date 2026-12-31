@@ -19,6 +19,7 @@ export const messages = {
   "error.workflow.handoffFailed": "تعذّر على OpenBot إرسال هذه الخطوة إلى وكيلها.",
   "error.workflow.agentStepEnded": "أُزيلت رسالة الوكيل لهذه الخطوة قبل أن يجيب.",
   "error.workflow.agentStepStopped": "توقّف الوكيل قبل أن يجيب عن هذه الخطوة. شغّل الخطوة مرة أخرى.",
+  "error.workflow.questionClosed": "أُغلق سؤال هذه الخطوة قبل أن يجيب عنه أحد. شغّل الخطوة مرة أخرى.",
   "error.workflow.conditionUnclear": "لم يجب النموذج بـ «نعم» أو «لا».",
   "error.workflow.answerInvalid": "لم تتضمن الإجابة الحقول التي تطلبها هذه الخطوة: {fields}. شغّل الخطوة مرة أخرى.",
   "error.workflow.answerSetup":
@@ -30,6 +31,8 @@ export const messages = {
   "error.workflow.sourceNotDone": "فشلت خطوة سابقة أو توقفت في آخر مرة تم تشغيلها. شغّل تلك الخطوة مرة أخرى أولًا.",
   "error.workflow.checkInvalid": "شرط التحقق في هذه الخطوة غير صالح. صحّحه ثم شغّل الخطوة مرة أخرى.",
   "error.workflow.modelFailed": "تعذّر على النموذج الإجابة. شغّل الخطوة مرة أخرى.",
+  "error.workflow.modelNoAnswer": "لم يقدّم النموذج إجابة قابلة للاستخدام. اختر نموذجًا آخر، أو شغّل الخطوة مرة أخرى.",
+  "error.workflow.modelStopped": "توقّف النموذج قبل أن يُجيب. شغّل الخطوة مرة أخرى، أو اختر نموذجًا آخر.",
   "error.workflow.modelTimedOut":
     "لم يُجب النموذج في الوقت المحدد. اختر جهدًا أقل أو نموذجًا أسرع لهذه الخطوة، ثم شغّلها مرة أخرى.",
   "error.workflow.modelToolUse":
@@ -38,6 +41,7 @@ export const messages = {
     "لا يستطيع نموذج هذه الخطوة قراءة الصور. اختر نموذجًا يستطيع ذلك، أو أزل اتصال الصورة.",
   "error.workflow.modelImageType": "يمكن لخطوة النموذج قراءة صور PNG وJPEG وGIF وWebP فقط. صِل صورة من أحد هذه الأنواع.",
   "error.workflow.modelUnavailable": "نموذج هذه الخطوة غير متاح. اختر نموذجًا آخر لهذه الخطوة.",
+  "error.workflow.providerNoSteps": "لا يمكن لـ {provider} تشغيل خطوات سير العمل. اختر نموذجًا من مزوّد آخر لهذه الخطوة.",
   "error.workflow.providerBusy": "المزوّد مشغول. انتظر بضع دقائق، ثم شغّل الخطوة مرة أخرى.",
   "error.workflow.providerOffline":
     "تعذّر على OpenBot الوصول إلى المزوّد. تحقّق من الاتصال بالإنترنت، ثم شغّل الخطوة مرة أخرى.",
@@ -87,6 +91,10 @@ export const messages = {
     "لا يستطيع OpenBot الاتصال بصندوق البريد الآن. تحقّق من صندوق البريد في «البريد»، ثم أعد المحاولة.",
   "error.workflow.emailRefused": "رفض خادم البريد الرسالة. تحقّق من العناوين وحجم الرسالة.",
   "error.workflow.emailUncertain": "توقفت الرسالة في الطريق. ربما أُرسلت. تحقّق من مجلد «المرسلة» قبل أن تعيد المحاولة.",
+  "error.workflow.emailSecretDraft":
+    "لم يرسل OpenBot الرسالة لأنها تحتوي على كلمة مرور أو مفتاح محفوظ. الرسالة في المسودات، وفي ذلك الموضع [redacted]. راجع المسودة وأرسلها من هناك.",
+  "error.workflow.emailSecretNoDraft":
+    "لم يرسل OpenBot الرسالة لأنها تحتوي على كلمة مرور أو مفتاح محفوظ. وتعذّر أيضًا حفظ مسودة. احذف كلمة المرور أو المفتاح من سير العمل ثم حاول مرة أخرى.",
   "error.workflow.emailDisabled":
     "البريد الإلكتروني متوقف على هذا الخادم. يمكن للمالك أو المسؤول تشغيله في إعدادات الخادم.",
   "error.workflow.outputConnectionOff": "اتصال المراسلة لهذا المُخرَج متوقف أو محذوف. اختر مكانًا مرة أخرى.",
@@ -101,6 +109,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "اختر مستودعًا لهذا المُخرَج.",
   "error.workflow.githubItemMissing":
     "ليس لهذا المُخرَج مشكلة (issue) أو طلب سحب. ابدأ التشغيل من حدث GitHub، أو ضع الرقم في مدخلاته.",
+  "error.workflow.githubItemOtherRepository":
+    "حدث GitHub من {eventRepository}، لكن هذا المُخرَج مضبوط على {repository}. اضبط مستودعه على «مثل المشغّل»، أو ضع الرقم في مدخلاته.",
   "error.workflow.githubPullRequestOnly": "يعمل هذا الإجراء على طلبات السحب فقط.",
   "error.workflow.githubTextMissing": "ليس لهذا المُخرَج نص لإرساله. اربط خطوة تكتبه.",
   "error.workflow.githubEventText": "لا يستطيع هذا المُخرَج إرسال الحدث الخام للمشغّل. ضع وكيلًا بين المشغّل وهذا المُخرَج.",
@@ -133,6 +143,8 @@ export const messages = {
     "يحتاج نموذج Higgsfield هذا إلى خطة Higgsfield. اختر خطة من higgsfield.ai/pricing، أو اختر نموذجًا آخر.",
   "error.workflow.higgsfieldBlocked":
     "لم ينشئ Higgsfield الملف لأن فحص المحتوى أوقفه. غيّر الموجّه أو صور الإدخال، ثم شغّل الخطوة مرة أخرى.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "لا يمكن لنموذج Higgsfield هذا استخدام إطار البداية أو النهاية مع وسائط مرجعية معًا. أزِل الإطارات أو المراجع، ثم شغّل الخطوة مرة أخرى.",
   "error.workflow.higgsfieldFailed": "تعذّر على Higgsfield إنشاء الملف: {reason}",
   "error.workflow.higgsfieldTimeout":
     "لم ينهِ Higgsfield الملف في الوقت المحدد. راجع سجلّك على higgsfield.ai قبل أن تشغّل الخطوة مرة أخرى.",

@@ -2,7 +2,7 @@ import type { BillingPlanId } from "./billing";
 import type { CustomServerPlan } from "./custom-server-plans";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
-import type { IceServer } from "./signal-protocol/messages";
+import type { NotificationRuleLevel } from "./ipc-notification-rules";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { ClientComputerEvent } from "./team-protocol/client-computer-v1";
 import type { GeminiLiveVoiceEvent } from "./team-protocol/gemini-live-voice-v1";
@@ -11,6 +11,8 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { ScreenAssistantPreviewEvent } from "./team-protocol/screen-assistant-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -52,13 +54,17 @@ export interface ServerCompatibility {
 export type ServerNotificationLevel = "all" | "needs-me" | "nothing";
 export const SERVER_NOTIFICATION_LEVELS: readonly ServerNotificationLevel[] = ["all", "needs-me", "nothing"];
 
-export const SERVER_MUTE_DURATIONS_MS: readonly number[] = [
-  15 * 60_000,
-  60 * 60_000,
-  3 * 60 * 60_000,
-  8 * 60 * 60_000,
-  24 * 60 * 60_000,
-];
+export const SHORTEST_SERVER_MUTE_MS = 60_000;
+export const LONGEST_SERVER_MUTE_MS = 48 * 60 * 60_000;
+
+export function isServerMuteDuration(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= SHORTEST_SERVER_MUTE_MS &&
+    value <= LONGEST_SERVER_MUTE_MS
+  );
+}
 
 export interface SetServerMutedInput {
   serverId: string;
@@ -76,10 +82,18 @@ export interface SetServerNotificationLevelInput {
   level: ServerNotificationLevel;
 }
 
+export interface ServerNotificationChoice {
+  own: Exclude<NotificationRuleLevel, "default"> | null;
+  fallback: Exclude<NotificationRuleLevel, "default">;
+  pause: { until: number | null } | null;
+}
+
 export interface ServerSummary {
   notificationsMuted: boolean;
   notificationsMutedUntil: number | null;
   notificationLevel: ServerNotificationLevel;
+  notificationChoice?: ServerNotificationChoice;
+  everythingPausedUntil?: number;
   id: string;
   name: string;
   kind: "local" | "remote";
@@ -89,10 +103,13 @@ export interface ServerSummary {
   logoUrl: string | null;
   appearance?: ServerAppearance | null;
   role: TeamRole | null;
+  memberId?: string;
   username?: string;
   active: boolean;
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   restartAvailable?: boolean;
   storageGb?: number;
@@ -100,6 +117,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;
@@ -174,6 +192,7 @@ export interface HostStatus {
   remoteDesktopActiveSessions: number;
   remoteDesktopMaxSessions: number;
   message: string | null;
+  formerMemberIds?: string[];
 }
 
 export interface ConfigureHostInput {
@@ -197,6 +216,8 @@ export interface TeamMemberSummary {
   role: TeamRole;
   createdAt: string;
   disabled: boolean;
+  licensed?: boolean;
+  guest?: boolean;
 }
 
 export interface TeamPresenceMember extends TeamMemberSummary {
@@ -320,6 +341,8 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | ScreenAssistantPreviewEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;
@@ -377,6 +400,8 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
     isTimestamp(value.createdAt) &&
     isBoolean(value.disabled) &&
+    (value.licensed === undefined || isBoolean(value.licensed)) &&
+    (value.guest === undefined || isBoolean(value.guest)) &&
     isBoolean(value.online) &&
     (value.typingAgentId === null || isIdentifier(value.typingAgentId))
   );
@@ -407,13 +432,7 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return isLimitedString(value, limit) && parseHttpUrl(value) !== null;
 }
 
 function isLimitedString(value: unknown, limit: number): value is string {
@@ -479,8 +498,6 @@ export interface RemoteDesktopDisplay {
   primary: boolean;
 }
 
-export type RemoteDesktopIceServer = IceServer;
-
 export interface RemoteDesktopCapabilities {
   ready: boolean;
   platform: "darwin" | "win32" | "linux";
@@ -516,10 +533,36 @@ export interface RemoteControlPolicy {
   askOnHost: boolean;
 }
 
+export interface RemoteControlPolicySettings extends RemoteControlPolicy {
+  askAvailable: boolean;
+}
+
 export const DEFAULT_REMOTE_CONTROL_POLICY: RemoteControlPolicy = { access: "members", askOnHost: false };
 
 export function isRemoteControlAccess(value: unknown): value is RemoteControlAccess {
   return isOneOf(REMOTE_CONTROL_ACCESS_LEVELS, value);
+}
+
+export function decodeRemoteControlPolicySettings(value: unknown): RemoteControlPolicySettings {
+  if (
+    !isDynamicRecord(value) ||
+    !isRemoteControlAccess(value.access) ||
+    !isBoolean(value.askOnHost) ||
+    !isBoolean(value.askAvailable)
+  )
+    throw new Error("Invalid remote control policy.");
+  return { access: value.access, askOnHost: value.askOnHost, askAvailable: value.askAvailable };
+}
+
+export function remoteControlAskRefused(current: RemoteControlPolicySettings, next: RemoteControlPolicy): boolean {
+  return next.askOnHost && !current.askOnHost && !current.askAvailable;
+}
+
+export function remoteControlAskLockedRemotely(
+  current: RemoteControlPolicySettings,
+  next: RemoteControlPolicy,
+): boolean {
+  return current.askOnHost && current.askAvailable && !next.askOnHost;
 }
 
 export function remoteControlAllowsRole(access: RemoteControlAccess, role: TeamRole): boolean {
@@ -556,4 +599,4 @@ export interface RemoteDesktopSelectDisplayInput {
 }
 
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";

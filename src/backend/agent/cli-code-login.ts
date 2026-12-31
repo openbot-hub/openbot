@@ -6,8 +6,9 @@ import { Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { googleSignInPageWithChooser } from "../acp-sign-in";
 import { shellQuote } from "../automation-command";
 import { cliSpawnTarget } from "../cli";
+import { ProviderSignInError } from "../provider-client-effects";
 import { stopProcessTree } from "../windows-process-tree";
-import { orNewSavedSignIn, waitForSuccessfulProcess, watchSavedSignIn } from "./provider-status";
+import { orNewSavedSignIn, type SignInFailureText, waitForSignInProcess, watchSavedSignIn } from "./provider-status";
 
 export type CliCodePrompt =
   | { flow: "device"; userCode: string; verificationUrl: string; verificationUrlComplete: string | null }
@@ -34,9 +35,9 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
   closeInput?: boolean;
   pipedInput?: boolean;
   savedSignIn?: Effect.Effect<string | null>;
-  platform?: NodeJS.Platform;
+  failureText?: SignInFailureText | undefined;
 }) {
-  const platform = options.platform ?? process.platform;
+  const platform = process.platform;
   const command = yield* Effect.try({
     try: () => (options.flow === "paste" && !options.pipedInput ? terminalCommand(platform, options.argv) : null),
     catch: (cause) => new CliCodeLoginFailed({ cause }),
@@ -64,14 +65,20 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
   child.stdin?.on("error", () => undefined);
   if (options.closeInput && options.flow !== "paste") child.stdin?.end();
   let submitted = false;
+  const { failureText } = options;
+  const failureTextAfterCode: SignInFailureText | undefined =
+    failureText && ((output, exitErrors) => (submitted ? failureText(output, exitErrors) : null));
   const prompt = Deferred.makeUnsafe<CliCodePrompt | null, CliCodeLoginFailed>();
   const done = yield* Effect.forkScoped(
-    orNewSavedSignIn(waitForSuccessfulProcess(child, options.timeoutMs), watch, undefined).pipe(
+    orNewSavedSignIn(
+      waitForSignInProcess(child, { timeoutMs: options.timeoutMs, failureText: failureTextAfterCode }),
+      watch,
+    ).pipe(
       Effect.mapError(
         (failure) =>
           new CliCodeLoginFailed({
             cause:
-              submitted && child.exitCode !== null
+              submitted && child.exitCode !== null && !(failure.cause instanceof ProviderSignInError)
                 ? new Error(sourceText("error.provider.codeLoginNotFinished"))
                 : failure.cause,
           }),
@@ -201,15 +208,7 @@ function parseCliCodePrompt(flow: CliCodePrompt["flow"], output: string): CliCod
   }
   if (flow === "link") return { flow, verificationUrl: parsed.href };
   const userCode = codeAfterConfirmLine(text) ?? codeOnEnterLine(text);
-  if (!userCode) return null;
-  const base = new URL(parsed.href);
-  base.search = "";
-  return {
-    flow,
-    userCode,
-    verificationUrl: base.href,
-    verificationUrlComplete: parsed.search ? parsed.href : null,
-  };
+  return userCode ? deviceCodePrompt(parsed, userCode) : null;
 }
 
 function pastePage(url: URL): string {
@@ -238,20 +237,25 @@ function deviceCodeEvent(text: string): CliCodePrompt | null {
   for (const line of text.split("\n").slice(0, -1)) {
     const event = decodeDeviceCodeEvent(line.trim());
     if (Option.isNone(event)) continue;
-    const { verification_url: url, user_code: userCode } = event.value.data;
-    if (!/^[A-Za-z0-9]{3,12}(?:-[A-Za-z0-9]{3,12})*$/.test(userCode) || !URL.canParse(url)) continue;
-    const page = new URL(url);
-    if (page.protocol !== "https:") continue;
-    const base = new URL(page.href);
-    base.search = "";
-    return {
-      flow: "device",
-      userCode,
-      verificationUrl: base.href,
-      verificationUrlComplete: page.search ? page.href : null,
-    };
+    const page = URL.parse(event.value.data.verification_url);
+    const prompt = page?.protocol === "https:" ? deviceCodePrompt(page, event.value.data.user_code) : null;
+    if (prompt) return prompt;
   }
   return null;
+}
+
+const USER_CODE_LIMIT = 64;
+
+export function deviceCodePrompt(page: URL, userCode: string): CliCodePrompt | null {
+  if (userCode.length > USER_CODE_LIMIT || !/^[A-Za-z0-9]{3,12}(?:-[A-Za-z0-9]{3,12})*$/.test(userCode)) return null;
+  const base = new URL(page.href);
+  base.search = "";
+  return {
+    flow: "device",
+    userCode,
+    verificationUrl: base.href,
+    verificationUrlComplete: page.search ? page.href : null,
+  };
 }
 
 function codeOnEnterLine(text: string): string | null {

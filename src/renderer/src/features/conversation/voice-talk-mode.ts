@@ -6,11 +6,11 @@ const talk = createModePreference<VoiceTalkMode>("openbot:voice-talk-mode", (sto
   stored === "open" ? "open" : "push",
 );
 
-const useVoiceTalkMode = () => talk.mode;
-const setVoiceTalkMode = talk.save;
-
 interface TalkEvents {
-  modeChanged(push: boolean): void;
+  muted(): boolean;
+  applyMute(muted: boolean): void;
+  toggleMute(): void;
+  modeChanged?(): void;
   pressed(): void;
   released(cancelled: boolean, durationMs: number): void;
 }
@@ -19,13 +19,37 @@ export function createTalkControl(events: TalkEvents) {
   const [talking, setTalking] = createSignal(false);
   let mode: VoiceTalkMode = "open";
   let pressedAt: number | undefined;
+  let suspended = false;
+  let resumes = false;
+
+  function suspend(on: boolean) {
+    if (on === suspended) return;
+    suspended = on;
+    if (mode === "push") return;
+    if (on) {
+      resumes = !events.muted();
+      if (resumes) events.applyMute(true);
+    } else if (resumes) {
+      resumes = false;
+      events.applyMute(false);
+    }
+  }
+
+  function toggleMute() {
+    resumes = false;
+    events.toggleMute();
+  }
 
   function setTalkMode(next: VoiceTalkMode) {
     if (mode === next) return;
     mode = next;
     pressedAt = undefined;
     setTalking(false);
-    events.modeChanged(mode === "push");
+    events.modeChanged?.();
+    const push = mode === "push";
+    resumes = suspended && !push;
+    const mute = push || suspended;
+    if (events.muted() !== mute) events.applyMute(mute);
   }
 
   function startTalking() {
@@ -48,6 +72,8 @@ export function createTalkControl(events: TalkEvents) {
     holding: () => pressedAt !== undefined,
     actions: {
       talking,
+      suspend,
+      toggleMute,
       setTalkMode,
       startTalking,
       stopTalking: () => release(false),
@@ -65,7 +91,7 @@ interface TalkSession {
 }
 
 export function useVoiceControls(session: TalkSession) {
-  const mode = useVoiceTalkMode();
+  const mode = talk.mode;
   createEffect(mode, session.setTalkMode);
   return {
     get talkMode() {
@@ -74,7 +100,7 @@ export function useVoiceControls(session: TalkSession) {
     get talking() {
       return session.talking();
     },
-    onTalkModeChange: setVoiceTalkMode,
+    onTalkModeChange: talk.save,
     onTalkStart: session.startTalking,
     onTalkEnd: session.stopTalking,
     onTalkCancel: session.cancelTalking,

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   BROWSER_SIGN_IN_STORAGE_ENTRY_LIMIT,
@@ -15,7 +14,7 @@ import { Deferred, Effect, Exit, Schema } from "effect";
 import {
   BrowserWindow,
   type Cookie,
-  session as electronSession,
+  type Event as ElectronEvent,
   type Session,
   type WebContents,
   type WebPreferences,
@@ -23,11 +22,13 @@ import {
 import { sessionBrowserUserAgent } from "../backend/browser-identity";
 import {
   browserRequestHeaders,
+  browserSignInCookieFitsSite,
   isAllowedBrowserPermission,
   normalizeBrowserUrl,
   preferredBrowserLanguageCodes,
   withoutFragment,
 } from "../backend/browser-policy";
+import { openSessionPages, PrivateSessionPool } from "../backend/private-session-pool";
 
 const COOKIE_LIMIT = 150;
 const COOKIE_TEXT_LIMIT = 4096;
@@ -41,6 +42,7 @@ const SCRIPT_WORLD = 1_018;
 const STORAGE_SCRIPT = `({ origin: location.origin, entries: Object.keys(localStorage).map((name) => ({ name, value: localStorage.getItem(name) ?? "" })) })`;
 const STORAGE_READ_TIMEOUT_MS = 2_000;
 const ERR_ABORTED = -3;
+const BLANK_PAGE = "about:blank";
 
 export class LocalSignInFailed extends Schema.TaggedError<LocalSignInFailed>()("LocalSignInFailed", {
   cause: Schema.Defect(),
@@ -53,6 +55,7 @@ export interface LocalSignInTarget {
 
 interface PendingSignIn extends LocalSignInTarget {
   host: string;
+  address: string;
   session: Session;
   window: BrowserWindow | null;
   ended: Deferred.Deferred<void, LocalSignInFailed>;
@@ -105,7 +108,13 @@ function signInCookie(cookie: Cookie): BrowserSignInCookie | null {
 }
 
 export class LocalSignInWindows {
+  readonly #sessions = new PrivateSessionPool("openbot-sign-in");
+  readonly #pagePreload: string;
   #pending: PendingSignIn | null = null;
+
+  constructor(pagePreload: string) {
+    this.#pagePreload = pagePreload;
+  }
 
   target(): (LocalSignInTarget & { host: string }) | null {
     const pending = this.#pending;
@@ -128,7 +137,7 @@ export class LocalSignInWindows {
     });
     const pending = this.#pending;
     if (pending && (pending.serverId !== target.serverId || pending.tabId !== target.tabId)) yield* this.discard();
-    const current = this.#pending ?? this.#start(target, new URL(url).hostname);
+    const current = this.#pending ?? this.#start(target, url);
     if (Deferred.isDoneUnsafe(current.ended)) current.ended = Deferred.makeUnsafe<void, LocalSignInFailed>();
     if (current.window && !current.window.isDestroyed()) {
       current.window.show();
@@ -142,8 +151,29 @@ export class LocalSignInWindows {
     return yield* Deferred.await(current.ended);
   });
 
+  readonly restart = Effect.fn("LocalSignInWindows.restart")(function* (
+    this: LocalSignInWindows,
+    target: LocalSignInTarget,
+  ) {
+    const pending = this.#pending;
+    const window = pending?.window;
+    if (!pending || pending.serverId !== target.serverId || pending.tabId !== target.tabId) return;
+    if (!window || window.isDestroyed()) return;
+    window.show();
+    window.focus();
+    const contents = window.webContents;
+    const leavePage = (event: ElectronEvent) => event.preventDefault();
+    contents.on("will-prevent-unload", leavePage);
+    yield* Effect.tryPromise(() => window.loadURL(BLANK_PAGE)).pipe(
+      Effect.ignore,
+      Effect.ensuring(Effect.sync(() => contents.off("will-prevent-unload", leavePage))),
+    );
+    if (!window.isDestroyed()) void window.loadURL(pending.address).catch(() => undefined);
+  });
+
   readonly collect = Effect.fn("LocalSignInWindows.collect")(function* (
     this: LocalSignInWindows,
+    wholeSite: boolean,
   ): Effect.fn.Return<BrowserSignInCookie[], LocalSignInFailed> {
     const pending = this.#pending;
     if (!pending) return [];
@@ -153,8 +183,12 @@ export class LocalSignInWindows {
       try: () => pending.session.cookies.get({}),
       catch: () => new LocalSignInFailed({ cause: new Error(sourceText("error.backend.browserSignInReadFailed")) }),
     });
+    const fitsHost = (cookie: Cookie) => browserSignInCookieFitsHost(cookie.domain ?? "", pending.host);
     return cookies
-      .filter((cookie) => browserSignInCookieFitsHost(cookie.domain ?? "", pending.host))
+      .filter(
+        (cookie) => fitsHost(cookie) || (wholeSite && browserSignInCookieFitsSite(cookie.domain ?? "", pending.host)),
+      )
+      .sort((first, second) => Number(fitsHost(second)) - Number(fitsHost(first)))
       .flatMap((cookie) => signInCookie(cookie) ?? [])
       .slice(0, COOKIE_LIMIT);
   });
@@ -170,14 +204,16 @@ export class LocalSignInWindows {
     if (!pending) return;
     this.#pending = null;
     if (pending.storageTimer) clearTimeout(pending.storageTimer);
+    const pages = openSessionPages(pending.session);
     for (const window of BrowserWindow.getAllWindows())
       if (!window.isDestroyed() && window.webContents.session === pending.session) window.destroy();
     yield* Deferred.done(pending.ended, Exit.void);
-    yield* Effect.tryPromise(() => pending.session.clearStorageData()).pipe(Effect.ignore);
+    yield* this.#sessions.release(pending.session, pages);
   });
 
-  #start(target: LocalSignInTarget, host: string): PendingSignIn {
-    const session = electronSession.fromPartition(`openbot-sign-in-${randomUUID()}`, { cache: false });
+  #start(target: LocalSignInTarget, address: string): PendingSignIn {
+    const host = new URL(address).hostname;
+    const session = this.#sessions.take();
     session.setUserAgent(sessionBrowserUserAgent(session.getUserAgent()), preferredBrowserLanguageCodes());
     session.webRequest.onBeforeSendHeaders((details, callback) => {
       callback({ requestHeaders: browserRequestHeaders(details.url, details.requestHeaders) });
@@ -190,6 +226,7 @@ export class LocalSignInWindows {
     const pending: PendingSignIn = {
       ...target,
       host,
+      address,
       session,
       window: null,
       ended: Deferred.makeUnsafe<void, LocalSignInFailed>(),
@@ -242,6 +279,9 @@ export class LocalSignInWindows {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: true,
+      preload: this.#pagePreload,
+      additionalArguments: ["--openbot-sign-in-window"],
       session: pending.session,
     };
     const window = new BrowserWindow({

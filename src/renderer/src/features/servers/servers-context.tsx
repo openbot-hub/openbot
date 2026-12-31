@@ -2,11 +2,14 @@ import type { HostedServerEntryPoint } from "@openbot/contracts/hosted-servers";
 import {
   type HostStatus,
   LOCAL_SERVER_ID,
+  NOTIFICATION_SERVER_SCOPE_ID,
   type ServerNotificationLevel,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
+import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { WAKE_RECONNECT_STATES } from "@openbot/team-client/hosted-server-wake";
+import type { ServerNotificationChange } from "@openbot/team-client/notification-rules";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { serverPlanDeletionDates } from "@openbot/ui/features/servers/ServerPlanEnd";
@@ -14,7 +17,9 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { FALLBACK_HOST_STATUS } from "../../app-defaults";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useAuth } from "../account/account-context";
 import { sameData } from "../agents/agent-runtime-snapshot";
 import { refreshEndedPlansOnFocus, refreshMissingPlanDates } from "./ServerPlanReminder";
 import {
@@ -23,7 +28,9 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./server-capabilities";
+import { changeServerNotifications } from "./server-notification-change";
 import { checkServerUpdate, offerServerUpdate, type ServerUpdateTarget } from "./server-update-flow";
+import { claimServerVersionNotice } from "./server-version-notices";
 import { serversPort } from "./servers-port";
 
 const LOCAL_SERVER_HIDDEN_STORAGE_KEY = "openbot:local-server-hidden";
@@ -48,24 +55,46 @@ function readLocalServerHidden(): boolean {
 const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
+    const { secondaryWindow } = usePlatform();
+    const { signedInAccount } = useAuth();
+    const signedInAccountId = () => signedInAccount()?.id ?? null;
+    const [listedAccountId, setListedAccountId] = createSignal<string | null>(null);
+    const serversMatchAccount = () => listedAccountId() === null || listedAccountId() === signedInAccountId();
+    const accountGeneration = createMemo<{ accountId: string | null; count: number }>(
+      (previous = { accountId: null, count: 0 }) => {
+        const accountId = listedAccountId();
+        if (!accountId || accountId === previous.accountId) return previous;
+        return { accountId, count: previous.accountId ? previous.count + 1 : previous.count };
+      },
+    );
+    const workspaceAccountId = () => accountGeneration().accountId ?? signedInAccountId();
     const [serversLoaded, setServersLoaded] = createSignal(false);
     const [serversLoadFailed, setServersLoadFailed] = createSignal(false);
     const [servers, writeServers] = createSignal<ServerSummary[]>([]);
     function setServers(next: ServerSummary[] | ((current: ServerSummary[]) => ServerSummary[])): void {
+      if (typeof next !== "function") setListedAccountId(untrack(signedInAccountId));
       writeServers((current) => keepEqualServers(current, typeof next === "function" ? next(current) : next));
     }
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
     const [joinServerOpen, setJoinServerOpen] = createSignal(false);
     const [recoveryAvailable, setRecoveryAvailable] = createSignal(false);
+    const [leftDefaultServer, setLeftDefaultServer] = createSignal(false);
     let recoveryRequest = 0;
-    function refreshRecovery(): void {
+    function refreshRecovery(listed = untrack(servers)): void {
       const request = ++recoveryRequest;
       setRecoveryAvailable(false);
-      if (untrack(servers).some((server) => server.kind === "local")) return;
+      setLeftDefaultServer(false);
+      if (listed.some((server) => server.kind === "local")) return;
       void serversPort()
         .localServers.recoveryAvailable()
         .then((available) => {
           if (request === recoveryRequest) setRecoveryAvailable(available);
+        })
+        .catch(() => undefined);
+      void serversPort()
+        .localServers.leftDefault()
+        .then((left) => {
+          if (request === recoveryRequest) setLeftDefaultServer(left);
         })
         .catch(() => undefined);
     }
@@ -101,9 +130,7 @@ const Servers = createSimpleContext({
     }
 
     const activeServer = createMemo(() => servers().find((server) => server.active));
-    const activeServerId: () => string = createMemo(
-      (): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"),
-    );
+    const activeServerId = createMemo((): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"));
 
     function activeServerSupportsCapability(capability: TeamCurrentCapability): boolean {
       const server = activeServer();
@@ -163,20 +190,31 @@ const Servers = createSimpleContext({
       };
     }
 
-    function applyServerSummaries(value: ServerSummary[]): void {
-      setServersLoaded(true);
-      setServersLoadFailed(false);
-      const previous = new Map(servers().map((server) => [server.id, server]));
-      for (const server of value) {
-        const sequence = server.connectionSequence ?? 0;
-        const previousSequence = previous.get(server.id)?.connectionSequence ?? 0;
+    let versionNoticesHeld = true;
+    function holdVersionNotices(held: boolean): void {
+      versionNoticesHeld = held;
+      showVersionNotices(untrack(servers));
+    }
+
+    function showVersionNotices(list: readonly ServerSummary[]): void {
+      if (versionNoticesHeld || secondaryWindow) return;
+      const serverIds = new Set(list.map((server) => server.id));
+      for (const server of list) {
         const compatibility = server.compatibility;
         const canUpdate = remoteUpdateServer(server);
         if (
           server.kind === "remote" &&
-          sequence > previousSequence &&
+          server.state === "online" &&
           compatibility?.hostAppVersion &&
-          compatibility.hostAppVersion !== compatibility.localAppVersion
+          compatibility.hostAppVersion !== compatibility.localAppVersion &&
+          claimServerVersionNotice(
+            {
+              serverId: server.id,
+              clientVersion: compatibility.localAppVersion,
+              hostVersion: compatibility.hostAppVersion,
+            },
+            serverIds,
+          )
         ) {
           const { t } = currentText();
           const opener = openHostUpdate;
@@ -190,29 +228,38 @@ const Servers = createSimpleContext({
           };
           const offerUpdate = opener && canUpdate && older !== "client";
           toast.warning(t("server.compatibility.versionMismatchTitle", { name: server.name }), {
-            ...{
-              description:
-                older === "host"
-                  ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
-                  : older === "client"
-                    ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
-                    : t("server.compatibility.versionMismatchDescription", descriptionParams),
-              action:
-                opener && offerUpdate
-                  ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
-                  : undefined,
-            },
+            description:
+              older === "host"
+                ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
+                : older === "client"
+                  ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
+                  : t("server.compatibility.versionMismatchDescription", descriptionParams),
+            action:
+              opener && offerUpdate
+                ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
+                : undefined,
             report: { operation: "team", source: "system", cause_code: "unknown" },
           });
         }
+      }
+    }
+
+    function applyServerSummaries(value: ServerSummary[]): void {
+      setServersLoaded(true);
+      setServersLoadFailed(false);
+      const previous = new Map(servers().map((server) => [server.id, server]));
+      for (const server of value) {
+        const sequence = server.connectionSequence ?? 0;
+        const canUpdate = remoteUpdateServer(server);
         if (canUpdate && server.state === "online" && updateChecks.get(server.id) !== sequence) {
           updateChecks.set(server.id, sequence);
           if (!server.active || (entry?.id === server.id && entry.offered))
             void checkServerUpdate(updateTarget(server));
         }
       }
+      showVersionNotices(value);
       setServers(value);
-      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery();
+      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery(value);
       if (!value.some((server) => server.kind === "remote") && untrack(localServerHidden)) setLocalServerHidden(false);
       moveLocalServerHiddenToAccount(value.find((server) => server.kind === "local"));
       const retryTarget = value.find(
@@ -423,6 +470,38 @@ const Servers = createSimpleContext({
       }
     }
 
+    async function changeNotifications(serverId: string, change: ServerNotificationChange): Promise<void> {
+      const server = servers().find((candidate) => candidate.id === serverId);
+      if (!server) return;
+      const port = serversPort();
+      try {
+        await changeServerNotifications(server, change, {
+          readRules: async () =>
+            server.state === "online" && serverSupportsCapability(server, NOTIFICATION_RULES_CAPABILITY)
+              ? port.agent.getNotificationRules(serverId)
+              : null,
+          setException: (exception) => port.agent.setNotificationException({ exception }, serverId),
+          removeException: () =>
+            port.agent.removeNotificationException({ scope: "server", id: NOTIFICATION_SERVER_SCOPE_ID }, serverId),
+          setLevel: async (level) => applyServerSummaries(await port.servers.setNotificationLevel({ serverId, level })),
+          setMuted: async (muted, durationMs) =>
+            applyServerSummaries(
+              await port.servers.setMuted(
+                durationMs === undefined ? { serverId, muted } : { serverId, muted, durationMs },
+              ),
+            ),
+        });
+        applyServerSummaries(await port.servers.list());
+      } catch (error) {
+        const text = currentText();
+        actionToast.error(text.t("server.notifications.changeFailedTitle"), {
+          error,
+          fallback: text.t("server.notifications.changeFailedDescription"),
+          report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+        });
+      }
+    }
+
     async function reorderServers(serverIds: string[]): Promise<void> {
       const previous = servers();
       const serversById = new Map(previous.map((server) => [server.id, server]));
@@ -451,7 +530,11 @@ const Servers = createSimpleContext({
       serversLoadFailed,
       refreshServers,
       setServers,
+      serversMatchAccount,
+      workspaceAccountId,
+      accountChanges: () => accountGeneration().count,
       setHostUpdateOpener,
+      holdVersionNotices,
       activeServer,
       activeServerId,
       activeServerSupportsCapability,
@@ -460,6 +543,7 @@ const Servers = createSimpleContext({
       joinServerOpen,
       setJoinServerOpen,
       recoveryAvailable,
+      leftDefaultServer,
       refreshRecovery,
       createLocalServerOpen,
       setCreateLocalServerOpen,
@@ -478,6 +562,7 @@ const Servers = createSimpleContext({
       setLocalServerHidden,
       setServerHidden,
       setServerMuted,
+      changeNotifications,
       setServerNotificationLevel,
       retryServerConnection,
       serverLoadRequest,

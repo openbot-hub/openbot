@@ -111,7 +111,7 @@ export const messages = {
     "OpenBot szyfruje Sejf za pomocą systemowego magazynu sekretów. Skonfiguruj pęk kluczy, a potem otwórz tę stronę ponownie.",
   "vault.unreadableTitle": "OpenBot nie może odczytać Sejfu",
   "vault.unreadableDescription":
-    "Plik Sejfu jest na tym komputerze, ale OpenBot nie może go odszyfrować. Może się tak zdarzyć po zmianie systemowego pęku kluczy. Zresetuj Sejf, aby zacząć od nowa bez żadnych elementów.",
+    "Plik Sejfu nadal istnieje, ale OpenBot nie może go odszyfrować. Może się tak zdarzyć, gdy systemowy pęk kluczy jest zablokowany lub się zmienił. Na komputerze, który przechowuje ten Sejf, odblokuj pęk kluczy, a potem zakończ OpenBot i otwórz go ponownie. Zresetuj Sejf tylko wtedy, gdy to nie pomoże.",
   "vault.link.group": "Konta płatności",
   "vault.link.name": "Link",
   "vault.link.connect": "Połącz",
@@ -125,7 +125,8 @@ export const messages = {
     "Agenci nie będą już mogli prosić o płatność przez Link. Twoje konto Link i jego karty pozostaną bez zmian.",
   "vault.reset": "Resetuj Sejf",
   "vault.resetTitle": "Zresetować Sejf?",
-  "vault.resetDescription": "OpenBot usunie plik Sejfu i wszystkie zapisane w nim elementy. Nie możesz tego cofnąć.",
+  "vault.resetDescription":
+    "Zanim zresetujesz Sejf, odblokuj systemowy pęk kluczy, a potem zakończ OpenBot i otwórz go ponownie. Reset usuwa plik Sejfu i wszystkie zapisane w nim elementy. Nie możesz tego cofnąć.",
   "vault.request.private": "Trafi do twojego Sejfu. {agent} nigdy tego nie zobaczy.",
   "vault.request.privateUnnamed": "Trafi do twojego Sejfu. Agent nigdy tego nie zobaczy.",
   "vault.request.addLogin": "Dodaj login",
@@ -162,6 +163,14 @@ export const messages = {
     many: "Kod zmienia się co {count} sekund. Strona przyjmuje też poprzedni.",
     other: "Kod zmienia się co {count} sekundy. Strona przyjmuje też poprzedni.",
   },
+  "vault.cardLimit.payment": "Limit na płatność (USD)",
+  "vault.cardLimit.day": "Limit na dzień (USD)",
+  "vault.cardLimit.overDay": "To więcej niż limit dzienny.",
+  "vault.cardLimit.underPayment": "To mniej niż ta płatność.",
+  "vault.cardPayment.title": "Zapłacić {amount} w {site}?",
+  "vault.cardPayment.noAmount": "Zapłacić w {site}?",
+  "vault.cardPayment.alwaysBody":
+    "Agenci używają {card} na {site} i innych zatwierdzonych stronach bez pytania, do tych limitów. O inne płatności nadal zapytamy cię na czacie.",
   "vault.twoStep.theSite": "stronie",
   "vault.near.tab": "Krypto",
   "vault.near.name": "Portfel kryptowalut",

@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Se l’interruttore è già attivo, rimuovi OpenBot da Accessibilità con − e aggiungilo di nuovo.",
   "computerUse.permission.accessibility.pane": "Accessibilità",
+  "computerUse.permission.accessibility.newName":
+    "In macOS 27, “Accessibilità” si chiama “Ignora protezioni di sistema e app”.",
   "computerUse.error.check": "OpenBot non ha potuto verificare il Controllo del computer.",
   "computerUse.error.openSettings": "OpenBot non è riuscito ad aprire Impostazioni di Sistema.",
   "computerUse.error.startDriver": "OpenBot non ha potuto avviare il driver del Controllo del computer.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "Gestisci l’autorizzazione {permission}",
   "computerUse.grantLabel": "Consenti l’accesso a {permission}",
   "computerUse.help.title": "Abilita {permission}",
+  "computerUse.help.macos27Title": "Consenti {name}",
   "computerUse.help.enabled": "{permission} è attiva",
   "computerUse.help.enableApp": "Attiva l’interruttore accanto a {name}.",
+  "computerUse.help.macos27Drag": "Trascina {name} in «Ignora protezioni di sistema e app».",
+  "computerUse.help.alreadyListed": "Già nell’elenco?",
+  "computerUse.help.resetEntry": "Ripristina voce",
+  "computerUse.help.resetDone": "Voce rimossa. Ora trascina {name} nell’elenco.",
+  "computerUse.help.resetFailed": "OpenBot non è riuscito a ripristinare la voce di autorizzazione.",
   "computerUse.help.ifMissing": "Se l’app non compare, trascinala nell’elenco.",
   "computerUse.help.select": "Premi {shortcut} per selezionare un’area.",
   "computerUse.help.reopen": "Se macOS lo chiede, chiudi e riapri {name}.",

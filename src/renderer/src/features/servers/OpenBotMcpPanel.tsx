@@ -23,6 +23,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  RadioGroup,
   SettingsSection,
 } from "@openbot/ui";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -31,12 +32,12 @@ import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { type LinkServer, OpenBotMcpLinks } from "./OpenBotMcpLinks";
 
 export type OpenBotMcpCalls = Pick<OpenBotDesktopApi["agent"], "manageOpenBotMcp" | "listAgents">;
-export type { LinkServer } from "./OpenBotMcpLinks";
 
 const ACTION_LABELS = new Map<string, AppTextKey>([
   ["tasks", "server.mcp.tasks"],
   ["control", "server.mcp.control"],
   ["files", "server.mcp.files"],
+  ["apps", "server.mcp.apps"],
   ["publish", "server.mcp.publish"],
   ["delegate", "server.mcp.delegate"],
   ["routines", "server.mcp.routines"],
@@ -55,6 +56,7 @@ const ACTION_LABELS = new Map<string, AppTextKey>([
 const SHORT_ACTION_LABELS = new Map<string, AppTextKey>([
   ["tasks", "server.mcp.tasksShort"],
   ["control", "server.mcp.controlShort"],
+  ["apps", "server.mcp.appsShort"],
   ["publish", "server.mcp.publishShort"],
   ["delegate", "server.mcp.delegateShort"],
   ["admin", "server.mcp.adminShort"],
@@ -62,7 +64,7 @@ const SHORT_ACTION_LABELS = new Map<string, AppTextKey>([
 
 const SUMMARY_AGENT_NAMES = 3;
 
-const commonPermissions = new Set(["tasks", "control", "files", "agents"]);
+const commonPermissions = new Set(["tasks", "control", "files", "apps", "agents"]);
 const manualTargets = new Set(["tables", "crm", "admin", "delegate"]);
 
 function initialGrant() {
@@ -238,6 +240,22 @@ export function OpenBotMcpPanel(props: {
       </label>
     );
   }
+  function placeOption(value: "local" | "remote", title: string, hint: string | undefined) {
+    return (
+      <RadioGroup.Item class="settings-mobile-route-option" value={value}>
+        <RadioGroup.ItemInput />
+        <RadioGroup.ItemControl class="settings-mobile-route-card">
+          <span class="settings-mobile-route-dot" aria-hidden="true" />
+          <span class="settings-mobile-route-text">
+            <RadioGroup.ItemLabel class="settings-mobile-route-name">{title}</RadioGroup.ItemLabel>
+            <Show when={hint}>
+              <RadioGroup.ItemDescription class="settings-mobile-route-hint">{hint}</RadioGroup.ItemDescription>
+            </Show>
+          </span>
+        </RadioGroup.ItemControl>
+      </RadioGroup.Item>
+    );
+  }
   const actionLabel = (action: string) => (action === "create_agent" ? t("agent.setup.create") : mcpLabel(action));
   const transferValue = () => (panel.state?.connection ? undefined : (panel.state?.config ?? panel.state?.invite));
   const transferLabel = () => (panel.state?.config ? t("server.mcp.config") : t("server.mcp.link"));
@@ -255,6 +273,8 @@ export function OpenBotMcpPanel(props: {
           <OpenBotMcpLinks
             serverId={props.serverId}
             hostId={hostId}
+            issues={panel.state?.linkIssues}
+            registrationRefused={panel.state?.registrationRefused ?? false}
             links={panel.state?.links?.map((link) => link.hostId) ?? []}
             servers={props.servers ?? []}
             calls={props.calls}
@@ -512,23 +532,30 @@ export function OpenBotMcpPanel(props: {
             </Field>
           </Show>
           <Show when={panel.state?.publicOrigin || panel.state?.publicRelay}>
-            <label class="mcp-grant-option" for="mcp-remote-key">
-              <Checkbox
-                id="mcp-remote-key"
-                checked={panel.draft.remoteKey}
+            <SettingsSection title={t("server.mcp.place")}>
+              <RadioGroup.Root
+                class="settings-mobile-route-choice"
+                aria-label={t("server.mcp.place")}
+                value={panel.draft.remoteKey ? "remote" : "local"}
                 disabled={panel.busy || Boolean(panel.draft.redirectUri.trim())}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
+                onChange={(value) =>
                   setPanel((s) => {
-                    s.draft.remoteKey = checked;
-                  });
-                }}
-              />
-              {t("server.mcp.remoteKey")}
-            </label>
-            <Show when={panel.state?.publicRelay}>
-              <ItemDescription>{t("server.mcp.relayHint")}</ItemDescription>
-            </Show>
+                    s.draft.remoteKey = value === "remote";
+                  })
+                }
+              >
+                {placeOption(
+                  "local",
+                  t("server.mcp.placeLocal"),
+                  panel.state?.publicOrigin ? undefined : t("server.mcp.placeLocalHint"),
+                )}
+                {placeOption(
+                  "remote",
+                  t("server.mcp.placeRemote"),
+                  panel.state?.publicRelay ? t("server.mcp.relayHint") : panel.state?.publicOrigin,
+                )}
+              </RadioGroup.Root>
+            </SettingsSection>
             <Show
               when={
                 panel.state?.publicOrigin &&

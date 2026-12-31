@@ -24,6 +24,7 @@ import { ServerAppearancePicker } from "@openbot/ui/features/servers/ServerAppea
 import { ServerLogo } from "@openbot/ui/features/servers/ServerLogo";
 import { ServerPlushLogo } from "@openbot/ui/server-plush-logo";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -48,6 +49,7 @@ interface ServerIdentityDraft {
 interface GeneralPanels {
   confirmLeave: boolean;
   confirmRotateKey: boolean;
+  confirmNewServer: boolean;
   identity: ServerIdentityDraft;
   appearance: ServerAppearance | null | undefined;
   appearancePickerOpen: boolean;
@@ -57,6 +59,7 @@ interface ServerGeneralSection {
   Panel: (props: { features?: JSX.Element }) => JSX.Element;
   LeaveDialog: () => JSX.Element;
   RotateKeyDialog: () => JSX.Element;
+  NewServerDialog: () => JSX.Element;
   editing: Accessor<boolean>;
   identityDirty: Accessor<boolean>;
   resetIdentity(): void;
@@ -68,10 +71,11 @@ interface ServerGeneralSection {
 
 export function createServerGeneralSection(host: ServerSettingsSectionHost): ServerGeneralSection {
   const { t, errorMessage, format } = useText();
-  const { props, local, configured, published, actionsAvailable, busy, run, menuMount } = host;
+  const { props, local, configured, published, actionsAvailable, busy, run, saveSetting, menuMount } = host;
   const [panels, setPanels] = createStore<GeneralPanels>({
     confirmLeave: false,
     confirmRotateKey: false,
+    confirmNewServer: false,
     identity: {
       editing: false,
       logo: undefined,
@@ -97,11 +101,12 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     (!local() || configured());
   const appearance = (): ServerAppearance | null =>
     panels.appearance === undefined ? (props.server.appearance ?? null) : panels.appearance;
-  let queuedAppearance: ServerAppearance | null | undefined;
+  const queuedAppearances = new Map<string, ServerAppearance | null>();
   let savingAppearance = false;
   const trimmedName = () => panels.identity.name.trim();
+  const staysUnnamed = () => local() && configured() && !panels.identity.savedName && !trimmedName();
   const nameError = () => {
-    if (!canEditIdentity()) return null;
+    if (!canEditIdentity() || staysUnnamed()) return null;
     if (trimmedName().length < INPUT_LIMITS.serverNameMin)
       return t("server.settings.nameTooShort", { limit: INPUT_LIMITS.serverNameMin });
     if (trimmedName().length > INPUT_LIMITS.serverName)
@@ -114,12 +119,16 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const canRemove = () => Boolean(props.onRemoveServer) && (local() || props.server.role === "owner");
   const removalTitle = () => (deleteLocal() ? t("server.rail.delete") : t("server.settings.removeTitle"));
   const removalDescription = () => {
-    if (local()) return t("server.local.deleteDefaultDescription");
+    if (local())
+      return props.server.sharedWithAnotherAccount
+        ? t("server.local.deleteSharedDescription")
+        : t("server.local.deleteDefaultDescription");
     return props.server.thisComputer
       ? t("server.local.deleteConfirmDescription")
       : t("server.settings.removeDescription");
   };
   const canRotateKey = () => Boolean(props.onRotateHostKey) && (local() ? published() : actionsAvailable());
+  const canStartNewServer = () => Boolean(props.onStartNewServer) && local() && configured();
   const keyChangedAt = () => props.server.keyChangedAt;
   const canSetRemoteChatContent = () =>
     serverCanAdminister(props.server, REMOTE_CHAT_CONTENT_CAPABILITY) && (local() || actionsAvailable());
@@ -127,19 +136,22 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     serverCanAdminister(props.server, "host-signal-home-v1") && (local() ? published() : actionsAvailable())
       ? props.hostSignalHome
       : undefined;
-  const identityDirty = () =>
-    canEditIdentity() &&
-    (trimmedName() !== panels.identity.savedName ||
-      panels.identity.logo !== undefined ||
-      panels.identity.logoUrl !== panels.identity.savedLogoUrl);
+  const identityEdited = () =>
+    trimmedName() !== panels.identity.savedName ||
+    panels.identity.logo !== undefined ||
+    panels.identity.logoUrl !== panels.identity.savedLogoUrl;
+  const identityDirty = () => canEditIdentity() && identityEdited();
+  useUnsavedEdits(identityEdited);
 
   async function chooseLogo(file: File | undefined): Promise<void> {
     if (!file) return;
+    const serverId = props.server.id;
     setPanels((state) => {
       state.identity.logoError = null;
     });
     try {
       const image = await normalizeAvatarFile(file);
+      if (props.server.id !== serverId) return;
       const url = avatarImageDataUrl(image);
       setPanels((state) => {
         state.identity.editing = true;
@@ -147,6 +159,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
         state.identity.logoUrl = url;
       });
     } catch (error) {
+      if (props.server.id !== serverId) return;
       setPanels((state) => {
         state.identity.logoError = errorMessage(error, t("server.settings.imageReadFailed"));
       });
@@ -202,13 +215,14 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     if (!identityDirty()) return;
     const logo = panels.identity.logo;
     const serverName = trimmedName();
+    const serverId = props.server.id;
     const saved = await run("identity", () =>
       props.onSaveIdentity({
-        serverName,
+        ...(serverName ? { serverName } : {}),
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
     );
-    if (!saved) return;
+    if (!saved || props.server.id !== serverId) return;
     setPanels((state) => {
       state.identity.savedName = serverName;
       state.identity.savedLogoUrl = state.identity.logoUrl;
@@ -223,28 +237,23 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     setPanels((state) => {
       state.appearance = next;
     });
-    if (savingAppearance) {
-      queuedAppearance = next;
-      return;
-    }
     const save = props.onSaveAppearance;
     if (!save) return;
+    queuedAppearances.set(props.server.id, next);
+    if (savingAppearance) return;
     savingAppearance = true;
-    let value = next;
     try {
-      for (;;) {
-        const sent = value;
-        const saved = await run("appearance", () => save(sent));
-        if (queuedAppearance === undefined || !saved) break;
-        value = queuedAppearance;
-        queuedAppearance = undefined;
+      for (const [serverId, value] of queuedAppearances) {
+        queuedAppearances.delete(serverId);
+        const saved = await run("appearance", () => save(value, serverId));
+        if (!saved) queuedAppearances.delete(serverId);
+        if (props.server.id === serverId && !queuedAppearances.has(serverId))
+          setPanels((state) => {
+            state.appearance = undefined;
+          });
       }
     } finally {
       savingAppearance = false;
-      queuedAppearance = undefined;
-      setPanels((state) => {
-        state.appearance = undefined;
-      });
     }
   }
 
@@ -270,8 +279,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     setPanels((state) => {
       state.confirmLeave = false;
       state.confirmRotateKey = false;
+      state.confirmNewServer = false;
       state.appearance = undefined;
       state.appearancePickerOpen = false;
+      state.identity.logoError = null;
       state.identity.editing = false;
       state.identity.nameTouched = false;
       state.identity.nameShaking = false;
@@ -327,6 +338,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
                         : "settings-identity-name-input"
                     }
                     id="server-settings-name"
+                    data-own-save={identityDirty() ? "pending" : "done"}
                     size="md"
                     maxlength={INPUT_LIMITS.serverName}
                     placeholder={t("server.settings.namePlaceholder")}
@@ -467,7 +479,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
           )}
         </Show>
         <Show when={canSetRemoteChatContent()}>
-          <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={run} />
+          <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={saveSetting} />
         </Show>
         {panel.features}
         <Show when={props.computerAccess}>
@@ -477,7 +489,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
               serverId={props.server.id}
               disabled={Boolean(busy())}
               menuMount={menuMount()}
-              run={run}
+              run={saveSetting}
             />
           )}
         </Show>
@@ -519,6 +531,33 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
                   </ItemActions>
                 </Item>
               </Show>
+            </ItemGroup>
+          </SettingsSection>
+        </Show>
+        <Show when={canStartNewServer()}>
+          <SettingsSection title={t("server.settings.newServerTitle")}>
+            <ItemGroup class="settings-modal-card">
+              <Item>
+                <ItemContent>
+                  <ItemTitle>{t("server.settings.newServerTitle")}</ItemTitle>
+                  <ItemDescription>{t("server.settings.newServerDescription")}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(busy())}
+                    onClick={() =>
+                      setPanels((state) => {
+                        state.confirmNewServer = true;
+                      })
+                    }
+                  >
+                    {t("server.settings.newServerAction")}
+                  </Button>
+                </ItemActions>
+              </Item>
             </ItemGroup>
           </SettingsSection>
         </Show>
@@ -628,10 +667,39 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     );
   }
 
+  function NewServerDialog() {
+    const close = () =>
+      setPanels((state) => {
+        state.confirmNewServer = false;
+      });
+    return (
+      <Show when={panels.confirmNewServer && canStartNewServer()}>
+        <ConfirmDialog
+          open
+          tone="destructive"
+          initialFocus="cancel"
+          pending={busy() === "start-new-server"}
+          title={t("server.settings.newServerConfirmTitle")}
+          description={t("server.settings.newServerConfirmDescription")}
+          confirmLabel={t("server.settings.newServerAction")}
+          onCancel={close}
+          onConfirm={async () => {
+            await run("start-new-server", async () => {
+              await props.onStartNewServer?.();
+              close();
+              actionToast.success(t("server.settings.newServerDone"));
+            });
+          }}
+        />
+      </Show>
+    );
+  }
+
   return {
     Panel,
     LeaveDialog,
     RotateKeyDialog,
+    NewServerDialog,
     editing: () => panels.identity.editing,
     identityDirty,
     resetIdentity,

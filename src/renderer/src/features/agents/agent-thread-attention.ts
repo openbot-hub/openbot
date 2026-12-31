@@ -2,11 +2,14 @@ import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import type { AgentApproval, AgentTask, BrowserTakeoverRequest } from "@openbot/contracts/ipc";
 import { isAgentTaskListed, isAgentTaskOpen, taskApproval } from "@openbot/team-client/agent-tasks";
 import type { AgentProfile } from "@openbot/ui/data";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarApproval, SidebarAttention } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createEffect } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import type { AgentThreadTabsState } from "../agent-threads/agent-thread-tabs";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
+import type { ConversationController } from "../conversation/conversation-controller-context";
 import { attentionAgentId, type PendingAttentionPrompts } from "./agent-runtime-snapshot";
 
 export interface AgentThreadAttentionInput {
@@ -94,6 +97,23 @@ export function withSideThreadAttention(
   };
 }
 
+export function threadRoutineRuns(
+  tasks: AgentTasks | undefined,
+  agentIds: readonly string[],
+  mainTurns: Record<string, string | null>,
+): Record<string, number> {
+  const runs: Record<string, number> = {};
+  if (!tasks?.available()) return runs;
+  for (const agentId of agentIds) {
+    if (mainTurns[agentId]) continue;
+    const counts = (tasks.snapshot(agentId)?.tasks ?? [])
+      .filter((task) => task.state === "running")
+      .map((task) => (task.activeRoutineCards ?? []).filter((card) => card.status === "running").length);
+    if (counts.length > 0 && !counts.includes(0)) runs[agentId] = counts.reduce((sum, count) => sum + count, 0);
+  }
+  return runs;
+}
+
 export function waitingSideThread(
   tasks: AgentTasks | undefined,
   agent: AgentThread | undefined,
@@ -101,6 +121,28 @@ export function waitingSideThread(
 ): AgentTask | undefined {
   if (!agent || !tasks?.available() || mainThreadWaits(agent, waits)) return undefined;
   return waitingTasks(tasks, agent.id, waits)[0];
+}
+
+export function threadToOpenFromShownRow(
+  tasks: AgentTasks | undefined,
+  agent: AgentThread | undefined,
+  waits: ThreadWaits,
+  state: SidebarAgentState | undefined,
+  shownThreadIds: readonly string[],
+): string | undefined {
+  const waiting = waitingSideThread(tasks, agent, waits);
+  if (waiting && !shownThreadIds.includes(waiting.id)) return waiting.id;
+  if (!agent || !tasks?.available() || !shownThreadIds.includes(MAIN_THREAD_ID)) return undefined;
+  return unreadSideThread(tasks, agent.id, state, shownThreadIds)?.id;
+}
+
+export function threadIdsOnScreen(
+  agentId: string,
+  tabs: Pick<AgentThreadTabsState, "activeId" | "sideIds">,
+  panels: Pick<ConversationController, "rightPanels" | "sidePanels">,
+): string[] {
+  const inPanel = panels.rightPanels()[agentId] === "thread" ? panels.sidePanels.threads[agentId] : undefined;
+  return [tabs.activeId(agentId), ...tabs.sideIds(agentId).filter((id) => id === inPanel)];
 }
 
 function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {
@@ -113,10 +155,11 @@ function unreadSideThread(
   tasks: AgentTasks,
   agentId: string,
   state: SidebarAgentState | undefined,
+  shownThreadIds: readonly string[] = [],
 ): AgentTask | undefined {
   if (state?.kind !== "unread" || !state.inThreads) return undefined;
   return (tasks.snapshot(agentId)?.tasks ?? [])
-    .filter((task) => tasks.unreadCount(task) > 0)
+    .filter((task) => tasks.unreadCount(task) > 0 && !shownThreadIds.includes(task.id))
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
 }
 
@@ -141,20 +184,16 @@ export function sideThreadToOpen(
   );
 }
 
-export function createNewestThreadLoading(input: {
+export function createMissingThreadListLoading(input: {
   tasks: () => AgentTasks | undefined;
-  agents: () => readonly AgentThread[];
+  agentIds: () => readonly string[];
 }): void {
   const requested = new Set<string>();
   createEffect(
     () => {
       const tasks = input.tasks();
       if (!tasks?.available()) return;
-      const ids = input
-        .agents()
-        .filter((agent) => opensNewestThread(agent) && !tasks.snapshot(agent.id))
-        .map((agent) => agent.id);
-      return { tasks, ids };
+      return { tasks, ids: input.agentIds().filter((agentId) => !tasks.snapshot(agentId)) };
     },
     (pending) => {
       if (!pending) return;
@@ -166,6 +205,20 @@ export function createNewestThreadLoading(input: {
       }
     },
   );
+}
+
+export function createNewestThreadLoading(input: {
+  tasks: () => AgentTasks | undefined;
+  agents: () => readonly AgentThread[];
+}): void {
+  createMissingThreadListLoading({
+    tasks: input.tasks,
+    agentIds: () =>
+      input
+        .agents()
+        .filter(opensNewestThread)
+        .map((agent) => agent.id),
+  });
 }
 
 export function createSideThreadWaitLoading(input: {
@@ -219,4 +272,13 @@ export function agentTakeoverTabIds(
       .filter((request) => agentThreads.get(request.agentId) === request.threadId)
       .map((request) => [request.agentId, request.tabId]),
   );
+}
+
+export function turnRunsIn(
+  tasks: AgentTasks,
+  activeTurns: Readonly<Record<string, string | null>>,
+): (agentId: string, turnId: string) => boolean {
+  return (agentId, turnId) =>
+    activeTurns[agentId] === turnId ||
+    (tasks.snapshot(agentId)?.tasks.some((task) => task.activeTurnId === turnId) ?? false);
 }

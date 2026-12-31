@@ -12,6 +12,8 @@ export const messages = {
   "computerUse.permission.accessibility.stillMissing":
     "Si el interruptor ya está activado, quita OpenBot de Accesibilidad con − y añádelo de nuevo.",
   "computerUse.permission.accessibility.pane": "Accesibilidad",
+  "computerUse.permission.accessibility.newName":
+    "En macOS 27, «Accesibilidad» se llama «Anulación de las protecciones del sistema y las apps».",
   "computerUse.error.check": "OpenBot no pudo comprobar el uso del equipo.",
   "computerUse.error.openSettings": "OpenBot no pudo abrir los Ajustes del Sistema.",
   "computerUse.error.startDriver": "OpenBot no pudo iniciar el controlador de uso del equipo.",
@@ -41,8 +43,14 @@ export const messages = {
   "computerUse.manageLabel": "Gestionar {permission}",
   "computerUse.grantLabel": "Conceder {permission}",
   "computerUse.help.title": "Activa {permission}",
+  "computerUse.help.macos27Title": "Permitir {name}",
   "computerUse.help.enabled": "Se ha activado {permission}",
   "computerUse.help.enableApp": "Activa el interruptor junto a {name}.",
+  "computerUse.help.macos27Drag": "Arrastra {name} a «Anulación de las protecciones del sistema y las apps».",
+  "computerUse.help.alreadyListed": "¿Ya está en la lista?",
+  "computerUse.help.resetEntry": "Restablecer entrada",
+  "computerUse.help.resetDone": "Entrada borrada. Ahora arrastra {name} a la lista.",
+  "computerUse.help.resetFailed": "OpenBot no pudo restablecer la entrada de permiso.",
   "computerUse.help.ifMissing": "Si la app no aparece, arrástrala a la lista.",
   "computerUse.help.select": "Pulsa {shortcut} para seleccionar un área.",
   "computerUse.help.reopen": "Si macOS te lo pide, cierra {name} y vuelve a abrirla.",

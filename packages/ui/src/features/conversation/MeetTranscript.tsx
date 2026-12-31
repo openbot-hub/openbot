@@ -17,7 +17,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-function MeetState(props: { call: MeetTranscriptModel }) {
+function MeetState(props: { call: MeetTranscriptModel; inline?: boolean }) {
   const { t } = useText();
   const status = createMemo(() => {
     const call = props.call;
@@ -49,13 +49,20 @@ function MeetState(props: { call: MeetTranscriptModel }) {
         return { label: t("chat.meet.leaving"), variant: "secondary" } as const;
     }
   });
-  return (
-    <Badge variant={status().variant}>
+  const content = () => (
+    <>
       <Show when={props.call.phase === "joining" || props.call.phase === "leaving"}>
         <Spinner size="sm" />
       </Show>
       {status().label}
-    </Badge>
+    </>
+  );
+  return (
+    <Show when={props.inline} fallback={<Badge variant={status().variant}>{content()}</Badge>}>
+      <span class="meet-card-state" data-tone={status().variant}>
+        {content()}
+      </span>
+    </Show>
   );
 }
 
@@ -64,6 +71,8 @@ export function MeetTranscript(props: { call: MeetTranscriptModel; time: string;
   const summary = () => {
     const call = props.call;
     if (call.phase === "live" && call.progress) return sourceText(call.progress);
+    if (call.phase === "failed" && call.notice && sourceTextValues(call.notice, "status.agent.meetRecorded"))
+      return sourceText(call.notice);
     if (call.phase !== "joining") return props.time;
     if (!call.progress) return call.guest ?? props.time;
     const guest = sourceTextValues(call.progress, "status.agent.meetStepAdmit")?.guest;
@@ -75,7 +84,10 @@ export function MeetTranscript(props: { call: MeetTranscriptModel; time: string;
         <AudioLines aria-hidden="true" />
       </span>
       <span class="meet-details">
-        <span class="meet-title">{t("chat.meet.transcript")}</span>
+        <span class="meet-title">
+          {t("chat.meet.transcript")}
+          <MeetState call={props.call} inline />
+        </span>
         <span class="meet-summary">
           <span aria-live="polite">{summary()}</span>
           <Show when={props.call.lines.length > 0 && !props.call.progress}>
@@ -83,7 +95,6 @@ export function MeetTranscript(props: { call: MeetTranscriptModel; time: string;
             <span>{t("chat.meet.lines", { count: props.call.lines.length })}</span>
           </Show>
         </span>
-        <MeetState call={props.call} />
       </span>
       <ChevronRight class="meet-open" aria-hidden="true" />
     </Button>
