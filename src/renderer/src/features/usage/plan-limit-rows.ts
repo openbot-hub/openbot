@@ -42,7 +42,8 @@ export function usePlanLimitRows() {
               candidate.model === limit.model &&
               (candidate.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === account,
           );
-          const resetsAt = agent ? (limits[agent.id] ?? null) : null;
+          const agentReset = agent ? (limits[agent.id] ?? null) : null;
+          const resetsAt = limit.resetsAt === undefined ? agentReset : limit.resetsAt;
           return {
             label:
               modelOptions().find((option) => option.provider === limit.provider && option.id === limit.model)?.name ??
