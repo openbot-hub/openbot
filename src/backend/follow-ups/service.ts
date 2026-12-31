@@ -667,14 +667,18 @@ export class FollowUps implements RoutineDueSource {
     return chatRows(messages, this.#senders(memberId), redact);
   }
 
-  #channelContext(channelId: string, message: ConversationMessage) {
+  #shownInChannel(memberId: string, messages: readonly ConversationMessage[]) {
+    return messages.filter(({ senderAgentId }) => !senderAgentId || this.#canChat(memberId, senderAgentId));
+  }
+
+  #channelContext(memberId: string, channelId: string, message: ConversationMessage) {
     const earlier = this.options.channels?.before(channelId, message.id, CONTEXT_MESSAGES) ?? [];
-    return chatContext(message, earlier, this.options.redact);
+    return chatContext(message, this.#shownInChannel(memberId, earlier), this.options.redact);
   }
 
   #channelSince(memberId: string, channelId: string, messageId: string) {
     const messages = this.options.channels?.since(channelId, messageId) ?? [];
-    return chatRows(messages, this.#senders(memberId), this.options.redact);
+    return chatRows(this.#shownInChannel(memberId, messages), this.#senders(memberId), this.options.redact);
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -715,8 +719,11 @@ export class FollowUps implements RoutineDueSource {
       valid.set(agentId, new Map(messages.map((message) => [message.id, this.options.redact(message.text)])));
     }
     const inChannels = new Map<string, Map<string, string>>();
+    const reviewed = new Set<string>();
     for (const [channelId, ids] of channelRefs) {
-      if (!this.#channel(memberId, state, channelId)) continue;
+      const channel = this.#channel(memberId, state, channelId);
+      if (!channel) continue;
+      if (this.#channelAgent(memberId, state, channel)) reviewed.add(channelId);
       const messages = this.#channelMessages(memberId, channelId, [...ids]);
       inChannels.set(channelId, new Map(messages.map(({ id, text }) => [id, this.options.redact(text)])));
     }
@@ -771,7 +778,7 @@ export class FollowUps implements RoutineDueSource {
         agent &&
         signal.providerKey === reviewProviderKey(agent) &&
         (signal.channelId
-          ? inChannels.get(signal.channelId)?.has(signal.messageId)
+          ? reviewed.has(signal.channelId) && inChannels.get(signal.channelId)?.has(signal.messageId)
           : signal.result
             ? results.has(`${signal.agentId}:${signal.messageId}`)
             : signal.mail || valid.get(signal.agentId)?.has(signal.messageId))
@@ -2449,7 +2456,7 @@ export class FollowUps implements RoutineDueSource {
           ...(first.result
             ? {}
             : {
-                ...(channelId ? this.#channelContext(channelId, message) : this.#chatContext(agent, message)),
+                ...(channelId ? this.#channelContext(memberId, channelId, message) : this.#chatContext(agent, message)),
                 ...agentAnswer(chat, message.id),
               }),
         });

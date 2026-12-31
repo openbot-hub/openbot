@@ -56,7 +56,8 @@ function conversationRow(row: ChannelMessage): ConversationMessage[] {
   if (row.superseded) return [];
   const own = channelPersonMessage(row);
   if (own) return [own];
-  return row.author.kind === "agent" || row.message.author === "system"
+  if (row.author.kind === "agent") return [{ ...row.message, id: row.id, senderAgentId: row.author.id }];
+  return row.message.author === "system"
     ? [{ ...row.message, id: row.id }]
     : [{ ...row.message, id: row.id, senderMember: { id: row.author.id, name: row.author.name } }];
 }

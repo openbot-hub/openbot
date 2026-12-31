@@ -503,9 +503,9 @@ export function insertEntry(
 }
 
 export function safeItem(item: FollowUpItem, redact: (text: string) => string, previous?: FollowUpItem): FollowUpItem {
-  const earlierId = previous && (previous.channel?.messageId ?? previous.messageId);
+  const earlierId = previous && sourceMessage(previous);
   const earlier =
-    earlierId && earlierId !== (item.channel?.messageId ?? item.messageId)
+    earlierId && earlierId !== sourceMessage(item)
       ? {
           previous: {
             messageId: earlierId,

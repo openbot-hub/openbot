@@ -170,6 +170,7 @@ async function channelFollowUps() {
   const turns: string[] = [];
   let answer: (input: ReviewInput) => ReviewResult = () => ({ items: [], resolved: [] });
   let store: ChannelStore | null = null;
+  let closed: string | null = null;
   const host = new FollowUps({
     ...options,
     agents: () => roster,
@@ -178,6 +179,7 @@ async function channelFollowUps() {
       assert.ok(store);
       return store;
     }),
+    sources: options.sources && { ...options.sources, canChat: (_member, id) => id !== closed },
     review: (input) => {
       reviews.push(input);
       return Effect.succeed(answer(input));
@@ -196,8 +198,7 @@ async function channelFollowUps() {
     },
   });
   store = channels.store;
-  const create = async (name: string) => {
-    const channelId = randomUUID();
+  const create = async (name: string, channelId = randomUUID(), members = roster) => {
     await runCauseEffect(
       channels.command(
         {
@@ -208,7 +209,7 @@ async function channelFollowUps() {
             name,
             title: "",
             instructions: "",
-            members: roster.map(({ id }) => ({ agentId: id })),
+            members: members.map(({ id }) => ({ agentId: id })),
             leadAgentId: "grace",
           },
         },
@@ -236,6 +237,18 @@ async function channelFollowUps() {
     assert.ok(sent);
     now = Math.max(now, Date.now());
     return sent.id;
+  };
+  const reply = (channelId: string, author: AgentSummary, text: string) => {
+    const id = randomUUID();
+    channels.store.captureMessage(channels.store.get(channelId), {
+      id,
+      channelId,
+      sequence: 0,
+      author: { kind: "agent", id: author.id, name: author.name },
+      taskId: null,
+      superseded: false,
+      message: { id, author: "assistant", status: "completed", createdAt: iso(Date.now()), text },
+    });
   };
   const read = (member = person.id) => {
     const value = host.list(member);
@@ -464,6 +477,36 @@ async function channelFollowUps() {
   channels.store.deleteMessage(channels.store.get(quiet), source);
   assert.deepEqual(read().items, []);
   pass("An excluded channel drops the items of its messages and threads. A deleted message drops its item");
+
+  const dock = await create("Dock");
+  const lastSource = () => reviews.at(-1)?.sources.at(-1);
+  reply(dock, second, "The hidden price is 900.");
+  await tell(dock, note.replace("harbour invoice", "crane offer"));
+  reply(dock, second, "The hidden discount is 40.");
+  reply(dock, agent, "The crane offer is noted.");
+  closed = second.id;
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /crane offer/u);
+  assert.equal(lastSource()?.agentMessage, undefined);
+  assert.equal(lastSource()?.agentAnswer?.text, "The crane offer is noted.");
+  closed = null;
+  reply(dock, second, "The open price is 700.");
+  await tell(dock, note.replace("harbour invoice", "rope order"));
+  reply(dock, second, "The rope order is noted.");
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /rope order/u);
+  assert.equal(lastSource()?.agentMessage, "The open price is 700.");
+  assert.equal(lastSource()?.agentAnswer?.text, "The rope order is noted.");
+  pass("A review reads the replies of a channel agent only while the person can open that agent");
+
+  save(undefined, [agent.id]);
+  await tell(dock, note.replace("harbour invoice", "anchor plan"));
+  await create("Dock", dock, [second]);
+  say(person.id, note.replace("harbour invoice", "sail repair"), host);
+  await fire(10 * MINUTE, host);
+  assert.match(lastSource()?.text ?? "", /sail repair/u);
+  assert.ok(reviews.every(({ sources }) => sources.every(({ text }) => !text.includes("anchor plan"))));
+  pass("A channel message without a chosen agent in the channel does not stop the check of a direct chat");
 }
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 const chat = () => database.readLatestConversation("ada", "main-ada", 50).messages;

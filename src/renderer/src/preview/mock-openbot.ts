@@ -2955,10 +2955,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
             };
             state.revision += 1;
           }
-          if (change.kind === "settings" && change.channels) {
+          if (change.kind === "settings" && change.channels && state.channels) {
             const { include, exclude } = change.channels;
             const excluded = new Set(exclude);
-            state.channels = state.channels?.map((channel) => ({
+            state.channels = state.channels.map((channel) => ({
               ...channel,
               included: !excluded.has(channel.id) && (channel.included || include.includes(channel.id)),
             }));

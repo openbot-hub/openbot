@@ -50,7 +50,7 @@ export interface FollowUpRowControls {
 type FollowUpFormProps = Omit<FollowUpRowControls, "change"> & {
   controls: FollowUpControls | null | undefined;
   openApps: () => void;
-  change: (command: FollowUpChange, sources?: FollowUpSourceDraft, channels?: FollowUpChange) => Promise<boolean>;
+  change: (command: FollowUpChange, sources?: FollowUpSourceDraft) => Promise<boolean>;
   onSaved: () => void;
   selectMount: HTMLElement | undefined;
 };
