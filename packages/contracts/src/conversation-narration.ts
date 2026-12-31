@@ -18,6 +18,8 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
 
 const NOTE_BEFORE_STEERS_ID = /:before:([^:]+):(?:narration|assistant)(?::|$)/u;
 
+const UNREAD_STEERS_IN_CLAUDE_NOTE = /:narration:before:[^:]+:narration:/u;
+
 const ACP_NOTE_PARTS = /^(.*?)(?::before:[^:]+)?(:assistant(?::\d+)?)$/u;
 
 const NAMED_UNREAD_STEERS = 5;
@@ -47,6 +49,14 @@ export function acpNoteIdBeforeSteers(itemId: string, unreadSteerIds: readonly s
 export function wasSteerReadBeforeNote(noteId: string, steerId: string): boolean {
   const unread = NOTE_BEFORE_STEERS_ID.exec(noteId)?.[1]?.split(".") ?? [];
   return !unread.includes(MORE_UNREAD_STEERS) && !unread.includes(shortSteerId(steerId));
+}
+
+function withoutUnreadSteers(noteId: string): string {
+  return noteId.replace(UNREAD_STEERS_IN_CLAUDE_NOTE, ":narration:");
+}
+
+export function isSameClaudeNote(firstId: string, secondId: string): boolean {
+  return withoutUnreadSteers(firstId) === withoutUnreadSteers(secondId);
 }
 
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {

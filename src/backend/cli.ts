@@ -48,6 +48,7 @@ interface ResolvedCli {
 
 export interface AgentCliInfo extends ResolvedCli {
   source?: "system" | "managed";
+  onRunner?: true;
 }
 
 export interface CodexCliInfo extends AgentCliInfo {
@@ -1737,6 +1738,10 @@ export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
   if (source === "system" && !folders.includes(own)) folders.push(own);
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
+
+export function claudeCommandEnvironment(cli: Pick<AgentCliInfo, "source">): Record<string, string> {
+  return cli.source === "managed" ? { DISABLE_AUTOUPDATER: "1" } : {};
+}
 
 export function cliPathEnvironment(cli: { readonly launchPath?: string }): Record<string, string> {
   if (!cli.launchPath) return {};

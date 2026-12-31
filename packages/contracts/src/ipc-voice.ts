@@ -73,6 +73,7 @@ export const LOCAL_VOICE_MODEL_IDS = [
   "sense-voice-small",
   "zipformer-thai",
   "lomasub-open",
+  "cohere-transcribe-2-nano",
 ] as const;
 export type LocalVoiceModelId = (typeof LOCAL_VOICE_MODEL_IDS)[number];
 
@@ -250,6 +251,15 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     id: "cohere-transcribe-03-2026",
     name: "Cohere Transcribe",
     bytes: 2_888_052_036,
+    supportsLanguage: true,
+    languages: COHERE_TRANSCRIBE_LANGUAGES,
+    livePreview: false,
+  },
+  {
+    kind: "local",
+    id: "cohere-transcribe-2-nano",
+    name: "Cohere Transcribe 2 Nano",
+    bytes: 517_940_087,
     supportsLanguage: true,
     languages: COHERE_TRANSCRIBE_LANGUAGES,
     livePreview: false,

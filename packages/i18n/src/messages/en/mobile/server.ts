@@ -1523,6 +1523,8 @@ export const messages = defineMessages("mobile.server", {
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
   "mobile.server.connectors.whatsapp.sendersLimit": "A number can allow up to {count} contacts and groups.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "This number is paused. To add a group, turn on “{setting}” first.",
   "mobile.server.connectors.whatsapp.senderGroup": "Group",
   "mobile.server.connectors.whatsapp.removeSender": "Remove",
   "mobile.server.connectors.whatsapp.addContact": "Add contact",

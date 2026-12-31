@@ -1201,6 +1201,7 @@ export const messages = {
     "这是最后一个号码，因此 WhatsApp 调度助手及其对话将从 OpenBot 中删除。",
   "mobile.server.connectors.whatsapp.keep": "保持关联",
   "mobile.server.connectors.whatsapp.sendersLimit": "一个号码最多可允许 {count} 个联系人和群组。",
+  "mobile.server.connectors.whatsapp.sendersPaused": "此号码已暂停。要添加群组，请先开启“{setting}”。",
   "mobile.server.connectors.whatsapp.senderGroup": "群组",
   "mobile.server.connectors.whatsapp.removeSender": "移除",
   "mobile.server.connectors.whatsapp.addContact": "添加联系人",

@@ -5949,6 +5949,33 @@ export class MailboxStore {
     return true;
   }, Effect.uninterruptible).bind(this);
 
+  requeueForRun = Effect.fn("MailboxStore.requeueForRun")(function* (
+    this: MailboxStore,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    const requeued = deliveryIds.flatMap((id) => {
+      const delivery = this.#deliveryById(id);
+      return delivery?.status === "starting" || delivery?.status === "running"
+        ? [{ delivery, previous: structuredClone(delivery) }]
+        : [];
+    });
+    if (requeued.length === 0) return;
+    for (const { delivery } of requeued) {
+      Object.assign(delivery, { status: "queued", turnId: null, error: null });
+      delete delivery.steeredAt;
+      this.#changes.deliveryIds.add(delivery.id);
+    }
+    try {
+      this.#persist("delivery.updated");
+    } catch (cause) {
+      for (const { delivery, previous } of requeued) {
+        restoreObject(delivery, previous);
+        this.#changes.deliveryIds.delete(delivery.id);
+      }
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
   requeueForPlan = Effect.fn("MailboxStore.requeueForPlan")(function* (
     this: MailboxStore,
     deliveryId: string,

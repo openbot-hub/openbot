@@ -5,15 +5,15 @@ To add a provider, or to see how a provider signs in on a joined server, read
 
 ## Built-in tool discovery
 
-`agent/tool-catalog.ts` exposes eleven direct tools and three discovery tools to every adapter.
+`agent/tool-catalog.ts` exposes eight direct tools and three discovery tools to every adapter.
 Claude uses its native question tool instead of `ask_user`. The direct tools are `ask_user`,
-`attach_files_to_response`, `list_agents`, `send_message`, `search_memories`, `remember`,
-`forget_memory`, `react_to_user_message`, `request_api_key`, `routine_no_update`, and
-`routine_report_failure`. `generate_image` and `generate_video` are direct tools too: as a
-deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
-`acknowledge_request`, the plan card of **Show the plan before long tasks**, is direct and always loaded for
-Claude: as a deferred tool, agents started long work without it (#37741). Every agent sees it, so its
-description says to call it only when the instructions say that the setting is on.
+`attach_files_to_response`, `start_task`, `message_task`, `search_memories`, `remember`,
+`react_to_user_message`, and `routine_no_update`. OpenCode agents, also a custom agent that runs OpenCode,
+get `list_agents` and `send_message` as direct tools too: OpenCode refuses a call in `execute` to a tool
+that is not listed before OpenBot sees it, and suggests `message_task` for `send_message` (#46617).
+`generate_image`, `generate_video` and `acknowledge_request`, the plan card of **Show the plan before long
+tasks**, are behind `tool_call` since #44696. Before that they were direct: Claude did not find
+`generate_video` and made a video with ffmpeg, and agents started long work without the plan card (#37741).
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its

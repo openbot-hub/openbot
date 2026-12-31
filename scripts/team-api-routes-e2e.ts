@@ -121,6 +121,7 @@ import {
   isWhatsAppWorkingMessageList,
   type LibraryFolderAction,
   LOCAL_VOICE_MODEL_IDS,
+  type MeetModelSettings,
   type LocalVoiceModelId,
   type McpServerAccess,
   type McpServerConfig,
@@ -239,6 +240,12 @@ import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
+import {
+  AGENT_MEET_COHERE_NANO_CAPABILITY,
+  AGENT_MEET_MODEL_CAPABILITY,
+  AGENT_MEET_TINYASR_CAPABILITY,
+  MEET_MODEL_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import {
   AGENT_MEMORY_ARCHIVE_CAPABILITY,
   AGENT_MEMORY_ARCHIVE_ROUTE,
@@ -8682,6 +8689,45 @@ try {
   }
 
   {
+    const meetSettings: MeetModelSettings = {
+      modelId: "cohere-transcribe-2-nano",
+      defaultModelId: "cohere-transcribe-2-nano",
+      available: ["tinyasr", "parakeet-tdt-0.6b-v3", "cohere-transcribe-2-nano"],
+      serverModelName: null,
+    };
+    Object.assign(fakeAgents, { meetEnabled: true, meetModelSettings: () => Effect.succeed(meetSettings) });
+    const read = (...capabilities: string[]) =>
+      call("POST", MEET_MODEL_ROUTE, {
+        token: adaToken,
+        json: { callId: null },
+        capabilities: [AGENT_MEET_MODEL_CAPABILITY, ...capabilities],
+        protocol: TEAM_PROTOCOL_V10,
+      });
+    const oldest = await read();
+    const older = await read(AGENT_MEET_TINYASR_CAPABILITY);
+    const newer = await read(AGENT_MEET_TINYASR_CAPABILITY, AGENT_MEET_COHERE_NANO_CAPABILITY);
+    Object.assign(fakeAgents, { meetEnabled: undefined, meetModelSettings: undefined });
+    check(
+      "a client gets only the Google Meet speech models that it knows, also when the host selected a newer one",
+      [oldest, older, newer].every((answer) => answer.status === 200) &&
+        isDeepStrictEqual(oldest.body, {
+          modelId: "parakeet-tdt-0.6b-v3",
+          defaultModelId: "parakeet-tdt-0.6b-v3",
+          available: ["parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(older.body, {
+          modelId: "tinyasr",
+          defaultModelId: "tinyasr",
+          available: ["tinyasr", "parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(newer.body, meetSettings),
+      [oldest.body, older.body, newer.body],
+    );
+  }
+
+  {
     const v10 = { capabilities: [HOST_VOICE_MODEL_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const route = HOST_VOICE_MODEL_ROUTES;
     const modelOf = (body: Json, modelId: string) =>
@@ -16284,6 +16330,47 @@ try {
         summary(olderClient),
         summary(onlyMineOff),
       ],
+    );
+    const later = Date.now() + 60 * 60_000;
+    const serverMute = (body: Json) =>
+      list(field(body, "exceptions")).find((entry) => field(entry, "scope") === "server");
+    const paused = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: later, phoneOff: true, updatedAt: 500 },
+    });
+    const silent = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "all"), mute: { until: later, silent: true } },
+    });
+    const olderDefaults = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, awayAfterSeconds: 30, updatedAt: 501 },
+    });
+    const olderLevel = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later } },
+    });
+    const olderMute = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later + 1 } },
+    });
+    const wrongPause = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: "later", updatedAt: 502 },
+    });
+    const resumed = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, phoneOff: false, updatedAt: 503 },
+    });
+    check(
+      "A pause and Never are saved, a client that does not send the new fields keeps them, its own mute stays an older mute, and a client that sends them ends them",
+      field(paused.body, "pauses") === true &&
+        field(paused.body, "defaults", "pausedUntil") === later &&
+        field(paused.body, "defaults", "phoneOff") === true &&
+        isDeepStrictEqual(field(serverMute(silent.body) ?? null, "mute"), { until: later, silent: true }) &&
+        field(olderDefaults.body, "defaults", "awayAfterSeconds") === 30 &&
+        field(olderDefaults.body, "defaults", "pausedUntil") === later &&
+        field(olderDefaults.body, "defaults", "phoneOff") === true &&
+        field(serverMute(olderLevel.body) ?? null, "level") === "needs-me" &&
+        isDeepStrictEqual(field(serverMute(olderLevel.body) ?? null, "mute"), { until: later, silent: true }) &&
+        isDeepStrictEqual(field(serverMute(olderMute.body) ?? null, "mute"), { until: later + 1 }) &&
+        wrongPause.status === 400 &&
+        field(resumed.body, "defaults", "pausedUntil") === undefined &&
+        field(resumed.body, "defaults", "phoneOff") === undefined,
+      [paused, silent, olderDefaults, olderLevel, olderMute, wrongPause, resumed].map(summary),
     );
     const options = { protocol: TEAM_PROTOCOL_V10, capabilities: [FOLLOW_UPS_CAPABILITY] };
     const compat = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });

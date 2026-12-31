@@ -196,6 +196,7 @@ import {
 } from "./claude-workspace-sandbox";
 import {
   type AgentCliInfo,
+  claudeCommandEnvironment,
   claudeLeavesOutRefusedTools,
   claudeRestoresUsageTotals,
   claudeTakesNullToolFields,
@@ -235,6 +236,7 @@ import { MAX_RUNS, untakenRunId } from "./message-run-ids";
 import { isQuietLine } from "./messaging/messaging-prompt";
 import { PendingServerRequests } from "./pending-server-requests";
 import type { ProcessLaunch } from "./process-launch";
+import { launchedProcessOutput } from "./process-launch-output";
 import { type ProcessLimitStartError, processLimitStart } from "./process-limit-start";
 import {
   type AccountRateLimitGroupResult,
@@ -1389,6 +1391,14 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
   return settings;
 }
 
+export const claudeMachineSignIn = Effect.fn("claudeMachineSignIn")(function* (
+  environment: Readonly<Record<string, string>>,
+) {
+  const directory = environment.CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  const file = yield* readClaudeSettingsFile(join(directory, "settings.json"));
+  return withoutReplacedGateway(claudeSignInSettings(file), environment);
+});
+
 const CLAUDE_LISTED_MODELS = new Set<string>();
 const CLAUDE_PRO_PLAN = "Claude Pro";
 
@@ -1427,6 +1437,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #userSetup: () => boolean;
   readonly #userSetupDirectory: (() => string | null) | undefined;
   readonly #launchProcess: ProcessLaunch | undefined;
+  readonly onRunner: boolean;
+  readonly commandPlatform: NodeJS.Platform;
+  readonly runnerId: string | undefined;
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
   readonly #compactWindow: (agentId?: string) => number | null;
@@ -1508,6 +1521,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#userSetup = userSetup;
     this.#userSetupDirectory = userSetupDirectory;
     this.#launchProcess = launchProcess;
+    this.onRunner = launchProcess?.remote === true;
+    this.commandPlatform = launchProcess?.platform ?? process.platform;
+    this.runnerId = launchProcess?.runnerId;
     this.#waitsForPerson = waitsForPerson;
     this.#promptSuggestions = promptSuggestions;
     this.#savedApiKey = savedApiKey;
@@ -1603,7 +1619,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #claudeProcessSpawner(stderr: ClaudeStderrTail): ClaudeProcessSpawner {
     if (this.#sdkLaunch.throughWrapper)
       return { spawnClaudeCodeProcess: (options: SpawnOptions) => launchClaudeBatch(options, stderr) };
-    if (PROVIDER_PROCESS_GROUP)
+    if (PROVIDER_PROCESS_GROUP && !this.onRunner)
       return { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) };
     const launchProcess = this.#launchProcess;
     if (!launchProcess) return {};
@@ -2119,7 +2135,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     while (silentChecks < CLAUDE_START_SILENCE_CHECKS) {
       const lastOutputAt = runtime.lastOutputAt;
       yield* Effect.sleep(this.#requestTimeoutMs);
-      const works = runtime.lastOutputAt !== lastOutputAt || runtime.startHooks.size > 0;
+      const works =
+        runtime.lastOutputAt !== lastOutputAt ||
+        runtime.startHooks.size > 0 ||
+        this.#launchProcess?.outputDelayed?.() === true;
       silentChecks = works ? 0 : silentChecks + 1;
     }
   });
@@ -2143,7 +2162,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             latest: Math.min(now, turn.connectionRetry.latest + asleep),
           };
       }
-      if (turn.personRequests > 0 || this.#waitsForPerson(runtime.id, turn.id)) {
+      if (
+        turn.personRequests > 0 ||
+        this.#waitsForPerson(runtime.id, turn.id) ||
+        this.#launchProcess?.outputDelayed?.()
+      ) {
         turn.lastActivityAt = now;
         if (turn.connectionRetry) turn.connectionRetry = { since: now, latest: now };
         continue;
@@ -2771,7 +2794,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     withApiKey: boolean,
     timeoutMs: number,
   ): Effect.fn.Return<DynamicRecord, ProviderClientOperationError> {
-    if (!withApiKey) {
+    if (!withApiKey && !this.onRunner) {
       const environment = { ...claudeEnvironment(this.#cli), ...this.#environment(false) };
       const savedApiKey = this.#savedApiKey?.();
       const stored = yield* savedApiKey
@@ -2785,17 +2808,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     let stdout: unknown;
     let failure: unknown = null;
     const target = cliSpawnTarget(this.#cli.executable, ["auth", "status", "--json"]);
+    const env = { ...claudeEnvironment(this.#cli), ...this.#environment(withApiKey) };
+    const launchProcess = this.onRunner ? this.#launchProcess : undefined;
     try {
       ({ stdout } = providerResult(
         yield* Effect.result(
-          providerCall(() =>
-            execFileAsync(target.command, target.args, {
-              timeout: timeoutMs,
-              maxBuffer: 64 * 1024,
-              windowsVerbatimArguments: target.windowsVerbatimArguments,
-              env: { ...claudeEnvironment(this.#cli), ...this.#environment(withApiKey) },
-            }),
-          ),
+          launchProcess
+            ? launchedProcessOutput(launchProcess, {
+                command: target.command,
+                args: target.args,
+                env,
+                timeoutMs,
+                maxBuffer: 64 * 1024,
+              }).pipe(toProviderClientOperationError)
+            : providerCall(() =>
+                execFileAsync(target.command, target.args, {
+                  timeout: timeoutMs,
+                  maxBuffer: 64 * 1024,
+                  windowsVerbatimArguments: target.windowsVerbatimArguments,
+                  env,
+                }),
+              ),
         ),
       ));
     } catch (error) {
@@ -3157,7 +3190,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const stateDirectory = this.#stateDirectory;
     const userSetup = !config.profileGeneration && this.#userSetup();
     const skillPlugin =
-      config.workspaceOnly && stateDirectory
+      config.workspaceOnly && stateDirectory && !this.onRunner
         ? yield* claudeWorkspaceSkillPlugin(stateDirectory, config.cwd).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
@@ -4168,6 +4201,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...stopped.map(({ cause, tasks }) => lostBackgroundWorkNote(tasks, cause)),
       ...this.#turnContext.take(threadId, params, dropsNotes),
     ];
+    if (this.#launchProcess?.continuesPrompt?.(turnId)) this.#turnContext.resend(threadId);
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
@@ -6228,7 +6262,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
           ? customEndpointBillingText(runtime.customApiHost, runtime.accountSetsApiHost, String(error))
           : null;
-      const turnMessage =
+      const refusedMessage =
         endpointBilling?.full ??
         claudeTurnError(
           error,
@@ -6238,11 +6272,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           turn.authenticationFailed && !turn.accessDenied,
           billing,
         );
+      const signInExpired = sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
+      const turnMessage =
+        this.onRunner && refusedMessage === signInExpired
+          ? sourceText("error.runner.signInExpired", { provider: agentProviderName("claude") })
+          : refusedMessage;
       const configDirectory = this.#configDirectory();
       const folderProblem =
-        signInFailed &&
-        this.#agentEnvironment?.().CLAUDE_CONFIG_DIR === undefined &&
-        turnMessage === sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") })
+        signInFailed && this.#agentEnvironment?.().CLAUDE_CONFIG_DIR === undefined && turnMessage === signInExpired
           ? yield* findClaudeConfigFolderProblem(configDirectory)
           : null;
       const folderMessage = folderProblem ? claudeFolderMessage(folderProblem, configDirectory) : null;
@@ -7206,10 +7243,11 @@ function claudeMcpStartupEnvironment(env: NodeJS.ProcessEnv, resume: boolean): R
 }
 
 function claudeEnvironment(cli: AgentCliInfo): NodeJS.ProcessEnv {
+  if (cli.onRunner) return {};
   return {
     ...process.env,
     ...cliPathEnvironment(cli),
-    ...(cli.source === "managed" ? { DISABLE_AUTOUPDATER: "1" } : {}),
+    ...claudeCommandEnvironment(cli),
   };
 }
 

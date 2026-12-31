@@ -1271,6 +1271,8 @@ export const messages = {
     "これが最後の番号のため、WhatsApp Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.keep": "リンクを維持",
   "mobile.server.connectors.whatsapp.sendersLimit": "1 つの番号で許可できる連絡先とグループは最大 {count} 件です。",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "この番号は一時停止中です。グループを追加するには、先に「{setting}」をオンにしてください。",
   "mobile.server.connectors.whatsapp.senderGroup": "グループ",
   "mobile.server.connectors.whatsapp.removeSender": "削除",
   "mobile.server.connectors.whatsapp.addContact": "連絡先を追加",

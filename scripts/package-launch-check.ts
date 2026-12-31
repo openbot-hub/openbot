@@ -31,6 +31,7 @@ const ON_DEMAND_VOICE_MODELS = [
   "voice/sense-voice-small-int8-2024-07-17",
   "voice/zipformer-thai-2024-06-20",
   "voice/lomasub-open-int8",
+  "voice/cohere-transcribe-2-nano-int8",
   "voice/supertonic-3-int8",
   "voice/pokka-mini-q8",
   "voice/pokka-q8",
