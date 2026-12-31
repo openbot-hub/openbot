@@ -6,14 +6,25 @@ import { type SetStateAction, useCallback } from "react";
 import { AppState } from "react-native";
 import { create } from "zustand";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
-import { outboxChatKey } from "./outbox";
+import type { ChatAttachment } from "../components/use-chat-attachments";
+import {
+  deleteDraftFiles,
+  deleteUnnamedDraftFiles,
+  keepDraftFile,
+  keptFileName,
+  restoreDraftFile,
+} from "./composer-draft-files";
+import { decodeFile, type OutboxFile, outboxChatKey } from "./outbox";
 
 export type ChatDraftTarget = Parameters<typeof outboxChatKey>[0];
 
 interface Draft {
   serverId: string;
   text: string;
+  files?: readonly OutboxFile[];
 }
+
+export type DraftScreen = symbol;
 
 type Drafts = Readonly<Record<string, Draft>>;
 
@@ -27,6 +38,12 @@ interface PendingDraftWrite {
   generation: number;
   file: File;
   payload: string | null;
+}
+
+interface FilesSave {
+  serverId: string;
+  cancelled: boolean;
+  done: Promise<void>;
 }
 
 const SAVE_DELAY_MS = 300;
@@ -45,14 +62,18 @@ let writeGeneration = 0;
 let writeQueue: Promise<void> = Promise.resolve();
 let pendingWrite: PendingDraftWrite | null = null;
 let queuedDrainGeneration: number | null = null;
+const filesSaves = new Map<string, FilesSave>();
+const fileScreens = new Map<string, DraftScreen>();
 
 function draftsFolder(): Directory {
   return new Directory(Paths.document, DRAFTS_FOLDER);
 }
 
 function decodeSavedDraft(draft: unknown): Draft | null {
-  if (!isDynamicRecord(draft) || !isString(draft.serverId) || !isString(draft.text) || !draft.text) return null;
-  return { serverId: draft.serverId, text: draft.text };
+  if (!isDynamicRecord(draft) || !isString(draft.serverId) || !isString(draft.text)) return null;
+  const files = Array.isArray(draft.files) ? draft.files.map(decodeFile).filter((file) => file !== null) : [];
+  if (!draft.text && !files.length) return null;
+  return { serverId: draft.serverId, text: draft.text, ...(files.length ? { files } : {}) };
 }
 
 function decodeSavedDrafts(text: string): Drafts {
@@ -161,6 +182,11 @@ AppState.addEventListener("change", (state) => {
   if (state !== "active" && saveTimer) enqueueDraftsSave();
 });
 
+export function writeComposerDrafts(): Promise<void> {
+  if (saveTimer) enqueueDraftsSave();
+  return writeQueue;
+}
+
 export function openAccountComposerDrafts(account: string | null): void {
   const file = account ? new File(draftsFolder(), `${encodeURIComponent(account)}.json`) : null;
   const previous = savedDrafts;
@@ -176,6 +202,8 @@ export function openAccountComposerDrafts(account: string | null): void {
   pendingWrite = null;
   queuedDrainGeneration = null;
   savedDrafts = null;
+  cancelFilesSaves();
+  fileScreens.clear();
   if (previous && previous.uri !== file?.uri) {
     const previousUri = previous.uri;
     deleteQuietly(previous);
@@ -186,6 +214,7 @@ export function openAccountComposerDrafts(account: string | null): void {
   const saved = file ? readSavedDrafts(file) : { drafts: {}, threads: [] };
   useComposerDrafts.setState(saved ?? { drafts: {}, threads: [] });
   savedDrafts = saved ? file : null;
+  if (saved) deleteUnnamedDraftFiles(Object.values(saved.drafts).flatMap(({ files }) => files ?? []));
 }
 
 function deleteQuietly(entry: File | Directory): void {
@@ -203,6 +232,8 @@ export function deleteSavedComposerDrafts(): void {
   pendingWrite = null;
   queuedDrainGeneration = null;
   folderReady = false;
+  cancelFilesSaves();
+  fileScreens.clear();
   const folder = draftsFolder();
   const folderUri = folder.uri;
   deleteQuietly(folder);
@@ -214,13 +245,17 @@ export function deleteSavedComposerDrafts(): void {
     .catch(() => undefined);
 }
 
+function withDraft(drafts: Drafts, key: string, draft: Draft): Drafts {
+  const { [key]: _previous, ...rest } = drafts;
+  return draft.text || draft.files?.length ? { ...rest, [key]: draft } : rest;
+}
+
 function writeDraft({ serverId }: ChatDraftTarget, key: string, value: SetStateAction<string>): void {
   useComposerDrafts.setState(({ drafts }) => {
     const current = drafts[key]?.text ?? "";
     const text = typeof value === "function" ? value(current) : value;
     if (text === current) return {};
-    const { [key]: _previous, ...rest } = drafts;
-    return { drafts: text ? { ...rest, [key]: { serverId, text } } : rest };
+    return { drafts: withDraft(drafts, key, { ...drafts[key], serverId, text }) };
   });
 }
 
@@ -250,7 +285,98 @@ export function getComposerDraft(chat: ChatDraftTarget): string {
   return useComposerDrafts.getState().drafts[outboxChatKey(chat)]?.text ?? "";
 }
 
+function cancelFilesSaves(serverIds?: ReadonlySet<string>): void {
+  for (const [key, save] of filesSaves) {
+    if (serverIds && !serverIds.has(save.serverId)) continue;
+    save.cancelled = true;
+    filesSaves.delete(key);
+  }
+}
+
+function writeDraftFiles(serverId: string, key: string, files: readonly OutboxFile[]): void {
+  useComposerDrafts.setState(({ drafts }) => {
+    const current = drafts[key]?.files ?? [];
+    if (files.length === current.length && files.every((file, index) => file.fileName === current[index]?.fileName))
+      return {};
+    return { drafts: withDraft(drafts, key, { serverId, text: drafts[key]?.text ?? "", files }) };
+  });
+}
+
+export function saveComposerDraftFiles(
+  chat: ChatDraftTarget,
+  screen: DraftScreen,
+  items: readonly ChatAttachment[],
+  removed: ReadonlySet<string>,
+): void {
+  const key = outboxChatKey(chat);
+  if (fileScreens.get(key) !== screen) return;
+  const without = (names: ReadonlySet<string>) =>
+    (useComposerDrafts.getState().drafts[key]?.files ?? []).filter(({ fileName }) => !names.has(fileName));
+  writeDraftFiles(chat.serverId, key, without(removed));
+  if (!items.length) {
+    filesSaves.delete(key);
+    return;
+  }
+  const save: FilesSave = { serverId: chat.serverId, cancelled: false, done: Promise.resolve() };
+  save.done = Promise.all(items.map((item) => keepDraftFile(item, logSaveFailure))).then((copies) => {
+    const files = copies.filter((file) => file !== null);
+    if (save.cancelled) return deleteDraftFiles(files);
+    if (filesSaves.get(key) !== save) return;
+    filesSaves.delete(key);
+    writeDraftFiles(chat.serverId, key, [...without(new Set(files.map(({ fileName }) => fileName))), ...files]);
+  });
+  filesSaves.set(key, save);
+}
+
+export interface OpenedDraftFiles {
+  sent: ReadonlySet<ChatAttachment>;
+  restored: ChatAttachment[];
+  missing: OutboxFile[];
+}
+
+export function openComposerDraftFiles(
+  chat: ChatDraftTarget,
+  screen: DraftScreen,
+  items: () => readonly ChatAttachment[],
+  editing: boolean,
+): Promise<OpenedDraftFiles> | null {
+  const key = outboxChatKey(chat);
+  fileScreens.set(key, screen);
+  const compare = () => {
+    const files = useComposerDrafts.getState().drafts[key]?.files ?? [];
+    const names = new Set(files.map(({ fileName }) => fileName));
+    const held = new Set(items().map(keptFileName));
+    return {
+      sent: new Set(
+        items().filter((item) => {
+          const name = keptFileName(item);
+          return name !== undefined && !names.has(name);
+        }),
+      ),
+      absent: editing ? [] : files.filter(({ fileName }) => !held.has(fileName)),
+    };
+  };
+  const running = filesSaves.get(key);
+  const now = compare();
+  if (!running && !now.sent.size && !now.absent.length) return null;
+  return (async () => {
+    await running?.done;
+    const { sent, absent } = compare();
+    const restored: ChatAttachment[] = [];
+    const missing: OutboxFile[] = [];
+    for (const file of absent) {
+      const item = await restoreDraftFile(file);
+      if (item) restored.push(item);
+      else missing.push(file);
+    }
+    return { sent, restored, missing };
+  })();
+}
+
 export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
+  cancelFilesSaves(serverIds);
+  const removed = Object.values(useComposerDrafts.getState().drafts).filter(({ serverId }) => serverIds.has(serverId));
+  deleteDraftFiles(removed.flatMap(({ files }) => files ?? []));
   useComposerDrafts.setState(({ drafts, threads }) => {
     const kept = Object.entries(drafts).filter(([, draft]) => !serverIds.has(draft.serverId));
     const keptThreads = threads.filter((thread) => !serverIds.has(thread.serverId));

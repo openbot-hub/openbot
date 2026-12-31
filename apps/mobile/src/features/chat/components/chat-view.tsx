@@ -429,6 +429,7 @@ export function ChatView({
     undefined,
     () => workspace().attachmentSupport(target.serverId),
     () => workspace().attachmentLimit(target.serverId),
+    { chat: draftChat, focused: isFocused, editing: () => editedMessages.current.size > 0 },
   );
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
@@ -1102,6 +1103,7 @@ export function ChatView({
       setDraft("");
       const submitted = questionForm.answerText(mentionDraft(body).text);
       for (const id of takeEditedMessages()) void outbox.cancel(id);
+      attachments.clear();
       return submitted;
     }
 

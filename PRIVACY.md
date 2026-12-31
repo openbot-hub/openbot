@@ -3754,9 +3754,11 @@ not store channel chats or make routing decisions. This feature adds no mobile c
 
 ## Mobile queue drafts
 
-A phone stores the text that you typed in each chat but did not send in a file in its own
-application storage, so it can show that text again after the app stops. The file stays on the
-phone. Sign-out, session expiry, a change of account and server removal delete it.
+A phone stores the text that you typed in each chat but did not send, and a copy of each file that
+you attached to it, in its own application storage, so it can show them again after you leave the
+chat or the app stops. They stay on the phone. Sign-out, session expiry, a change of account and
+server removal delete them. After you send the message or remove a file, the next start of the app
+deletes the copy of that file.
 
 A phone stores the text and attachment references of an active queue edit in its secure local
 storage, and keeps a copy of each file the edit adds in its own application storage, so it can
