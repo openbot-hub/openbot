@@ -29,9 +29,14 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
 process.env.OPENBOT_CODEX_PATH = join(root, "codex");
 process.env.OPENBOT_CLAUDE_PATH = join(root, "claude");
+process.env.OPENBOT_PI_PATH = join(root, "pi");
+process.env.OPENBOT_MUSE_PATH = join(root, "muse");
+process.env.PI_CODING_AGENT_DIR = join(home, ".pi");
 mkdirSync(home, { recursive: true });
 await writeFile(process.env.OPENBOT_CODEX_PATH, "#!/bin/sh\necho 'codex-cli 0.178.0'\n", { mode: 0o755 });
 await writeFile(process.env.OPENBOT_CLAUDE_PATH, "#!/bin/sh\necho '2.1.326 (Claude Code)'\n", { mode: 0o755 });
+await writeFile(process.env.OPENBOT_PI_PATH, "#!/bin/sh\necho '1.12.0'\n", { mode: 0o755 });
+await writeFile(process.env.OPENBOT_MUSE_PATH, "#!/bin/sh\necho 'muse 1.0.0'\n", { mode: 0o755 });
 
 const WAIT_LIMIT_MS = 6_000;
 const LONG_TIMER_MS = 60_000;
@@ -54,14 +59,19 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { THREAD_TITLE_MARKER } = await import("../src/backend/agent/thread-title");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const BIG = "gpt-6.3-astra";
 const MIDDLE = "gpt-5.6-sol";
 const SMALL = "gpt-6-luna";
 const OPUS = "claude-opus-5-5";
+const SPARK = "muse-spark";
+const ENDPOINT = "lab/local-model";
 const MODELS: Partial<Record<AgentProvider, string[]>> = {
   codex: [BIG, MIDDLE, SMALL],
   claude: [OPUS],
+  pi: [ENDPOINT],
+  muse: [SPARK],
 };
 const EFFORTS = {
   defaultReasoningEffort: "medium",
@@ -208,7 +218,18 @@ const clients = new Map<AgentProvider, StandIn>();
 const everyClient: StandIn[] = [];
 const events: AgentEvent[] = [];
 
+const LAB = {
+  id: "lab",
+  name: "Lab",
+  baseUrl: "http://127.0.0.1:9/v1",
+  apiKey: "lab-key",
+  headers: [],
+  models: [{ id: "local-model", name: "Local model", contextWindow: 262_144 }],
+  harness: "pi" as const,
+};
+
 async function startService(finishCheck = false) {
+  const providers: AgentProvider[] = ["codex", "claude", ...(finishCheck ? (["pi", "muse"] as const) : [])];
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
@@ -218,7 +239,8 @@ async function startService(finishCheck = false) {
     browser: idleAgentBrowser,
     preferredProvider: "codex",
     finishCheck,
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "claude"),
+    offProviders: AGENT_PROVIDERS.filter((provider) => !providers.includes(provider)),
+    ...(finishCheck ? { credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [LAB] } } : {}),
     clientFactory: (provider) => {
       const client = new StandIn(provider);
       clients.set(provider, client);
@@ -1037,25 +1059,46 @@ try {
     await runCauseEffect(service.stop());
     database.close();
     ({ database, store, service } = await startService(true));
-    const sideRequest = (from: number, marker: string) =>
-      waitFor(`the request with "${marker}"`, () => turns.slice(from).find((turn) => turn.text.includes(marker)));
+    const sideRequest = async (name: string, marker: string) => {
+      const mark = `${CHECKED_WORK}-${name}`;
+      const { provider, model } = await waitFor(`the request with "${marker}" for ${mark}`, () =>
+        turns.find((turn) => turn.text.includes(marker) && turn.text.includes(mark)),
+      );
+      return `${provider} ${model}`;
+    };
     const onOpus = `claude ${OPUS}`;
-    const modelOf = ({ provider, model }: Turn) => `${provider} ${model}`;
+    const onSmall = `codex ${SMALL}`;
+    const checkedRoutine = async (name: string, model: RoutineModelChoice) => {
+      const routineId = createRoutine(`${CHECKED_WORK}-${name}`);
+      setModel(routineId, model);
+      await run(routineId, `${CHECKED_WORK}-${name}`);
+      return sideRequest(name, FINISH_CHECK_MARKER);
+    };
 
-    let from = turns.length;
     const { taskId } = await startThread(`${CHECKED_WORK}-THREAD`, opusMedium);
-    assert.equal(modelOf(await sideRequest(from, THREAD_TITLE_MARKER)), onOpus);
-    assert.equal(modelOf(await sideRequest(from, FINISH_CHECK_MARKER)), onOpus);
+    assert.equal(await sideRequest("THREAD", THREAD_TITLE_MARKER), onOpus);
+    assert.equal(await sideRequest("THREAD", FINISH_CHECK_MARKER), onOpus);
+    assert.equal(await checkedRoutine("ROUTINE", opusMedium), onOpus);
 
-    const routineId = createRoutine(`${CHECKED_WORK}-ROUTINE`);
-    setModel(routineId, opusMedium);
-    from = turns.length;
-    await run(routineId, `${CHECKED_WORK}-ROUTINE`);
-    assert.equal(modelOf(await sideRequest(from, FINISH_CHECK_MARKER)), onOpus);
-
-    from = turns.length;
     await startThread(`${CHECKED_WORK}-FOLLOWS`);
-    assert.equal(modelOf(await sideRequest(from, FINISH_CHECK_MARKER)), `codex ${SMALL}`);
+    assert.equal(await sideRequest("FOLLOWS", FINISH_CHECK_MARKER), onSmall);
+
+    const onEndpoint = { provider: "pi", model: ENDPOINT, reasoningEffort: "medium" } as const;
+    const onMuse = { provider: "muse", model: SPARK, reasoningEffort: "medium" } as const;
+    for (const [name, model] of [
+      ["ENDPOINT", onEndpoint],
+      ["MUSE", onMuse],
+    ] as const) {
+      const started = await startThread(`${CHECKED_WORK}-${name}`, model);
+      assert.equal(started.ran, `${model.provider} ${model.model} medium`);
+      assert.equal(
+        await sideRequest(name, THREAD_TITLE_MARKER),
+        onSmall,
+        `${name}: the agent's model names the thread.`,
+      );
+      assert.equal(await sideRequest(name, FINISH_CHECK_MARKER), onSmall, `${name}: the agent's model checks.`);
+      assert.equal(await checkedRoutine(`RUN-${name}`, model), onSmall, `${name}: the agent's model checks the run.`);
+    }
 
     await runCauseEffect(
       service.updateAgent({
@@ -1064,9 +1107,8 @@ try {
       }),
     );
     limited.add(OPUS);
-    from = turns.length;
     await inThread(taskId, `${CHECKED_WORK}-BACKUP`);
-    assert.equal(modelOf(await sideRequest(from, FINISH_CHECK_MARKER)), `codex ${SMALL}`);
+    assert.equal(await sideRequest("BACKUP", FINISH_CHECK_MARKER), onSmall);
     limited.delete(OPUS);
   });
   report.passed = true;

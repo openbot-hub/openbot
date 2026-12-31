@@ -5783,7 +5783,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #sideRequestAgent(agentId: string, taskId: string | null): AgentSummary | undefined {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
     const lane = this.#laneOfTask(taskId);
-    return agent && lane ? lane.models.lastRunAgent(agent, lane.key, lane.threadId) : agent;
+    const run = agent && lane ? lane.models.lastRunAgent(agent, lane.key, lane.threadId) : agent;
+    return run && this.#takesSideRequests(run) ? run : agent;
+  }
+
+  #takesSideRequests(run: AgentSummary): boolean {
+    const model = checkModel(run, this.agentModels(run));
+    return providerRunsToolless(run.provider) && !(model && this.#sharesAgentEndpointCache(run, model));
   }
 
   #sideRequestsShareEndpointCache(agentId: string, taskId: string | null): boolean {

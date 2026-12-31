@@ -497,7 +497,8 @@ how a thread's run resolves its model, waits at a limit, uses a backup and handl
 
 The finish check, its related checks and the title request of a thread or routine use the model that ran it
 (`AgentService.#sideRequestAgent`, #46359), with the same rules as the agent's main chat: a cheaper known model when
-there is one, and no request on its own custom endpoint model. Before, they used the agent's model, so a local
+there is one. When that model takes no such request (Muse refuses it, and a custom endpoint saved in OpenBot gets
+none, #35206), the agent's model answers. Before, they used the agent's model, so a local
 server with one loaded model changed the model or the check ended with no answer.
 
 A person makes the choice when the thread starts or later. An agent makes it with the optional
