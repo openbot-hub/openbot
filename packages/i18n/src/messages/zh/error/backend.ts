@@ -431,6 +431,14 @@ export const messages = {
     "{provider} 无法连接到 MCP 服务器 {name}。请在 市场、应用 中打开 {name}，确认地址正确并且服务器正在运行。然后开始新的聊天再试一次。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} 已连接到 MCP 服务器 {name}，但没有获得可用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本。请等待一分钟，然后发送一条新消息。",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为该服务器拒绝了访问。请在 市场、应用 中打开它，重新登录或检查密钥。你的账号可能无法使用此服务器。",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为 OpenBot 无法续期登录。如果此警告再次出现，请在 市场、应用 中打开该服务器，选择“退出登录”，然后重新登录。",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为其地址没有返回可用的响应。请在 市场、应用 中打开该服务器并检查地址。",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因此其工具不可用。{provider} 会在之后的消息中重试。如果此警告再次出现，使用其他提供商的智能体或许可以使用该服务器。",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为它不接受该服务器的某个响应。新建聊天无法解决此问题。使用其他提供商的智能体或许可以使用它。",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

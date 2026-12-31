@@ -534,6 +534,14 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht erreichen. Öffne {name} unter Marketplace, Apps und prüfe, ob die Adresse stimmt und der Server läuft. Starte dann einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} hat den MCP-Server {name} erreicht, aber keine nutzbare Werkzeugliste erhalten. Prüfe, ob die App, die den Server ausführt, geöffnet, bereit und aktuell ist. Warte eine Minute und sende dann eine neue Nachricht.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil der Server den Zugriff abgelehnt hat. Öffne ihn unter Marketplace, Apps und melde dich neu an oder prüfe den Schlüssel. Dein Konto darf ihn womöglich nicht nutzen.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil OpenBot die Anmeldung nicht erneuern konnte. Kommt diese Warnung wieder, öffne den Server unter Marketplace, Apps, wähle Abmelden und melde dich neu an.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil seine Adresse keine brauchbare Antwort gab. Öffne den Server unter Marketplace, Apps und prüfe die Adresse.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, daher fehlen seine Tools. {provider} versucht es bei einer späteren Nachricht erneut. Kommt diese Warnung wieder, kann ihn womöglich ein Agent eines anderen Anbieters nutzen.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kann den MCP-Server {name} nicht nutzen, weil es eine Antwort des Servers nicht akzeptiert. Ein neuer Chat hilft nicht. Agenten anderer Anbieter können ihn womöglich nutzen.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

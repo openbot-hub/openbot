@@ -469,6 +469,14 @@ export const messages = {
     "تعذّر على {provider} الوصول إلى خادم MCP {name}. افتح {name} في المتجر، التطبيقات، وتأكد من أن عنوانه صحيح وأن الخادم يعمل. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.mcpServerNoToolListInProvider":
     "وصل {provider} إلى خادم MCP {name}، لكنه لم يحصل على قائمة أدوات يمكنه استخدامها. تأكد من أن التطبيق الذي يشغّل الخادم مفتوح وجاهز ومحدّث. انتظر دقيقة، ثم أرسل رسالة جديدة.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن الخادم رفض الوصول. افتحه في المتجر، التطبيقات، وسجّل الدخول من جديد أو تحقق من مفتاحه. ربما لا يستطيع حسابك استخدام هذا الخادم.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن OpenBot لم يتمكن من تجديد تسجيل الدخول. إذا ظهر هذا التحذير مجددًا، فافتح الخادم في المتجر، التطبيقات، واختر تسجيل الخروج، ثم سجّل الدخول من جديد.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن عنوانه لم يُرجع إجابة صالحة. افتح الخادم في المتجر، التطبيقات، وتحقق من عنوانه.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لذا أدواته غير متاحة. سيحاول {provider} مرة أخرى مع رسالة لاحقة. إذا ظهر هذا التحذير مجددًا، فقد يتمكن وكيل يستخدم مزوّدًا آخر من استخدام الخادم.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل إحدى إجابات الخادم. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

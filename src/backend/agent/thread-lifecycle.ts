@@ -117,6 +117,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { isPeerMcpServer } from "./mcp-task-access";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import type { MissingChatTools } from "./missing-chat-tools";
+import { codexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
 import { isProviderTimeout } from "./provider-status";
 import { newestFiles, REFUSED_SOUND_NOTE, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
@@ -923,7 +924,10 @@ export class ThreadLifecycle {
     if (inVain || refreshPending) this.#promisedChatTools.set(key, { threadId, config, refreshes, tools, inVain });
     const allTools = tools.length === usable.length;
     if (chat === "starting" || (chat === "retrying" && !inVain)) return { state: "starting", tools, allTools };
-    return { state: refreshPending && !inVain ? "next_message" : "missing", tools, allTools };
+    if (refreshPending && !inVain) return { state: "next_message", tools, allTools };
+    const error = isMcpStart(chat) ? (client.mcpStartError?.(externalThreadId, found.serverKey) ?? null) : null;
+    const startReason = error === null ? undefined : codexMcpFailureText(codexMcpFailureKind(error), config.name);
+    return { state: "missing", tools, allTools, ...(startReason ? { startReason } : {}) };
   }).bind(this);
 
   readonly forgetKeptToolPromises = Effect.fn("ThreadLifecycle.forgetKeptToolPromises")(function* (

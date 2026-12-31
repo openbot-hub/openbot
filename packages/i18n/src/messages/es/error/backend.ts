@@ -514,6 +514,14 @@ export const messages = {
     "{provider} no pudo conectar con el servidor MCP {name}. Abre {name} en Marketplace, Apps, y comprueba que su dirección es correcta y que el servidor está en marcha. Luego inicia un chat nuevo para intentarlo de nuevo.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} se conectó al servidor MCP {name}, pero no recibió una lista de herramientas utilizable. Comprueba que la app que ejecuta el servidor esté abierta, lista y actualizada. Espera un minuto y envía un mensaje nuevo.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} no pudo iniciar el servidor MCP {name} porque el servidor denegó el acceso. Ábrelo en Marketplace, Apps, e inicia sesión de nuevo o revisa su clave. Quizá tu cuenta no pueda usar este servidor.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} no pudo iniciar el servidor MCP {name} porque OpenBot no pudo renovar la sesión. Si vuelve este aviso, abre el servidor en Marketplace, Apps, elige Cerrar sesión e inicia sesión de nuevo.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} no pudo iniciar el servidor MCP {name} porque su dirección no dio una respuesta válida. Abre el servidor en Marketplace, Apps, y revisa su dirección.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} no pudo iniciar el servidor MCP {name}, así que sus herramientas no están disponibles. {provider} lo intentará de nuevo con otro mensaje. Si vuelve este aviso, quizá pueda usarlo un agente con otro proveedor.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} no puede usar el servidor MCP {name} porque no acepta una respuesta del servidor. Un chat nuevo no lo resuelve. Los agentes con otros proveedores quizá puedan usarlo.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

@@ -500,6 +500,14 @@ export const messages = {
     "{provider} nie może połączyć się z serwerem MCP {name}. Otwórz {name} w Marketplace, Aplikacje, i sprawdź, czy adres jest poprawny i czy serwer działa. Potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} połączył się z serwerem MCP {name}, ale nie otrzymał listy narzędzi, których może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna. Odczekaj minutę i wyślij nową wiadomość.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ serwer odmówił dostępu. Otwórz go w Marketplace, Aplikacje i zaloguj się ponownie lub sprawdź klucz. Twoje konto może nie mieć dostępu do tego serwera.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ OpenBot nie mógł odnowić logowania. Jeśli to ostrzeżenie wróci, otwórz serwer w Marketplace, Aplikacje, wybierz Wyloguj się i zaloguj się ponownie.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ jego adres nie zwrócił użytecznej odpowiedzi. Otwórz serwer w Marketplace, Aplikacje i sprawdź adres.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, więc jego narzędzia są niedostępne. {provider} spróbuje ponownie przy późniejszej wiadomości. Jeśli to ostrzeżenie wróci, być może użyje go agent z innym dostawcą.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} nie może użyć serwera MCP {name}, bo nie akceptuje odpowiedzi serwera. Nowy czat nie pomoże. Agenci z innymi dostawcami mogą być w stanie go użyć.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

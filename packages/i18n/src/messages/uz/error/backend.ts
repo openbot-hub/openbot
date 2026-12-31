@@ -511,6 +511,14 @@ export const messages = {
     "{provider} {name} MCP serveriga ulana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching va uning manzili toʻgʻriligini hamda server ishlayotganini tekshiring. Soʻng qayta urinish uchun yangi chat boshlang.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} {name} MCP serveriga ulandi, lekin foydalanishi mumkin boʻlgan vositalar roʻyxatini olmadi. Serverni ishga tushiradigan ilova ochiq, tayyor va yangilanganligini tekshiring. Bir daqiqa kuting, soʻng yangi xabar yuboring.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "Server ruxsat bermagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Uni Marketplace, Ilovalar boʻlimida oching va qayta kiring yoki kalitini tekshiring. Hisobingiz bu serverdan foydalana olmasligi mumkin.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "OpenBot kirishni yangilay olmagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Bu ogohlantirish yana chiqsa, serverni Marketplace, Ilovalar boʻlimida oching, Chiqish bandini tanlang va qayta kiring.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "Manzil yaroqli javob bermagani sababli {provider} {name} MCP serverini ishga tushira olmadi. Serverni Marketplace, Ilovalar boʻlimida oching va manzilini tekshiring.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} {name} MCP serverini ishga tushira olmadi, shuning uchun uning vositalari mavjud emas. {provider} keyingi xabarlardan birida qayta urinadi. Bu ogohlantirish yana chiqsa, undan boshqa provayderdagi agent foydalana olar.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} server javobini qabul qilmagani sababli {name} MCP serveridan foydalana olmaydi. Yangi chat yordam bermaydi. Boshqa provayderlardagi agentlar undan foydalana olishi mumkin.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

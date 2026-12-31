@@ -346,7 +346,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #userInputs = new Map<string, Set<string>>();
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, { deferred: Deferred.Deferred<void>; resumes: boolean }>();
-  readonly #failedMcpServers = new Map<string, Set<string>>();
+  readonly #failedMcpServers = new Map<string, Map<string, string>>();
   readonly #mcpReloadRetries = new Map<string, McpRetry>();
   readonly #closedMcpServers = new Map<string, Map<string, McpRetry>>();
   readonly #primedMcpThreads = new Set<string>();
@@ -748,7 +748,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (!primed) return;
-    const failed = [...(this.#failedMcpServers.get(threadId) ?? [])];
+    const failed = [...(this.#failedMcpServers.get(threadId)?.keys() ?? [])];
     const servers = failed.filter((name) => !this.#closedMcpServerWaits(threadId, name));
     if (servers.length === 0) return;
     const retry = this.#mcpReloadRetries.get(threadId);
@@ -849,15 +849,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         getString(params, "failureReason") === "reauthenticationRequired" ||
         isMcpSignInDiagnostic(getString(params, "error") ?? "");
       this.#noteMcpStartup(threadId, name, needsSignIn ? "sign-in" : "failed");
-      this.#addFailedMcpServer(threadId, name);
+      const error = getString(params, "error") ?? "";
+      this.#addFailedMcpServer(threadId, name, needsSignIn ? sourceText("error.backend.mcpSignInRequired") : error);
       return;
     }
     if (status === "ready") this.#removeFailedMcpServer(threadId, name);
   }
 
-  #addFailedMcpServer(threadId: string, name: string): void {
-    const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
-    failed.add(name);
+  mcpStartError(threadId: string, serverKey: string): string | null {
+    return this.#failedMcpServers.get(threadId)?.get(serverKey) ?? null;
+  }
+
+  #addFailedMcpServer(threadId: string, name: string, error: string): void {
+    const failed = this.#failedMcpServers.get(threadId) ?? new Map<string, string>();
+    failed.set(name, error);
     this.#failedMcpServers.set(threadId, failed);
   }
 
@@ -887,7 +892,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (!codexMcpConnectionClosed(item)) return;
-    this.#addFailedMcpServer(threadId, name);
+    this.#addFailedMcpServer(threadId, name, "");
     if (this.#closedMcpServerWaits(threadId, name)) return;
     const closed = this.#closedMcpServers.get(threadId) ?? new Map<string, McpRetry>();
     closed.set(name, nextMcpRetry(closed.get(name)));

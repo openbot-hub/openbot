@@ -464,6 +464,14 @@ export const messages = {
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת סירב לגישה. יש לפתוח אותו בחנות, אפליקציות, ולהתחבר שוב או לבדוק את המפתח שלו. ייתכן שהחשבון שלך לא יכול להשתמש בשרת הזה.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא הצליח לחדש את ההתחברות. אם האזהרה חוזרת, יש לפתוח את השרת בחנות, אפליקציות, לבחור התנתקות ולהתחבר שוב.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי הכתובת שלו לא החזירה תשובה שמישה. יש לפתוח את השרת בחנות, אפליקציות, ולבדוק את הכתובת שלו.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן הכלים שלו לא זמינים. {provider} ינסה שוב בהודעה מאוחרת יותר. אם האזהרה חוזרת, ייתכן שסוכן עם ספק אחר יכול להשתמש בשרת.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

@@ -486,6 +486,14 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not reach the MCP server {name}. Open {name} in Marketplace, Apps, and make sure that its address is correct and that the server is running. Then start a new chat to try again.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} reached the MCP server {name}, but got no list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date. Wait a minute, then send a new message.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} could not start the MCP server {name}, because the server refused access. Open it in Marketplace, Apps, and sign in again or check its key. Your account possibly cannot use this server.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} could not start the MCP server {name}, because OpenBot could not renew the sign-in. If this warning comes back, open the server in Marketplace, Apps, choose Sign out, and sign in again.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} could not start the MCP server {name}, because its address did not give a usable answer. Open the server in Marketplace, Apps, and check its address.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} could not start the MCP server {name}, so its tools are not available. {provider} tries again with a later message. If this warning comes back, an agent with another provider can possibly use the server.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} cannot use the MCP server {name}, because it does not accept an answer of the server. A new chat does not help. Agents with other providers can possibly use it.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

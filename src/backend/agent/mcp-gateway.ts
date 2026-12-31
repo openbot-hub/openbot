@@ -90,11 +90,21 @@ import {
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
-import type { CodexMcpFailureKind } from "./provider-diagnostics";
+import { type CodexMcpFailureKind, codexMcpFailureText } from "./provider-diagnostics";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
 const REFUSED_LIST_CHECK_MS = 15_000;
+const CODEX_START_REASONS: ReadonlySet<CodexMcpFailureKind> = new Set([
+  "access_refused",
+  "sign_in_not_renewed",
+  "address_unusable",
+]);
+const LASTING_CODEX_FAILURES: ReadonlySet<CodexMcpFailureKind> = new Set([
+  ...CODEX_START_REASONS,
+  "refused_list",
+  "refused_answer",
+]);
 
 export interface TestMcpServerOptions {
   interactive?: boolean;
@@ -335,8 +345,21 @@ export class McpGateway {
 
   recordFailedStart(config: McpServerConfig, codexKind?: CodexMcpFailureKind): void {
     this.#providerFailedStarts.add(config.id);
-    if (codexKind === "refused_list" || codexKind === "refused_answer")
+    if (codexKind === undefined) return;
+    if (LASTING_CODEX_FAILURES.has(codexKind))
       this.#codexRefusals.set(config.id, { config: savedFingerprint(config), kind: codexKind });
+    else this.#forgetStartReason(config.id);
+  }
+
+  #forgetStartReason(mcpServerId: string): void {
+    if (CODEX_START_REASONS.has(this.#codexRefusals.get(mcpServerId)?.kind ?? "failed"))
+      this.#codexRefusals.delete(mcpServerId);
+  }
+
+  #startNote(config: McpServerConfig): { providerNote?: string } {
+    const start = this.#codexRefusals.get(config.id);
+    if (!start || !CODEX_START_REASONS.has(start.kind) || start.config !== savedFingerprint(config)) return {};
+    return { providerNote: this.redact(codexMcpFailureText(start.kind, config.name)) };
   }
 
   recordCodexStart(config: McpServerConfig): void {
@@ -651,7 +674,7 @@ export class McpGateway {
     return {
       toolCount: outcome.toolCount,
       error,
-      ...(error === null ? this.#providerNote(config, outcome) : {}),
+      ...(error === null ? { ...this.#startNote(config), ...this.#providerNote(config, outcome) } : {}),
     };
   });
 
@@ -856,7 +879,10 @@ export class McpGateway {
       for (const config of signedIn) this.#reconnect(config.id);
       yield* this.#hooks.refreshAllAgentRuntimes("after-background-work");
       const signedInAt = performance.now();
-      for (const config of signedIn) this.#signedInAt.set(config.id, signedInAt);
+      for (const config of signedIn) {
+        this.#signedInAt.set(config.id, signedInAt);
+        this.#forgetStartReason(config.id);
+      }
     }
     if (resource !== null) {
       if (result.error === null) this.#signInFailures.delete(resource);

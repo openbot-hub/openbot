@@ -517,6 +517,14 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat de server de toegang weigerde. Open de server in Marktplaats, Apps, en log opnieuw in of controleer de sleutel. Je account kan deze server mogelijk niet gebruiken.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat OpenBot de aanmelding niet kon vernieuwen. Komt deze waarschuwing terug, open de server dan in Marktplaats, Apps, kies Uitloggen en log opnieuw in.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat het adres geen bruikbaar antwoord gaf. Open de server in Marktplaats, Apps, en controleer het adres.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, dus de tools zijn niet beschikbaar. {provider} probeert het bij een later bericht opnieuw. Komt deze waarschuwing terug, dan kan een agent met een andere provider dat mogelijk wel.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

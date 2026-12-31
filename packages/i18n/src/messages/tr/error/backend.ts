@@ -490,6 +490,14 @@ export const messages = {
     "{provider}, {name} MCP sunucusuna ulaşamadı. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve adresin doğru olduğunu ve sunucunun çalıştığını kontrol edin. Ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}, {name} MCP sunucusuna ulaştı ancak kullanabileceği bir araç listesi alamadı. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin. Bir dakika bekleyin, ardından yeni bir mesaj gönderin.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider}, {name} MCP sunucusunu başlatamadı, çünkü sunucu erişimi reddetti. Sunucuyu Pazar yeri, Uygulama listesi bölümünde açıp yeniden oturum açın veya anahtarını kontrol edin. Hesabınız bu sunucuyu kullanamıyor olabilir.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider}, {name} MCP sunucusunu başlatamadı, çünkü OpenBot oturumu yenileyemedi. Bu uyarı yine çıkarsa sunucuyu Pazar yeri, Uygulama listesi bölümünde açın, Oturumu kapat'ı seçin ve yeniden oturum açın.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider}, {name} MCP sunucusunu başlatamadı, çünkü adresi kullanılabilir bir yanıt vermedi. Sunucuyu Pazar yeri, Uygulama listesi bölümünde açın ve adresini kontrol edin.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider}, {name} MCP sunucusunu başlatamadı, bu yüzden araçları kullanılamıyor. {provider} sonraki bir mesajda yeniden dener. Bu uyarı yine çıkarsa başka bir sağlayıcıyı kullanan bir ajan sunucuyu kullanabilir.",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider}, sunucunun bir yanıtını kabul etmediği için {name} MCP sunucusunu kullanamıyor. Yeni bir sohbet işe yaramaz. Diğer sağlayıcıları kullanan ajanlar onu kullanabilir.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
