@@ -9,11 +9,11 @@ const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAE
 export const BLOCKED_IMAGE_STYLE = [
   "<style>",
   `:root:root:not([${PROBE_ATTR}]) img:not([src]){display:none!important}`,
-  `[${FALLBACK_ATTR}]{margin-inline-end:.5em;font-size:max(1em,13px);line-height:1.4;white-space:normal;overflow-wrap:normal;word-break:normal}`,
-  `[${FALLBACK_ATTR}=link]{color:#64748b;font-weight:600;text-decoration:underline}`,
+  `:root:root [${FALLBACK_ATTR}]{margin-inline-end:.5em;font-size:max(1em,13px)!important;line-height:1.4!important;white-space:normal!important;overflow-wrap:normal!important;word-break:normal!important}`,
+  `:root:root [${FALLBACK_ATTR}=link]{color:#64748b!important;font-weight:600!important;text-decoration:underline!important}`,
   "@keyframes openbot-inline-fallback{from{visibility:hidden}}",
-  `[${INLINE_FALLBACK_ATTR}]{animation:openbot-inline-fallback 1s step-end}`,
-  `img[src]+[${INLINE_FALLBACK_ATTR}]{display:none!important}`,
+  `:root:root [${INLINE_FALLBACK_ATTR}]{animation:openbot-inline-fallback 1s step-end}`,
+  `:root:root img[src]+[${INLINE_FALLBACK_ATTR}]{display:none!important}`,
   "</style>",
 ].join("");
 
@@ -40,7 +40,23 @@ function containingBlockWidth(image: HTMLImageElement, view: Window): number {
   while (node && view.getComputedStyle(node).display === "inline") {
     node = node.parentElement;
   }
-  return node?.getBoundingClientRect().width ?? 0;
+  if (!node) return 0;
+  const style = view.getComputedStyle(node);
+  const chrome =
+    (parsePx(style.paddingLeft) ?? 0) +
+    (parsePx(style.paddingRight) ?? 0) +
+    (parsePx(style.borderLeftWidth) ?? 0) +
+    (parsePx(style.borderRightWidth) ?? 0);
+  return Math.max(0, node.getBoundingClientRect().width - chrome);
+}
+
+function isHiddenInTree(image: HTMLImageElement, view: Window): boolean {
+  let node: Element | null = image;
+  while (node) {
+    if (view.getComputedStyle(node).display === "none") return true;
+    node = node.parentElement;
+  }
+  return false;
 }
 
 function isSmallImage(image: HTMLImageElement, view: Window): boolean {
@@ -66,21 +82,34 @@ export function prepareBlockedImages(page: Document, view: Window): void {
   const images = [...page.querySelectorAll<HTMLImageElement>("img:not([src])")];
   if (images.length === 0) return;
 
-  const candidates = images.map((element) => ({
+  const savedDisplays = images.map((element) => ({
     element,
-    small: isSmallImage(element, view),
+    value: element.style.getPropertyValue("display"),
+    priority: element.style.getPropertyPriority("display"),
+  }));
+  for (const { element } of savedDisplays) {
+    element.style.setProperty("display", "none", "important");
+  }
+
+  const candidates = savedDisplays.map((entry) => ({
+    ...entry,
+    small: isSmallImage(entry.element, view),
   }));
 
   const root = page.documentElement;
   root.setAttribute(PROBE_ATTR, "");
+  for (const { element, value, priority } of candidates) {
+    if (value) element.style.setProperty("display", value, priority);
+    else element.style.removeProperty("display");
+  }
   const visible = candidates
+    .filter(({ element }) => !isHiddenInTree(element, view))
     .map((item) => ({
       ...item,
       display: view.getComputedStyle(item.element).display,
       alt: item.element.alt.trim(),
       link: item.element.closest("a[href]"),
-    }))
-    .filter((item) => item.display !== "none");
+    }));
   root.removeAttribute(PROBE_ATTR);
 
   const emptyLinks = new Set<Element>();
@@ -91,14 +120,18 @@ export function prepareBlockedImages(page: Document, view: Window): void {
     if (!item.small && item.alt) linksWithPrimaryAlt.add(item.link);
   }
 
-  for (const { element, small, display, alt, link } of visible) {
+  for (const { element, small, display, value, priority, alt, link } of visible) {
     const imageOnlyLink = link !== null && emptyLinks.has(link);
     const needsLinkLabel = Boolean(alt) && imageOnlyLink && !linksWithPrimaryAlt.has(link);
+    const inline = element.hasAttribute(EMAIL_CID_ATTRIBUTE);
     if (small && !needsLinkLabel) {
       element.src = TRANSPARENT_PIXEL;
+      if (!inline) element.alt = "";
       continue;
     }
-    const inline = element.hasAttribute(EMAIL_CID_ATTRIBUTE);
+    if (inline && priority === "important" && value) {
+      element.style.setProperty("display", value);
+    }
     if (alt) {
       const span = page.createElement("span");
       span.setAttribute(FALLBACK_ATTR, imageOnlyLink ? "link" : "");

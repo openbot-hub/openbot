@@ -13,6 +13,7 @@ const TEST_SVG =
 const EXPECTED_LABELS = [
   "Northwind Status",
   "Security banner",
+  "Hero banner",
   "Open alert",
   "Audit log",
   "Full report",
@@ -30,6 +31,7 @@ const REMOTE_FILES = [
   "cta.png",
   "docs.png",
   "env.png",
+  "hero.png",
   "repo.png",
   "status.png",
   "track.gif",
@@ -92,7 +94,7 @@ async function verifyBlockedLink(page: Page) {
       document.documentElement.dataset.openedUrl = url;
     };
   });
-  await mailFrame(page).getByRole("link", { name: "Open alert" }).click();
+  await mailFrame(page).getByRole("link", { name: "Open alert", exact: true }).click();
   await page.locator('html[data-opened-url="https://example.test/alert/42"]').waitFor({ state: "attached" });
   checks.push("A link containing only blocked images opens its target URL.");
 }

@@ -134,11 +134,11 @@ function longInboxSeed(): MockEmailSeed {
 }
 
 const BLOCKED_PICTURES_HTML = [
-  "<style>.icon-sm{width:14px;height:14px}</style>",
+  "<style>.icon-sm{width:14px;height:14px}.footer-cell span{font-size:0;line-height:0}</style>",
   '<table width="560" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;color:#1f2937">',
   '<tr><td style="padding:16px 0">',
   '<img src="https://img.example.test/track.gif" width="1" height="1" alt="">',
-  '<img src="https://img.example.test/brand.png" width="160" height="40" alt="Northwind Status">',
+  '<img src="https://img.example.test/brand.png" name="createElement" width="160" height="40" alt="Northwind Status" style="display:block!important">',
   '<img src="https://img.example.test/brand-dark.png" width="160" height="40" alt="Northwind Status dark" style="display:none">',
   "</td></tr>",
   '<tr><td style="padding:16px;border:1px solid #d1d5db">',
@@ -154,6 +154,9 @@ const BLOCKED_PICTURES_HTML = [
   '<table cellpadding="0" cellspacing="0" width="500"><tr><td width="500" style="width:500px;padding:8px 0">',
   '<img src="https://img.example.test/banner.png" width="16" style="display:block;width:100%" alt="Security banner">',
   "</td></tr></table>",
+  '<table cellpadding="0" cellspacing="0"><tr><td style="padding:8px">',
+  '<img src="https://img.example.test/hero.png" width="560" style="display:block!important;width:100%" alt="Hero banner">',
+  "</td></tr></table>",
   '<p style="margin:12px 0">Review the token and create a new one.</p>',
   '<p style="margin:8px 0"><a href="https://example.test/alert/42">',
   '<img src="https://img.example.test/arrow.png" width="16" height="16" alt="arrow-icon">',
@@ -162,7 +165,7 @@ const BLOCKED_PICTURES_HTML = [
   '<img src="https://img.example.test/audit-a.png" width="120" height="32" alt="Audit log">',
   '<img src="https://img.example.test/audit-b.png" width="120" height="32" alt="Full report"></a></p>',
   "</td></tr>",
-  '<tr><td style="padding:16px 0;font-size:0;line-height:0">',
+  '<tr><td class="footer-cell" style="padding:16px 0;font-size:0;line-height:0">',
   '<a href="https://example.test/status"><img src="https://img.example.test/status.png" width="24" height="24" alt="Status"></a>',
   '<a href="https://example.test/docs"><img src="https://img.example.test/docs.png" width="24" height="24" alt="Docs"></a>',
   "</td></tr>",

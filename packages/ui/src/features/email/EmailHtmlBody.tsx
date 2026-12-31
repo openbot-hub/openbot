@@ -33,7 +33,7 @@ export function EmailHtmlBody(props: {
   const [height, setHeight] = createSignal<number | null>(null);
   const content = createMemo(() => cleanEmailHtml(props.html, showRemote()));
   const documentHtml = createMemo(() =>
-    emailHtmlDocument({ ...content(), html: BLOCKED_IMAGE_STYLE + content().html }, showRemote()),
+    emailHtmlDocument({ ...content(), html: content().html + BLOCKED_IMAGE_STYLE }, showRemote()),
   );
   const inlineParts = createMemo(
     () => new Map((props.message.inline ?? []).map((part) => [emailContentIdKey(part.contentId), part.part])),
