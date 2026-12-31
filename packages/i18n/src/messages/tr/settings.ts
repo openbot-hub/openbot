@@ -191,6 +191,9 @@ export const messages = {
   "settings.busyMessage.title": "Ajanları çalışırken yönlendir",
   "settings.busyMessage.description":
     "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler. Ajan başka bir ajanın isteği üzerinde çalışırken mesajınız kuyrukta bekler.",
+  "settings.agentAvatarStyle.description":
+    "Tüm ajanlar aynı stildeyse yeni ajanlar bu stille başlar. Kendi resmi olan ajanlar resmini korur.",
+  "settings.agentAvatarStyle.changed": "Avatar stili değiştirildi: {style}",
   "settings.agentDefaults.title": "Varsayılanlar",
   "settings.agentDefaults.description": "Bir ajan için değiştirmediğiniz sürece ajanlar bu varsayılanları izler.",
   "settings.agentDefaults.value": "Varsayılan: {value}",
@@ -1023,6 +1026,9 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "API anahtarı kaldırılamadı. Tekrar deneyin.",
   "settings.voice.speech.section": "Sesli yanıtlar",
   "settings.voice.speech.model.description": "Yanıtları bu bilgisayarda 31 dilde sesli okur.",
+  "settings.voice.speech.model.pokkaMini.description": "Çince, Farsça ve Arapça dahil 14 dilde hızlı yerel ses.",
+  "settings.voice.speech.model.pokka.description":
+    "Çince, Kantonca, Farsça ve Tayca dahil 24 dilde daha yüksek kaliteli yerel ses.",
   "settings.voice.speech.readReplies.title": "Yanıtları sesli oku",
   "settings.voice.speech.readReplies.description":
     "Bir mesajı dikte ettiğinizde yanıt sesli okunur. Durdurmak için yeniden dikte edin.",

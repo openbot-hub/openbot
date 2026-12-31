@@ -32,6 +32,8 @@ const ON_DEMAND_VOICE_MODELS = [
   "voice/zipformer-thai-2024-06-20",
   "voice/lomasub-open-int8",
   "voice/supertonic-3-int8",
+  "voice/pokka-mini-q8",
+  "voice/pokka-q8",
   "voice/runtime/encoder.int8.onnx",
   "voice/runtime/turbo-encoder.int8.onnx",
   "voice/runtime/vocoder.int8.onnx",

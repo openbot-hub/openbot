@@ -181,6 +181,9 @@ export const messages = {
   "settings.busyMessage.title": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "settings.busyMessage.description":
     "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
+  "settings.agentAvatarStyle.description":
+    "เมื่อเอเจนต์ทุกตัวใช้สไตล์เดียวกัน เอเจนต์ใหม่จะเริ่มด้วยสไตล์นั้น เอเจนต์ที่มีรูปภาพของตัวเองจะใช้รูปเดิมต่อไป",
+  "settings.agentAvatarStyle.changed": "เปลี่ยนสไตล์รูปโปรไฟล์เป็น {style} แล้ว",
   "settings.agentDefaults.title": "ค่าเริ่มต้น",
   "settings.agentDefaults.description": "เอเจนต์จะใช้ค่าเริ่มต้นเหล่านี้ เว้นแต่คุณเปลี่ยนสำหรับเอเจนต์นั้น",
   "settings.agentDefaults.value": "ค่าเริ่มต้น: {value}",
@@ -971,6 +974,8 @@ export const messages = {
   "settings.voice.speech.serverVoice": "เซิร์ฟเวอร์เสียงของคุณสร้างคำตอบด้วยเสียง",
   "settings.voice.speech.section": "คำตอบด้วยเสียง",
   "settings.voice.speech.model.description": "อ่านคำตอบออกเสียงบนคอมพิวเตอร์นี้ ใน 31 ภาษา",
+  "settings.voice.speech.model.pokkaMini.description": "เสียงในเครื่องที่รวดเร็ว รองรับ 14 ภาษา รวมถึงจีน เปอร์เซีย และอาหรับ",
+  "settings.voice.speech.model.pokka.description": "เสียงในเครื่องคุณภาพสูงขึ้น รองรับ 24 ภาษา รวมถึงจีน กวางตุ้ง เปอร์เซีย และไทย",
   "settings.voice.speech.readReplies.title": "อ่านคำตอบออกเสียง",
   "settings.voice.speech.readReplies.description": "เมื่อคุณพิมพ์ข้อความด้วยเสียง คำตอบจะถูกอ่านออกเสียง พูดอีกครั้งเพื่อหยุด",
   "settings.voice.speech.codexLive.title": "เสียงสดของ GPT",

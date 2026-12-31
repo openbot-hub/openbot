@@ -5,15 +5,15 @@ To add a provider, or to see how a provider signs in on a joined server, read
 
 ## Built-in tool discovery
 
-`agent/tool-catalog.ts` exposes eleven direct tools and three discovery tools to every adapter.
+`agent/tool-catalog.ts` exposes eight direct tools and three discovery tools to every adapter.
 Claude uses its native question tool instead of `ask_user`. The direct tools are `ask_user`,
-`attach_files_to_response`, `list_agents`, `send_message`, `search_memories`, `remember`,
-`forget_memory`, `react_to_user_message`, `request_api_key`, `routine_no_update`, and
-`routine_report_failure`. `generate_image` and `generate_video` are direct tools too: as a
-deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
-`acknowledge_request`, the plan card of **Show the plan before long tasks**, is direct and always loaded for
-Claude: as a deferred tool, agents started long work without it (#37741). Every agent sees it, so its
-description says to call it only when the instructions say that the setting is on.
+`attach_files_to_response`, `start_task`, `message_task`, `search_memories`, `remember`,
+`react_to_user_message`, and `routine_no_update`. OpenCode agents, also a custom agent that runs OpenCode,
+get `list_agents` and `send_message` as direct tools too: OpenCode refuses a call in `execute` to a tool
+that is not listed before OpenBot sees it, and suggests `message_task` for `send_message` (#46617).
+`generate_image`, `generate_video` and `acknowledge_request`, the plan card of **Show the plan before long
+tasks**, are behind `tool_call` since #44696. Before that they were direct: Claude did not find
+`generate_video` and made a video with ffmpeg, and agents started long work without the plan card (#37741).
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
@@ -721,7 +721,8 @@ memory-changes line, also when the review changed no memory. Clients that do not
 show it as the agent's message, and it counts as unread. The provider history does not have it, so
 `deliveryPromptInput` puts it, with the skill-writing rules, before the user's first message after
 it (`agent/skill-suggestion.ts`). When the user agrees, the agent saves the skill with
-`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note. When a clear of the context comes between
+`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note, unless it is a reply to the question
+(`replyToMessageId`): then the note belongs to that question, whatever came after it. When a clear of the context comes between
 the reviewed chat and the user's answer, as when the clear started the review, the provider no
 longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
 part first within 24,000 characters, and its tool steps.
@@ -740,12 +741,14 @@ from another window, returns at once; a press after the skill line saves nothing
 above is not added after a suggestion that a later skill line already saved. When the host saves
 nothing (the message is gone, no model, the writer or the save fails, or a joined host does not serve
 `skill-learning-v1`), the call returns `saved: false`, and the card sends a short yes as the user's
-message, which the note turns into the save. The yes goes to the chat of the press, also when the
+message, which the note turns into the save. The yes is a reply to the question, so typed messages,
+routine runs and other questions in between do not matter. A host without this rule still gives the
+agent the question as the referenced message. The yes goes to the chat of the press, also when the
 user opened another chat while the host wrote. On a joined server and in the web client, Save sends
 `POST /v1/skill-suggestions/save` to the host, which runs the same save. The card is busy from the press, and done
 when a skill line for the same skill follows (created for a new skill; revised or installed with the
-same id for an update). After a user message that saved nothing, the card has no action, because a
-later message gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+same id for an update). A new skill with another name counts only after
+the first answer to the question, or after a reply to it; a reply to another question does not count. Dismiss and undo use the local dismissals of Marketplace suggestions.
 
 ### Skill fixes while the agent works
 
@@ -908,7 +911,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   progress and the background commands stay. OpenBot does not repeat the failed call, because it can
   have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
   before it tries again. A passed server test does not wait. An error that a running server relays
-  with the same words does not count. Computer Use does not start a reload (#29907).
+  with the same words does not count (#29907). The same applies to the Computer Use process of a chat
+  (#46562).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends

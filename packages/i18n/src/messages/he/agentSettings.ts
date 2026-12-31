@@ -174,6 +174,7 @@ export const messages = {
   "agentSettings.avatar.style": "סגנון אווטאר",
   "agentSettings.avatar.stylePlush": "פרווה",
   "agentSettings.avatar.styleFlat": "שטוח",
+  "agentSettings.avatar.styleGlow": "זוהר",
   "agentSettings.avatar.shapes": "צורות אווטאר",
   "agentSettings.avatar.shapeOption": "צורה {number}",
   "agentSettings.avatar.eyes": "עיניים",

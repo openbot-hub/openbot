@@ -1659,6 +1659,14 @@ connection (another agent) during the wake waits for the same wake. Later calls 
 do not wait again. `scripts/computer-use-display-wake-e2e.ts` drives the real tap with a fake
 daemon and a fake lock state for these cases.
 
+A screen saver also marks the session as locked, also when the Mac needs no password, and `caffeinate -u`
+does not end it (trycua/cua#5482). Driver 0.87.0 still sent a desktop `hover`, which ended it. From 0.88.0 the
+driver checks the lock before each input and state read, so nothing ended the screen saver (#46584). So
+`wakeMacScreen` also posts one small `MouseMoved` pair to the HID event tap: some points to the side and back.
+It posts only when the session is locked and OpenBot has the Accessibility permission, with no prompt, click or
+key. A Mac that asks for a password then shows its password field and stays locked. Control Computer uses the
+same wake. An unlocked Mac gets no pointer move.
+
 Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 `CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
 a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot

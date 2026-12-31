@@ -12,8 +12,8 @@ import { Effect } from "effect";
 
 import {
   questionPromptMessageId,
-  questionWaitOf,
   reduceThreadWaits,
+  requestWaitOf,
 } from "../apps/mobile/src/features/workspace/model/thread-waits";
 import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -1288,7 +1288,7 @@ try {
     const [waitingItem] = needsYou();
     const asked = events.findLast((event) => event.type === "prompt");
     assert.ok(waitingItem && asked, "the open form is not in the Needs you list");
-    const wait = questionWaitOf(
+    const wait = requestWaitOf(
       reduceThreadWaits([], asked, () => false),
       waitingItem.id,
     );

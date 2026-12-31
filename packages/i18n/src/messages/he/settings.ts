@@ -188,6 +188,9 @@ export const messages = {
   "settings.busyMessage.title": "הכוונת סוכנים בזמן שהם עובדים",
   "settings.busyMessage.description":
     "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
+  "settings.agentAvatarStyle.description":
+    "כשלכל הסוכנים יש אותו סגנון, סוכנים חדשים מתחילים איתו. סוכנים עם תמונה משלהם שומרים על התמונה.",
+  "settings.agentAvatarStyle.changed": "סגנון האווטאר שונה אל {style}",
   "settings.agentDefaults.title": "ברירות מחדל",
   "settings.agentDefaults.description": "הסוכנים פועלים לפי ברירות המחדל האלה, אלא אם משנים אותן לסוכן.",
   "settings.agentDefaults.value": "ברירת מחדל: {value}",
@@ -1027,6 +1030,9 @@ export const messages = {
   "settings.voice.speech.serverVoice": "שרת הקול שלך יוצר את התשובות המוקראות.",
   "settings.voice.speech.section": "תשובות מוקראות",
   "settings.voice.speech.model.description": "מקריא תשובות בקול במחשב הזה, ב-31 שפות.",
+  "settings.voice.speech.model.pokkaMini.description": "קול מקומי מהיר ב-14 שפות, כולל סינית, פרסית וערבית.",
+  "settings.voice.speech.model.pokka.description":
+    "קול מקומי באיכות גבוהה יותר ב-24 שפות, כולל סינית, קנטונזית, פרסית ותאילנדית.",
   "settings.voice.speech.readReplies.title": "הקראת תשובות בקול",
   "settings.voice.speech.readReplies.description": "כשמכתיבים הודעה, התשובה מוקראת בקול. הכתבה נוספת עוצרת אותה.",
   "settings.voice.speech.codexLive.title": "קול חי של GPT",
