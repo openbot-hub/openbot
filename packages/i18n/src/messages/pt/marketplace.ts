@@ -522,6 +522,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "Quais canais de redes sociais estão conectados ao Postiz?",
   "marketplace.plugin.postiz.prompt.week": "Quais posts estão agendados para a próxima semana?",
   "marketplace.plugin.postiz.prompt.draft": "Redija um post no LinkedIn sobre a nossa nova versão, mas não o agende.",
+  "marketplace.plugin.tokportal.tagline": "Contas gerenciadas do TikTok e Instagram",
+  "marketplace.plugin.tokportal.description":
+    "Agende publicações e acompanhe os resultados em contas do TikTok e do Instagram gerenciadas por pessoas. Entre para conferir seu saldo de créditos e os custos antes de fazer um pedido.",
+  "marketplace.plugin.tokportal.app":
+    "Agende publicações e acompanhe os resultados em contas do TikTok e do Instagram gerenciadas por pessoas.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Pergunte o país e a plataforma para uma conta gerenciada. Use tokportal_quote_account para mostrar os custos iniciais e recorrentes, meu saldo e quantos créditos faltam. Não faça nenhum pedido.",
+  "marketplace.plugin.tokportal.prompt.balance": "Qual é o meu saldo de créditos no TokPortal?",
+  "marketplace.plugin.tokportal.prompt.posts": "Mostre o status das minhas publicações recentes.",
   "marketplace.plugin.trypost.tagline": "Programação de redes sociais",
   "marketplace.plugin.trypost.description":
     "O TryPost permite que os agentes listem seus canais conectados e criem rascunhos, agendem, enfileirem e publiquem posts no X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest e mais. Os agentes também podem ler análises, gerenciar ideias e aprovações e definir horários de publicação. Entre na sua conta do TryPost pelo navegador e escolha um espaço de trabalho. Os agentes podem publicar um post na hora, então revise cada post antes de aprová-lo.",

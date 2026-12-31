@@ -479,6 +479,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "Postiz에 연결된 소셜 미디어 채널은 무엇인가요?",
   "marketplace.plugin.postiz.prompt.week": "다음 주에 예약된 게시물은 무엇인가요?",
   "marketplace.plugin.postiz.prompt.draft": "새 릴리스에 대한 LinkedIn 게시물 초안을 작성해 줘. 단, 예약하지는 마.",
+  "marketplace.plugin.tokportal.tagline": "관리형 TikTok 및 Instagram 계정",
+  "marketplace.plugin.tokportal.description":
+    "담당자가 직접 운영하는 TikTok 및 Instagram 계정에서 게시물을 예약하고 성과를 확인하세요. 로그인하면 주문 전에 크레딧 잔액과 비용을 확인할 수 있습니다.",
+  "marketplace.plugin.tokportal.app":
+    "담당자가 직접 운영하는 TikTok 및 Instagram 계정에서 게시물을 예약하고 성과를 확인하세요.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "관리형 계정 하나에 사용할 국가와 플랫폼을 물어보세요. tokportal_quote_account로 초기 비용, 정기 비용, 잔액과 부족한 크레딧을 보여 주세요. 주문하지 마세요.",
+  "marketplace.plugin.tokportal.prompt.balance": "TokPortal 크레딧 잔액이 얼마인가요?",
+  "marketplace.plugin.tokportal.prompt.posts": "최근 게시물의 게시 상태를 보여 주세요.",
   "marketplace.plugin.trypost.tagline": "소셜 미디어 게시 예약",
   "marketplace.plugin.trypost.description":
     "TryPost를 사용하면 에이전트가 연결된 채널을 나열하고, X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest 등에 게시물의 초안을 작성하고, 예약하고, 대기열에 넣고, 게시할 수 있어요. 분석을 읽고, 아이디어와 승인을 관리하고, 게시 시간을 정할 수도 있어요. 브라우저에서 TryPost 계정에 로그인하고 워크스페이스를 선택하세요. 에이전트가 게시물을 바로 게시할 수 있으니, 승인하기 전에 각 게시물을 검토하세요.",

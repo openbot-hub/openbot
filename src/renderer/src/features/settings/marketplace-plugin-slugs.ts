@@ -50,6 +50,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "resend",
   "omnisend",
   "postiz",
+  "tokportal",
   "trypost",
   "bulkpublish",
   "composio",

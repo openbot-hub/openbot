@@ -554,6 +554,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Kelasi haftaga qaysi postlar rejalashtirilgan?",
   "marketplace.plugin.postiz.prompt.draft":
     "Yangi relizimiz haqida LinkedIn posti qoralamasini yoz, lekin uni rejalashtirma.",
+  "marketplace.plugin.tokportal.tagline": "Boshqariladigan TikTok va Instagram hisoblari",
+  "marketplace.plugin.tokportal.description":
+    "Menejerlar boshqaradigan TikTok va Instagram hisoblarida postlarni rejalashtiring va natijalarni kuzating. Buyurtma berishdan oldin kredit qoldig‘i va xarajatlarni ko‘rish uchun tizimga kiring.",
+  "marketplace.plugin.tokportal.app":
+    "Menejerlar boshqaradigan TikTok va Instagram hisoblarida postlarni rejalashtiring va natijalarni kuzating.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Bitta boshqariladigan hisob uchun mamlakat va platformani so‘ra. tokportal_quote_account orqali boshlang‘ich va davriy xarajatlar, qoldig‘im va yetishmayotgan kreditlarni ko‘rsat. Buyurtma berma.",
+  "marketplace.plugin.tokportal.prompt.balance": "TokPortal hisobimda qancha kredit bor?",
+  "marketplace.plugin.tokportal.prompt.posts": "Oxirgi postlarimning e’lon qilinish holatini ko‘rsat.",
   "marketplace.plugin.trypost.tagline": "Ijtimoiy tarmoqlarda rejalashtirish",
   "marketplace.plugin.trypost.description":
     "TryPost agentlarga ulangan kanallaringiz roʻyxatini koʻrish hamda X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest va boshqa tarmoqlarda postlar qoralamasini tuzish, rejalashtirish, navbatga qoʻyish va joylash imkonini beradi. Agentlar tahlillarni oʻqishi, gʻoyalar va tasdiqlashlarni boshqarishi hamda joylash vaqtlarini belgilashi mumkin. Brauzer orqali TryPost hisobingizga kiring va ish maydonini tanlang. Agentlar postni darhol joylashi mumkin, shuning uchun har bir postni tasdiqlashdan oldin koʻrib chiqing.",

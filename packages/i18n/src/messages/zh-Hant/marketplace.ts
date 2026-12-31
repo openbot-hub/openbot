@@ -461,6 +461,14 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "哪些社群媒體頻道已連線到 Postiz？",
   "marketplace.plugin.postiz.prompt.week": "下週排程了哪些貼文？",
   "marketplace.plugin.postiz.prompt.draft": "起草一篇關於我們新版本的 LinkedIn 貼文，但不要排程。",
+  "marketplace.plugin.tokportal.tagline": "代運營的 TikTok 和 Instagram 帳號",
+  "marketplace.plugin.tokportal.description":
+    "為真人管理的 TikTok 和 Instagram 帳號安排定時發布並跟蹤成效。登入後可在下單前檢視點數餘額和費用。",
+  "marketplace.plugin.tokportal.app": "為真人管理的 TikTok 和 Instagram 帳號安排定時發布並跟蹤成效。",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "請先詢問我要為一個代運營帳號選擇哪個國家和平台。使用 tokportal_quote_account 展示初始費用、定期費用、餘額和缺少的點數。不要下單。",
+  "marketplace.plugin.tokportal.prompt.balance": "我的 TokPortal 點數餘額是多少？",
+  "marketplace.plugin.tokportal.prompt.posts": "顯示我最近貼文的發布狀態。",
   "marketplace.plugin.trypost.tagline": "社群媒體排期",
   "marketplace.plugin.trypost.description":
     "TryPost 讓智慧體列出你已連線的渠道，並在 X、LinkedIn、Instagram、Facebook、TikTok、YouTube、Threads、Bluesky、Mastodon、Pinterest 等平台上起草、排期、排隊和發布貼文。智慧體還可以讀取分析資料、管理創意和審批，並設定發布時間。請透過瀏覽器登入你的 TryPost 帳號並選擇一個工作區。智慧體可以立即發布貼文，所以請在批准前審查每條貼文。",

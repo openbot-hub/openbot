@@ -532,6 +532,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Postingan apa saja yang dijadwalkan untuk minggu depan?",
   "marketplace.plugin.postiz.prompt.draft":
     "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
+  "marketplace.plugin.tokportal.tagline": "Akun TikTok dan Instagram terkelola",
+  "marketplace.plugin.tokportal.description":
+    "Jadwalkan postingan dan pantau hasilnya di akun TikTok dan Instagram yang dikelola oleh manusia. Masuk untuk memeriksa saldo kredit dan biaya sebelum memesan.",
+  "marketplace.plugin.tokportal.app":
+    "Jadwalkan postingan dan pantau hasilnya di akun TikTok dan Instagram yang dikelola oleh manusia.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Tanyakan negara dan platform untuk satu akun terkelola. Gunakan tokportal_quote_account untuk menampilkan biaya awal dan berkala, saldo saya, serta kekurangan kredit. Jangan buat pesanan.",
+  "marketplace.plugin.tokportal.prompt.balance": "Berapa saldo kredit TokPortal saya?",
+  "marketplace.plugin.tokportal.prompt.posts": "Tampilkan status publikasi postingan terbaru saya.",
   "marketplace.plugin.trypost.tagline": "Penjadwalan media sosial",
   "marketplace.plugin.trypost.description":
     "TryPost memungkinkan agen menampilkan daftar saluran yang terhubung, menyusun draf, menjadwalkan, mengantrekan, dan menerbitkan postingan di X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest, dan lainnya. Agen juga dapat membaca analitik, mengelola ide dan persetujuan, serta mengatur waktu posting. Masuk ke akun TryPost melalui browser dan pilih ruang kerja. Agen dapat langsung menerbitkan postingan, jadi tinjau setiap postingan sebelum menyetujuinya.",

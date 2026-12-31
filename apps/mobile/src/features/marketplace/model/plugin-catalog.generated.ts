@@ -1971,6 +1971,41 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "tokportal",
+    name: "TokPortal",
+    tagline: "Managed TikTok and Instagram accounts",
+    description:
+      "Schedule posts and track results on TikTok and Instagram accounts operated by human managers. Sign in to check your credit balance and preview costs before ordering.",
+    category: "automation",
+    creatorName: "TokPortal",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-quote",
+        text: "Ask which country and platform to use for one managed account. Use tokportal_quote_account to show upfront and recurring costs, my balance and any missing credits. Do not place an order.",
+      },
+      { id: "prompt-balance", text: "What is my TokPortal credit balance?" },
+      { id: "prompt-posts", text: "Show me the delivery status of my recent posts." },
+    ],
+    websiteUrl: "https://developers.tokportal.com/mcp",
+    privacyPolicyUrl: "https://www.tokportal.com/privacy-policy",
+    termsUrl: "https://www.tokportal.com/terms-of-service",
+    featured: false,
+    apps: [
+      {
+        id: "app-tokportal-mcp",
+        name: "TokPortal",
+        description: "Schedule posts and track results on TikTok and Instagram accounts operated by human managers.",
+        server: {
+          name: "tokportal",
+          transport: "http",
+          url: "https://app.tokportal.com/api/ext/mcp",
+          auth: [{ id: "tokportal-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "trypost",
     name: "TryPost",
     tagline: "Social media scheduling",

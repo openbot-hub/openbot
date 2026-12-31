@@ -521,6 +521,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Gelecek hafta için hangi gönderiler planlandı?",
   "marketplace.plugin.postiz.prompt.draft":
     "Yeni sürümümüz hakkında bir LinkedIn gönderisi taslağı hazırla, ama planlama.",
+  "marketplace.plugin.tokportal.tagline": "Yönetilen TikTok ve Instagram hesapları",
+  "marketplace.plugin.tokportal.description":
+    "İnsanlar tarafından yönetilen TikTok ve Instagram hesaplarında gönderileri planlayın ve sonuçları takip edin. Sipariş vermeden önce kredi bakiyenizi ve maliyetleri görmek için oturum açın.",
+  "marketplace.plugin.tokportal.app":
+    "İnsanlar tarafından yönetilen TikTok ve Instagram hesaplarında gönderileri planlayın ve sonuçları takip edin.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Yönetilen tek bir hesap için ülkeyi ve platformu sor. tokportal_quote_account ile başlangıç maliyetini, düzenli ücretleri, bakiyemi ve eksik kredileri göster. Sipariş verme.",
+  "marketplace.plugin.tokportal.prompt.balance": "TokPortal kredi bakiyem ne kadar?",
+  "marketplace.plugin.tokportal.prompt.posts": "Son gönderilerimin yayın durumunu göster.",
   "marketplace.plugin.trypost.tagline": "Sosyal medya zamanlaması",
   "marketplace.plugin.trypost.description":
     "TryPost, ajanların bağlı kanallarınızı listelemesini; X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest ve daha fazlasında gönderi taslağı hazırlamasını, zamanlamasını, kuyruğa almasını ve yayımlamasını sağlar. Ajanlar ayrıca analitikleri okuyabilir, fikirleri ve onayları yönetebilir, paylaşım saatlerini ayarlayabilir. TryPost hesabınızda tarayıcı üzerinden oturum açın ve bir çalışma alanı seçin. Ajanlar bir gönderiyi hemen yayımlayabilir; bu yüzden her gönderiyi onaylamadan önce inceleyin.",

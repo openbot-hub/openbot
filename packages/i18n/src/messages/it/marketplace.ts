@@ -541,6 +541,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Quali post sono programmati per la prossima settimana?",
   "marketplace.plugin.postiz.prompt.draft":
     "Scrivi una bozza di post LinkedIn sulla nostra nuova versione, ma non programmarla.",
+  "marketplace.plugin.tokportal.tagline": "Account TikTok e Instagram gestiti",
+  "marketplace.plugin.tokportal.description":
+    "Pianifica post e monitora i risultati su account TikTok e Instagram gestiti da persone. Accedi per verificare il saldo dei crediti e i costi prima di ordinare.",
+  "marketplace.plugin.tokportal.app":
+    "Pianifica post e monitora i risultati su account TikTok e Instagram gestiti da persone.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Chiedimi il paese e la piattaforma per un account gestito. Usa tokportal_quote_account per mostrare i costi iniziali e ricorrenti, il saldo e i crediti mancanti. Non effettuare ordini.",
+  "marketplace.plugin.tokportal.prompt.balance": "Qual è il mio saldo di crediti TokPortal?",
+  "marketplace.plugin.tokportal.prompt.posts": "Mostrami lo stato di pubblicazione dei miei ultimi post.",
   "marketplace.plugin.trypost.tagline": "Pianificazione dei social media",
   "marketplace.plugin.trypost.description":
     "TryPost permette agli agenti di elencare i tuoi canali connessi, e di scrivere bozze, pianificare, mettere in coda e pubblicare post su X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest e altri. Gli agenti possono anche leggere le analisi, gestire idee e approvazioni e impostare gli orari di pubblicazione. Accedi al tuo account TryPost tramite il browser e scegli un workspace. Gli agenti possono pubblicare un post subito, quindi controlla ogni post prima di approvarlo.",

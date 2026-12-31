@@ -511,6 +511,14 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "ما قنوات التواصل الاجتماعي المتصلة بـ Postiz؟",
   "marketplace.plugin.postiz.prompt.week": "ما المنشورات المجدولة للأسبوع القادم؟",
   "marketplace.plugin.postiz.prompt.draft": "اكتب مسودة منشور على LinkedIn عن إصدارنا الجديد، لكن لا تجدوله.",
+  "marketplace.plugin.tokportal.tagline": "حسابات TikTok وInstagram المُدارة",
+  "marketplace.plugin.tokportal.description":
+    "جدول المنشورات وتابع النتائج على حسابات TikTok وInstagram التي يديرها أشخاص. سجّل الدخول لمعرفة رصيدك من النقاط والتكاليف قبل الطلب.",
+  "marketplace.plugin.tokportal.app": "جدول المنشورات وتابع النتائج على حسابات TikTok وInstagram التي يديرها أشخاص.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "اسألني عن البلد والمنصة لحساب مُدار واحد. استخدم tokportal_quote_account لعرض التكلفة الأولية والتكاليف الدورية ورصيدي والنقاط الناقصة. لا تنفذ أي طلب.",
+  "marketplace.plugin.tokportal.prompt.balance": "ما رصيدي من النقاط في TokPortal؟",
+  "marketplace.plugin.tokportal.prompt.posts": "اعرض حالة نشر منشوراتي الأخيرة.",
   "marketplace.plugin.trypost.tagline": "جدولة منشورات وسائل التواصل الاجتماعي",
   "marketplace.plugin.trypost.description":
     "يتيح TryPost للوكلاء عرض قنواتك المتصلة، وصياغة المنشورات وجدولتها ووضعها في قائمة الانتظار ونشرها على X وLinkedIn وInstagram وFacebook وTikTok وYouTube وThreads وBluesky وMastodon وPinterest وغيرها. ويمكن للوكلاء أيضًا قراءة التحليلات، وإدارة الأفكار والموافقات، وتحديد أوقات النشر. سجّل الدخول إلى حساب TryPost عبر المتصفح واختر مساحة عمل. يمكن للوكلاء نشر منشور فورًا، لذا راجع كل منشور قبل أن توافق عليه.",

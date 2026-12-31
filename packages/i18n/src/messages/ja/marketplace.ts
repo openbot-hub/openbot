@@ -523,6 +523,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "来週に予約されている投稿はどれですか?",
   "marketplace.plugin.postiz.prompt.draft":
     "新しいリリースについての LinkedIn 投稿の下書きを作成して。ただし予約はしないで。",
+  "marketplace.plugin.tokportal.tagline": "運用代行付きのTikTok・Instagramアカウント",
+  "marketplace.plugin.tokportal.description":
+    "担当者が運用するTikTokとInstagramのアカウントで投稿を予約し、成果を確認できます。ログインして、注文前にクレジット残高と費用を確認できます。",
+  "marketplace.plugin.tokportal.app":
+    "担当者が運用するTikTokとInstagramのアカウントで投稿を予約し、成果を確認できます。",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "運用代行アカウント1件の対象国とプラットフォームを私に確認してください。tokportal_quote_account で初期費用、継続費用、残高、不足クレジットを表示してください。注文はしないでください。",
+  "marketplace.plugin.tokportal.prompt.balance": "TokPortalのクレジット残高はいくらですか？",
+  "marketplace.plugin.tokportal.prompt.posts": "最近の投稿の公開状況を教えてください。",
   "marketplace.plugin.trypost.tagline": "ソーシャルメディアの投稿予約",
   "marketplace.plugin.trypost.description":
     "TryPost を使うと、エージェントは接続済みのチャンネルを一覧表示し、X、LinkedIn、Instagram、Facebook、TikTok、YouTube、Threads、Bluesky、Mastodon、Pinterest などへの投稿の下書き作成、予約、キュー登録、公開ができます。分析の閲覧、アイデアや承認の管理、投稿時間の設定もできます。ブラウザーで TryPost アカウントにサインインし、ワークスペースを選びます。エージェントは投稿をすぐに公開できるため、承認する前に各投稿を確認してください。",

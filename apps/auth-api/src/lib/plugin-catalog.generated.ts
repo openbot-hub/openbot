@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "040dcc39561748dc1f72fe342e3a6955bce14a57013bebc3e86b3fbafd62268e",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -71,6 +71,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "resend", version: "1.0.0", featured: false },
     { slug: "omnisend", version: "1.1.0", featured: false },
     { slug: "postiz", version: "1.0.0", featured: false },
+    { slug: "tokportal", version: "1.0.0", featured: false },
     { slug: "trypost", version: "1.0.0", featured: false },
     { slug: "bulkpublish", version: "1.0.0", featured: false },
     { slug: "composio", version: "1.2.1", featured: false },
@@ -2327,6 +2328,43 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://postiz.com",
     privacyPolicyUrl: "https://postiz.com/privacy",
     termsUrl: "https://postiz.com/terms",
+    skills: [],
+  },
+  tokportal: {
+    slug: "tokportal",
+    name: "TokPortal",
+    tagline: "Managed TikTok and Instagram accounts",
+    description:
+      "Schedule posts and track results on TikTok and Instagram accounts operated by human managers. Sign in to check your credit balance and preview costs before ordering.",
+    category: "automation",
+    creatorName: "TokPortal",
+    iconUrl: "https://raw.githubusercontent.com/tokportal/tokportal-mcp/main/assets/logo-400.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-quote",
+        text: "Ask which country and platform to use for one managed account. Use tokportal_quote_account to show upfront and recurring costs, my balance and any missing credits. Do not place an order.",
+      },
+      { id: "prompt-balance", text: "What is my TokPortal credit balance?" },
+      { id: "prompt-posts", text: "Show me the delivery status of my recent posts." },
+    ],
+    apps: [
+      {
+        id: "app-tokportal-mcp",
+        name: "TokPortal",
+        description: "Schedule posts and track results on TikTok and Instagram accounts operated by human managers.",
+        iconUrl: "https://raw.githubusercontent.com/tokportal/tokportal-mcp/main/assets/logo-400.png",
+        server: {
+          name: "tokportal",
+          transport: "http",
+          url: "https://app.tokportal.com/api/ext/mcp",
+          auth: [{ id: "tokportal-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://developers.tokportal.com/mcp",
+    privacyPolicyUrl: "https://www.tokportal.com/privacy-policy",
+    termsUrl: "https://www.tokportal.com/terms-of-service",
     skills: [],
   },
   trypost: {

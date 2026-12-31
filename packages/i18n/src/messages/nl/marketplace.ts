@@ -514,6 +514,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Welke berichten zijn voor volgende week ingepland?",
   "marketplace.plugin.postiz.prompt.draft":
     "Stel een LinkedIn-bericht op over onze nieuwe release, maar plan het niet in.",
+  "marketplace.plugin.tokportal.tagline": "Beheerde TikTok- en Instagram-accounts",
+  "marketplace.plugin.tokportal.description":
+    "Plan berichten en volg de resultaten op TikTok- en Instagram-accounts die door mensen worden beheerd. Meld je aan om je tegoed en de kosten te bekijken voordat je bestelt.",
+  "marketplace.plugin.tokportal.app":
+    "Plan berichten en volg de resultaten op TikTok- en Instagram-accounts die door mensen worden beheerd.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Vraag me naar het land en het platform voor één beheerd account. Toon met tokportal_quote_account de eenmalige en terugkerende kosten, mijn saldo en de ontbrekende credits. Plaats geen bestelling.",
+  "marketplace.plugin.tokportal.prompt.balance": "Hoeveel credits heb ik bij TokPortal?",
+  "marketplace.plugin.tokportal.prompt.posts": "Laat de publicatiestatus van mijn recente berichten zien.",
   "marketplace.plugin.trypost.tagline": "Social media inplannen",
   "marketplace.plugin.trypost.description":
     "Met TryPost kunnen agents je gekoppelde kanalen tonen en berichten opstellen, inplannen, in de wachtrij zetten en publiceren op X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest en meer. Agents kunnen ook analyses lezen, ideeën en goedkeuringen beheren en publicatietijden instellen. Log via de browser in op je TryPost-account en kies een werkruimte. Agents kunnen een bericht direct publiceren, dus controleer elk bericht voordat je het goedkeurt.",

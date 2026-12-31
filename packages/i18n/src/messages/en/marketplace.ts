@@ -515,6 +515,15 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.postiz.prompt.channels": "Which social media channels are connected to Postiz?",
   "marketplace.plugin.postiz.prompt.week": "Which posts are scheduled for next week?",
   "marketplace.plugin.postiz.prompt.draft": "Draft a LinkedIn post about our new release, but do not schedule it.",
+  "marketplace.plugin.tokportal.tagline": "Managed TikTok and Instagram accounts",
+  "marketplace.plugin.tokportal.description":
+    "Schedule posts and track results on TikTok and Instagram accounts operated by human managers. Sign in to check your credit balance and preview costs before ordering.",
+  "marketplace.plugin.tokportal.app":
+    "Schedule posts and track results on TikTok and Instagram accounts operated by human managers.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Ask which country and platform to use for one managed account. Use tokportal_quote_account to show upfront and recurring costs, my balance and any missing credits. Do not place an order.",
+  "marketplace.plugin.tokportal.prompt.balance": "What is my TokPortal credit balance?",
+  "marketplace.plugin.tokportal.prompt.posts": "Show me the delivery status of my recent posts.",
   "marketplace.plugin.trypost.tagline": "Social media scheduling",
   "marketplace.plugin.trypost.description":
     "TryPost lets agents list your connected channels, and draft, schedule, queue and publish posts on X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest and more. Agents can also read analytics, manage ideas and approvals, and set posting times. Sign in to your TryPost account through the browser and choose a workspace. Agents can publish a post immediately, so review each post before you approve it.",

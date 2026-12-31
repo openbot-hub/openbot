@@ -496,6 +496,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "אילו ערוצי רשתות חברתיות מחוברים ל-Postiz?",
   "marketplace.plugin.postiz.prompt.week": "אילו פוסטים מתוזמנים לשבוע הבא?",
   "marketplace.plugin.postiz.prompt.draft": "כתוב טיוטת פוסט ל-LinkedIn על הגרסה החדשה שלנו, אבל אל תתזמן אותו.",
+  "marketplace.plugin.tokportal.tagline": "חשבונות TikTok ו-Instagram מנוהלים",
+  "marketplace.plugin.tokportal.description":
+    "אפשר לתזמן פוסטים ולעקוב אחר התוצאות בחשבונות TikTok ו-Instagram המנוהלים בידי אנשים. יש להתחבר כדי לבדוק את יתרת הקרדיטים ואת העלויות לפני ההזמנה.",
+  "marketplace.plugin.tokportal.app":
+    "אפשר לתזמן פוסטים ולעקוב אחר התוצאות בחשבונות TikTok ו-Instagram המנוהלים בידי אנשים.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "שאל אותי באיזו מדינה ובאיזו פלטפורמה לנהל חשבון אחד. השתמש ב-tokportal_quote_account כדי להציג את העלות הראשונית, העלויות הקבועות, היתרה שלי וכמה קרדיטים חסרים. אל תבצע הזמנה.",
+  "marketplace.plugin.tokportal.prompt.balance": "מה יתרת הקרדיטים שלי ב-TokPortal?",
+  "marketplace.plugin.tokportal.prompt.posts": "הצג את סטטוס הפרסום של הפוסטים האחרונים שלי.",
   "marketplace.plugin.trypost.tagline": "תזמון פוסטים ברשתות חברתיות",
   "marketplace.plugin.trypost.description":
     "TryPost מאפשר לסוכנים להציג את הערוצים המחוברים שלך, לנסח, לתזמן, להוסיף לתור ולפרסם פוסטים ב-X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest ועוד. הסוכנים יכולים גם לקרוא נתוני ניתוח, לנהל רעיונות ואישורים ולקבוע שעות פרסום. התחבר לחשבון TryPost שלך דרך הדפדפן ובחר סביבת עבודה. סוכנים יכולים לפרסם פוסט מיד, לכן בדוק כל פוסט לפני שתאשר אותו.",

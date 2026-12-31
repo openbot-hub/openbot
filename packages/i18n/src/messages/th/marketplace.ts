@@ -475,6 +475,14 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.channels": "ช่องทางโซเชียลมีเดียใดบ้างที่เชื่อมต่อกับ Postiz",
   "marketplace.plugin.postiz.prompt.week": "โพสต์ใดบ้างที่ตั้งเวลาไว้สำหรับสัปดาห์หน้า",
   "marketplace.plugin.postiz.prompt.draft": "ร่างโพสต์ LinkedIn เกี่ยวกับรุ่นใหม่ของเรา แต่ยังไม่ต้องตั้งเวลา",
+  "marketplace.plugin.tokportal.tagline": "บัญชี TikTok และ Instagram ที่มีผู้ดูแล",
+  "marketplace.plugin.tokportal.description":
+    "ตั้งเวลาโพสต์และติดตามผลในบัญชี TikTok และ Instagram ที่ดูแลโดยคนจริง ลงชื่อเข้าใช้เพื่อตรวจสอบยอดเครดิตและค่าใช้จ่ายก่อนสั่งซื้อ",
+  "marketplace.plugin.tokportal.app": "ตั้งเวลาโพสต์และติดตามผลในบัญชี TikTok และ Instagram ที่ดูแลโดยคนจริง",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "ถามฉันว่าต้องการใช้ประเทศและแพลตฟอร์มใดสำหรับบัญชีที่มีผู้ดูแลหนึ่งบัญชี ใช้ tokportal_quote_account เพื่อแสดงค่าใช้จ่ายเริ่มต้น ค่าใช้จ่ายประจำ ยอดคงเหลือ และเครดิตที่ขาด ห้ามสั่งซื้อ",
+  "marketplace.plugin.tokportal.prompt.balance": "ฉันมีเครดิต TokPortal เหลือเท่าไร",
+  "marketplace.plugin.tokportal.prompt.posts": "แสดงสถานะการเผยแพร่โพสต์ล่าสุดของฉัน",
   "marketplace.plugin.trypost.tagline": "การตั้งเวลาโพสต์โซเชียลมีเดีย",
   "marketplace.plugin.trypost.description":
     "TryPost ช่วยให้เอเจนต์ดูช่องทางที่คุณเชื่อมต่อไว้ และร่าง ตั้งเวลา จัดคิว และเผยแพร่โพสต์บน X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest และอื่น ๆ เอเจนต์ยังอ่านข้อมูลวิเคราะห์ จัดการไอเดียและการอนุมัติ และกำหนดเวลาโพสต์ได้ด้วย ลงชื่อเข้าใช้บัญชี TryPost ของคุณผ่านเบราว์เซอร์และเลือกเวิร์กสเปซ เอเจนต์เผยแพร่โพสต์ได้ทันที ดังนั้นให้ตรวจสอบแต่ละโพสต์ก่อนอนุมัติ",

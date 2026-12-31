@@ -527,6 +527,15 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Какие посты запланированы на следующую неделю?",
   "marketplace.plugin.postiz.prompt.draft":
     "Подготовь черновик поста в LinkedIn о нашем новом релизе, но не планируй его.",
+  "marketplace.plugin.tokportal.tagline": "Управляемые аккаунты TikTok и Instagram",
+  "marketplace.plugin.tokportal.description":
+    "Планируйте публикации и отслеживайте результаты в аккаунтах TikTok и Instagram, которые ведут менеджеры. Войдите, чтобы проверить баланс кредитов и узнать стоимость до оформления заказа.",
+  "marketplace.plugin.tokportal.app":
+    "Планируйте публикации и отслеживайте результаты в аккаунтах TikTok и Instagram, которые ведут менеджеры.",
+  "marketplace.plugin.tokportal.prompt.quote":
+    "Спроси меня о стране и платформе для одного управляемого аккаунта. Покажи через tokportal_quote_account первоначальные и регулярные расходы, баланс и сколько кредитов не хватает. Не оформляй заказ.",
+  "marketplace.plugin.tokportal.prompt.balance": "Сколько у меня кредитов в TokPortal?",
+  "marketplace.plugin.tokportal.prompt.posts": "Покажи статус публикации моих последних постов.",
   "marketplace.plugin.trypost.tagline": "Планировщик публикаций в соцсетях",
   "marketplace.plugin.trypost.description":
     "TryPost позволяет агентам перечислять ваши подключённые каналы, а также составлять черновики, планировать, ставить в очередь и публиковать посты в X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest и других сетях. Агенты также могут читать аналитику, управлять идеями и согласованиями и задавать время публикаций. Войдите в свой аккаунт TryPost через браузер и выберите рабочее пространство. Агенты могут опубликовать пост сразу, поэтому проверяйте каждый пост, прежде чем одобрить его.",
