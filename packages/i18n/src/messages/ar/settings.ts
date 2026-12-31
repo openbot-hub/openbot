@@ -1177,6 +1177,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "حدّد نصًا في تطبيق يتيح الوصول إلى النص المحدد، ثم أعد المحاولة.",
   "settings.shortcuts.readSelection.tooLong": "حدّد ما يصل إلى 100,000 حرف في المرة الواحدة.",
   "settings.shortcuts.readSelection.unsupported": "لا يمكن لـ Supertonic القراءة بهذه اللغة.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "على Hyprland، لا يستطيع OpenBot قراءة النص الذي تحدّده في التطبيقات الأخرى. لا يزال بإمكانك استخدام «القراءة بصوت عالٍ» مع الردود في OpenBot.",
   "settings.shortcuts.readSelection.failed": "تعذّرت قراءة النص المحدد بصوت عالٍ.",
   "settings.shortcuts.command.newThread": "سلسلة جديدة",
   "settings.shortcuts.command.previousThread": "السلسلة السابقة",

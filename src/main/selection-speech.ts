@@ -64,7 +64,7 @@ interface ActiveSelection {
 }
 
 interface SelectionSpeechOptions extends DesktopShortcutOptions {
-  available: boolean;
+  supported: boolean;
   getMainWindow: () => ReaderWindow | null;
   presentMainWindow: () => void;
   read: (expected?: SelectionAnchor) => Effect.Effect<string, SelectionFailure>;
@@ -128,7 +128,8 @@ export class SelectionSpeech {
   }
 
   configure(config: SelectionSpeechConfiguration | null): GlobalShortcutStatus {
-    if (this.#destroyed || !this.#options.available) return "unavailable";
+    if (this.#destroyed) return "unavailable";
+    if (!this.#options.supported) return "unsupported";
     if (!config) {
       this.#enabled = false;
       this.#shortcutKey = null;

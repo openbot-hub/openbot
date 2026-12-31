@@ -1094,6 +1094,8 @@ export const messages = defineMessages("settings", {
   "settings.shortcuts.readSelection.empty": "Select text in an app that shares its selection, then try again.",
   "settings.shortcuts.readSelection.tooLong": "Select up to 100,000 characters at a time.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic cannot read this language.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "On Hyprland, OpenBot cannot read text that you select in other apps. You can still use Read aloud on replies in OpenBot.",
   "settings.shortcuts.readSelection.failed": "Could not read the selected text aloud.",
   "settings.shortcuts.command.newThread": "New thread",
   "settings.shortcuts.command.previousThread": "Previous thread",

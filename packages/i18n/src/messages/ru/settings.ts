@@ -1163,6 +1163,8 @@ export const messages = {
     "Выделите текст в приложении, которое разрешает доступ к выделенному тексту, и повторите попытку.",
   "settings.shortcuts.readSelection.tooLong": "За один раз можно выделить до 100 000 символов.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic не поддерживает чтение на этом языке.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "В Hyprland OpenBot не может читать текст, выделенный в других приложениях. Для ответов в OpenBot по-прежнему доступна функция «Прочитать вслух».",
   "settings.shortcuts.readSelection.failed": "Не удалось прочитать выделенный текст вслух.",
   "settings.shortcuts.command.newThread": "Новая ветка",
   "settings.shortcuts.command.previousThread": "Предыдущая ветка",

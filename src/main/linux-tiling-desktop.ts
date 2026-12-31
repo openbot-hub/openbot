@@ -32,6 +32,10 @@ export function onKdeDesktop(environment: NodeJS.ProcessEnv): boolean {
   return currentDesktopNames(environment).includes("kde");
 }
 
+export function onHyprlandDesktop(environment: NodeJS.ProcessEnv): boolean {
+  return currentDesktopNames(environment).includes("hyprland");
+}
+
 const DESKTOPS_WITHOUT_ABOVE_APPS: ReadonlySet<string> = new Set(["niri", "cosmic"]);
 
 export function onDesktopWithoutAboveApps(environment: NodeJS.ProcessEnv): boolean {

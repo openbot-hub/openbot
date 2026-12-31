@@ -34,6 +34,7 @@ function ShortcutsStory(props: {
   overrides?: ShortcutOverrides;
   reading?: boolean;
   readAloud?: boolean;
+  unsupported?: boolean;
 }) {
   const [overrides, setOverrides] = createSignal<ShortcutOverrides>(props.overrides ?? {});
   const [enabled, setEnabled] = createSignal(true);
@@ -50,6 +51,7 @@ function ShortcutsStory(props: {
       ? undefined
       : {
           enabled: reading(),
+          unsupported: props.unsupported,
           unavailable: null,
           onEnabledChange: setReading,
         };
@@ -121,6 +123,14 @@ export const ReadAloud: Story = {
 
 export const ReadAloudOff: Story = {
   render: () => <ShortcutsStory environment={{ platform: "darwin", browser: false }} readAloud />,
+};
+
+export const ReadAloudUnsupported: Story = {
+  render: () => <ShortcutsStory environment={{ platform: "linux", browser: false }} reading readAloud unsupported />,
+};
+
+export const KeyboardUnsupported: Story = {
+  render: () => <ShortcutsStory environment={{ platform: "linux", browser: false }} reading unsupported />,
 };
 
 export const Windows: Story = {

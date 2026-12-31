@@ -1,6 +1,6 @@
 import { isBoolean, isDynamicRecord } from "./runtime-values";
 
-export const GLOBAL_SHORTCUT_STATUS = ["on", "off", "taken", "unavailable"] as const;
+export const GLOBAL_SHORTCUT_STATUS = ["on", "off", "taken", "unsupported", "unavailable"] as const;
 export type GlobalShortcutStatus = (typeof GLOBAL_SHORTCUT_STATUS)[number];
 
 export interface GlobalShortcutKey {

@@ -1116,6 +1116,8 @@ export const messages = {
     "Markiere Text in einer App, die Zugriff auf die Auswahl erlaubt. Versuche es dann erneut.",
   "settings.shortcuts.readSelection.tooLong": "Markiere höchstens 100.000 Zeichen auf einmal.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic kann diese Sprache nicht vorlesen.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Unter Hyprland kann OpenBot keinen Text vorlesen, den du in anderen Apps markierst. Bei Antworten in OpenBot kannst du „Vorlesen“ weiterhin nutzen.",
   "settings.shortcuts.readSelection.failed": "Der ausgewählte Text konnte nicht vorgelesen werden.",
   "settings.shortcuts.command.newThread": "Neuer Thread",
   "settings.shortcuts.command.previousThread": "Vorheriger Thread",

@@ -1028,6 +1028,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "เลือกข้อความในแอปที่อนุญาตให้เข้าถึงข้อความที่เลือก แล้วลองอีกครั้ง",
   "settings.shortcuts.readSelection.tooLong": "เลือกข้อความได้สูงสุดครั้งละ 100,000 อักขระ",
   "settings.shortcuts.readSelection.unsupported": "Supertonic ไม่รองรับการอ่านภาษานี้",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "บน Hyprland นั้น OpenBot ไม่สามารถอ่านข้อความที่คุณเลือกในแอปอื่นได้ คุณยังใช้อ่านออกเสียงกับคำตอบใน OpenBot ได้",
   "settings.shortcuts.readSelection.failed": "อ่านออกเสียงข้อความที่เลือกไม่ได้",
   "settings.shortcuts.command.newThread": "เธรดใหม่",
   "settings.shortcuts.command.previousThread": "เธรดก่อนหน้า",

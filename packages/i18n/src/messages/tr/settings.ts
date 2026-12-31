@@ -1086,6 +1086,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "Seçime erişim izni veren bir uygulamada metin seçip tekrar deneyin.",
   "settings.shortcuts.readSelection.tooLong": "Tek seferde en fazla 100.000 karakter seçin.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic bu dilde okuyamıyor.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Hyprland'de OpenBot, diğer uygulamalarda seçtiğiniz metni okuyamaz. OpenBot'taki yanıtlarda Sesli oku özelliğini kullanmaya devam edebilirsiniz.",
   "settings.shortcuts.readSelection.failed": "Seçili metin sesli okunamadı.",
   "settings.shortcuts.command.newThread": "Yeni mesaj dizisi",
   "settings.shortcuts.command.previousThread": "Önceki mesaj dizisi",

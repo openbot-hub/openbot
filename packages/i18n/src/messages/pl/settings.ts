@@ -1166,6 +1166,8 @@ export const messages = {
     "Zaznacz tekst w aplikacji, która udostępnia zaznaczenie, i spróbuj ponownie.",
   "settings.shortcuts.readSelection.tooLong": "Zaznacz maksymalnie 100 000 znaków naraz.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic nie obsługuje tego języka.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "W Hyprland OpenBot nie może czytać tekstu zaznaczonego w innych aplikacjach. Nadal możesz używać opcji „Przeczytaj na głos” przy odpowiedziach w OpenBot.",
   "settings.shortcuts.readSelection.failed": "Nie udało się odczytać zaznaczonego tekstu na głos.",
   "settings.shortcuts.command.newThread": "Nowy wątek",
   "settings.shortcuts.command.previousThread": "Poprzedni wątek",

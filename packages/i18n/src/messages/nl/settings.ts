@@ -1095,6 +1095,8 @@ export const messages = {
     "Selecteer tekst in een app die toegang tot de selectie toestaat en probeer het opnieuw.",
   "settings.shortcuts.readSelection.tooLong": "Selecteer maximaal 100.000 tekens tegelijk.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic kan deze taal niet voorlezen.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Op Hyprland kan OpenBot geen tekst voorlezen die je in andere apps selecteert. Je kunt Voorlezen nog wel gebruiken bij antwoorden in OpenBot.",
   "settings.shortcuts.readSelection.failed": "Kan de geselecteerde tekst niet voorlezen.",
   "settings.shortcuts.command.newThread": "Nieuwe thread",
   "settings.shortcuts.command.previousThread": "Vorige thread",

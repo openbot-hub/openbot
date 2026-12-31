@@ -1065,6 +1065,8 @@ export const messages = {
     "選択範囲へのアクセスを許可するアプリでテキストを選択し、もう一度お試しください。",
   "settings.shortcuts.readSelection.tooLong": "一度に選択できるのは 100,000 文字までです。",
   "settings.shortcuts.readSelection.unsupported": "Supertonic はこの言語の読み上げに対応していません。",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Hyprland では、ほかのアプリで選択したテキストを OpenBot で読み上げることはできません。OpenBot 内の返信では、引き続き「読み上げ」を使えます。",
   "settings.shortcuts.readSelection.failed": "選択したテキストを読み上げられませんでした。",
   "settings.shortcuts.command.newThread": "新しいスレッド",
   "settings.shortcuts.command.previousThread": "前のスレッド",

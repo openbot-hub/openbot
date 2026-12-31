@@ -1045,6 +1045,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "선택한 텍스트에 접근할 수 있는 앱에서 텍스트를 선택한 후 다시 시도하세요.",
   "settings.shortcuts.readSelection.tooLong": "한 번에 최대 100,000자까지 선택하세요.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic은 이 언어를 읽을 수 없습니다.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Hyprland에서는 OpenBot이 다른 앱에서 선택한 텍스트를 읽을 수 없습니다. OpenBot의 답장에서는 소리 내어 읽기를 계속 사용할 수 있습니다.",
   "settings.shortcuts.readSelection.failed": "선택한 텍스트를 읽을 수 없어요.",
   "settings.shortcuts.command.newThread": "새 스레드",
   "settings.shortcuts.command.previousThread": "이전 스레드",

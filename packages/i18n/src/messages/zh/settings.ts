@@ -1007,6 +1007,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "请在允许访问所选内容的应用中选择文本，然后重试。",
   "settings.shortcuts.readSelection.tooLong": "每次最多可选择 100,000 个字符。",
   "settings.shortcuts.readSelection.unsupported": "Supertonic 不支持朗读此语言。",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "在 Hyprland 上，OpenBot 无法朗读你在其他应用中选择的文本。你仍可对 OpenBot 中的回复使用“语音朗读”。",
   "settings.shortcuts.readSelection.failed": "无法朗读所选文本。",
   "settings.shortcuts.command.newThread": "新话题",
   "settings.shortcuts.command.previousThread": "上一个话题",

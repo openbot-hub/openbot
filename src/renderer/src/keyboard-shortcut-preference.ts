@@ -31,13 +31,14 @@ function globalShortcutSwitch(storageKey: string, initial: boolean) {
     }
   }
   const [enabled, setEnabled] = createSignal(readEnabled());
+  const [unsupported, setUnsupported] = createSignal(false);
   function change(value: boolean): void {
     setEnabled(value);
     try {
       window.localStorage.setItem(storageKey, value ? "on" : "off");
     } catch {}
   }
-  return { enabled, change };
+  return { enabled, change, unsupported, setUnsupported };
 }
 
 export const globalShortcutSwitches = {
@@ -113,7 +114,10 @@ export function createShortcut(
       const enabled = {
         askScreen: !environment.browser && globalShortcutSwitches.askScreen.enabled(),
         screenMode: !environment.browser && globalShortcutSwitches.screenMode.enabled(),
-        readSelection: !environment.browser && globalShortcutSwitches.readSelection.enabled(),
+        readSelection:
+          !environment.browser &&
+          globalShortcutSwitches.readSelection.enabled() &&
+          !globalShortcutSwitches.readSelection.unsupported(),
       };
       const saved = overrides();
       if (defaultShortcutConflict(command, saved, environment, enabled)) return [];

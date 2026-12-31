@@ -42,7 +42,7 @@ function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
   const notify = vi.fn();
   let press = () => {};
   const speech = new SelectionSpeech({
-    available: true,
+    supported: true,
     getMainWindow: () => window,
     read: () => Effect.succeed("The quick brown fox reads this sentence."),
     popup: null,

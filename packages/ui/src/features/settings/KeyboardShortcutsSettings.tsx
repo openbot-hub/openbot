@@ -65,6 +65,7 @@ export interface ReadSelectionSettingsProps
 
 interface GlobalShortcutSettings {
   enabled: boolean;
+  unsupported?: boolean | undefined;
   unavailable: ShortcutChord | null;
   onEnabledChange: (enabled: boolean) => void;
   onRecordingChange?: (recording: boolean) => void;
@@ -113,7 +114,7 @@ function createShortcutRecorder(props: RecorderProps, command: ShortcutCommand) 
   const enabled = () => ({
     askScreen: !!props.screenAsk?.enabled,
     screenMode: !!props.screenMode?.enabled,
-    readSelection: !!props.readSelection?.enabled,
+    readSelection: !!props.readSelection?.enabled && !props.readSelection.unsupported,
   });
   const isDefault = () => sameShortcut(current(), defaultShortcut(command, props.environment));
   const refusedState = () => (refusal() ? "true" : undefined);
@@ -124,7 +125,9 @@ function createShortcutRecorder(props: RecorderProps, command: ShortcutCommand) 
     if (value.kind === "reserved") return t("settings.shortcuts.refused.reserved");
     return t("settings.shortcuts.refused.taken", { command: t(SHORTCUT_TITLES[value.command]) });
   };
+  const unsupported = () => command === "readSelection" && !!props.readSelection?.unsupported;
   const problem = () => {
+    if (unsupported()) return;
     const refused = refusal();
     if (refused) return refusalText(refused);
     if (recording()) return;
@@ -271,7 +274,7 @@ function createShortcutRecorder(props: RecorderProps, command: ShortcutCommand) 
       </Button>
     </div>
   );
-  return { title, problem, control };
+  return { title, problem, unsupported, control };
 }
 
 export function ScreenShortcutRecorder(props: RecorderProps): JSX.Element {
@@ -293,10 +296,11 @@ export function ScreenShortcutRecorder(props: RecorderProps): JSX.Element {
 
 export function ShortcutRow(props: ShortcutRowProps): JSX.Element {
   const { t } = useText();
-  const { title, problem, control } = createShortcutRecorder(props, props.command);
+  const { title, problem, unsupported, control } = createShortcutRecorder(props, props.command);
   const globalControl = () => (props.shortcutOnly ? undefined : shortcutControl(props.command, props));
   const description = () => {
     const command = props.command;
+    if (unsupported()) return t("settings.shortcuts.readSelection.unsupportedDesktop");
     return globalShortcutCommand(command) ? t(GLOBAL_SHORTCUT_DESCRIPTIONS[command]) : undefined;
   };
   const switchSize = () => (props.command === "readSelection" ? "default" : "sm");
@@ -307,7 +311,7 @@ export function ShortcutRow(props: ShortcutRowProps): JSX.Element {
         <Show
           when={problem()}
           fallback={
-            <Show when={globalControl()}>
+            <Show when={unsupported() || globalControl()}>
               <ItemDescription>{description()}</ItemDescription>
             </Show>
           }
@@ -319,19 +323,21 @@ export function ShortcutRow(props: ShortcutRowProps): JSX.Element {
           )}
         </Show>
       </ItemContent>
-      <ItemActions>
-        {control("settings")}
-        <Show when={globalControl()}>
-          {(control) => (
-            <Switch
-              size={switchSize()}
-              checked={control().enabled}
-              onChange={(value) => control().onEnabledChange(value)}
-              aria-label={title()}
-            />
-          )}
-        </Show>
-      </ItemActions>
+      <Show when={!unsupported()}>
+        <ItemActions>
+          {control("settings")}
+          <Show when={globalControl()}>
+            {(control) => (
+              <Switch
+                size={switchSize()}
+                checked={control().enabled}
+                onChange={(value) => control().onEnabledChange(value)}
+                aria-label={title()}
+              />
+            )}
+          </Show>
+        </ItemActions>
+      </Show>
     </Item>
   );
 }
@@ -371,7 +377,7 @@ export function ReadSelectionSettings(props: ReadSelectionSettingsProps): JSX.El
           onChange={(key) => props.onChange(key)}
         />
       </ItemGroup>
-      <Show when={props.readSelection.enabled}>{props.children}</Show>
+      <Show when={props.readSelection.enabled && !props.readSelection.unsupported}>{props.children}</Show>
     </>
   );
 }

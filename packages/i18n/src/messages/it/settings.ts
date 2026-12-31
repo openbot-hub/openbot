@@ -1122,6 +1122,8 @@ export const messages = {
     "Seleziona del testo in un’app che consente di accedere alla selezione e riprova.",
   "settings.shortcuts.readSelection.tooLong": "Seleziona fino a 100.000 caratteri alla volta.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic non può leggere in questa lingua.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Su Hyprland, OpenBot non può leggere il testo che selezioni in altre app. Puoi comunque usare “Leggi ad alta voce” sulle risposte in OpenBot.",
   "settings.shortcuts.readSelection.failed": "Non è stato possibile leggere ad alta voce il testo selezionato.",
   "settings.shortcuts.command.newThread": "Nuovo thread",
   "settings.shortcuts.command.previousThread": "Thread precedente",

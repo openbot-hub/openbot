@@ -11,7 +11,7 @@ import { app } from "electron";
 import { bundledLibraryEnvironment } from "./appimage-runtime-environment";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { readLargestHyprlandXWaylandScale } from "./linux-hyprland-overlay";
-import { onDesktopWithoutAboveApps } from "./linux-tiling-desktop";
+import { onDesktopWithoutAboveApps, onHyprlandDesktop } from "./linux-tiling-desktop";
 import { x11CompositorRunning } from "./linux-x11-activation";
 
 const logger = createOpenBotLogger("main");
@@ -276,6 +276,10 @@ export function aboveAppsScreenSupport(): AboveAppsSupport | undefined {
   if (onDesktopWithoutAboveApps(process.env) || isCrostiniSommelierSession(process.env)) return "unsupported";
   if (usesX11Windows()) return onXWayland() || x11CompositorRunning() ? undefined : "no-compositor";
   return app.isPackaged && process.env.DISPLAY && runsOnWayland() ? "restart" : "unsupported";
+}
+
+export function readsSelectionInOtherApps(): boolean {
+  return !(process.platform === "linux" && runsOnWayland() && onHyprlandDesktop(process.env));
 }
 
 export function inWaylandSession(): boolean {

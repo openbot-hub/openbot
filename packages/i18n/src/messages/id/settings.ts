@@ -1096,6 +1096,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "Pilih teks di aplikasi yang membagikan teks yang dipilih, lalu coba lagi.",
   "settings.shortcuts.readSelection.tooLong": "Pilih hingga 100.000 karakter sekaligus.",
   "settings.shortcuts.readSelection.unsupported": "Supertonic tidak dapat membaca bahasa ini.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    "Di Hyprland, OpenBot tidak dapat membacakan teks yang Anda pilih di aplikasi lain. Anda tetap dapat menggunakan Bacakan pada balasan di OpenBot.",
   "settings.shortcuts.readSelection.failed": "Gagal membacakan teks yang dipilih.",
   "settings.shortcuts.command.newThread": "Utas baru",
   "settings.shortcuts.command.previousThread": "Utas sebelumnya",

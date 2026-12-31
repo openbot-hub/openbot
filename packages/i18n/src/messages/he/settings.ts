@@ -1087,6 +1087,8 @@ export const messages = {
   "settings.shortcuts.readSelection.empty": "יש לבחור טקסט ביישום שמאפשר גישה לבחירה ולנסות שוב.",
   "settings.shortcuts.readSelection.tooLong": "ניתן לבחור עד 100,000 תווים בכל פעם.",
   "settings.shortcuts.readSelection.unsupported": "אין תמיכה בהקראה בשפה זו ב-Supertonic.",
+  "settings.shortcuts.readSelection.unsupportedDesktop":
+    'ב-Hyprland, ‏OpenBot לא יכול להקריא טקסט שנבחר ביישומים אחרים. עדיין אפשר להשתמש ב"הקראה" בתשובות ב-OpenBot.',
   "settings.shortcuts.readSelection.failed": "לא ניתן להקריא את הטקסט שנבחר.",
   "settings.shortcuts.command.newThread": "שרשור חדש",
   "settings.shortcuts.command.previousThread": "השרשור הקודם",
