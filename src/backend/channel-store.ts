@@ -2285,7 +2285,14 @@ export class ChannelStore {
       };
     const commandId = `channel-context:${channelId}:${agentId}`;
     const saved = row ? { threadId: row.thread_id } : this.database.commandResult(commandId);
-    const savedThreadId = isDynamicRecord(saved) && isString(saved.threadId) ? saved.threadId : null;
+    let savedThreadId = isDynamicRecord(saved) && isString(saved.threadId) ? saved.threadId : null;
+    if (
+      savedThreadId &&
+      this.database.connection.prepare("SELECT 1 FROM projection_agents WHERE thread_id = ?").get(savedThreadId)
+    ) {
+      this.database.deleteEventsAndReceipt(commandId);
+      savedThreadId = null;
+    }
     const threadId = savedThreadId ?? `openbot-thread-${randomUUID()}`;
     if (savedThreadId)
       logger.warn("The saved records of a channel conversation are missing. OpenBot restores them.", {
@@ -2316,7 +2323,8 @@ export class ChannelStore {
         );
         db.prepare(
           `INSERT INTO projection_channel_contexts(channel_id, agent_id, thread_id) VALUES (?, ?, ?)
-           ON CONFLICT(channel_id, agent_id) DO UPDATE SET session_id = NULL, through_sequence = 0, summary_version = 0`,
+           ON CONFLICT(channel_id, agent_id) DO UPDATE
+           SET thread_id = excluded.thread_id, session_id = NULL, through_sequence = 0, summary_version = 0`,
         ).run(channelId, agentId, threadId);
         return { threadId, sessionId: null, throughSequence: 0, summaryVersion: 0 };
       },
