@@ -1,10 +1,11 @@
 import { Typography } from "heroui-native";
-import type { ReactElement } from "react";
+import { type ReactElement, type RefObject, useRef } from "react";
 import { Pressable, type PressableProps, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import type { MenuComponentRef } from "@/shared/components/menu-view";
 import { RowContextMenu } from "@/shared/components/row-context-menu";
 import { haptics } from "@/shared/lib/haptics";
-import { longPressDelay } from "@/shared/lib/platform";
+import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -98,26 +99,45 @@ type AppPressProps = Pick<
   | "onLongPress"
 >;
 
-function useAppPress(app: YourApp, actions: AppActions): AppPressProps {
+function useAppPress(
+  app: YourApp,
+  actions: AppActions,
+): { press: AppPressProps; menu: RefObject<MenuComponentRef | null> } {
   const stateText = useAppStateText();
-  return {
+  const menu = useRef<MenuComponentRef | null>(null);
+  const press: AppPressProps = {
     accessibilityRole: "button",
     accessibilityLabel: `${app.listing.name}, ${stateText(app)}`,
     accessibilityActions: actions.menu(app).map(({ id = "", title }) => ({ name: id, label: title })),
     onAccessibilityAction: ({ nativeEvent }) => actions.run(app, nativeEvent.actionName),
     delayLongPress: longPressDelay,
-    onLongPress: () => undefined,
+    onLongPress: () => {
+      void haptics.longPress();
+      if (isAndroid) menu.current?.show();
+    },
     onPress: () => {
       void haptics.impact("soft");
       actions.open(app);
     },
   };
+  return { press, menu };
 }
 
-function AppMenu({ app, actions, children }: { app: YourApp; actions: AppActions; children: ReactElement }) {
+function AppMenu({
+  ref,
+  app,
+  actions,
+  children,
+}: {
+  ref: RefObject<MenuComponentRef | null>;
+  app: YourApp;
+  actions: AppActions;
+  children: ReactElement;
+}) {
   const { theme } = useUniwind();
   return (
     <RowContextMenu
+      ref={ref}
       colorScheme={theme === "dark" ? "dark" : "light"}
       loadActions={() => actions.menu(app)}
       onAction={(id) => actions.run(app, id)}
@@ -129,9 +149,9 @@ function AppMenu({ app, actions, children }: { app: YourApp; actions: AppActions
 
 export function YourAppTile({ app, actions }: { app: YourApp; actions: AppActions }) {
   const stateText = useAppStateText();
-  const press = useAppPress(app, actions);
+  const { press, menu } = useAppPress(app, actions);
   return (
-    <AppMenu app={app} actions={actions}>
+    <AppMenu ref={menu} app={app} actions={actions}>
       <Pressable
         {...press}
         className="items-center gap-2"
@@ -161,12 +181,12 @@ export function YourAppTile({ app, actions }: { app: YourApp; actions: AppAction
 export function YourAppRow({ app, actions }: { app: YourApp; actions: AppActions }) {
   const { t } = useText();
   const stateText = useAppStateText();
-  const press = useAppPress(app, actions);
+  const { press, menu } = useAppPress(app, actions);
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const { group, description } = app.listing;
   const connected = app.state === "connected";
   return (
-    <AppMenu app={app} actions={actions}>
+    <AppMenu ref={menu} app={app} actions={actions}>
       <PlainRow
         {...press}
         icon={<AppIcon app={app} size={ROW_ICON} />}
