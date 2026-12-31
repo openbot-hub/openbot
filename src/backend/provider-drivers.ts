@@ -48,7 +48,7 @@ import {
   codexHomeUsesApiKey,
   readCodexApiModels,
 } from "./agent/codex-api-models";
-import { CODEX_VARIABLE_PROVIDER, readCodexModelSource } from "./agent/codex-model-source";
+import { readCodexModelSource } from "./agent/codex-model-source";
 import type { ImageFitter } from "./agent/image-reader";
 import { readMuseAccount } from "./agent/muse-login";
 import {
@@ -78,6 +78,7 @@ import {
   type AgentCliInfo,
   ANTIGRAVITY_UPDATE_ENV,
   antigravityTakesStateFolders,
+  claudeCommandEnvironment,
   cliPathEnvironment,
   copilotEnvironment,
   hermesEnvironment,
@@ -99,6 +100,7 @@ import {
   savedHermesHomeEnvironment,
 } from "./cli";
 import { clineFreeModels, clineRetiredFreeModels } from "./cline-free-models";
+import { CODEX_ADDRESS_VARIABLE, codexVariableOverrides } from "./codex-provider-variables";
 import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import { CustomAcpAgentsClient, type CustomAgentConfig, type CustomAgentSource } from "./custom-acp-agents-client";
 import { discoveryFolder } from "./discovery-folder";
@@ -216,6 +218,7 @@ import {
 } from "./protocol";
 import { checkAnthropicApiKey, checkGeminiApiKey } from "./provider-api-key-checks";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
+import type { RunnerLaunch, RunnerService } from "./runners/runner-service";
 import { windowsPowerShellPathEnv } from "./windows-powershell-path";
 
 interface ProviderCliCommand {
@@ -305,12 +308,9 @@ interface ProviderAccountKeys {
   ): Effect.Effect<void, { readonly cause: unknown }>;
 }
 
-const CLAUDE_COMMAND_ENV = (cli: AgentCliInfo): Record<string, string> =>
-  cli.source === "managed" ? { DISABLE_AUTOUPDATER: "1" } : {};
-
 const CLAUDE_CODE_SIGN_IN: ProviderCliCommand = {
   argv: ["auth", "login", "--claudeai"],
-  env: CLAUDE_COMMAND_ENV,
+  env: claudeCommandEnvironment,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
 };
 const GROK_CODE_SIGN_IN: ProviderCliCommand = {
@@ -320,7 +320,7 @@ const GROK_CODE_SIGN_IN: ProviderCliCommand = {
 };
 const CLAUDE_SIGN_IN: ProviderCliCommand = {
   argv: ["auth", "login", "--claudeai"],
-  env: CLAUDE_COMMAND_ENV,
+  env: claudeCommandEnvironment,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
   pageByOpenBotOn: ["win32", "darwin"],
   failureText: claudeSignInFailure,
@@ -647,6 +647,7 @@ export interface ProviderClientContext {
   readonly claudeUserSetup?: () => boolean;
   readonly promptSuggestions?: () => boolean;
   readonly launchProcess?: ProcessLaunch;
+  readonly runners?: Pick<RunnerService, "launch">;
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
   readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
@@ -691,20 +692,6 @@ export function confinedProcessContext(
         : { ...environment, [XCODE_SETTINGS_VARIABLE]: settingsFile };
     },
   };
-}
-
-const CODEX_ADDRESS_VARIABLE = "OPENAI_BASE_URL";
-
-function codexVariableOverrides(variables: Readonly<Record<string, string>>): string[] {
-  const baseUrl = variables[CODEX_ADDRESS_VARIABLE]?.trim().replace(/\/+$/, "");
-  if (!baseUrl || !/^https?:\/\/[^/\s]+/.test(baseUrl) || /\s/.test(baseUrl)) return [];
-  return [
-    `model_provider=${CODEX_VARIABLE_PROVIDER}`,
-    `model_providers.${CODEX_VARIABLE_PROVIDER}.name=OpenBot`,
-    `model_providers.${CODEX_VARIABLE_PROVIDER}.base_url=${baseUrl}`,
-    `model_providers.${CODEX_VARIABLE_PROVIDER}.wire_api=responses`,
-    ...("OPENAI_API_KEY" in variables ? [`model_providers.${CODEX_VARIABLE_PROVIDER}.env_key=OPENAI_API_KEY`] : []),
-  ];
 }
 
 function withAccountEnvironment(context: ProviderClientContext): ProviderClientContext["agentEnvironment"] {
@@ -760,6 +747,23 @@ export const NO_PROVIDER_CREDENTIALS: ProviderClientContext = {
   customProviders: () => [],
   mcpServers: () => [],
 };
+
+export function runnerClientContext(context: ProviderClientContext, runner: RunnerLaunch): ProviderClientContext {
+  return {
+    ...NO_PROVIDER_CREDENTIALS,
+    launchProcess: runner.launchProcess,
+    providerEnvironment: (provider): Readonly<Record<string, string>> =>
+      provider === "claude" ? { CLAUDE_CONFIG_DIR: runner.configDirectory } : {},
+    ...(context.providerStateDirectory ? { providerStateDirectory: context.providerStateDirectory } : {}),
+    ...(context.promptCacheTtl ? { promptCacheTtl: context.promptCacheTtl } : {}),
+    ...(context.promptSuggestions ? { promptSuggestions: context.promptSuggestions } : {}),
+    ...(context.waitsForPerson ? { waitsForPerson: context.waitsForPerson } : {}),
+    ...(context.openBotAgents ? { openBotAgents: context.openBotAgents } : {}),
+    ...(context.claudeCompactWindow ? { claudeCompactWindow: context.claudeCompactWindow } : {}),
+    ...(context.codexTurnContext ? { codexTurnContext: context.codexTurnContext } : {}),
+    ...(context.claudeTurnContext ? { claudeTurnContext: context.claudeTurnContext } : {}),
+  };
+}
 
 interface ProviderModelCatalog {
   readonly paged?: true;
@@ -1140,7 +1144,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       homeVariable: "CLAUDE_CONFIG_DIR",
       signIn: CLAUDE_SIGN_IN,
       codeSignIn: { flow: "paste", command: CLAUDE_CODE_SIGN_IN },
-      signOut: { argv: ["auth", "logout"], env: CLAUDE_COMMAND_ENV, timeoutMs: 30_000 },
+      signOut: { argv: ["auth", "logout"], env: claudeCommandEnvironment, timeoutMs: 30_000 },
       keyAccount: { variable: "ANTHROPIC_API_KEY", checkKey: checkAnthropicApiKey },
       modelHasOwnUsageWindow: claudeHasOwnWeeklyLimit,
     },

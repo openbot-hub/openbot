@@ -70,6 +70,7 @@ import type {
   BrowserProfileSummary,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowserServerComputerState,
   BrowsingMemoryPreference,
   ChannelFolderChange,
   ChannelFolderInput,
@@ -662,6 +663,7 @@ export interface MobileWorkspaceContextValue {
   canManageVaultTwoStep: (serverId: string) => boolean;
   canManageBrowserProfiles: (serverId: string) => boolean;
   canManageBrowserProxies: (serverId: string) => boolean;
+  canReadBrowserServerComputer: (serverId: string) => boolean;
   githubConnector: (route: GitHubConnectorRoute, serverId: string) => Promise<HostGitHubConnectorStatus>;
   disconnectGitHubAccount: (login: string, serverId: string) => Promise<HostGitHubConnectorStatus>;
   loadGitHubRepositories: (serverId: string) => Promise<GitHubConnectorRepositories>;
@@ -713,6 +715,8 @@ export interface MobileWorkspaceContextValue {
   saveBrowserProxy: (input: SaveBrowserProxyInput, serverId: string) => Promise<BrowserProxySummary>;
   deleteBrowserProxy: (input: DeleteBrowserProxyInput, serverId: string) => Promise<void>;
   setBrowserProfileProxy: (input: SetBrowserProfileProxyInput, serverId: string) => Promise<void>;
+  loadBrowserServerComputer: (serverId: string) => Promise<BrowserServerComputerState>;
+  stopBrowserServerComputer: (serverId: string) => Promise<BrowserServerComputerState>;
   loadMessagingConnections: (platform: ConnectorMessagingPlatform, serverId: string) => Promise<MessagingOverview>;
   connectMessaging: (input: HostMessagingConnectInput, serverId: string) => Promise<MessagingConnectorPage>;
   completeMessagingInstall: (
@@ -783,6 +787,7 @@ export interface MobileWorkspaceContextValue {
   macAppsUnavailable: (serverId: string) => boolean;
   hostLoadsPluginCatalog: (serverId: string) => boolean;
   hostSupportsOutlookMcp: (serverId: string) => boolean;
+  hostSupportsSearchConsoleMcp: (serverId: string) => boolean;
   canEditUiBlockPreview: (serverId: string) => boolean;
   mcpSignInRelay: (serverId: string) => McpSignInRelay;
   listMcpSignIns: (serverId: string) => Promise<McpSignInState[]>;
@@ -1351,6 +1356,7 @@ type ServerCheckKey =
   | "canManageVaultTwoStep"
   | "canManageBrowserProfiles"
   | "canManageBrowserProxies"
+  | "canReadBrowserServerComputer"
   | "serverUpdateAccess"
   | "canReadServerRelease"
   | "canSetServerEarlyAccess"
@@ -1367,6 +1373,7 @@ type ServerCheckKey =
   | "macAppsUnavailable"
   | "hostLoadsPluginCatalog"
   | "hostSupportsOutlookMcp"
+  | "hostSupportsSearchConsoleMcp"
   | "canEditUiBlockPreview"
   | "canManageMcpAccess"
   | "canAddMarketplaceAgents"

@@ -58,6 +58,7 @@ import {
   type UsageReadFailure,
   usageReadFailure,
   usageReadRefused,
+  usageWindowHasReset,
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
@@ -1276,6 +1277,26 @@ export class ProviderAccounts {
     this.#usageForgets.set(accountId, (this.#usageForgets.get(accountId) ?? 0) + 1);
   }
 
+  applyPushedUsage(account: StoredProviderAccount, client: AgentClient, pushed: AccountUsageLimit): void {
+    if (
+      this.#planless(account) ||
+      this.#states.get(account.id)?.state !== "connected" ||
+      !this.#isCurrentAgent(account.id, client)
+    )
+      return;
+    const kept = this.#usage.get(account.id);
+    const limit = {
+      ...kept?.limit,
+      id: account.provider,
+      accountId: account.id,
+      primary: pushed.primary ?? kept?.limit.primary ?? null,
+      secondary: pushed.secondary ?? kept?.limit.secondary ?? null,
+    };
+    this.forgetModelUsage(account.id);
+    this.#usage.set(account.id, { limit, resetCredits: kept?.resetCredits });
+    this.#host.usageChanged(limit);
+  }
+
   forgetModelUsage(accountId: string): void {
     this.#modelUsage.forget(stoppedUsageKey(accountId, ""));
     this.#stoppedUsage.forget(stoppedUsageKey(accountId, ""));
@@ -1707,6 +1728,10 @@ export class ProviderAccounts {
       const first = usage.limits[0];
       if (!first || !accountUsageHasReading(first)) {
         this.#usageFailures.delete(account.id);
+        const kept = this.#usage.get(account.id);
+        if (!kept || account.provider !== "claude") return null;
+        if (!usageWindowHasReset(kept.limit)) return kept.limit;
+        this.#usage.delete(account.id);
         return null;
       }
       const limit = { ...first, id: account.provider, accountId: account.id };

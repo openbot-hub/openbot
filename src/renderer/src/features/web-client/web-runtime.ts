@@ -298,7 +298,10 @@ import {
   MODEL_VISIBILITY_CAPABILITY,
   MODEL_VISIBILITY_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-v1";
-import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_RULES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/notification-rules-v1";
 import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_CAPABILITY,
@@ -2398,13 +2401,19 @@ export function createWebWorkspaceRuntime(
     },
     async notificationRulesSettings(hostId) {
       if (hostId !== lockedHostId) return backgroundHosts().notificationRulesSettings(hostId);
-      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return { agents: [], channels: [], rules: null };
+      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY))
+        return { agents: [], channels: [], rules: null, onlyMyAgents: false };
       const [rules, agents, list] = await Promise.all([
         runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause))),
         syncedRead((state) => state.agents()) ?? readAgents(),
         readChannelList().catch((): ChannelSummary[] => []),
       ]);
-      return { agents, channels: list, rules };
+      return {
+        agents,
+        channels: list,
+        rules,
+        onlyMyAgents: capabilities.includes(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),
+      };
     },
     async setNotificationDefaults(hostId, input) {
       if (hostId !== lockedHostId) return backgroundHosts().setNotificationDefaults(hostId, input);

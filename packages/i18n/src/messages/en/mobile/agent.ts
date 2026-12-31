@@ -490,6 +490,14 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.taskLimit.default": "Default ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} runs one turn at a time. The threads of this agent wait for each other.",
+  "mobile.agent.browserComputer.label": "Browse through my computer",
+  "mobile.agent.browserComputer.memberLabel": "Browse through a member's computer",
+  "mobile.agent.browserComputer.online": "{computer} is online. All agents on this server browse through it.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} is offline. Agents browse from the server until it is online again.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agents browse from the server. To use your computer instead, turn this on in the OpenBot desktop app.",
+  "mobile.agent.browserComputer.failed": "Could not change the browser connection.",
   "mobile.agent.browserProfile.label": "Browser profile",
   "mobile.agent.browserProfile.shared": "Shared",
   "mobile.agent.browserProfile.own": "Only this agent",

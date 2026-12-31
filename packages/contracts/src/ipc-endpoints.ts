@@ -325,10 +325,12 @@ import type {
   BrowserComputerSharing,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowserServerComputerState,
   ComputerAccessSetting,
   DeleteBrowserProxyInput,
   SaveBrowserProxyInput,
   SetBrowserProfileProxyInput,
+  SetBrowserServerComputerInput,
 } from "./ipc-browser-proxies";
 import type { LocalBrowserSecretResponse } from "./ipc-browser-secret";
 import type { CacheExpiryCompactionSetting } from "./ipc-cache-expiry-compaction";
@@ -723,6 +725,19 @@ import type {
   UpdateRoutineInput,
 } from "./ipc-routines";
 import type {
+  AddRunnerSshInput,
+  ChatRunner,
+  ChooseRunnerInput,
+  RunnerChat,
+  RunnerLook,
+  RunnerSshAdded,
+  RunnerSshHost,
+  RunnerSshProgress,
+  RunnerSshRoute,
+  RunnerSummary,
+  SaveRunnerLookInput,
+} from "./ipc-runners";
+import type {
   GlideTarget,
   MicrophoneAccess,
   ScreenAskChat,
@@ -849,6 +864,7 @@ import type {
   SetVoiceAudioInput,
   SpeechApiKeyInput,
   SpeechAudio,
+  SpeechDefaults,
   SpeechInput,
   SpeechModelRequest,
   SpeechModelStatus,
@@ -1187,6 +1203,7 @@ export const IPC_ENDPOINTS = {
     streamTranscript: event<VoiceStreamTranscript>()("voice:stream-transcript"),
     getSpeechSettings: request<undefined, SpeechSettings>()("voice:get-speech-settings"),
     setSpeechSettings: request<SpeechSettings, SpeechSettings>()("voice:set-speech-settings"),
+    getSpeechDefaults: request<undefined, SpeechDefaults>()("voice:get-speech-defaults"),
     getSpeechModelStatus: request<undefined, SpeechModelStatus>()("voice:get-speech-model-status"),
     getSpeechModelStatuses: request<undefined, SpeechModelStatus[]>()("voice:get-speech-model-statuses"),
     setSpeechApiKey: request<SpeechApiKeyInput, SpeechModelStatus>()("voice:set-speech-api-key"),
@@ -1863,6 +1880,22 @@ export const IPC_ENDPOINTS = {
     checkBackup: scopedQuery<NearWalletStatus>()("near-wallet:check-backup"),
     disconnect: scopedQuery<NearWalletStatus>()("near-wallet:disconnect"),
     changed: event<NearWalletStatus>()("near-wallet:changed"),
+  },
+  runners: {
+    list: scopedQuery<RunnerSummary[]>()("runners:list"),
+    readChat: scopedRequest<RunnerChat, ChatRunner | null>()("runners:read-chat"),
+    choose: scopedRequest<ChooseRunnerInput, ChatRunner>()("runners:choose"),
+    looks: scopedQuery<RunnerLook[]>()("runners:looks"),
+    saveLook: request<SaveRunnerLookInput, RunnerLook[]>()("runners:save-look"),
+    add: request<string, void>()("runners:add"),
+    remove: request<string, void>()("runners:remove"),
+    changed: event<undefined>()("runners:changed"),
+    sshHosts: request<undefined, RunnerSshHost[]>()("runners:ssh-hosts"),
+    sshRoutes: request<undefined, RunnerSshRoute[]>()("runners:ssh-routes"),
+    retrySsh: request<string, void>()("runners:retry-ssh"),
+    addOverSsh: request<AddRunnerSshInput, RunnerSshAdded>()("runners:add-over-ssh"),
+    cancelAddOverSsh: request<undefined, void>()("runners:cancel-add-over-ssh"),
+    sshProgress: event<RunnerSshProgress>()("runners:ssh-progress"),
   },
   vault: {
     list: request<undefined, VaultState>()("vault:list"),
@@ -2609,6 +2642,12 @@ export const IPC_ENDPOINTS = {
     setBrowserComputerSharing: scopedRequest<BrowserComputerSharing, void>()(
       "agent:admin:set-browser-computer-sharing",
     ),
+    getBrowserServerComputer: scopedQuery<BrowserServerComputerState | null>()(
+      "agent:admin:get-browser-server-computer",
+    ),
+    setBrowserServerComputer: scopedRequest<SetBrowserServerComputerInput, void>()(
+      "agent:admin:set-browser-server-computer",
+    ),
     getComputerAccess: scopedQuery<ComputerAccessSetting | null, "required">()("agent:admin:get-computer-access"),
     setComputerAccess: scopedRequest<ComputerAccessSetting, void, "required">()("agent:admin:set-computer-access"),
     listBrowserTabProfiles: scopedQuery<BrowserTabProfile[]>()("agent:admin:list-browser-tab-profiles"),
@@ -2835,6 +2874,7 @@ export const IPC_GROUP_PATHS = {
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
   nearWallet: "nearWallet",
+  runners: "runners",
   vault: "vault",
   hostedSites: "hostedSites",
   routineFeed: "routineFeed",

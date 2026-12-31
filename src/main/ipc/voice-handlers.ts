@@ -4,6 +4,7 @@ import type {
   GeminiLiveSession,
   GeminiLiveStatus,
   SpeechAudio,
+  SpeechDefaults,
   SpeechModelStatus,
   SpeechSettings,
   VoiceLiveEvent,
@@ -189,7 +190,10 @@ export function voiceIpcHandlers({
             ? Promise.resolve({ modelId: voice.getSettings().modelId, phase: "ready", progress: 100, message: null })
             : runCauseEffect(voice.prepareModel()),
       ),
-      ensureDefaultModel: handler((): Promise<void> => runCauseEffect(voice.ensureDefaultModel())),
+      ensureDefaultModel: handler(async (): Promise<void> => {
+        await runCauseEffect(voice.ensureDefaultModel());
+        await runCauseEffect(speech.ensureDefaultModel());
+      }),
       downloadModel: payloadHandler(
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.downloadModel(modelId)),
@@ -208,10 +212,12 @@ export function voiceIpcHandlers({
         ({ packId }): Promise<string[]> => runCauseEffect(voice.removeTinyAsrPack(packId)),
       ),
       getSettings: handler((): VoiceSettingsState => voice.getSettings()),
-      setSettings: payloadHandler(
-        parseVoiceSettings,
-        (settings): Promise<VoiceSettings> => runCauseEffect(voice.setSettings(settings)),
-      ),
+      setSettings: payloadHandler(parseVoiceSettings, async (settings): Promise<VoiceSettings> => {
+        const before = speech.getSettings().modelId;
+        const saved = await runCauseEffect(voice.setSettings(settings));
+        if (speech.getSettings().modelId !== before) await runCauseEffect(speech.announceStatus());
+        return saved;
+      }),
       predictTurnEnd: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.predictTurnEnd(pcm))),
       detectSpeech: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.detectSpeech(pcm))),
       transcribe: payloadHandler(
@@ -249,6 +255,7 @@ export function voiceIpcHandlers({
         parseSpeechSettings,
         (settings): Promise<SpeechSettings> => runCauseEffect(speech.setSettings(settings)),
       ),
+      getSpeechDefaults: handler((): SpeechDefaults => speech.getDefaults()),
       getSpeechModelStatus: handler((): Promise<SpeechModelStatus> => runCauseEffect(speech.getModelStatus())),
       getSpeechModelStatuses: handler((): Promise<SpeechModelStatus[]> => runCauseEffect(speech.getModelStatuses())),
       setSpeechApiKey: payloadHandler(parseSpeechApiKey, async ({ provider, key }): Promise<SpeechModelStatus> => {

@@ -121,6 +121,7 @@ import {
   isWhatsAppWorkingMessageList,
   type LibraryFolderAction,
   LOCAL_VOICE_MODEL_IDS,
+  type MeetModelSettings,
   type LocalVoiceModelId,
   type McpServerAccess,
   type McpServerConfig,
@@ -239,6 +240,12 @@ import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
+import {
+  AGENT_MEET_COHERE_NANO_CAPABILITY,
+  AGENT_MEET_MODEL_CAPABILITY,
+  AGENT_MEET_TINYASR_CAPABILITY,
+  MEET_MODEL_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import {
   AGENT_MEMORY_ARCHIVE_CAPABILITY,
   AGENT_MEMORY_ARCHIVE_ROUTE,
@@ -392,6 +399,10 @@ import {
   BROWSER_PROFILES_CAPABILITY,
   BROWSER_PROFILES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-profiles-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import {
   BROWSER_SECRET_VAULT_CAPABILITY,
   BROWSER_SECRET_VAULT_ROUTES,
@@ -4810,6 +4821,7 @@ try {
       forgetProxyFailure: () => undefined,
       clearTabSession: (tabSession) => Effect.sync(() => record("clearTabSession", tabSession)),
       releaseProfileProxy: () => Effect.void,
+      refreshEveryProfileComputer: () => Effect.sync(() => record("refreshEveryProfileComputer")),
     },
   });
 
@@ -8678,6 +8690,45 @@ try {
           { hostId: "other", reason: "ineligible" },
         ]),
       [summary(admin), summary(checked)],
+    );
+  }
+
+  {
+    const meetSettings: MeetModelSettings = {
+      modelId: "cohere-transcribe-2-nano",
+      defaultModelId: "cohere-transcribe-2-nano",
+      available: ["tinyasr", "parakeet-tdt-0.6b-v3", "cohere-transcribe-2-nano"],
+      serverModelName: null,
+    };
+    Object.assign(fakeAgents, { meetEnabled: true, meetModelSettings: () => Effect.succeed(meetSettings) });
+    const read = (...capabilities: string[]) =>
+      call("POST", MEET_MODEL_ROUTE, {
+        token: adaToken,
+        json: { callId: null },
+        capabilities: [AGENT_MEET_MODEL_CAPABILITY, ...capabilities],
+        protocol: TEAM_PROTOCOL_V10,
+      });
+    const oldest = await read();
+    const older = await read(AGENT_MEET_TINYASR_CAPABILITY);
+    const newer = await read(AGENT_MEET_TINYASR_CAPABILITY, AGENT_MEET_COHERE_NANO_CAPABILITY);
+    Object.assign(fakeAgents, { meetEnabled: undefined, meetModelSettings: undefined });
+    check(
+      "a client gets only the Google Meet speech models that it knows, also when the host selected a newer one",
+      [oldest, older, newer].every((answer) => answer.status === 200) &&
+        isDeepStrictEqual(oldest.body, {
+          modelId: "parakeet-tdt-0.6b-v3",
+          defaultModelId: "parakeet-tdt-0.6b-v3",
+          available: ["parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(older.body, {
+          modelId: "tinyasr",
+          defaultModelId: "tinyasr",
+          available: ["tinyasr", "parakeet-tdt-0.6b-v3"],
+          serverModelName: null,
+        }) &&
+        isDeepStrictEqual(newer.body, meetSettings),
+      [oldest.body, older.body, newer.body],
     );
   }
 
@@ -16285,6 +16336,47 @@ try {
         summary(onlyMineOff),
       ],
     );
+    const later = Date.now() + 60 * 60_000;
+    const serverMute = (body: Json) =>
+      list(field(body, "exceptions")).find((entry) => field(entry, "scope") === "server");
+    const paused = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: later, phoneOff: true, updatedAt: 500 },
+    });
+    const silent = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "all"), mute: { until: later, silent: true } },
+    });
+    const olderDefaults = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, awayAfterSeconds: 30, updatedAt: 501 },
+    });
+    const olderLevel = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later } },
+    });
+    const olderMute = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later + 1 } },
+    });
+    const wrongPause = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: "later", updatedAt: 502 },
+    });
+    const resumed = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, phoneOff: false, updatedAt: 503 },
+    });
+    check(
+      "A pause and Never are saved, a client that does not send the new fields keeps them, its own mute stays an older mute, and a client that sends them ends them",
+      field(paused.body, "pauses") === true &&
+        field(paused.body, "defaults", "pausedUntil") === later &&
+        field(paused.body, "defaults", "phoneOff") === true &&
+        isDeepStrictEqual(field(serverMute(silent.body) ?? null, "mute"), { until: later, silent: true }) &&
+        field(olderDefaults.body, "defaults", "awayAfterSeconds") === 30 &&
+        field(olderDefaults.body, "defaults", "pausedUntil") === later &&
+        field(olderDefaults.body, "defaults", "phoneOff") === true &&
+        field(serverMute(olderLevel.body) ?? null, "level") === "needs-me" &&
+        isDeepStrictEqual(field(serverMute(olderLevel.body) ?? null, "mute"), { until: later, silent: true }) &&
+        isDeepStrictEqual(field(serverMute(olderMute.body) ?? null, "mute"), { until: later + 1 }) &&
+        wrongPause.status === 400 &&
+        field(resumed.body, "defaults", "pausedUntil") === undefined &&
+        field(resumed.body, "defaults", "phoneOff") === undefined,
+      [paused, silent, olderDefaults, olderLevel, olderMute, wrongPause, resumed].map(summary),
+    );
     const options = { protocol: TEAM_PROTOCOL_V10, capabilities: [FOLLOW_UPS_CAPABILITY] };
     const compat = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const old = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
@@ -17431,6 +17523,53 @@ try {
       "the host logs no profile name",
       !logged.some((line) => line.includes("Client A") || line.includes("Client B")),
       null,
+    );
+  }
+
+  {
+    const { read, set } = BROWSER_SERVER_COMPUTER_ROUTES;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const memberRead = await call("POST", read, { token: bobToken, json: {} });
+    const memberSet = await call("POST", set, { token: bobToken, json: { on: true } });
+    const before = await call("POST", read, { token: adaToken, json: {} });
+    check(
+      "the host advertises the browser computer of the server, which needs an admin and is off at the start",
+      list(field(compatibility.body, "capabilities")).includes(BROWSER_SERVER_COMPUTER_CAPABILITY) &&
+        errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
+        before.status === 200 &&
+        isDeepStrictEqual(before.body, { computer: null }) &&
+        callsOf("refreshEveryProfileComputer").length === 0,
+      [summary(memberRead), summary(memberSet), summary(before)],
+    );
+    const on = await call("POST", set, { token: adaToken, json: { on: true } });
+    const otherAdmin = await call("POST", read, { token: owner.sessionToken, json: {} });
+    const invalid = await call("POST", set, { token: adaToken, json: { on: "yes" } });
+    check(
+      "an admin turns on their own computer, and another admin sees whose computer it is",
+      on.status === 200 &&
+        field(on.body, "computer", "mine") === true &&
+        typeof field(on.body, "computer", "memberId") === "string" &&
+        otherAdmin.status === 200 &&
+        field(otherAdmin.body, "computer", "mine") === false &&
+        field(otherAdmin.body, "computer", "memberId") === field(on.body, "computer", "memberId") &&
+        invalid.status === 400 &&
+        callsOf("refreshEveryProfileComputer").length === 1,
+      [summary(on), summary(otherAdmin), summary(invalid)],
+    );
+    const taken = await call("POST", set, { token: owner.sessionToken, json: { on: true } });
+    const previous = await call("POST", read, { token: adaToken, json: {} });
+    const off = await call("POST", set, { token: adaToken, json: { on: false } });
+    const after = await call("POST", read, { token: owner.sessionToken, json: {} });
+    check(
+      "one computer is on at a time, and each admin can turn it off",
+      field(taken.body, "computer", "mine") === true &&
+        field(previous.body, "computer", "mine") === false &&
+        off.status === 200 &&
+        isDeepStrictEqual(off.body, { computer: null }) &&
+        isDeepStrictEqual(after.body, { computer: null }) &&
+        callsOf("refreshEveryProfileComputer").length === 3,
+      [summary(taken), summary(previous), summary(off), summary(after)],
     );
   }
 

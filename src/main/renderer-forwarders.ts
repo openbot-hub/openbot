@@ -1051,6 +1051,14 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.nearWallet.changed, status);
   }
 
+  function forwardRunnersChanged(): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.changed);
+  }
+
+  function forwardRunnerSshProgress(progress: import("@openbot/contracts/ipc").RunnerSshProgress): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.sshProgress, progress);
+  }
+
   function forwardOnePasswordConnectorStatus(
     status: import("@openbot/contracts/ipc").OnePasswordConnectorStatus,
   ): void {
@@ -1195,6 +1203,8 @@ export function createRendererForwarders({
     forwardGitHubConnectorStatus,
     forwardLinkAccountStatus,
     forwardNearWalletStatus,
+    forwardRunnersChanged,
+    forwardRunnerSshProgress,
     forwardOnePasswordConnectorStatus,
     forwardBitwardenConnectorStatus,
     forwardPasswordManagerStatus,

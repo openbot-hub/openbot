@@ -65,6 +65,7 @@ import { BROWSER_PERMISSIONS_CODECS } from "./browser-permissions-v1";
 import { BROWSER_PROFILES_CODECS } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CODECS } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CODECS } from "./browser-secret-vault-v1";
+import { BROWSER_SERVER_COMPUTER_CODECS } from "./browser-server-computer-v1";
 import { BROWSER_SIGN_IN_SITE_CODECS } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CODECS } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
@@ -219,6 +220,8 @@ import { ROUTINE_RESULTS_CODECS } from "./routine-results-v1";
 import { ROUTINE_RUN_COMMAND_CODECS } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CODECS } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
+import { RUNNER_CHOICES_CODECS } from "./runner-choices-v1";
+import { RUNNER_CODECS } from "./runner-v1";
 import { SCREEN_ASSISTANT_CODECS } from "./screen-assistant-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
 import { SERVER_RECAP_CODECS } from "./server-recap-v1";
@@ -500,6 +503,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CONVERSATION_UNREAD_FROM_CODECS,
   ...PASSWORD_MANAGERS_CODECS,
   ...BROWSER_PROXIES_CODECS,
+  ...BROWSER_SERVER_COMPUTER_CODECS,
   ...AGENT_NOTIFICATION_LEVELS_CODECS,
   ...NOTIFICATION_RULES_CODECS,
   ...SIDEBAR_PINS_CODECS,
@@ -537,6 +541,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...VOICE_TRANSCRIPTION_CODECS,
   ...CLIENT_BROWSER_CODECS,
   ...CLIENT_COMPUTER_CODECS,
+  ...RUNNER_CODECS,
+  ...RUNNER_CHOICES_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,
   ...CRM_CODECS,

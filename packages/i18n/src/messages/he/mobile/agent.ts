@@ -497,6 +497,13 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "שרשורים שרצים באותו זמן",
   "mobile.agent.taskLimit.default": "ברירת מחדל ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} מריץ תור אחד בכל פעם. השרשורים של הסוכן הזה ממתינים זה לזה.",
+  "mobile.agent.browserComputer.label": "גלישה דרך המחשב שלי",
+  "mobile.agent.browserComputer.memberLabel": "גלישה דרך המחשב של חבר",
+  "mobile.agent.browserComputer.online": "{computer} מחובר. כל הסוכנים בשרת הזה גולשים דרכו.",
+  "mobile.agent.browserComputer.offline": "{computer} לא מחובר. הסוכנים גולשים מהשרת עד שהוא יתחבר שוב.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "הסוכנים גולשים מהשרת. כדי להשתמש במחשב שלכם במקום זאת, הפעילו את האפשרות באפליקציית OpenBot למחשב.",
+  "mobile.agent.browserComputer.failed": "לא ניתן לשנות את חיבור הדפדפן.",
   "mobile.agent.browserProfile.label": "פרופיל דפדפן",
   "mobile.agent.browserProfile.shared": "משותף",
   "mobile.agent.browserProfile.own": "רק הסוכן הזה",

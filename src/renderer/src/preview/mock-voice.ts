@@ -10,6 +10,8 @@ import {
   LOCAL_SPEECH_MODEL_IDS,
   type LocalSpeechModelId,
   type OpenBotDesktopApi,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  type SpeechDefaults,
   type SpeechKeyProvider,
   type SpeechModelStatus,
   type SpeechSettings,
@@ -60,7 +62,7 @@ function probeMockServer(address: string, apiKey: string | null): VoiceServerPro
 const MOCK_SPEECH_SAMPLE_RATE = 44_100;
 
 export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: MockRuntime) {
-  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
+  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
   const requiredTinyAsrPackIds = () => {
@@ -86,7 +88,13 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const listeners = new Set<Listener<VoiceModelStatus>>();
   const transcriptListeners = new Set<Listener<VoiceStreamTranscript>>();
   const transfers = new Map<VoiceModelId, { settle: (status: VoiceModelStatus) => void }>();
-  let speechSettings: SpeechSettings = clone(options.speechSettings ?? DEFAULT_SPEECH_SETTINGS);
+  const speechDefaults: SpeechDefaults = {
+    modelId: POKKA_MINI_SPEECH_MODEL_ID,
+    recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID,
+  };
+  let speechSettings: SpeechSettings = clone(
+    options.speechSettings ?? { ...DEFAULT_SPEECH_SETTINGS, modelId: speechDefaults.modelId },
+  );
   const localSpeechStatuses = new Map<LocalSpeechModelId, SpeechModelStatus>(
     LOCAL_SPEECH_MODEL_IDS.map((modelId) => [
       modelId,
@@ -230,7 +238,12 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     },
     getSettings: async () => ({ ...clone(settings), saved }),
     setSettings: async (next) => {
-      settings = { modelId: next.modelId, language: next.language, preferredLanguages: next.preferredLanguages };
+      settings = {
+        modelId: next.modelId,
+        language: next.language,
+        preferredLanguages: next.preferredLanguages,
+        ...(next.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+      };
       saved = true;
       return clone(settings);
     },
@@ -281,6 +294,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       if (changed) announceSpeech();
       return clone(speechSettings);
     },
+    getSpeechDefaults: async () => clone(speechDefaults),
     getSpeechModelStatus: async () => speechStatus(),
     getSpeechModelStatuses: async () => LOCAL_SPEECH_MODEL_IDS.map(localSpeechStatus),
     setSpeechApiKey: async ({ provider, key }) => {

@@ -175,8 +175,15 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     descriptionKey: "settings.tab.notifications.description",
     icon: Bell,
     rows: [
-      { titleKey: "settings.notifications.whatYouHear" },
-      { titleKey: "settings.desktopNotifications.title", descriptionKey: "settings.desktopNotifications.description" },
+      {
+        titleKey: "settings.notificationRules.notifyAbout",
+        descriptionKey: "settings.notificationRules.notifyAboutDetail",
+        searchKeys: ["settings.desktopNotifications.title", "settings.notificationRules.exceptions"],
+      },
+      {
+        titleKey: "settings.notificationRules.phoneTitle",
+        descriptionKey: "settings.notificationRules.phoneSend",
+      },
       { titleKey: "settings.notificationPreview.title", descriptionKey: "settings.notificationPreview.description" },
       { titleKey: "settings.testNotification.title", descriptionKey: "settings.testNotification.description" },
       { titleKey: "settings.taskSound.title", descriptionKey: "settings.taskSound.description" },
@@ -195,6 +202,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "chat.meet.modelSection", descriptionKey: "chat.meet.model" },
       { titleKey: "settings.voice.languages.title", descriptionKey: "settings.voice.languages.description" },
       { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
+      { titleKey: "settings.voice.autoUpdate.title", descriptionKey: "settings.voice.autoUpdate.description" },
       { titleKey: "settings.voice.smartTurn.title", descriptionKey: "settings.voice.smartTurn.description" },
       { titleKey: "settings.voice.pause.title", descriptionKey: "settings.voice.pause.description" },
       {
@@ -203,6 +211,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       },
       { titleKey: "settings.voice.speech.voice.title" },
       { titleKey: "settings.voice.speech.speed.title" },
+      {
+        titleKey: "settings.voice.speech.autoUpdate.title",
+        descriptionKey: "settings.voice.speech.autoUpdate.description",
+      },
       { titleKey: "settings.voice.talkKey.title", descriptionKey: "settings.voice.talkKey.description" },
       {
         titleKey: "settings.voice.speech.codexLive.title",
@@ -403,6 +415,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.wisper.model.title", descriptionKey: "settings.wisper.model.description" },
       { titleKey: "settings.voice.languages.title", descriptionKey: "settings.voice.languages.description" },
       { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
+      { titleKey: "settings.voice.autoUpdate.title", descriptionKey: "settings.voice.autoUpdate.description" },
       { titleKey: "settings.wisper.overlayStyle.title", descriptionKey: "settings.wisper.overlayStyle.description" },
       { titleKey: "settings.wisper.idleBehavior.title", descriptionKey: "settings.wisper.idleBehavior.description" },
       { titleKey: "settings.wisper.doneHold.title", descriptionKey: "settings.wisper.doneHold.description" },

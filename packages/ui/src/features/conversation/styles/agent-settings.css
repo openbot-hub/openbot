@@ -1442,7 +1442,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--openbot-space-2);
-  padding: 0 var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
 }
 
 .agent-settings-switch-row > .settings-link-label {

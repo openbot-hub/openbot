@@ -73,6 +73,7 @@ export const LOCAL_VOICE_MODEL_IDS = [
   "sense-voice-small",
   "zipformer-thai",
   "lomasub-open",
+  "cohere-transcribe-2-nano",
 ] as const;
 export type LocalVoiceModelId = (typeof LOCAL_VOICE_MODEL_IDS)[number];
 
@@ -86,7 +87,7 @@ export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceMode
 export const VOICE_MODEL_IDS = [...LOCAL_VOICE_MODEL_IDS, ELEVENLABS_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS] as const;
 export type VoiceModelId = (typeof VOICE_MODEL_IDS)[number];
 export const DEFAULT_VOICE_MODEL_ID: VoiceModelId = "tinyasr";
-export const DEFAULT_MEET_MODEL_ID: VoiceModelId = "parakeet-tdt-0.6b-v3";
+export const DEFAULT_MEET_MODEL_ID: VoiceModelId = "parakeet-ultra";
 
 interface VoiceModelCapabilities {
   name: string;
@@ -256,6 +257,15 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
   },
   {
     kind: "local",
+    id: "cohere-transcribe-2-nano",
+    name: "Cohere Transcribe 2 Nano",
+    bytes: 517_940_087,
+    supportsLanguage: true,
+    languages: COHERE_TRANSCRIBE_LANGUAGES,
+    livePreview: false,
+  },
+  {
+    kind: "local",
     id: "parakeet-ultra",
     name: "Parakeet Ultra",
     bytes: 670_576_838,
@@ -414,6 +424,11 @@ export interface VoiceSettings {
   modelId: VoiceModelId;
   language: VoiceLanguage;
   preferredLanguages: readonly WhisperLanguage[] | null;
+  autoUpdateModel?: boolean;
+}
+
+export function voiceAutoUpdateEnabled(settings: Pick<VoiceSettings, "autoUpdateModel">): boolean {
+  return settings.autoUpdateModel !== false;
 }
 
 export interface VoiceSettingsState extends VoiceSettings {
@@ -460,8 +475,22 @@ export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>>
   iw: "he",
   jv: "jw",
 };
+
+const DEFAULT_PREFERRED_LANGUAGE_COUNT = 3;
+
+export function defaultPreferredLanguages(locales: readonly string[]): WhisperLanguage[] {
+  const languages: WhisperLanguage[] = [];
+  for (const locale of locales) {
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const language = WHISPER_LANGUAGE_ALIASES[code] ?? WHISPER_LANGUAGES.find((candidate) => candidate === code);
+    if (language && !languages.includes(language)) languages.push(language);
+    if (languages.length === DEFAULT_PREFERRED_LANGUAGE_COUNT) break;
+  }
+  return languages.length > 0 ? languages : ["en"];
+}
+
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
-const TINYASR_BEFORE_WHISPER_LANGUAGES = ["th"] as const satisfies readonly WhisperLanguage[];
+const TINYASR_BEFORE_WHISPER_LANGUAGES = ["ar", "bn", "hi", "ta", "th"] as const satisfies readonly WhisperLanguage[];
 
 export function usesTinyAsrBeforeWhisper(language: string): boolean {
   return isOneOf(TINYASR_BEFORE_WHISPER_LANGUAGES, language);
@@ -873,6 +902,26 @@ export function localSpeechModelReads(id: LocalSpeechModelId, language: LocalSpe
   return model ? model.languages.includes(language) : false;
 }
 
+export interface SpeechDefaults {
+  modelId: LocalSpeechModelId;
+  recommendedModelId: LocalSpeechModelId;
+}
+
+export function recommendedLocalSpeechModelId(
+  candidates: readonly LocalSpeechModelId[],
+  languages: readonly WhisperLanguage[],
+): LocalSpeechModelId {
+  const readable = languages
+    .slice(0, DEFAULT_PREFERRED_LANGUAGE_COUNT)
+    .map((language) => (language === "no" ? "da" : language))
+    .filter(isLocalSpeechLanguage)
+    .filter((language) => candidates.some((id) => localSpeechModelReads(id, language)));
+  const main = readable[0];
+  const suitable = main ? candidates.filter((id) => localSpeechModelReads(id, main)) : candidates;
+  const count = (id: LocalSpeechModelId) => readable.filter((language) => localSpeechModelReads(id, language)).length;
+  return [...suitable].sort((left, right) => count(right) - count(left))[0] ?? SPEECH_MODEL_ID;
+}
+
 export const SPEECH_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 export type SpeechSpeed = (typeof SPEECH_SPEEDS)[number];
 
@@ -903,6 +952,7 @@ export interface SpeechSettings {
   geminiLive: boolean;
   smartTurn: boolean;
   turnPauseMs: VoiceTurnPause;
+  autoUpdateModel?: boolean;
 }
 
 export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {

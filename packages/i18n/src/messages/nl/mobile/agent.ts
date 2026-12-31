@@ -504,6 +504,14 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Standaard ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} voert één beurt tegelijk uit. De threads van deze agent wachten op elkaar.",
+  "mobile.agent.browserComputer.label": "Via mijn computer browsen",
+  "mobile.agent.browserComputer.memberLabel": "Via de computer van een lid browsen",
+  "mobile.agent.browserComputer.online": "{computer} is online. Alle agenten op deze server browsen via deze computer.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} is offline. Agenten browsen vanaf de server tot deze weer online is.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agenten browsen vanaf de server. Wil je je eigen computer gebruiken, zet dit dan aan in de desktopapp van OpenBot.",
+  "mobile.agent.browserComputer.failed": "Kan de browserverbinding niet wijzigen.",
   "mobile.agent.browserProfile.label": "Browserprofiel",
   "mobile.agent.browserProfile.shared": "Gedeeld",
   "mobile.agent.browserProfile.own": "Alleen deze agent",

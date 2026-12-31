@@ -391,7 +391,8 @@ that needs a person, the agent first tries to solve it from a screenshot on a ta
 asked for, also in a routine run: it picks the images, moves the slider, or types the characters in
 the picture, and never types other data that the page asks for. After 3 tries that fail, when a
 screenshot is refused, or when the model cannot see the picture, it asks for `request_takeover` (in
-a routine run, a report). A block asks for a report. When an agent calls `request_takeover` on a
+a routine run, a report). A block asks for a report, or, when the tab uses the connection of a server, for the
+setting card in [Computer for all profiles](#computer-for-all-profiles). When an agent calls `request_takeover` on a
 `needs-user` check before any input action on it, the host first shows an approval card
 (`AttentionRegistry.#askToSolveCheck`): the user lets the agent solve the checks of that site, or
 declines and gets the takeover. Full access does not answer this card. An approval is a memory of that
@@ -879,7 +880,7 @@ the tabs that they can see, and a private tab is hidden from a member. A host wi
 answers `agentSettingsUnsupported`, and the client shows no select, section or label for it. A host
 with `browser-profiles-events-v1` sends `browser-profiles-changed` after each change, so every open
 list and agent setting reads the profiles again. The phone shows the same operations in Server
-settings > Browser profiles and in Agent info > Advanced > Browser profile.
+settings > Browser profiles and in Agent info > Advanced > Browser profile, which also shows the computer for all profiles.
 
 The address bar offers "Switch to tab" only for tabs in the profile of the current tab
 (`browserTabsInProfile`). A page that is open only in another profile shows as a normal page, and opens
@@ -889,7 +890,7 @@ tab bar still shows the tabs of all profiles.
 
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
-OpenBot. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
+OpenBot, or the [computer for all profiles](#computer-for-all-profiles). The shared profile and "Only this agent" are always Automatic. A proxy is one address,
 `scheme://[user[:password]@]host[:port]` with socks5, http or https (`parseBrowserProxyAddress`).
 Without a scheme it is http and needs a port: `user:password@host:port` or the
 `host:port:user:password` form of proxy sellers. The password can contain a raw `/`, `#` or `@`.
@@ -951,6 +952,44 @@ channel closes while the peer stays connected, the client opens it again with ba
 up to 60 s, reset after a channel that stayed open 30 s) while sharing is on. Stop
 sharing closes the channel; the row stays until an admin deletes it. Neither end logs a target or
 a byte. Only an owner or an admin can share, because the routes are `browser-proxies-v1` admin routes.
+
+#### Computer for all profiles
+
+"Browse through my computer" in Server settings > Browser profiles, and in the Browser group of the agent
+settings, makes one member's computer the
+exit of the full server (migration 95: `browser_proxies.every_profile`, at most one row). It applies to
+each profile that has no proxy of its own: Shared, "Only this agent" and the Automatic named profiles. A
+profile with its own proxy keeps it. An in-memory session (a private tab, a Google Meet call) stays on
+the connection of the server. The computer is that of the person who turned the switch on, and another
+owner or admin can turn it off.
+
+It differs from a computer that one profile selects: it falls back to the server. While the computer is
+offline, the partitions use `{ mode: "system" }`. `BrowserHost.refreshEveryProfileComputer` runs when a
+channel opens or closes and sets the proxy of the open partitions again, so open tabs stay open. While
+the computer is online, a site that it cannot reach, or refuses because the address is not public,
+goes from the server (`serverFallbackExit`). A profile that selects a computer has no such fallback. The
+fallback opens a direct connection: it does not use a system proxy of the server.
+
+"Stop sharing" on the computer also turns the switch off on the host, so a later share for one profile
+does not give the computer to all agents again. When the host did not get that change, the next share turns
+an offline choice of the same member off before it starts, and it does not start when the host refuses.
+
+A computer that sleeps or loses its network does not close its channel. When WebRTC reports that the path
+is lost (`pathLost`), `BrowserEgressHost` treats the computer as offline and keeps the channel. The
+computer is online again when the path returns (`pathRestored`).
+
+The host serves it as `browser-server-computer-v1` (`route-browser-server-computer.ts`), separate from
+`browser-proxies-v1`, because an older client reads a computer in that list as strict: no fallback. Only
+the desktop app can carry the connection, so only it can turn the switch on. The web client and the phone
+show the status and can turn it off. On the computer that runs the
+server, and on the web client and the phone of its owner, the switch shows only while the computer of a
+member is in use, to turn it off. It applies to the OpenBot browser, not to the commands of agents.
+
+When a site blocks a tab on a server host, `challenge.next` tells the agent to call `openbot.show_setting` with
+`agent.browser-computer`. The card in the chat opens the switch in the agent settings.
+`BrowserHost.agentConnection` gives the route of the agent's browser. When the switch cannot help (the
+computer is online, the profile has its own proxy, or the agent runs on the user's computer), the tool shows no card and returns
+`not_needed`. A client from before this setting shows only the text line of the card.
 
 ### Tab lifetime
 

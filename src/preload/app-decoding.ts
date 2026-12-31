@@ -91,6 +91,7 @@ import {
   isDetectedModelServer,
   isDiscoverModelsResult,
   isElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
   isPlanStartAfterMs,
   isPreferredVoiceLanguages,
   isProviderDetectionSettings,
@@ -107,6 +108,7 @@ import {
   isVoiceServerSettings,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  type LocalSpeechModelId,
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
@@ -133,6 +135,7 @@ import {
   type SetupAgentSuggestions,
   type SetupHistorySummary,
   type SpeechAudio,
+  type SpeechDefaults,
   type SpeechModelStatus,
   type SpeechSettings,
   type TelemetryPreference,
@@ -790,12 +793,14 @@ export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecod
 );
 
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
-  const { modelId, language, preferredLanguages } = decodeRecord(value, "voice settings");
+  const { modelId, language, preferredLanguages, autoUpdateModel } = decodeRecord(value, "voice settings");
   if (!isVoiceModelId(modelId) || !isVoiceLanguage(language)) throw new Error("Invalid voice settings.");
+  if (autoUpdateModel !== undefined && !isBoolean(autoUpdateModel)) throw new Error("Invalid voice settings.");
+  const extra = autoUpdateModel === undefined ? {} : { autoUpdateModel };
   if (preferredLanguages === undefined || preferredLanguages === null)
-    return { modelId, language, preferredLanguages: null };
+    return { modelId, language, preferredLanguages: null, ...extra };
   if (!isPreferredVoiceLanguages(preferredLanguages)) throw new Error("Invalid voice settings.");
-  return { modelId, language, preferredLanguages: [...preferredLanguages] };
+  return { modelId, language, preferredLanguages: [...preferredLanguages], ...extra };
 }
 
 export function decodeVoiceSettingsState(value: unknown): VoiceSettingsState {
@@ -829,6 +834,19 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+function decodeLocalSpeechModelId(value: unknown): LocalSpeechModelId {
+  if (isLocalSpeechModelId(value)) return value;
+  throw new Error("Invalid local speech model.");
+}
+
+export function decodeSpeechDefaults(value: unknown): SpeechDefaults {
+  const { modelId, recommendedModelId } = decodeRecord(value, "speech defaults");
+  return {
+    modelId: decodeLocalSpeechModelId(modelId),
+    recommendedModelId: decodeLocalSpeechModelId(recommendedModelId),
+  };
+}
+
 export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {
   return decodeList(value, "speech model status list", decodeSpeechModelStatus);
 }
@@ -845,7 +863,17 @@ export function decodeSpeechDetected(value: unknown): boolean | null {
 
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
-  const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
+  const {
+    modelId,
+    voice,
+    elevenLabsVoice,
+    xaiVoice,
+    speed,
+    codexLiveVoice,
+    codexLiveModel,
+    turnPauseMs,
+    autoUpdateModel,
+  } = settings;
   if (
     !isSpeechModelId(modelId) ||
     !isSpeechVoice(voice) ||
@@ -854,7 +882,8 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     !isSpeechSpeed(speed) ||
     !(codexLiveVoice === null || isCodexLiveVoice(codexLiveVoice)) ||
     !(codexLiveModel === null || isCodexLiveModel(codexLiveModel)) ||
-    !isVoiceTurnPause(turnPauseMs)
+    !isVoiceTurnPause(turnPauseMs) ||
+    (autoUpdateModel !== undefined && !isBoolean(autoUpdateModel))
   )
     throw new Error("Invalid speech settings.");
   return {
@@ -870,6 +899,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     geminiLive: requiredBoolean(settings, "geminiLive"),
     smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
+    ...(autoUpdateModel === undefined ? {} : { autoUpdateModel }),
   };
 }
 

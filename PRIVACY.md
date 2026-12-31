@@ -95,9 +95,21 @@ OpenBot keeps the proxy password encrypted on the computer that runs OpenBot, se
 proxy, and does not log it or send it back to a client.
 The desktop app, the web client and the mobile app send a new password to that computer only in a
 save, through the encrypted host connection, and do not keep it.
+An owner can let their agents run on another of their own computers (a runner). OpenBot then copies the
+workspace of each agent that runs there, the shared folder and the attachments of its prompts to that
+computer through the encrypted host connection, and copies changed files back. The AI provider that is
+signed in on the runner gets the prompts. OpenBot does not send saved keys, tokens, connected apps, the
+chat database or memories as files. The copies stay on the runner until the user deletes them. When the user deletes
+an agent or its history, OpenBot also deletes the Claude history of its chats on the runner. When the runner is offline
+or off, OpenBot does this after it is back. While an agent
+works there, the runner also keeps its messages and output on its disk, so the work can continue without
+the home computer. OpenBot deletes them a few minutes after the process ends, or after 24 hours when the home
+computer did not read them. With an SSH connection, OpenBot uses the
+SSH program and keys of the user to reach the address that the user wrote. It does not read, copy or
+store the keys.
 An owner or admin of a joined server can also share the internet connection of their own computer
 with that server. While their desktop app is open and sharing is on, the pages of the profiles that
-use that computer go through it: the sites see the address of that computer, and the bytes go
+use that computer, or of all agents on the server when "Browse through my computer" is on, go through it: the sites see the address of that computer, and the bytes go
 through the encrypted host connection. That connection can use an OpenBot TURN or WebSocket relay.
 The computer connects only to public internet addresses, so the server cannot reach its local
 network. Neither computer logs the sites or the bytes. Stop sharing, or a closed app, stops it.
@@ -2290,8 +2302,8 @@ Network traffic can also occur when:
   the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
-  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
-  app and does not register. The two token requests of that sign-in, the exchange of the grant and
+  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar) and for Google Search
+  Console, OpenBot uses its own Google sign-in app and does not register. The two token requests of that sign-in, the exchange of the grant and
   the renewal of the token, go through OpenBot's Signal service (`signal.openbot.run`) with a ticket
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
   PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
@@ -2309,7 +2321,10 @@ Network traffic can also occur when:
   computer ask the Gmail API to send it. When an agent asks to save the attachments of a Gmail thread
   or message, the computer reads that thread or message and its attachments from the Gmail API with
   the same token and saves the files in the agent's workspace. The token does not go to the agent or
-  its provider;
+  its provider. For Google Search Console, the computer calls the Search Console API
+  (`searchconsole.googleapis.com`) with the token of that sign-in, which can only read. It sends the
+  site, the dates and filters, or the page address that the agent asks about. The reports go to the
+  agent and its provider, and not through OpenBot's services;
 - an owner or admin pastes a GitHub link into the Marketplace Skills search. The computer that runs
   OpenBot, or the joined server, reads that public repository from `api.github.com` and
   `raw.githubusercontent.com` without a GitHub account, with `User-Agent: OpenBot`. It reads the
@@ -2339,12 +2354,13 @@ Network traffic can also occur when:
   TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
   or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
   TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
-  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
-  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
-  app or preferred language packs automatically in the background unless the user cancels or removes
-  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
-  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
-  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Transcribe, Cohere Transcribe 2 Nano or Lomasub-open, from `huggingface.co`, checks its size and
+  SHA-256, and keeps it in `runtimes` in the application data folder. For TinyASR, OpenBot downloads
+  English and the chosen app or preferred language packs automatically in the background unless the
+  user cancels or removes TinyASR, chooses another model, or uses a voice server for dictation.
+  When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the
+  background the next time it recognizes speech, and uses the files that it has until then. The
+  request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
@@ -3188,10 +3204,10 @@ computer. These choices apply only to selected text.
 
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
-does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
-you use a cloud voice or a voice server for chat (you can also choose Pokka Mini or Pokka for local
-reading). If the model is missing, OpenBot downloads it
-from `huggingface.co`. The download request contains no selected text. When you select an
+does not change your clipboard. By default, a local voice model on this computer reads the text,
+even if you use a cloud voice or a voice server for chat. OpenBot selects Pokka Mini, Pokka or
+Supertonic 3 from your preferred languages, and you can choose another one. If the model is missing,
+OpenBot downloads it from `huggingface.co`. The download request contains no selected text. When you select an
 ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
 reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`
 with your own API key, and receives the audio. It first masks the passwords and API keys that it

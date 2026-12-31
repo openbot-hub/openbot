@@ -2143,6 +2143,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-instructions-v1` | Read and save the instruction file at the root of an agent's workspace (`AGENTS.md`, or `CLAUDE.md` in an older workspace). A save sends the text that the edit started from; the host refuses it with 409 when the file changed. The workspace path does not cross the wire, and a client cannot show the file in its file manager. Protocol 9 only | `agentInstructions` |
 | `browser-profiles-v1` | Named browser profiles of the host: list, create, rename, recolor, clear, delete, and the profile of each agent. One route, `/v1/browser/tab-profiles`, also answers a member: the profile label of each tab that the member can see. Cookies and site data stay on the host. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-proxies-v1` | Saved proxies of the host's named browser profiles: list, save, delete, and the proxy of each named profile (`/v1/admin/browser-proxies`, `/save`, `/delete`, `/v1/admin/browser-profiles/proxy`). The list also has the computers of members, and `/computer` adds the computer of the member who sends it; no member can add the computer of another. A password goes to the host only in a save request and never comes back. Advertised when the host has `browserProfiles` | `agentAdmin` |
+| `browser-server-computer-v1` | The one computer of a member that carries the browser of all agents: read it and its state, and turn it on or off (`/v1/admin/browser-server-computer`, `/set`). On always takes the computer of the member who sends it. Off is for any owner or admin. When the computer is offline, the browser uses the connection of the server. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-egress-v1` | The data channel `openbot.browser-egress.v1`, which a desktop client opens only while its member shares the internet connection of that computer with the server. Only the host opens streams: each is one TCP connection of a browser profile with that member's computer as its proxy. The client connects only to a public internet address that it resolved itself, on any port. At most 256 streams, 256 KiB of credit for each stream. A lost egress channel never closes the connection. Advertised when the host has `browserProfiles` | the member's own computer |
 | `browser-profiles-events-v1` | One event with no data, `browser-profiles-changed`, after each change of the named browser profiles or of an agent's profile. A client reads the `browser-profiles-v1` routes again. Advertised when the host has `browserProfiles` | `browserProfiles` |
 | `skills-admin-v1` | List, install, remove, enable skills by marketplace id | `agentAdmin` |
@@ -2302,12 +2303,12 @@ defaults for a joined server; mobile shows it in Server settings > Agents.
 
 `host-voice-language-v1` adds the saved language to the answers of `host-voice-model-v1` and one route
 that changes it (`POST /v1/admin/host/voice-model/language`). A client without the capability gets the
-answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
-find the language itself: without a saved language that it knows, it uses English, and the clients show
-that English. Each client shows a Language row for a model that takes a language, so a language that was
-set for one model stays visible for the next one. The language applies to member dictation and
-`read_video`. Google Meet does not use it, because a call can be in another language than the dictation:
-its models find the language, and Cohere Transcribe uses English there.
+answers without the language, and its model changes keep the saved language. The Cohere models do not
+find the language themselves: without a saved language that they know, they use English, and the
+clients show that English. Each client shows a Language row for a model that takes a language, so a
+language that was set for one model stays visible for the next one. The language applies to member
+dictation and `read_video`. Google Meet does not use it, because a call can be in another language
+than the dictation: its models find the language, and the Cohere models use English there.
 
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the
@@ -2548,11 +2549,28 @@ desktop. The phone uses the member's away time, or does not wait for the member 
 Activity leaves out an agent that sends nothing to the phone, and the level of the phone registration
 is not used.
 
-Settings › Notifications is the one place that changes these levels: a matrix of the servers and their
-agents (`NotificationMatrix` in `@openbot/ui`, and its own screen on the phone). Server settings have no
-notification section on any device; the server menu (desktop and web) and the agent settings show the
-current level and open the matrix. A joined server
-without the capability keeps the level of each device and shows "This computer only".
+A host that sends `pauses: true` in the rules keeps the pause fields. They have no capability, because the
+capability lists of protocol 10 are at their released limit of 256 names. `pausedUntil` in the defaults stops every notification on every
+device until that time. A mute with `silent` stops every kind for its server, agent or channel; a mute
+without it comes from an older client and still lets questions and approvals through. `phoneOff` sends
+nothing to the phone and the watch. A client that knows the fields always sends `phoneOff` and `silent`
+(`notificationDefaultsForHost`, `notificationExceptionForHost`). When they are absent, the client is older:
+the host keeps `pausedUntil` and `phoneOff`, and it keeps `silent` for a mute with the same end. Older
+hosts drop the fields. Clients copy the fields only between servers that send `pauses`
+(`newestNotificationDefaultsOf`, `serverHasNotificationDefaults`). A timed pause and `phoneOff` do not
+remove agents from the Live Activity (`withoutTimedNotificationPauses`). `RemoteServerManager` adds a
+silent mute and the pause of everything to `notificationsMuted` of each `ServerSummary`, so sounds, the
+rail and the island follow them, also for a server that does not keep the pause. It also reports
+`notificationChoice`, which the server menu shows, and `everythingPausedUntil`, so that a menu or a matrix
+offers Resume only for a pause of that server (`ownServerPause`).
+
+Settings › Notifications (`NotificationRules` in `@openbot/ui`, and its own screen on the phone) has one
+choice for everything, the exceptions, and one choice for the phone and watch. The server menu (desktop
+and web) changes the exception of that server with the same words (`changeServerNotifications`). There is
+no choice per device: an exception that an older client limited to one device keeps that limit and shows
+it. Server settings have no notification section. A joined server without `notification-rules-v1` shows
+in a matrix below (`NotificationMatrix`), and its pause stays on the device. For a server with the rules
+but without `pauses`, the server menu saves the mute on the server and also pauses this device.
 
 `sidebar-pins-v1` keeps the agents and channels that the signed-in member pinned on this server, in
 their order, for all of their devices. The host keeps the lists in `openbot-sidebar-pins-v1.json` by
@@ -3070,14 +3088,15 @@ routes need a host administrator. See [Webhook routines](events.md) and the
 
 Each desktop profile stores muted server IDs in `servers.json`. `RemoteServerStore` saves a
 mute change before publishing it. These preferences survive restart, re-login, and host-list
-reconciliation. The server context menu controls mute for local and remote servers.
+reconciliation. This is the pause of the server menu for a server that does not keep the pause; for other servers the
+pause is in the notification rules of the server.
 
 `renderer-forwarders.ts` continues to deliver live events for muted servers, but suppresses
 system notifications. Remote notification content uses the source server's agent list. Both
 server mute and per-agent notification settings apply. Unread state is unchanged. The iPhone app
 has its own level and mute for each server, which the host applies to the notifications it sends to
-that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). Mute
-settings are not synchronized between devices.
+that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). These
+mutes of one device are not synchronized between devices.
 
 ## Billing
 

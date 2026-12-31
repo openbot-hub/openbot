@@ -117,6 +117,7 @@ import {
 import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-events-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
@@ -515,6 +516,7 @@ import {
   ROUTINE_THREAD_TURN_CAPABILITY,
   routineThreadTurnForPeer,
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
+import { RUNNER_CAPABILITY } from "@openbot/contracts/team-protocol/runner-v1";
 import {
   GLIDE_CAPABILITY,
   type ScreenAssistantPreviewEvent,
@@ -782,6 +784,7 @@ import {
 } from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
+import { routeBrowserServerComputer } from "./team-api/route-browser-server-computer";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
@@ -898,6 +901,8 @@ import { routeRoutineResults } from "./team-api/route-routine-results";
 import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
+import { routeRunner } from "./team-api/route-runner";
+import { routeRunnerChoices } from "./team-api/route-runner-choices";
 import { routeScreenAssistant, ScreenAssistantSteps } from "./team-api/route-screen-assistant";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeServerRecap } from "./team-api/route-server-recap";
@@ -2206,6 +2211,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routeBrowserProxies(context, this.#options.browserProfiles)) === "handled") return;
+      if ((await routeBrowserServerComputer(context, this.#options.browserProfiles)) === "handled") return;
       if ((await routeRoutineResults(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeRoutineRunCommand(context, this.#options.admin, hidden)) === "handled") return;
       if (
@@ -2505,6 +2511,8 @@ export class TeamApiServer {
       if ((await routeVoiceTranscription(context, this.#options.voiceTranscription)) === "handled") return;
       if ((await routeClientBrowser(context, this.#options.clientBrowser)) === "handled") return;
       if ((await routeClientComputer(context, this.#options.clientComputer)) === "handled") return;
+      if ((await routeRunner(context, this.#options.runner, this.#options.runnerDoors)) === "handled") return;
+      if ((await routeRunnerChoices(context, this.#options.runnerChoices)) === "handled") return;
       if ((await routeRoutineFlows(context, this.#options.routineFlows, this.#options.agents, hidden)) === "handled")
         return;
       if ((await routeWorkflows(context, this.#options.workflows, this.#options.agents, hidden)) === "handled") return;
@@ -4846,6 +4854,7 @@ export class TeamApiServer {
         if (capability === CLIENT_BROWSER_CAPABILITY) return this.#options.clientBrowser !== undefined;
         if (capability === CLIENT_COMPUTER_CAPABILITY || capability === CLIENT_COMPUTER_USE_CAPABILITY)
           return this.#options.clientComputer !== undefined;
+        if (capability === RUNNER_CAPABILITY) return this.#options.runner !== undefined;
         if (capability === MCP_ACCOUNTS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpSignIns !== undefined;
         if (capability === MCP_SIGN_IN_CAPABILITY)
@@ -5006,7 +5015,8 @@ export class TeamApiServer {
         if (
           capability === BROWSER_PROFILES_CAPABILITY ||
           capability === BROWSER_PROFILES_EVENTS_CAPABILITY ||
-          capability === BROWSER_PROXIES_CAPABILITY
+          capability === BROWSER_PROXIES_CAPABILITY ||
+          capability === BROWSER_SERVER_COMPUTER_CAPABILITY
         )
           return this.#options.browserProfiles !== undefined;
         if (capability === BROWSER_EGRESS_CAPABILITY) return this.#options.browserProfiles !== undefined;

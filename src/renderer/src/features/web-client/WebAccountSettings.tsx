@@ -580,7 +580,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             >
               <NotificationMatrix
                 data-settings-row={
-                  props.notifications.rules.servers().length > 0 ? undefined : "settings.notifications.whatYouHear"
+                  props.notifications.rules.servers().length > 0 ? undefined : "settings.notificationRules.notifyAbout"
                 }
                 servers={props.notifications.matrixServers()}
                 device="browser"
@@ -594,7 +594,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               />
             </SettingsSection>
           </Show>
-          <SettingsSection title={t("settings.notifications.thisBrowser")}>
+          <SettingsSection title={t("settings.notifications.soundAndPreview")}>
             <ItemGroup class="settings-modal-card">
               <Item class="settings-modal-row" data-settings-row="settings.taskSound.title">
                 <ItemContent>

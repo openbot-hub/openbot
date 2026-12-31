@@ -552,6 +552,13 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "السلاسل التي تعمل في الوقت نفسه",
   "mobile.agent.taskLimit.default": "افتراضي ({count})",
   "mobile.agent.taskLimit.oneTurn": "يشغّل {provider} دورًا واحدًا في كل مرة. تنتظر سلاسل هذا الوكيل بعضها بعضًا.",
+  "mobile.agent.browserComputer.label": "التصفح عبر حاسوبي",
+  "mobile.agent.browserComputer.memberLabel": "التصفح عبر حاسوب أحد الأعضاء",
+  "mobile.agent.browserComputer.online": "{computer} متصل. يتصفح كل الوكلاء على هذا الخادم عبره.",
+  "mobile.agent.browserComputer.offline": "{computer} غير متصل. يتصفح الوكلاء من الخادم حتى يتصل مرة أخرى.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "يتصفح الوكلاء من الخادم. لاستخدام حاسوبك بدلًا من ذلك، شغّل هذا الخيار في تطبيق OpenBot لسطح المكتب.",
+  "mobile.agent.browserComputer.failed": "تعذّر تغيير اتصال المتصفح.",
   "mobile.agent.browserProfile.label": "ملف تعريف المتصفح",
   "mobile.agent.browserProfile.shared": "مشترك",
   "mobile.agent.browserProfile.own": "هذا الوكيل فقط",

@@ -328,6 +328,7 @@ import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { type MockRoutineModelsOptions, mockRoutineModels } from "./mock-routine-models";
 import { type MockRoutineResultsOptions, mockRoutineResults } from "./mock-routine-results";
+import { createMockRunners } from "./mock-runners";
 import { DYNAMIC_DUO_PLAN, mockServerRecap } from "./mock-server-recap";
 import { readMockTable, STORY_SHARED_TABLES } from "./mock-shared-tables";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
@@ -899,6 +900,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     agentIds: (serverId) =>
       (serverId === storyForeignServerId ? [...agents, STORY_FOREIGN_AGENT] : agents).map((agent) => agent.id),
     channelIds: () => (options.channels ?? []).map((seed) => seed.channel.id),
+    onChanged: () => mockTeam.emitServers(),
   });
   const notificationLevelsSnapshot = (levels: ReadonlyMap<string, ServerNotificationLevel>) => ({
     server: null,
@@ -1703,7 +1705,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const mockSkills = createMockSkills(options, (agentId) => emitAgentEvent({ type: "skills-changed", agentId }));
   const { installedSkills, readInstalledSkills } = mockSkills;
   const mockBrowser = createMockBrowser(options, runtime, emitAgentEvent);
-  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents);
+  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents, notificationRules.summaryOf);
   const mockEvents = createMockEvents(({ owner, routineId, limit = 10 }) =>
     owner.kind === "agent"
       ? Promise.resolve(clone((routineRuns.get(routineId) ?? []).slice(0, limit)))
@@ -2399,6 +2401,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     githubConnector: createMockGitHubConnector(),
     linkAccount: createMockLinkAccount(),
     nearWallet: createMockNearWallet(),
+    runners: createMockRunners(),
     onePasswordConnector: createMockOnePasswordConnector(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),
@@ -3312,6 +3315,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listBrowserProxies: async () => ({ proxies: browserProxies, computers: [] }),
       getBrowserComputerSharing: async () => null,
       setBrowserComputerSharing: async () => {
+        throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+      },
+      getBrowserServerComputer: async () => null,
+      setBrowserServerComputer: async () => {
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));
       },
       getComputerAccess: async () => null,

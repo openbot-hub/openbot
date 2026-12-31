@@ -536,6 +536,15 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "Wątki, które działają w tym samym czasie",
   "mobile.agent.taskLimit.default": "Domyślnie ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} wykonuje jedną turę naraz. Wątki tego agenta czekają na siebie.",
+  "mobile.agent.browserComputer.label": "Przeglądaj przez mój komputer",
+  "mobile.agent.browserComputer.memberLabel": "Przeglądaj przez komputer członka",
+  "mobile.agent.browserComputer.online":
+    "{computer} jest online. Wszyscy agenci na tym serwerze przeglądają internet przez niego.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} jest offline. Agenci przeglądają internet z serwera, dopóki nie będzie znowu online.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agenci przeglądają internet z serwera. Aby używać swojego komputera, włącz tę opcję w aplikacji desktopowej OpenBot.",
+  "mobile.agent.browserComputer.failed": "Nie udało się zmienić połączenia przeglądarki.",
   "mobile.agent.browserProfile.label": "Profil przeglądarki",
   "mobile.agent.browserProfile.shared": "Wspólny",
   "mobile.agent.browserProfile.own": "Tylko ten agent",

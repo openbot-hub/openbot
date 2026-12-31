@@ -15,6 +15,7 @@ import {
   POKKA_SPEECH_MODEL_ID,
   PREFERRED_VOICE_LANGUAGES_LIMIT,
   SPEECH_MODEL_ID,
+  type SpeechDefaults,
   type SpeechKeyProvider,
   type SpeechModelId,
   type SpeechModelStatus,
@@ -28,6 +29,7 @@ import {
   type VoiceServerSettings,
   type VoiceSettings,
   type VoiceTurnPause,
+  voiceAutoUpdateEnabled,
   type WhisperLanguage,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
@@ -51,6 +53,7 @@ interface SettingsVoiceState {
     status: SpeechModelStatus | null;
     statuses: Record<LocalSpeechModelId, SpeechModelStatus | null>;
     settings: SpeechSettings | null;
+    defaults: SpeechDefaults | null;
     listening: boolean;
   };
   server: VoiceServerSettings | null;
@@ -75,6 +78,7 @@ const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
   "sense-voice-small": null,
   "zipformer-thai": null,
   "lomasub-open": null,
+  "cohere-transcribe-2-nano": null,
   [ELEVENLABS_VOICE_MODEL_ID]: null,
   "groq-whisper-large-v3-turbo": null,
   "groq-whisper-large-v3": null,
@@ -97,7 +101,13 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     statuses: { ...EMPTY_STATUSES },
     tinyAsrPacks: [],
     settings: null,
-    speech: { status: null, statuses: { ...EMPTY_SPEECH_STATUSES }, settings: null, listening: false },
+    speech: {
+      status: null,
+      statuses: { ...EMPTY_SPEECH_STATUSES },
+      settings: null,
+      defaults: null,
+      listening: false,
+    },
     server: null,
     geminiLiveKey: null,
   });
@@ -142,6 +152,23 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     });
   };
 
+  let speechSaveGeneration = 0;
+
+  const refreshSpeechDefaults = () => {
+    const { voice } = voicePort();
+    const generation = speechSaveGeneration;
+    void Promise.all([voice.getSpeechDefaults(), voice.getSpeechSettings(), voice.getSpeechModelStatus()])
+      .then(([defaults, settings, status]) => {
+        setState((draft) => {
+          draft.speech.defaults = defaults;
+          if (generation !== speechSaveGeneration) return;
+          draft.speech.settings = settings;
+          draft.speech.status = status;
+        });
+      })
+      .catch((error: unknown) => fail(error, "settings.voice.loadFailed"));
+  };
+
   createEffect(active, (isActive) => {
     if (!isActive) return;
     const voice = voicePort().voice;
@@ -161,6 +188,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
           setState((draft) => {
             draft.settings = settings;
           });
+          refreshSpeechDefaults();
         })
         .catch((error: unknown) => {
           if (!closed) fail(error, "settings.voice.loadFailed");
@@ -173,20 +201,24 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       voice.getSpeechModelStatus(),
       voice.getSpeechModelStatuses(),
       voice.getSpeechSettings(),
+      voice.getSpeechDefaults(),
       voice.getServer(),
     ])
-      .then(([statuses, tinyAsrPacks, settings, speechStatus, speechStatuses, speechSettings, server]) => {
-        if (closed) return;
-        for (const status of statuses) setStatus(status);
-        for (const status of speechStatuses) setLocalSpeechStatus(status);
-        setState((draft) => {
-          draft.tinyAsrPacks = tinyAsrPacks;
-          if (loadedRevision === settingsRevision) draft.settings = settings;
-          draft.speech.status = speechStatus;
-          draft.speech.settings = speechSettings;
-          if (revision === serverRevision) draft.server = server;
-        });
-      })
+      .then(
+        ([statuses, tinyAsrPacks, settings, speechStatus, speechStatuses, speechSettings, speechDefaults, server]) => {
+          if (closed) return;
+          for (const status of statuses) setStatus(status);
+          for (const status of speechStatuses) setLocalSpeechStatus(status);
+          setState((draft) => {
+            draft.tinyAsrPacks = tinyAsrPacks;
+            if (loadedRevision === settingsRevision) draft.settings = settings;
+            draft.speech.status = speechStatus;
+            draft.speech.settings = speechSettings;
+            draft.speech.defaults = speechDefaults;
+            if (revision === serverRevision) draft.server = server;
+          });
+        },
+      )
       .catch((error: unknown) => {
         if (!closed) fail(error, "settings.voice.loadFailed");
       });
@@ -260,9 +292,9 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     return saved !== null && automaticWithoutPreferredLanguages(saved, state.server?.routes.dictation === true);
   }
 
-  function save(patch: Partial<VoiceSettings>): void {
+  function save(patch: Partial<VoiceSettings>): Promise<boolean> {
     const current = state.settings;
-    if (!current) return;
+    if (!current) return Promise.resolve(false);
     const keepTinyAsrReady = tinyAsrInstalled(
       current,
       state.statuses.tinyasr?.phase,
@@ -273,23 +305,26 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: merged.modelId,
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
+      ...(merged.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
     setState((draft) => {
       draft.settings = next;
     });
-    void voicePort()
+    return voicePort()
       .voice.setSettings(next)
       .then((saved) => {
-        if (generation !== saveGeneration) return;
+        if (generation !== saveGeneration) return false;
         setState((draft) => {
           draft.settings = saved;
         });
+        refreshSpeechDefaults();
         if (
+          voiceAutoUpdateEnabled(saved) &&
           keepTinyAsrReady &&
           saved.modelId === "tinyasr" &&
-          (patch.preferredLanguages !== undefined || patch.language !== undefined)
+          (patch.preferredLanguages !== undefined || patch.language !== undefined || patch.autoUpdateModel === true)
         ) {
           void voicePort()
             .voice.getModelStatus()
@@ -300,6 +335,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             })
             .catch(() => undefined);
         }
+        return true;
       })
       .catch((error: unknown) => {
         if (generation === saveGeneration)
@@ -307,6 +343,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             draft.settings = current;
           });
         fail(error, "settings.voice.saveFailed");
+        return false;
       });
   }
 
@@ -321,6 +358,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: current.language,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -334,6 +372,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         setState((draft) => {
           draft.settings = saved;
         });
+        refreshSpeechDefaults();
         return voicePort()
           .voice.downloadModel({ modelId: "tinyasr" })
           .then((status) => {
@@ -390,6 +429,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       modelId: current.modelId,
       language: nextLanguage,
       preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+      ...(current.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     settingsRevision += 1;
     const generation = ++saveGeneration;
@@ -408,6 +448,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
               setState((draft) => {
                 draft.settings = saved;
               });
+              refreshSpeechDefaults();
             }
             desktopAnalytics.track("voice_pack_action", {
               action: "remove",
@@ -470,8 +511,6 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
 
-  let speechSaveGeneration = 0;
-
   function saveSpeech(patch: Partial<SpeechSettings>): Promise<boolean> {
     const current = state.speech.settings;
     if (!current) return Promise.resolve(false);
@@ -517,11 +556,12 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       });
   }
 
-  function useModel(modelId: VoiceModelId): void {
-    save({ modelId });
+  function useModel(modelId: VoiceModelId, preferredLanguages?: WhisperLanguage[] | null): Promise<boolean> {
+    const result = save(preferredLanguages === undefined ? { modelId } : { modelId, preferredLanguages });
     const server = state.server;
     if (server?.routes.dictation)
       void saveServer({ address: server.address, apiKey: null, routes: { ...server.routes, dictation: false } });
+    return result;
   }
 
   function setCodexLive(codexLive: boolean): void {
@@ -651,6 +691,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
     setPreferredLanguages: (languages: WhisperLanguage[]) =>
       save({ preferredLanguages: languages.length > 0 ? languages : null }),
+    setAutoUpdateModel: (autoUpdateModel: boolean) => save({ autoUpdateModel }),
     downloadTinyAsrLanguage,
     removeTinyAsrLanguage,
     downloadSpeech,
@@ -664,6 +705,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setElevenLabsVoice: (elevenLabsVoice: ElevenLabsSpeechVoice) => void saveSpeech({ elevenLabsVoice }),
     setXaiVoice: (xaiVoice: XaiSpeechVoice) => void saveSpeech({ xaiVoice }),
     setReadReplies,
+    setSpeechAutoUpdateModel: (autoUpdateModel: boolean) => void saveSpeech({ autoUpdateModel }),
     setCodexLive,
     setCodexLiveVoice,
     setCodexLiveModel,
