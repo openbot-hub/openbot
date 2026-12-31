@@ -1485,6 +1485,32 @@ async function addedAccountModels() {
     await rowBecomes("The timed read shows an account that has only older models", OLDER_OPUS);
     const { model } = service.store.get(agentId) ?? {};
     pass("A timed read without the model of an agent does not move the agent", model === OPUS, model);
+    const missing = () => service.account(added)?.missingModels?.toSorted().join();
+    pass(
+      "The account names the provider's models that it does not list",
+      missing() === [OPUS, SONNET].toSorted().join(),
+      {
+        account: service.account(added)?.missingModels,
+        tool: rowOf()?.missingModels,
+      },
+    );
+    const refused = (chosen: string) =>
+      choose(chosen).then(
+        () => false,
+        (error) => String(error).includes(chosen),
+      );
+    pass("The account refuses a new choice of a model that it does not list", await refused(SONNET), "accepted");
+    await choose(OPUS);
+    const kept = service.store.get(agentId);
+    pass("The agent can keep its model", kept?.model === OPUS && kept.providerAccountId === added, kept?.model);
+    const ownId = await service.create("Own", "ADDED-OWN", SONNET);
+    await runCauseEffect(service.agents.updateAgent({ agentId: ownId, providerAccountId: added }));
+    const moved = service.store.get(ownId);
+    pass(
+      "A move of only the account gives the agent a model that the account lists",
+      moved?.providerAccountId === added && older.includes(moved.model),
+      moved?.model,
+    );
 
     const newestLists = { [newestVersion]: { own: newer, added: newer } };
     serveAccounts(newestLists, newestVersion);
