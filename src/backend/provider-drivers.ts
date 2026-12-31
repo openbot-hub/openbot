@@ -1302,7 +1302,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             ...openCodeWindowsDirectCommandsEnv(cli.executable, processEnv),
             ...openCodeAgentDefaultsEnv(
               context.providerStateDirectory,
-              { ...process.env, ...agentEnvironment },
+              processEnv,
               cli.version,
               confinement ? "confined" : "provider-asks",
             ),
