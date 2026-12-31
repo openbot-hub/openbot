@@ -59,6 +59,8 @@ export interface FollowUpSources {
   memberFormerIds?(memberId: string): readonly string[];
   canChat(memberId: string, agentId: string): boolean;
   soleViewer?(memberId: string, agentId: string): boolean;
+  localPerson?(): string;
+  outsideAccess?(agentId: string): boolean;
   canUseConnectors(memberId: string): boolean;
   owner?(memberId: string): boolean;
   canManage?(memberId: string, agentId: string): boolean;

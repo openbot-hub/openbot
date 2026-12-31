@@ -3882,6 +3882,7 @@ export async function createApplicationServices({
       canManage: (memberId, agentId) =>
         agentAccessRank(host.channelPersonAgentLevel(memberId, agentId)) >= agentAccessRank("manage"),
       soleViewer: (memberId, agentId) => host.agentChatSoleViewer(memberId, agentId),
+      localPerson: () => host.localPersonId(),
       canUseConnectors: (memberId) => host.personCanAdminister(memberId),
       mailboxes: () => emailHandle?.followUpMailboxes() ?? null,
       readMail: (ref, verifySender) => emailHandle?.checkFollowUp(ref, verifySender) ?? Effect.fail("unavailable"),
@@ -4150,8 +4151,8 @@ export async function createApplicationServices({
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
-    createRoutine: (input) => service.createRoutine(input),
-    updateRoutine: (input) => service.updateRoutine(input),
+    createRoutine: (input) => service.createRoutine(input, { outsideAuthor: true }),
+    updateRoutine: (input) => service.updateRoutine(input, { outsideAuthor: true }),
     deleteRoutine: (input) => service.deleteRoutine(input),
     readInstructions: (agentId) => agentInstructions.read(agentId),
     saveInstructions: (input) => agentInstructions.save(input),

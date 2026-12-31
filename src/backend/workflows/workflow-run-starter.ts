@@ -6,6 +6,7 @@ const WorkflowRunStarter = Schema.Struct({
   turnId: Schema.NonEmptyString,
   requesterIds: Schema.Array(Schema.NonEmptyString),
   requestId: Schema.optionalKey(Schema.NonEmptyString),
+  ownRequest: Schema.optionalKey(Schema.Boolean),
 });
 export type WorkflowRunStarter = typeof WorkflowRunStarter.Type;
 

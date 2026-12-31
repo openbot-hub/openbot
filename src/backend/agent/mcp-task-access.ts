@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -90,6 +91,18 @@ export function mcpGrantExpired(grant: McpTaskGrant): boolean {
 
 export function permitsMcpTasks(grant: McpTaskGrant, agent: AgentSummary): boolean {
   return (grant.allAgents === true || grant.agentIds.includes(agent.id)) && mcpEligible(agent);
+}
+
+export function mcpClientReachesAgent(root: string, agent: AgentSummary): boolean {
+  const folder = join(root, "grants");
+  try {
+    return readdirSync(folder)
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => grantSchema.parse(JSON.parse(readFileSync(join(folder, name), "utf8"))))
+      .some((grant) => !mcpGrantExpired(grant) && permitsMcpTasks(grant, agent));
+  } catch (error) {
+    return !(error instanceof Error && "code" in error && error.code === "ENOENT");
+  }
 }
 
 export function mcpEligible(agent: AgentSummary): boolean {

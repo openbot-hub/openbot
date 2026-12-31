@@ -352,6 +352,7 @@ export interface StartedWorkflowRunEnd {
     title: string;
     status: WorkflowRunEnd["status"];
     requestId?: string;
+    ownRequest?: boolean;
   };
 }
 
@@ -1781,6 +1782,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               title,
               status,
               ...(starter.requestId === undefined ? {} : { requestId: starter.requestId }),
+              ownRequest: starter.ownRequest === true,
             },
           });
         });

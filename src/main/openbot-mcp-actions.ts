@@ -147,7 +147,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireAgent(input.agentId);
-        return { routine: schedule(agents.createRoutine(input)) };
+        return { routine: schedule(agents.createRoutine(input, { outsideAuthor: true })) };
       }),
   );
   register("routines", "run_routine", "Start a manual run of a shared routine.", routine, true, (input) =>

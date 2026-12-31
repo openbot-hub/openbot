@@ -191,6 +191,7 @@ async function child(userData: string) {
       warn: (message) => process.stderr.write(`${message}\n`),
     }),
   );
+  assert.equal(host.localPersonId(), team.getOwnerMemberId(), "Routines read the list of the password owner.");
 }
 async function check() {
   const { RemoteServerManager } = await import("../src/main/remote-server-manager");

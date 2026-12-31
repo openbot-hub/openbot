@@ -8,7 +8,7 @@ import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from 
 
 export const PROACTIVITY_TOOL = "proactivity_items";
 
-export type AgentProactivity = Pick<FollowUps, "agentItems" | "controls" | "change">;
+export type AgentProactivity = Pick<FollowUps, "agentItems" | "localPerson" | "outsideAccess" | "controls" | "change">;
 
 export const PROACTIVITY_TOOL_DESCRIPTION =
   "List and tidy the user's private Proactivity items: deadlines, replies, ideas and meetings. done, dismiss and snooze need ids; snooze also needs until, a local time such as 2027-01-15T09:00.";
@@ -28,7 +28,7 @@ export const proactivityToolSchema = z.strictObject({
 export function runProactivityTool(
   proactivity: AgentProactivity,
   args: z.infer<typeof proactivityToolSchema>,
-  context: { memberId: string; agentId: string; agentName: (agentId: string) => string },
+  context: { memberId: string; agentId: string; routineTurn?: boolean; agentName: (agentId: string) => string },
 ): OpenBotToolResponse {
   const { memberId, agentId } = context;
   const view = proactivity.agentItems(memberId, agentId);
@@ -61,6 +61,10 @@ export function runProactivityTool(
         from: item.sourceAt,
       })),
     });
+  if (context.routineTurn)
+    return openBotToolFailure(
+      "A routine or workflow can only list Proactivity items. The user can ask for this change in a direct message to you.",
+    );
   const ids = [...new Set(args.ids)];
   if (!ids.length) return openBotToolFailure("Give the ids of the items from list.");
   const open = new Set(view.items.map((item) => item.id));

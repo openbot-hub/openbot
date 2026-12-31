@@ -402,7 +402,7 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
-import { permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
+import { mcpClientReachesAgent, permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -1648,6 +1648,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       sources: options.followUpSources && {
         ...options.followUpSources,
         allowsGitHub: (agentId) => !this.#withholdsGitHub(agentId),
+        outsideAccess: (agentId) => {
+          const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+          return (
+            !agent ||
+            agentAutomationAllowed(agent, store.agentDefaults()) ||
+            mcpClientReachesAgent(store.mcpRoot, agent)
+          );
+        },
         ...calendarApps(
           () => this.#mcp,
           (id, agentId) => this.#mcpAgentAccess?.(id, agentId) ?? true,

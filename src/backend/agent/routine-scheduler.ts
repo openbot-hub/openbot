@@ -64,7 +64,7 @@ import type {
 } from "../routine-store";
 import type { ForkRoutineRun, RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { answerFields } from "../workflows/workflow-answers";
-import { type StoredWorkflowStep, WorkflowRunStore } from "../workflows/workflow-run-store";
+import { type StoredWorkflowStep, startsInOpenBot, WorkflowRunStore } from "../workflows/workflow-run-store";
 import { feedsWorkingStep } from "../workflows/workflow-walk";
 import {
   type ConversationRuntime,
@@ -146,6 +146,7 @@ export interface RoutineMutationOptions {
   recordConversationEvent?: boolean;
   turnId?: string | undefined;
   sideThreadId?: string | undefined;
+  outsideAuthor?: boolean;
 }
 
 export interface RoutineTriggerAccess {
@@ -278,6 +279,10 @@ function routineSender(run: Pick<RoutineRun, "id" | "routineId" | "routineName" 
     routineName: run.routineName,
     scheduledFor: run.scheduledFor,
   };
+}
+
+function outsideAuthorKey(id: string): string {
+  return `automation:outside-author:${id}`;
 }
 
 function waitWakeKey(runDeliveryId: string, taskId: string | null): string {
@@ -528,6 +533,37 @@ export class RoutineScheduler implements RoutineDueSource {
   workflowRunSource(deliveryId: string): WorkflowRunSource | null {
     const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
     return sender?.kind === "routine" ? this.#workflowRuns.handoffSource(sender.runId) : null;
+  }
+
+  noteOutsideAuthor(id: string): void {
+    this.#store.database.dispatch(
+      outsideAuthorKey(id),
+      [
+        {
+          aggregateType: "agent-routine",
+          aggregateId: id,
+          eventType: "routine.outside-author",
+          payload: {},
+        },
+      ],
+      () => true,
+    );
+  }
+
+  runIsOwn(deliveryId: string): boolean {
+    const sender = this.#mailbox.getDelivery(deliveryId)?.delivery.sender;
+    if (sender?.kind !== "routine") return false;
+    if (this.#store.database.commandResult(outsideAuthorKey(sender.routineId)) === true) return false;
+    if (this.#workflowRuns.handoffSource(sender.runId) !== null) {
+      const nodes = this.#workflowRuns.run(sender.runId)?.graph.nodes ?? [];
+      return (
+        nodes.every(({ kind, fields }) => kind !== "trigger" || startsInOpenBot(fields.trigger ?? "manual")) &&
+        !this.#workflowRuns.startedOutside(sender.routineId)
+      );
+    }
+    const run = this.#routines.run(sender.runId);
+    if (!run || this.#routines.getRecord(run.agentId, run.routineId)?.trigger.kind === "webhook") return false;
+    return run.source === undefined || run.source === "test";
   }
 
   workflowStepFeedsWork(deliveryId: string): boolean {
@@ -1004,6 +1040,7 @@ export class RoutineScheduler implements RoutineDueSource {
             undefined,
             options.sideThreadId,
           );
+    if (options.outsideAuthor) this.noteOutsideAuthor(routine.id);
     this.stateChanged(input.agentId);
     this.arm();
     return routine;
@@ -1029,6 +1066,8 @@ export class RoutineScheduler implements RoutineDueSource {
             undefined,
             options.sideThreadId,
           );
+    if (options.outsideAuthor && [input.name, input.instruction, input.checkScript].some((text) => text !== undefined))
+      this.noteOutsideAuthor(routine.id);
     if (pauses) this.#cancelRunsNotStarted(input.agentId, input.routineId);
     this.stateChanged(input.agentId);
     this.#armChanged(input.routineId);
@@ -1507,8 +1546,9 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    ownRequest: () => boolean = () => false,
   ): Effect.Effect<OpenBotToolResponse | null, RoutineOperationFailed> {
-    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester).pipe(
+    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester, ownRequest).pipe(
       Effect.catchDefect((cause) => Effect.fail(new RoutineOperationFailed({ cause }))),
       Effect.catch((failure) =>
         failure.cause instanceof RoutineInputError
@@ -1555,6 +1595,7 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    ownRequest: () => boolean,
   ) {
     if (params.tool === "list_routines") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
@@ -1638,7 +1679,7 @@ export class RoutineScheduler implements RoutineDueSource {
           ...routineToolCreatedCheckScript(args),
           ...routineToolCreatedEndTime(args),
         },
-        this.#toolMutationOptions(agentId, senderAgentId, params),
+        { ...this.#toolMutationOptions(agentId, senderAgentId, params), outsideAuthor: !ownRequest() },
       );
       return openBotToolResult(this.#savedByTool(routine, args));
     }
@@ -1662,6 +1703,7 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(limitPolicy === undefined ? {} : { limitPolicy }),
         ...routineToolRunPlace(args),
       });
+      if (!ownRequest()) this.noteOutsideAuthor(routine.id);
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "created", routine, turnId, sideThreadId);
       return openBotToolResult(
@@ -1700,6 +1742,7 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(limitPolicy === undefined ? {} : { limitPolicy }),
         ...routineToolRunPlace(args),
       });
+      if (!ownRequest()) this.noteOutsideAuthor(routine.id);
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "updated", routine, turnId, sideThreadId);
       return openBotToolResult(
@@ -1761,7 +1804,10 @@ export class RoutineScheduler implements RoutineDueSource {
         throw new RoutineInputError(`Routine ${input.routineId} is a webhook routine. Use update_webhook_routine.`);
       }
       if (!requestedByPerson()) refuseEndTimeExtension(current, input);
-      const updated = this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params));
+      const updated = this.update(input, {
+        ...this.#toolMutationOptions(input.agentId, senderAgentId, params),
+        outsideAuthor: !ownRequest(),
+      });
       return openBotToolResult(this.#savedByTool(updated, args));
     }
 

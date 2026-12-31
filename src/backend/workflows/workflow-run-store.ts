@@ -10,6 +10,7 @@ import {
   WORKFLOW_STEP_STATUSES,
   type WorkflowBranch,
   type WorkflowFields,
+  type WorkflowFieldValue,
   type WorkflowGraph,
   type WorkflowNodeKind,
   type WorkflowRun,
@@ -66,6 +67,12 @@ export function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<stri
   );
   return new Set(steps.filter((step) => ended.has(`${step.nodeId}:${step.attempt - 1}`)).map((step) => step.id));
 }
+
+const OPENBOT_STARTS = ["manual", "schedule"] as const satisfies readonly WorkflowRunSource[];
+export function startsInOpenBot(start: WorkflowFieldValue): boolean {
+  return isOneOf(OPENBOT_STARTS, start);
+}
+const OPENBOT_START_SQL = sqlTextList(OPENBOT_STARTS);
 
 const OPEN_STEP_STATUSES = ["running", "approval"] as const satisfies readonly WorkflowStepStatus[];
 export function isOpenStep(step: Pick<WorkflowStep, "status">): boolean {
@@ -265,6 +272,16 @@ export class WorkflowRunStore {
     if (run) return isOneOf(WORKFLOW_RUN_SOURCES, run.source) ? run.source : null;
     const alone = connection.prepare("SELECT 1 FROM workflow_steps WHERE step_id = ? AND run_id IS NULL").get(runId);
     return alone === undefined ? null : "manual";
+  }
+
+  startedOutside(workflowId: string): boolean {
+    const row = this.#database.connection
+      .prepare(
+        `SELECT 1 FROM workflow_runs WHERE workflow_id = ? AND source NOT IN (${OPENBOT_START_SQL})
+         UNION ALL SELECT 1 FROM workflow_github_runs WHERE workflow_id = ? LIMIT 1`,
+      )
+      .get(workflowId, workflowId);
+    return row !== undefined && row !== null;
   }
 
   starterOf(runId: string): WorkflowRunStarter | null {

@@ -2488,6 +2488,11 @@ export class HostService extends EventEmitter<HostEvents> {
       );
   }
 
+  localPersonId(): string {
+    const ownerId = this.#options.passwordOwner === true ? this.#options.store.getOwnerMemberId() : null;
+    return ownerId ?? this.channelActor().id;
+  }
+
   personRole(personId: string): TeamRole | null {
     if (!this.#options.store.configured) return null;
     const member = this.#options.store.getMember(personId);
