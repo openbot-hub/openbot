@@ -3412,6 +3412,7 @@ export async function createApplicationServices({
     platform: process.platform,
     drawsCursor: cuaDriverDrawsCursor,
     foregroundInput: computerUseForegroundInput,
+    extraServer: localServerChild !== null,
     onDiagnostic: (message) => {
       Effect.runFork(appendRemoteDiagnosticLog(join(app.getPath("userData"), "logs", "remote"), "cua-driver", message));
     },

@@ -166,6 +166,7 @@ export interface CuaDriverRuntimeOptions {
   platform: NodeJS.Platform;
   drawsCursor?: boolean;
   foregroundInput?: boolean;
+  extraServer?: boolean;
   spawnProcess?: SpawnDriverProcess;
   onDiagnostic?: (message: string) => void;
   readPermissions?: (config: McpServerConfig, platform: NodeJS.Platform) => Promise<readonly ComputerUsePermission[]>;
@@ -497,7 +498,7 @@ export class CuaDriverRuntime {
       !granted
         ? { status: "permissions-required", permissions, message: null }
         : this.#restartRequired
-          ? restartRequiredState(permissions)
+          ? this.#restartRequiredState(permissions)
           : {
               status: "ready",
               permissions,
@@ -724,7 +725,17 @@ export class CuaDriverRuntime {
     if (this.#restartRequired) return;
     this.#restartRequired = true;
     this.#options.onDiagnostic?.("OpenBot: macOS refused Accessibility to Computer Use (AXError -25211).\n");
-    if (this.#state.status === "ready") this.#publish(restartRequiredState(this.#state.permissions));
+    if (this.#state.status === "ready") this.#publish(this.#restartRequiredState(this.#state.permissions));
+  }
+
+  #restartRequiredState(permissions: readonly ComputerUsePermission[]): DriverState {
+    return {
+      status: "restart-required",
+      permissions,
+      message: sourceText(
+        this.#options.extraServer ? "status.computerUse.restartServer" : "status.computerUse.restartApp",
+      ),
+    };
   }
 
   #scheduleRecheck(): void {
@@ -977,10 +988,6 @@ function initialState(platform: NodeJS.Platform, supported: boolean, executable:
     };
   }
   return { status: "permissions-required", permissions: ungranted(platform), message: null };
-}
-
-function restartRequiredState(permissions: readonly ComputerUsePermission[]): DriverState {
-  return { status: "restart-required", permissions, message: null };
 }
 
 function requiredPermissions(platform: NodeJS.Platform): readonly MacPermissionId[] {
