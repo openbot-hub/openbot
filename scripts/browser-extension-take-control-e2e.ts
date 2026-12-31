@@ -74,6 +74,14 @@ apply.addEventListener("click", (event) => {
   const box = apply.getBoundingClientRect();
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) apply.close();
 });</script>`);
+const slottedPage = () =>
+  htmlPage(`<title>Slotted ${run}</title><site-dialog><site-button style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%)">Submit application</site-button></site-dialog>
+<script>const button = document.querySelector("site-button");
+button.attachShadow({ mode: "open" }).innerHTML = "<button type='button'><slot></slot></button>";
+button.addEventListener("click", () => { document.body.dataset.sent = String(Number(document.body.dataset.sent ?? 0) + 1); });
+const root = document.querySelector("site-dialog").attachShadow({ mode: "open" });
+root.innerHTML = "<dialog style='width:700px;height:640px'><slot></slot></dialog>";
+root.querySelector("dialog").showModal();</script>`);
 const noPage = () => new Response(null, { status: 204 });
 const answerHeldPages = Promise.withResolvers<void>();
 
@@ -93,6 +101,7 @@ const server = Bun.serve({
       return path === "/held/slow" ? htmlPage(`<title>Slow ${run}</title><h1>Slow page ${run}</h1>`) : noPage();
     }
     for (const [name, css] of Object.entries(DIALOG_PAGES)) if (path === `/${name}`) return dialogPage(name, css);
+    if (path === "/slotted") return slottedPage();
     return path === "/next"
       ? htmlPage(`<title>Next ${run}</title><h1>Next page ${run}</h1>`)
       : htmlPage(`<title>Request a demo ${run}</title>
@@ -164,6 +173,14 @@ async function waitForIsland(page: Page, expected: string): Promise<string> {
     { timeout: 10_000 },
   );
   return island(page);
+}
+
+async function waitForBarIn(page: Page, component: string): Promise<void> {
+  await page.waitForFunction(
+    (name) => document.querySelector(name)?.shadowRoot?.querySelector("dialog > openbot-agent-overlay"),
+    component,
+    { timeout: 10_000 },
+  );
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -367,6 +384,20 @@ try {
     report.dialogs.push(name);
     await site.close();
   }
+
+  const slotted = await context.newPage();
+  await slotted.goto(`${pageUrl}slotted`);
+  const slottedTab = await extensionTabId(worker, `${pageUrl}slotted`);
+  const buttons = await command({ kind: "snapshot", tabId: slottedTab });
+  await waitForBarIn(slotted, "site-dialog");
+  const submitRef = /\[(e\d+)\] button "Submit application"/u.exec(buttons.text)?.[1];
+  assert.ok(submitRef, "The snapshot has the button of the web component.");
+  for (const target of [{ ref: submitRef }, { text: "Submit application" }, { x: 500, y: 670 }]) {
+    const clicked = await command({ kind: "click", tabId: slottedTab, target });
+    assert.match(clicked.text, /^Clicked .*Submit application/u, clicked.text);
+  }
+  assert.equal(await slotted.evaluate(() => document.body.dataset.sent), "3", "Each click under the bar arrives.");
+  await slotted.close();
 
   const unloadedStep = async (name: string, value: ClientBrowserCommand, agentId = "ada"): Promise<Step> => {
     const step = await answer(await start(value, COMMAND_MS, agentId));

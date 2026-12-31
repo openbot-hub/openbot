@@ -2330,15 +2330,16 @@ function pageLocate(input: {
     );
   };
   const shownAt = (x: number, y: number) => {
-    const under = (root: DocumentOrShadowRoot) =>
-      root.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
-    let shown = under(document);
+    const island = globalThis.openbotOverlayHost?.shadowRoot?.getElementById("island");
+    const events = island?.style.pointerEvents ?? "";
+    if (island) island.style.pointerEvents = "none";
+    let shown = document.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
     while (shown?.shadowRoot) {
-      const top = shown.shadowRoot.elementFromPoint(x, y);
-      const inner = top?.localName === "openbot-agent-overlay" ? under(shown.shadowRoot) : top;
+      const inner = shown.shadowRoot.elementFromPoint(x, y);
       if (!inner || inner === shown) break;
       shown = inner;
     }
+    if (island) island.style.pointerEvents = events;
     return shown;
   };
   let element: Element | null = null;
