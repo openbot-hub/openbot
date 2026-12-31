@@ -25,18 +25,6 @@ These exist and can get better, but a request here needs more users behind it: v
 
 A request for a new Marketplace app is in scope and stays open in its own list, but it does not change the core.
 
-## Out of scope
-
-- A product of its own: a screen-time tool, a network monitor, an uninstaller, a Linux distribution, model training.
-- Hosting for the server code or databases of users.
-- Requests about our marketing, partners or community, and thank-you notes. They are not features.
-- Problems in the user's own project, prompts or custom tools.
-- Chats, files or commands stored in our cloud. They stay on the host computer.
-- Weaker protection for one feature, such as a looser sandbox for agent pages (#7754) or secrets that are not hidden.
-- Members of a joined server who bring their own provider account (#1925).
-- Approve or reply from a phone notification: it cannot reach the host reliably (#2059).
-- The OpenBot host on a phone.
-
 ## Usually no
 
 These are patterns, not decisions. Such a request needs many users, and a maintainer decides.
@@ -52,4 +40,4 @@ These are patterns, not decisions. Such a request needs many users, and a mainta
 2. Does it work on joined servers, or is there a clear reason why not?
 3. Does it add a setting, a mode or a concept that everybody sees? Then many users must need it.
 4. Is there a smaller version that solves the same problem? Rate that one.
-5. A new idea that this page does not name is not out of scope. Say that it is not clear, and let a maintainer decide.
+5. A new idea that this page does not name can still fit. Say that it is not clear, and let a maintainer decide.
