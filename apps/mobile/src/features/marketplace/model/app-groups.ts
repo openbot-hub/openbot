@@ -1,5 +1,6 @@
 import type { SkillCategory } from "@openbot/contracts/ipc";
 import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
+import { SEARCH_CONSOLE_SLUG } from "@openbot/contracts/search-console-mcp";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 
 export const APP_GROUPS = [
@@ -168,6 +169,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
     "zoominfo",
   ],
   marketing: [
+    SEARCH_CONSOLE_SLUG,
     "adspirer",
     "ahrefs",
     "beehiiv",

@@ -10,12 +10,14 @@ import {
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isSearchConsoleMcpUrl } from "@openbot/contracts/search-console-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { Agent } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
+import { handleSearchConsoleMcpRequest } from "./google-search-console-mcp";
 import {
   type ApprovalRefusalRewriter,
   answerRewriter,
@@ -1091,6 +1093,11 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
       body: body ? new Uint8Array(body) : null,
       signal: controller.signal,
     });
+  }
+  if (isSearchConsoleMcpUrl(target.url)) {
+    return yield* handleSearchConsoleMcpRequest(
+      new Request(target.url, { method, headers, body, signal: controller.signal }),
+    );
   }
   return yield* sendToMcpServer(target.url, headers, method, body, controller, idleMs);
 });
