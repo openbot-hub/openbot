@@ -158,6 +158,7 @@ export interface ChannelHooks {
   ): Effect.Effect<"accepted" | "rejected" | "uncertain", ChannelOperationError>;
   releaseQuestions?(agentId: string, threadId: string, turnId: string): void;
   changed(channelId: string, revision: number, messagesOnly?: boolean): void;
+  personMessage?(message: ChannelMessage): void;
   queueHoldChanged?(): void;
   memberFoldersChanged?(agentIds: readonly string[]): void;
   memoriesChanged?(channelId: string): void;
@@ -1275,6 +1276,7 @@ export class ChannelService {
       for (const item of tasks) this.#tryTasks.add(item.id);
       if (current.leadAgentId && tasks.some((item) => !item.ownerAgentId)) this.hooks.retry?.(current.leadAgentId);
       this.publish(current.id);
+      this.hooks.personMessage?.(message);
       const queuedFor = new Set(
         tasks.flatMap((item) =>
           item.ownerAgentId && !continued.some((entry) => entry.id === item.id) ? [item.ownerAgentId] : [],

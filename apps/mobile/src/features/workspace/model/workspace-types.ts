@@ -16,6 +16,7 @@ import type {
   AgentBrowserProfile,
   AgentBuiltinMemorySettings,
   AgentCompactionSizeSettings,
+  AgentCyberAccessSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentExclusionChange,
@@ -227,6 +228,7 @@ import type {
   UpdateAgentBrowserProfileInput,
   UpdateAgentBuiltinMemoryInput,
   UpdateAgentCompactionSizeInput,
+  UpdateAgentCyberAccessInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentHostSettingsInput,
@@ -983,6 +985,8 @@ export interface MobileWorkspaceContextValue {
   stopBackgroundProcess: (id: string, serverId: string) => Promise<void>;
   loadAgentSpeed: (agentId: string, serverId: string) => Promise<AgentSpeedSettings | null>;
   updateAgentSpeed: (input: UpdateAgentSpeedInput, serverId: string) => Promise<AgentSpeedSettings>;
+  loadAgentCyberAccess: (agentId: string, serverId: string) => Promise<AgentCyberAccessSettings | null>;
+  updateAgentCyberAccess: (input: UpdateAgentCyberAccessInput, serverId: string) => Promise<AgentCyberAccessSettings>;
   canManageAgentInstructions: (serverId: string) => boolean;
   loadAgentInstructions: (agentId: string, serverId: string) => Promise<AgentInstructionsFile>;
   saveAgentInstructions: (input: SaveAgentInstructionsInput, serverId: string) => Promise<AgentInstructionsFile>;

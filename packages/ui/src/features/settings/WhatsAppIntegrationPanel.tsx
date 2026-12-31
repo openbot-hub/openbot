@@ -97,6 +97,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   keepsOrchestrator?: boolean | undefined;
   noticeLanguageForAll?: boolean | undefined;
   noticeLanguageUz?: boolean | undefined;
+  noticeLanguageCs?: boolean | undefined;
   busy: boolean;
   models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -372,6 +373,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                                 notices={notices()}
                                 languageForAll={props.noticeLanguageForAll}
                                 languageUz={props.noticeLanguageUz}
+                                languageCs={props.noticeLanguageCs}
                                 busy={props.busy}
                                 onChange={(next) => props.onSetFailureNotices(connection().workspaceId, next)}
                               />
@@ -492,18 +494,28 @@ function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
 }
 
 const WITHOUT_UZBEK: readonly AppLanguage[] = ["uz"];
+const WITHOUT_CZECH: readonly AppLanguage[] = ["cs"];
+const WITHOUT_UZBEK_AND_CZECH: readonly AppLanguage[] = ["cs", "uz"];
 
 function FailureNoticeSettings(props: {
   number: string;
   notices: WhatsAppFailureNotices;
   languageForAll: boolean | undefined;
   languageUz: boolean | undefined;
+  languageCs: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
   const { t } = useText();
   const forNumber = (action: string) => t("connector.whatsapp.rowAction", { action, name: props.number });
-  const excluded = () => (props.languageUz !== true && props.notices.language !== "uz" ? WITHOUT_UZBEK : undefined);
+  const excluded = () => {
+    const hideUz = props.languageUz !== true && props.notices.language !== "uz";
+    const hideCs = props.languageCs !== true && props.notices.language !== "cs";
+    if (hideUz && hideCs) return WITHOUT_UZBEK_AND_CZECH;
+    if (hideUz) return WITHOUT_UZBEK;
+    if (hideCs) return WITHOUT_CZECH;
+    return undefined;
+  };
   return (
     <>
       <SwitchField

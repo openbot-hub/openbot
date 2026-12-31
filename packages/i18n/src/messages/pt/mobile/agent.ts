@@ -930,6 +930,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "O Claude responde mais rápido, mas cada token custa mais. Com uma assinatura do Claude, o modo rápido sempre usa créditos de uso, mesmo quando o seu plano ainda tem uso disponível.",
   "mobile.agent.fastMode.confirm": "Ativar",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Usa o OpenAI Daybreak nos modelos compatíveis desta conta. A alteração vale a partir do próximo turno.",
+  "mobile.agent.daybreak.standard": "Padrão",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Compactar contexto",
   "mobile.agent.compact.compacting": "Iniciando a compactação…",
   "mobile.agent.compact.footer": "O provedor encurta o contexto deste chat. As mensagens continuam.",

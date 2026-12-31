@@ -452,6 +452,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     messageLinkRelay,
     openMessageLinkRelay,
     pasteMessageLinkRelay,
@@ -758,7 +760,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const openAgentWorkspace = (agentId: string) => openWorkspaceFolder(".", agentId, "tab");
   function showFileMessage(messageId: string) {
     const openThread = props.threads?.open;
-    if (channel) void replyJump.reveal(messageId, undefined, undefined);
+    if (channel) void replyJump.jumpTo(messageId);
     else if (openThread) void props.threads?.onOpenMessage(openThread.id, messageId);
     else void props.onOpenSearchMessage?.(messageId);
   }
@@ -1386,6 +1388,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               fastMode={fastMode()}
               ultrafast={ultrafast()}
               onFastModeChange={fastModeChange()}
+              cyberAccessProgram={cyberAccessProgram()}
+              onCyberAccessProgramChange={cyberAccessProgramChange()}
               backupModelsEditable={props.server?.kind === "local" || props.remoteBackupModelsLoaded === true}
               backupModelEffortEditable={serverCanAdminister(props.server, "agent-backup-model-effort-v1")}
               backupSwitchPercentEditable={serverCanAdminister(props.server, "agent-backup-switch-percent-v1")}

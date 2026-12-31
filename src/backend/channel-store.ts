@@ -1233,8 +1233,8 @@ export class ChannelStore {
     }));
   }
 
-  messagesAfter(channelId: string, sequence: number): ChannelMessage[] {
-    return this.#messagesWhere(channelId, "sequence > ?", [sequence]);
+  messagesAfter(channelId: string, sequence: number, limit?: number): ChannelMessage[] {
+    return this.#messagesWhere(channelId, "sequence > ?", [sequence], limit);
   }
 
   messagesMentioning(channelId: string, afterSequence: number, values: readonly string[]): ChannelMessage[] {
@@ -1273,14 +1273,19 @@ export class ChannelStore {
     });
   }
 
-  #messagesWhere(channelId: string, condition: string, parameters: readonly (string | number)[]): ChannelMessage[] {
+  #messagesWhere(
+    channelId: string,
+    condition: string,
+    parameters: readonly (string | number)[],
+    limit = -1,
+  ): ChannelMessage[] {
     return this.#readableMessages(
       channelId,
       databaseRows(
         cachedStatement(
           this.database.connection,
-          `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND ${condition} AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence, message_id`,
-        ).all(channelId, ...parameters),
+          `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND ${condition} AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence, message_id LIMIT ?`,
+        ).all(channelId, ...parameters, limit),
       ),
     );
   }

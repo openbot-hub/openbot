@@ -909,6 +909,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude antwoordt sneller, maar elk token kost meer. Met een Claude-abonnement gebruikt de snelle modus altijd gebruikstegoed, ook als je abonnement nog gebruik over heeft.",
   "mobile.agent.fastMode.confirm": "Inschakelen",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Gebruikt OpenAI Daybreak op ondersteunde modellen voor dit account. Een wijziging geldt vanaf de volgende beurt.",
+  "mobile.agent.daybreak.standard": "Standaard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Context comprimeren",
   "mobile.agent.compact.compacting": "Comprimeren starten…",
   "mobile.agent.compact.footer": "De provider maakt de context van deze chat korter. De berichten blijven.",

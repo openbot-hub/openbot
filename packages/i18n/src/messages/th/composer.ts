@@ -189,6 +189,7 @@ export const messages = {
   "composer.error.changeModel": "เปลี่ยนโมเดลไม่สำเร็จ ลองอีกครั้ง",
   "composer.error.changeEffort": "เปลี่ยนระดับความพยายามไม่สำเร็จ ลองอีกครั้ง",
   "composer.error.changeFastMode": "เปลี่ยนโหมดเร็วไม่สำเร็จ ลองอีกครั้ง",
+  "composer.error.changeDaybreak": "เปลี่ยน Daybreak ไม่สำเร็จ ลองอีกครั้ง",
   "composer.fastMode.confirmTitle": "เปิดโหมดเร็วไหม",
   "composer.fastMode.confirmDescription":
     "Claude ตอบเร็วขึ้น แต่แต่ละโทเค็นมีค่าใช้จ่ายสูงขึ้น หากใช้การสมัครสมาชิก Claude โหมดเร็วจะใช้เครดิตการใช้งานเสมอ แม้แพ็กเกจของคุณยังมีการใช้งานเหลืออยู่",

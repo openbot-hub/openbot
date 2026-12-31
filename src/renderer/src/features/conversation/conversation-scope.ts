@@ -22,6 +22,7 @@ import {
   voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
+import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
@@ -401,6 +402,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     rightPanels,
     setRightPanels,
+    sidePanelShown,
     panels: sidePanels,
     setPanels: setSidePanels,
     setBrowserPipBounds,
@@ -1311,7 +1313,9 @@ export function createConversationViewScope(props: ConversationProps) {
     covered: sideThreadOpen,
     messageFocusPending: () => {
       const request = props.messageFocusRequest;
-      return request !== null && request.agentId === props.agent?.id && !handledMessageFocusRequests.has(request);
+      return (
+        request !== null && request.ownerId === conversationOwnerId(props) && !handledMessageFocusRequests.has(request)
+      );
     },
     unreadBoundaryMessageId,
     scrollElement: () => scrollElement,
@@ -2321,6 +2325,36 @@ export function createConversationViewScope(props: ConversationProps) {
     setFastModeDraft(undefined);
     if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
   }
+  const [cyberAccessDraft, setCyberAccessDraft] = createSignal<{
+    agentId: string;
+    cyberAccessProgram: NonNullable<UpdateAgentInput["cyberAccessProgram"]>;
+  }>();
+  const cyberAccessProgram = () => {
+    const draft = cyberAccessDraft();
+    return draft && draft.agentId === props.agent?.id ? draft.cyberAccessProgram : props.agent?.cyberAccessProgram;
+  };
+  const cyberAccessProgramChange = () =>
+    props.server?.kind === "local" || serverSupportsCapability(props.server, AGENT_CYBER_ACCESS_CAPABILITY)
+      ? (next: NonNullable<UpdateAgentInput["cyberAccessProgram"]>) => void changeCyberAccessProgram(next)
+      : undefined;
+  async function changeCyberAccessProgram(next: NonNullable<UpdateAgentInput["cyberAccessProgram"]>): Promise<void> {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    const draft = { agentId, cyberAccessProgram: next };
+    setCyberAccessDraft(draft);
+    setScopedComposerError(null);
+    const { t, errorMessage } = currentText();
+    let saved = false;
+    let failure = t("composer.error.changeDaybreak");
+    try {
+      saved = await saveAgentPatch({ cyberAccessProgram: next }, agentId);
+    } catch (error) {
+      failure = errorMessage(error, failure);
+    }
+    if (cyberAccessDraft() !== draft) return;
+    setCyberAccessDraft(undefined);
+    if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
+  }
 
   const [keyboardDocument, setKeyboardDocument] = createSignal<Document | null>(null);
   const shortcutOptions = {
@@ -2595,13 +2629,13 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => ({
       request: props.messageFocusRequest,
-      agentId: props.agent?.id,
+      ownerId: conversationOwnerId(props),
       loaded: props.loaded,
       messageIds: props.messageFocusRequest ? props.messages.map((message) => message.id).join("\u0000") : "",
       index: props.messageFocusRequest ? timelineIndexById().get(props.messageFocusRequest.messageId) : undefined,
     }),
-    ({ request, agentId, loaded }) => {
-      if (!request || request.agentId !== agentId || !loaded || handledMessageFocusRequests.has(request)) return;
+    ({ request, ownerId, loaded }) => {
+      if (!request || request.ownerId !== ownerId || !loaded || handledMessageFocusRequests.has(request)) return;
       openFoldedReport(request.messageId);
       if (takeUnreadJump(request.messageId)) unreadJumpFocusRequests.add(request);
       const focus = (frame: number) =>
@@ -2649,6 +2683,7 @@ export function createConversationViewScope(props: ConversationProps) {
             place();
             updateScrollFade();
             updateUnreadDividerVisibility();
+            if (!request.quiet) replyJump.mark(request.messageId);
           });
         });
       focus(0);
@@ -3154,6 +3189,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (agentId !== lastPanelAgentId) {
         const reset = resetPanelsForAgent(agentId, panel);
         if (!settingsRequested) keepSidePanelShown(agentId, reset);
+        panels.setSettledPanelOwner(agentId);
         if (agentId && !channel && !settingsRequested && !usesTouchLayout())
           setComposerFocusRequest((value) => value + 1);
       } else if (panel === "none" || isSidePanelMode(panel)) setSidePanelShown(isSidePanelMode(panel));
@@ -4290,6 +4326,8 @@ export function createConversationViewScope(props: ConversationProps) {
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     fastModeConfirmationOpen,
     editDiscardOpen,
     confirmEditDiscard,

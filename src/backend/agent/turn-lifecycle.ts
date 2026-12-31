@@ -2110,7 +2110,8 @@ export class TurnLifecycle {
       taskId !== null &&
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === agentId) &&
-      this.#hooks.startedThread(agentId, taskId)
+      (this.#hooks.startedThread(agentId, taskId) ||
+        deliveries.every(({ delivery }) => this.#mailbox.isTaskFollowUp(delivery.messageId)))
     );
   }
 
@@ -4631,13 +4632,18 @@ export class TurnLifecycle {
         const turnId = getString(params, "turnId");
         const reported = withShortItemId(getRecord(params, "item"));
         if (!turnId || !reported) return;
-        const showsText = reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId);
+        const sentDuringWork =
+          reported.beforeWake === true ||
+          (source.provider === "codex" && reported.type === "agentMessage" && reported.delivery === "async");
+        const showsText = sentDuringWork && this.#showsTextBeforeWake(agentId, threadId, turnId);
         if (reported.keptNote === true && !showsText) return;
         const item: DynamicRecord = showsText
           ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
           : source.provider === "claude"
             ? this.#withSavedNoteId(agentId, threadId, reported)
-            : reported;
+            : source.provider === "codex" && notification.method === "item/completed" && isAnswerWithoutPhase(reported)
+              ? { ...reported, phase: "final_answer" }
+              : reported;
         if (notification.method === "item/completed" && source.provider === "codex") {
           this.#noteToolView(source, threadId, turnId, item);
           this.soundFiles.note(agentId, item);
@@ -6053,7 +6059,7 @@ export class TurnLifecycle {
     if (selfStartedTurn(running, deliveries)) return isNoResponseRequestedAnswer;
     if (!deliveries.some(({ delivery }) => delivery.sender.kind === "agent")) return null;
     if (this.#answeredEachTeammateRequest(deliveries)) return (text) => hasNoWords(text) || isFillerAnswer(text);
-    if (deliveries.every(({ delivery }) => teammateUpdate(delivery)))
+    if (deliveries.every(({ delivery }) => teammateUpdate(delivery)) || this.#ownTaskReports(deliveries))
       return (text) => hasNoWords(text) || isNoResponseRequestedAnswer(text);
     return hasNoWords;
   }
@@ -10344,6 +10350,10 @@ function runsCommand(item: DynamicRecord): boolean {
 
 function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
   return item.type === "agentMessage" && item.phase !== "commentary" && hasText(item);
+}
+
+function isAnswerWithoutPhase(item: DynamicRecord): boolean {
+  return item.type === "agentMessage" && !isString(item.phase);
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {

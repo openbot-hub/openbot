@@ -101,6 +101,7 @@ import {
   type MessageStepsMenu,
   MessageStepsMenuItems,
 } from "@openbot/ui/features/conversation/MessageRendering";
+import { spotlightMessage } from "@openbot/ui/features/conversation/message-spotlight";
 import { emptyEndedAnswerLabel } from "@openbot/ui/features/conversation/new-message-tally";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
@@ -739,9 +740,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   function showMessage(messageId: string, remainingVirtualRetries = 4): boolean {
     stopShowMessageWait();
     const id = CSS.escape(messageId);
-    const message = scroller?.querySelector<HTMLElement>(
-      `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`,
-    );
+    const selector = `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`;
+    const message = scroller?.querySelector<HTMLElement>(selector);
     const row = message?.closest<HTMLElement>(".virtual-chat-row");
     if (!row || !scroller) {
       if (remainingVirtualRetries > 0 && scroller && untrack(messageVirtualizer.isVirtualized)) {
@@ -769,15 +769,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const distance = Math.abs(bounds.top + bounds.height / 2 - (view.top + view.height / 2));
     const behavior = distance <= view.height * NEAR_SCROLL_VIEWS ? preferredMessageScrollBehavior() : "auto";
     row.scrollIntoView({ behavior, block: "center", inline: "nearest" });
-    delete row.dataset.replyFlash;
-    void row.offsetWidth;
-    row.dataset.replyFlash = "";
-    const end = (event: AnimationEvent) => {
-      if (event.target !== row || event.animationName !== "reply-flash") return;
-      row.removeEventListener("animationend", end);
-      delete row.dataset.replyFlash;
-    };
-    row.addEventListener("animationend", end);
+    spotlightMessage(
+      () => scroller?.querySelector<HTMLElement>(selector),
+      untrack(() => props.agent),
+    );
     return true;
   }
   const revealSteps = (steps: HTMLElement) =>
@@ -1264,6 +1259,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         )}
       </Show>
       <ChatRunDock
+        agent={props.agent}
         dock={runDock}
         routineCard={props.changeMarkerActions?.routineCard}
         hasRoutine={props.changeMarkerActions?.hasRoutine}

@@ -920,6 +920,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude tezroq javob beradi, ammo har bir token qimmatroq turadi. Claude obunasi bilan tez rejim tarifingizda foydalanish qolgan boʻlsa ham har doim foydalanish kreditlarini sarflaydi.",
   "mobile.agent.fastMode.confirm": "Yoqish",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Ushbu hisob uchun qoʻllab-quvvatlanadigan modellarda OpenAI Daybreak dan foydalanadi. Oʻzgarish keyingi navbatdan boshlab qoʻllanadi.",
+  "mobile.agent.daybreak.standard": "Standart",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Kontekstni ixchamlashtirish",
   "mobile.agent.compact.compacting": "Ixchamlashtirish boshlanmoqda…",
   "mobile.agent.compact.footer": "Provayder ushbu chat kontekstini qisqartiradi. Xabarlar saqlanib qoladi.",

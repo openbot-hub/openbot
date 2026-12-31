@@ -102,6 +102,7 @@ import type {
 import {
   canAdministerServer,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  decodeAgentCyberAccessModels,
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
@@ -126,6 +127,7 @@ import {
   isSidebarLayoutSnapshot,
   isTeamPresenceSnapshot,
   withAudioModels,
+  withCyberAccessPrograms,
   withFastServiceTiers,
   withFixedEffortModels,
   withKeptModels,
@@ -155,6 +157,10 @@ import {
 import { AGENT_BACKGROUND_WORK_STOP_ROUTE } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
@@ -2434,7 +2440,7 @@ export function createWebWorkspaceRuntime(
       const [listed, metadata] = await Promise.all([
         request("GET", TEAM_API_ROUTES.agents.models),
         negotiatedCapabilities().then(async (negotiated) => {
-          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
+          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts, cyberAccess] = await Promise.all([
             negotiated.includes(AGENT_SPEED_CAPABILITY)
               ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
               : negotiated.includes(AGENT_FAST_MODE_CAPABILITY)
@@ -2458,6 +2464,9 @@ export function createWebWorkspaceRuntime(
             negotiated.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
               ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
               : [],
+            negotiated.includes(AGENT_CYBER_ACCESS_CAPABILITY)
+              ? request("POST", AGENT_CYBER_ACCESS_ROUTES.models, {}).then(decodeAgentCyberAccessModels, () => [])
+              : [],
           ]);
           return {
             fast,
@@ -2467,6 +2476,7 @@ export function createWebWorkspaceRuntime(
             inputs,
             hearing,
             fixedEfforts,
+            cyberAccess,
             workspaceOnlyLimit: negotiated.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
           };
         }),
@@ -2478,7 +2488,10 @@ export function createWebWorkspaceRuntime(
             withSteeringModels(
               withKeptModels(
                 withModelListings(
-                  withFixedEffortModels(withFastServiceTiers(models, metadata.fast), metadata.fixedEfforts),
+                  withFixedEffortModels(
+                    withCyberAccessPrograms(withFastServiceTiers(models, metadata.fast), metadata.cyberAccess),
+                    metadata.fixedEfforts,
+                  ),
                   metadata.listings,
                 ),
                 metadata.kept,

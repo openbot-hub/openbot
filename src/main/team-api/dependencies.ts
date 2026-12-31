@@ -381,6 +381,7 @@ export type TeamApiProviderAccounts = Pick<
   | "list"
   | "models"
   | "speeds"
+  | "cyberAccess"
   | "pools"
   | "setPool"
   | "poolStrategies"

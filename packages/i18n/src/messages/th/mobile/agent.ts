@@ -845,6 +845,11 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude ตอบเร็วขึ้น แต่แต่ละโทเค็นมีค่าใช้จ่ายมากขึ้น เมื่อใช้การสมัครสมาชิก Claude โหมดเร็วจะใช้เครดิตการใช้งานเสมอ แม้แพ็กเกจของคุณยังมีการใช้งานเหลืออยู่",
   "mobile.agent.fastMode.confirm": "เปิด",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer": "ใช้ OpenAI Daybreak บนโมเดลที่รองรับสำหรับบัญชีนี้ การเปลี่ยนแปลงจะมีผลตั้งแต่รอบถัดไป",
+  "mobile.agent.daybreak.standard": "มาตรฐาน",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "ย่อบริบท",
   "mobile.agent.compact.compacting": "กำลังเริ่มย่อบริบท…",
   "mobile.agent.compact.footer": "ผู้ให้บริการจะทำให้บริบทของแชทนี้สั้นลง ข้อความยังอยู่",

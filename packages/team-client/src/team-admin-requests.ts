@@ -200,6 +200,7 @@ import {
   type HostMessagingWorkspaceInput,
   type HostNewAgentSkills,
   type HostPersonality,
+  type HostProviderAccountCyberAccess,
   type HostProviderAccountModels,
   type HostProviderAccountSpeeds,
   type HostProviderAccounts,
@@ -420,6 +421,10 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_CYBER_ACCESS_ROUTES,
+  decodeHostProviderAccountCyberAccess,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
@@ -2086,6 +2091,7 @@ export interface ProviderAccountPartLoaders<E> {
   poolStrategies: Effect.Effect<ProviderAccountPoolStrategyRow[] | null, E>;
   liveVoice: Effect.Effect<{ accountId: string | null } | null, E>;
   speeds: Effect.Effect<HostProviderAccountSpeeds | null, E>;
+  cyberAccess: Effect.Effect<HostProviderAccountCyberAccess | null, E>;
 }
 
 export interface ProviderAccountPartsEntry {
@@ -2110,13 +2116,22 @@ const PROVIDER_ACCOUNT_PARTS_NEVER_LOADED: Readonly<Record<ProviderAccountsPart,
   poolStrategies: 0,
   liveVoice: 0,
   speeds: 0,
+  cyberAccess: 0,
 };
 
 let providerAccountLoadTicket = 0;
 
 function firstProviderAccountEntry(accounts: HostProviderAccounts): ProviderAccountPartsEntry {
   return {
-    parts: { accounts, models: null, pools: null, poolStrategies: null, liveVoice: null, speeds: null },
+    parts: {
+      accounts,
+      models: null,
+      pools: null,
+      poolStrategies: null,
+      liveVoice: null,
+      speeds: null,
+      cyberAccess: null,
+    },
     loadedAt: PROVIDER_ACCOUNT_PARTS_NEVER_LOADED,
     missing: [],
   };
@@ -2211,6 +2226,16 @@ function mergeProviderAccountResults<E>(
       parts.speeds = null;
     },
   );
+  apply(
+    "cyberAccess",
+    results.cyberAccess,
+    (value) => {
+      parts.cyberAccess = value;
+    },
+    () => {
+      parts.cyberAccess = null;
+    },
+  );
   return { entry: { parts, loadedAt, missing: [...missing] }, failures };
 }
 
@@ -2239,6 +2264,7 @@ export function loadProviderAccountParts<E>(
           poolStrategies: Effect.result(loaders.poolStrategies),
           liveVoice: Effect.result(loaders.liveVoice),
           speeds: Effect.result(loaders.speeds),
+          cyberAccess: Effect.result(loaders.cyberAccess),
         },
         { concurrency: "unbounded" },
       ).pipe(
@@ -2261,6 +2287,7 @@ export function loadProviderAccountParts<E>(
         poolStrategies: part("poolStrategies", loaders.poolStrategies),
         liveVoice: part("liveVoice", loaders.liveVoice),
         speeds: part("speeds", loaders.speeds),
+        cyberAccess: part("cyberAccess", loaders.cyberAccess),
       },
       { concurrency: "unbounded" },
     ).pipe(Effect.flatMap((results) => finish(results, store.current() ?? previous, false)));
@@ -2270,6 +2297,7 @@ export function loadProviderAccountParts<E>(
 export interface ProviderAccountsSupport {
   models: boolean;
   speeds: boolean;
+  cyberAccess?: boolean;
   pools: boolean;
   liveVoice: boolean;
   poolStrategy: boolean;
@@ -2286,6 +2314,11 @@ export function providerAccountPartLoaders(
       : Effect.succeed(null),
     speeds: support.speeds
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_SPEEDS_ROUTES.list, decodeHostProviderAccountSpeeds, {}))
+      : Effect.succeed(null),
+    cyberAccess: support.cyberAccess
+      ? adminCall(() =>
+          request("POST", AGENT_CYBER_ACCESS_ROUTES.accountModels, decodeHostProviderAccountCyberAccess, {}),
+        )
       : Effect.succeed(null),
     pools: support.pools
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_POOL_ROUTES.list, decodeHostProviderAccountPools, {}))
@@ -2311,11 +2344,13 @@ export function listProviderAccountsWithModels(
   withLiveVoice = false,
   withPoolStrategy = false,
   withSpeeds = false,
+  withCyberAccess = false,
 ): Effect.Effect<HostProviderAccounts, TeamAdminRequestError> {
-  if (!withModels && !withPools && !withLiveVoice) return listProviderAccounts(request);
+  if (!withModels && !withPools && !withLiveVoice && !withCyberAccess) return listProviderAccounts(request);
   const loaders = providerAccountPartLoaders(request, {
     models: withModels,
     speeds: withSpeeds,
+    cyberAccess: withCyberAccess,
     pools: withPools,
     liveVoice: withLiveVoice,
     poolStrategy: withPoolStrategy,

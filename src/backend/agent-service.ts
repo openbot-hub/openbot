@@ -649,6 +649,7 @@ import {
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
 import { calendarApps } from "./follow-ups/calendar-apps";
+import { channelPersonMessage, followUpChannels } from "./follow-ups/channels";
 import { type FollowUpModel, followUpComposer, followUpFailureReason, followUpReviewer } from "./follow-ups/review";
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
@@ -1654,6 +1655,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const composeFollowUp = followUpComposer(followUpModel);
     this.followUps = new FollowUps({
       database: store.database,
+      channels: followUpChannels(() => this.channels.store),
       agents: () => this.listAgents(),
       timezone: options.chosenTimezone,
       agent: (id) => store.get(id),
@@ -2790,6 +2792,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
+      personMessage: (row) => {
+        const message = channelPersonMessage(row);
+        if (message) this.followUps.channelMessage(row.channelId, message);
+      },
       agents: () => withoutWorkflowBuilder(this.listAgents()),
       generate: (lead, prompt, fallbacks = [], background = false) =>
         Effect.gen({ self: this }, function* () {
@@ -3996,6 +4002,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#delegatedSubagents = new DelegatedSubagentRunner({
       listModels: () => this.listModels(),
+      accountModels: (provider, accountId) => this.#providers.accountModels(provider, accountId),
       agentModels: (choice) => this.agentModels(choice),
       hiddenModels: (provider) => this.#hiddenModels?.(provider),
       providerStatuses: () => this.getStatus().providers ?? [],
@@ -7410,6 +7417,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 ...(lowUsage ? { cause: LOW_USAGE_RETURN_CAUSE } : {}),
                 ...(previous.fastMode ? { fastMode: true } : {}),
                 ...(previous.fastMode && previous.ultrafast ? { ultrafast: true } : {}),
+                ...(previous.cyberAccessProgram ? { cyberAccessProgram: previous.cyberAccessProgram } : {}),
               }))
         : move === "pool" || steppingUp
           ? previous?.usageLimitReturn
@@ -7591,6 +7599,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ...move(returnTo, returnTo.reasoningEffort),
           ...(returnTo.fastMode ? { fastMode: true } : {}),
           ...(returnTo.fastMode && returnTo.ultrafast ? { ultrafast: true } : {}),
+          ...(returnTo.cyberAccessProgram ? { cyberAccessProgram: returnTo.cyberAccessProgram } : {}),
         },
         move:
           returnTo.cause === LOW_USAGE_RETURN_CAUSE && usageLeft === "low"
@@ -7705,18 +7714,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #returnWithChosenSettings(
     agent: AgentSummary | undefined,
-    { reasoningEffort: effort, fastMode, ultrafast }: Pick<AgentUpdate, "reasoningEffort" | "fastMode" | "ultrafast">,
+    {
+      reasoningEffort: effort,
+      fastMode,
+      ultrafast,
+      cyberAccessProgram,
+    }: Pick<AgentUpdate, "reasoningEffort" | "fastMode" | "ultrafast" | "cyberAccessProgram">,
   ): AgentUsageLimitReturn | undefined {
     const returnTo = agent?.usageLimitReturn;
     if (!returnTo) return undefined;
-    const withEffort = this.#returnWithChosenEffort(returnTo, agent.reasoningEffort, effort);
-    if (fastMode === undefined) return withEffort;
-    const { fastMode: _savedFastMode, ultrafast: _savedUltrafast, ...choice } = withEffort ?? returnTo;
-    return {
-      ...choice,
-      ...(fastMode ? { fastMode: true } : {}),
-      ...(fastMode && ultrafast ? { ultrafast: true } : {}),
-    };
+    let next = this.#returnWithChosenEffort(returnTo, agent.reasoningEffort, effort);
+    if (fastMode !== undefined) {
+      const { fastMode: _savedFastMode, ultrafast: _savedUltrafast, ...choice } = next ?? returnTo;
+      next = {
+        ...choice,
+        ...(fastMode ? { fastMode: true } : {}),
+        ...(fastMode && ultrafast ? { ultrafast: true } : {}),
+      };
+    }
+    if (cyberAccessProgram !== undefined) {
+      const { cyberAccessProgram: _savedProgram, ...choice } = next ?? returnTo;
+      next = {
+        ...choice,
+        ...(cyberAccessProgram !== "standard" ? { cyberAccessProgram } : {}),
+      };
+    }
+    return next;
   }
 
   #returnWithChosenEffort(
@@ -14692,7 +14715,12 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
   "leaveUsageLimit",
 ]);
 
-const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
+const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set([
+  "access",
+  "fastMode",
+  "ultrafast",
+  "cyberAccessProgram",
+]);
 
 interface RoutingFailure {
   causeCode: CauseCode;

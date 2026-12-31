@@ -621,7 +621,7 @@ in a different time zone can change the saved zone only once in 12 hours, so two
 switch it at each connection. A joined server
 starts automatic checks for a member after the first status request from a supported client.
 A direct, completed chat usually queues that person's new messages for review after one minute.
-A welcome message, a routine, a channel message and an agent reply do not start a review.
+A welcome message, a routine and an agent reply do not start a review.
 One exception: when a delivery from another agent starts a main chat turn, the host reviews the
 delivered result and the answer. This review can only close an open item as done, with an exact
 quote as evidence. It cannot add, change or dismiss an item. When the result arrives before the review of the
@@ -629,6 +629,23 @@ user's message on the same subject, it waits for that review (`waitsFor`), so it
 waiting result does not delay a reminder. The prompt (`resultPrompt`) says that each result is already in the
 user's chat, so a teammate's note that it did not forward the result does not keep the item open. Missing
 facts, blanks and open decisions do.
+
+A completed message that a person sends in a channel or a channel thread also starts a review
+(`FollowUps.channelMessage`, `src/backend/follow-ups/channels.ts`). One agent reviews it, so a channel with
+many agents makes one item for each commitment: the lead agent, or the first member agent that is a selected
+source and that the person can chat with. The item has `channel` with the channel or thread ID and the message
+ID, and `messageId` is null. An alert for it is always private. OpenBot does not post it in the channel or in
+the main chat of the agent, because other people can read a channel and the main chat does not have the
+source. The item opens the original message. The primary agent makes no suggestion from a channel.
+When a different agent becomes the reviewer, the waiting messages and items of the channel move to it. The
+earlier message of a changed item is in `channel.previous`, because released clients refuse `previous` on an
+item with no `messageId`. Every channel is a source by default, also a new one. The `channels` field of the
+`settings` change of `follow-ups-v1` includes or excludes channels, and a thread follows its channel. The host
+ignores the ID of a channel that the person cannot see. An excluded channel loses its waiting messages and its
+items. An archived channel stays in the list while it has items. The host keeps only the excluded IDs (`excludedChannels`), so there is no migration. The snapshot
+has `channels` only on a host that supports this, and a client shows the choice only then. This needs no
+capability.
+
 With each chat message, the review gets the agent message directly before it, redacted and then cut to
 500 characters (`chatContext` in `src/backend/follow-ups/sources.ts`). So "Yes, do these fixes" gets
 the correct task. It passes over the agent's work rows and system notes. The host sends none when a different
@@ -2763,6 +2780,15 @@ memory only: a restart before the next prompt loses it, and the interrupted requ
 Before this change, the stop queued a message for the target. `INTERRUPT_NOTICE_END` in `mailbox-store.ts`
 still finds the messages that an older version stored.
 
+The main chat of an agent can continue a thread that the user opened, also a branch (#7481). The note of open
+threads in a main chat turn lists these threads with "opened by the user", and `message_task` accepts them
+(`AgentTasks.#openedByUser`). The thread keeps its owner: `close_task` refuses it, automatic archive does not
+change, and the agent closes it only when the user asks. Threads of a routine, a workflow, an MCP app or a
+teammate are not in the note and `message_task` refuses them. A turn in a thread of the user reports to the main
+chat only when it serves a `message_task` that expects a reply (`MailboxStore.turnServesTaskFollowUp`). A turn
+that the agent started itself follows the last request in the thread, so the answers to the user's own messages
+stay in the thread. A thread of the user counts as work of the main chat only while it serves such a message.
+
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
 limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
@@ -3273,6 +3299,13 @@ opens by itself has no message, so there the last request in the chat must be fr
 means that the turn still runs: restart recovery does not count it as an answer, and continues the
 request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
 answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
+
+Codex can also send a message while it works, for example in the Persistent effort (`send_message_to_user_async`). It
+reports this message as a `final_answer` with `delivery: "async"`, but the turn stays open. `TurnLifecycle` saves it as
+`agentMessage` under the same conditions, so restart recovery continues the request. A completed Codex message with no
+`phase` is an answer, so `TurnLifecycle` saves it as a `final_answer`. The history import at boot can change an
+`agentMessage` back to a `final_answer`, but only after restart recovery made its decision.
+`scripts/codex-restart-stuck-turn-stop-e2e.ts` checks this.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current

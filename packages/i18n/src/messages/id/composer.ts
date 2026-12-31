@@ -206,6 +206,7 @@ export const messages = {
   "composer.error.changeModel": "Gagal mengganti model. Coba lagi.",
   "composer.error.changeEffort": "Gagal mengubah tingkat upaya. Coba lagi.",
   "composer.error.changeFastMode": "Gagal mengubah mode cepat. Coba lagi.",
+  "composer.error.changeDaybreak": "Gagal mengubah Daybreak. Coba lagi.",
   "composer.fastMode.confirmTitle": "Aktifkan mode cepat?",
   "composer.fastMode.confirmDescription":
     "Claude menjawab lebih cepat, tetapi biaya tiap token lebih tinggi. Dengan langganan Claude, mode cepat selalu memakai kredit penggunaan meski kuota paket Anda masih tersedia.",

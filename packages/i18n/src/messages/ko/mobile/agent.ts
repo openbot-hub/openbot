@@ -875,6 +875,11 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude가 더 빠르게 답하지만 토큰당 비용이 더 높아요. Claude 구독에서는 요금제 사용량이 남아 있어도 빠른 모드가 항상 사용 크레딧을 써요.",
   "mobile.agent.fastMode.confirm": "켜기",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer": "이 계정의 지원 모델에서 OpenAI Daybreak를 사용해요. 변경은 다음 턴부터 적용돼요.",
+  "mobile.agent.daybreak.standard": "표준",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "컨텍스트 압축",
   "mobile.agent.compact.compacting": "압축을 시작하는 중…",
   "mobile.agent.compact.footer": "제공자가 이 채팅의 컨텍스트를 줄여요. 메시지는 남아요.",

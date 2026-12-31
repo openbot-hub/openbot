@@ -2134,10 +2134,11 @@ function removalKey(provider: AgentProviderId, accountId: string): string {
 function accountModelFields(
   models: readonly AgentModelOption[],
   sharedModels: ReadonlyMap<string, Readonly<AgentModelOption>> | undefined,
-): Pick<ProviderAccountStatus, "models" | "modelSpeeds"> {
+): Pick<ProviderAccountStatus, "models" | "modelSpeeds" | "modelAccessPrograms"> {
   if (!sharedModels) return { models: structuredClone([...models]) };
   const ownModels: AgentModelOption[] = [];
   const modelSpeeds: NonNullable<ProviderAccountStatus["modelSpeeds"]> = [];
+  const modelAccessPrograms: NonNullable<ProviderAccountStatus["modelAccessPrograms"]> = [];
   for (const model of models) {
     const shared = sharedModels.get(model.id);
     if (!shared) {
@@ -2151,6 +2152,16 @@ function accountModelFields(
         ...(model.ultrafastServiceTier ? { ultrafastServiceTier: model.ultrafastServiceTier } : {}),
       });
     }
+    if (shared.cyberAccessPrograms?.length || model.cyberAccessPrograms?.length) {
+      modelAccessPrograms.push({
+        id: model.id,
+        ...(model.cyberAccessPrograms?.length ? { cyberAccessPrograms: [...model.cyberAccessPrograms] } : {}),
+      });
+    }
   }
-  return { models: ownModels, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
+  return {
+    models: ownModels,
+    ...(modelSpeeds.length ? { modelSpeeds } : {}),
+    ...(modelAccessPrograms.length ? { modelAccessPrograms } : {}),
+  };
 }

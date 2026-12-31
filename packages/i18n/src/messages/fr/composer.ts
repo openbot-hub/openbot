@@ -213,6 +213,7 @@ export const messages = {
   "composer.error.changeModel": "Impossible de changer de modèle. Réessayez.",
   "composer.error.changeEffort": "Impossible de changer le niveau d’effort. Réessayez.",
   "composer.error.changeFastMode": "Impossible de changer le mode rapide. Réessayez.",
+  "composer.error.changeDaybreak": "Impossible de changer Daybreak. Réessayez.",
   "composer.fastMode.confirmTitle": "Activer le mode rapide ?",
   "composer.fastMode.confirmDescription":
     "Claude répond plus vite, mais chaque token coûte plus cher. Avec un abonnement Claude, le mode rapide utilise toujours des crédits d’utilisation, même s’il reste de l’utilisation dans votre forfait.",

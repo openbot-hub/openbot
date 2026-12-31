@@ -862,6 +862,11 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude 回答更快，但每個令牌的費用更高。使用 Claude 訂閱時，即使方案仍有剩餘用量，快速模式也始終使用用量額度。",
   "mobile.agent.fastMode.confirm": "開啟",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer": "在該帳號支援的模型上使用 OpenAI Daybreak。更改將從下一輪生效。",
+  "mobile.agent.daybreak.standard": "標準",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "壓縮上下文",
   "mobile.agent.compact.compacting": "正在開始壓縮…",
   "mobile.agent.compact.footer": "供應商會縮短此聊天的上下文。訊息會保留。",

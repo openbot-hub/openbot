@@ -28,6 +28,7 @@ type AgentRecordPart =
   | "builtin-memory"
   | "memory-source"
   | "fast-mode"
+  | "cyber-access"
   | "instructions"
   | "publish"
   | "browser-profile"
@@ -46,6 +47,7 @@ export const AGENT_SETTINGS_PARTS: readonly string[] = [
   "builtin-memory",
   "memory-source",
   "fast-mode",
+  "cyber-access",
   "session-settings",
   "provider-accounts",
   "browser-profile",

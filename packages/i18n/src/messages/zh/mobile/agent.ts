@@ -860,6 +860,11 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude 回答更快，但每个令牌的费用更高。使用 Claude 订阅时，即使套餐仍有剩余用量，快速模式也始终使用用量额度。",
   "mobile.agent.fastMode.confirm": "开启",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer": "在该账号支持的模型上使用 OpenAI Daybreak。更改将从下一轮生效。",
+  "mobile.agent.daybreak.standard": "标准",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "压缩上下文",
   "mobile.agent.compact.compacting": "正在开始压缩…",
   "mobile.agent.compact.footer": "提供商会缩短此聊天的上下文。消息会保留。",

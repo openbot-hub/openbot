@@ -198,6 +198,7 @@ export const messages = defineMessages("composer", {
   "composer.error.changeModel": "Could not change model. Try again.",
   "composer.error.changeEffort": "Could not change effort. Try again.",
   "composer.error.changeFastMode": "Could not change fast mode. Try again.",
+  "composer.error.changeDaybreak": "Could not change Daybreak. Try again.",
   "composer.fastMode.confirmTitle": "Turn on fast mode?",
   "composer.fastMode.confirmDescription":
     "Claude answers faster, but each token costs more. With a Claude subscription, fast mode always uses usage credits, also when your plan has usage left.",

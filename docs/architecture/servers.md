@@ -1530,8 +1530,13 @@ It adds `olderCount` and `oldestAt` (at most 64 characters) beside the frozen ke
 level of the `POST /v1/channels/read` page. The host adds them only on protocol 7 and only when the
 request advertises the capability, so a released client reads the same bytes as before. A host
 without the capability never sends them, so a client keeps them whenever they are present, and a
-malformed value fails closed. The WebRTC host peer encodes the local response again with the same
-option, so the fields reach the web client and a joined desktop through the data channel too.
+malformed value fails closed. An agent page that is read with `around` also has `dates` in `pageInfo`:
+at most 40 `{ at, messageId }` items that cover the whole chat in equal steps of one or more days, each
+with the first question or answer of its step. The rail reads one such page (`limit=1`) when a chat has
+history that is not loaded, draws a marker for each date, and opens a marker with a second `around` page.
+The host adds `dates` under the same capability. When a host does not send them, the client keeps the one
+"Earlier" marker. The live sync does not send `dates`, because its page record goes out again on each
+change. The WebRTC host peer encodes the local response again with the same option, so the fields reach the web client and a joined desktop through the data channel too.
 
 ### UI blocks
 

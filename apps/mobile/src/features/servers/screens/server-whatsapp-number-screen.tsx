@@ -135,7 +135,9 @@ function NumberPage({ server, query, overview, connection, account }: WhatsAppNu
   const notices = account?.failureNotices;
   const showsStatusMessages = Boolean(statusMessages.query.data) || statusMessages.query.isError;
   const languages = APP_LANGUAGE_OPTIONS.filter(
-    ({ id }) => id !== "uz" || overview.noticeLanguageUz === true || notices?.language === "uz",
+    ({ id }) =>
+      (id !== "uz" || overview.noticeLanguageUz === true || notices?.language === "uz") &&
+      (id !== "cs" || overview.noticeLanguageCs === true || notices?.language === "cs"),
   ).map(({ id, label }) => ({ value: id, label: id === "system" ? t("mobile.settings.language.system") : label }));
 
   return (

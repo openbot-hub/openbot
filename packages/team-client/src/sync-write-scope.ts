@@ -8,6 +8,7 @@ import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_EMAIL_SEND_ROUTES } from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -281,6 +282,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PROVIDER_MODEL_SOURCE_ROUTES.list,
   PROVIDER_ACCOUNT_MODELS_ROUTES.list,
   PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+  AGENT_CYBER_ACCESS_ROUTES.accountModels,
   PROVIDER_ACCOUNT_POOL_ROUTES.list,
   PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES.list,
   LIVE_VOICE_ACCOUNT_ROUTES.settings,
@@ -343,6 +345,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_FAST_MODE_ROUTES.models,
   AGENT_SPEED_ROUTES.settings,
   AGENT_SPEED_ROUTES.models,
+  AGENT_CYBER_ACCESS_ROUTES.settings,
+  AGENT_CYBER_ACCESS_ROUTES.models,
   WORKFLOWS_SUNRA_ROUTES.providers,
   WORKFLOWS_SUNRA_ROUTES.credits,
   WORKFLOWS_HIGGSFIELD_ROUTES.providers,
@@ -548,6 +552,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),
   ...Object.values(AGENT_SPEED_ROUTES),
+  ...Object.values(AGENT_CYBER_ACCESS_ROUTES),
   ...Object.values(AGENT_USAGE_LIMIT_ROUTES),
   ...Object.values(AGENT_PENDING_RUNTIME_ROUTES),
   AGENT_IMPORT_ROUTES.apply,

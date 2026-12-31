@@ -43,11 +43,16 @@ import {
 } from "../model/channel-task-actions";
 import { firstUnreadChannelMessageId } from "../model/channel-unread";
 
+const MESSAGE_SEARCH_PAGES = 40;
+const MESSAGE_SEARCH_WAIT_MS = 5_000;
+
 export function ChannelChatScreen() {
-  const { channelId, serverId, questionAgentId } = useLocalSearchParams<{
+  const { channelId, serverId, questionAgentId, messageId, focusAt } = useLocalSearchParams<{
     channelId: string;
     serverId: string;
     questionAgentId?: string;
+    messageId?: string;
+    focusAt?: string;
   }>();
   const parentId = useThreadParentId(serverId, channelId);
   if (parentId)
@@ -60,32 +65,38 @@ export function ChannelChatScreen() {
             channelId: parentId,
             serverId,
             ...(questionAgentId ? { questionAgentId } : {}),
+            ...(messageId ? { messageId } : {}),
+            ...(focusAt ? { focusAt } : {}),
           },
         }}
       />
     );
   return (
     <ChannelChat
-      key={`${serverId}:${channelId}`}
+      key={`${serverId}:${channelId}:${focusAt ?? ""}`}
       channelId={channelId}
       serverId={serverId}
       questionAgentId={questionAgentId || null}
+      messageId={messageId || null}
     />
   );
 }
 
 export function ChannelThreadScreen() {
-  const { threadId, serverId, questionAgentId } = useLocalSearchParams<{
+  const { threadId, serverId, questionAgentId, messageId, focusAt } = useLocalSearchParams<{
     threadId: string;
     serverId: string;
     questionAgentId?: string;
+    messageId?: string;
+    focusAt?: string;
   }>();
   return (
     <ChannelChat
-      key={`${serverId}:${threadId}`}
+      key={`${serverId}:${threadId}:${focusAt ?? ""}`}
       channelId={threadId}
       serverId={serverId}
       questionAgentId={questionAgentId || null}
+      messageId={messageId || null}
     />
   );
 }
@@ -94,10 +105,12 @@ function ChannelChat({
   channelId,
   serverId,
   questionAgentId,
+  messageId,
 }: {
   channelId: string;
   serverId: string;
   questionAgentId: string | null;
+  messageId: string | null;
 }) {
   const { t, sourceText } = useText();
   const leaveChat = useLeaveChat();
@@ -403,6 +416,29 @@ function ChannelChat({
   const opensAtUnread = opening === "pending" && online && (readsPage || unreadLineMessageIds !== null);
   const [olderLoading, setOlderLoading] = useState(false);
   const [olderError, setOlderError] = useState(false);
+  const [soughtMessageId, setSoughtMessageId] = useState(messageId);
+  const searchedPages = useRef(0);
+  const soughtMessageFound = Boolean(
+    soughtMessageId && page?.messages.some((message) => message.id === soughtMessageId),
+  );
+  const seeksMessage = online && soughtMessageId !== null && !soughtMessageFound;
+  const pageLoaded = Boolean(page);
+  const searchCursor = page?.olderCursor ?? null;
+  useEffect(() => {
+    if (!seeksMessage || !pageLoaded) return;
+    if (searchCursor === null || searchedPages.current >= MESSAGE_SEARCH_PAGES) {
+      setSoughtMessageId(null);
+      return;
+    }
+    searchedPages.current += 1;
+    const timer = setTimeout(() => setSoughtMessageId(null), MESSAGE_SEARCH_WAIT_MS);
+    void store.older(serverId, channelId).catch(() => setSoughtMessageId(null));
+    return () => clearTimeout(timer);
+  }, [seeksMessage, pageLoaded, searchCursor, store, serverId, channelId]);
+  const placeSought = useCallback(() => {
+    setSoughtMessageId(null);
+    setOpening("done");
+  }, []);
   const readThrough = useRef(0);
   const throughSequence = page?.throughSequence ?? 0;
   const markRead = useCallback(() => {
@@ -515,7 +551,7 @@ function ChannelChat({
       mentionAgents={members}
       projectedMessages={shownMessages}
       referenceMessages={messages}
-      ready={Boolean(page)}
+      ready={Boolean(page) && !seeksMessage}
       historyLoadFailed={(!draft && Boolean(state.error)) || (!state.loading && !channel)}
       canSend={canSend}
       readOnly={archived}
@@ -534,14 +570,16 @@ function ChannelChat({
       channelThreadIds={threadIds}
       unreadLineMessageIds={unreadLineMessageIds}
       focusMessageId={
-        opensAtQuestion
-          ? (questionMessageId ?? waitingQuestionId)
-          : opensAtUnread && unreadLineMessageIds
-            ? unreadLineMessageId
-            : null
+        soughtMessageFound
+          ? soughtMessageId
+          : opensAtQuestion
+            ? (questionMessageId ?? waitingQuestionId)
+            : opensAtUnread && unreadLineMessageIds
+              ? unreadLineMessageId
+              : null
       }
-      focusUnread={!opensAtQuestion}
-      onFocusPlaced={placeOpening}
+      focusUnread={!soughtMessageFound && !opensAtQuestion}
+      onFocusPlaced={soughtMessageFound ? placeSought : placeOpening}
       readBoundary={throughSequence ? String(throughSequence) : null}
       markRead={markRead}
       fetchHistory={fetchHistory}

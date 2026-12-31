@@ -290,6 +290,7 @@ export interface DeliveryPromptSources {
   teammateQuestion?: boolean;
   personAnswers?: readonly string[];
   openThreads?: readonly OpenThreadNote[];
+  continuesUserThread?: boolean;
   externalChatPlatforms?: readonly string[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
@@ -337,16 +338,20 @@ export interface OpenThreadNote {
   title: string;
   state: "working" | "queued" | "done" | "failed" | "stopped" | "idle";
   hold: AgentTaskHold | null;
+  openedByUser: boolean;
 }
 
 function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   const list = threads
     .map(
       (thread) =>
-        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""})`,
+        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""}${thread.openedByUser ? ", opened by the user" : ""})`,
     )
     .join("; ");
-  return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
+  const userThreads = threads.some((thread) => thread.openedByUser)
+    ? " Use a thread opened by the user only when this message clearly belongs to its topic."
+    : "";
+  return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.${userThreads}`;
 }
 
 function externalChatsNote(platforms: readonly string[]): string {
@@ -400,6 +405,7 @@ export function informationalTaskTurn(deliveries: readonly DeliveryContext[]): b
 export interface TaskReportState {
   taskId: string;
   title: string;
+  openedByUser: boolean;
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
   continues: boolean;
@@ -850,19 +856,23 @@ function taskReportFraming(
   shown: boolean,
   routine: AnsweredRoutine | null,
 ): string[] {
+  const userThread = report?.openedByUser === true;
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
+  const source = userThread
+    ? "a thread that the user opened and you continued with openbot.message_task"
+    : "which you started with openbot.start_task";
   const status =
     report?.outcome === "failed"
-      ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, failed. The text below is its error or last answer.`
+      ? `Task report from OpenBot: task ${name}, ${source}, failed. The text below is its error or last answer.`
       : report?.outcome === "stopped"
-        ? `Task report from OpenBot: the user stopped task ${name}, which you started with openbot.start_task. Do not start it again unless the user asks. The text below is its last answer, so part of the work can be done.`
+        ? `Task report from OpenBot: the user stopped task ${name}, ${source}. Do not start it again unless the user asks. The text below is its last answer, so part of the work can be done.`
         : report?.outcome === "interrupted"
-          ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
+          ? `Task report from OpenBot: task ${name}, ${source}, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
           : report === null || report.closed
-            ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, is closed. The text below is its last answer, or its title when it gave none.`
+            ? `Task report from OpenBot: task ${name}, ${source}, is closed. The text below is its last answer, or its title when it gave none.`
             : report.continues
-              ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
-              : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
+              ? `Task report from OpenBot: task ${name}, ${source}, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
+              : `Task report from OpenBot: task ${name}, ${source}, ended its turn. The text below is its final answer.`;
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
@@ -875,7 +885,7 @@ function taskReportFraming(
     status,
     ...(routine
       ? [
-          `You started this task in a run of your routine "${routine.routineName}". That run has ended, so the routine task is ${routine.task === null ? "above, in the first report of this turn" : "below"}.`,
+          `You ${userThread ? "continued" : "started"} this task in a run of your routine "${routine.routineName}". That run has ended, so the routine task is ${routine.task === null ? "above, in the first report of this turn" : "below"}.`,
           ...(report?.outcome === "stopped" || report?.continues
             ? []
             : [
@@ -894,12 +904,14 @@ function taskReportFraming(
       : [
           "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
         ]),
-    "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    userThread
+      ? "To continue this thread, call openbot.message_task with {taskId, text}. Do not close or archive it unless the user asks."
+      : "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
     ...(skippable ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
     ...(waiting.length === 0
       ? []
       : [
-          `${waiting.join(", ")} wait for the result of the request that you started this task for. OpenBot sends your final answer of this turn to them as your reply, so write it for them. ${RESULT_FORMAT} Do not send it with openbot.send_message.`,
+          `${waiting.join(", ")} wait for the result of the request that you ${userThread ? "continued" : "started"} this task for. OpenBot sends your final answer of this turn to them as your reply, so write it for them. ${RESULT_FORMAT} Do not send it with openbot.send_message.`,
         ]),
   ];
 }
@@ -1053,7 +1065,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ].join("\n");
   } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
     text = [
-      "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
+      sources.continuesUserThread
+        ? "This message comes from your own main chat, not from the user. The user opened this thread, and your main chat continues it with openbot.message_task because a request there belongs to this topic."
+        : "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
       context.informationalTaskUpdate
         ? "This is information only. No action or reply is needed. You can end this turn silently."
         : "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",

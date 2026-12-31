@@ -920,6 +920,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude daha hızlı yanıt verir, ancak her token daha pahalıdır. Claude aboneliğinde hızlı mod, planınızda kullanım kalsa bile her zaman kullanım kredisi harcar.",
   "mobile.agent.fastMode.confirm": "Aç",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Bu hesap için desteklenen modellerde OpenAI Daybreak kullanır. Değişiklik sonraki turdan itibaren geçerli olur.",
+  "mobile.agent.daybreak.standard": "Standart",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Bağlamı sıkıştır",
   "mobile.agent.compact.compacting": "Sıkıştırma başlatılıyor…",
   "mobile.agent.compact.footer": "Sağlayıcı bu sohbetin bağlamını kısaltır. Mesajlar kalır.",

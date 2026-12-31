@@ -185,6 +185,7 @@ export const messages = {
   "composer.error.changeModel": "无法更改模型。请重试。",
   "composer.error.changeEffort": "无法更改推理强度。请重试。",
   "composer.error.changeFastMode": "无法更改快速模式。请重试。",
+  "composer.error.changeDaybreak": "无法更改 Daybreak。请重试。",
   "composer.fastMode.confirmTitle": "开启快速模式？",
   "composer.fastMode.confirmDescription":
     "Claude 回答更快，但每个令牌的费用更高。使用 Claude 订阅时，即使套餐仍有剩余用量，快速模式也始终使用用量额度。",

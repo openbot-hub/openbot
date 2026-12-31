@@ -17,6 +17,7 @@ import type {
   BrowserTab,
   BusyMessageMode,
   ClientAgentModelOption,
+  ConversationHistoryDate,
   ConversationSnapshot,
   CustomAgentSummary,
   CustomProviderRestart,
@@ -166,6 +167,16 @@ export interface QueueEditDiscard {
   discard: () => void;
 }
 
+export interface MessageFocusOptions {
+  quiet?: boolean;
+}
+
+export interface MessageFocusRequest extends MessageFocusOptions {
+  ownerId: string;
+  messageId: string;
+  nonce: number;
+}
+
 export interface ConversationProps {
   firstChat?: (() => JSX.Element) | undefined;
   firstTasks?: readonly FirstTask[] | undefined;
@@ -236,7 +247,7 @@ export interface ConversationProps {
   skillsMarketplaceOpen?: boolean | undefined;
   globalOverlayOpen: boolean;
   settingsRequest: AgentSettingsRequest | null;
-  messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
+  messageFocusRequest: MessageFocusRequest | null;
   queue: QueueSnapshot | undefined;
   channelWork?: { channelId: string; channelName: string } | null | undefined;
   waits?: readonly AgentWait[] | undefined;
@@ -303,7 +314,10 @@ export interface ConversationProps {
     | undefined;
   onSearchMessages?: ((query: string) => Promise<{ messageIds: string[]; total: number }>) | undefined;
   onSearchThreads?: ((query: string) => Promise<ComposerThreadMessageMatch[]>) | undefined;
-  onOpenSearchMessage?: ((messageId: string) => Promise<void>) | undefined;
+  onOpenSearchMessage?: ((messageId: string, options?: MessageFocusOptions) => Promise<void>) | undefined;
+  onReadHistoryDates?:
+    | ((agentId: string, messageId: string) => Promise<readonly ConversationHistoryDate[] | undefined>)
+    | undefined;
   onTypingChange: (agentId: string, typing: boolean) => void;
   onAnswerPrompt: PromptAnswer;
   onPromptResolutionPresented?: ((agentId: string, turnId: string, requestId: string | number) => void) | undefined;

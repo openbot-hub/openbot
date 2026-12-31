@@ -269,6 +269,7 @@ function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort:
     pinnedAccountId: _pinned,
     fastMode: _fast,
     ultrafast: _ultrafast,
+    cyberAccessProgram: _cyberAccess,
     usageLimitReturn: _return,
     pendingRuntime: _pending,
     ...rest

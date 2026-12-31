@@ -902,6 +902,11 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude עונה מהר יותר, אבל כל טוקן עולה יותר. עם מינוי Claude, המצב המהיר משתמש תמיד בקרדיטים לשימוש, גם כשנשאר שימוש בתוכנית.",
   "mobile.agent.fastMode.confirm": "הפעלה",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer": "משתמש ב-OpenAI Daybreak במודלים נתמכים עבור חשבון זה. השינוי ייכנס לתוקף בתור הבא.",
+  "mobile.agent.daybreak.standard": "רגיל",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "דחיסת הקשר",
   "mobile.agent.compact.compacting": "מתחיל דחיסה…",
   "mobile.agent.compact.footer": "הספק מקצר את ההקשר של הצ'אט הזה. ההודעות נשארות.",
