@@ -180,6 +180,9 @@ export const messages = {
   "settings.busyMessage.title": "在助手工作时引导它们",
   "settings.busyMessage.description":
     "新消息会并入助手当前的工作，而不是进入队列。不支持此功能的助手会让消息在队列中等待。助手处理另一个助手的请求时，你的消息会在队列中等待。",
+  "settings.agentAvatarStyle.description":
+    "当所有智能体使用同一风格时，新智能体也会以该风格开始。有自己图片的智能体会保留图片。",
+  "settings.agentAvatarStyle.changed": "头像风格已更改为 {style}",
   "settings.agentDefaults.title": "默认设置",
   "settings.agentDefaults.description": "除非你为某个助手单独更改，助手都会遵循这些默认值。",
   "settings.agentDefaults.value": "默认为：{value}",
@@ -977,6 +980,8 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "无法移除 API 密钥。请重试。",
   "settings.voice.speech.section": "语音播报",
   "settings.voice.speech.model.description": "在本机朗读回复，支持 31 种语言。",
+  "settings.voice.speech.model.pokkaMini.description": "快速本地语音，支持中文、波斯语、阿拉伯语等 14 种语言。",
+  "settings.voice.speech.model.pokka.description": "更高质量的本地语音，支持中文、粤语、波斯语、泰语等 24 种语言。",
   "settings.voice.speech.readReplies.title": "自动朗读回复",
   "settings.voice.speech.readReplies.description": "你用听写发送消息后，回复会被朗读出来。再次听写即可停止。",
   "settings.voice.speech.codexLive.title": "GPT 实时语音",

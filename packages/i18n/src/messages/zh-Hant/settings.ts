@@ -181,6 +181,9 @@ export const messages = {
   "settings.busyMessage.title": "在助手工作時引導它們",
   "settings.busyMessage.description":
     "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。助手處理另一個助手的請求時，你的訊息會在佇列中等待。",
+  "settings.agentAvatarStyle.description":
+    "當所有智慧體使用同一風格時，新智慧體也會以該風格開始。有自己圖片的智慧體會保留圖片。",
+  "settings.agentAvatarStyle.changed": "頭像風格已更改為 {style}",
   "settings.agentDefaults.title": "預設設定",
   "settings.agentDefaults.description": "除非你為某個助手單獨更改，助手都會遵循這些預設值。",
   "settings.agentDefaults.value": "預設為：{value}",
@@ -978,6 +981,8 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "無法移除 API 金鑰。請重試。",
   "settings.voice.speech.section": "語音播報",
   "settings.voice.speech.model.description": "在本機朗讀回覆，支援 31 種語言。",
+  "settings.voice.speech.model.pokkaMini.description": "快速本機語音，支援中文、波斯語、阿拉伯語等 14 種語言。",
+  "settings.voice.speech.model.pokka.description": "更高品質的本機語音，支援中文、粵語、波斯語、泰語等 24 種語言。",
   "settings.voice.speech.readReplies.title": "自動朗讀回覆",
   "settings.voice.speech.readReplies.description": "你用聽寫傳送訊息後，回覆會被朗讀出來。再次聽寫即可停止。",
   "settings.voice.speech.codexLive.title": "GPT 即時語音",

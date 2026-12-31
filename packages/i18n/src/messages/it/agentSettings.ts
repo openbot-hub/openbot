@@ -169,6 +169,7 @@ export const messages = {
   "agentSettings.avatar.style": "Stile dell'avatar",
   "agentSettings.avatar.stylePlush": "Peluche",
   "agentSettings.avatar.styleFlat": "Piatto",
+  "agentSettings.avatar.styleGlow": "Luminoso",
   "agentSettings.avatar.shapes": "Forme dell’avatar",
   "agentSettings.avatar.shapeOption": "Forma {number}",
   "agentSettings.avatar.eyes": "Occhi",

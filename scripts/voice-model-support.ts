@@ -44,6 +44,20 @@ export function bundleVoiceTranscriptionHost(directory: string): string {
   return outfile;
 }
 
+export function bundleVoiceSpeechHost(directory: string): string {
+  const outfile = join(directory, "voice-speech-host.cjs");
+  execFileSync(process.execPath, [
+    "build",
+    resolve("src/main/voice-speech-host.ts"),
+    "--target=node",
+    "--format=cjs",
+    "--external=electron",
+    "--external=koffi",
+    `--outfile=${outfile}`,
+  ]);
+  return outfile;
+}
+
 export async function spokenPcm(text: string, voice: string, directory: string): Promise<Uint8Array> {
   const path = join(directory, "spoken.wav");
   execFileSync("say", ["-v", voice, "-o", path, "--data-format=LEI16@16000", "--channels=1", text]);

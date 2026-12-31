@@ -190,6 +190,9 @@ export const messages = {
   "settings.busyMessage.title": "작업 중인 에이전트에 방향 지시",
   "settings.busyMessage.description":
     "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
+  "settings.agentAvatarStyle.description":
+    "모든 에이전트의 스타일이 같으면 새 에이전트도 그 스타일로 시작해요. 자체 이미지가 있는 에이전트는 이미지를 유지해요.",
+  "settings.agentAvatarStyle.changed": "아바타 스타일을 변경했어요: {style}",
   "settings.agentDefaults.title": "기본값",
   "settings.agentDefaults.description": "에이전트별로 따로 바꾸지 않으면 이 기본값을 따라요.",
   "settings.agentDefaults.value": "기본값: {value}",
@@ -1009,6 +1012,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "API 키를 삭제할 수 없어요. 다시 시도해 주세요.",
   "settings.voice.speech.section": "음성 답변",
   "settings.voice.speech.model.description": "이 컴퓨터에서 답변을 31개 언어로 소리 내어 읽어줘요.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "중국어, 페르시아어, 아랍어 등 14개 언어를 지원하는 빠른 로컬 음성입니다.",
+  "settings.voice.speech.model.pokka.description":
+    "중국어, 광둥어, 페르시아어, 태국어 등 24개 언어를 지원하는 고품질 로컬 음성입니다.",
   "settings.voice.speech.readReplies.title": "답변 소리 내어 읽기",
   "settings.voice.speech.readReplies.description":
     "음성으로 메시지를 입력하면 답변을 소리 내어 읽어줘요. 다시 음성 입력을 하면 멈춰요.",

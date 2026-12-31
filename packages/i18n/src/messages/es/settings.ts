@@ -194,6 +194,9 @@ export const messages = {
   "settings.busyMessage.title": "Orientar a los agentes mientras trabajan",
   "settings.busyMessage.description":
     "Los mensajes nuevos se incorporan al trabajo actual del agente, no a la cola. Con los agentes que no lo admiten, esperan en la cola. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",
+  "settings.agentAvatarStyle.description":
+    "Cuando todos los agentes tienen el mismo estilo, los agentes nuevos empiezan con él. Los agentes con imagen propia conservan la imagen.",
+  "settings.agentAvatarStyle.changed": "Estilo del avatar cambiado a {style}",
   "settings.agentDefaults.title": "Predeterminados",
   "settings.agentDefaults.description": "Los agentes siguen estos valores, salvo que los cambies para un agente.",
   "settings.agentDefaults.value": "Predeterminado: {value}",
@@ -1078,6 +1081,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "No se pudo quitar la clave de API. Inténtalo de nuevo.",
   "settings.voice.speech.section": "Respuestas habladas",
   "settings.voice.speech.model.description": "Lee las respuestas en voz alta en este ordenador, en 31 idiomas.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voz local rápida en 14 idiomas, incluidos chino, persa y árabe.",
+  "settings.voice.speech.model.pokka.description":
+    "Voz local de mayor calidad en 24 idiomas, incluidos chino, cantonés, persa y tailandés.",
   "settings.voice.speech.readReplies.title": "Leer las respuestas en voz alta",
   "settings.voice.speech.readReplies.description":
     "Cuando dictas un mensaje, la respuesta se lee en voz alta. Dicta otra vez para detenerla.",

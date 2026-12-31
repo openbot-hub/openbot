@@ -188,6 +188,9 @@ export const messages = {
   "settings.busyMessage.title": "توجيه الوكلاء أثناء عملهم",
   "settings.busyMessage.description":
     "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
+  "settings.agentAvatarStyle.description":
+    "عندما يكون لكل الوكلاء النمط نفسه، يبدأ الوكلاء الجدد به. يحتفظ الوكلاء الذين لديهم صورة خاصة بصورتهم.",
+  "settings.agentAvatarStyle.changed": "تم تغيير نمط الصورة الرمزية إلى {style}",
   "settings.agentDefaults.title": "الإعدادات الافتراضية",
   "settings.agentDefaults.description": "يتبع الوكلاء هذه الإعدادات الافتراضية، ما لم تغيّرها لوكيل.",
   "settings.agentDefaults.value": "الافتراضي: {value}",
@@ -1123,6 +1126,9 @@ export const messages = {
   "settings.voice.speech.serverVoice": "يُنشئ خادم الصوت لديك الردود المنطوقة.",
   "settings.voice.speech.section": "الردود المنطوقة",
   "settings.voice.speech.model.description": "يقرأ الردود بصوت عالٍ على هذا الحاسوب، في 31 لغة.",
+  "settings.voice.speech.model.pokkaMini.description": "صوت محلي سريع بـ 14 لغة، تشمل الصينية والفارسية والعربية.",
+  "settings.voice.speech.model.pokka.description":
+    "صوت محلي بجودة أعلى بـ 24 لغة، تشمل الصينية والكانتونية والفارسية والتايلاندية.",
   "settings.voice.speech.readReplies.title": "قراءة الردود بصوت عالٍ",
   "settings.voice.speech.readReplies.description": "عندما تُملي رسالة، يُقرأ الرد بصوت عالٍ. أَمْلِ مرة أخرى لإيقافه.",
   "settings.voice.speech.codexLive.title": "صوت GPT المباشر",

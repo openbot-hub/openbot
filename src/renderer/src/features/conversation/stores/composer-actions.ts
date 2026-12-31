@@ -1178,11 +1178,15 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     return true;
   }
 
-  async function sendCardReplyNow(body: string, target = deps.currentTarget()): Promise<"sent" | "unconfirmed" | null> {
+  async function sendCardReplyNow(
+    replyToMessageId: string,
+    body: string,
+    target = deps.currentTarget(),
+  ): Promise<"sent" | "unconfirmed" | null> {
     if (!target || !targetShown(target) || deps.submitting() || !deps.agentReady() || sendWaits(target)) return null;
     if (deps.pendingSends.list(target).some(pendingSendHoldsQueue)) return null;
     const send = await new Promise<PendingSendOutcome>((resolve) => {
-      queueSend(target, { text: body, attachments: [], replyToMessageId: null }, body, { onResult: resolve });
+      queueSend(target, { text: body, attachments: [], replyToMessageId }, body, { onResult: resolve });
     });
     if (typeof send === "string") return send;
     deps.pendingSends.remove(target, send.clientMessageId);

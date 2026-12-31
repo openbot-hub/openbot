@@ -1998,7 +1998,7 @@ export class ThreadLifecycle {
       savedLogins: capabilities.savedLogins,
     };
     return {
-      dynamicTools: visibleDynamicTools(client.provider, dynamicCaps),
+      dynamicTools: visibleDynamicTools(client.provider, dynamicCaps, client.openCodeExecute?.(agent.model) === true),
       ...(client.provider === "claude" ? { directTools: capabilities } : {}),
     };
   }

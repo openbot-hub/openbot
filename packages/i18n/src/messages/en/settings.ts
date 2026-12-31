@@ -188,6 +188,9 @@ export const messages = defineMessages("settings", {
   "settings.busyMessage.title": "Steer agents while they work",
   "settings.busyMessage.description":
     "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
+  "settings.agentAvatarStyle.description":
+    "When all agents have the same style, new agents start with it. Agents with their own picture keep the picture.",
+  "settings.agentAvatarStyle.changed": "Avatar style changed to {style}",
   "settings.agentDefaults.title": "Defaults",
   "settings.agentDefaults.description": "Agents follow these defaults, unless you change them for an agent.",
   "settings.agentDefaults.value": "Default: {value}",
@@ -1054,6 +1057,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.serverVoice": "Your voice server makes spoken replies.",
   "settings.voice.speech.section": "Spoken replies",
   "settings.voice.speech.model.description": "Reads replies aloud on this computer, in 31 languages.",
+  "settings.voice.speech.model.pokkaMini.description": "Fast local voice in 14 languages, including Chinese.",
+  "settings.voice.speech.model.pokka.description": "Local voice in 24 languages, including Chinese and Thai.",
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",

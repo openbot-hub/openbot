@@ -3191,8 +3191,18 @@ in a turn of their own. For Codex, this is also a steer that the model took (`#u
 text or starts a step: reasoning and a compaction do not count. Codex and the ACP clients report them with
 `openbot/unread-steers` before `exit`, and an ACP session process reports them in `unreadSteers` of its failed turn.
 Antigravity and Devin steer with a second prompt. For them, `unansweredPromptSteers` holds a message until the earlier
-prompt ended and then text or a tool call came, or until its own prompt ended. OpenBot uses it only when the process ends.
+prompt ended and then text or a tool call came, or until its own prompt ended. OpenBot uses it when the process ends, and
+when Antigravity leaves a prompt open after a failed request (see below).
 `scripts/codex-lost-steer-e2e.ts` and `scripts/antigravity-steer-e2e.ts` check this.
+
+When a model request of Antigravity fails while a steer prompt is open, the CLI (1.5.31 to 1.6.7) writes the error
+text but does not answer that prompt (antigravity-cli#2794). OpenBot waits 5 seconds after the text
+(`ACP_FAILED_RUN_QUIET_MS`). When nothing follows, and no tool, question or background command is open, it cancels the
+prompt and ends the turn with that error. A cancel also stops subagents, and the CLI does not report their end. So a turn
+that started one keeps the old wait, and so do the next turns until one completes: since 1.5.15 the CLI keeps a prompt open
+until all subagents end (`promptOutlastsSelfWakesSince`). The CLI continues when the subagent ends. A message that the model did not read runs again as its own turn. The CLI
+keeps its copy, so the model can see that message twice. `scripts/antigravity-steer-e2e.ts` checks this.
+
 When OpenBot runs a turn again by itself (a refused
 session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
 (`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered

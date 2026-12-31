@@ -203,8 +203,8 @@ again. This read does not count against the request limit, so a script can repea
 ### `GET /v1/agents/:agentId/avatar`
 
 Returns the agent's rendered avatar as a PNG (`Content-Type: image/png`) with a transparent
-background for generated plush and flat avatars, or a center-cropped square PNG for an uploaded avatar
-image (PNG, JPEG or WebP).
+background for generated plush, flat and glow avatars, or a center-cropped square PNG for an uploaded
+avatar image (PNG, JPEG or WebP).
 
 Query parameters (all optional):
 
