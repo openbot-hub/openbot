@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "すべての残高を表示",
   "mobile.settings.credits.onServers": { other: "{amount}台のサーバーにクレジットがあります" },
   "mobile.settings.credits.yours": "個人アカウント",
+  "mobile.settings.credits.activity.license": "ライセンスのクレジット",
+  "mobile.settings.credits.activity.licenseExpired": "ライセンスのクレジット終了",
   "mobile.settings.credits.move.serverHas": { other: "{name} に{amount}クレジットあります" },
   "mobile.settings.credits.move.from": "移動元",
   "mobile.settings.credits.move.to": "移動先",
@@ -87,6 +89,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "「自動」は、入力に使っているキーボードの言語を使い、なければスマートフォンの設定の言語のうち、対応している最初の言語を使います。",
   "mobile.settings.dictation.serviceFooter": "「自動」では、音声サービスが言語を判別します。",
+  "mobile.settings.dictation.modelFooter":
+    "「自動」では、モデルが言語を判別します。言語を選ぶと、ほかの言語で話した内容もその言語で書かれることがあります。",
   "mobile.settings.dictation.automatic": "自動",
   "mobile.settings.dictation.otherEngineInUse":
     "音声認識には {model} を使用中です。このモデルは音声入力の言語を使いません。この言語で音声入力するには、端末の音声認識を使ってください。",
@@ -221,14 +225,8 @@ export const messages = {
   "mobile.settings.notifications.level.all": "すべてのアクティビティ",
   "mobile.settings.notifications.level.needsMe": "自分が必要なときのみ",
   "mobile.settings.notifications.level.nothing": "なし",
-  "mobile.settings.notifications.mute": "ミュート",
   "mobile.settings.notifications.mute.off": "オフ",
-  "mobile.settings.notifications.mute.for15Minutes": "15 分間",
   "mobile.settings.notifications.mute.for1Hour": "1 時間",
-  "mobile.settings.notifications.mute.for3Hours": "3 時間",
-  "mobile.settings.notifications.mute.for8Hours": "8 時間",
-  "mobile.settings.notifications.mute.for24Hours": "24 時間",
-  "mobile.settings.notifications.mute.untilTurnedOn": "オンに戻すまで",
   "mobile.settings.notifications.mute.until": "{time} まで",
   "mobile.settings.notifications.serverFooter":
     "このサーバーのどのイベントをこのスマートフォンに通知するかを選びます。デスクトップアプリには別の設定があります。",
@@ -251,13 +249,37 @@ export const messages = {
   "mobile.settings.notifications.agentsUnsupported":
     "エージェントごとに選ぶには、このサーバーの OpenBot をアップデートしてください。",
   "mobile.settings.notifications.agentsOffline": "このサーバーがオンラインになると、エージェントが表示されます。",
-  "mobile.settings.notifications.scopeFooter":
-    "選んだ内容はあなたのすべてのデバイスに適用されます。ミュートはこのスマートフォンだけに適用されます。",
   "mobile.settings.notifications.channel": "エージェントの通知（{sound}）",
   "mobile.settings.notifications.channelSilent": "エージェントの通知（サウンドなし）",
+  "mobile.settings.notifications.soundAndPreview": "音とプレビュー",
+  "mobile.settings.notifications.scopeFooter":
+    "選択はすべてのデバイスに適用されます。一時停止はこの電話だけに適用されます。",
+  "mobile.settings.notificationRules.notifyAbout": "通知する内容",
+  "mobile.settings.notificationRules.notifyAboutFooter": "すべての対象に、すべてのデバイスで適用されます。",
+  "mobile.settings.notificationRules.level.allHint": "返信、結果、メッセージ、エージェントが自分を必要とするとき",
+  "mobile.settings.notificationRules.level.nothingHint": "下の例外を除いて通知しません",
+  "mobile.settings.notificationRules.chooseKinds": "種類を選ぶ",
+  "mobile.settings.notificationRules.chooseKindsHint": "通知の種類ごとにオン・オフを切り替えます",
+  "mobile.settings.notificationRules.kindCount": "{total}種類中{on}種類",
+  "mobile.settings.notificationRules.pause": "一時停止",
+  "mobile.settings.notificationRules.paused": "一時停止中",
+  "mobile.settings.notificationRules.pausedUntil": "{time}まで一時停止中",
+  "mobile.settings.notificationRules.pausedFooter": "それまで通知は届きません。",
+  "mobile.settings.notificationRules.exceptionsFooter":
+    "設定を変えたいサーバー、エージェント、チャンネルだけに使います。",
+  "mobile.settings.notificationRules.updateForPause":
+    "{servers}のOpenBotを更新してください。それまで、この設定はそこでは完全には機能しません。",
+  "mobile.settings.notificationRules.phoneTitle": "電話と時計",
+  "mobile.settings.notificationRules.phoneSend": "自分の電話と時計に送る",
+  "mobile.settings.notificationRules.phoneAlways": "常に",
+  "mobile.settings.notificationRules.phoneNever": "送らない",
+  "mobile.settings.notificationRules.phoneAfterSeconds": { other: "離れて{count}秒後" },
+  "mobile.settings.notificationRules.phoneAfterMinutes": { other: "離れて{count}分後" },
+  "mobile.settings.notificationRules.phoneAwayDetail": "コンピューターの使用中は静かです。離れると通知が届きます。",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "コンピューターと同時に届きます。",
+  "mobile.settings.notificationRules.phoneNeverDetail": "電話と時計には通知が届きません。",
   "mobile.settings.notificationRules.needsTitle": "エージェントが自分を必要とするとき",
   "mobile.settings.notificationRules.updatesTitle": "更新",
-  "mobile.settings.notificationRules.updatesFooter": "選択はすべてのデバイスに適用されます。",
   "mobile.settings.notificationRules.kind.input": "質問",
   "mobile.settings.notificationRules.kind.approval": "承認",
   "mobile.settings.notificationRules.kind.signIn": "サインインの依頼",
@@ -276,57 +298,20 @@ export const messages = {
   "mobile.settings.notificationRules.channels": "チャンネル",
   "mobile.settings.notificationRules.offline": "オフライン",
   "mobile.settings.notificationRules.loadFailed": "{server} の通知設定を読み込めませんでした。",
-  "mobile.settings.notificationRules.devicesTitle": "デバイス間",
-  "mobile.settings.notificationRules.awayOnly": "離席中のみスマートフォンに送る",
-  "mobile.settings.notificationRules.awayAfter": "離席とみなすまで",
-  "mobile.settings.notificationRules.away.seconds30": "30秒",
-  "mobile.settings.notificationRules.away.minutes1": "1分",
-  "mobile.settings.notificationRules.away.minutes2": "2分",
-  "mobile.settings.notificationRules.away.minutes5": "5分",
-  "mobile.settings.notificationRules.away.minutes10": "10分",
   "mobile.settings.notificationRules.phoneMuteTitle": "このスマートフォンでミュート中",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "これらのミュートは以前に設定したもので、このスマートフォンにのみ適用されます。新しいミュートは「例外」で設定してください。",
+    "これらのミュートは以前に設定したもので、このスマートフォンにのみ適用されます。新しい一時停止は「例外」で設定してください。",
   "mobile.settings.notificationRules.legacyTitle": "古いサーバー",
   "mobile.settings.notificationRules.head.agent": "{server} のエージェント",
   "mobile.settings.notificationRules.head.server": "サーバー",
   "mobile.settings.notificationRules.head.channel": "{server} のチャンネル",
   "mobile.settings.notificationRules.level.default": "デフォルトを使う",
-  "mobile.settings.notificationRules.level.all": "すべて",
-  "mobile.settings.notificationRules.level.needsMe": "自分が必要なとき",
   "mobile.settings.notificationRules.level.needsMeHint": "質問、承認、サインイン、ブラウザーの引き継ぎ",
-  "mobile.settings.notificationRules.level.nothing": "なし",
-  "mobile.settings.notificationRules.level.custom": "カスタム",
-  "mobile.settings.notificationRules.level.customHint": "種類ごとに選ぶ",
-  "mobile.settings.notificationRules.defaultFooter": "デフォルトはメインの通知設定に従います。",
-  "mobile.settings.notificationRules.defaultFromServer": "デフォルトはこのサーバーの例外に従います：{summary}。",
-  "mobile.settings.notificationRules.sendTo": "送信先",
   "mobile.settings.notificationRules.computer": "コンピューター",
   "mobile.settings.notificationRules.phone": "スマートフォン",
-  "mobile.settings.notificationRules.sendToFooter.agent":
-    "このエージェントのみです。ほかのエージェントは「デバイス間」の選択を使います。",
-  "mobile.settings.notificationRules.sendToFooter.server":
-    "このサーバーのみです。ほかのサーバーは「デバイス間」の選択を使います。",
-  "mobile.settings.notificationRules.sendToFooter.channel":
-    "このチャンネルのみです。ほかのチャンネルは「デバイス間」の選択を使います。",
   "mobile.settings.notificationRules.mute.untilTomorrow": "明日まで",
-  "mobile.settings.notificationRules.muteFooter.agent":
-    "ミュートすると、このエージェントの通知が一定時間すべてのデバイスで止まります。",
-  "mobile.settings.notificationRules.muteFooter.server":
-    "ミュートすると、このサーバーの通知が一定時間すべてのデバイスで止まります。",
-  "mobile.settings.notificationRules.muteFooter.channel":
-    "ミュートすると、このチャンネルの通知が一定時間すべてのデバイスで止まります。",
-  "mobile.settings.notificationRules.muteExempt": "質問と承認は引き続き届きます。",
-  "mobile.settings.notificationRules.footerMutedUntil": "{time} までミュート中です。",
-  "mobile.settings.notificationRules.footerMutedForever": "オンに戻すまでミュート中です。",
-  "mobile.settings.notificationRules.note.agent": "エージェントの設定にもあります。",
-  "mobile.settings.notificationRules.note.server":
-    "このサーバーのエージェントは、独自の設定がない限りこの選択を使います。",
   "mobile.settings.notificationRules.remove": "例外を削除",
   "mobile.settings.notificationRules.removeFooter": "{name} はデフォルトに戻ります。",
-  "mobile.settings.notificationRules.summary.more": "{kinds} +{more}",
-  "mobile.settings.notificationRules.summary.mutedUntil": "{time} までミュート",
-  "mobile.settings.notificationRules.summary.mutedForever": "オンに戻すまでミュート",
   "mobile.settings.notificationRules.summary.onlyDevice": "{device}のみ",
   "mobile.settings.notificationRules.summary.noDevices": "デバイスなし",
   "mobile.settings.notificationRules.editorOffline": "{server} はオフラインです。オンラインに戻ったら変更できます。",
@@ -504,6 +489,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
   "mobile.settings.voice.models.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice がオンです。サーバーが対応している場合、エージェントとの音声会話ではこの返信の声ではなく GPT Live Voice を使います。返信の声を使うには、設定 > 音声 で GPT Live Voice をオフにしてください。",
   "mobile.settings.voice.models.gradeUnknown": "サーバーによる",
   "mobile.settings.voice.models.notSupported": "非対応",
   "mobile.settings.voice.models.allLanguages": "すべて",
@@ -545,10 +532,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "同じ 25 のヨーロッパ言語で Parakeet v3 より誤りが少ない。",
   "mobile.settings.voice.models.description.zipformerThai": "タイ語のみ。小さくて速い。",
   "mobile.settings.voice.models.description.lomasubOpen": "タイ語のみ。Zipformer Thai より誤りが少ない。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 言語に対応し、言語ごとのダウンロードは軽量です。話された言語を自動で判別し、指定もできます。",
   "mobile.settings.voice.models.description.senseVoice": "中国語、広東語、日本語、韓国語、英語。速い。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 以上の言語。音声を ElevenLabs に送ります。",
   "mobile.settings.voice.models.description.serverListen": "あなたの音声サーバー（Whisper など）で動作します。",
@@ -578,6 +568,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "オフライン",
   "mobile.settings.voice.gptLive.status.update": "そのコンピューターに新しい OpenBot が必要です",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT で Codex にサインイン",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "エージェントとの音声会話では、このスマートフォンの代わりに Gemini Live Voice が聞き取り、話します。サーバーの Gemini API キーを使い、料金は Google からキーの所有者に請求されます。あなたの声はこのスマートフォンと Google の間で送られ、Google がエージェントの返信を話します。ほかのサーバーではこのスマートフォンの音声を使います。",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "オーナーまたは管理者が、コンピューターの OpenBot のサーバー設定で Gemini API キーを保存します。",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API キーが必要です",
   "mobile.settings.voice.server.title": "音声サーバー",
   "mobile.settings.voice.server.footer":
     "デスクトップと同じく、Speaches や Kokoro-FastAPI など、OpenAI の /v1/audio ルートを持つ自分のサーバーです。OpenBot は録音と返信のテキストをそのアドレスにだけ送ります。同じネットワークなど、電話からそのアドレスに接続できる必要があります。",
@@ -608,6 +604,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "デフォルト",
   "mobile.settings.agents.on": "オン",
   "mobile.settings.agents.off": "オフ",
+  "mobile.settings.agents.viewOnly": "表示のみ",
+  "mobile.settings.agents.full": "フル",
   "mobile.settings.agents.count": "{total} 件中 {on} 件がオン",
   "mobile.settings.agents.followDefault": "デフォルト ({value})",
   "mobile.settings.agents.default": "デフォルト",
@@ -694,6 +692,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} にメッセージ",
   "mobile.settings.shortcuts.card.messagePrompt": "{name} へのメッセージ",
   "mobile.settings.shortcuts.card.talk": "{name} と話す",
+  "mobile.settings.shortcuts.card.dictate": "{name} に音声入力",
   "mobile.settings.shortcuts.changeAgent": "エージェントを変更",
   "mobile.settings.shortcuts.chooseAgent": "ショートカットが使うエージェントを選んでください。",
   "mobile.settings.shortcuts.unavailable": "エージェントを使用できません",
@@ -702,6 +701,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "エージェントと話す",
   "mobile.settings.shortcuts.talk.detail": "{name} との音声会話を始めます",
   "mobile.settings.shortcuts.talk.detailAny": "音声会話を始めます",
+  "mobile.settings.shortcuts.dictate.title": "エージェントに音声入力",
+  "mobile.settings.shortcuts.dictate.detail": "{name} へのメッセージを録音します。もう一度押すと送信します。",
+  "mobile.settings.shortcuts.dictate.detailAny": "メッセージを録音します。もう一度押すと送信します。",
   "mobile.settings.shortcuts.message.title": "メッセージを送信",
   "mobile.settings.shortcuts.message.detail": "アプリを開かずに {name} に送信します",
   "mobile.settings.shortcuts.message.detailAny": "アプリを開かずにメッセージを送信します",
@@ -712,6 +714,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "すべてのエージェント（音声とメッセージのボタン付き）",
   "mobile.settings.shortcuts.talk.description":
     "OpenBot の設定 > ショートカットで選んだエージェントと音声会話を始めます。",
+  "mobile.settings.shortcuts.dictate.description":
+    "OpenBot の設定 > ショートカットで選んだエージェントへのメッセージを録音します。もう一度実行すると停止して送信します。",
   "mobile.settings.shortcuts.message.description":
     "OpenBot の設定 > ショートカットで選んだエージェントにメッセージを送信します。アプリは開きません。",
   "mobile.settings.shortcuts.open.description":
@@ -736,6 +740,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "チャットを開く",
   "mobile.settings.shortcuts.voice.failed": "OpenBot は音声会話を開始できませんでした。",
   "mobile.settings.shortcuts.voice.noVoice": "OpenBot の設定 > 音声で音声会話を設定してください。",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot は音声入力を開始できませんでした。",
+  "mobile.settings.shortcuts.dictate.inCall": "先に音声会話を終了してから、音声入力してください。",
   "mobile.settings.invite.title": "友だちを招待",
   "mobile.settings.invite.heading": "チケット1枚で、友だち1人。",
   "mobile.settings.invite.subtitle": "線に沿って半券を切り取ると、招待を共有できます。",
@@ -796,6 +802,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "車のマイクで声を録音するまで、{car} の音声会話はオフのままです。車のマイクは電話とは違うふうにあなたの声を拾うため、OpenBot は車用の録音を別に保存します。",
   "mobile.settings.voice.carPlay.connect":
-    "車のマイクで録音するには、このスマートフォンを {car} に接続してください。車を停めているときに行ってください。",
+    "このスマートフォンを {car} に接続し、車の画面で OpenBot を開いてください。その後、車を停めた状態で、ここから車のマイクで録音してください。",
   "mobile.settings.voice.carPlay.deleteBody": "車内でもう一度声を録音するまで、{car} の音声会話はオフのままです。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,3 +1,5 @@
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
+import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import { serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
 import { canAdministerServer, type MarketplaceAgentDetail, type MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
@@ -6,11 +8,13 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import { type PropsWithChildren, type ReactNode, useEffect, useRef, useState } from "react";
+import { Linking, Share, View } from "react-native";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
+import { useMcpAgentsSummary } from "@/features/servers/components/mcp-access-section";
+import { useMcpAccess } from "@/features/servers/model/use-mcp-access";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import {
   useMobileWorkspaceActions,
@@ -23,6 +27,7 @@ import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { LoadFailedView, type UnavailableCause, UnavailableView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
+import { isIOS } from "@/shared/lib/platform";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
@@ -37,15 +42,18 @@ import {
   ListingHeaderAction,
   TryPressable,
 } from "../components/listing-sheet-parts";
+import { APP_GROUP_LABELS, pluginGroup } from "../model/app-groups";
 import {
   agentListing,
   appListings,
   CATEGORY_LABELS,
   type MarketplaceListing,
   skillListing,
+  X_APP_ID,
+  xAppListing,
 } from "../model/marketplace-listings";
 import type { MobilePlugin } from "../model/plugin-catalog.generated";
-import { pluginConnectMethod, pluginServerId } from "../model/plugin-connect";
+import { pluginAccounts, pluginConnectMethod } from "../model/plugin-connect";
 import { useMarketplaceInstalled } from "../model/use-marketplace";
 import { useMobilePlugins } from "../model/use-mobile-plugins";
 import { usePluginConnect } from "../model/use-plugin-connect";
@@ -61,11 +69,13 @@ export function MarketplaceListingScreen() {
   }>();
   const { session } = useMobileSession();
   const apiUrl = session?.apiUrl ?? null;
+  const xApp = kind === "app" && id === X_APP_ID;
+  const agentId = xApp ? X_AGENT_LISTING_ID : id;
   const agent = useQuery({
-    queryKey: queryKeys.marketplace(apiUrl, "agent", id),
-    enabled: apiUrl !== null && kind === "agent",
+    queryKey: queryKeys.marketplace(apiUrl, "agent", agentId),
+    enabled: apiUrl !== null && (kind === "agent" || xApp),
     retry: false,
-    queryFn: ({ signal }) => loadMarketplaceAgent(apiUrl ?? "", id, signal),
+    queryFn: ({ signal }) => loadMarketplaceAgent(apiUrl ?? "", agentId, signal),
   });
   const skill = useQuery({
     queryKey: queryKeys.marketplace(apiUrl, "skill", id),
@@ -81,9 +91,9 @@ export function MarketplaceListingScreen() {
     if (router.canGoBack()) router.back();
   };
 
-  const query = kind === "agent" ? agent : kind === "skill" ? skill : null;
+  const query = kind === "agent" || xApp ? agent : kind === "skill" ? skill : null;
   let body: ReactNode;
-  if (kind === "app")
+  if (kind === "app" && !xApp)
     body =
       app?.kind === "app" && app.source === "plugin" ? (
         <AppPage serverId={serverId} listing={app} plugin={app.plugin} onBusy={setBusy} />
@@ -104,7 +114,8 @@ export function MarketplaceListingScreen() {
         onRetry={() => void query.refetch()}
       />
     );
-  } else if (agent.data)
+  } else if (agent.data && xApp) body = <XAppPage serverId={serverId} detail={agent.data} onBusy={setBusy} />;
+  else if (agent.data)
     body = (
       <AgentPage serverId={serverId} listing={agentListing(apiUrl, agent.data)} detail={agent.data} onBusy={setBusy} />
     );
@@ -154,13 +165,16 @@ function AgentPage({
   serverId,
   listing,
   detail,
+  description = detail.description,
   onBusy,
-}: {
+  children,
+}: PropsWithChildren<{
   serverId: string;
   listing: MarketplaceListing;
   detail: MarketplaceAgentDetail;
+  description?: string;
   onBusy: (busy: boolean) => void;
-}) {
+}>) {
   const { t, errorMessage } = useText();
   const { installMarketplaceAgent, refreshServer } = useMobileWorkspaceActions();
   const canAdd = useMobileWorkspaceSelector((workspace) => workspace.canAddMarketplaceAgents(serverId));
@@ -231,7 +245,7 @@ function AgentPage({
         {detail.skills.length > 0 ? <HeroChips items={detail.skills.slice(0, 4).map((item) => item.name)} /> : null}
       </ListingHeader>
       <ListingFacts facts={facts} />
-      {detail.description ? <Typography.Paragraph>{detail.description}</Typography.Paragraph> : null}
+      {description ? <Typography.Paragraph>{description}</Typography.Paragraph> : null}
       {pending ? (
         <SettingsNote>
           {t(updatable ? "mobile.marketplace.agent.updating" : "mobile.marketplace.agent.adding")}
@@ -249,6 +263,7 @@ function AgentPage({
       {updatable ? <SettingsNote>{t("mobile.marketplace.agent.updateAvailable")}</SettingsNote> : null}
       {block && !addedId ? <InstallBlock cause={block} /> : null}
       <SaveError failure={failure} />
+      {children}
       {detail.skills.length > 0 ? (
         <ListingBlock title={t("mobile.marketplace.agent.skills")}>
           <SettingsSection>
@@ -288,6 +303,48 @@ function AgentPage({
         </ListingBlock>
       ) : null}
     </>
+  );
+}
+
+function XAppPage({
+  serverId,
+  detail,
+  onBusy,
+}: {
+  serverId: string;
+  detail: MarketplaceAgentDetail;
+  onBusy: (busy: boolean) => void;
+}) {
+  const { t } = useText();
+  const listing = xAppListing(false, t("mobile.marketplace.x.title"), t("mobile.marketplace.x.tagline"));
+  return (
+    <AgentPage
+      serverId={serverId}
+      listing={listing}
+      detail={detail}
+      description={t("mobile.marketplace.x.description")}
+      onBusy={onBusy}
+    >
+      <ListingBlock title={t("mobile.marketplace.x.extensionTitle")}>
+        <SettingsSection footer={t("mobile.marketplace.x.extensionDescription")}>
+          <SettingsRow supportingText={t("mobile.marketplace.x.extensionNote")}>
+            <Typography.Paragraph>{t("mobile.marketplace.x.extensionName")}</Typography.Paragraph>
+          </SettingsRow>
+          <SettingsRow
+            disclosure={false}
+            onPress={() =>
+              void Share.share(isIOS ? { url: CHROME_EXTENSION_URL } : { message: CHROME_EXTENSION_URL }).catch(
+                () => undefined,
+              )
+            }
+          >
+            <Typography.Paragraph className="text-accent">
+              {t("mobile.marketplace.x.getExtension")}
+            </Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      </ListingBlock>
+    </AgentPage>
   );
 }
 
@@ -376,6 +433,39 @@ function SkillPage({
   );
 }
 
+function ConnectedSection({
+  serverId,
+  mcpServerId,
+  agentsSummary = null,
+}: {
+  serverId: string;
+  mcpServerId: string | null;
+  agentsSummary?: string | null;
+}) {
+  const { t } = useText();
+  const open = (pathname: "/server-settings/mcp-server" | "/server-settings/mcp-server-agents") =>
+    mcpServerId ? () => router.push({ pathname, params: { serverId, mcpServerId } }) : undefined;
+  return (
+    <SettingsSection footer={t("mobile.marketplace.app.connectedHint")}>
+      <SettingsRow onPress={open("/server-settings/mcp-server")}>
+        <Typography.Paragraph>{t("mobile.marketplace.app.connected")}</Typography.Paragraph>
+      </SettingsRow>
+      {agentsSummary === null ? null : (
+        <SettingsRow value={agentsSummary} onPress={open("/server-settings/mcp-server-agents")}>
+          <Typography.Paragraph>{t("mobile.server.mcp.access.agents")}</Typography.Paragraph>
+        </SettingsRow>
+      )}
+    </SettingsSection>
+  );
+}
+
+function ConnectedSectionWithAgents({ serverId, mcpServerId }: { serverId: string; mcpServerId: string }) {
+  const { available, snapshot, entry } = useMcpAccess(serverId, mcpServerId);
+  const summary = useMcpAgentsSummary(serverId, entry);
+  const listed = available && snapshot.data?.servers?.[mcpServerId] !== undefined;
+  return <ConnectedSection serverId={serverId} mcpServerId={mcpServerId} agentsSummary={listed ? summary : null} />;
+}
+
 function AppPage({
   serverId,
   listing,
@@ -398,7 +488,8 @@ function AppPage({
   const method = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, method);
   const connected = connect.state.phase === "done" || installed.installed(listing);
-  const connectedServerId = connected ? pluginServerId(plugin, installed.mcpServers ?? []) : null;
+  const accounts = connected ? pluginAccounts(plugin, installed.mcpServers ?? []) : [];
+  const [firstAccount] = accounts;
   const working = connect.state.phase === "working";
   useEffect(() => onBusy(working), [onBusy, working]);
   const installable =
@@ -413,6 +504,8 @@ function AppPage({
     agents: connected ? installed.agents : [],
     onTry: (agentId: string) => tryInChat(agentId, text),
   });
+  const openAccount = (mcpServerId: string) =>
+    router.push({ pathname: "/server-settings/mcp-server", params: { serverId, mcpServerId } });
   const openLink = (url: string) => void Linking.openURL(url).catch(() => undefined);
   const links = [
     plugin.websiteUrl ? { label: t("mobile.marketplace.app.website"), url: plugin.websiteUrl } : null,
@@ -430,9 +523,7 @@ function AppPage({
           : t("mobile.marketplace.facts.accessNone");
   const facts = [
     { label: t("mobile.marketplace.facts.access"), value: access },
-    ...(listing.category
-      ? [{ label: t("mobile.marketplace.facts.category"), value: t(CATEGORY_LABELS[listing.category]) }]
-      : []),
+    { label: t("mobile.marketplace.facts.category"), value: t(APP_GROUP_LABELS[pluginGroup(plugin)]) },
     { label: t("mobile.marketplace.facts.version"), value: plugin.version },
     { label: t("mobile.marketplace.facts.creator"), value: plugin.creatorName },
   ];
@@ -466,22 +557,21 @@ function AppPage({
       <ListingFacts facts={facts} />
       <Typography.Paragraph>{plugin.description}</Typography.Paragraph>
       {working ? <SettingsNote>{t("mobile.marketplace.app.connecting")}</SettingsNote> : null}
-      {connected ? (
-        <SettingsSection footer={t("mobile.marketplace.app.connectedHint")}>
-          <SettingsRow
-            onPress={
-              connectedServerId
-                ? () =>
-                    router.push({
-                      pathname: "/server-settings/mcp-server",
-                      params: { serverId, mcpServerId: connectedServerId },
-                    })
-                : undefined
-            }
-          >
-            <Typography.Paragraph>{t("mobile.marketplace.app.connected")}</Typography.Paragraph>
-          </SettingsRow>
+      {accounts.length > 1 ? (
+        <SettingsSection
+          title={t("mobile.marketplace.app.connected")}
+          footer={t("mobile.marketplace.app.connectedHint")}
+        >
+          {accounts.map((account) => (
+            <SettingsRow key={account.id} onPress={() => openAccount(account.id)}>
+              <Typography.Paragraph numberOfLines={1}>{account.name}</Typography.Paragraph>
+            </SettingsRow>
+          ))}
         </SettingsSection>
+      ) : firstAccount ? (
+        <ConnectedSectionWithAgents key={firstAccount.id} serverId={serverId} mcpServerId={firstAccount.id} />
+      ) : connected ? (
+        <ConnectedSection serverId={serverId} mcpServerId={null} />
       ) : block ? (
         <InstallBlock cause={block} />
       ) : needsMac ? (

@@ -14,6 +14,7 @@ import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp
 import type { AppTextKey } from "@openbot/i18n";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
 import type { MobileInstallRequest } from "@openbot/ui/features/settings/MobileConnectDialogs";
+import type { SpotlightOptions } from "@openbot/ui/spotlight";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { isActionSoundEnabled, readActionSoundTheme, setActionSoundChoice } from "../../action-sounds";
@@ -41,6 +42,7 @@ import type { SettingsTab } from "./settings-tabs";
 interface AppSettingRowRequest {
   tab: SettingsTab;
   anchor: AppTextKey;
+  suggestedBy: SpotlightOptions | undefined;
   nonce: number;
 }
 
@@ -56,6 +58,7 @@ function islandSettings(preference: DynamicIslandPreference) {
     macBookNotchHeightPercent: preference.heightPercent,
     macBookNotchServers: preference.serverVisibility,
     macBookNotchNewServers: preference.newServersVisible,
+    macBookNotchPositions: preference.positions,
   } satisfies Partial<GeneralSettingsValue>;
 }
 
@@ -390,7 +393,8 @@ const Settings = createSimpleContext({
         previous.macBookNotchWidthPercent !== value.macBookNotchWidthPercent ||
         previous.macBookNotchHeightPercent !== value.macBookNotchHeightPercent ||
         previous.macBookNotchServers !== value.macBookNotchServers ||
-        previous.macBookNotchNewServers !== value.macBookNotchNewServers
+        previous.macBookNotchNewServers !== value.macBookNotchNewServers ||
+        !samePlainValue(previous.macBookNotchPositions, value.macBookNotchPositions)
       ) {
         const save = ++dynamicIslandSaveCount;
         void settingsPort()
@@ -403,6 +407,7 @@ const Settings = createSimpleContext({
             heightPercent: value.macBookNotchHeightPercent,
             serverVisibility: value.macBookNotchServers,
             newServersVisible: value.macBookNotchNewServers,
+            positions: value.macBookNotchPositions,
           })
           .then((preference) => {
             if (save !== dynamicIslandSaveCount) return;
@@ -424,6 +429,7 @@ const Settings = createSimpleContext({
               macBookNotchHeightPercent: previous.macBookNotchHeightPercent,
               macBookNotchServers: previous.macBookNotchServers,
               macBookNotchNewServers: previous.macBookNotchNewServers,
+              macBookNotchPositions: previous.macBookNotchPositions,
             }));
           });
       }
@@ -456,8 +462,8 @@ const Settings = createSimpleContext({
       setSkillsMarketplaceOpen(true);
     }
 
-    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey): void {
-      setAppSettingRowRequest({ tab, anchor, nonce: ++appSettingRowNonce });
+    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey, suggestedBy?: SpotlightOptions): void {
+      setAppSettingRowRequest({ tab, anchor, suggestedBy, nonce: ++appSettingRowNonce });
       setAppSettingsTab(undefined);
       flush();
       openAppSettings(undefined, tab);
@@ -697,12 +703,18 @@ const Settings = createSimpleContext({
         .getApprovalAutomation()
         .then(setApprovalAutomation)
         .catch(() => undefined);
-      if (platform.secondaryWindow) return;
-      void settingsPort()
-        .dynamicIsland.getBuiltInDisplayGeometry()
-        .then((geometry) => setBuiltInDisplayGeometry(geometry))
-        .catch(() => undefined);
     });
+
+    createEffect(
+      () => appSettingsOpen() && !platform.secondaryWindow,
+      (load) => {
+        if (!load) return;
+        void settingsPort()
+          .dynamicIsland.getBuiltInDisplayGeometry()
+          .then((geometry) => setBuiltInDisplayGeometry(geometry))
+          .catch(() => undefined);
+      },
+    );
 
     async function turnOnKeepAwake(): Promise<boolean> {
       appBehaviorChanged.add("keepAwake");

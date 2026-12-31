@@ -42,9 +42,11 @@ export const messages = {
   "mobile.channel.task.task": "مهمة",
   "mobile.channel.task.failed": "فشلت",
   "mobile.channel.task.paused": "متوقفة مؤقتًا",
-  "mobile.channel.task.resume": "استئناف",
-  "mobile.channel.task.reassign": "إعادة التعيين",
+  "mobile.channel.task.resume": "متابعة",
+  "mobile.channel.task.reassign": "إعادة الإسناد",
   "mobile.channel.task.cancel": "إلغاء المهمة",
+  "mobile.channel.task.confirmRequest":
+    "سيؤدي هذا إلى إلغاء الطلب بالكامل، وليس هذه المهمة فقط. سيتوقف الوكلاء الذين ما زالوا يعملون عليه، ولن يمكنك متابعته. للاحتفاظ ببقية العمل، تابع هذه المهمة أو أعد إسنادها.",
   "mobile.channel.task.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -65,6 +67,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "تعذّرت استعادة هذه القناة. حاول مرة أخرى.",
   "mobile.channel.chat.fallbackName": "قناة",
   "mobile.channel.chat.deletedNotice": "قناة محذوفة. للمعاينة فقط.",
+  "mobile.channel.threads.draftNote": "رسالتك الأولى تبدأ سلسلة جديدة. لا تتغير الدردشة الرئيسية في {name}.",
+  "mobile.channel.threads.archivedNotice": "سلسلة مؤرشفة. استعدها للكتابة مجددًا.",
+  "mobile.channel.threads.empty": "لا توجد سلاسل بعد. اضغط + لبدء سلسلة في هذه القناة.",
+  "mobile.channel.threads.loadFailed": "تعذّر تحميل سلاسل هذه القناة.",
   "mobile.channel.chat.waitBusy": "في الانتظار - {name} يعمل في {channel}",
   "mobile.channel.chat.waitFull": "في الانتظار - يبدأ {name} عند انتهاء مهمة قيد التشغيل",
   "mobile.channel.chat.waitPlace": "في الانتظار - يبدأ {name} عندما يتوفر مكان. يعمل الآن: {working}",

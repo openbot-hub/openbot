@@ -40,8 +40,10 @@ export const messages = {
   "mobile.channel.task.failed": "נכשלה",
   "mobile.channel.task.paused": "מושהית",
   "mobile.channel.task.resume": "המשך",
-  "mobile.channel.task.reassign": "שיוך מחדש",
+  "mobile.channel.task.reassign": "הקצאה מחדש",
   "mobile.channel.task.cancel": "ביטול משימה",
+  "mobile.channel.task.confirmRequest":
+    "הפעולה מבטלת את הבקשה כולה, לא רק את המשימה הזו. סוכנים שעדיין עובדים עליה ייעצרו, ולא יהיה אפשר להמשיך אותה. כדי לשמור על שאר העבודה, אפשר להמשיך את המשימה הזו או להקצות אותה מחדש.",
   "mobile.channel.task.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "mobile.channel.task.assignmentLoopMembers":
     "החברים העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
@@ -61,6 +63,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "לא ניתן לשחזר את הערוץ הזה. יש לנסות שוב.",
   "mobile.channel.chat.fallbackName": "ערוץ",
   "mobile.channel.chat.deletedNotice": "ערוץ שנמחק. תצוגה מקדימה בלבד.",
+  "mobile.channel.threads.draftNote": "ההודעה הראשונה שלך פותחת שרשור חדש. הצ'אט הראשי של {name} לא משתנה.",
+  "mobile.channel.threads.archivedNotice": "שרשור בארכיון. יש לשחזר אותו כדי לכתוב שוב.",
+  "mobile.channel.threads.empty": "עדיין אין שרשורים. יש ללחוץ על + כדי להתחיל שרשור בערוץ הזה.",
+  "mobile.channel.threads.loadFailed": "לא ניתן לטעון את השרשורים של הערוץ הזה.",
   "mobile.channel.chat.waitBusy": "ממתין - {name} עובד ב-{channel}",
   "mobile.channel.chat.waitFull": "ממתין - {name} יתחיל כשמשימה פעילה תסתיים",
   "mobile.channel.chat.waitPlace": "ממתין - {name} יתחיל כשיתפנה מקום. עובדים עכשיו: {working}",

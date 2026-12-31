@@ -146,6 +146,7 @@ export const messages = {
   "agentSettings.groups.brain": "Mózg",
   "agentSettings.groups.knows": "Wie",
   "agentSettings.groups.does": "Robi",
+  "agentSettings.groups.browser": "Przeglądarka",
   "agentSettings.groups.rules": "Zasady",
   "agentSettings.saveFailed": "Nie udało się zapisać ustawień agenta.",
   "agentSettings.voice.title": "Głos",
@@ -189,6 +190,7 @@ export const messages = {
   "agentSettings.avatar.style": "Styl awatara",
   "agentSettings.avatar.stylePlush": "Pluszowy",
   "agentSettings.avatar.styleFlat": "Płaski",
+  "agentSettings.avatar.styleGlow": "Blask",
   "agentSettings.avatar.shapes": "Kształty awatara",
   "agentSettings.avatar.shapeOption": "Kształt {number}",
   "agentSettings.avatar.eyes": "Oczy",
@@ -313,6 +315,14 @@ export const messages = {
   "agentSettings.automation.title": "Lokalne skrypty",
   "agentSettings.automation.description":
     "Pozwól skryptom na hoście wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać prośby o zatwierdzenie",
+  "agentSettings.automation.levelOff": "Wyłączone",
+  "agentSettings.automation.levelView": "Tylko podgląd",
+  "agentSettings.automation.levelFull": "Pełny",
+  "agentSettings.automation.noteOff": "Lokalne skrypty nie widzą tego agenta ani nim nie sterują.",
+  "agentSettings.automation.noteView":
+    "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
+  "agentSettings.automation.noteFull":
+    "Lokalne skrypty mogą odczytywać stan i awatar, wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać zatwierdzenia.",
   "agentSettings.agentNewChat.title": "Agent rozpoczyna nowe czaty",
   "agentSettings.agentNewChat.description":
     "Agent może rozpocząć nowy czat, gdy jego czat staje się długi. Najpierw zapisuje notatki. Inni agenci też mogą rozpocząć nowy czat za niego.",
@@ -358,6 +368,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Wpisz adres serwera http:// lub https://.",
   "agentSettings.memorySource.bankInvalid": "Wpisz krótszą nazwę banku pamięci.",
   "agentSettings.memorySource.readFailed": "Nie udało się odczytać ustawienia pamięci.",
+  "agentSettings.browserComputer.label": "Przeglądaj przez mój komputer",
+  "agentSettings.browserComputer.memberLabel": "Przeglądaj przez komputer członka",
+  "agentSettings.browserComputer.off":
+    "Agenci przeglądają internet z serwera. Włącz, aby wszyscy agenci na tym serwerze korzystali z połączenia internetowego tego komputera, gdy OpenBot jest otwarty.",
+  "agentSettings.browserComputer.online":
+    "{computer} jest online. Wszyscy agenci na tym serwerze przeglądają internet przez niego.",
+  "agentSettings.browserComputer.offline":
+    "{computer} jest offline. Agenci przeglądają internet z serwera, dopóki nie będzie znowu online.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agenci przeglądają internet z serwera. Aby używać swojego komputera, włącz tę opcję w aplikacji desktopowej OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Ten profil przeglądarki ma własne proxy, {proxy}. Nie korzysta z komputera.",
+  "agentSettings.browserComputer.failed": "Nie udało się zmienić połączenia przeglądarki.",
   "agentSettings.browserProfile.label": "Profil przeglądarki",
   "agentSettings.browserProfile.shared": "Wspólny",
   "agentSettings.browserProfile.agent": "Tylko ten agent",

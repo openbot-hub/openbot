@@ -36,9 +36,11 @@ export const messages = {
   "mobile.channel.task.task": "Tarea",
   "mobile.channel.task.failed": "Fallida",
   "mobile.channel.task.paused": "En pausa",
-  "mobile.channel.task.resume": "Reanudar",
+  "mobile.channel.task.resume": "Continuar",
   "mobile.channel.task.reassign": "Reasignar",
   "mobile.channel.task.cancel": "Cancelar tarea",
+  "mobile.channel.task.confirmRequest":
+    "Esto cancela toda la solicitud, no solo esta tarea. Los agentes que aún trabajan en ella se detienen y no podrás continuarla. Para conservar el resto del trabajo, continúa o reasigna esta tarea.",
   "mobile.channel.task.assignmentLoop":
     "{names} se pasaron esta tarea demasiadas veces. Se detuvo para evitar un bucle.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -60,6 +62,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "No se pudo restaurar este canal. Inténtalo de nuevo.",
   "mobile.channel.chat.fallbackName": "Canal",
   "mobile.channel.chat.deletedNotice": "Canal eliminado. Solo para consulta.",
+  "mobile.channel.threads.draftNote": "Tu primer mensaje inicia un hilo nuevo. El chat principal de {name} no cambia.",
+  "mobile.channel.threads.archivedNotice": "Hilo archivado. Restáuralo para volver a escribir.",
+  "mobile.channel.threads.empty": "Aún no hay hilos. Toca + para iniciar un hilo en este canal.",
+  "mobile.channel.threads.loadFailed": "No se pudieron cargar los hilos de este canal.",
   "mobile.channel.chat.waitBusy": "En espera: {name} está trabajando en {channel}",
   "mobile.channel.chat.waitFull": "En espera: {name} empieza cuando termine una tarea en curso",
   "mobile.channel.chat.waitPlace": "En espera: {name} empieza cuando haya un lugar libre. Trabajando ahora: {working}",

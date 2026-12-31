@@ -3,14 +3,14 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
+  "mobile.server.incomingMcp.action.apps": "Usar apps conectados dos agentes",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar computador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloqueie para controlar o computador",
   "mobile.server.remoteDesktop.connecting": "Conectando ao computador…",
   "mobile.server.remoteDesktop.unsupported":
     "Este servidor não pode compartilhar a tela. Atualize o OpenBot no computador.",
-  "mobile.server.remoteDesktop.notReady":
-    "A área de trabalho remota não está configurada neste computador. Configure no OpenBot do computador, em Configurações.",
   "mobile.server.remoteDesktop.offline": "O servidor não está conectado. Tente novamente quando ele estiver online.",
   "mobile.server.remoteDesktop.appUpdate": "Atualize o app para controlar um computador.",
   "mobile.server.remoteDesktop.streamNotReady": "O computador não enviou a tela. Tente novamente.",
@@ -275,33 +275,65 @@ export const messages = {
   "mobile.server.role.memberLabel": "Membro",
   "mobile.server.unavailable": "Este servidor não está mais acessível.",
   "mobile.server.openUpdates": "Abrir Atualizações",
-  "mobile.server.routines.timeZone": "Horários em {zone}",
-  "mobile.server.routines.todayTitle": "Hoje · {day}",
   "mobile.server.routines.view": "Visualização",
-  "mobile.server.routines.viewDay": "Dia",
   "mobile.server.routines.viewWeek": "Semana",
-  "mobile.server.routines.more": { one: "Mais {count}", other: "Mais {count}" },
-  "mobile.server.routines.showAll": {
-    one: "Mostrar {count} execução em {day}",
-    other: "Mostrar as {count} execuções em {day}",
-  },
   "mobile.server.routines.previousWeek": "Semana anterior",
   "mobile.server.routines.nextWeek": "Próxima semana",
   "mobile.server.routines.today": "Hoje",
-  "mobile.server.routines.range": "{start} – {end}",
   "mobile.server.routines.dayLabel": { one: "{day}, {count} execução", other: "{day}, {count} execuções" },
   "mobile.server.routines.dayEmpty": "Nenhuma execução neste dia.",
-  "mobile.server.routines.upcoming": "Próximas",
-  "mobile.server.routines.upcomingEmpty": "Nenhuma execução próxima.",
   "mobile.server.routines.empty": "Nenhuma rotina está agendada.",
   "mobile.server.routines.loading": "Carregando rotinas…",
   "mobile.server.routines.loadFailed": "Não foi possível carregar as rotinas.",
   "mobile.server.routines.offline": "Conecte-se a este servidor para ver as rotinas dele.",
+  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
+  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.viewMonth": "Mês",
+  "mobile.server.routines.previousMonth": "Mês anterior",
+  "mobile.server.routines.nextMonth": "Próximo mês",
+  "mobile.server.routines.chooseMonth": "Escolher mês",
+  "mobile.server.routines.pickerMonth": "Mês",
+  "mobile.server.routines.pickerYear": "Ano",
+  "mobile.server.routines.showMonth": "Mostrar mês",
+  "mobile.server.routines.showWeek": "Mostrar semana",
+  "mobile.server.routines.filter": "Filtro",
+  "mobile.server.routines.filterOn": { one: "Filtro, {count} ativo", other: "Filtro, {count} ativos" },
+  "mobile.server.routines.filterRemove": "Remover filtro: {name}",
+  "mobile.server.routines.filterReset": "Redefinir",
+  "mobile.server.routines.filterResetAll": "Redefinir filtros",
+  "mobile.server.routines.agent": "Agente",
+  "mobile.server.routines.all": "Todos",
+  "mobile.server.routines.agentCount": { one: "{count} agente", other: "{count} agentes" },
+  "mobile.server.routines.noMatches": "Nenhuma execução corresponde aos filtros.",
+  "mobile.server.routines.frequentRoutines": "Rotinas frequentes",
+  "mobile.server.routines.frequentDetail": "Mais de 3 execuções por dia",
+  "mobile.server.routines.frequentHidden": "Frequentes ocultas",
+  "mobile.server.routines.statusTitle": "Status",
+  "mobile.server.routines.runCount": { one: "{count} execução", other: "{count} execuções" },
+  "mobile.server.routines.withRoutines": "Com rotinas",
+  "mobile.server.routines.withoutRoutines": "Sem rotinas",
   "mobile.server.routines.todayAt": "Hoje às {time}",
   "mobile.server.routines.tomorrowAt": "Amanhã às {time}",
   "mobile.server.routines.dayAt": "{day} às {time}",
-  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
-  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.more": { one: "Mais {count}", other: "Mais {count}" },
+  "mobile.server.routines.needsAttention": "Requer atenção",
+  "mobile.server.routines.upNext": "A seguir",
+  "mobile.server.routines.planned": "Planejadas",
+  "mobile.server.routines.failedAt": "Falhou às {time}",
+  "mobile.server.routines.failedOf": {
+    one: "{failed} de {count} execução falhou",
+    other: "{failed} de {count} execuções falharam",
+  },
+  "mobile.server.routines.now": "Agora",
+  "mobile.server.routines.inMinutes": { one: "Em {count} min", other: "Em {count} min" },
+  "mobile.server.routines.inHours": { one: "Em {count} h", other: "Em {count} h" },
+  "mobile.server.routines.inHoursMinutes": "Em {hours} h {minutes} min",
+  "mobile.server.routines.completedTitle": "Concluídas",
+  "mobile.server.routines.frequentTitle": "Frequentes",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Este servidor tem execuções demais para usar filtros. Atualize o OpenBot no host.",
+  "mobile.server.routines.partialDay":
+    "Este servidor tem mais execuções do que a versão dele consegue listar aqui. Atualize o OpenBot no host para ver todas.",
   "mobile.server.routines.status.active": "Ativa",
   "mobile.server.routines.status.paused": "Pausada",
   "mobile.server.routines.status.failed": "Falhou",
@@ -363,6 +395,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Desfazer",
   "mobile.server.threads.reopen": "Restaurar",
   "mobile.server.threads.queued": "Mensagens em espera neste tópico",
+  "mobile.server.threads.queuedCount": { one: "{count} mensagem em espera", other: "{count} mensagens em espera" },
   "mobile.server.threads.failedTitle": "O tópico falhou",
   "mobile.server.threads.failedBody": "O provedor não deu um motivo. Envie uma mensagem para tentar de novo.",
   "mobile.server.threads.messagePlaceholder": "Mensagem para o tópico",
@@ -464,6 +497,15 @@ export const messages = {
     one: "{count} de {limit} membros",
     other: "{count} de {limit} membros",
   },
+  "mobile.server.members.licensed": "Licença do OpenBot",
+  "mobile.server.organization.access": "Este servidor pertence a {name}. Só pessoas com licença podem entrar.",
+  "mobile.server.organization.emailHint":
+    "Apenas o proprietário ou um admin da organização pode convidar uma pessoa sem licença. Ela recebe uma licença livre.",
+  "mobile.server.organization.linkHint":
+    "Com um link, só podem entrar pessoas que já têm licença. Para dar uma licença a uma pessoa, convide-a por e-mail.",
+  "mobile.server.organization.guest": "Convidado",
+  "mobile.server.organization.noLicense": "Sem licença",
+  "mobile.server.members.licensedCredits": { one: "{amount} crédito por mês", other: "{amount} créditos por mês" },
   "mobile.server.members.loadFailedTitle": "Não foi possível carregar os membros",
   "mobile.server.members.empty": "Sem membros.",
   "mobile.server.members.loading": "Carregando os membros…",
@@ -673,7 +715,7 @@ export const messages = {
     "Atualize o OpenBot neste servidor para alterar o limite de tópicos aqui.",
   "mobile.server.settings.agentTaskLimit": "Tópicos em paralelo por agente",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo.",
+    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo. Acima de 8, um agente também pode iniciar mais tópicos sozinho.",
   "mobile.server.settings.agentTaskLimitDefault": "Padrão ({count})",
   "mobile.server.settings.agentLimit": "Agentes neste servidor",
   "mobile.server.settings.agentLimitDescription": {
@@ -854,6 +896,8 @@ export const messages = {
     "“Automático” usa as configurações de proxy do computador que executa o servidor. Uma alteração fecha as abas abertas do perfil.",
   "mobile.server.browserProxies.shareHint":
     "Para usar seu computador, compartilhe-o no app do OpenBot para computador.",
+  "mobile.server.vault.statusUnreadable":
+    "O OpenBot em {host} não consegue ler o arquivo do Vault. Em {host}, desbloqueie o chaveiro do sistema, depois encerre o OpenBot e abra-o de novo. Redefina o Vault lá só se isso não ajudar.",
   "mobile.server.vault.importFailedTitle": "Não foi possível importar as senhas",
   "mobile.server.vault.payWithoutAsking": "Pagar sem perguntar",
   "mobile.server.vault.cardLimitPayment": "Limite por pagamento (USD)",
@@ -1165,6 +1209,40 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Este é o último chat, então o Orquestrador do Telegram e as conversas dele são excluídos do OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Quem pode escrever",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Quem responde",
+  "mobile.server.connectors.whatsapp.addSender": "Adicionar pessoa ou grupo",
+  "mobile.server.connectors.whatsapp.onlyYou": "Só você",
+  "mobile.server.connectors.whatsapp.requestsNote": "Aprove só quando a pessoa passar a você o mesmo código.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Outras pessoas",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Sem resposta",
+  "mobile.server.connectors.whatsapp.otherCode": "Recebem um código",
+  "mobile.server.connectors.whatsapp.replies": "Respostas",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Só o seu chat “Mensagem para você mesmo” a recebe.",
+  "mobile.server.connectors.whatsapp.statusReactions": "Reagir com 👀 e ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Enviar falhas de grupos só para mim",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Só você pode escrever.",
+  "mobile.server.connectors.whatsapp.note": "Você escreve no seu chat “Mensagem para você mesmo”.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Os agentes respondem a esta pessoa.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Responde quando alguém menciona o número ou responde a ele.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Buscar pessoas e grupos",
+  "mobile.server.connectors.whatsapp.senderGone": "Esta pessoa ou este grupo não está mais na lista.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Nenhuma pessoa ou grupo tem este nome.",
+  "mobile.server.connectors.whatsapp.numberGone": "Este número não está mais vinculado.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Quando outras pessoas recebem um código, os chats diretos delas também recebem o seu próprio texto de “Atribuída a um colega” e uma mensagem curta quando uma solicitação é interrompida ou termina sem resposta.",
+  "mobile.server.connectors.whatsapp.accessReply": "Pode dar tarefas",
+  "mobile.server.connectors.whatsapp.accessMentions": "Somente menções",
+  "mobile.server.connectors.whatsapp.accessEvery": "Cada mensagem",
+  "mobile.server.connectors.whatsapp.accessRead": "Somente leitura",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "O agente lê cada mensagem deste grupo e responde aos pedidos.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Os agentes podem ler este chat, e o OpenBot nunca escreve nele.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} chat", other: "{count} chats" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} pessoa quer escrever",
+    other: "{count} pessoas querem escrever",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Vincule um número do WhatsApp a este servidor. O Orquestrador do WhatsApp consulta o agente certo e responde.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1173,10 +1251,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Números",
   "mobile.server.connectors.whatsapp.linkNumber": "Vincular um número",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Seu chat “Mensagem para você mesmo” e as pessoas que você permitir falam com o OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Seu chat “Mensagem para você mesmo” e as pessoas que você permitir falam com o OpenBot. Outras pessoas recebem um código para passar a você.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "O WhatsApp removeu este servidor dos dispositivos conectados. Vincule o número novamente.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1188,27 +1262,13 @@ export const messages = {
   "mobile.server.connectors.whatsapp.retryAt":
     "O WhatsApp pediu para o OpenBot aguardar. Ele tentará novamente às {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Vincular de novo",
-  "mobile.server.connectors.whatsapp.ownNumber": "Número pessoal",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Só o seu chat “Mensagem para você mesmo” e as pessoas que você permitir podem escrever. Outras pessoas não recebem resposta. Quando desativado, o OpenBot responde a pessoas desconhecidas com um código.",
   "mobile.server.connectors.whatsapp.workingMessage": "Mensagem “Trabalhando nisso…”",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Com “Número pessoal” desativado, um chat direto ainda recebe o seu próprio texto de “Atribuída a um colega” e uma mensagem curta quando uma solicitação é interrompida ou termina sem resposta. Desative para enviar só a resposta.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Reações de status",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "O OpenBot reage com 👀 quando uma mensagem chega e com ✅ quando a resposta está pronta. Desative para não enviar reações.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Enviar avisos de falha dos grupos em particular",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "O OpenBot envia o aviso, o nome do grupo e o horário para “Mensagem para você mesmo”. O grupo não recebe o aviso nem a reação ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Idioma do aviso",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "Orquestrador do WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Este agente recebe as mensagens para o OpenBot de todos os seus números vinculados. Ele mesmo responde às curtas, encaminha o restante do trabalho ao agente certo e responde no WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Adicione o Orquestrador do WhatsApp para que o WhatsApp receba respostas.",
   "mobile.server.connectors.whatsapp.addAgent": "Adicionar o Orquestrador do WhatsApp",
-  "mobile.server.connectors.whatsapp.note":
-    "No seu número pessoal, escreva no seu chat “Mensagem para você mesmo”. As pessoas que você permitir escrevem para o número.",
   "mobile.server.connectors.whatsapp.linkTitle": "Vincular WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Selecione o número e depois vincule este servidor pelo WhatsApp no seu celular.",
@@ -1260,23 +1320,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Este é o último número, então o Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Manter vinculado",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Quem pode escrever para {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Estes contatos e grupos podem passar trabalho para seus agentes.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Só você pode escrever. Adicione um contato ou um grupo.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Um número pode permitir até {count} contatos e grupos.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Este número está em pausa. Para adicionar um grupo, ative primeiro “{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grupo",
   "mobile.server.connectors.whatsapp.removeSender": "Remover",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Somente leitura",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Tornar somente leitura",
-  "mobile.server.connectors.whatsapp.allowWork": "Permitir dar tarefas",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Somente leitura: os agentes podem ler este chat, e o OpenBot nunca escreve nele.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Cada mensagem",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Responder a cada mensagem",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Responder somente a menções",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Cada mensagem: o agente lê cada mensagem deste grupo e responde somente quando uma mensagem é para ele.",
   "mobile.server.connectors.whatsapp.addContact": "Adicionar contato",
   "mobile.server.connectors.whatsapp.addGroup": "Adicionar grupo",
   "mobile.server.connectors.whatsapp.contactTitle": "Adicionar um contato",
@@ -1295,10 +1343,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Este número não está em nenhum grupo.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Nenhum grupo tem este nome.",
   "mobile.server.connectors.whatsapp.groupAdded": "Adicionado",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Solicitações para {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Estas pessoas escreveram para o número e receberam um código. Aprove uma pessoa só quando ela passar a você o mesmo código. Se você recusar uma solicitação, a pessoa pode escrever de novo para receber um novo código.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Nenhuma solicitação.",
   "mobile.server.connectors.whatsapp.requestDetail": "Código {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Aprovar",
   "mobile.server.connectors.whatsapp.deny": "Recusar",
@@ -1826,7 +1870,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} de {limit}", other: "{count} de {limit}" },
   "mobile.server.sites.usage": { one: "{used} de {count} site", other: "{used} de {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Os sites expiram 30 dias após a publicação. Peça a um agente para publicar ou atualizar um site.",
+    "Os sites ficam no ar até você excluí-los. Peça a um agente para publicar ou atualizar um site.",
   "mobile.server.sites.empty": "Este servidor ainda não tem um site hospedado. Peça a um agente para publicar um.",
   "mobile.server.sites.loading": "Carregando sites…",
   "mobile.server.sites.loadFailed": "Não foi possível carregar os sites hospedados.",

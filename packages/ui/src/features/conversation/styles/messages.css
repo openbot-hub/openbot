@@ -698,7 +698,6 @@
     opacity var(--openbot-duration-overlay) var(--openbot-ease-out),
     filter var(--openbot-duration-overlay) var(--openbot-ease-out),
     transform var(--openbot-duration-overlay) var(--openbot-ease-out);
-  will-change: opacity, filter, transform;
 }
 
 @starting-style {
@@ -713,6 +712,7 @@
   opacity: 0;
   filter: blur(2px);
   transform: translateY(2px);
+  will-change: opacity, filter, transform;
 }
 
 .agent-activity-avatar {
@@ -801,9 +801,10 @@
 }
 
 .agent-activity-shine-text {
+  position: absolute;
+  left: calc(200% / 3);
   display: -webkit-box;
   width: calc(100% / 3);
-  margin-left: calc(200% / 3);
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: inherit;
@@ -877,8 +878,8 @@
 }
 
 .agent-activity-entry[data-plain="true"] .agent-activity-shine-text {
+  left: calc(75% - 100% / 60);
   width: 50%;
-  margin-left: calc(75% - 100% / 60);
   -webkit-text-fill-color: var(--openbot-text-primary);
   animation: agent-activity-plain-shine-text 1.1s steps(15, end) -0.8125s infinite;
 }
@@ -906,6 +907,22 @@
   from {
     opacity: 0;
   }
+}
+
+:root .agent-activity-entry[data-state="exiting"] :is(.agent-activity-shine, .agent-activity-shine-text, *),
+:root .agent-activity-entry[data-state="exiting"] *::before,
+:root .agent-activity-entry[data-state="exiting"] *::after {
+  animation-play-state: paused;
+}
+
+:root[data-openbot-still-icons] .agent-activity-shine {
+  display: none;
+}
+
+:root[data-openbot-still-icons]
+  .agent-activity-entry[data-plain="true"]:not([data-waiting="true"])
+  .agent-activity-label {
+  -webkit-text-fill-color: var(--openbot-text-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1415,7 +1432,13 @@ button.chat-action-target:active,
 }
 
 :root {
-  --message-wide-bubble-width: min(100%, max(720px, 70%), 1200px);
+  --message-wide-bubble-share: 70%;
+  --message-wide-bubble-limit: 1200px;
+  --message-wide-bubble-width: min(
+    100%,
+    max(720px, var(--message-wide-bubble-share)),
+    var(--message-wide-bubble-limit)
+  );
   --message-agent-bubble-width: var(--message-wide-bubble-width);
   --message-narrow-bubble-width: min(92%, max(420px, 50%), 800px);
 }
@@ -1427,8 +1450,8 @@ button.chat-action-target:active,
 .message-entry-agent.message-entry-actions-beside .ui-bubble {
   --message-actions-width: 140px;
   --message-agent-bubble-width: min(
-    max(720px, 70%),
-    1200px,
+    max(720px, var(--message-wide-bubble-share)),
+    var(--message-wide-bubble-limit),
     max(100% - var(--message-actions-width), min(100%, 440px))
   );
 }

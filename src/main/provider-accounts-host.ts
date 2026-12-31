@@ -255,6 +255,7 @@ function accountChangeKeys(
         accounts.flatMap((account) =>
           account.models?.length ? [[account.id, account.models.map((model) => model.id).join("\n")]] : [],
         ),
+        accounts.flatMap(({ id, missingModels }) => (missingModels ? [[id, missingModels]] : [])),
       ]),
     ]),
     pools: JSON.stringify(pooled.map(({ provider, pool }) => [provider, pool.leftOut, pool.inUse])),
@@ -274,10 +275,12 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
       ? [
           {
             provider: row.id,
-            accounts: row.accounts.map(({ models: _models, modelSpeeds: _speeds, ...account }) => ({
-              ...account,
-              message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
-            })),
+            accounts: row.accounts.map(
+              ({ models: _models, modelSpeeds: _speeds, missingModels: _missing, ...account }) => ({
+                ...account,
+                message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
+              }),
+            ),
           },
         ]
       : [],
@@ -293,13 +296,16 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
 function accountModels(status: AgentStatus) {
   const providers = (status.providers ?? []).flatMap((row) => {
     const accounts = (row.accounts ?? []).flatMap((account) =>
-      account.models?.length
+      account.models?.length || account.missingModels
         ? [
             {
               accountId: account.id,
-              models: account.models
+              models: (account.models ?? [])
                 .slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT)
                 .map(({ provider: _provider, listing: _listing, ...model }) => model),
+              ...(account.missingModels
+                ? { missingModels: account.missingModels.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }
+                : {}),
             },
           ]
         : [],

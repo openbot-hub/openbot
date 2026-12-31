@@ -5,7 +5,6 @@ import {
   type EmailErrorCode,
   type EmailFolder,
   type EmailListInput,
-  type EmailListPage,
   type EmailMessage,
   type EmailMessageRef,
   type EmailOverview,
@@ -14,6 +13,12 @@ import {
   type EmailThreadSummary,
   emailDomainCovers,
 } from "@openbot/contracts/ipc";
+import {
+  addOlderPage,
+  type EmailSourceRefresh,
+  refreshedRows,
+  startSourceRefresh,
+} from "@openbot/team-client/email-list-refresh";
 import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
 import {
   type EmailListSource,
@@ -40,6 +45,7 @@ import {
   filterMatches,
   folderLabel,
   INBOX_PLACE,
+  isDraftsFolder,
   placeExists,
   placeMatches,
   placeSources,
@@ -51,6 +57,11 @@ import {
 
 const NOTICE_MS = 5_000;
 const CHANGE_DELAY_MS = 200;
+const NOT_IN_SENT_HINT = {
+  copy: "mobile.emailCompose.notInSentCopyHint",
+  draft: "mobile.emailCompose.notInSentDraftHint",
+  none: "mobile.emailCompose.notInSentHint",
+} as const;
 const SEARCH_DELAY_MS = 300;
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -119,6 +130,7 @@ interface CachedPlace {
   threads: EmailListItem[];
   sources: Source[];
   at: number;
+  checked: boolean;
 }
 
 interface CachedThread {
@@ -153,6 +165,8 @@ export type EmailRefreshResult = "updated" | "failed" | "superseded";
 
 type LoadMode = "reset" | "refresh" | "more";
 
+type LinkedEmailTarget = { kind: "thread"; key: string } | { kind: "draft"; item: EmailListItem };
+
 export interface EmailMailbox {
   store: StoreApi<MailboxState>;
   clear: () => void;
@@ -175,7 +189,7 @@ export interface EmailMailbox {
   prefetchThread: (target: EmailListItem) => Promise<EmailMessage[] | undefined> | undefined;
   openThread: (key: string) => () => void;
   reloadThread: (key: string) => void;
-  openLink: (accountId: string, messageId: string) => Promise<string | null>;
+  openLink: (accountId: string, messageId: string, drafts: boolean) => Promise<LinkedEmailTarget | null>;
   item: (key: string) => EmailListItem | undefined;
   knownSenders: (accountId: string) => EmailSender[];
   setFlags: (key: string, change: { seen?: boolean; flagged?: boolean }) => void;
@@ -229,28 +243,9 @@ function newestFirst(items: Iterable<EmailListItem>): EmailListItem[] {
   return [...byKey.values()].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
 
-function inSource(item: EmailListItem, source: Source): boolean {
-  return item.accountId === source.accountId && item.folderPath === source.folderPath;
-}
-
 function settleSource(source: Source, next: number | null, pages: number): void {
   source.next = next;
   source.pages = pages;
-}
-
-function refreshedSource(
-  current: readonly EmailListItem[],
-  source: Source,
-  page: EmailListPage,
-): { items: EmailListItem[]; next: number | null } {
-  const fresh = page.threads.map(toItem);
-  if (page.next === null) return { items: fresh, next: null };
-  const oldest = Math.min(...fresh.map((item) => Date.parse(item.at)));
-  const freshKeys = new Set(fresh.map((item) => item.key));
-  const kept = current.filter(
-    (item) => inSource(item, source) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
-  );
-  return { items: [...fresh, ...kept], next: kept.length > 0 ? source.next : page.next };
 }
 
 function listInput(source: Source, query: string, before: number | null, place: EmailPlace): EmailListInput {
@@ -404,6 +399,7 @@ function createMailbox(serverId: string): EmailMailbox {
   const warmRuns = new Map<string, Promise<void>>();
   let sources: Source[] = [];
   let listRun = 0;
+  let rowsUnchecked = false;
   let threadRun = 0;
   let openKey: string | null = null;
   let cacheEpoch = 0;
@@ -419,6 +415,7 @@ function createMailbox(serverId: string): EmailMailbox {
   let noticeId = 0;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let syncStatus: readonly EmailSyncStatus[] = [];
+  const warnedMissingCopies = new Set<string>();
   const syncShown = new Map<string, { id: string; text: string }>();
   const limitShown = new Map<string, { id: string; retryAt: string }>();
 
@@ -428,6 +425,21 @@ function createMailbox(serverId: string): EmailMailbox {
   function toast(content: MailboxToast, id = `email-${serverId}-${++toastCount}`): string {
     link.toaster?.show(id, content);
     return id;
+  }
+
+  function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
+    if (!link.toaster) return;
+    const { t } = currentText();
+    for (const { messageId, recipient, inArchive } of missingCopies) {
+      if (warnedMissingCopies.has(messageId)) continue;
+      warnedMissingCopies.add(messageId);
+      toast({
+        label: t("mobile.emailCompose.notInSent"),
+        description: t(NOT_IN_SENT_HINT[inArchive ?? "none"], { recipient }),
+        variant: "warning",
+        duration: "persistent",
+      });
+    }
   }
 
   function hideToast(id: string): void {
@@ -539,7 +551,12 @@ function createMailbox(serverId: string): EmailMailbox {
     remember(
       places,
       key,
-      { threads: [...shown], sources: sources.map((source) => ({ ...source })), at: Date.now() },
+      {
+        threads: [...shown],
+        sources: sources.map((source) => ({ ...source })),
+        at: Date.now(),
+        checked: !rowsUnchecked,
+      },
       PLACE_CACHE_SIZE,
     );
   }
@@ -603,7 +620,7 @@ function createMailbox(serverId: string): EmailMailbox {
     const items = newestFirst(pages.flatMap((page) => page.threads.map(toItem))).filter(
       (candidate) => !hidden.has(candidate.key) && placeMatches(place, candidate, null),
     );
-    remember(places, key, { threads: items, sources: targets, at: Date.now() }, PLACE_CACHE_SIZE);
+    remember(places, key, { threads: items, sources: targets, at: Date.now(), checked: true }, PLACE_CACHE_SIZE);
   }
 
   function warmPlace(host: MobileEmailHost, overview: EmailOverview, place: EmailPlace): Promise<void> {
@@ -636,6 +653,59 @@ function createMailbox(serverId: string): EmailMailbox {
     }
   }
 
+  function showWithKeptUnread(items: EmailListItem[], current: readonly EmailListItem[], run: number): EmailListItem[] {
+    const keptItem = current.find((entry) => entry.key === get().keptUnread);
+    if (keptItem && !items.some((entry) => entry.key === keptItem.key)) items.push(keptItem);
+    return showThreads(items, run);
+  }
+
+  function showRefreshed(refreshes: readonly EmailSourceRefresh<EmailListItem>[], run: number): EmailListItem[] {
+    const { threads: current } = get();
+    rowsUnchecked = false;
+    const items = refreshes.flatMap((refresh) => {
+      const refreshed = refreshedRows(current, refresh);
+      settleSource(refresh.source, refreshed.next, Math.max(1, refresh.source.pages));
+      if (!refreshed.checked) rowsUnchecked = true;
+      return refreshed.rows;
+    });
+    return showWithKeptUnread(items, current, run);
+  }
+
+  async function checkOlderRows(
+    host: MobileEmailHost,
+    started: readonly EmailSourceRefresh<EmailListItem>[],
+    run: number,
+    query: string,
+    cacheKey: string | null,
+  ): Promise<void> {
+    let refreshes = started;
+    const failedSources = new Set<Source>();
+    while (true) {
+      const { threads: current, place } = get();
+      const open = refreshes.filter(
+        (refresh) => !failedSources.has(refresh.source) && !refreshedRows(current, refresh).checked,
+      );
+      if (open.length === 0) return;
+      const reads = refreshes.map(async (refresh) => {
+        if (!open.includes(refresh)) return refresh;
+        try {
+          const page = await host.list(listInput(refresh.source, query, refresh.next, place));
+          return addOlderPage(refresh, page.threads.map(toItem), page.next);
+        } catch {
+          failedSources.add(refresh.source);
+          return refresh;
+        }
+      });
+      refreshes = await Promise.all(reads);
+      if (run !== listRun) return;
+      cachePlace(cacheKey, showRefreshed(refreshes, run));
+    }
+  }
+
+  function resumeRefresh(): void {
+    if (rowsUnchecked) void loadThreads("refresh");
+  }
+
   async function loadThreads(
     requested: LoadMode,
     { keepRows = false }: { keepRows?: boolean } = {},
@@ -659,9 +729,11 @@ function createMailbox(serverId: string): EmailMailbox {
       sources = cached.sources.map((source) => ({ ...source }));
       set({ failed: false, loading: false, unsearchable: [], updatedAt: cached.at });
       showThreads([...cached.threads], run);
-      if (Date.now() - cached.at < PLACE_FRESH_MS) return "updated";
+      rowsUnchecked = false;
+      if (cached.checked && Date.now() - cached.at < PLACE_FRESH_MS) return "updated";
       mode = "refresh";
     }
+    if (mode !== "more") rowsUnchecked = mode === "refresh";
     if (mode !== "more")
       sources = currentSources(overview, place, mode === "reset" ? [] : sources, {
         tag,
@@ -702,17 +774,20 @@ function createMailbox(serverId: string): EmailMailbox {
           pages.flatMap(({ page }) => page.threads.map(toItem)),
           run,
         );
+      } else if (mixed) {
+        for (const { source, page } of pages) settleSource(source, page.next, Math.max(1, source.pages));
+        rowsUnchecked = false;
+        shown = showWithKeptUnread(
+          pages.flatMap(({ page }) => page.threads.map(toItem)),
+          current,
+          run,
+        );
       } else {
-        const items = pages.flatMap(({ source, page }) => {
-          const refreshed = mixed
-            ? { items: page.threads.map(toItem), next: page.next }
-            : refreshedSource(current, source, page);
-          settleSource(source, refreshed.next, Math.max(1, source.pages));
-          return refreshed.items;
-        });
-        const keptItem = current.find((entry) => entry.key === get().keptUnread);
-        if (keptItem && !items.some((entry) => entry.key === keptItem.key)) items.push(keptItem);
-        shown = showThreads(items, run);
+        const refreshes = pages.map(({ source, page }) =>
+          startSourceRefresh(source, page.threads.map(toItem), page.next),
+        );
+        shown = showRefreshed(refreshes, run);
+        void checkOlderRows(host, refreshes, run, query, cacheKey);
       }
       cachePlace(cacheKey, shown);
       const unsearchable = [
@@ -720,11 +795,13 @@ function createMailbox(serverId: string): EmailMailbox {
       ];
       set({ loading: false, failed: false, updatedAt: Date.now(), ...(mode === "more" ? {} : { unsearchable }) });
       if (mode !== "more") void warmPlaces();
+      else resumeRefresh();
       return "updated";
     } catch (error) {
       if (run !== listRun) return "superseded";
       set({ loading: false, ...(mode === "reset" ? { failed: true } : {}) });
       if (mode !== "reset") failed(error);
+      if (mode === "more") resumeRefresh();
       return "failed";
     }
   }
@@ -1146,13 +1223,14 @@ function createMailbox(serverId: string): EmailMailbox {
     void loadThreads("reset");
   }
 
-  async function openLink(accountId: string, messageId: string): Promise<string | null> {
+  async function openLink(accountId: string, messageId: string, drafts: boolean): Promise<LinkedEmailTarget | null> {
     const host = link.host;
     if (!host || !accountById(get().overview, accountId)) return null;
-    const { thread } = await host.locate({ accountId, messageId });
+    const { thread, draft } = await host.locate({ accountId, messageId });
     const overview = get().overview;
     if (!thread || !overview) return null;
-    const target = toItem(thread);
+    const target = toItem((drafts ? draft : undefined) ?? thread);
+    if (drafts && isDraftsFolder(overview, accountId, target.folderPath)) return { kind: "draft", item: target };
     const inInbox = roleFolder(overview, accountId, "inbox")?.path === target.folderPath;
     set({
       place: inInbox ? INBOX_PLACE : { kind: "folder", accountId, path: target.folderPath },
@@ -1172,9 +1250,9 @@ function createMailbox(serverId: string): EmailMailbox {
             target.refs.some((own) => own.folderPath === ref.folderPath && own.uid === ref.uid),
           )),
     );
-    if (listed) return listed.key;
+    if (listed) return { kind: "thread", key: listed.key };
     set({ threads: newestFirst([...get().threads, target]), keptUnread: target.key });
-    return target.key;
+    return { kind: "thread", key: target.key };
   }
 
   function leaveRemovedPlace(removed: (place: EmailPlace) => boolean): void {
@@ -1323,6 +1401,7 @@ function createMailbox(serverId: string): EmailMailbox {
       showOverview();
       if (overview.sync) syncStatus = overview.sync;
       showSync();
+      warnMissingCopies(overview);
       const effective = get().overview;
       if (effective && !placeExists(effective, get().place)) {
         setPlace(INBOX_PLACE);

@@ -47,6 +47,8 @@ export const messages = {
     other: "{amount} serveurs ont des crédits",
   },
   "mobile.settings.credits.yours": "Compte personnel",
+  "mobile.settings.credits.activity.license": "Crédits de licence",
+  "mobile.settings.credits.activity.licenseExpired": "Crédits de licence expirés",
   "mobile.settings.credits.move.serverHas": { one: "{name} a {amount} crédit", other: "{name} a {amount} crédits" },
   "mobile.settings.credits.move.from": "De",
   "mobile.settings.credits.move.to": "Vers",
@@ -89,6 +91,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "« Automatique » utilise la langue du clavier avec lequel vous écrivez, sinon la première langue des réglages de votre téléphone qu’elle prend en charge.",
   "mobile.settings.dictation.serviceFooter": "Avec « Automatique », le service vocal détecte la langue.",
+  "mobile.settings.dictation.modelFooter":
+    "Avec « Automatique », le modèle détecte la langue. Si vous choisissez une langue, ce que vous dites dans d’autres langues peut aussi être écrit dans celle-ci.",
   "mobile.settings.dictation.automatic": "Automatique",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} est utilisé pour la reconnaissance vocale. Il n’utilise pas la langue de dictée. Pour dicter dans cette langue, utilisez la reconnaissance du téléphone.",
@@ -226,14 +230,8 @@ export const messages = {
   "mobile.settings.notifications.level.all": "Toute l’activité",
   "mobile.settings.notifications.level.needsMe": "Seulement quand on a besoin de moi",
   "mobile.settings.notifications.level.nothing": "Rien",
-  "mobile.settings.notifications.mute": "Silence",
   "mobile.settings.notifications.mute.off": "Désactivé",
-  "mobile.settings.notifications.mute.for15Minutes": "Pendant 15 minutes",
   "mobile.settings.notifications.mute.for1Hour": "Pendant 1 heure",
-  "mobile.settings.notifications.mute.for3Hours": "Pendant 3 heures",
-  "mobile.settings.notifications.mute.for8Hours": "Pendant 8 heures",
-  "mobile.settings.notifications.mute.for24Hours": "Pendant 24 heures",
-  "mobile.settings.notifications.mute.untilTurnedOn": "Jusqu’à ce que je le réactive",
   "mobile.settings.notifications.mute.until": "Jusqu’à {time}",
   "mobile.settings.notifications.serverFooter":
     "Les événements de ce serveur qui notifient ce téléphone. L’app de bureau a ses propres réglages.",
@@ -254,13 +252,46 @@ export const messages = {
   "mobile.settings.notifications.levelsFooter": "Touchez à nouveau le niveau d’un agent pour qu’il suive le serveur.",
   "mobile.settings.notifications.agentsUnsupported": "Mettez à jour OpenBot sur ce serveur pour choisir des agents.",
   "mobile.settings.notifications.agentsOffline": "Les agents s’affichent quand ce serveur est en ligne.",
-  "mobile.settings.notifications.scopeFooter":
-    "Vos choix s’appliquent sur tous vos appareils. Le silence ne s’applique qu’à ce téléphone.",
   "mobile.settings.notifications.channel": "Notifications des agents ({sound})",
   "mobile.settings.notifications.channelSilent": "Notifications des agents (sans son)",
+  "mobile.settings.notifications.soundAndPreview": "Son et aperçu",
+  "mobile.settings.notifications.scopeFooter":
+    "Vos choix s’appliquent à tous vos appareils. Une pause ne concerne que ce téléphone.",
+  "mobile.settings.notificationRules.notifyAbout": "Me notifier pour",
+  "mobile.settings.notificationRules.notifyAboutFooter": "S’applique à tout, sur tous vos appareils.",
+  "mobile.settings.notificationRules.level.allHint": "Réponses, résultats, messages et quand un agent a besoin de moi",
+  "mobile.settings.notificationRules.level.nothingHint": "Silence, sauf pour les exceptions ci-dessous",
+  "mobile.settings.notificationRules.chooseKinds": "Choisir les types",
+  "mobile.settings.notificationRules.chooseKindsHint": "Activer ou désactiver chaque type de notification",
+  "mobile.settings.notificationRules.kindCount": "{on} types sur {total}",
+  "mobile.settings.notificationRules.pause": "Pause",
+  "mobile.settings.notificationRules.paused": "En pause",
+  "mobile.settings.notificationRules.pausedUntil": "En pause jusqu’à {time}",
+  "mobile.settings.notificationRules.pausedFooter": "Rien n’arrive d’ici là.",
+  "mobile.settings.notificationRules.exceptionsFooter":
+    "Seulement pour un serveur, un agent ou un canal qui doit être différent.",
+  "mobile.settings.notificationRules.updateForPause":
+    "Mettez à jour OpenBot sur {servers}. D’ici là, ce choix n’y fonctionne pas entièrement.",
+  "mobile.settings.notificationRules.phoneTitle": "Téléphone et montre",
+  "mobile.settings.notificationRules.phoneSend": "Envoyer à mon téléphone et ma montre",
+  "mobile.settings.notificationRules.phoneAlways": "Toujours",
+  "mobile.settings.notificationRules.phoneNever": "Jamais",
+  "mobile.settings.notificationRules.phoneAfterSeconds": {
+    one: "Après {count} seconde d’absence",
+    many: "Après {count} de secondes d’absence",
+    other: "Après {count} secondes d’absence",
+  },
+  "mobile.settings.notificationRules.phoneAfterMinutes": {
+    one: "Après {count} minute d’absence",
+    many: "Après {count} de minutes d’absence",
+    other: "Après {count} minutes d’absence",
+  },
+  "mobile.settings.notificationRules.phoneAwayDetail":
+    "Silencieux quand vous utilisez votre ordinateur. Ils reçoivent les notifications quand vous vous en éloignez.",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "En même temps que sur votre ordinateur.",
+  "mobile.settings.notificationRules.phoneNeverDetail": "Votre téléphone et votre montre restent silencieux.",
   "mobile.settings.notificationRules.needsTitle": "Quand un agent a besoin de moi",
   "mobile.settings.notificationRules.updatesTitle": "Nouvelles",
-  "mobile.settings.notificationRules.updatesFooter": "Vos choix s’appliquent à tous vos appareils.",
   "mobile.settings.notificationRules.kind.input": "Questions",
   "mobile.settings.notificationRules.kind.approval": "Approbations",
   "mobile.settings.notificationRules.kind.signIn": "Demandes de connexion",
@@ -279,60 +310,21 @@ export const messages = {
   "mobile.settings.notificationRules.channels": "Canaux",
   "mobile.settings.notificationRules.offline": "Hors ligne",
   "mobile.settings.notificationRules.loadFailed": "Impossible de charger les réglages de notifications de {server}.",
-  "mobile.settings.notificationRules.devicesTitle": "Entre appareils",
-  "mobile.settings.notificationRules.awayOnly": "Envoyer sur mon téléphone seulement en mon absence",
-  "mobile.settings.notificationRules.awayAfter": "Absent après",
-  "mobile.settings.notificationRules.away.seconds30": "30 secondes",
-  "mobile.settings.notificationRules.away.minutes1": "1 minute",
-  "mobile.settings.notificationRules.away.minutes2": "2 minutes",
-  "mobile.settings.notificationRules.away.minutes5": "5 minutes",
-  "mobile.settings.notificationRules.away.minutes10": "10 minutes",
   "mobile.settings.notificationRules.phoneMuteTitle": "En sourdine sur ce téléphone",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Vous avez réglé ces mises en sourdine plus tôt. Elles ne s’appliquent qu’à ce téléphone. Réglez une nouvelle sourdine dans « Exceptions ».",
+    "Vous avez réglé ces mises en sourdine plus tôt. Elles ne s’appliquent qu’à ce téléphone. Réglez une nouvelle pause dans « Exceptions ».",
   "mobile.settings.notificationRules.legacyTitle": "Serveurs plus anciens",
   "mobile.settings.notificationRules.head.agent": "Agent sur {server}",
   "mobile.settings.notificationRules.head.server": "Serveur",
   "mobile.settings.notificationRules.head.channel": "Canal sur {server}",
   "mobile.settings.notificationRules.level.default": "Utiliser le réglage par défaut",
-  "mobile.settings.notificationRules.level.all": "Tout",
-  "mobile.settings.notificationRules.level.needsMe": "Me concerne",
   "mobile.settings.notificationRules.level.needsMeHint":
     "Questions, approbations, connexions et passages du navigateur",
-  "mobile.settings.notificationRules.level.nothing": "Rien",
-  "mobile.settings.notificationRules.level.custom": "Personnalisé",
-  "mobile.settings.notificationRules.level.customHint": "Choisissez chaque type",
-  "mobile.settings.notificationRules.defaultFooter":
-    "Le réglage par défaut suit vos choix principaux de notifications.",
-  "mobile.settings.notificationRules.defaultFromServer":
-    "Le réglage par défaut suit l’exception de ce serveur : {summary}.",
-  "mobile.settings.notificationRules.sendTo": "Envoyer à",
   "mobile.settings.notificationRules.computer": "Ordinateur",
   "mobile.settings.notificationRules.phone": "Téléphone",
-  "mobile.settings.notificationRules.sendToFooter.agent":
-    "Uniquement pour cet agent. Les autres agents utilisent le choix de « Entre appareils ».",
-  "mobile.settings.notificationRules.sendToFooter.server":
-    "Uniquement pour ce serveur. Les autres serveurs utilisent le choix de « Entre appareils ».",
-  "mobile.settings.notificationRules.sendToFooter.channel":
-    "Uniquement pour ce canal. Les autres canaux utilisent le choix de « Entre appareils ».",
   "mobile.settings.notificationRules.mute.untilTomorrow": "Jusqu’à demain",
-  "mobile.settings.notificationRules.muteFooter.agent":
-    "La sourdine arrête pendant un temps les notifications de cet agent sur tous vos appareils.",
-  "mobile.settings.notificationRules.muteFooter.server":
-    "La sourdine arrête pendant un temps les notifications de ce serveur sur tous vos appareils.",
-  "mobile.settings.notificationRules.muteFooter.channel":
-    "La sourdine arrête pendant un temps les notifications de ce canal sur tous vos appareils.",
-  "mobile.settings.notificationRules.muteExempt": "Les questions et les approbations vous parviennent toujours.",
-  "mobile.settings.notificationRules.footerMutedUntil": "En sourdine jusqu’à {time}.",
-  "mobile.settings.notificationRules.footerMutedForever": "En sourdine jusqu’à ce que vous la désactiviez.",
-  "mobile.settings.notificationRules.note.agent": "Aussi dans les réglages de l’agent.",
-  "mobile.settings.notificationRules.note.server":
-    "Les agents de ce serveur utilisent ce choix, sauf s’ils ont le leur.",
   "mobile.settings.notificationRules.remove": "Supprimer l’exception",
   "mobile.settings.notificationRules.removeFooter": "{name} utilise de nouveau le réglage par défaut.",
-  "mobile.settings.notificationRules.summary.more": "{kinds} +{more}",
-  "mobile.settings.notificationRules.summary.mutedUntil": "En sourdine jusqu’à {time}",
-  "mobile.settings.notificationRules.summary.mutedForever": "En sourdine jusqu’à nouvel ordre",
   "mobile.settings.notificationRules.summary.onlyDevice": "{device} uniquement",
   "mobile.settings.notificationRules.summary.noDevices": "Aucun appareil",
   "mobile.settings.notificationRules.editorOffline":
@@ -519,6 +511,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Aucun modèle ici ne connaît bien toutes vos langues.",
   "mobile.settings.voice.models.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice est activé. Quand un serveur le prend en charge, les conversations vocales avec un agent utilisent GPT Live Voice et non cette voix de réponse. Pour y utiliser la voix de réponse, désactivez GPT Live Voice dans Réglages > Voix.",
   "mobile.settings.voice.models.gradeUnknown": "dépend du serveur",
   "mobile.settings.voice.models.notSupported": "non pris en charge",
   "mobile.settings.voice.models.allLanguages": "Toutes",
@@ -563,10 +557,13 @@ export const messages = {
     "Moins d’erreurs que Parakeet v3, dans les mêmes 25 langues européennes.",
   "mobile.settings.voice.models.description.zipformerThai": "Thaï uniquement. Petit et rapide.",
   "mobile.settings.voice.models.description.lomasubOpen": "Thaï uniquement. Moins d’erreurs que Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 langues, avec un téléchargement léger pour chacune. Détecte la langue parlée, ou vous pouvez en choisir une.",
   "mobile.settings.voice.models.description.senseVoice": "Chinois, cantonais, japonais, coréen et anglais. Rapide.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Plus de 90 langues. Envoie votre voix à ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen":
@@ -599,6 +596,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Hors ligne",
   "mobile.settings.voice.gptLive.status.update": "Nécessite un OpenBot plus récent sur son ordinateur",
   "mobile.settings.voice.gptLive.status.signIn": "Connectez-vous à Codex avec ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "Dans une conversation vocale avec un agent, Gemini Live Voice écoute et parle à la place de ce téléphone. Il utilise la clé API Gemini du serveur, et Google facture le propriétaire de la clé. Votre voix passe entre ce téléphone et Google, et Google prononce les réponses de l’agent. Les autres serveurs utilisent la voix de ce téléphone.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Un propriétaire ou un admin enregistre la clé API Gemini dans les réglages du serveur d’OpenBot sur un ordinateur.",
+  "mobile.settings.voice.geminiLive.status.key": "Nécessite une clé API Gemini",
   "mobile.settings.voice.server.title": "Serveur vocal",
   "mobile.settings.voice.server.footer":
     "Votre propre serveur avec les routes /v1/audio d’OpenAI, comme Speaches ou Kokoro-FastAPI, comme sur l’ordinateur. OpenBot envoie vos enregistrements et le texte des réponses uniquement à son adresse, et le téléphone doit pouvoir la joindre, par exemple sur le même réseau.",
@@ -630,6 +633,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Valeurs par défaut",
   "mobile.settings.agents.on": "Activé",
   "mobile.settings.agents.off": "Désactivé",
+  "mobile.settings.agents.viewOnly": "Lecture seule",
+  "mobile.settings.agents.full": "Complet",
   "mobile.settings.agents.count": "Activé pour {on} sur {total}",
   "mobile.settings.agents.followDefault": "Par défaut ({value})",
   "mobile.settings.agents.default": "Par défaut",
@@ -718,6 +723,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Envoyer un message à {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Message pour {name}",
   "mobile.settings.shortcuts.card.talk": "Parler à {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dicter à {name}",
   "mobile.settings.shortcuts.changeAgent": "Changer d’agent",
   "mobile.settings.shortcuts.chooseAgent": "Choisissez l’agent qu’utilisent les raccourcis.",
   "mobile.settings.shortcuts.unavailable": "Agent indisponible",
@@ -726,6 +732,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Parler à l’agent",
   "mobile.settings.shortcuts.talk.detail": "Lance une conversation vocale avec {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Lance une conversation vocale",
+  "mobile.settings.shortcuts.dictate.title": "Dicter à l’agent",
+  "mobile.settings.shortcuts.dictate.detail": "Enregistre un message pour {name}. Appuyez à nouveau pour l’envoyer.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Enregistre un message. Appuyez à nouveau pour l’envoyer.",
   "mobile.settings.shortcuts.message.title": "Envoyer un message",
   "mobile.settings.shortcuts.message.detail": "Envoie à {name} sans ouvrir l’app",
   "mobile.settings.shortcuts.message.detailAny": "Envoie un message sans ouvrir l’app",
@@ -736,6 +745,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Tous les agents, avec boutons de voix et de message",
   "mobile.settings.shortcuts.talk.description":
     "Lance une conversation vocale avec l’agent choisi dans OpenBot, Réglages > Raccourcis.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Enregistre un message pour l’agent choisi dans OpenBot, Réglages > Raccourcis. Relancez-le pour arrêter et envoyer.",
   "mobile.settings.shortcuts.message.description":
     "Envoie un message à l’agent choisi dans OpenBot, Réglages > Raccourcis. L’app ne s’ouvre pas.",
   "mobile.settings.shortcuts.open.description":
@@ -759,6 +770,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Ouvrir le chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot n’a pas pu lancer la conversation vocale.",
   "mobile.settings.shortcuts.voice.noVoice": "Configurez la conversation vocale dans OpenBot, Réglages > Voix.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot n’a pas pu lancer la dictée.",
+  "mobile.settings.shortcuts.dictate.inCall": "Terminez d’abord la conversation vocale, puis dictez.",
   "mobile.settings.invite.title": "Inviter des amis",
   "mobile.settings.invite.heading": "Un billet. Un ami.",
   "mobile.settings.invite.subtitle": "Détachez le talon le long de la ligne pour partager votre invitation.",
@@ -820,7 +833,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Les conversations vocales dans {car} restent désactivées tant que vous n’avez pas enregistré votre voix avec le micro de la voiture. Ce micro entend votre voix autrement que le téléphone, donc OpenBot garde un enregistrement séparé pour la voiture.",
   "mobile.settings.voice.carPlay.connect":
-    "Connectez ce téléphone à {car} pour enregistrer avec le micro de la voiture. Faites-le à l’arrêt.",
+    "Connectez ce téléphone à {car} et ouvrez OpenBot sur l’écran de la voiture. Enregistrez ensuite ici avec le micro de la voiture, à l’arrêt.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Les conversations vocales dans {car} restent désactivées jusqu’à ce que vous enregistriez à nouveau votre voix dans la voiture.",
 } as const satisfies PartialTranslation<typeof source>;

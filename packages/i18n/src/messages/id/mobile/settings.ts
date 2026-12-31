@@ -172,6 +172,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Otomatis menggunakan bahasa papan ketik Anda, lalu bahasa pertama yang didukung dalam pengaturan ponsel.",
   "mobile.settings.dictation.serviceFooter": "Otomatis mengizinkan layanan suara mendeteksi bahasanya.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatis mengizinkan model mendeteksi bahasanya. Jika Anda memilih satu bahasa, ucapan dalam bahasa lain juga bisa ditulis dalam bahasa itu.",
   "mobile.settings.dictation.automatic": "Otomatis",
   "mobile.settings.dictation.otherEngineInUse":
     "Pengenalan ucapan menggunakan {model}. Model ini tidak menggunakan pengaturan Bahasa dikte. Untuk mendikte dalam bahasa ini, gunakan Pengenal ucapan ponsel.",
@@ -307,14 +309,8 @@ export const messages = {
   "mobile.settings.notifications.level.all": "Semua aktivitas",
   "mobile.settings.notifications.level.needsMe": "Hanya saat perlu bantuan saya",
   "mobile.settings.notifications.level.nothing": "Tidak ada",
-  "mobile.settings.notifications.mute": "Bisukan",
   "mobile.settings.notifications.mute.off": "Nonaktif",
-  "mobile.settings.notifications.mute.for15Minutes": "Selama 15 menit",
   "mobile.settings.notifications.mute.for1Hour": "Selama 1 jam",
-  "mobile.settings.notifications.mute.for3Hours": "Selama 3 jam",
-  "mobile.settings.notifications.mute.for8Hours": "Selama 8 jam",
-  "mobile.settings.notifications.mute.for24Hours": "Selama 24 jam",
-  "mobile.settings.notifications.mute.untilTurnedOn": "Hingga saya aktifkan kembali",
   "mobile.settings.notifications.mute.until": "Hingga {time}",
   "mobile.settings.notifications.serverFooter":
     "Peristiwa dari server ini yang memicu notifikasi di ponsel ini. Aplikasi desktop memiliki pengaturan sendiri.",
@@ -335,13 +331,37 @@ export const messages = {
   "mobile.settings.notifications.levelsFooter": "Ketuk lagi tingkat notifikasi agen untuk mengikuti pengaturan server.",
   "mobile.settings.notifications.agentsUnsupported": "Perbarui OpenBot di server ini untuk memilih agen.",
   "mobile.settings.notifications.agentsOffline": "Agen muncul saat server ini online.",
-  "mobile.settings.notifications.scopeFooter":
-    "Pilihan Anda berlaku di semua perangkat Anda. Pembisuan hanya berlaku di ponsel ini.",
   "mobile.settings.notifications.channel": "Notifikasi agen ({sound})",
   "mobile.settings.notifications.channelSilent": "Notifikasi agen (tanpa suara)",
+  "mobile.settings.notifications.soundAndPreview": "Suara dan pratinjau",
+  "mobile.settings.notifications.scopeFooter":
+    "Pilihan Anda berlaku di semua perangkat. Jeda hanya berlaku untuk ponsel ini.",
+  "mobile.settings.notificationRules.notifyAbout": "Beri tahu saya tentang",
+  "mobile.settings.notificationRules.notifyAboutFooter": "Berlaku untuk semuanya, di semua perangkat Anda.",
+  "mobile.settings.notificationRules.level.allHint": "Balasan, hasil, pesan, dan saat agen membutuhkan saya",
+  "mobile.settings.notificationRules.level.nothingHint": "Senyap, kecuali pengecualian di bawah",
+  "mobile.settings.notificationRules.chooseKinds": "Pilih jenis",
+  "mobile.settings.notificationRules.chooseKindsHint": "Aktifkan atau nonaktifkan setiap jenis notifikasi",
+  "mobile.settings.notificationRules.kindCount": "{on} dari {total} jenis",
+  "mobile.settings.notificationRules.pause": "Jeda",
+  "mobile.settings.notificationRules.paused": "Dijeda",
+  "mobile.settings.notificationRules.pausedUntil": "Dijeda hingga {time}",
+  "mobile.settings.notificationRules.pausedFooter": "Tidak ada yang masuk sampai saat itu.",
+  "mobile.settings.notificationRules.exceptionsFooter": "Hanya untuk server, agen, atau saluran yang harus berbeda.",
+  "mobile.settings.notificationRules.updateForPause":
+    "Perbarui OpenBot di {servers}. Sampai saat itu, pilihan ini belum berfungsi penuh di sana.",
+  "mobile.settings.notificationRules.phoneTitle": "Ponsel dan jam tangan",
+  "mobile.settings.notificationRules.phoneSend": "Kirim ke ponsel dan jam tangan saya",
+  "mobile.settings.notificationRules.phoneAlways": "Selalu",
+  "mobile.settings.notificationRules.phoneNever": "Tidak pernah",
+  "mobile.settings.notificationRules.phoneAfterSeconds": { other: "Setelah {count} detik pergi" },
+  "mobile.settings.notificationRules.phoneAfterMinutes": { other: "Setelah {count} menit pergi" },
+  "mobile.settings.notificationRules.phoneAwayDetail":
+    "Senyap saat Anda memakai komputer. Notifikasi masuk saat Anda meninggalkannya.",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "Bersamaan dengan komputer Anda.",
+  "mobile.settings.notificationRules.phoneNeverDetail": "Ponsel dan jam tangan Anda tetap senyap.",
   "mobile.settings.notificationRules.needsTitle": "Saat agen memerlukan saya",
   "mobile.settings.notificationRules.updatesTitle": "Pembaruan",
-  "mobile.settings.notificationRules.updatesFooter": "Pilihan Anda berlaku di semua perangkat Anda.",
   "mobile.settings.notificationRules.kind.input": "Pertanyaan",
   "mobile.settings.notificationRules.kind.approval": "Persetujuan",
   "mobile.settings.notificationRules.kind.signIn": "Permintaan masuk",
@@ -360,58 +380,21 @@ export const messages = {
   "mobile.settings.notificationRules.channels": "Saluran",
   "mobile.settings.notificationRules.offline": "Offline",
   "mobile.settings.notificationRules.loadFailed": "Gagal memuat pengaturan notifikasi {server}.",
-  "mobile.settings.notificationRules.devicesTitle": "Antarperangkat",
-  "mobile.settings.notificationRules.awayOnly": "Kirim ke ponsel hanya saat saya pergi",
-  "mobile.settings.notificationRules.awayAfter": "Anggap pergi setelah",
-  "mobile.settings.notificationRules.away.seconds30": "30 detik",
-  "mobile.settings.notificationRules.away.minutes1": "1 menit",
-  "mobile.settings.notificationRules.away.minutes2": "2 menit",
-  "mobile.settings.notificationRules.away.minutes5": "5 menit",
-  "mobile.settings.notificationRules.away.minutes10": "10 menit",
   "mobile.settings.notificationRules.phoneMuteTitle": "Dibisukan di ponsel ini",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Anda pernah mengatur pembisuan ini. Pengaturan hanya berlaku di ponsel ini. Atur pembisuan baru di Pengecualian.",
+    "Anda pernah mengatur pembisuan ini. Pengaturan hanya berlaku di ponsel ini. Atur jeda baru di Pengecualian.",
   "mobile.settings.notificationRules.legacyTitle": "Server lama",
   "mobile.settings.notificationRules.head.agent": "Agen di {server}",
   "mobile.settings.notificationRules.head.server": "Server",
   "mobile.settings.notificationRules.head.channel": "Saluran di {server}",
   "mobile.settings.notificationRules.level.default": "Gunakan bawaan",
-  "mobile.settings.notificationRules.level.all": "Semua",
-  "mobile.settings.notificationRules.level.needsMe": "Perlu saya",
   "mobile.settings.notificationRules.level.needsMeHint":
     "Pertanyaan, persetujuan, permintaan masuk, dan penyerahan kendali browser",
-  "mobile.settings.notificationRules.level.nothing": "Tidak ada",
-  "mobile.settings.notificationRules.level.custom": "Khusus",
-  "mobile.settings.notificationRules.level.customHint": "Pilih tiap jenis",
-  "mobile.settings.notificationRules.defaultFooter": "Bawaan mengikuti pilihan notifikasi utama Anda.",
-  "mobile.settings.notificationRules.defaultFromServer": "Bawaan mengikuti pengecualian server ini: {summary}.",
-  "mobile.settings.notificationRules.sendTo": "Kirim ke",
   "mobile.settings.notificationRules.computer": "Komputer",
   "mobile.settings.notificationRules.phone": "Ponsel",
-  "mobile.settings.notificationRules.sendToFooter.agent":
-    "Hanya untuk agen ini. Agen lain menggunakan pilihan di Antarperangkat.",
-  "mobile.settings.notificationRules.sendToFooter.server":
-    "Hanya untuk server ini. Server lain menggunakan pilihan di Antarperangkat.",
-  "mobile.settings.notificationRules.sendToFooter.channel":
-    "Hanya untuk saluran ini. Saluran lain menggunakan pilihan di Antarperangkat.",
   "mobile.settings.notificationRules.mute.untilTomorrow": "Hingga besok",
-  "mobile.settings.notificationRules.muteFooter.agent":
-    "Bisukan menghentikan notifikasi dari agen ini untuk sementara di semua perangkat Anda.",
-  "mobile.settings.notificationRules.muteFooter.server":
-    "Bisukan menghentikan notifikasi dari server ini untuk sementara di semua perangkat Anda.",
-  "mobile.settings.notificationRules.muteFooter.channel":
-    "Bisukan menghentikan notifikasi dari saluran ini untuk sementara di semua perangkat Anda.",
-  "mobile.settings.notificationRules.muteExempt": "Pertanyaan dan permintaan persetujuan tetap sampai kepada Anda.",
-  "mobile.settings.notificationRules.footerMutedUntil": "Dibisukan hingga {time}.",
-  "mobile.settings.notificationRules.footerMutedForever": "Dibisukan hingga Anda mengaktifkannya kembali.",
-  "mobile.settings.notificationRules.note.agent": "Juga tersedia di pengaturan agen.",
-  "mobile.settings.notificationRules.note.server":
-    "Agen di server ini menggunakan pilihan ini kecuali jika memiliki pengaturan sendiri.",
   "mobile.settings.notificationRules.remove": "Hapus pengecualian",
   "mobile.settings.notificationRules.removeFooter": "{name} kembali menggunakan pengaturan bawaan.",
-  "mobile.settings.notificationRules.summary.more": "{kinds} +{more}",
-  "mobile.settings.notificationRules.summary.mutedUntil": "Dibisukan hingga {time}",
-  "mobile.settings.notificationRules.summary.mutedForever": "Dibisukan hingga Anda mengaktifkannya kembali",
   "mobile.settings.notificationRules.summary.onlyDevice": "Hanya {device}",
   "mobile.settings.notificationRules.summary.noDevices": "Tidak ada perangkat",
   "mobile.settings.notificationRules.editorOffline":
@@ -592,6 +575,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
   "mobile.settings.voice.models.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "Suara langsung GPT aktif. Jika server mendukungnya, percakapan suara dengan agen memakai suara langsung GPT, bukan suara balasan ini. Untuk memakai suara balasan di sana, matikan suara langsung GPT di Pengaturan > Suara.",
   "mobile.settings.voice.models.gradeUnknown": "tergantung server",
   "mobile.settings.voice.models.notSupported": "tidak didukung",
   "mobile.settings.voice.models.allLanguages": "Semua",
@@ -638,10 +623,13 @@ export const messages = {
   "mobile.settings.voice.models.description.zipformerThai": "Hanya bahasa Thai. Kecil dan cepat.",
   "mobile.settings.voice.models.description.lomasubOpen":
     "Hanya bahasa Thai. Lebih sedikit kesalahan daripada Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 bahasa dengan unduhan kecil per bahasa. Mendeteksi bahasa yang diucapkan, atau Anda dapat memilihnya.",
   "mobile.settings.voice.models.description.senseVoice": "Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris. Cepat.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Lebih dari 90 bahasa. Mengirim ucapan Anda ke ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Berjalan di server suara Anda sendiri, seperti Whisper.",
@@ -671,6 +659,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Offline",
   "mobile.settings.voice.gptLive.status.update": "Memerlukan OpenBot yang lebih baru di komputernya",
   "mobile.settings.voice.gptLive.status.signIn": "Masuk ke Codex dengan ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Suara langsung Gemini",
+  "mobile.settings.voice.geminiLive.footer":
+    "Dalam percakapan suara dengan agen, suara langsung Gemini mendengarkan dan berbicara menggantikan ponsel ini. Fitur ini menggunakan kunci API Gemini milik server, dan Google menagih pemilik kunci. Suara Anda dikirim antara ponsel ini dan Google, dan Google mengucapkan balasan agen. Server lain menggunakan suara ponsel ini.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Pemilik atau admin menyimpan kunci API Gemini di Pengaturan Server di OpenBot pada komputer.",
+  "mobile.settings.voice.geminiLive.status.key": "Memerlukan kunci API Gemini",
   "mobile.settings.voice.server.title": "Server suara",
   "mobile.settings.voice.server.footer":
     "Server Anda sendiri dengan rute OpenAI /v1/audio, seperti Speaches atau Kokoro-FastAPI, sama seperti di desktop. OpenBot hanya mengirim rekaman Anda dan teks balasan ke alamat server itu. Ponsel harus dapat menjangkaunya, misalnya melalui jaringan yang sama.",
@@ -701,6 +695,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Pengaturan bawaan",
   "mobile.settings.agents.on": "Aktif",
   "mobile.settings.agents.off": "Nonaktif",
+  "mobile.settings.agents.viewOnly": "Hanya lihat",
+  "mobile.settings.agents.full": "Penuh",
   "mobile.settings.agents.count": "{on} dari {total} aktif",
   "mobile.settings.agents.followDefault": "Bawaan ({value})",
   "mobile.settings.agents.default": "Bawaan",
@@ -788,6 +784,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Kirim pesan ke {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Pesan untuk {name}",
   "mobile.settings.shortcuts.card.talk": "Bicara dengan {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dikte ke {name}",
   "mobile.settings.shortcuts.changeAgent": "Ganti agen",
   "mobile.settings.shortcuts.chooseAgent": "Pilih agen yang digunakan pintasan.",
   "mobile.settings.shortcuts.unavailable": "Agen tidak tersedia",
@@ -796,6 +793,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Bicara dengan Agen",
   "mobile.settings.shortcuts.talk.detail": "Memulai percakapan suara dengan {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Memulai percakapan suara",
+  "mobile.settings.shortcuts.dictate.title": "Dikte ke Agen",
+  "mobile.settings.shortcuts.dictate.detail": "Merekam pesan untuk {name}. Tekan lagi untuk mengirim.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Merekam pesan. Tekan lagi untuk mengirim.",
   "mobile.settings.shortcuts.message.title": "Kirim Pesan",
   "mobile.settings.shortcuts.message.detail": "Mengirim ke {name} tanpa membuka aplikasi",
   "mobile.settings.shortcuts.message.detailAny": "Mengirim pesan tanpa membuka aplikasi",
@@ -806,6 +806,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
   "mobile.settings.shortcuts.talk.description":
     "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Merekam pesan untuk agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Jalankan lagi untuk berhenti dan mengirim.",
   "mobile.settings.shortcuts.message.description":
     "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
   "mobile.settings.shortcuts.open.description":
@@ -829,6 +831,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Buka obrolan",
   "mobile.settings.shortcuts.voice.failed": "OpenBot gagal memulai percakapan suara.",
   "mobile.settings.shortcuts.voice.noVoice": "Siapkan percakapan suara di Pengaturan OpenBot > Suara.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot gagal memulai dikte.",
+  "mobile.settings.shortcuts.dictate.inCall": "Akhiri percakapan suara dahulu, lalu dikte.",
   "mobile.settings.invite.title": "Undang teman",
   "mobile.settings.invite.heading": "Satu tiket. Satu teman.",
   "mobile.settings.invite.subtitle": "Sobek potongan tiket sepanjang garis untuk membagikan undangan Anda.",
@@ -891,7 +895,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam suara dengan mikrofon mobil. Mikrofon mobil menangkap suara Anda secara berbeda dari ponsel sehingga OpenBot menyimpan rekaman terpisah untuk mobil.",
   "mobile.settings.voice.carPlay.connect":
-    "Hubungkan ponsel ini ke {car} untuk merekam dengan mikrofon mobil. Lakukan saat mobil diparkir.",
+    "Hubungkan ponsel ini ke {car} dan buka OpenBot di layar mobil. Lalu rekam di sini dengan mikrofon mobil saat mobil diparkir.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Percakapan suara di {car} tetap nonaktif hingga Anda merekam ulang suara di mobil.",
 } as const satisfies PartialTranslation<typeof source>;

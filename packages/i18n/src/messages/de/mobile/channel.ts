@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "Aufgabe",
   "mobile.channel.task.failed": "Fehlgeschlagen",
   "mobile.channel.task.paused": "Pausiert",
-  "mobile.channel.task.resume": "Fortsetzen",
+  "mobile.channel.task.resume": "Weiter",
   "mobile.channel.task.reassign": "Neu zuweisen",
   "mobile.channel.task.cancel": "Aufgabe abbrechen",
+  "mobile.channel.task.confirmRequest":
+    "Dadurch wird die ganze Anfrage abgebrochen, nicht nur diese Aufgabe. Agenten, die noch daran arbeiten, hören auf, und du kannst sie nicht fortsetzen. Um die übrige Arbeit zu behalten, setze diese Aufgabe fort oder weise sie neu zu.",
   "mobile.channel.task.assignmentLoop":
     "{names} haben diese Aufgabe zu oft untereinander weitergegeben. Sie wurde gestoppt, um eine Schleife zu verhindern.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -60,6 +62,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Dieser Kanal konnte nicht wiederhergestellt werden. Versuche es erneut.",
   "mobile.channel.chat.fallbackName": "Kanal",
   "mobile.channel.chat.deletedNotice": "Gelöschter Kanal. Nur Vorschau.",
+  "mobile.channel.threads.draftNote":
+    "Deine erste Nachricht startet einen neuen Thread. Der Haupt-Chat von {name} ändert sich nicht.",
+  "mobile.channel.threads.archivedNotice": "Archivierter Thread. Stelle ihn wieder her, um zu schreiben.",
+  "mobile.channel.threads.empty": "Noch keine Threads. Tippe auf +, um einen Thread in diesem Kanal zu starten.",
+  "mobile.channel.threads.loadFailed": "Die Threads dieses Kanals konnten nicht geladen werden.",
   "mobile.channel.chat.waitBusy": "Wartet – {name} arbeitet in {channel}",
   "mobile.channel.chat.waitFull": "Wartet – {name} beginnt, wenn eine laufende Aufgabe endet",
   "mobile.channel.chat.waitPlace": "Wartet – {name} beginnt, wenn ein Platz frei ist. Arbeiten gerade: {working}",

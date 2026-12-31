@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "Tüm bakiyeleri göster",
   "mobile.settings.credits.onServers": { one: "{amount} sunucuda kredi var", other: "{amount} sunucuda kredi var" },
   "mobile.settings.credits.yours": "Kişisel hesap",
+  "mobile.settings.credits.activity.license": "Lisans kredileri",
+  "mobile.settings.credits.activity.licenseExpired": "Lisans kredileri sona erdi",
   "mobile.settings.credits.move.serverHas": {
     one: "{name} sunucusunda {amount} kredi var",
     other: "{name} sunucusunda {amount} kredi var",
@@ -90,6 +92,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Otomatik, önce yazdığınız klavyenin dilini, sonra telefon ayarlarınızdaki desteklenen ilk dili kullanır.",
   "mobile.settings.dictation.serviceFooter": "Otomatik'te dili konuşma hizmeti kendisi bulur.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatik seçeneğinde dili model algılar. Bir dil seçerseniz diğer dillerdeki konuşmalar da o dilde yazılabilir.",
   "mobile.settings.dictation.automatic": "Kendiliğinden",
   "mobile.settings.dictation.otherEngineInUse":
     "Konuşma tanıma için {model} kullanılıyor. Bu model dikte için dili kullanmaz. Bu dilde dikte etmek için telefonun tanıyıcısını kullan.",
@@ -224,14 +228,8 @@ export const messages = {
   "mobile.settings.notifications.level.all": "Tüm etkinlikler",
   "mobile.settings.notifications.level.needsMe": "Yalnızca bana ihtiyaç duyduğunda",
   "mobile.settings.notifications.level.nothing": "Hiçbir şey",
-  "mobile.settings.notifications.mute": "Sessize al",
   "mobile.settings.notifications.mute.off": "Kapalı",
-  "mobile.settings.notifications.mute.for15Minutes": "15 dakika boyunca",
   "mobile.settings.notifications.mute.for1Hour": "1 saat boyunca",
-  "mobile.settings.notifications.mute.for3Hours": "3 saat boyunca",
-  "mobile.settings.notifications.mute.for8Hours": "8 saat boyunca",
-  "mobile.settings.notifications.mute.for24Hours": "24 saat boyunca",
-  "mobile.settings.notifications.mute.untilTurnedOn": "Ben tekrar açana kadar",
   "mobile.settings.notifications.mute.until": "{time} saatine kadar",
   "mobile.settings.notifications.serverFooter":
     "Bu sunucunun bu telefona bildirdiği olaylar. Masaüstü uygulamasının kendi ayarları vardır.",
@@ -252,13 +250,44 @@ export const messages = {
   "mobile.settings.notifications.levelsFooter": "Sunucuyu izlemesi için bir ajanın düzeyine yeniden dokun.",
   "mobile.settings.notifications.agentsUnsupported": "Ajanları seçmek için bu sunucudaki OpenBot’u güncelle.",
   "mobile.settings.notifications.agentsOffline": "Bu sunucu çevrimiçi olduğunda ajanlar görünür.",
-  "mobile.settings.notifications.scopeFooter":
-    "Seçimlerin tüm cihazlarında geçerlidir. Sessize alma yalnızca bu telefonda geçerlidir.",
   "mobile.settings.notifications.channel": "Ajan bildirimleri ({sound})",
   "mobile.settings.notifications.channelSilent": "Ajan bildirimleri (sessiz)",
+  "mobile.settings.notifications.soundAndPreview": "Ses ve önizleme",
+  "mobile.settings.notifications.scopeFooter":
+    "Seçimlerin tüm cihazlarında geçerlidir. Duraklatma yalnızca bu telefon için geçerlidir.",
+  "mobile.settings.notificationRules.notifyAbout": "Bana bildir",
+  "mobile.settings.notificationRules.notifyAboutFooter": "Tüm cihazlarında her şey için geçerlidir.",
+  "mobile.settings.notificationRules.level.allHint": "Yanıtlar, sonuçlar, mesajlar ve bir ajan bana ihtiyaç duyduğunda",
+  "mobile.settings.notificationRules.level.nothingHint": "Aşağıdaki istisnalar dışında sessiz",
+  "mobile.settings.notificationRules.chooseKinds": "Türleri seç",
+  "mobile.settings.notificationRules.chooseKindsHint": "Her bildirim türünü aç veya kapat",
+  "mobile.settings.notificationRules.kindCount": "{total} türden {on} tanesi",
+  "mobile.settings.notificationRules.pause": "Duraklat",
+  "mobile.settings.notificationRules.paused": "Duraklatıldı",
+  "mobile.settings.notificationRules.pausedUntil": "{time} saatine kadar duraklatıldı",
+  "mobile.settings.notificationRules.pausedFooter": "O zamana kadar bildirim gelmez.",
+  "mobile.settings.notificationRules.exceptionsFooter":
+    "Yalnızca farklı olması gereken bir sunucu, ajan veya kanal için.",
+  "mobile.settings.notificationRules.updateForPause":
+    "{servers} üzerinde OpenBot'u güncelle. O zamana kadar bu seçim orada tam çalışmaz.",
+  "mobile.settings.notificationRules.phoneTitle": "Telefon ve saat",
+  "mobile.settings.notificationRules.phoneSend": "Telefonuma ve saatime gönder",
+  "mobile.settings.notificationRules.phoneAlways": "Her zaman",
+  "mobile.settings.notificationRules.phoneNever": "Hiçbir zaman",
+  "mobile.settings.notificationRules.phoneAfterSeconds": {
+    one: "{count} saniye uzak kalınca",
+    other: "{count} saniye uzak kalınca",
+  },
+  "mobile.settings.notificationRules.phoneAfterMinutes": {
+    one: "{count} dakika uzak kalınca",
+    other: "{count} dakika uzak kalınca",
+  },
+  "mobile.settings.notificationRules.phoneAwayDetail":
+    "Bilgisayarını kullanırken sessizdir. Başından ayrıldığında bildirim alırlar.",
+  "mobile.settings.notificationRules.phoneAlwaysDetail": "Bilgisayarınla aynı anda.",
+  "mobile.settings.notificationRules.phoneNeverDetail": "Telefonun ve saatin sessiz kalır.",
   "mobile.settings.notificationRules.needsTitle": "Bir ajan bana ihtiyaç duyduğunda",
   "mobile.settings.notificationRules.updatesTitle": "Güncellemeler",
-  "mobile.settings.notificationRules.updatesFooter": "Seçimlerin tüm cihazlarında geçerlidir.",
   "mobile.settings.notificationRules.kind.input": "Sorular",
   "mobile.settings.notificationRules.kind.approval": "Onaylar",
   "mobile.settings.notificationRules.kind.signIn": "Oturum açma istekleri",
@@ -277,56 +306,20 @@ export const messages = {
   "mobile.settings.notificationRules.channels": "Kanallar",
   "mobile.settings.notificationRules.offline": "Çevrimdışı",
   "mobile.settings.notificationRules.loadFailed": "{server} bildirim ayarları yüklenemedi.",
-  "mobile.settings.notificationRules.devicesTitle": "Cihazlar arasında",
-  "mobile.settings.notificationRules.awayOnly": "Telefonuma yalnızca uzaktayken gönder",
-  "mobile.settings.notificationRules.awayAfter": "Şu süreden sonra uzakta",
-  "mobile.settings.notificationRules.away.seconds30": "30 saniye",
-  "mobile.settings.notificationRules.away.minutes1": "1 dakika",
-  "mobile.settings.notificationRules.away.minutes2": "2 dakika",
-  "mobile.settings.notificationRules.away.minutes5": "5 dakika",
-  "mobile.settings.notificationRules.away.minutes10": "10 dakika",
   "mobile.settings.notificationRules.phoneMuteTitle": "Bu telefonda sessiz",
   "mobile.settings.notificationRules.phoneMuteFooter":
-    "Bu sessize almaları daha önce ayarladın. Yalnızca bu telefonda geçerlidir. Yeni sessize almayı “İstisnalar” bölümünde ayarla.",
+    "Bu sessize almaları daha önce ayarladın. Yalnızca bu telefonda geçerlidir. Yeni duraklatmayı “İstisnalar” bölümünde ayarla.",
   "mobile.settings.notificationRules.legacyTitle": "Eski sunucular",
   "mobile.settings.notificationRules.head.agent": "{server} üzerindeki ajan",
   "mobile.settings.notificationRules.head.server": "Sunucu",
   "mobile.settings.notificationRules.head.channel": "{server} üzerindeki kanal",
   "mobile.settings.notificationRules.level.default": "Varsayılanı kullan",
-  "mobile.settings.notificationRules.level.all": "Tümü",
-  "mobile.settings.notificationRules.level.needsMe": "Bana ihtiyaç var",
   "mobile.settings.notificationRules.level.needsMeHint": "Sorular, onaylar, oturum açmalar ve tarayıcı devirleri",
-  "mobile.settings.notificationRules.level.nothing": "Hiçbiri",
-  "mobile.settings.notificationRules.level.custom": "Özel",
-  "mobile.settings.notificationRules.level.customHint": "Her türü seç",
-  "mobile.settings.notificationRules.defaultFooter": "Varsayılan, ana bildirim seçimlerini izler.",
-  "mobile.settings.notificationRules.defaultFromServer": "Varsayılan, bu sunucunun istisnasını izler: {summary}.",
-  "mobile.settings.notificationRules.sendTo": "Gönderilecek yer",
   "mobile.settings.notificationRules.computer": "Bilgisayar",
   "mobile.settings.notificationRules.phone": "Telefon",
-  "mobile.settings.notificationRules.sendToFooter.agent":
-    "Yalnızca bu ajan için. Diğer ajanlar “Cihazlar arasında” seçimini kullanır.",
-  "mobile.settings.notificationRules.sendToFooter.server":
-    "Yalnızca bu sunucu için. Diğer sunucular “Cihazlar arasında” seçimini kullanır.",
-  "mobile.settings.notificationRules.sendToFooter.channel":
-    "Yalnızca bu kanal için. Diğer kanallar “Cihazlar arasında” seçimini kullanır.",
   "mobile.settings.notificationRules.mute.untilTomorrow": "Yarına kadar",
-  "mobile.settings.notificationRules.muteFooter.agent":
-    "Sessize alma, bu ajanın bildirimlerini bir süre tüm cihazlarında durdurur.",
-  "mobile.settings.notificationRules.muteFooter.server":
-    "Sessize alma, bu sunucunun bildirimlerini bir süre tüm cihazlarında durdurur.",
-  "mobile.settings.notificationRules.muteFooter.channel":
-    "Sessize alma, bu kanalın bildirimlerini bir süre tüm cihazlarında durdurur.",
-  "mobile.settings.notificationRules.muteExempt": "Sorular ve onaylar yine de sana ulaşır.",
-  "mobile.settings.notificationRules.footerMutedUntil": "{time} saatine kadar sessiz.",
-  "mobile.settings.notificationRules.footerMutedForever": "Sen yeniden açana kadar sessiz.",
-  "mobile.settings.notificationRules.note.agent": "Ajanın ayarlarında da bulunur.",
-  "mobile.settings.notificationRules.note.server": "Bu sunucudaki ajanlar, kendi seçimleri yoksa bu seçimi kullanır.",
   "mobile.settings.notificationRules.remove": "İstisnayı kaldır",
   "mobile.settings.notificationRules.removeFooter": "{name} yeniden varsayılanı kullanır.",
-  "mobile.settings.notificationRules.summary.more": "{kinds} +{more}",
-  "mobile.settings.notificationRules.summary.mutedUntil": "{time} saatine kadar sessiz",
-  "mobile.settings.notificationRules.summary.mutedForever": "Yeniden açana kadar sessiz",
   "mobile.settings.notificationRules.summary.onlyDevice": "Yalnızca {device}",
   "mobile.settings.notificationRules.summary.noDevices": "Cihaz yok",
   "mobile.settings.notificationRules.editorOffline":
@@ -507,6 +500,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Buradaki hiçbir model tüm dillerinizi iyi bilmiyor.",
   "mobile.settings.voice.models.gradeHelp":
     "Notlar, bir modelin dillerinizin her birini ne kadar iyi bildiğine dair OpenBot tahminidir; A (en iyi) ile C arasındadır. 3 veya daha fazla dilde satır en düşük notu gösterir. Tire, modelin o dili desteklemediği anlamına gelir.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice açık. Sunucu desteklediğinde, bir ajanla yapılan sesli konuşmalar bu yanıt sesini değil GPT Live Voice'u kullanır. Orada yanıt sesini kullanmak için Ayarlar > Ses bölümünden GPT Live Voice'u kapatın.",
   "mobile.settings.voice.models.gradeUnknown": "sunucuya bağlı",
   "mobile.settings.voice.models.notSupported": "desteklenmiyor",
   "mobile.settings.voice.models.allLanguages": "Tümü",
@@ -549,10 +544,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "Aynı 25 Avrupa dilinde Parakeet v3'ten daha az hata.",
   "mobile.settings.voice.models.description.zipformerThai": "Yalnızca Tayca. Küçük ve hızlı.",
   "mobile.settings.voice.models.description.lomasubOpen": "Yalnızca Tayca. Zipformer Thai'den daha az hata.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 dil, dil başına küçük indirme. Konuşulan dili bulur veya bir dil seçebilirsiniz.",
   "mobile.settings.voice.models.description.senseVoice": "Çince, Kantonca, Japonca, Korece ve İngilizce. Hızlı.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90'dan fazla dil. Konuşmanızı ElevenLabs'e gönderir.",
   "mobile.settings.voice.models.description.serverListen": "Kendi ses sunucunuzda çalışır, örneğin Whisper.",
@@ -582,6 +580,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Çevrimdışı",
   "mobile.settings.voice.gptLive.status.update": "Bilgisayarında daha yeni bir OpenBot gerekiyor",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT ile Codex'te oturum açın",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "Bir ajanla sesli konuşmada Gemini Live Voice bu telefonun yerine dinler ve konuşur. Sunucunun Gemini API anahtarını kullanır ve Google ücreti anahtarın sahibinden alır. Sesiniz bu telefon ile Google arasında gider ve Google ajanın yanıtlarını seslendirir. Diğer sunucular bu telefonun sesini kullanır.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Sahip veya yönetici, Gemini API anahtarını bilgisayardaki OpenBot'un sunucu ayarlarında kaydeder.",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API anahtarı gerekiyor",
   "mobile.settings.voice.server.title": "Ses sunucusu",
   "mobile.settings.voice.server.footer":
     "Masaüstündeki gibi Speaches veya Kokoro-FastAPI gibi OpenAI /v1/audio yollarına sahip kendi sunucunuz. OpenBot kayıtlarınızı ve yanıt metnini yalnızca onun adresine gönderir; telefonun bu adrese, örneğin aynı ağda, erişebilmesi gerekir.",
@@ -612,6 +616,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Varsayılanlar",
   "mobile.settings.agents.on": "Açık",
   "mobile.settings.agents.off": "Kapalı",
+  "mobile.settings.agents.viewOnly": "Salt okunur",
+  "mobile.settings.agents.full": "Tam",
   "mobile.settings.agents.count": "{total} içinden {on} açık",
   "mobile.settings.agents.followDefault": "Varsayılan ({value})",
   "mobile.settings.agents.default": "Varsayılan",
@@ -699,6 +705,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Mesaj gönder: {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Mesaj: {name}",
   "mobile.settings.shortcuts.card.talk": "Sesli konuş: {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dikte et: {name}",
   "mobile.settings.shortcuts.changeAgent": "Ajanı değiştir",
   "mobile.settings.shortcuts.chooseAgent": "Kestirmelerin kullandığı ajanı seç.",
   "mobile.settings.shortcuts.unavailable": "Ajan kullanılamıyor",
@@ -707,6 +714,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Ajanla konuş",
   "mobile.settings.shortcuts.talk.detail": "Sesli konuşma başlatır: {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Sesli konuşma başlatır",
+  "mobile.settings.shortcuts.dictate.title": "Ajana dikte et",
+  "mobile.settings.shortcuts.dictate.detail": "{name} için bir mesaj kaydeder. Göndermek için yeniden basın.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Bir mesaj kaydeder. Göndermek için yeniden basın.",
   "mobile.settings.shortcuts.message.title": "Mesaj gönder",
   "mobile.settings.shortcuts.message.detail": "Uygulamayı açmadan gönderir: {name}",
   "mobile.settings.shortcuts.message.detailAny": "Uygulamayı açmadan mesaj gönderir",
@@ -717,6 +727,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Tüm ajanlar, ses ve mesaj düğmeleriyle",
   "mobile.settings.shortcuts.talk.description":
     "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajanla sesli konuşma başlatır.",
+  "mobile.settings.shortcuts.dictate.description":
+    "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğiniz ajan için bir mesaj kaydeder. Durdurup göndermek için yeniden çalıştırın.",
   "mobile.settings.shortcuts.message.description":
     "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajana mesaj gönderir. Uygulama açılmaz.",
   "mobile.settings.shortcuts.open.description":
@@ -740,6 +752,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Sohbeti aç",
   "mobile.settings.shortcuts.voice.failed": "OpenBot sesli konuşmayı başlatamadı.",
   "mobile.settings.shortcuts.voice.noVoice": "Sesli konuşmayı OpenBot Ayarlar > Ses bölümünde ayarlayın.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot dikteyi başlatamadı.",
+  "mobile.settings.shortcuts.dictate.inCall": "Önce sesli konuşmayı bitirin, sonra dikte edin.",
   "mobile.settings.invite.title": "Arkadaşlarını davet et",
   "mobile.settings.invite.heading": "Bir bilet. Bir arkadaş.",
   "mobile.settings.invite.subtitle": "Davetini paylaşmak için koçanı çizgi boyunca kopar.",
@@ -800,7 +814,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Sesini araba mikrofonuyla kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır. Araba mikrofonu sesini telefondan farklı duyar, bu yüzden OpenBot araba için ayrı bir kayıt tutar.",
   "mobile.settings.voice.carPlay.connect":
-    "Araba mikrofonuyla kaydetmek için bu telefonu {car} ile bağla. Bunu araba park hâlindeyken yap.",
+    "Bu telefonu {car} ile bağla ve araba ekranında OpenBot'u aç. Ardından araba park hâlindeyken burada araba mikrofonuyla kaydet.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Sesini arabada yeniden kaydedene kadar {car} üzerindeki sesli konuşmalar kapalı kalır.",
 } as const satisfies PartialTranslation<typeof source>;

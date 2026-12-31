@@ -1,8 +1,8 @@
-import { cloudSpeechModel, PARAKEET_TDT_LANGUAGES, SPEECH_LANGUAGES } from "@openbot/contracts/ipc";
+import { cloudSpeechModel, PARAKEET_TDT_LANGUAGES, SPEECH_LANGUAGES, TINYASR_LANGUAGES } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
-import { phoneLanguages } from "@/shared/lib/phone-languages";
+import { phoneLanguageCodes } from "@/shared/lib/phone-languages";
 import type { ModelDownload } from "./model-download";
-import { localModelOf } from "./recognition-models";
+import { localModelOf, localRecognitionSupported } from "./recognition-models";
 import { supertonicModel } from "./supertonic-model";
 import {
   ELEVENLABS_SPEECH_MODEL_IDS,
@@ -168,6 +168,34 @@ const WIDE = [
   ]),
 ];
 const MAJOR = ["en", "es", "fr", "de", "it", "pt", "pl", "nl", "ru", "uk", "ja", "ko", "zh"];
+const WHISPER_TURBO_WEAK = [
+  "af",
+  "am",
+  "be",
+  "bn",
+  "cy",
+  "fa",
+  "gu",
+  "hi",
+  "hy",
+  "ka",
+  "km",
+  "kn",
+  "lo",
+  "ml",
+  "mn",
+  "mr",
+  "mt",
+  "my",
+  "ne",
+  "pa",
+  "sr",
+  "sw",
+  "ta",
+  "te",
+  "uz",
+  "yue",
+];
 
 function tiers(levels: readonly (readonly [LanguageGrade, readonly string[]])[]): (language: string) => GradeValue {
   const grades = new Map<string, LanguageGrade>();
@@ -192,6 +220,26 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A−", ["en"]],
       ["B", PHONE_RECOGNIZER],
+    ]),
+  },
+  {
+    id: "tinyasr",
+    kind: "listen",
+    name: (t) => t("mobile.settings.voice.recognition.tinyAsr"),
+    description: "mobile.settings.voice.models.description.tinyAsr",
+    badge: null,
+    place: "phone",
+    speed: 4,
+    download: localModelOf("tinyasr"),
+    grade: tiers([
+      ["A−", ["en", "ru", "uk", "es", "pt", "it", "ar", "ko", "fa", "id", "pl", "sk", "sr", "mk", "lv", "vi"]],
+      [
+        "B+",
+        ["de", "fr", "hi", "ja", "zh", "cs", "tr", "ms", "th", "fi", "et", "hr", "bs", "bg", "nb", "kk", "km", "my"],
+      ],
+      ["B", ["nl", "bn", "ro", "el", "yue", "hu", "be", "lt", "sl", "uz", "is", "az", "ka", "hy", "ur", "mn", "sq"]],
+      ["B−", ["sv", "da", "ta", "pa", "gu", "am", "lo"]],
+      ["C", TINYASR_LANGUAGES],
     ]),
   },
   {
@@ -301,6 +349,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },
@@ -332,6 +381,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },
@@ -444,7 +494,8 @@ const SPEAK_MODELS: readonly VoiceModel[] = [
 ];
 
 export function voiceModels(kind: VoiceModelKind): readonly VoiceModel[] {
-  return kind === "speak" ? SPEAK_MODELS : LISTEN_MODELS;
+  if (kind === "speak") return SPEAK_MODELS;
+  return localRecognitionSupported("tinyasr") ? LISTEN_MODELS : LISTEN_MODELS.filter(({ id }) => id !== "tinyasr");
 }
 
 export function voiceModel(kind: VoiceModelKind, id: string): VoiceModel | null {
@@ -488,17 +539,15 @@ export function languageScore(model: VoiceModel, languages: readonly string[]): 
   return total * 10 + model.speed;
 }
 
-export const PREFERENCE_LANGUAGES: readonly string[] = [...new Set([...WIDE, ...SPEECH_LANGUAGES])];
-
-const NORWEGIAN_ALIASES: readonly string[] = ["nn", "no"];
+export const PREFERENCE_LANGUAGES: readonly string[] = [
+  ...new Set([...WIDE, ...SPEECH_LANGUAGES, ...TINYASR_LANGUAGES.filter((language) => language !== "no")]),
+];
 
 function phoneDefaultLanguages(): string[] {
-  const codes = phoneLanguages()
-    .map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "")
-    .map((code) => (NORWEGIAN_ALIASES.includes(code) ? "nb" : code))
-    .filter((code) => PREFERENCE_LANGUAGES.includes(code));
-  const unique = [...new Set(codes)].slice(0, 3);
-  return unique.length > 0 ? unique : ["en"];
+  const codes = phoneLanguageCodes()
+    .filter((code) => PREFERENCE_LANGUAGES.includes(code))
+    .slice(0, 3);
+  return codes.length > 0 ? codes : ["en"];
 }
 
 let phoneDefault: string[] | null = null;

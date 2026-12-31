@@ -46,6 +46,7 @@ import type { CustomWidgetStore } from "../../backend/custom-widget-store";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import type { MessagingService } from "../../backend/messaging/messaging-service";
 import type { RoutineFlowsHandle } from "../../backend/routine-flows/routine-flows";
+import type { RunnerHost } from "../../backend/runners/runner-process-host";
 import type { SidebarLayoutStore } from "../../backend/sidebar-layout-store";
 import type { StorageUsageService } from "../../backend/storage-usage";
 import type { TeamChatStore } from "../../backend/team-chat-store";
@@ -139,6 +140,8 @@ import type { VoiceOperationError } from "../voice-model-service";
 import type { WorkflowFileExporter } from "../workflow-file-export";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
+import type { RunnerDoors } from "./route-runner";
+import type { TeamApiRunnerChoices } from "./route-runner-choices";
 
 export type ChannelSettingsMethod =
   | "listChannelMemories"
@@ -171,6 +174,8 @@ type TeamApiAgentMethods = Pick<
   | "listConversationReads"
   | "generateProfile"
   | "askSideQuestion"
+  | "prepareScreenAssistant"
+  | "screenAssistantStep"
   | "saveSkillSuggestion"
   | "withdrawFeedback"
   | "saveProfile"
@@ -263,6 +268,7 @@ export type TeamApiAgents = TeamApiAgentMethods & {
   studioHistory?: AgentService["studioHistory"];
   runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
+  studioExplore?: AgentService["studioExplore"];
   studioApp?: AgentService["studioApp"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
@@ -362,6 +368,7 @@ export type TeamApiSignInRelay = Pick<
   | "startProvider"
   | "startProviderAccount"
   | "startLink"
+  | "startEmail"
   | "status"
   | "complete"
   | "cancel"
@@ -408,7 +415,7 @@ export type TeamApiDashboardPages = Pick<
   DashboardPagesService,
   "list" | "read" | "change" | "removeAgent" | "canPublish"
 >;
-export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "snapshot" | "find" | "apply" | "readPicture">;
+export type TeamApiCustomWidgets = Pick<CustomWidgetStore, "phoneSnapshot" | "find" | "apply" | "readPicture">;
 export type TeamApiWorkflowFolders = Pick<WorkflowFoldersService, "read" | "change">;
 export type TeamApiMachine = Pick<
   MachineAlertMonitor,
@@ -418,7 +425,10 @@ export interface TeamApiBackgroundProcesses {
   list(): ReturnType<typeof listBackgroundProcesses>;
   stop(id: string): ReturnType<typeof stopBackgroundProcess>;
 }
-export type TeamApiHostedSites = Pick<HostedSiteDesktopService, "listServerSites" | "deleteServerSite">;
+export type TeamApiHostedSites = Pick<
+  HostedSiteDesktopService,
+  "listServerSites" | "deleteServerSite" | "setServerLiveCreditCap" | "buySiteSlots"
+>;
 
 export type TeamApiHiddenAgents = Pick<AgentService, "listHiddenAgents" | "setAgentHidden">;
 
@@ -897,6 +907,9 @@ export interface TeamApiOptions {
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   clientComputer?: TeamApiClientComputer;
+  runner?: RunnerHost;
+  runnerDoors?: RunnerDoors;
+  runnerChoices?: TeamApiRunnerChoices;
   hostedSites?: TeamApiHostedSites;
   agentImport?: TeamApiAgentImport;
   hermesImport?: TeamApiHermesImport;

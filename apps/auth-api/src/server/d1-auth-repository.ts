@@ -131,6 +131,7 @@ export interface D1AuthRepositoryOptions {
   ownerSharing?: SessionOwnerSharing;
   hosts?: D1Database;
   hostTruth?: D1Database | null;
+  hostReachable?: ((hostId: string, userId: string, now: number) => Effect.Effect<boolean | null>) | undefined;
 }
 
 interface HostBindingRow {
@@ -159,6 +160,12 @@ const sessionActivityWrites = new WeakMap<D1Database, Map<string, number>>();
 export const DELETE_ACCOUNT_ACTIVE_DAYS_SQL = "DELETE FROM account_active_days WHERE account_id = ?";
 
 const DELETE_COMPANY_USER_SQL = "DELETE FROM company_sign_in_users WHERE user_id = ?";
+
+const CLEAR_TRANSFER_OFFER_EMAIL_SQL = `UPDATE remote_owner_transfers
+  SET to_email = ?2,
+      updated_at = CASE status WHEN 'pending' THEN ?3 ELSE updated_at END,
+      status = CASE status WHEN 'pending' THEN 'cancelled' ELSE status END
+  WHERE to_email = ?1`;
 
 const DELETE_CLOSED_ACCOUNT_ROWS_SQL = [
   "DELETE FROM company_sign_in_identities WHERE user_id = ?",
@@ -312,16 +319,23 @@ export class D1AuthRepository {
   readonly #ownerSharing: SessionOwnerSharing;
   readonly #hosts: D1Database;
   readonly #hostTruth: D1Database | null;
+  readonly #hostReachable: ((hostId: string, userId: string, now: number) => Effect.Effect<boolean | null>) | null;
   constructor(database: D1Database, options: D1AuthRepositoryOptions = {}) {
     this.#layer = Layer.succeed(AuthDatabase, database);
     this.#hostTruth = options.hostTruth ?? null;
     this.#hosts = this.#hostTruth ?? options.hosts ?? database;
+    this.#hostReachable = options.hostReachable ?? null;
     this.#sessionCache = options.sessionCache ?? null;
     this.#sessionTruth = options.sessionTruth ?? null;
     this.#activity = options.activity ?? options.sessionTruth?.activity ?? null;
     this.#remoteSessionEnds = options.remoteSessionEnds ?? null;
     this.#signin = options.signin ?? new SigninStore(database);
     this.#ownerSharing = options.ownerSharing ?? "isolate";
+  }
+
+  #hostListReads(): D1Database | D1DatabaseSession {
+    if (!this.#hostTruth) return this.#hosts;
+    return clientReplicaD1(this.#hostTruth) ?? replicaD1(this.#hostTruth);
   }
 
   readonly #bindingHost = Effect.fn("D1AuthRepository.bindingHost")(function* (
@@ -1736,19 +1750,27 @@ export class D1AuthRepository {
     ): Effect.fn.Return<MobileAuthDevice[], AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
       if (hostId !== null) {
-        const reachable = yield* storeCall(() =>
-          this.#hosts
-            .prepare(
-              `SELECT 1 AS reachable FROM remote_memberships m
+        const fromTruth = this.#hostReachable ? yield* this.#hostReachable(hostId, userId, now) : null;
+        if (fromTruth === false) return [];
+        if (fromTruth === null) {
+          const reachable = (source: D1Database | D1DatabaseSession) =>
+            storeCall(() =>
+              source
+                .prepare(
+                  `SELECT 1 AS reachable FROM remote_memberships m
              JOIN remote_hosts h ON h.host_id = m.host_id
              WHERE m.host_id = ? AND m.user_id = ? AND m.status = 'active'
                AND COALESCE(h.device_public_key, '') <> ''
              LIMIT 1`,
-            )
-            .bind(hostId, userId)
-            .first<{ reachable: number }>(),
-        );
-        if (!reachable) return [];
+                )
+                .bind(hostId, userId)
+                .first<{ reachable: number }>(),
+            );
+          const found =
+            (yield* reachable(this.#hostListReads())) ??
+            (this.#hostTruth ? yield* reachable(primaryD1(this.#hostTruth)) : null);
+          if (!found) return [];
+        }
       }
       const result = yield* storeCall(() =>
         database
@@ -1825,7 +1847,7 @@ export class D1AuthRepository {
               >(),
           ),
           storeCall(() =>
-            this.#hosts
+            this.#hostListReads()
               .prepare(
                 `SELECT auth_session_id, name, operator_host FROM hosted_servers
                   WHERE owner_user_id = ? AND auth_session_id IS NOT NULL AND desired_state != 'deleted'`,
@@ -1926,7 +1948,20 @@ export class D1AuthRepository {
       const revoked = this.#endsRemoteSessions()
         ? revokedSessionIds(yield* this.#revokeEndingRemoteSessions(revoke, "user_id = ?", [userId], now))
         : ((yield* storeCall(() => revoke.all<{ id: string }>())).results ?? []);
-      if (hosts) yield* storeCall(() => hosts.prepare(DELETE_COMPANY_USER_SQL).bind(userId).run());
+      const account = yield* storeCall(() =>
+        database.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>(),
+      );
+      const hostRowStatements = (target: D1Database) => [
+        target.prepare(DELETE_COMPANY_USER_SQL).bind(userId),
+        ...(account
+          ? [
+              target
+                .prepare(CLEAR_TRANSFER_OFFER_EMAIL_SQL)
+                .bind(account.email.trim().toLowerCase(), deletedAccountEmail(userId), now),
+            ]
+          : []),
+      ];
+      if (hosts) yield* storeCall(() => hosts.batch(hostRowStatements(hosts)));
       yield* storeCall(() =>
         database.batch([
           database
@@ -1938,7 +1973,7 @@ export class D1AuthRepository {
                 database
                   .prepare("UPDATE mobile_connect_links SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL")
                   .bind(now, userId),
-                database.prepare(DELETE_COMPANY_USER_SQL).bind(userId),
+                ...hostRowStatements(database),
               ]),
           ...DELETE_CLOSED_ACCOUNT_ROWS_SQL.map((sql) => database.prepare(sql).bind(userId)),
           database.prepare(DELETE_ACCOUNT_ACTIVE_DAYS_SQL).bind(userId),

@@ -23,17 +23,44 @@ the server is signed out, off or asleep: requests get `503`. A request can start
 that sleeps. Try again after a few minutes. Requests start a server at most once in 30 minutes, as for
 webhooks.
 
+When the server loses its connection to OpenBot for a short time, a new request waits for it: at most
+20 seconds after the loss, or 5 seconds after the server closed the connection itself, as when the app
+quits. The JSON body of an error gives the reason:
+
+| Answer | `error.code` | Meaning | What to do |
+| --- | --- | --- | --- |
+| `503` | `host_offline` | The server is not connected. | Try again after the time in `Retry-After`. For a tool with `requestId`, send the same ID again. |
+| `504` | `result_unknown` | OpenBot sent the request to the server, but the reply did not arrive. | Check the result first. For a tool with `requestId`, send the same ID again. |
+
+To check that the server is ready, send the MCP `ping` method with the same URL and key. It gets `200`
+when the server is connected.
+
 | Limit | Value |
 | --- | --- |
 | Request | 512 KiB |
 | Reply | 1.5 MiB. A larger reply gets `502`, so `read_task_file` works for files up to about 1 MiB. |
 | Open requests for each server | 16. The next one gets `429`. A large request also gets `429` while the server still reads earlier ones. |
-| Time for one reply | 45 seconds |
+| Time for one reply | 45 seconds, with the wait for the server |
 
 Requests, keys and replies pass through OpenBot Signal, which can read them in transit. It does not
 store or log them. OAuth sign-in, one-time invitations and progress messages do not work on this
 address. To connect another OpenBot server, add the URL there as a custom MCP server with an
 `Authorization` header.
+
+### Use OpenBot from Notion Custom Agents
+
+1. In **Server Settings → MCP access**, select **New connection** and choose the agents you want to
+   reach from Notion.
+2. Enable **Send tasks and read replies**, **Use agents' connected apps** (if the agents should use
+   their connected apps such as Notion, Linear or GitHub), and optionally **Publish named tools**.
+3. Under **Where the app runs**, select **On another computer or in the cloud**, then **Create**.
+4. In Notion, open your Custom Agent's **Tools & Access**, add a **Custom MCP server**, paste the
+   public URL, and set the API key as a bearer token (`Authorization: Bearer <key>`).
+
+External callers can pass `waitSeconds` (up to `25`) to `start_task`, `send_task_message` or a
+published `ask_<agent>` tool to get the agent's answer in a single call, or follow up with
+`wait_for_task` when work takes longer. Even with **Use agents' connected apps** enabled, incoming
+MCP tasks never get Computer Use or peer-server links.
 
 The rest of this page is for your own HTTPS origin. Use it when requests must not pass through
 OpenBot Signal, or when a client needs OAuth. The public address of OpenBot is off while

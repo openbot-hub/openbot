@@ -8,7 +8,11 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CHANNEL_CHATS_CAPABILITY, decodeChannelPage, decodeChannelSummaries } from "@openbot/contracts/ipc";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
+import {
+  AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
+  CHANNELS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import { AGENT_MESSAGES_SYNC_LOG, CHANNEL_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { syncName } from "@openbot/contracts/team-protocol/sync-v1";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -205,6 +209,8 @@ interface SplitRead {
   agents: { id: string }[];
   drawer: { memberCount?: number; signalHome?: unknown } | null;
   channels: unknown[] | null;
+  remoteChatContent?: boolean | null;
+  channelThreads?: unknown[];
   syncCollections?: ReadonlyMap<string, readonly SeedEntry[]>;
   readPages(
     onPage?: (
@@ -302,6 +308,22 @@ function channel(index: number) {
   };
 }
 
+function channelThread(index: number) {
+  return {
+    id: `side-thread-${index}`,
+    parentChannelId: "channel-0",
+    title: `Thread ${index}`,
+    archived: false,
+    createdAt: "2026-11-02T00:00:00.000Z",
+    updatedAt: "2026-11-02T00:00:00.000Z",
+    unreadCount: index,
+    activeTasks: 0,
+    openTasks: 0,
+    lastMessage: null,
+    threads: [{ agentId: "agent-0", threadId: `context-${index}` }],
+  };
+}
+
 function workspaceValue(agentCount = AGENTS) {
   const agents = Array.from({ length: agentCount }, (_, index) => ({
     id: `agent-${index}`,
@@ -346,8 +368,9 @@ function workspaceValue(agentCount = AGENTS) {
     sidebar: null,
     conversations,
     capabilities: ["chat-channels"],
+    remoteChatContent: true,
     drawer: { memberCount: 3, signalHome: SIGNAL_HOME },
-    channels: { channels, pages },
+    channels: { channels, threads: [channelThread(0), channelThread(1)], pages },
   };
 }
 
@@ -376,6 +399,10 @@ function syncStateOf(source: ReturnType<typeof workspaceValue>): SyncState {
         version: `channel-v${index}`,
         value: summary,
       })),
+    ],
+    [
+      CHANNEL_THREADS_SYNC_COLLECTION.name,
+      source.channels.threads.map((thread) => ({ key: thread.id, version: `${thread.id}-v1`, value: thread })),
     ],
   ]);
   const logs = new Map<string, SeedLog>();
@@ -730,6 +757,25 @@ await check("the drawer snapshot keeps the Signal server settings and drops a da
   return read.drawer;
 });
 
+await check("the remote content setting stays over a restart, and an unknown one stays unknown", async () => {
+  const settingAfterRestart = async () =>
+    (await required(current.createWorkspaceCache(SCOPE)).read(SERVER_ID))?.remoteChatContent;
+  const withoutSetting = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "remoteChatContent"));
+  for (const [name, remoteChatContent, expected] of [
+    ["on", true, true],
+    ["off", false, false],
+    ["unknown", null, null],
+    ["damaged", "yes", null],
+  ] as const) {
+    assert.equal(await currentCache.write(SERVER_ID, { ...value, remoteChatContent }), true);
+    assert.equal(await settingAfterRestart(), expected, name);
+  }
+  await currentCache.remove(SERVER_ID);
+  assert.equal(await releasedCache.write(SERVER_ID, withoutSetting), true);
+  assert.equal(await settingAfterRestart(), null, "released copy");
+  assert.equal(await currentCache.write(SERVER_ID, value), true);
+});
+
 await check("the code without TextDecoder reads the same page files", async () => {
   const { head, pages } = await readAll(required(withoutTextDecoder.createWorkspaceCache(SCOPE)));
   assert.equal(head.agents.length, AGENTS);
@@ -789,6 +835,8 @@ await check(
       );
     }
     assert.equal(head.syncCollections?.get(CHANNELS_SYNC_COLLECTION.name)?.length, CHANNELS);
+    assert.deepEqual(head.channelThreads, value.channels.threads);
+    assert.equal(head.syncCollections?.get(CHANNEL_THREADS_SYNC_COLLECTION.name)?.length, 2);
     const pages = await head.readPages();
     assert.ok(pages?.syncLogs, "The pages part was not read.");
     const expected = keptLogNames(pages);

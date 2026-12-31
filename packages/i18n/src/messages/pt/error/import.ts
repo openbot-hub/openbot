@@ -85,6 +85,7 @@ export const messages = {
     "{name}: o servidor já tem a habilidade “{skill}”, então o agente usa essa habilidade. Peça a um administrador que a atualize.",
   "error.import.skillRenamed":
     '{name}: o nome da habilidade "{skill}" é parecido demais com o de outra habilidade, por isso ela é salva como "{renamed}".',
+  "error.import.hermesSkillSkipped": '{name}: a habilidade "{skill}" foi ignorada. {reason}',
   "error.import.transferRemoteTooLarge":
     "Um arquivo de transferência para um servidor ao qual você se conectou deve ter menos de 100 MB. Desative os arquivos do espaço de trabalho ou exporte menos agentes.",
   "error.import.transferNotFile": "Este arquivo não é um arquivo de transferência do OpenBot.",
@@ -97,6 +98,8 @@ export const messages = {
     "Um arquivo de transferência deve ter menos de 64 GB e de 500.000 arquivos. Desative os arquivos do espaço de trabalho ou exporte menos agentes.",
   "error.import.transferHostUpdate":
     "Este servidor aceita arquivos de transferência com menos de 2 GB e de 50.000 arquivos. Atualize o servidor para enviar um arquivo maior.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Um destes servidores não pode copiar o histórico de chats. Atualize o OpenBot nele ou desative “Histórico de chats”.",
   "error.import.transferMessagesHostUpdate":
     "Este servidor usa uma versão mais antiga do OpenBot que não consegue importar as mensagens de chats e canais. Para mantê-las, atualize o servidor antes de importar este arquivo.",
   "error.import.transferAgentInvalid": "O agente {number} no arquivo é inválido e por isso foi ignorado.",
@@ -159,6 +162,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Algumas partes do arquivo não puderam ser importadas. As outras partes estão neste servidor, então não importe o arquivo de novo.",
+  "error.import.transferMessagesMissing":
+    "{name}: algumas mensagens não estão no arquivo ou não podem ser lidas. As outras mensagens são importadas. Não exclua o original ainda.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: algumas mensagens são grandes demais para transferir, então não estão no arquivo.",
   "error.import.transferStalled":
     "O envio parou porque o servidor não respondeu. Verifique a conexão e tente novamente.",
   "error.import.transferDiskFull":

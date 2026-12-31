@@ -19,7 +19,13 @@ export interface SavedApiKey {
   name: string;
   path: string;
   source?: "vault";
+  note?: string;
 }
+
+const SHARED_KEY_NOTE =
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
+
+export type UnreadableOwnKeys = "fail" | "skip";
 
 export class AgentApiKeyFailed extends Schema.TaggedError<AgentApiKeyFailed>()("AgentApiKeyFailed", {
   cause: Schema.Defect(),
@@ -39,6 +45,13 @@ const skipSync = (step: string) => (failure: AgentApiKeyFailed) =>
   Effect.sync(() =>
     logger.warn("A saved API key could not be updated while listing keys", {
       step,
+      error: apiKeyFailureLog(failure),
+    }),
+  );
+
+const skipUnreadableOwnKeys = (failure: AgentApiKeyFailed) =>
+  Effect.sync(() =>
+    logger.warn("The older key folder of an agent could not be read, so only its Vault keys are listed", {
       error: apiKeyFailureLog(failure),
     }),
   );
@@ -125,21 +138,40 @@ export class AgentApiKeys {
     return (this.#readyVault()?.apiKeys(agentId) ?? []).some((key) => key.own && key.name === name);
   });
 
-  readonly list = Effect.fn("AgentApiKeys.list")(function* (this: AgentApiKeys, agentId: string) {
+  hasShared(name: string): boolean {
+    return (this.#readyVault()?.sharedApiKeys() ?? []).some((key) => key.name === name);
+  }
+
+  readonly list = Effect.fn("AgentApiKeys.list")(function* (
+    this: AgentApiKeys,
+    agentId: string,
+    unreadableOwnKeys: UnreadableOwnKeys = "fail",
+  ) {
     const folder = yield* this.#agentFolder(agentId);
     return yield* this.#files.withPermit(
       Effect.gen({ self: this }, function* () {
         yield* this.#moveIntoVault(agentId).pipe(Effect.catch(skipSync("move")));
-        const own = yield* this.#plainKeys(agentId);
+        const plain = yield* Effect.result(this.#plainKeys(agentId));
+        if (Result.isFailure(plain) && (unreadableOwnKeys === "fail" || !this.#readyVault()))
+          return yield* plain.failure;
         yield* this.#writeShared().pipe(Effect.ignore);
         const vault = yield* this.#writeAgent(folder, agentId).pipe(
           Effect.catch((failure) =>
             skipSync("vault copies")(failure).pipe(Effect.andThen(this.#readableVaultKeys(folder, agentId))),
           ),
         );
+        if (Result.isFailure(plain)) {
+          if (vault.length < this.#vaultKeys(agentId).length) return yield* plain.failure;
+          yield* skipUnreadableOwnKeys(plain.failure);
+        }
+        const own = Result.isSuccess(plain) ? plain.success : [];
         yield* this.#linkOwnKeys(agentId);
         const shown = vault.filter((key) => !own.some((entry) => entry.name === key.name));
-        return [...own, ...shown].sort((a, b) => a.name.localeCompare(b.name));
+        return [...own, ...shown]
+          .map((key) =>
+            key.source === undefined && this.hasShared(key.name) ? { ...key, note: SHARED_KEY_NOTE } : key,
+          )
+          .sort((a, b) => a.name.localeCompare(b.name));
       }),
     );
   });
@@ -205,6 +237,10 @@ export class AgentApiKeys {
     return this.#vault?.ready() ? this.#vault : null;
   }
 
+  #vaultKeys(agentId: string) {
+    return (this.#readyVault()?.apiKeys(agentId) ?? []).filter(({ name }) => API_KEY_NAME_PATTERN.test(name));
+  }
+
   #ownVaultKeys(agentId: string): ReadonlyMap<string, string> {
     return new Map(
       (this.#readyVault()?.apiKeys(agentId) ?? [])
@@ -255,7 +291,7 @@ export class AgentApiKeys {
 
   #writeAgent(folder: string, agentId: string): Effect.Effect<SavedApiKey[], AgentApiKeyFailed> {
     return Effect.gen({ self: this }, function* () {
-      const keys = (this.#readyVault()?.apiKeys(agentId) ?? []).filter(({ name }) => API_KEY_NAME_PATTERN.test(name));
+      const keys = this.#vaultKeys(agentId);
       yield* removeKeyFiles(folder, new Map(keys.map(({ name, value }) => [name, value])));
       yield* writeEach(keys.map(({ name, value }) => [join(folder, name), value] as const));
       return keys.map(
@@ -269,9 +305,8 @@ export class AgentApiKeys {
   }
 
   #readableVaultKeys(folder: string, agentId: string): Effect.Effect<SavedApiKey[]> {
-    const vault = this.#readyVault();
-    const keys = (vault?.apiKeys(agentId) ?? []).filter(({ name }) => API_KEY_NAME_PATTERN.test(name));
-    const shared = new Map((vault?.sharedApiKeys() ?? []).map(({ name, value }) => [name, value]));
+    const keys = this.#vaultKeys(agentId);
+    const shared = new Map((this.#readyVault()?.sharedApiKeys() ?? []).map(({ name, value }) => [name, value]));
     const sharedFolder = join(this.#root, VAULT_FOLDER);
     return Effect.promise(async () => {
       const readable: SavedApiKey[] = [];

@@ -124,6 +124,7 @@ export const messages = {
   "agentSettings.groups.brain": "Brein",
   "agentSettings.groups.knows": "Weet",
   "agentSettings.groups.does": "Doet",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Regels",
   "agentSettings.saveFailed": "Kan de agentinstellingen niet opslaan.",
   "agentSettings.voice.title": "Stem",
@@ -167,6 +168,7 @@ export const messages = {
   "agentSettings.avatar.style": "Avatarstijl",
   "agentSettings.avatar.stylePlush": "Pluche",
   "agentSettings.avatar.styleFlat": "Plat",
+  "agentSettings.avatar.styleGlow": "Gloed",
   "agentSettings.avatar.shapes": "Avatarvormen",
   "agentSettings.avatar.shapeOption": "Vorm {number}",
   "agentSettings.avatar.eyes": "Ogen",
@@ -267,6 +269,14 @@ export const messages = {
   "agentSettings.automation.title": "Lokale scripts",
   "agentSettings.automation.description":
     "Laat scripts op de host berichten sturen, routines uitvoeren, vragen beantwoorden en goedkeuringen accepteren of weigeren",
+  "agentSettings.automation.levelOff": "Uit",
+  "agentSettings.automation.levelView": "Alleen lezen",
+  "agentSettings.automation.levelFull": "Volledig",
+  "agentSettings.automation.noteOff": "Lokale scripts kunnen deze agent niet zien of bedienen.",
+  "agentSettings.automation.noteView":
+    "Lokale scripts kunnen de naam, avatar en status van deze agent lezen. Ze kunnen geen berichten sturen, routines starten of goedkeuringen accepteren.",
+  "agentSettings.automation.noteFull":
+    "Lokale scripts kunnen status en avatar lezen, berichten sturen, routines starten, vragen beantwoorden en goedkeuringen accepteren of weigeren.",
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
@@ -312,6 +322,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Voer een http://- of https://-serveradres in.",
   "agentSettings.memorySource.bankInvalid": "Voer een kortere naam voor de geheugenbank in.",
   "agentSettings.memorySource.readFailed": "Kan de geheugeninstelling niet lezen.",
+  "agentSettings.browserComputer.label": "Via mijn computer browsen",
+  "agentSettings.browserComputer.memberLabel": "Via de computer van een lid browsen",
+  "agentSettings.browserComputer.off":
+    "Agenten browsen vanaf de server. Zet dit aan om alle agenten op deze server via de internetverbinding van deze computer te laten browsen zolang OpenBot open is.",
+  "agentSettings.browserComputer.online":
+    "{computer} is online. Alle agenten op deze server browsen via deze computer.",
+  "agentSettings.browserComputer.offline":
+    "{computer} is offline. Agenten browsen vanaf de server tot deze weer online is.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agenten browsen vanaf de server. Wil je je eigen computer gebruiken, zet dit dan aan in de desktopapp van OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Dit browserprofiel heeft een eigen proxy, {proxy}. Het gebruikt de computer niet.",
+  "agentSettings.browserComputer.failed": "Kan de browserverbinding niet wijzigen.",
   "agentSettings.browserProfile.label": "Browserprofiel",
   "agentSettings.browserProfile.shared": "Gedeeld",
   "agentSettings.browserProfile.agent": "Alleen deze agent",

@@ -41,9 +41,11 @@ export const messages = {
   "mobile.channel.task.task": "Задача",
   "mobile.channel.task.failed": "Ошибка",
   "mobile.channel.task.paused": "Приостановлена",
-  "mobile.channel.task.resume": "Возобновить",
+  "mobile.channel.task.resume": "Продолжить",
   "mobile.channel.task.reassign": "Переназначить",
   "mobile.channel.task.cancel": "Отменить задачу",
+  "mobile.channel.task.confirmRequest":
+    "Будет отменён весь запрос, а не только эта задача. Агенты, которые ещё над ним работают, остановятся, и продолжить его будет нельзя. Чтобы сохранить остальную работу, продолжите или переназначьте эту задачу.",
   "mobile.channel.task.assignmentLoop":
     "{names} передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -65,6 +67,10 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Не удалось восстановить этот канал. Попробуйте ещё раз.",
   "mobile.channel.chat.fallbackName": "Канал",
   "mobile.channel.chat.deletedNotice": "Канал удалён. Только просмотр.",
+  "mobile.channel.threads.draftNote": "Первое сообщение начнёт новую ветку. Основной чат канала {name} не изменится.",
+  "mobile.channel.threads.archivedNotice": "Ветка в архиве. Восстановите её, чтобы писать снова.",
+  "mobile.channel.threads.empty": "Веток пока нет. Нажмите +, чтобы начать ветку в этом канале.",
+  "mobile.channel.threads.loadFailed": "Не удалось загрузить ветки этого канала.",
   "mobile.channel.chat.waitBusy": "Ожидание — {name} работает в канале {channel}",
   "mobile.channel.chat.waitFull": "Ожидание — {name} начнёт, когда завершится одна из текущих задач",
   "mobile.channel.chat.waitPlace": "Ожидание — {name} начнёт, когда освободится место. Сейчас работают: {working}",

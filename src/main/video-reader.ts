@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
-import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { net, type WebContents } from "electron";
@@ -21,6 +20,8 @@ import type { PreviewFile } from "./attachment-previews";
 import { downloadArchive } from "./onepassword-cli-installer";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
 import { VideoDecoderWindow } from "./video-decoder-window";
+import { isNotUnderstood } from "./voice-model-service";
+import type { HeardTranscript } from "./voice-transcription-protocol";
 
 const logger = createOpenBotLogger("video-reader");
 const execFileAsync = promisify(execFile);
@@ -52,7 +53,7 @@ const MAX_DESCRIPTION_LENGTH = 4_000;
 const MAX_REASON_LENGTH = 300;
 const SAMPLE_RATE = VOICE_AUDIO_LIMITS.sampleRate;
 
-const DECODER_SCRIPT = `window.openbotVideo = {
+export const DECODER_SCRIPT = `window.openbotVideo = {
   async frames(url, count, knownDuration, longSide) {
     const response = await fetch(url);
     if (!response.ok) throw new Error("The video file did not load.");
@@ -337,13 +338,17 @@ const FramesResult = Schema.Struct({
   duration: Schema.NullOr(Schema.Number),
   frames: Schema.Array(Schema.Struct({ seconds: Schema.Number, imageUrl: Schema.String })),
 });
+const decodeTrue = Schema.decodeUnknownEffect(Schema.Literal(true));
+const decodeFramesResult = Schema.decodeUnknownEffect(FramesResult);
+const decodeNumber = Schema.decodeUnknownEffect(Schema.Number);
+const decodeString = Schema.decodeUnknownEffect(Schema.String);
 
 interface VideoReaderOptions {
   runtimeDirectory: string;
   target: RuntimeTarget | null;
   server: boolean;
   systemCertificatesFile?: string;
-  transcribe: (wav: Uint8Array) => Effect.Effect<{ text: string }, { readonly cause: unknown }>;
+  transcribe: (wav: Uint8Array) => Effect.Effect<HeardTranscript, { readonly cause: unknown }>;
 }
 
 export class VideoReader implements VideoReaderHost {
@@ -406,7 +411,8 @@ export class VideoReader implements VideoReaderHost {
           }),
         catch: (error) => failure(ytDlpReason(error)),
       });
-    const { stdout } = yield* run(["--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const readInfo = (args: string[]) => run([...args, "--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const { stdout } = yield* readInfo(["--write-subs"]).pipe(Effect.catchTag("VideoReadFailed", () => readInfo([])));
     const decodedInfo = decodeInfo(stdout);
     if (Option.isNone(decodedInfo)) return yield* failure("OpenBot could not read the details of the video.");
     const info = decodedInfo.value;
@@ -596,7 +602,11 @@ export class VideoReader implements VideoReaderHost {
     frameCount: number,
     knownDuration: number | null,
   ) {
-    const script = <A>(code: string, schema: Schema.Decoder<A>, reason: string) =>
+    const script = <A>(
+      code: string,
+      decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>,
+      reason: string,
+    ) =>
       Effect.tryPromise({
         try: () => contents.executeJavaScript(code),
         catch: (error) => {
@@ -604,7 +614,7 @@ export class VideoReader implements VideoReaderHost {
           return failure(reason);
         },
       }).pipe(
-        Effect.flatMap((value) => Schema.decodeUnknownEffect(schema)(value)),
+        Effect.flatMap((value) => decode(value)),
         Effect.mapError((error) => (error instanceof VideoReadFailed ? error : failure(reason))),
         Effect.timeoutOrElse({ duration: DECODE_TIMEOUT, orElse: () => Effect.fail(failure(reason)) }),
       );
@@ -612,7 +622,7 @@ export class VideoReader implements VideoReaderHost {
       try: () => contents.loadURL(`${origin}/page`),
       catch: () => failure("OpenBot could not open its video decoder."),
     });
-    yield* script(DECODER_SCRIPT, Schema.Literal(true), "OpenBot could not open its video decoder.");
+    yield* script(DECODER_SCRIPT, decodeTrue, "OpenBot could not open its video decoder.");
 
     let duration = knownDuration;
     let frames: VideoReading["frames"] = [];
@@ -620,7 +630,7 @@ export class VideoReader implements VideoReaderHost {
     if (media.video && frameCount > 0) {
       const result = yield* script(
         `openbotVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
-        FramesResult,
+        decodeFramesResult,
         "OpenBot cannot decode the picture of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
       if (result instanceof VideoReadFailed) framesNote = result.reason;
@@ -637,7 +647,7 @@ export class VideoReader implements VideoReaderHost {
     } else {
       const decoded = yield* script(
         `openbotVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
-        Schema.Number,
+        decodeNumber,
         "OpenBot cannot decode the sound of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
       if (decoded instanceof VideoReadFailed) transcriptNote = decoded.reason;
@@ -653,7 +663,7 @@ export class VideoReader implements VideoReaderHost {
       for (let start = 0; start < heard; start += partLength) {
         const encoded = yield* script(
           `openbotVideo.part(${start}, ${partLength})`,
-          Schema.String,
+          decodeString,
           "OpenBot cannot decode the sound of this video.",
         ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
         if (encoded instanceof VideoReadFailed) {
@@ -663,10 +673,14 @@ export class VideoReader implements VideoReaderHost {
         const heardPart = yield* this.#options
           .transcribe(encodeVoiceServerWav(Buffer.from(encoded, "base64"), SAMPLE_RATE))
           .pipe(
-            Effect.map(({ text }) => ({ text: text.trim(), note: null, speechNotUnderstood: false })),
+            Effect.map(({ text, skippedRepeatLoop }) => ({
+              text: text.trim(),
+              note: null,
+              speechNotUnderstood: skippedRepeatLoop === true,
+            })),
             Effect.catch((error) =>
               Effect.succeed(
-                notUnderstood(error.cause)
+                isNotUnderstood(error.cause)
                   ? { text: "", note: null, speechNotUnderstood: true }
                   : {
                       text: "",
@@ -699,8 +713,4 @@ export class VideoReader implements VideoReaderHost {
     }
     return { duration, frames, framesNote, transcript, transcriptNote };
   });
-}
-
-function notUnderstood(cause: unknown): boolean {
-  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
 }

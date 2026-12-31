@@ -189,6 +189,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unusedInCheck,
   revise: () =>
     Effect.succeed({
@@ -210,6 +211,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
   separateFolders: () => Effect.succeed([]),
+  instructionsFile: () => Effect.succeed(undefined),
   list: unusedInCheck,
   get: unusedInCheck,
   install: unusedInCheck,
@@ -351,9 +353,9 @@ async function createAgent(name: string, model?: string) {
   return agent;
 }
 
-async function send(agentId: string, text: string, taskId?: string) {
+async function send(agentId: string, text: string, taskId?: string, replyToMessageId: string | null = null) {
   const receipt = await runCauseEffect(
-    service.sendMessage({ agentId, text, attachmentDraftIds: [], ...(taskId ? { taskId } : {}) }),
+    service.sendMessage({ agentId, text, attachmentDraftIds: [], replyToMessageId, ...(taskId ? { taskId } : {}) }),
   );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, "The message has a delivery.");
@@ -1162,6 +1164,58 @@ try {
     return { writerCharacters: prompt.length };
   });
 
+  await check("the yes of a skill card brings its own question, whatever came after it", async () => {
+    const agent = await createAgent("Card");
+    const ask = async (index: number, name: string) => {
+      const count = reviews().length;
+      control({
+        operations: [],
+        skill: { action: "create", signal: "technique", name, message: `Should I save ${name} as a skill?` },
+      });
+      await chat(agent.id, index === 0 ? 2 : 3, `Card ${name}`);
+      await reviewed(count + 1);
+      const line = await waitFor(`the question about ${name}`, () => suggestionLines(agent.id)[index]);
+      control({ operations: [] });
+      return line;
+    };
+    const older = await ask(0, "Parcel labels");
+    const routine = service.createRoutine(
+      {
+        agentId: agent.id,
+        name: "Parcel check",
+        instruction: "Check the parcels.",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        missedPolicy: "skip",
+        runIn: "chat",
+      },
+      { legacyChat: true },
+    );
+    const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor("the routine run to end", () =>
+      service
+        .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+        .some((entry) => entry.id === run.id && entry.status === "succeeded"),
+    );
+    const newer = await ask(1, "Customs forms");
+    await send(agent.id, "Thanks, that looks right.");
+    const press = async (text: string, question: { id: string }) => {
+      await send(agent.id, text, undefined, question.id);
+      return turnPrompt(text);
+    };
+    const first = await press("Yes, save the older one.", older);
+    assert.ok(first.includes("create_skill"), "The yes brings the rules to save the skill.");
+    assert.equal(first.split(older.text).length, 2, "The question of the pressed card is there once.");
+    assert.ok(!first.includes(newer.text), "The newer question is not there.");
+    const second = await press("Yes, save the newer one.", newer);
+    assert.ok(second.includes("create_skill"), "The other card still brings the rules.");
+    assert.ok(second.includes(newer.text), "The other card brings its own question.");
+    await send(agent.id, "Yes, with no card.");
+    assert.ok(!turnPrompt("Yes, with no card.").includes("create_skill"), "A message that is no reply has no note.");
+    return { characters: first.length };
+  });
+
   await check("automatic: a review saves the skill it learns and shows it, with no question", async () => {
     skillLearningMode = "automatic";
     const auto = await createAgent("Automatic");
@@ -1313,7 +1367,7 @@ try {
   });
 
   await check(
-    "automatic: a revision that drops text or letters, or a skill too long to rewrite, asks the user",
+    "automatic: a revision that drops text or letters, or a skill too long to change, asks the user",
     async () => {
       const keeper = await createAgent("Guarded");
       const saves = learned.length;
@@ -1350,10 +1404,10 @@ try {
         await ask(2, "ASCII letters");
         writer({ description: "How the user wants release notes.", instructions: "Kısa liste yaz." });
         await ask(3, "a summary");
-        localSkillInstructions = "Write release notes as a short list.\n".repeat(400);
+        localSkillInstructions = "Write release notes as a short list.\n".repeat(2_800);
         const writes = writers().length;
         await ask(4, "a long skill");
-        assert.equal(writers().length, writes, "No writer runs for a skill that is too long to rewrite.");
+        assert.equal(writers().length, writes, "No writer runs for a skill that is too long to change.");
         assert.equal(learnedLines(keeper.id).length, 0, "No saved skill shows.");
         assert.equal(learned.length, saves, "Nothing was saved.");
         return { questions: suggestionLines(keeper.id).length };
@@ -1363,6 +1417,86 @@ try {
       }
     },
   );
+
+  await check("a skill too long to write again gets the exact edits of the writer, and Update saves them", async () => {
+    const editor = await createAgent("Editor");
+    const lines = Array.from({ length: 400 }, (_, index) => `${index + 1}. Sürüm adımı ${index + 1}: listeyi yaz.`);
+    lines[199] = `🚀 ${lines[199]}`;
+    const review = async (index: number, answer: unknown) => {
+      const count = reviews().length;
+      writer(answer);
+      control({
+        operations: [],
+        skill: {
+          action: "update",
+          signal: "technique",
+          skillId: LOCAL_SKILL_ID,
+          name: "Notes",
+          message: `Tag each release (${index})?`,
+        },
+      });
+      await chat(editor.id, index === 2 ? 2 : 3, `Editor ${index}`);
+      await reviewed(count + 1);
+      control({ operations: [] });
+    };
+    const edit = (oldText: string, newText: string) => ({ oldText, newText });
+    const wrapped = `  ${lines[199]?.replaceAll(" ", "\n  ")}\n`;
+    const added = { edits: [edit(wrapped, `${lines[199]}\n   Önce etiketi oluştur: $& $1.\n`)] };
+    const refused: [string, unknown][] = [
+      ["no match", { edits: [edit("9999. Sürüm", "x")] }],
+      ["two matches", { edits: [edit("listeyi yaz.", "x")] }],
+      ["one good and one bad edit", { edits: [...added.edits, edit("9999. Sürüm", "x")] }],
+      ["overlapping edits", { edits: [edit(`${lines[10]}\n${lines[11]}`, "x"), edit(`${lines[11]}\n`, "y")] }],
+      ["no change", { edits: [edit(lines[10] ?? "", lines[10] ?? "")] }],
+      ["dropped text", { edits: [edit(lines.slice(0, 200).join("\n"), "Kısa liste.")] }],
+      ["a full rewrite", { description: "Notes.", instructions: "Kısa liste." }],
+    ];
+    try {
+      let turn = 1;
+      for (const lineBreak of ["\n", "\r\n"]) {
+        localSkillInstructions = lines.join(lineBreak);
+        assert.ok(localSkillInstructions.length > 12_000);
+        turn += 1;
+        const saves = learned.length;
+        await review(turn, added);
+        await waitFor("the saved edit", () => (learned.length > saves ? true : undefined));
+        const expected = [...lines.slice(0, 200), "   Önce etiketi oluştur: $& $1.", ...lines.slice(200)];
+        assert.deepEqual(learned.at(-1), {
+          agentId: editor.id,
+          source: "automatic",
+          draft: {
+            action: "update",
+            skillId: LOCAL_SKILL_ID,
+            expectedRevision: 1,
+            description: "How the user wants release notes.",
+            instructions: expected.join(lineBreak),
+          },
+        });
+      }
+      assert.equal(suggestionLines(editor.id).length, 0, "No question shows after a saved edit.");
+      localSkillInstructions = lines.join("\n");
+      const saves = learned.length;
+      for (const [index, [label, answer]] of refused.entries()) {
+        turn += 1;
+        await review(turn, answer);
+        await waitFor(`the question after ${label}`, () => suggestionLines(editor.id)[index]);
+      }
+      assert.equal(learned.length, saves, "No bad edit was saved.");
+      const question = suggestionLines(editor.id).at(-1);
+      assert.ok(question);
+      writer(added);
+      assert.deepEqual(
+        await runCauseEffect(service.saveSkillSuggestion({ agentId: editor.id, messageId: question.id })),
+        { saved: true },
+        "Update saves the long skill.",
+      );
+      assert.equal(learned.at(-1)?.source, "manual");
+      return { characters: localSkillInstructions.length, refused: refused.length };
+    } finally {
+      localSkillInstructions = "Write release notes as a short list.";
+      control({ operations: [] });
+    }
+  });
 
   await check("automatic: a revision that the secret filter would change asks the user", async () => {
     const filtered = await createAgent("Filtered");

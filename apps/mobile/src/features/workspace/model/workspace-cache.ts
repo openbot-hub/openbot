@@ -2,17 +2,24 @@ import { isStorageGb } from "@openbot/contracts/billing";
 import {
   type AvatarColor,
   type ChannelPage,
+  type ChannelSideThread,
   type ChannelSummary,
   type ConversationPage,
   decodeChannelPage,
+  decodeChannelSideThreads,
   decodeChannelSummaries,
   isAvatarColor,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type SidebarLayoutSnapshot,
 } from "@openbot/contracts/ipc";
+import { readOrganizationName } from "@openbot/contracts/license";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { optionalServerAppearanceField } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
+import {
+  AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
+  CHANNELS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import { AGENT_MESSAGES_SYNC_LOG, CHANNEL_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { SYNC_LIMITS, syncName } from "@openbot/contracts/team-protocol/sync-v1";
 import type { RemoteTeamHost } from "@openbot/team-client";
@@ -33,8 +40,9 @@ interface CachedServer {
   sidebar: SidebarLayoutSnapshot | null;
   conversations: ConversationPage[];
   capabilities: readonly string[] | null;
+  remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
-  channels: { channels: ChannelSummary[]; pages: ChannelPage[] } | null;
+  channels: { channels: ChannelSummary[]; threads?: ChannelSideThread[]; pages: ChannelPage[] } | null;
 }
 
 type WorkspaceCacheWarmIds = Partial<Record<"conversations" | "channels", ReadonlySet<string>>>;
@@ -42,6 +50,7 @@ type WorkspaceCacheWarmIds = Partial<Record<"conversations" | "channels", Readon
 export const WORKSPACE_CACHE_SYNC_COLLECTIONS: ReadonlySet<string> = new Set([
   AGENTS_SYNC_COLLECTION.name,
   CHANNELS_SYNC_COLLECTION.name,
+  CHANNEL_THREADS_SYNC_COLLECTION.name,
 ]);
 
 export interface WorkspaceSyncState {
@@ -57,7 +66,7 @@ export function workspaceSyncFingerprint(state: WorkspaceSyncState): string {
   return [...collections, ...logs].join("\n");
 }
 
-type CachedPageEntry =
+export type CachedPageEntry =
   | {
       kind: "conversation";
       page: ConversationPage;
@@ -84,9 +93,12 @@ export interface CachedWorkspace {
   colors: { agentId: string; color: AvatarColor }[] | null;
   sidebar: SidebarLayoutSnapshot | null;
   capabilities: readonly string[] | null;
+  remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
   channels: ChannelSummary[] | null;
+  channelThreads?: ChannelSideThread[];
   syncCollections?: ReadonlyMap<string, readonly SyncSeedEntry[]>;
+  readPage?(kind: PageKind, id: string): Promise<CachedPageEntry | null>;
   readPages(onPage?: (entry: CachedPageEntry) => void): Promise<CachedPages | null>;
 }
 
@@ -115,9 +127,13 @@ const WORKSPACE_PART = "workspace";
 const PAGES_PART = "pages";
 const PAGE_PART = "page";
 const MAX_JSON_LENGTH = 6 * 1024 * 1024;
+const PAGE_READ_CONCURRENCY = 3;
+const EARLY_HEAD_LIMIT = 2;
 
 type CachePart = typeof WORKSPACE_PART | typeof PAGES_PART;
-type PageKind = "conversation" | "channel";
+export type PageKind = "conversation" | "channel";
+
+const yieldTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 interface PageFile {
   kind: PageKind;
@@ -149,6 +165,7 @@ function early<T>(promise: Promise<T>): Promise<T> {
 interface ScopeState {
   queues: Map<string | null, Promise<unknown>>;
   written: Map<string, Map<string, WrittenPage>>;
+  writeEpochs: Map<string, number>;
   retired: Set<string>;
 }
 
@@ -159,7 +176,7 @@ let deletion: Promise<void> = Promise.resolve();
 function scopeState(scope: string): ScopeState {
   const known = scopeStates.get(scope);
   if (known) return known;
-  const created: ScopeState = { queues: new Map(), written: new Map(), retired: new Set() };
+  const created: ScopeState = { queues: new Map(), written: new Map(), writeEpochs: new Map(), retired: new Set() };
   scopeStates.set(scope, created);
   return created;
 }
@@ -264,6 +281,15 @@ function decodeCachedChannelSummaries(value: unknown): ChannelSummary[] | null {
   }
 }
 
+function decodeCachedThreads(value: unknown): ChannelSideThread[] {
+  if (value === undefined) return [];
+  try {
+    return decodeChannelSideThreads(value);
+  } catch {
+    return [];
+  }
+}
+
 function decodeHidden(value: unknown): string[] | null {
   if (value === null) return null;
   if (Array.isArray(value) && value.every(isString)) return value;
@@ -278,6 +304,7 @@ function decodeWorkspaceFields(value: DynamicRecord) {
     colors: decodeCachedColors(value.colors),
     sidebar: value.sidebar === null ? null : decodeSidebarLayout(value.sidebar),
     capabilities: Array.isArray(capabilities) && capabilities.every(isString) ? capabilities : null,
+    remoteChatContent: isBoolean(value.remoteChatContent) ? value.remoteChatContent : null,
     drawer: decodeDrawerSnapshot(value.drawer),
   };
 }
@@ -519,9 +546,11 @@ function decodeWorkspacePart(value: unknown) {
     workspace: {
       ...decodeWorkspaceFields(value),
       channels: decodeCachedChannelSummaries(value.channels),
+      channelThreads: decodeCachedThreads(value.channelThreads),
       syncCollections: decodeSyncVersions(value.syncVersions, {
         [AGENTS_SYNC_COLLECTION.name]: value.agents,
         [CHANNELS_SYNC_COLLECTION.name]: value.channels,
+        [CHANNEL_THREADS_SYNC_COLLECTION.name]: value.channelThreads,
       }),
     },
   };
@@ -550,6 +579,7 @@ function decodeCachedHost(value: unknown): RemoteTeamHost {
   if (!isDynamicRecord(value)) throw new Error("The cached server list is invalid.");
   const { hostId, name, logoKey, devicePublicKey, membershipId, role, memberLimit, hosted, keyChangedAt } = value;
   const { restartAvailable, storageGb, appearance, hidden, planRaisesMemberLimit } = value;
+  const organization = readOrganizationName(value.organization);
   if (
     !isString(hostId) ||
     !isString(name) ||
@@ -558,7 +588,7 @@ function decodeCachedHost(value: unknown): RemoteTeamHost {
     !devicePublicKey ||
     !isString(membershipId) ||
     (role !== "owner" && role !== "admin" && role !== "member") ||
-    (memberLimit !== undefined && !(isNumber(memberLimit) && Number.isSafeInteger(memberLimit))) ||
+    (memberLimit !== undefined && !(isNumber(memberLimit) && Number.isSafeInteger(memberLimit) && memberLimit >= 1)) ||
     (hosted !== undefined && !isBoolean(hosted)) ||
     (keyChangedAt !== undefined && !isNumber(keyChangedAt))
   )
@@ -572,6 +602,7 @@ function decodeCachedHost(value: unknown): RemoteTeamHost {
     role,
     ...(memberLimit === undefined ? {} : { memberLimit }),
     ...(isBoolean(planRaisesMemberLimit) ? { planRaisesMemberLimit } : {}),
+    ...(organization === null ? {} : { organization }),
     ...(hosted === undefined ? {} : { hosted }),
     ...(hidden === true ? { hidden } : {}),
     ...(isBoolean(restartAvailable) ? { restartAvailable } : {}),
@@ -668,7 +699,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     asciiBytes(asciiJson(part ? [SPLIT_FORMAT, await account, serverId, part] : [FORMAT, await account, serverId]));
   const pageBinding = async (serverId: string, page: Pick<PageFile, "kind" | "id" | "file">) =>
     asciiBytes(asciiJson([PAGE_FORMAT, await account, serverId, PAGE_PART, page.kind, page.id, page.file]));
-  const { queues, written, retired } = scopeState(scope);
+  const { queues, written, writeEpochs, retired } = scopeState(scope);
   const started = generation;
   const deleted = deletion;
   const openKey = () => (started === generation ? cacheKey() : Promise.resolve(null));
@@ -761,36 +792,95 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       return null;
     }
   };
-  const readPageFiles = (serverId: string, pageFiles: readonly PageFile[], onPage?: (entry: CachedPageEntry) => void) =>
-    inOrder(serverId, async (): Promise<CachedPages | null> => {
+  const createPageReaders = (serverId: string, pageFiles: readonly PageFile[], headEpoch: number) => {
+    interface DecryptedPage {
+      page: ConversationPage | ChannelPage;
+      log: SyncSeedLog | null;
+      logKey: string | null;
+      entry: CachedPageEntry;
+    }
+    const isStale = () => started !== generation || (writeEpochs.get(serverId) ?? 0) !== headEpoch;
+    const pageByKey = new Map(pageFiles.map((pageFile) => [`${pageFile.kind}\u0000${pageFile.id}`, pageFile]));
+    const pagePromises = new Map<string, Promise<DecryptedPage | null>>();
+
+    const decryptOne = (
+      pageFile: PageFile,
+      key: Crypto.AESEncryptionKey,
+      directory: string,
+    ): Promise<DecryptedPage | null> => {
+      if (isStale()) return Promise.resolve(null);
+      const entryKey = `${pageFile.kind}\u0000${pageFile.id}`;
+      const existing = pagePromises.get(entryKey);
+      if (existing) return existing.then((result) => (isStale() ? null : result));
+      const task = (async (): Promise<DecryptedPage | null> => {
+        if (isStale()) return null;
+        const read = await readPageFile(key, serverId, pageFile, directory);
+        if (!read || isStale()) return null;
+        const { page, log, length } = read;
+        const logKey = log ? pageLogName(pageFile) : null;
+        let known = written.get(serverId);
+        if (!known) {
+          known = new Map<string, WrittenPage>();
+          written.set(serverId, known);
+        }
+        if (!known.has(entryKey))
+          known.set(entryKey, {
+            messages: page.messages,
+            page,
+            log: logMark(logKey ? log : null),
+            file: pageFile.file,
+            length,
+          });
+        const syncLog = log && logKey ? { name: logKey, log } : null;
+        const entry: CachedPageEntry =
+          "agentId" in page
+            ? { kind: "conversation", page, warmed: pageFile.warmed, syncLog }
+            : { kind: "channel", page, warmed: pageFile.warmed, syncLog };
+        return { page, log, logKey, entry };
+      })();
+      pagePromises.set(entryKey, task);
+      return task;
+    };
+
+    const readPage = async (kind: PageKind, id: string): Promise<CachedPageEntry | null> => {
+      const pageFile = pageByKey.get(`${kind}\u0000${id}`);
+      if (!pageFile || isStale()) return null;
       const key = await openKey();
-      if (!key) return null;
+      if (!key || isStale()) return null;
       const directory = await folder();
-      const known = written.get(serverId) ?? new Map<string, WrittenPage>();
-      const results = await Promise.all(
-        pageFiles.map(async (pageFile) => {
-          const read = await readPageFile(key, serverId, pageFile, directory);
-          if (!read) return null;
-          const { page, log, length } = read;
-          const logKey = log ? pageLogName(pageFile) : null;
-          const entryKey = `${pageFile.kind}\u0000${pageFile.id}`;
-          if (!known.has(entryKey))
-            known.set(entryKey, {
-              messages: page.messages,
-              page,
-              log: logMark(logKey ? log : null),
-              file: pageFile.file,
-              length,
-            });
-          if (onPage) {
-            const syncLog = log && logKey ? { name: logKey, log } : null;
-            if ("agentId" in page) onPage({ kind: "conversation", page, warmed: pageFile.warmed, syncLog });
-            else onPage({ kind: "channel", page, warmed: pageFile.warmed, syncLog });
-          }
-          return { page, log, logKey };
-        }),
-      );
-      if (!written.has(serverId)) written.set(serverId, known);
+      if (isStale()) return null;
+      const decrypted = await decryptOne(pageFile, key, directory);
+      if (!decrypted || isStale()) return null;
+      return decrypted.entry;
+    };
+
+    const readPages = async (onPage?: (entry: CachedPageEntry) => void): Promise<CachedPages | null> => {
+      await (queues.get(serverId) ?? deleted);
+      if (isStale()) return null;
+      const key = await openKey();
+      if (!key || isStale()) return null;
+      const directory = await folder();
+      if (isStale()) return null;
+      const results: (DecryptedPage | null)[] = new Array(pageFiles.length).fill(null);
+      let nextIndex = 0;
+      const worker = async () => {
+        while (nextIndex < pageFiles.length) {
+          if (isStale()) return;
+          const index = nextIndex;
+          nextIndex += 1;
+          const pageFile = pageFiles[index];
+          if (!pageFile) continue;
+          const cached = pagePromises.has(`${pageFile.kind}\u0000${pageFile.id}`);
+          const decrypted = await decryptOne(pageFile, key, directory);
+          if (isStale()) return;
+          results[index] = decrypted;
+          if (decrypted && onPage) onPage(decrypted.entry);
+          if (!cached && nextIndex < pageFiles.length) await yieldTurn();
+        }
+      };
+      const workerCount = Math.min(PAGE_READ_CONCURRENCY, pageFiles.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      if (isStale()) return null;
       const conversations: ConversationPage[] = [];
       const channelPages: ChannelPage[] = [];
       const syncLogs = new Map<string, SyncSeedLog>();
@@ -812,7 +902,10 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
             : null,
         syncLogs,
       };
-    });
+    };
+
+    return { readPage, readPages };
+  };
   const readPages = (serverId: string, pagesId: string, onPage?: (entry: CachedPageEntry) => void) =>
     inOrder(serverId, async () => {
       const key = await openKey();
@@ -830,45 +923,22 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       const split = await unseal(key, serverId, WORKSPACE_PART, decodeWorkspacePart);
       if (!split) return null;
       const { pageFiles, pagesId } = split;
+      const headEpoch = writeEpochs.get(serverId) ?? 0;
+      const readers = pageFiles ? createPageReaders(serverId, pageFiles, headEpoch) : null;
       return {
         ...split.workspace,
-        readPages: (onPage) =>
-          pageFiles ? readPageFiles(serverId, pageFiles, onPage) : readPages(serverId, pagesId, onPage),
+        ...(readers ? { readPage: readers.readPage } : {}),
+        readPages: (onPage) => (readers ? readers.readPages(onPage) : readPages(serverId, pagesId, onPage)),
       };
     });
-  const withEarlyPages = (head: CachedWorkspace | null): CachedWorkspace | null => {
-    if (!head) return null;
-    const buffered: CachedPageEntry[] = [];
-    let listener: ((entry: CachedPageEntry) => void) | null = null;
-    let pages: Promise<CachedPages | null> | null = early(
-      head.readPages((entry) => {
-        if (listener) listener(entry);
-        else buffered.push(entry);
-      }),
-    );
-    return {
-      ...head,
-      readPages: (onPage) => {
-        const read = pages;
-        pages = null;
-        if (!read) return head.readPages(onPage);
-        if (onPage) {
-          for (const entry of buffered.splice(0)) onPage(entry);
-          listener = onPage;
-        }
-        return read;
-      },
-    };
-  };
   const earlyServers = new Map<string, Promise<CachedWorkspace | null>>();
   const readHostsNow = (withHeads: boolean) =>
     inOrder(null, async () => {
       const key = await openKey();
       const hosts = key ? await unseal(key, null, undefined, decodeCachedHosts) : null;
       if (withHeads)
-        for (const host of hosts ?? [])
-          if (!earlyServers.has(host.hostId))
-            earlyServers.set(host.hostId, early(readServer(host.hostId).then(withEarlyPages)));
+        for (const host of (hosts ?? []).slice(0, EARLY_HEAD_LIMIT))
+          if (!earlyServers.has(host.hostId)) earlyServers.set(host.hostId, early(readServer(host.hostId)));
       return hosts;
     });
   let earlyHosts: Promise<RemoteTeamHost[] | null> | null = early(readHostsNow(true));
@@ -904,6 +974,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       return inOrder(serverId, async () => {
         const key = await openKey();
         if (!key) return false;
+        writeEpochs.set(serverId, (writeEpochs.get(serverId) ?? 0) + 1);
         const name = segment(serverId);
         const directory = await folder();
         const agents = value.agents.map(({ foreignProvider, ...agent }) => ({
@@ -957,6 +1028,11 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
             CHANNELS_SYNC_COLLECTION.key,
             sync?.collections.get(CHANNELS_SYNC_COLLECTION.name),
           ),
+          [CHANNEL_THREADS_SYNC_COLLECTION.name]: savedVersions(
+            value.channels?.threads ?? [],
+            CHANNEL_THREADS_SYNC_COLLECTION.key,
+            sync?.collections.get(CHANNEL_THREADS_SYNC_COLLECTION.name),
+          ),
         };
         const head = {
           format: SPLIT_FORMAT,
@@ -966,8 +1042,10 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           colors: value.colors,
           sidebar: value.sidebar,
           capabilities: value.capabilities,
+          remoteChatContent: value.remoteChatContent,
           drawer: value.drawer,
           channels: value.channels?.channels ?? null,
+          ...(value.channels?.threads?.length ? { channelThreads: value.channels.threads } : {}),
           ...(Object.values(syncVersions).some((pairs) => pairs.length) ? { syncVersions } : {}),
         };
         const headJson = asciiJson(head);
@@ -1044,6 +1122,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       earlyServers.delete(serverId);
       return inOrder(serverId, async () => {
         if (started !== generation) return;
+        writeEpochs.set(serverId, (writeEpochs.get(serverId) ?? 0) + 1);
         written.delete(serverId);
         await deleteFiles(serverId);
         await deleteFiles(serverId, WORKSPACE_PART);

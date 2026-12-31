@@ -35,9 +35,11 @@ export const messages = {
   "mobile.channel.task.task": "タスク",
   "mobile.channel.task.failed": "失敗",
   "mobile.channel.task.paused": "一時停止中",
-  "mobile.channel.task.resume": "再開",
-  "mobile.channel.task.reassign": "割り当てを変更",
+  "mobile.channel.task.resume": "続行",
+  "mobile.channel.task.reassign": "再割り当て",
   "mobile.channel.task.cancel": "タスクを中止",
+  "mobile.channel.task.confirmRequest":
+    "このタスクだけでなく、依頼全体がキャンセルされます。作業中のエージェントは停止し、依頼は再開できません。ほかの作業を残すには、このタスクを続行するか、再割り当てしてください。",
   "mobile.channel.task.assignmentLoop": "{names} がこのタスクを何度も受け渡しました。ループを防ぐために停止しました。",
   "mobile.channel.task.assignmentLoopMembers":
     "メンバーがこのタスクを何度も受け渡しました。ループを防ぐために停止しました。",
@@ -58,6 +60,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "このチャンネルを復元できませんでした。もう一度お試しください。",
   "mobile.channel.chat.fallbackName": "チャンネル",
   "mobile.channel.chat.deletedNotice": "削除したチャンネルです。プレビューのみです。",
+  "mobile.channel.threads.draftNote":
+    "最初のメッセージで新しいスレッドが始まります。{name} のメインチャットは変わりません。",
+  "mobile.channel.threads.archivedNotice": "アーカイブ済みのスレッドです。もう一度書くには復元してください。",
+  "mobile.channel.threads.empty": "スレッドはまだありません。+ をタップしてこのチャンネルでスレッドを始めましょう。",
+  "mobile.channel.threads.loadFailed": "このチャンネルのスレッドを読み込めませんでした。",
   "mobile.channel.chat.waitBusy": "待機中 - {name} は {channel} で作業しています",
   "mobile.channel.chat.waitFull": "待機中 - 実行中のタスクが終わると {name} が開始します",
   "mobile.channel.chat.waitPlace": "待機中 - 空きができると {name} が開始します。作業中: {working}",

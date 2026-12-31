@@ -7,9 +7,10 @@ import {
   isCodexLiveVoice,
   isDictationKeyProvider,
   isElevenLabsSpeechVoice,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isPreferredVoiceLanguages,
   isSpeechKeyProvider,
-  isSpeechLanguage,
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
@@ -21,6 +22,7 @@ import {
   SPEECH_LIMITS,
   type SpeechApiKeyInput,
   type SpeechInput,
+  type SpeechModelRequest,
   type SpeechSettings,
   VOICE_API_KEY_MAX_LENGTH,
   VOICE_AUDIO_LIMITS,
@@ -37,6 +39,7 @@ import {
   type VoiceSpeechCheckInput,
   type VoiceStream,
   type VoiceStreamAudio,
+  type VoiceTranscriptionContext,
   type VoiceTranscriptionInput,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
@@ -47,9 +50,15 @@ import {
   decodeGeminiLiveVoiceStop,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { isLiveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { parseBaseUrl } from "./custom-provider-inputs";
 import { isObject } from "./validation";
+
+export function parseTinyAsrPackRequest(input: unknown): { packId: string } {
+  if (isObject(input) && isTinyAsrPackId(input.packId)) return { packId: input.packId };
+  throw new Error("A valid TinyASR language pack is required.");
+}
 
 export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput {
   if (!isObject(input) || !(input.audio instanceof Uint8Array)) {
@@ -74,7 +83,40 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio };
+  const context = parseVoiceTranscriptionContext(input.context);
+  if (input.clearSpeechOnly !== undefined && typeof input.clearSpeechOnly !== "boolean")
+    throw new Error("The clear speech option must be true or false.");
+  return {
+    audio,
+    ...(context ? { context } : {}),
+    ...(input.clearSpeechOnly ? { clearSpeechOnly: true } : {}),
+  };
+}
+
+const CONTEXT_TITLE_LIMIT = 256;
+const CONTEXT_DESCRIPTION_LIMIT = 1_024;
+
+function parseVoiceTranscriptionContext(value: unknown): VoiceTranscriptionContext | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value)) throw new Error("Voice context must be an object.");
+  const title =
+    value.title === undefined
+      ? undefined
+      : typeof value.title === "string"
+        ? value.title.trim().slice(0, CONTEXT_TITLE_LIMIT)
+        : null;
+  const description =
+    value.description === undefined
+      ? undefined
+      : typeof value.description === "string"
+        ? value.description.trim().slice(0, CONTEXT_DESCRIPTION_LIMIT)
+        : null;
+  if (title === null || description === null) throw new Error("Voice context fields must be text.");
+  if (!title && !description) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+  };
 }
 
 const EBML_MAGIC = [0x1a, 0x45, 0xdf, 0xa3];
@@ -102,14 +144,25 @@ export function parseVoiceModelRequest(input: unknown): VoiceModelRequest {
   return { modelId: input.modelId };
 }
 
+export function parseOptionalSpeechModelRequest(input: unknown): SpeechModelRequest | undefined {
+  if (input === undefined) return undefined;
+  if (!isObject(input) || !isLocalSpeechModelId(input.modelId))
+    throw new Error("A known local speech model is required.");
+  return { modelId: input.modelId };
+}
+
 export function parseVoiceSettings(input: unknown): VoiceSettings {
   if (!isObject(input) || !isVoiceModelId(input.modelId) || !isVoiceLanguage(input.language)) {
     throw new Error("Voice settings need a known model and language.");
+  }
+  if (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean") {
+    throw new Error("Voice settings need a boolean automatic update flag.");
   }
   return {
     modelId: input.modelId,
     language: input.language,
     preferredLanguages: parsePreferredLanguages(input.preferredLanguages),
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 
@@ -155,6 +208,17 @@ export function parseVoiceSpeechCheck(input: unknown): VoiceSpeechCheckInput {
   return { pcm: input.pcm };
 }
 
+export function parseVoiceTurn(input: unknown): Uint8Array {
+  if (
+    !(input instanceof Uint8Array) ||
+    input.byteLength < 2 ||
+    input.byteLength % 2 !== 0 ||
+    input.byteLength > VOICE_AUDIO_LIMITS.turnSamples * 2
+  )
+    throw new Error("Invalid Smart Turn audio.");
+  return input;
+}
+
 export function parseSpeechSettings(input: unknown): SpeechSettings {
   if (
     !isObject(input) ||
@@ -168,7 +232,9 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     !(input.codexLiveVoice === null || isCodexLiveVoice(input.codexLiveVoice)) ||
     !(input.codexLiveModel === null || isCodexLiveModel(input.codexLiveModel)) ||
     typeof input.geminiLive !== "boolean" ||
-    !isVoiceTurnPause(input.turnPauseMs)
+    typeof input.smartTurn !== "boolean" ||
+    !isVoiceTurnPause(input.turnPauseMs) ||
+    (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean")
   ) {
     throw new Error("Speech settings need a known model, voice, speed and pause.");
   }
@@ -183,7 +249,9 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     codexLiveVoice: input.codexLiveVoice,
     codexLiveModel: input.codexLiveModel,
     geminiLive: input.geminiLive,
+    smartTurn: input.smartTurn,
     turnPauseMs: input.turnPauseMs,
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 
@@ -230,7 +298,7 @@ export function parseSpeechInput(input: unknown): SpeechInput {
     !isObject(input) ||
     typeof input.text !== "string" ||
     !input.text.trim() ||
-    !(input.language === null || isSpeechLanguage(input.language))
+    !(input.language === null || isLocalSpeechLanguage(input.language))
   )
     throw new Error("Speech needs text and a known language.");
   if (input.text.length > SPEECH_LIMITS.maximumTextLength) throw new Error("The speech text is too long.");

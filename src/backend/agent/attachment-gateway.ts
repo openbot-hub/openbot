@@ -4,6 +4,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
+  type AgentSummary,
   type AttachmentSummary,
   type ConversationMessage,
   type ConversationSnapshot,
@@ -20,6 +21,7 @@ import {
   attachmentResult,
   attachmentSync,
 } from "../attachment-effects";
+import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
@@ -32,11 +34,12 @@ import {
 } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
+import { LOST_BACKSLASHES_REASON, lostBackslashes } from "./lost-backslashes";
 import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
-const { lstat, open, realpath } = fsPromisesWithoutAsarArchives;
+const { lstat, open, realpath, stat } = fsPromisesWithoutAsarArchives;
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -54,6 +57,9 @@ const ATTACHMENT_FOLDERS =
 
 const LINKED_FOLDER_REFUSED =
   "the file is behind a linked folder, and this agent has Workspace only access; the user can add the folder that the link points to in this agent's settings, under Folders";
+
+const UNCONFIRMED_FILE =
+  "OpenBot could not confirm that the file it opened is the file at this path; attach it again, and if that does not help, tell the user where the file is";
 
 const sentToTeammate = (message: ConversationMessage) => message.exchange?.direction === "outgoing";
 const shownInChat = (message: ConversationMessage) => !sentToTeammate(message);
@@ -197,19 +203,21 @@ export class AttachmentGateway {
         .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
       const { attachments } = yield* this.#withoutTurnCopies(snapshot, answer.turnId, staged, shownInChat);
       if (attachments.length === 0) return;
-      const previous = answer.attachments;
-      answer.attachments = [...(previous ?? []), ...attachments];
+      const index = snapshot.messages.findIndex((candidate) => candidate.id === answer.id);
+      const current = index === -1 ? answer : (snapshot.messages[index] ?? answer);
+      const previous = current.attachments;
+      const updated = { ...current, attachments: [...(previous ?? []), ...attachments] };
+      if (index !== -1) snapshot.messages[index] = updated;
       try {
         const persisted = this.#mailbox.persistGeneratedAttachmentsWithConversation(
           snapshot,
           "response.path-attachments-added",
-          { turnId: answer.turnId, messageId: answer.id, attachmentCount: attachments.length },
+          { turnId: current.turnId, messageId: current.id, attachmentCount: attachments.length },
           attachments.map((attachment) => attachment.id),
         );
         snapshot.revision = persisted.revision;
       } catch (error) {
-        if (previous) answer.attachments = previous;
-        else delete answer.attachments;
+        if (index !== -1) snapshot.messages[index] = current;
         yield* this.#mailbox
           .discardStagedGeneratedAttachments(attachments.map((attachment) => attachment.id))
           .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
@@ -332,7 +340,7 @@ export class AttachmentGateway {
           try {
             this.#hooks.emit({
               type: "conversation",
-              snapshot: structuredClone(this.#conversation.publishedWindow(snapshot)),
+              snapshot: cloneConversationSnapshot(this.#conversation.publishedWindow(snapshot)),
             });
           } catch (error) {
             try {
@@ -398,6 +406,38 @@ export class AttachmentGateway {
     return sources;
   }).bind(this);
 
+  readonly sentPaths = Effect.fn("AttachmentGateway.sentPaths")(function* (
+    this: AttachmentGateway,
+    agentId: string,
+    paths: readonly string[],
+  ): Effect.fn.Return<string[], AttachmentOperationError> {
+    const agent = yield* attachmentSync(() => this.#conversation.requireKnownAgent(agentId));
+    const found: string[] = [];
+    const missing: string[] = [];
+    for (const path of paths) {
+      const file = isAbsolute(path) ? path : yield* firstFile(this.#candidatePaths(agent, path.trim()));
+      if (file === null) missing.push(path);
+      else found.push(file);
+    }
+    if (missing.length > 0)
+      return yield* attachmentFailure(
+        new Error(
+          `Nothing was sent. These files are not in your workspace or the OpenBot shared directory: ${missing.join(", ")}. Correct the path, or pass the absolute path of the file.`,
+        ),
+      );
+    return found;
+  }).bind(this);
+
+  #candidatePaths(agent: Pick<AgentSummary, "id" | "workspacePath">, value: string): string[] {
+    if (isAbsolute(value))
+      return [value, rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, value)].filter((path) => path !== null);
+    const normalized = value.replaceAll("\\", "/");
+    const shared = sharedPathFromInput(this.#sharedRoot, value);
+    return ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) => normalized.startsWith(prefix))
+      ? [shared]
+      : [workspacePathFromInput(agent.workspacePath, agent.id, value), shared];
+  }
+
   readonly #openSourceEffect = Effect.fn("AttachmentGateway.openSource")(function* (
     this: AttachmentGateway,
     agentId: string,
@@ -409,15 +449,7 @@ export class AttachmentGateway {
     const workspaceRoot = yield* attachmentCall(() => realpath(agent.workspacePath));
     const availableSharedRoots = yield* realRoots([this.#sharedRoot]);
     const folderRoots = yield* addedFolderRealPaths(effectiveAgentFolders(agent));
-    const normalized = value.replaceAll("\\", "/");
-    const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
-      normalized.startsWith(prefix),
-    );
-    const candidates = isAbsolute(value)
-      ? [value, rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, value)].filter((path) => path !== null)
-      : sharedReference
-        ? [sharedPathFromInput(this.#sharedRoot, value)]
-        : [workspacePathFromInput(agent.workspacePath, agent.id, value), sharedPathFromInput(this.#sharedRoot, value)];
+    const candidates = this.#candidatePaths(agent, value);
 
     const reasons: string[] = [];
     for (const written of candidates) {
@@ -457,12 +489,10 @@ export class AttachmentGateway {
               (handle) =>
                 Effect.gen(function* () {
                   const openedMetadata = yield* attachmentCall(() => handle.stat());
-                  if (
-                    !openedMetadata.isFile() ||
-                    openedMetadata.dev !== authorizedMetadata.dev ||
-                    openedMetadata.ino !== authorizedMetadata.ino
-                  ) {
-                    return yield* attachmentFailure(new Error("The attachment changed while it was being opened."));
+                  const sameIdentity =
+                    openedMetadata.dev === authorizedMetadata.dev && openedMetadata.ino === authorizedMetadata.ino;
+                  if (!openedMetadata.isFile() || !(sameIdentity || (yield* reopensSameFile(resolved, handle)))) {
+                    return yield* attachmentFailure(new Error(UNCONFIRMED_FILE));
                   }
                   retained = true;
                   return { path: resolved, handle };
@@ -476,11 +506,33 @@ export class AttachmentGateway {
       }
     }
     if (lostBackslashes(value)) {
-      reasons.unshift("the path lost its backslashes; write it with forward slashes, such as C:/Users/…");
+      reasons.unshift(LOST_BACKSLASHES_REASON);
     }
     return yield* attachmentFailure(new SourceRefused(scope, [...new Set(reasons)].join("; ")));
   });
 }
+
+const firstFile = Effect.fnUntraced(function* (candidates: readonly string[]) {
+  for (const path of candidates) {
+    const metadata = yield* Effect.result(attachmentCall(() => stat(path)));
+    if (Result.isSuccess(metadata) && metadata.success.isFile()) return path;
+  }
+  return null;
+});
+
+const reopensSameFile = Effect.fnUntraced(function* (path: string, handle: GeneratedAttachmentSource["handle"]) {
+  if (process.platform !== "win32") return false;
+  if ((yield* attachmentCall(() => realpath(path))) !== path) return false;
+  return yield* Effect.acquireUseRelease(
+    attachmentCall(() => open(path, constants.O_RDONLY | constants.O_NOFOLLOW)),
+    (reopened) =>
+      attachmentCall(async () => {
+        const [first, second] = await Promise.all([handle.stat({ bigint: true }), reopened.stat({ bigint: true })]);
+        return second.isFile() && second.ino !== 0n && first.dev === second.dev && first.ino === second.ino;
+      }),
+    (reopened) => attachmentCall(() => reopened.close()).pipe(Effect.orDie),
+  );
+});
 
 type OpenedSource = Result.Result<GeneratedAttachmentSource, AttachmentOperationError>;
 
@@ -520,10 +572,6 @@ function refusedFilesError(paths: readonly string[], results: readonly OpenedSou
 function quotedFileName(path: string): string {
   const name = lostBackslashes(path) ? "" : path.trim().split(/[\\/]/u).at(-1);
   return name ? ` ${JSON.stringify(name)}` : "";
-}
-
-function lostBackslashes(path: string): boolean {
-  return /^[a-z]:(?![\\/])/iu.test(path) || [...path].some((character) => character.charCodeAt(0) < 0x20);
 }
 
 function sourceFailureReason(error: unknown): string {

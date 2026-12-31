@@ -3,7 +3,7 @@ import { Socket } from "node:net";
 import { isAbsolute } from "node:path";
 import type { Readable } from "node:stream";
 import { decodeHostKeyHandover, type HostKeyHandover } from "@openbot/contracts/host-key-handover";
-import { HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
+import { HOSTED_SITE_OPEN_END_HEADER, HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
@@ -25,7 +25,12 @@ const LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST ma
 const LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS = 60_000;
 const LOCAL_SERVER_ANSWER_MARGIN_MS = 20_000;
 const LOCAL_SERVER_CONCURRENT_FILES = 2;
-const LOCAL_SERVER_REQUEST_HEADERS = ["Content-Type", "Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER];
+const LOCAL_SERVER_REQUEST_HEADERS = [
+  "Content-Type",
+  "Idempotency-Key",
+  HOSTED_SITE_OPEN_END_HEADER,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+];
 
 export const LOCAL_SERVER_CONTROL_FD = 3;
 export const LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE = 65;
@@ -81,6 +86,7 @@ const localServerCommandSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("members-unavailable") }),
   Schema.Struct({ type: Schema.Literal("telemetry"), off: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("account"), signedIn: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("recheck-computer-use") }),
   Schema.Struct({
     type: Schema.Literal("marketplace"),
     id: Schema.String,
@@ -123,7 +129,7 @@ function parseLocalServerCommand(line: string): ParsedLocalServerCommand | null 
 
 const localServerMarketplaceRequestSchema = Schema.Struct({
   id: Schema.String,
-  method: Schema.Literals(["GET", "POST", "PUT", "DELETE"]),
+  method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: Schema.String,
   download: Schema.Boolean,
   body: Schema.optional(Schema.String),
@@ -282,6 +288,7 @@ export class LocalServerMarketplace {
   readonly #pending = new Map<string, Deferred.Deferred<LocalServerMarketplaceAnswer, CentralAuthOperationError>>();
   readonly #files = Semaphore.makeUnsafe(LOCAL_SERVER_CONCURRENT_FILES);
   #signedIn = false;
+  #onSignedIn: (() => void) | undefined;
 
   constructor(write: (line: string) => void, resolveApiUrl: (path: string) => string) {
     this.#write = write;
@@ -298,6 +305,11 @@ export class LocalServerMarketplace {
 
   setSignedIn(signedIn: boolean): void {
     this.#signedIn = signedIn;
+    if (signedIn) this.#onSignedIn?.();
+  }
+
+  onSignedIn(listener: () => void): void {
+    this.#onSignedIn = listener;
   }
 
   requestAuthorized<T>(
@@ -389,25 +401,30 @@ export function takeLocalServerChildEnvironment(
   return { agentRoot, serverName, ownerSecret, runtimeRoot: isAbsolute(runtimeRoot) ? runtimeRoot : null };
 }
 
+export interface LocalServerWork {
+  agents: AgentSummary[];
+  quitWarningAgentIds: string[];
+}
+
 export function reportLocalServerWorkingAgents({
   read,
   subscribe,
   write,
 }: {
-  read: () => AgentSummary[];
+  read: () => LocalServerWork;
   subscribe: (listener: () => void) => void;
   write: (line: string) => void;
 }): void {
-  let last = "[]";
+  let last = JSON.stringify({ agents: [], quitWarningAgentIds: [] } satisfies LocalServerWork);
   let timer: ReturnType<typeof setTimeout> | null = null;
   subscribe(() => {
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
-      const agents = JSON.stringify(read());
-      if (agents === last) return;
-      last = agents;
-      write(`${LOCAL_SERVER_WORKING_PREFIX}${agents}\n`);
+      const work = JSON.stringify(read());
+      if (work === last) return;
+      last = work;
+      write(`${LOCAL_SERVER_WORKING_PREFIX}${work}\n`);
     }, LOCAL_SERVER_WORKING_DELAY_MS);
   });
 }
@@ -426,6 +443,7 @@ export interface StartLocalServerChildOptions {
   writeReady: (line: string) => void;
   readCommands: (onLine: (line: string) => void) => void;
   setTelemetryOff: (off: boolean) => Effect.Effect<unknown, { cause: unknown }>;
+  recheckComputerUse: () => void;
   publisher: LocalServerPublisher;
   warn: (message: string, cause: unknown) => void;
 }
@@ -441,6 +459,7 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   members,
   marketplace,
   setTelemetryOff,
+  recheckComputerUse,
   warn,
 }: StartLocalServerChildOptions) {
   if (!teamStore.configured)
@@ -478,6 +497,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
     }
     if (command.type === "account") {
       marketplace.setSignedIn(command.signedIn);
+      return;
+    }
+    if (command.type === "recheck-computer-use") {
+      recheckComputerUse();
       return;
     }
     if (command.type === "members") {

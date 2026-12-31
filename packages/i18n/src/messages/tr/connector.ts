@@ -518,6 +518,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Bu kişiler ve gruplar ajanlarınıza iş verebilir.",
   "connector.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz. Bir kişi veya grup ekleyin.",
   "connector.whatsapp.sendersLimit": "Bir numara en fazla {count} kişiye ve gruba izin verebilir.",
+  "connector.whatsapp.sendersPaused": "Bu numara duraklatıldı. Grup eklemek için önce “{action}” düğmesine tıklayın.",
   "connector.whatsapp.senderGroup": "Grup",
   "connector.whatsapp.removeSender": "Kaldır",
   "connector.whatsapp.senderAccess": "{name} erişimi",
@@ -525,6 +526,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Salt okunur",
   "connector.whatsapp.senderMentions": "Yalnızca bahsetmeler",
   "connector.whatsapp.senderEveryMessage": "Her mesaj",
+  "connector.whatsapp.everyMessageDetail":
+    "Ajan her mesajı okur ve istekleri yanıtlar. Selamlaşmalar, teşekkürler ve kişiler arasındaki sohbetler yanıtlanmaz. Her zaman yanıt almak için numarayı etiketleyin.",
   "connector.whatsapp.addContact": "Kişi ekle",
   "connector.whatsapp.addGroup": "Grup ekle",
   "connector.whatsapp.contactTitle": "Bir kişi ekleyin",

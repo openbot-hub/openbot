@@ -545,10 +545,13 @@ export interface ComputerUseState {
 export interface ComputerUsePermissionApp {
   name: string;
   iconDataUrl: string | null;
+  macos27?: boolean;
+  canReset?: boolean;
 }
 
 export interface ComputerUseHighlightPlacement {
   id: string;
+  cursorOnly?: true;
   x: number;
   y: number;
   width: number;
@@ -576,6 +579,8 @@ export interface ComputerUseCursorPoint {
   x: number;
   y: number;
   pressedAt?: number;
+  rapid?: true;
+  dragFrom?: { x: number; y: number; durationMs: number };
 }
 
 export interface ChatWindowTarget {

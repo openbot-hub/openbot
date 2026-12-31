@@ -111,6 +111,22 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
   because a row is opaque.
 - Home shows no server name. The drawer shows the servers.
 
+### Shared motion values
+
+`src/shared/lib/motion-values.ts` holds the house ease (`EASE_OUT`, `EASE_OUT_CSS` for CSS
+transitions), the durations (`MOTION_MS`) and `PANEL_SPRING`. Use them for new motion. Do
+not write the curve again.
+
+- A release after a drag uses `PANEL_SPRING` with the velocity of the finger. The drawer, a swiped row and
+  the split pane use it.
+- Content that opens below a row uses `Disclosure` (`src/shared/components/disclosure.tsx`), and its icon uses
+  `DisclosureChevron` or `DisclosureToggle`. Set `gap` to the gap of the parent, so nothing jumps when the
+  closed content leaves the layout.
+- A Home section adds or removes its rows in one list change (`section-motion.tsx`). The rows fade, and the
+  rows below move with the layout transition of the list. Do not animate the height of each row. Give the
+  list a layout transition from its first render (`listLayoutMotion`): a later one mounts all rows again.
+- A swiped row starts its action at release. An archived row leaves in the direction of the swipe.
+
 ### Drawer motion
 
 One shared value (`drawerProgress` in `features/servers/components/app-drawer-shell.tsx`, 0 closed, 1 open)
@@ -122,6 +138,15 @@ drives the whole motion on the UI thread, so each part follows the finger and ca
   the travel. With reduced motion it does not grow.
 - The header buttons and the bottom field stay in place on the page and move with it. On tablets and
   foldables in landscape, the page stays mostly visible, so controls that leave look wrong.
+- A switch to a different server moves the page out at the trailing edge (240 ms) and back with the new
+  server (`pageExit` in the same file). The new list mounts only while the page is off screen, so its work
+  does not disturb the motion, and it shows all rows at once. With reduced motion the page fades.
+- While the page is away, it pulls the sidebar with it (`drawer-pull.tsx`): row fills and dividers stretch to
+  the full screen width, and the gear, values and arrows follow the page edge. The tapped row goes first.
+  Give each new trailing element of the sidebar a `DrawerPulled`, so the sidebar never looks cut.
+- The page motion has priority. Live updates and query results wait until it ends, for at most 1.2 seconds
+  (`src/shared/lib/motion-hold.ts`), and the faces and badges of working agents pause. Rows that mount
+  during a switch get their long-press menu and moving face after it, two rows at a time.
 - Animate only `transform` and `opacity` here, and do not put a blur over the page. An animated corner
   radius draws the shadow again on each frame, so the page gets its full radius at once where the
   screen corners hide it. Only iPads and iPhones with a Home button round the page during the first
@@ -161,25 +186,87 @@ threads of that agent.
 - The + of all threads opens the agent search sheet (`new-task`); an agent opens its draft thread, the
   same page as "New thread" in the agent chat. The + of one agent opens that draft thread directly.
 
+### Schedule
+
+The Schedule page (`features/servers/screens/server-routines-screen.tsx`) has the month on top and the runs
+of the selected day below it. The title is the shown month.
+
+- The title and its switch icon are one button. It opens the `schedule-month` sheet with one wheel for the
+  month and one for the year (`WheelPicker`: the native wheel on iOS, a snapping list on Android). The Android
+  sheet does not scroll its content, or a drag on a wheel moves the sheet. The calendar
+  behind the sheet follows the wheels at once. Today, at the top right, shows only when the wheels are on a
+  different month, and it goes back to the current day.
+- The title moves with the finger (`ScheduleTitle`). Each pager writes its scroll position to a shared value on
+  the UI thread. The title moves about a third of the distance of the calendar (parallax), and the two titles
+  fade and blur into each other. The blur is off at rest. On iOS it is a copy of the title with the SwiftUI
+  `blur` modifier (`SoftTitle`). Do not use `BlurView` here: its material draws a gray box over the page. In the
+  week view the title moves only when the next week is in a different month. With reduced motion the title
+  changes in place.
+- One header button opens the filter sheet (`schedule-filter`). It holds all options: the view (Month or
+  Week), the status, the agents and the frequent routines. Each option is one row that shows its value: a
+  menu, a page or a switch. Do not list the choices in the sheet. Do not add a second filter or view button. The
+  button shows the number of filters, and each filter is a token below the title. A tap on a token removes it.
+  The Today button shows only when the user is on a different day or page.
+- A day shows up to three dots in the colors of the agents. Daily, weekday and frequent routines share one
+  gray dot, so the other routines stand out. A red cross marks a failure.
+- A drag or tap on the handle below the month changes between the month and one week (`ScheduleFold`). One
+  shared value follows the finger and ends with `PANEL_SPRING`. The selected week stays in place, and the
+  list slides over the other weeks. Both pagers stay mounted. Animate only `transform` and `opacity` here:
+  an animated height would lay out the day list on each frame.
+- The list below shows what matters first: "Needs attention" (failures, on the soft danger color), then
+  "Up next" with one large card for the next run of today, then the other planned runs, then "Completed"
+  (newest first) and "Frequent". Each section has the same heading. Only a failure and the next run have a
+  card. All other runs are plain rows with the agent face, the name and the time, with no box and no
+  dividers. A section with more runs ends with a row that loads them. Only a failure has a color.
+- A routine with more than three runs on a day is one row with a count.
+- The list scrolls below the handle, and the edge blur of the drawer (`DrawerEdgeBlur` with `solid`) fades it into
+  the page before it reaches the calendar. There is no hard cut. The first line of the list starts below the fade.
+- Servers can have hundreds of routines with thousands of runs a day. The host counts and sorts them: do
+  not load or expand the runs of a month or a day on the phone. The first reply of a day has at most
+  35 runs, and each section loads 80 more on request (`model/schedule-day-items.ts`). The cells and
+  rows are memoized. A swipe does not draw the day list again.
+
+### Marketplace
+
+The Marketplace page (drawer → Marketplace) shows the user's own apps first. Nothing is for sale, so it has
+no promoted card, no install counts and no "popular" shelf.
+
+- **Your apps** is a grid like the home screen of a phone: a 60 pt icon and the name, 4 in a row. A tap opens
+  the settings of the app, not its listing. A state that is not normal shows as a badge and a word under the
+  name: a request, "Sign in", "Needs attention", "Paused" or "Off". Color is never the only sign. "Sign in"
+  shows only for a catalog app that works with a sign-in only, has no key, and is not signed in on the host.
+- The page shows 12 apps (3 rows). In a wide window it shows 2 longer rows. More apps add one line, "All 27
+  apps", with the number that needs the user, and a chevron that opens the Your apps page. Do not unfold the
+  list in place: it moves the folders too far down.
+- Apps that need the user come first, then the apps that the user moved to the front, then the usual order. The
+  device keeps the moved apps (`model/app-order.ts`) until sign-out or until the server goes.
+- Hold an app for its menu: Move to front, sign in when it needs it, and a switch for an MCP app with one account
+  or a chat app with one connection.
+- **Your apps page** has rows with its own search field: "Needs you", then the other apps from A to Z.
+- **Add more** has one folder for agents, one for skills and one for each app group. All folders have the same
+  size, shape and label: large icons that open their listing. A folder with more than 4 has three large icons, and
+  four small icons that open the page of the folder. Listings that the user does not have come first in a folder. The page of a folder shows the
+  installed ones first, of the pages that are loaded.
+- The app groups (`model/app-groups.ts`) are smaller than the catalog categories, because Productivity alone has
+  more than 70 apps. A new catalog app goes to the folder of its category. Add its slug to `GROUP_SLUGS` when a
+  different folder fits better.
+- X is an app here, as on the desktop: its page adds the X agent and shares the link of the Chrome extension. The
+  Agents folder does not show that agent.
+- Connector logos use the color of their brand, so they read as app icons beside the catalog icons.
+- The `+` in the header adds a custom app.
+
 ### Marketplace search
 
-The Marketplace page (drawer → Marketplace) has the same bottom field as home, for the same reason:
+The Marketplace page and the Your apps page have the same bottom field as home, for the same reason:
 it is the one control of a page that the thumb reaches, and it rides on the keyboard. It uses the
 shared `GlassCapsule` (`src/shared/components/glass-capsule.tsx`), so the glass, the solid fallback
-and Reduce Transparency behave as on home. `Stack.SearchBar` would put the field at the top and
-leave the filter without a place.
+and Reduce Transparency behave as on home. The folders replace a filter button. A close button comes in
+beside the field while it has focus or text.
 
-The filter is a glass button beside the field, in its own capsule, that opens a native `MenuView`:
-the kind (one inline group), a category submenu, and Installed only. It is not inside the field: on
-iOS the menu grows out of the view it opens from, so a button in the field would take the whole field
-into the menu. Android shows the categories as one more group of the menu, not as a sub-menu: the
-Android menu draws a sub-menu as a layer under its row, which runs off the screen above a bottom field.
-The Android menu opens above a button in the lower half of the screen and fits its height to the room
-there. Each filter that is set shows as a token in the field, and a tap on a token removes it. A filter or a query turns the overview into one grouped list in place;
-there is no results overlay. The skills that the server keeps in its own library, and that the catalog
-does not have, are a group above that list ("Skills on this server") with six rows and See all. They have no
-category, so a category filter hides them. A tap opens
-the agent choice at once, because the host sends no page for them. A close button comes in beside the field while it has focus or text.
+A query turns the page into one list in place; there is no results overlay. Settings of the connected apps come
+first ("Add group", WhatsApp), then the user's apps, then the catalog. The skills that the server keeps in its own
+library, and that the catalog does not have, are a group above the catalog ("Skills on this server"), here and on
+the Skills page. A tap opens the agent choice at once, because the host sends no page for them.
 
 A listing opens as one sheet with a nested stack. The first page shows the listing as the desktop
 page does: one header card on the listing's gradient (`ListingGradient`, the still colours of the
@@ -203,9 +290,9 @@ motion are the same. One file keeps its own card. An audio file always keeps its
 - The front card of a file stack shows its position, such as "1 of 6", at the top start corner. A
   document cover hides the names of the cards behind it, so the position tells the user to swipe. The
   image stack has no position, because its pictures show behind the front card.
-- Under a file stack, a "See all 6 files" button opens the gallery page (`image-gallery-screen.tsx`).
-  Under an image stack, the count opens it. The page has the same covers in a grid, and a native menu
-  with Download all, Save all to Files and Share all.
+- Under each stack, a small count opens the gallery page (`image-gallery-screen.tsx`): "3 images", or
+  "6 files · 2 MB" with the total size (`ChatStackCount`). The page has the same covers in a grid, and
+  a native menu with Download all, Save all to Files and Share all.
 
 ## Wide windows and foldables
 
@@ -228,8 +315,9 @@ layout as an iPad.
   flick past the middle collapses it to the rail, or opens the rail again. The pane width follows
   the finger on the UI thread. The list never lays out narrower than 320 pt: the pane clips it,
   and below that the list fades out as the rail fades in (`SplitPaneLayers`), so nothing snaps. With a fold, the
-  list keeps the fold width; the rail gives the detail the rest of the window. The divider is an
-  `adjustable` element for screen readers.
+  list keeps the fold width; the rail gives the detail the rest of the window. A small bar on the divider
+  is always visible in both modes, because it is the only sign that the pane can change its size. It gets
+  stronger during a drag. The divider is an `adjustable` element for screen readers.
 - The bar of the pane fits 320 pt: the connection state takes the room that the buttons leave. On
   iOS its 48 pt buttons, and the chat header's beside it, are centred in the native bar height
   (`NATIVE_BAR_HEIGHT`: 50 pt on iPad, 44 pt on iPhone), so they line up with the native bar buttons
@@ -258,6 +346,11 @@ layout as an iPad.
 - On a wide window, `connected` shows the empty detail, the pane draws its own bar (the native bar
   belongs to the stack), a chat opens in place of the chat before it, and a chat beside the pane has
   no Back and no edge swipe (`useSplitDetailRoot`).
+- A server change in the drawer closes the page of another server (`shownServerId`), so the pane and
+  the detail show the same server. A page that already belongs to the new server stays open. The
+  same applies when the user hides, leaves or removes the server of the open page in the drawer.
+- The pane marks the row of the open chat or channel. An open thread marks the row of its agent, but
+  only an open chat or channel ignores a tap on its row (`ChatListPaneProvider`).
 - Each column has its own `SafeAreaProvider`. Use `useSafeAreaInsets()` for the column insets, and
   `useColumnWidth()` in place of the window width for a view that sizes itself.
 - Pad content by `insets.left` and `insets.right`, not only top and bottom. The iPhone Duo rail
@@ -391,8 +484,10 @@ Use `src/shared/components/sheet-scroll-view.tsx` as the root scroll container. 
   Keep scrolling enabled. Do not use content measurements or keyboard visibility to decide
   whether scrolling is available. The native scroll view handles content that fits.
 - With an iOS native header, it reads `HeaderShownContext` from `expo-router/react-navigation`
-  and uses automatic content inset adjustment when the header overlays the content. UIKit owns
-  the clearance under the header and its relationship to the native scroll edge. Do not replace
+  and uses `contentInsetAdjustmentBehavior="always"` when the header overlays the content. UIKit owns
+  the clearance under the header and its relationship to the native scroll edge. Do not use
+  `automatic`: it can drop the clearance when the content is shorter than the sheet, and the first
+  row then goes under the title. With `always`, the side insets are a margin of the scroll view. Do not replace
   this with a padding view or add another safe-area wrapper. A non-overlay header uses `never`
   because navigation already places the content below it.
 - Under an overlaid iOS native header, a fixed `SheetScrollEdgeEffect` covers the measured
@@ -405,6 +500,12 @@ Use `src/shared/components/sheet-scroll-view.tsx` as the root scroll container. 
   bottom safe-area utilities, so it remains reachable on small screens and with the keyboard open.
 - Use `keyboardDismissMode="interactive"` and `keyboardShouldPersistTaps="handled"` for forms,
   following existing screens. Reuse `SheetFormField` instead of rebuilding its platform inputs.
+- On Android, the native sheet (`BottomSheetBehavior`) finds its scroll view only when the sheet itself is laid out. A
+  push inside the sheet does not cause that, so the sheet keeps the scroll view of the first page, which is detached by
+  then. Its bounds then have no sheet offset, and the sheet takes each drag that starts below them. `SheetScrollView`
+  scales a covered page (`useCoveredSheetPage`) so that these bounds cover the full sheet. The page is not on the screen
+  then. Do not replace this with `unstable_sheetFooter` to force a layout: the app stops when a layout occurs while the
+  user drags the sheet. A pull down on the content of a pushed page still does not close the sheet.
 - `SheetScrollView` uses `KeyboardAwareScrollView` to reveal the focused field and keep the last
   action reachable above the keyboard. Keep `mode="insets"` so keyboard clearance does not add a
   layout spacer. Use `disableScrollOnKeyboardHide` to keep the user's position. The keyboard-controller 1.22.8 patch shrinks insets during dismissal and
@@ -639,7 +740,8 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   screen with chat messages takes its color from `useChatScreenBackground` and draws
   `ChatBackdropLayer`.
 - With a backdrop, Home shows the backdrop behind the big header and the pinned agents, and the
-  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). The backdrop is a
+  list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). "Needs you" is
+  the first part of the card, so its text never lies on the backdrop. The backdrop is a
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the
   scroll moves nothing in it. The title, the pinned agents and the card scroll together, with no
   parallax: a layer that moves back by the scroll each frame jumps when React renders during the

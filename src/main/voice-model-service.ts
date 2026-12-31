@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { LocalSpeechModelId, LocalVoiceModelId, VoiceModelStatus } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_FILES, POKKA_MODEL_FILES } from "@openbot/contracts/pokka-models";
 import {
   LOMASUB_OPEN_MODEL_FILES,
   PARAKEET_MODEL_FILES,
@@ -18,13 +19,15 @@ import {
 } from "@openbot/contracts/speech-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Schema, Scope, Stream } from "effect";
+import { Effect, Exit, Fiber, Option, Result, Schema, Scope, Stream } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 
 const logger = createOpenBotLogger("voice-model-service");
 
 export const VOICE_RUNTIME_ADDON = "sherpa-onnx.node";
 export const VOICE_SPEECH_DETECTOR = "silero_vad_v5.onnx";
+export const POKKA_RUNTIME_LIBRARY =
+  process.platform === "darwin" ? "libpokka.dylib" : process.platform === "win32" ? "pokka.dll" : "libpokka.so";
 
 export const VOICE_SESSION_CONFIGS = {
   "no-arena.cfg": "EnableCpuMemArena=0\n",
@@ -32,6 +35,7 @@ export const VOICE_SESSION_CONFIGS = {
 export type VoiceSessionConfig = keyof typeof VOICE_SESSION_CONFIGS | "";
 
 export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, VoiceSessionConfig>> = {
+  tinyasr: "",
   "parakeet-tdt-0.6b-v3": "no-arena.cfg",
   "parakeet-unified-en-0.6b": "no-arena.cfg",
   "bark-3.0-plus": "no-arena.cfg",
@@ -42,6 +46,7 @@ export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, V
   "sense-voice-small": "no-arena.cfg",
   "zipformer-thai": "no-arena.cfg",
   "lomasub-open": "",
+  "cohere-transcribe-2-nano": "",
 };
 export const SPEECH_SESSION_CONFIG: VoiceSessionConfig = "no-arena.cfg";
 
@@ -122,7 +127,45 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
-type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
+const COHERE_NANO_MODEL_REVISION = "9bff1a1247b6d156ed361deecbebbc644faeba79";
+const COHERE_NANO_MODEL_BASE_URL = `https://huggingface.co/Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/${COHERE_NANO_MODEL_REVISION}`;
+
+export const COHERE_NANO_MODEL_DIRECTORY = "cohere-transcribe-2-nano-int8";
+
+const COHERE_NANO_MODEL_FILES: readonly VoiceModelFile[] = [
+  {
+    name: "encoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx`,
+    bytes: 2_434_985,
+    sha256: "c4ef6ee9a3f15c99b3ee709de848e1336fc1cc4d64480ab2edae7abecf9bf76c",
+  },
+  {
+    name: "encoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx.data`,
+    bytes: 371_791_872,
+    sha256: "3598ea22525ec29c7a4f59b13833fd98c68efb9df9cb84702de1c848307ddece",
+  },
+  {
+    name: "decoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx`,
+    bytes: 452_998,
+    sha256: "0550d6079c2e8e8dcf459efc915d31592a711d627bf4e480d1ae7bb74d160a4f",
+  },
+  {
+    name: "decoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx.data`,
+    bytes: 143_052_800,
+    sha256: "edcf36a57a2e885e1c1b0af3748481a068bc768226ec23b06d9307e14482a866",
+  },
+  {
+    name: "tokens.txt",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/tokens.txt`,
+    bytes: 207_432,
+    sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+  },
+];
+
+type DownloadedModelId = Exclude<LocalVoiceModelId, "tinyasr"> | LocalSpeechModelId;
 
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
   "parakeet-tdt-0.6b-v3": PARAKEET_MODEL_FILES,
@@ -135,7 +178,10 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "sense-voice-small": SENSE_VOICE_MODEL_FILES,
   "zipformer-thai": ZIPFORMER_THAI_MODEL_FILES,
   "lomasub-open": LOMASUB_OPEN_MODEL_FILES,
+  "cohere-transcribe-2-nano": COHERE_NANO_MODEL_FILES,
   "supertonic-3": SUPERTONIC_MODEL_FILES,
+  "pokka-mini": POKKA_MINI_MODEL_FILES,
+  pokka: POKKA_MODEL_FILES,
 };
 
 export function hasVoiceModelFiles(modelId: DownloadedModelId, directory: string): boolean {
@@ -175,12 +221,48 @@ interface VoiceModelServiceOptions<Id extends DownloadedModelId> {
   modelId: Id;
   directory: string;
   fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  autoUpdateEnabled?: (() => boolean) | undefined;
 }
+
+const VERIFIED_CACHE_FILE = ".verified.json";
+const VERIFIED_CACHE_VERSION = 1;
 
 interface VerifiedFile {
   size: number;
   mtimeMs: number;
+  sha256: string;
   previous: boolean;
+}
+
+const PersistedVerifiedEntrySchema = Schema.Struct({
+  size: Schema.Finite,
+  mtimeMs: Schema.Finite,
+  sha256: Schema.String,
+});
+
+const PersistedVerifiedCacheSchema = Schema.Struct({
+  version: Schema.Literal(VERIFIED_CACHE_VERSION),
+  modelId: Schema.String,
+  directory: Schema.String,
+  files: Schema.Record(Schema.String, PersistedVerifiedEntrySchema),
+});
+
+type PersistedVerifiedEntry = typeof PersistedVerifiedEntrySchema.Type;
+type PersistedVerifiedCache = typeof PersistedVerifiedCacheSchema.Type;
+
+const decodePersistedVerifiedCache = Schema.decodeUnknownOption(Schema.fromJsonString(PersistedVerifiedCacheSchema));
+
+function parsePersistedVerifiedCache(
+  raw: string,
+  modelId: string,
+  directory: string,
+): Map<string, PersistedVerifiedEntry> {
+  const entries = new Map<string, PersistedVerifiedEntry>();
+  const decoded = decodePersistedVerifiedCache(raw);
+  if (Option.isNone(decoded)) return entries;
+  if (decoded.value.modelId !== modelId || decoded.value.directory !== directory) return entries;
+  for (const [name, entry] of Object.entries(decoded.value.files)) entries.set(name, entry);
+  return entries;
 }
 
 export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitter<VoiceModelEvents<Id>> {
@@ -189,7 +271,10 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   readonly #files: readonly VoiceModelFile[];
   readonly #totalBytes: number;
   readonly #fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly #autoUpdateEnabled: () => boolean;
   readonly #verified = new Map<string, VerifiedFile>();
+  readonly #persisted = new Map<string, PersistedVerifiedEntry>();
+  #persistedLoaded = false;
   #status: Omit<VoiceModelStatus, "modelId"> = { phase: "missing", progress: null, message: null };
   #preparation: Fiber.Fiber<DownloadedModelStatus<Id>, VoiceOperationError> | null = null;
   #completenessCheck: Fiber.Fiber<boolean, VoiceOperationError> | null = null;
@@ -200,6 +285,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #triedToReplace = false;
   #stopping = false;
   #cancelled = false;
+  #backgroundOnly = false;
 
   constructor(options: VoiceModelServiceOptions<Id>) {
     super();
@@ -208,6 +294,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     this.#files = VOICE_MODEL_FILES[this.modelId];
     this.#totalBytes = this.#files.reduce((total, file) => total + file.bytes, 0);
     this.#fetch = options.fetch ?? fetch;
+    this.#autoUpdateEnabled = options.autoUpdateEnabled ?? (() => true);
   }
 
   get directory(): string {
@@ -230,10 +317,18 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     for (const path of retired) yield* voiceIO(() => rm(path, { force: true }));
   }).bind(this);
 
-  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (this: VoiceModelService<Id>) {
+  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (
+    this: VoiceModelService<Id>,
+    options?: { background?: boolean | undefined },
+  ) {
+    const background = options?.background === true;
     if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) return yield* Fiber.join(this.#preparation);
+    if (this.#preparation) {
+      if (!background) this.#backgroundOnly = false;
+      return yield* Fiber.join(this.#preparation);
+    }
     this.#cancelled = false;
+    this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete()) {
@@ -242,7 +337,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           return this.#copyStatus();
         }
         if (this.#stopping) {
-          this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
+          if (!this.#backgroundOnly)
+            this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
           return this.#copyStatus();
         }
         if (this.#cancelled) {
@@ -274,12 +370,22 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
           const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn(`Could not download the ${this.modelId} model.`, reason);
-          this.#setStatus({
-            phase: "error",
-            progress: null,
-            message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
-          });
+          if (!stopped)
+            logger.warn(
+              this.#backgroundOnly
+                ? `Could not download the ${this.modelId} model in the background.`
+                : `Could not download the ${this.modelId} model.`,
+              reason,
+            );
+          this.#setStatus(
+            this.#backgroundOnly
+              ? { phase: "missing", progress: null, message: null }
+              : {
+                  phase: "error",
+                  progress: null,
+                  message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
+                },
+          );
         }
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),
@@ -321,6 +427,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeFailed")) });
         }
         this.#verified.clear();
+        this.#persisted.clear();
+        this.#persistedLoaded = false;
         this.#setStatus({ phase: "missing", progress: null, message: null });
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),
@@ -346,7 +454,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #replacePreviousFiles(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const previous = this.#files.filter((file) => this.#verified.get(file.name)?.previous);
-      if (this.#triedToReplace || this.#stopping || previous.length === 0) return;
+      if (this.#triedToReplace || this.#stopping || previous.length === 0 || !this.#autoUpdateEnabled()) return;
       this.#triedToReplace = true;
       const controller = new AbortController();
       const fiber = yield* Effect.forkIn(
@@ -388,6 +496,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     let committed = false;
     let stall: StallDeadline | undefined;
     return Effect.gen({ self: this }, function* () {
+      yield* voiceIO(() => mkdir(dirname(path), { recursive: true }));
       yield* voiceIO(() => rm(partialPath, { force: true }));
       const deadline = startStallDeadline();
       stall = deadline;
@@ -447,7 +556,9 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       yield* voiceIO(() => rename(partialPath, path));
       committed = true;
       const { size, mtimeMs } = yield* voiceIO(() => stat(path));
-      this.#verified.set(file.name, { size, mtimeMs, previous: false });
+      this.#verified.set(file.name, { size, mtimeMs, sha256: file.sha256, previous: false });
+      this.#persisted.set(file.name, { size, mtimeMs, sha256: file.sha256 });
+      yield* this.#savePersistedCache();
     }).pipe(
       Effect.ensuring(Effect.sync(() => stall?.clear())),
       Effect.ensuring(
@@ -499,6 +610,40 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     });
   }
 
+  #loadPersistedCache(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#persistedLoaded) return;
+      this.#persistedLoaded = true;
+      const cachePath = join(this.#directory, VERIFIED_CACHE_FILE);
+      if (!existsSync(cachePath)) return;
+      const raw = yield* voiceIO(() => readFile(cachePath, "utf8")).pipe(Effect.orElseSucceed(() => null));
+      if (raw === null) return;
+      const parsed = parsePersistedVerifiedCache(raw, this.modelId, this.#directory);
+      for (const [name, entry] of parsed) this.#persisted.set(name, entry);
+    });
+  }
+
+  #savePersistedCache(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const cachePath = join(this.#directory, VERIFIED_CACHE_FILE);
+      const partialPath = `${cachePath}.part`;
+      const files: Record<string, PersistedVerifiedEntry> = {};
+      for (const [name, entry] of this.#persisted) files[name] = entry;
+      const payload: PersistedVerifiedCache = {
+        version: VERIFIED_CACHE_VERSION,
+        modelId: this.modelId,
+        directory: this.#directory,
+        files,
+      };
+      yield* voiceIO(async () => {
+        await writeFile(partialPath, `${JSON.stringify(payload)}\n`, { mode: 0o600 });
+        await rename(partialPath, cachePath);
+      }).pipe(
+        Effect.catch(() => voiceIO(() => rm(partialPath, { force: true })).pipe(Effect.catch(() => Effect.void))),
+      );
+    });
+  }
+
   #isVerified(file: VoiceModelFile): Effect.Effect<boolean, VoiceOperationError> {
     return Effect.gen({ self: this }, function* () {
       const path = join(this.#directory, file.name);
@@ -510,10 +655,28 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       const known = this.#verified.get(file.name);
       if (known && known.size === size && known.mtimeMs === mtimeMs) return true;
       this.#verified.delete(file.name);
+      yield* this.#loadPersistedCache();
       const previous = PREVIOUS_MODEL_FILES[this.modelId]?.[file.name];
-      for (const version of previous ? [file, previous] : [file]) {
+      const versions = previous ? [file, previous] : [file];
+      const cached = this.#persisted.get(file.name);
+      if (cached && cached.size === size && cached.mtimeMs === mtimeMs) {
+        const matched = versions.find((version) => version.bytes === size && version.sha256 === cached.sha256);
+        if (matched) {
+          this.#verified.set(file.name, {
+            size,
+            mtimeMs,
+            sha256: matched.sha256,
+            previous: matched === previous,
+          });
+          return true;
+        }
+      }
+      this.#persisted.delete(file.name);
+      for (const version of versions) {
         if (size !== version.bytes || !(yield* hasSha256(path, version.sha256))) continue;
-        this.#verified.set(file.name, { size, mtimeMs, previous: version === previous });
+        this.#verified.set(file.name, { size, mtimeMs, sha256: version.sha256, previous: version === previous });
+        this.#persisted.set(file.name, { size, mtimeMs, sha256: version.sha256 });
+        yield* this.#savePersistedCache();
         return true;
       }
       return false;
@@ -534,18 +697,22 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
   cause: Schema.Defect(),
 }) {}
 
+export function isNotUnderstood(cause: unknown): boolean {
+  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
+}
+
 const { io: voiceIO } = causeHelpers(VoiceOperationError);
 
 const DOWNLOAD_STALL_MS = 60_000;
 
-interface StallDeadline {
+export interface StallDeadline {
   readonly signal: AbortSignal;
   readonly extend: () => void;
   readonly clear: () => void;
   readonly race: <T>(work: Promise<T>) => Promise<T>;
 }
 
-function startStallDeadline(): StallDeadline {
+export function startStallDeadline(): StallDeadline {
   const controller = new AbortController();
   const stalled = new Error("download-stalled");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -570,7 +737,7 @@ function startStallDeadline(): StallDeadline {
   };
 }
 
-function downloadFailureReason(cause: unknown): string {
+export function downloadFailureReason(cause: unknown): string {
   if (!(cause instanceof Error)) return "unknown";
   if (/^download-[a-z0-9-]+$/.test(cause.message)) return cause.message;
   const network = /net::ERR_[A-Z_]+/.exec(cause.message);
@@ -600,7 +767,7 @@ const UNREACHABLE_ERROR_CODES = new Set([
   "ETIMEDOUT",
 ]);
 
-function downloadFailureMessage(reason: string): string {
+export function downloadFailureMessage(reason: string): string {
   if (reason === "download-stalled" || reason.startsWith("net::ERR_") || UNREACHABLE_ERROR_CODES.has(reason))
     return sourceText("error.voice.downloadUnreachable");
   if (reason === "ENOSPC" || reason === "EDQUOT") return sourceText("error.voice.downloadDiskSpace");
@@ -617,7 +784,7 @@ export const removeLegacyWhisperCache = Effect.fn("VoiceModel.removeLegacyWhispe
 const hasSha256 = Effect.fn("VoiceModel.validate")(function* (path: string, expectedSha256: string) {
   const hash = createHash("sha256");
   yield* Effect.acquireUseRelease(
-    Effect.sync(() => createReadStream(path)),
+    Effect.sync(() => createReadStream(path, { highWaterMark: 1024 * 1024 })),
     (stream) =>
       Stream.fromAsyncIterable(stream, (cause) => new VoiceOperationError({ cause })).pipe(
         Stream.runForEach((chunk) =>
