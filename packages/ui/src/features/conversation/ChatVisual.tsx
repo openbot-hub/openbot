@@ -92,6 +92,7 @@ export interface ChatVisualLive {
 interface ChatVisualProps {
   src?: string | undefined;
   html?: string | undefined;
+  pageKey?: string | undefined;
   title: string;
   height?: number | undefined;
   failed?: boolean;
@@ -121,8 +122,28 @@ interface ChatVisualProps {
   remoteContent?: boolean | undefined;
 }
 
+function createHeldReply(shownPage: () => string | undefined) {
+  const [text, setText] = createSignal<string | null>(null);
+  let used = false;
+  createEffect(createMemo(shownPage), () => {
+    used = false;
+    setText(null);
+  });
+  return {
+    text,
+    clear: () => setText(null),
+    hold: (value: string) => {
+      if (used) setText(value);
+    },
+    markUsed: () => {
+      used = true;
+    },
+  };
+}
+
 export function ChatVisual(props: ChatVisualProps) {
   const { t } = useText();
+  const heldReply = createHeldReply(() => props.pageKey ?? props.html ?? props.src);
   return (
     <Show
       when={!props.failed && (props.html !== undefined || props.src !== undefined)}
@@ -135,12 +156,12 @@ export function ChatVisual(props: ChatVisualProps) {
         </div>
       }
     >
-      <VisualFrame {...props} />
+      <VisualFrame {...props} heldReply={heldReply} />
     </Show>
   );
 }
 
-function VisualFrame(props: ChatVisualProps) {
+function VisualFrame(props: ChatVisualProps & { heldReply: ReturnType<typeof createHeldReply> }) {
   const { t } = useText();
   const [theme, setTheme] = createSignal<ChatVisualTheme>();
   const [reported, setReported] = createSignal<number>();
@@ -254,7 +275,9 @@ function VisualFrame(props: ChatVisualProps) {
         setReported(message.height);
         return;
       case "focused":
-        if (document.activeElement === frame) props.onUse?.();
+        if (document.activeElement !== frame) return;
+        props.heldReply.markUsed();
+        props.onUse?.();
         return;
       case "blank":
         if (!staticPage()) props.onBlank?.(message.blank);
@@ -301,7 +324,12 @@ function VisualFrame(props: ChatVisualProps) {
         reply({ mode: shown() ? "fullscreen" : "inline" });
         return;
       case "message":
-        if (!props.onMessage || !userActed()) return reply(null);
+        if (!props.onMessage) return reply(null);
+        if (!userActed()) {
+          props.heldReply.hold(message.text);
+          return reply(null);
+        }
+        props.heldReply.clear();
         exitFullscreen();
         props.onMessage(message.text);
         return reply({});
@@ -355,6 +383,11 @@ function VisualFrame(props: ChatVisualProps) {
         return;
       }
     }
+  };
+  const addHeldReply = (text: string) => {
+    props.heldReply.clear();
+    exitFullscreen();
+    props.onMessage?.(text);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") dismiss();
@@ -443,6 +476,29 @@ function VisualFrame(props: ChatVisualProps) {
                 {t("chat.remoteContent.runPage")}
               </Button>
             </div>
+          </Show>
+          <Show when={props.heldReply.text()}>
+            {(text) => (
+              <section class="chat-visual-held-reply" aria-label={t("chat.visual.heldReply")} aria-live="polite">
+                <div class="chat-visual-held-reply-body">
+                  <span>{t("chat.visual.heldReply")}</span>
+                  <q class="chat-visual-held-reply-text">{text()}</q>
+                </div>
+                <Button variant="outline" size="sm" type="button" onClick={() => addHeldReply(text())}>
+                  {t("chat.visual.addToMessage")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  aria-label={t("chat.visual.dismissHeldReply")}
+                  title={t("chat.visual.dismissHeldReply")}
+                  onClick={() => props.heldReply.clear()}
+                >
+                  <CloseIcon />
+                </Button>
+              </section>
+            )}
           </Show>
         </div>
       </section>
