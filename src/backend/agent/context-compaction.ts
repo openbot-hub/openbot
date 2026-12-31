@@ -283,10 +283,6 @@ export class ContextCompaction {
     return client.servesLocalModel?.(threadId) ? this.#localRunTimeoutMs : this.#runTimeoutMs;
   }
 
-  #retryLimitMs(client: AgentClient, threadId: string): number {
-    return client.servesLocalModel?.(threadId) ? this.#localRunTimeoutMs : this.#retryTimeoutMs;
-  }
-
   restoreUsage(): void {
     try {
       for (const [threadId, { usage, providerLimit }] of this.#store.database.activeThreadContextUsage()) {
@@ -1090,9 +1086,8 @@ export class ContextCompaction {
       return true;
     this.#retriedThreads.add(threadId);
     const deadline = this.#deadlines.get(threadId);
-    const retryLimitMs = this.#retryLimitMs(hold.client, threadId);
-    if (deadline === undefined || deadline - Date.now() > retryLimitMs)
-      this.#armDeadline(agentId, threadId, hold.client, retryLimitMs);
+    if (deadline === undefined || deadline - Date.now() > this.#retryTimeoutMs)
+      this.#armDeadline(agentId, threadId, hold.client, this.#retryTimeoutMs);
     this.#emitError("context_compaction_retrying", sourceText("error.backend.contextCompactionRetrying"), agentId, {
       provider: hold.client.provider,
       turnId,

@@ -147,6 +147,7 @@ import {
   AgentProcessExitError,
   type AgentProvider,
   type DiagnosticOrigin,
+  LOCAL_MODEL_COMPACTION_TIMEOUT_MS,
   type ModelResponseSignal,
   ProviderModelNotOfferedError,
   ProviderSavedSessionOpenTimedOutError,
@@ -8252,6 +8253,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #silenceLimit(thread: AcpThread, turn: AcpTurn, limit: number): number {
     if (turn.waitingOnUser > 0) return Number.POSITIVE_INFINITY;
     if (turn.compacting) return Math.max(limit, ACP_COMPACTION_STALL_MS);
+    if (awaitsCompaction(turn) && this.servesLocalModel(thread.id))
+      return Math.max(limit, LOCAL_MODEL_COMPACTION_TIMEOUT_MS);
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
