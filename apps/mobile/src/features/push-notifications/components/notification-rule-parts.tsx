@@ -57,7 +57,7 @@ const DEVICE_KEYS = {
   phone: "mobile.settings.notificationRules.phone",
 } as const satisfies Record<NotificationDevice, MobileTextKey>;
 
-export function muteEndText(until: number, format: MobileText["format"]): string {
+function muteEndText(until: number, format: MobileText["format"]): string {
   const end = new Date(until);
   return format.date(end, {
     ...(end.toDateString() === new Date().toDateString() ? {} : { weekday: "short" }),
@@ -66,7 +66,7 @@ export function muteEndText(until: number, format: MobileText["format"]): string
   });
 }
 
-export function pauseText(until: number | null, text: MobileText): string {
+function pauseText(until: number | null, text: MobileText): string {
   return until === null
     ? text.t("mobile.settings.notificationRules.paused")
     : text.t("mobile.settings.notificationRules.pausedUntil", { time: muteEndText(until, text.format) });
