@@ -19,6 +19,7 @@
     "./chart-view-tabs": "./src/chart-view-tabs.tsx",
     "./complex": "./src/complex.tsx",
     "./utils": "./src/utils.ts",
+    "./dotted-frame": "./src/dotted-frame.ts",
     "./spotlight": "./src/spotlight.ts",
     "./spring-motion": "./src/spring-motion.ts",
     "./morph-pill": "./src/morph-pill.tsx",

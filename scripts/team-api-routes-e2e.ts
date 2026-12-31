@@ -1101,6 +1101,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
@@ -22798,6 +22799,10 @@ try {
       ...admin,
       capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY],
     };
+    const adminCs = {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY],
+    };
     const notices = { privateGroups: true, language: "pt" };
     const input = { workspaceId: WHATSAPP_NUMBER, failureNotices: notices };
     const listCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(list);
@@ -22821,6 +22826,8 @@ try {
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -22844,6 +22851,7 @@ try {
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageUz"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageCs"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
@@ -22852,15 +22860,20 @@ try {
       json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "uz" } }),
     });
     assert.equal(uzWithoutCapability.status, 400);
-    for (const language of ["id", "uz", "system"]) {
-      const caller = language === "uz" ? adminUz : admin;
+    const csWithoutCapability = await call("POST", update, {
+      ...admin,
+      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "cs" } }),
+    });
+    assert.equal(csWithoutCapability.status, 400);
+    for (const language of ["id", "uz", "cs", "system"]) {
+      const caller = language === "uz" ? adminUz : language === "cs" ? adminCs : admin;
       const changeLanguage = await call("POST", update, {
         ...caller,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
       });
       assert.equal(changeLanguage.status, 200);
       assert.deepEqual((await read(caller)).numbers[0]?.failureNotices, { ...notices, language });
-      if (language === "uz")
+      if (language === "uz" || language === "cs")
         assert.deepEqual((await read(admin)).numbers[0]?.failureNotices, { ...notices, language: "system" });
     }
     const restored = await call("POST", update, {
