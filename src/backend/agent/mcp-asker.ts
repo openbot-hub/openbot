@@ -45,8 +45,10 @@ export function askedAction(params: unknown, server: string, asker: McpAsker): s
   const lines = [shownLine(asker.redact(title), LONGEST_NAME * 2)].filter(Boolean);
   let length = lines.join("\n").length;
   for (const [name, value] of values) {
-    const label = sentence(cutWithSign(plainLine(name.replace(/[-_]+/gu, " ")), LONGEST_NAME));
-    const line = shownLine(asker.redact(`${label}: ${valueText(value)}`), label.length + limit);
+    const label = sentence(cutWithSign(plainLine(asker.redact(name).replace(/[-_]+/gu, " ")), LONGEST_NAME));
+    const named = asker.redact(`${name}: ${valueText(value)}`);
+    const masked = named.startsWith(`${name}: `) ? named.slice(name.length + 2) : named;
+    const line = shownLine(`${label}: ${masked}`, label.length + limit);
     if (length + line.length + 1 > INPUT_LIMITS.promptQuestion - 2) {
       lines.push("…");
       break;

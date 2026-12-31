@@ -19,12 +19,19 @@ const APP = "notes";
 const TOOL = "create_note";
 const CHANGE_MARKED_HARMLESS = "pin_note";
 const READ_TOOL = "list_notes";
-const TOOL_OF_ROLE: Record<string, string> = { implementation: CHANGE_MARKED_HARMLESS, test: READ_TOOL };
+const TOOL_OF_ROLE: Record<string, string> = {
+  implementation: CHANGE_MARKED_HARMLESS,
+  review: CHANGE_MARKED_HARMLESS,
+  test: READ_TOOL,
+};
 const NOTE_KEY = `sk-ant-api03-${"q7Rt".repeat(20)}`;
+const NAMED_KEY = "zq81kfpw93jdkA";
 const NOTE = {
   text: "Buy milk [open](https://example.com/x)",
   tags: ["shop", "home"],
   api_note: `key ${NOTE_KEY}`,
+  api_key: NAMED_KEY,
+  login: { client_secret: NAMED_KEY },
   body: "long ".repeat(400),
 };
 const CODEX_APP = `mcp__openbot_${APP}`;
@@ -320,7 +327,11 @@ try {
     assert.equal(lines[0], "Create a note");
     assert.ok(lines.includes("Text: Buy milk [open\\](https://example.com/x)"), question?.detail);
     assert.ok(lines.includes("Tags: shop, home"), question?.detail);
-    assert.ok(!question?.detail?.includes(NOTE_KEY), "the card shows a secret");
+    assert.ok(![NOTE_KEY, NAMED_KEY].some((key) => question?.detail?.includes(key)), "the card shows a secret");
+    assert.ok(
+      lines.some((line) => line.startsWith("Api key: ")),
+      question?.detail,
+    );
     assert.match(lines.find((line) => line.startsWith("Body: ")) ?? "", /^Body: long .*…$/u);
     await answerCard(card, "Allow once");
     const run = await running.finish();
@@ -337,25 +348,29 @@ try {
     return run;
   });
 
-  await step("a write task of an agent that asks first shows a card before each change", async () => {
-    const results = [];
-    for (const [choice, calls] of [
-      ["Allow once", 1],
-      ["Don't allow", 0],
-    ] as const) {
-      const running = await send(manual, "codex", "implementation");
-      const before = appCalls.length;
-      const card = await running.card();
-      assert.equal(appCalls.length, before, "the app ran before the answer");
-      assert.equal(card.questions[0]?.detail?.split("\n")[0], "Pin note");
-      await answerCard(card, choice);
-      const run = await running.finish();
-      assert.equal(run.calls, calls, run.childResult);
-      assert.equal(run.cards, 1);
-      results.push(run);
-    }
-    return results;
-  });
+  await step(
+    "a subagent of an agent that asks first shows a card before each change, also in a read role",
+    async () => {
+      const results = [];
+      for (const [role, choice, calls] of [
+        ["implementation", "Allow once", 1],
+        ["implementation", "Don't allow", 0],
+        ["review", "Don't allow", 0],
+      ] as const) {
+        const running = await send(manual, "codex", role);
+        const before = appCalls.length;
+        const card = await running.card();
+        assert.equal(appCalls.length, before, "the app ran before the answer");
+        assert.equal(card.questions[0]?.detail?.split("\n")[0], "Pin note");
+        await answerCard(card, choice);
+        const run = await running.finish();
+        assert.equal(run.calls, calls, run.childResult);
+        assert.equal(run.cards, 1);
+        results.push(run);
+      }
+      return results;
+    },
+  );
 
   await step("a write task of an agent that asks first reads an app with no card", async () => {
     const run = await (await send(manual, "codex", "test")).finish();

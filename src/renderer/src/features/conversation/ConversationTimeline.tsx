@@ -6,6 +6,7 @@ import {
   type ConversationMessageSender,
   LOCAL_SERVER_ID,
   type MessageReaction,
+  promptQuestionText,
 } from "@openbot/contracts/ipc";
 import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
@@ -361,6 +362,10 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   }
   const text = useText();
   const { t, format } = text;
+  const firstQuestionText = () => {
+    const question = props.prompt?.questions[0];
+    return question ? promptQuestionText(question, text.sourceText) : "";
+  };
   const controller = useConversationController();
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
@@ -1035,7 +1040,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {props.prompt
           ? t("prompt.inputRequiredAnnouncement", {
-              question: markdownPlainText(props.prompt.questions[0]?.question ?? ""),
+              question: markdownPlainText(firstQuestionText()),
             })
           : ""}
       </span>

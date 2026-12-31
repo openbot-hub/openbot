@@ -67,6 +67,7 @@ const WARM_RELEASE_TIMEOUT_MS = 3_000;
 const STEP_EMIT_COALESCE_MS = 80;
 const MAX_STOPPED_TURNS = 200;
 const DELEGATED_TASK_TIMEOUT_MS = 10 * 60_000;
+const SHORTEST_LIMIT_CHECK_MS = 1_000;
 const FINISHED_DELEGATION_KEPT = "5 minutes";
 const DELEGATED_ANSWER_LIMIT = 48_000;
 const DEFAULT_TITLE_LIMIT = 80;
@@ -160,7 +161,34 @@ interface ActiveChild {
   cancel: (() => void) | null;
   stopPromise: Promise<void> | null;
   cancelled: boolean;
+  openQuestions: number;
+  questionsOpenSince: number;
+  questionsMs: number;
 }
+
+const userAnswerMs = (child: ActiveChild): number =>
+  child.questionsMs + (child.openQuestions > 0 ? Date.now() - child.questionsOpenSince : 0);
+
+function openQuestion(child: ActiveChild): void {
+  if (child.openQuestions === 0) child.questionsOpenSince = Date.now();
+  child.openQuestions += 1;
+}
+
+function closeQuestion(child: ActiveChild): void {
+  child.questionsMs = userAnswerMs(child);
+  child.questionsOpenSince = Date.now();
+  child.openQuestions -= 1;
+}
+
+const failAtTaskLimit = Effect.fn("failAtTaskLimit")(function* (child: ActiveChild) {
+  const startedAt = Date.now();
+  let left = DELEGATED_TASK_TIMEOUT_MS;
+  while (left > 0) {
+    yield* Effect.sleep(Duration.millis(Math.max(left, SHORTEST_LIMIT_CHECK_MS)));
+    left = startedAt + DELEGATED_TASK_TIMEOUT_MS + userAnswerMs(child) - Date.now();
+  }
+  return yield* new DelegatedSubagentFailed({ reason: sourceText("error.agent.subagentTimedOut") });
+});
 
 interface RunningDelegation {
   readonly key: string;
@@ -173,6 +201,7 @@ interface RunningDelegation {
   taskId?: string;
   provider?: AgentProvider;
   model?: string;
+  child?: ActiveChild;
   readonly result: Deferred.Deferred<Result.Result<DelegateTaskResult, DelegatedSubagentFailed>>;
   readonly consumed: Deferred.Deferred<void>;
 }
@@ -204,7 +233,7 @@ function stillRunningDelegation(running: RunningDelegation): DelegateTaskWaiting
     status: "running",
     durationMs,
     next:
-      durationMs < DELEGATED_TASK_TIMEOUT_MS
+      durationMs - (running.child ? userAnswerMs(running.child) : 0) < DELEGATED_TASK_TIMEOUT_MS
         ? `${reason} Run openbot.delegate_task again now with the same arguments to wait for the result. That call does not start a second subagent.`
         : `${reason} Do not wait longer in this turn.`,
   };
@@ -758,8 +787,12 @@ export class DelegatedSubagentRunner {
       cancel: null,
       stopPromise: null,
       cancelled: false,
+      openQuestions: 0,
+      questionsOpenSince: 0,
+      questionsMs: 0,
     };
     this.#active.add(active);
+    if (running) running.child = active;
 
     let row: ConversationSubagent | null = null;
     let settled = false;
@@ -950,11 +983,7 @@ export class DelegatedSubagentRunner {
               if (row && pushSubagentStep(row, step)) emitStep();
             },
           ).pipe(
-            Effect.timeoutOrElse({
-              duration: Duration.millis(DELEGATED_TASK_TIMEOUT_MS),
-              orElse: () =>
-                Effect.fail(new DelegatedSubagentFailed({ reason: sourceText("error.agent.subagentTimedOut") })),
-            }),
+            Effect.raceFirst(failAtTaskLimit(active)),
             Effect.tap(() =>
               Effect.sync(() => {
                 executionSucceeded = true;
@@ -1172,7 +1201,7 @@ export class DelegatedSubagentRunner {
       );
       if (offersApps(apps) && this.#deps.apps) {
         const { config: appConfig, ...codexParams } = yield* this.#deps.apps
-          .codexParams(parent.id, client, appServers, apps === "ask-changes")
+          .codexParams(parent.id, client, appServers, !this.#deps.autoApproves(parent.id))
           .pipe(Effect.mapError((error) => new DelegatedSubagentFailed({ reason: this.#errorReason(error) })));
         config = { ...config, ...appConfig };
         appParams = codexParams;
@@ -1311,6 +1340,7 @@ export class DelegatedSubagentRunner {
             return;
           }
           const { threadId, turnId } = active;
+          openQuestion(active);
           void Effect.runPromise(
             this.#deps.apps.ask(
               {
@@ -1320,9 +1350,10 @@ export class DelegatedSubagentRunner {
                 params: req.params,
                 asker: { ...asker, redact: (text) => this.#redact(text) },
               },
-              ended.signal,
+              req.signal ? AbortSignal.any([ended.signal, req.signal]) : ended.signal,
             ),
           ).then((result) => {
+            closeQuestion(active);
             if (!done && client.running) client.respond(req.id, result);
           });
           return;
