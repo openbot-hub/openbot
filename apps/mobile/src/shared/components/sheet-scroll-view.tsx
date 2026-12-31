@@ -91,6 +91,7 @@ export function SheetScrollView({
     return () => navigation.setOptions({ header: undefined, headerTransparent: false });
   }, [androidBlurHeader, androidCustomHeader, clearHeader, headerBlurShown, navigation]);
   const nativeHeader = isIOS && headerShown && !header;
+  const nativeInsets = nativeHeader && headerOverlaysContent;
   const stickyEdge = scrollEdgeEffect && !nativeHeader;
   const showCustomEdge = stickyEdge && isIOS;
   const androidFade = isAndroid && !header && (headerShown || scrollEdgeEffect) && !androidBlurHeader;
@@ -114,11 +115,14 @@ export function SheetScrollView({
           disableScrollOnKeyboardHide
           mode="insets"
           automaticallyAdjustKeyboardInsets={false}
-          style={{ flex: 1 }}
+          style={[
+            { flex: 1 },
+            nativeInsets && sideInsets ? { marginLeft: insets.left, marginRight: insets.right } : null,
+          ]}
           alwaysBounceVertical={false}
           {...androidScrollProps}
           overScrollMode="auto"
-          contentInsetAdjustmentBehavior={nativeHeader && !headerOverlaysContent ? "never" : "automatic"}
+          contentInsetAdjustmentBehavior={nativeInsets ? "always" : nativeHeader ? "never" : "automatic"}
           keyboardDismissMode={keyboardDismissMode}
           keyboardShouldPersistTaps={keyboardShouldPersistTaps}
           showsVerticalScrollIndicator={false}
@@ -145,12 +149,14 @@ export function SheetScrollView({
             {header}
           </View>
           {androidBlurHeader ? <View style={{ height: headerHeight }} /> : null}
-          <View style={sideInsets ? { paddingLeft: insets.left, paddingRight: insets.right } : undefined}>
+          <View
+            style={sideInsets && !nativeInsets ? { paddingLeft: insets.left, paddingRight: insets.right } : undefined}
+          >
             <View className={contentContainerClassName}>{children}</View>
           </View>
         </StyledKeyboardAwareScrollView>
       </AndroidBlurTarget>
-      {nativeHeader && headerOverlaysContent ? (
+      {nativeInsets ? (
         <SheetScrollEdgeEffect
           surface="sheet"
           style={{ position: "absolute", top: 0, left: 0, right: 0, height: headerHeight + 48 }}

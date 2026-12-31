@@ -407,22 +407,24 @@ import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import {
   agentErrorDetails,
+  agentErrorForServer,
   claimErrorToast,
   createTurnErrorBanners,
   isCompactionRefusal,
   isWarningNotice,
   mcpFailureFixableInMarketplace,
   readableAgentError,
-  remoteAgentError,
   runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
   agentTakeoverTabIds,
+  createMissingThreadListLoading,
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
   threadIdsOnScreen,
+  threadRoutineRuns,
   threadToOpenFromShownRow,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
@@ -590,6 +592,7 @@ import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/w
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { createWrappedController } from "../wrapped/wrapped-controller";
+import type { WebAccountSettingsTab } from "./WebAccountSettings";
 import { WebAgentSettings } from "./WebAgentSettings";
 import { WebChannel } from "./WebChannel";
 import { WebConnectComputer } from "./WebConnectComputer";
@@ -718,6 +721,26 @@ type WebWorkspaceProps = {
 
 const WebAccountSettings = lazy(() => import("./WebAccountSettings"));
 
+const WEB_PREFERENCE_SETTINGS: ReadonlySet<string> = new Set([
+  "general.send-shortcut",
+  "general.sort-chats",
+  "general.agent-steps",
+  "general.acp-notes",
+  "general.compact-message-actions",
+  "general.analytics",
+  "appearance.theme",
+  "appearance.language",
+  "appearance.interface-size",
+  "appearance.interface-font",
+  "appearance.code-font",
+  "appearance.chat-color",
+  "appearance.bubble-style",
+  "appearance.chat-background",
+  "appearance.chat-backdrop",
+  "notifications.task-sound",
+  "notifications.action-sounds",
+]);
+
 export function WebWorkspace(props: WebWorkspaceProps) {
   const creditModels = createCreditModels(() => readCreditCatalog(props.accountFetch));
   return (
@@ -838,6 +861,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setDrafts(draftsOfOtherHosts);
       controller.setEditingDraftBackup(null);
       controller.setEditingOriginalAttachmentIds([]);
+      controller.setEditingOriginalText(undefined);
       controller.setEditingPendingSave(null);
       controller.setEditingAgentId(null);
       controller.setEditingServerId(null);
@@ -1307,13 +1331,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let followUpsFocusNonce = 0;
   const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
   let liveVoiceFocusNonce = 0;
+  const [accountTabFocusRequest, setAccountTabFocusRequest] = createSignal<{
+    tab: WebAccountSettingsTab;
+    nonce: number;
+  } | null>(null);
+  let accountTabFocusNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
     setLiveVoiceFocusRequest(null);
+    setAccountTabFocusRequest(null);
   });
+  function openAccountSettingsTab(tab: WebAccountSettingsTab): void {
+    setAccountTabFocusRequest({ tab, nonce: ++accountTabFocusNonce });
+    openAccountSettings();
+  }
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
     openAccountSettings();
@@ -1809,6 +1843,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
     admin: () => canAdministerServer(workspace.state.host?.role),
+    agentError: (message) => agentErrorForServer(message, server()),
     onHostEvent: workspace.onHostEvent,
     setSpot: (input) => workspace.runtime.setWorkflowSpot(input),
     onReconnect(listener) {
@@ -3049,7 +3084,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             key: `${serverId}:${event.agentId}`,
             agentName: agent.name,
             model: event.model,
-            reason: event.reason,
+            reason: agentErrorForServer(event.reason, server()),
             returnsInMinutes: event.returnsInMinutes,
           });
         return;
@@ -3057,7 +3092,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.type !== "error") return;
       if (event.agentId && serverId) {
         const key = composerDraftKey({ agentId: event.agentId, serverId });
-        const message = readableAgentError(remoteAgentError(event.message));
+        const message = readableAgentError(agentErrorForServer(event.message, server()));
         const closed = errorBanners.userClosedReroute(
           key,
           event.message,
@@ -3093,7 +3128,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         });
         return;
       }
-      const description = readableAgentError(remoteAgentError(event.message));
+      const description = readableAgentError(agentErrorForServer(event.message, server()));
       if (!claimErrorToast(description)) return;
       if (event.code === "mcp_server_not_started") {
         showMcpStartFailureToast(server()?.id ?? "", description, {
@@ -3610,6 +3645,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const activity = sidebarActivity();
     const next = computeSidebarAgentStates({
       ...activity,
+      threadRoutineRuns:
+        workspace.state.status === "online"
+          ? threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns)
+          : {},
       ...withSideThreadAttention(activity, agentThreads()?.tasks, activity.agentIds, threadWaits()),
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
@@ -3628,6 +3667,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     waits: threadWaits,
   });
   createNewestThreadLoading({ tasks: () => agentThreads()?.tasks, agents: () => workspace.state.agents });
+  createMissingThreadListLoading({
+    tasks: () => agentThreads()?.tasks,
+    agentIds: () => {
+      const { agentIds, workingAgentIds } = sidebarActivity();
+      return agentIds.filter((agentId) => workingAgentIds.has(agentId));
+    },
+  });
   const shownTeammateThreads = createMemo(() => {
     const tasks = agentThreads()?.tasks;
     const tabs = agentThreads()?.tabs;
@@ -3777,7 +3823,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       canManage: deletesAnyAgentMessage(agent.id),
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      agent: { id: agent.id, threadId: agent.threadId, updatedAt: agent.updatedAt ?? agent.time },
       tasks: current.tasks,
       tabs: current.tabs,
       approvals: workspace.state.approvals,
@@ -4101,6 +4147,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!creating()) setAgentAvatar(newAgentAvatar(sharedAvatarStyle(workspace.state.agents)));
     setCreating(true);
   }
+  const openKeyboardSettings = () => {
+    setKeyboardFocusRequest(++keyboardFocusNonce);
+    openAccountSettings();
+  };
   createSettingsShortcut(openAccountSettings);
   useWorkspaceShortcuts({
     canCreateAgent: createSupported,
@@ -4110,10 +4160,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       else if (layout.sidebarClosed()) layout.expandSidebar();
       else closeSidebar();
     },
-    showShortcuts: () => {
-      setKeyboardFocusRequest(++keyboardFocusNonce);
-      openAccountSettings();
-    },
+    showShortcuts: openKeyboardSettings,
   });
   createNeighborAgentShortcuts({
     order: () =>
@@ -4199,7 +4246,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openAccountSettings();
   };
   const webSettingOpener = (id: string) => {
-    if (id === "voice.codex-live") return openLiveVoiceSettings;
+    if (
+      id === "voice.codex-live" ||
+      id === "voice.gemini-live" ||
+      id === "voice.preferred-languages" ||
+      id === "voice.talk-key"
+    )
+      return openLiveVoiceSettings;
+    if (id === "keyboard.shortcuts") return openKeyboardSettings;
+    if (id === "profile.account" || id === "profile.sessions" || id === "profile.delete-account")
+      return () => openAccountSettingsTab("profile");
+    if (id === "referral.invite") return () => openAccountSettingsTab("referral");
+    if (id === "billing.plans" || id === "billing.license" || id === "billing.credits")
+      return () => setBillingOpen(true);
+    if (id === "notifications.rules") {
+      const serverId = server()?.id;
+      return serverId ? () => openNotificationSettings(serverId) : () => openAccountSettingsTab("preferences");
+    }
+    if (WEB_PREFERENCE_SETTINGS.has(id)) return () => openAccountSettingsTab("preferences");
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
     return () => followUps.search()?.open();
@@ -5216,6 +5280,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
                         liveVoiceFocusRequest={liveVoiceFocusRequest()}
+                        tabFocusRequest={accountTabFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}
@@ -5495,7 +5560,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onBack={closeHostPage}
                       ownChatColor={account().chatColor ?? undefined}
                       source={tasksSource}
-                      failureText={remoteAgentError}
+                      failureText={(text) => agentErrorForServer(text, server())}
                       responseStyle={responseStyle()}
                       turnStepLines={workspace.stepLines()}
                       mediaSource={runtime.attachmentMedia.withCopies}

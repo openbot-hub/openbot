@@ -1,4 +1,4 @@
-import type { SpeechAudio, SpeechInput, SpeechLanguage, SpeechSpeed, SpeechVoice } from "@openbot/contracts/ipc";
+import type { LocalSpeechLanguage, SpeechAudio, SpeechInput, SpeechSpeed, SpeechVoice } from "@openbot/contracts/ipc";
 import { createStore } from "solid-js";
 import { speechPort } from "./speech-port";
 import { partBudget, SelectionSpeechParts, SpeechParts } from "./speech-text";
@@ -296,7 +296,7 @@ export interface ReadAloudResult {
 
 export async function readAloud(
   text: string,
-  language: SpeechLanguage | null,
+  language: LocalSpeechLanguage | null,
   origin: SpeechSource | SelectionPlayback | null = null,
   prepared?: UpcomingReading,
   speaker?: SpeechVoice,
@@ -548,8 +548,9 @@ function newReading(reply: boolean, agent: SpeechAgent | null = null): Reading {
 }
 
 async function play(own: Reading, audio: SpeechAudio): Promise<void> {
-  audioContext ??= new AudioContext();
   const length = audio.pcm.byteLength / 2;
+  if (length === 0 || audio.sampleRate <= 0) return;
+  audioContext ??= new AudioContext();
   const buffer = audioContext.createBuffer(1, length, audio.sampleRate);
   const channel = buffer.getChannelData(0);
   const view = new DataView(audio.pcm.buffer, audio.pcm.byteOffset, audio.pcm.byteLength);

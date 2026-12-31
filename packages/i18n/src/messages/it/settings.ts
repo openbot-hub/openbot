@@ -590,6 +590,10 @@ export const messages = {
     "Scegli se tenere premuto mentre parli o premere una volta per avviare e fermare.",
   "settings.wisper.mode.hold": "Tieni premuto",
   "settings.wisper.mode.toggle": "Premi per alternare",
+  "settings.wisper.inputDevice.title": "Microfono",
+  "settings.wisper.inputDevice.description": "Scegli da quale microfono registra Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "Predefinito",
+  "settings.wisper.inputDevice.unavailable": "Microfono non disponibile",
   "settings.wisper.keepMicWarm.title": "Mantieni microfono pronto",
   "settings.wisper.keepMicWarm.description":
     "Mantiene l'acquisizione audio pronta con un breve pre-buffer per non tagliare mai la prima parola.",
@@ -1076,6 +1080,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Non è stato possibile rimuovere la chiave API. Riprova.",
   "settings.voice.speech.section": "Risposte vocali",
   "settings.voice.speech.model.description": "Legge le risposte ad alta voce su questo computer, in 31 lingue.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voce locale veloce in 14 lingue, tra cui cinese, persiano e arabo.",
+  "settings.voice.speech.model.pokka.description":
+    "Voce locale di qualità superiore in 24 lingue, tra cui cinese, cantonese, persiano e thailandese.",
   "settings.voice.speech.readReplies.title": "Leggi le risposte ad alta voce",
   "settings.voice.speech.readReplies.description":
     "Quando detti un messaggio, la risposta viene letta ad alta voce. Detta di nuovo per fermarla.",

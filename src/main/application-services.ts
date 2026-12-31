@@ -65,6 +65,7 @@ import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { isValidSemver } from "@openbot/contracts/release-version";
 import {
   LOMASUB_OPEN_MODEL_DIRECTORY,
@@ -335,7 +336,12 @@ import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
-import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
+import {
+  applicationBundlePath,
+  applicationIconName,
+  isMacOs27OrLater,
+  resetMacPermission,
+} from "./computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 import {
   COMPUTER_USE_ACTION_MAX_AGE_MS,
@@ -502,7 +508,7 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
-import type { MacScreen } from "./mac-screen-wake";
+import { type MacScreen, wakeMacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
 import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
@@ -988,6 +994,7 @@ export interface ApplicationServiceContext {
   forwardVoiceModelStatus: (status: VoiceModelStatus) => void;
   forwardVoiceStreamTranscript: (transcript: VoiceStreamTranscript) => void;
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
+  forwardLocalSpeechModelStatus: (status: SpeechModelStatus) => void;
   forwardGameEngineStatus: (status: GameEngineStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
@@ -1481,6 +1488,7 @@ export async function createApplicationServices({
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardSpeechModelStatus,
+  forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
@@ -2744,7 +2752,7 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
   const computerMemory =
-    hostMemory === null && process.platform === "darwin"
+    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
       ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
       : null;
   if (computerMemory) {
@@ -2774,6 +2782,7 @@ export async function createApplicationServices({
   const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
   macWindowRepair.start();
   teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
+  const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2801,7 +2810,7 @@ export async function createApplicationServices({
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
     appStoppedDrawing: macWindowRepair.stoppedDrawing,
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+    pagePreload: browserPagePreload,
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
       agentMemoryOn(agentId)
@@ -2860,7 +2869,7 @@ export async function createApplicationServices({
   if (detachedBrowserWindow) {
     teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   }
-  const localSignIn = new LocalSignInWindows();
+  const localSignIn = new LocalSignInWindows(browserPagePreload);
   teardown.push(TEARDOWN_ORDER.localSignIn, "the local sign-in window", () => Effect.runPromise(localSignIn.discard()));
   const browserDock =
     mainWindow && desktop
@@ -3385,9 +3394,15 @@ export async function createApplicationServices({
   };
   const macScreen: MacScreen = {
     locked: screenLocked,
-    wake: () => {
-      execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
-    },
+    wake: () =>
+      wakeMacScreen({
+        locked: screenLocked,
+        turnOnDisplay: () => {
+          execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
+        },
+        hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+        pointer: () => screen.getCursorScreenPoint(),
+      }),
   };
   const computerUseDisplayAwake = new ComputerUseDisplayAwake({
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null || remoteComputerUse.active(),
@@ -3474,6 +3489,8 @@ export async function createApplicationServices({
           return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
         },
         revealPath: (path) => shell.showItemInFolder(path),
+        macos27: () => isMacOs27OrLater(process.platform, process.getSystemVersion()),
+        resetPermission: resetMacPermission,
       })
     : null;
   if (computerUsePermissionHelp) {
@@ -6561,7 +6578,11 @@ export async function createApplicationServices({
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
+      pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
+    },
     preferences: speechPreferences,
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -6569,6 +6590,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
   speech.on("modelStatus", forwardSpeechModelStatus);
+  speech.on("localModelStatus", forwardLocalSpeechModelStatus);
   const selectionSpeech: SelectionSpeech | null = desktop
     ? new desktop.SelectionSpeech({
         ...desktopShortcuts,
@@ -6695,9 +6717,10 @@ export async function createApplicationServices({
       updaterEnabled = false;
     }
   }
-  const installRecordPath = recordsInstallAttempts(process.platform)
-    ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
-    : null;
+  const installRecordPath =
+    hostedInstaller || recordsInstallAttempts(process.platform)
+      ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
+      : null;
   const notInstalledUpdate = installRecordPath
     ? Effect.runSync(readNotInstalledUpdate(installRecordPath, app.getVersion()))
     : null;
@@ -6743,8 +6766,14 @@ export async function createApplicationServices({
       ? {
           installRecordPath,
           notInstalledUpdate,
-          openDownloadPage: () =>
-            externalLinks.open(DOWNLOAD_URL).pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+          ...(hostedInstaller
+            ? { serverInstaller: true }
+            : {
+                openDownloadPage: () =>
+                  externalLinks
+                    .open(DOWNLOAD_URL)
+                    .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+              }),
         }
       : {}),
     appImagePath,

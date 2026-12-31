@@ -1,4 +1,5 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import * as Crypto from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import { type SetStateAction, useCallback } from "react";
@@ -16,6 +17,12 @@ interface Draft {
 
 type Drafts = Readonly<Record<string, Draft>>;
 
+interface DraftThread {
+  serverId: string;
+  channelId: string;
+  threadId: string;
+}
+
 interface PendingDraftWrite {
   generation: number;
   file: File;
@@ -25,7 +32,10 @@ interface PendingDraftWrite {
 const SAVE_DELAY_MS = 300;
 const DRAFTS_FOLDER = "composer-drafts";
 
-const useComposerDrafts = create<{ drafts: Drafts }>(() => ({ drafts: {} }));
+const useComposerDrafts = create<{ drafts: Drafts; threads: readonly DraftThread[] }>(() => ({
+  drafts: {},
+  threads: [],
+}));
 
 let savedDrafts: File | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -56,18 +66,28 @@ function decodeSavedDrafts(text: string): Drafts {
   );
 }
 
-function readSavedDrafts(file: File): Drafts | null {
+function decodeSavedThreads(text: string): DraftThread[] {
+  const document = JSON.parse(text);
+  if (!isDynamicRecord(document) || !Array.isArray(document.threads)) return [];
+  return document.threads.flatMap((value: unknown) =>
+    isDynamicRecord(value) && isString(value.serverId) && isString(value.channelId) && isString(value.threadId)
+      ? [{ serverId: value.serverId, channelId: value.channelId, threadId: value.threadId }]
+      : [],
+  );
+}
+
+function readSavedDrafts(file: File): { drafts: Drafts; threads: readonly DraftThread[] } | null {
   let text: string;
   try {
-    if (!file.exists) return {};
+    if (!file.exists) return { drafts: {}, threads: [] };
     text = file.textSync();
   } catch {
     return null;
   }
   try {
-    return decodeSavedDrafts(text);
+    return { drafts: decodeSavedDrafts(text), threads: decodeSavedThreads(text) };
   } catch {
-    return {};
+    return { drafts: {}, threads: [] };
   }
 }
 
@@ -123,8 +143,9 @@ function enqueueDraftsSave(): void {
   saveTimer = null;
   const file = savedDrafts;
   if (!file) return;
-  const { drafts } = useComposerDrafts.getState();
-  const payload = Object.keys(drafts).length === 0 ? null : JSON.stringify({ version: 1, drafts });
+  const { drafts, threads } = useComposerDrafts.getState();
+  const empty = Object.keys(drafts).length === 0 && threads.length === 0;
+  const payload = empty ? null : JSON.stringify({ version: 1, drafts, ...(threads.length ? { threads } : {}) });
   const generation = writeGeneration;
   pendingWrite = { generation, file, payload };
   scheduleDrain(generation);
@@ -162,8 +183,8 @@ export function openAccountComposerDrafts(account: string | null): void {
       .then(() => FileSystem.deleteAsync(previousUri, { idempotent: true }))
       .catch(() => undefined);
   }
-  const saved = file ? readSavedDrafts(file) : {};
-  useComposerDrafts.setState({ drafts: saved ?? {} });
+  const saved = file ? readSavedDrafts(file) : { drafts: {}, threads: [] };
+  useComposerDrafts.setState(saved ?? { drafts: {}, threads: [] });
   savedDrafts = saved ? file : null;
 }
 
@@ -230,8 +251,36 @@ export function getComposerDraft(chat: ChatDraftTarget): string {
 }
 
 export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
-  useComposerDrafts.setState(({ drafts }) => {
+  useComposerDrafts.setState(({ drafts, threads }) => {
     const kept = Object.entries(drafts).filter(([, draft]) => !serverIds.has(draft.serverId));
-    return kept.length === Object.keys(drafts).length ? {} : { drafts: Object.fromEntries(kept) };
+    const keptThreads = threads.filter((thread) => !serverIds.has(thread.serverId));
+    return {
+      ...(kept.length === Object.keys(drafts).length ? {} : { drafts: Object.fromEntries(kept) }),
+      ...(keptThreads.length === threads.length ? {} : { threads: keptThreads }),
+    };
+  });
+}
+
+export function draftThreadId(serverId: string, channelId: string): string {
+  const known = useComposerDrafts
+    .getState()
+    .threads.find((thread) => thread.serverId === serverId && thread.channelId === channelId);
+  if (known) return known.threadId;
+  const threadId = Crypto.randomUUID();
+  useComposerDrafts.setState(({ threads }) => ({ threads: [...threads, { serverId, channelId, threadId }] }));
+  return threadId;
+}
+
+export function draftThreadParent(serverId: string, threadId: string): string | null {
+  const known = useComposerDrafts
+    .getState()
+    .threads.find((thread) => thread.serverId === serverId && thread.threadId === threadId);
+  return known?.channelId ?? null;
+}
+
+export function forgetDraftThread(serverId: string, channelId: string): void {
+  useComposerDrafts.setState(({ threads }) => {
+    const kept = threads.filter((thread) => thread.serverId !== serverId || thread.channelId !== channelId);
+    return kept.length === threads.length ? {} : { threads: kept };
   });
 }

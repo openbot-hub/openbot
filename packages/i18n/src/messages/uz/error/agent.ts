@@ -86,6 +86,8 @@ export const messages = {
     "Tanlangan “{model}” agent modeli mavjud emas: {provider} roʻyxatida u yoʻq. Ushbu model uchun {provider} roʻyxatida keltirilgan quyidagi qiymatlardan birini ishlating: {models}.",
   "error.agent.modelProviderMismatch": "Tanlangan model ushbu provayderga tegishli emas.",
   "error.agent.modelNotListed": "“{model}” modeli mavjud emas. Mavjud modellar: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Uni ishga tushira oladigan ulangan hisoblar: {accounts}. Birini ishlatish uchun start_task’ni o‘sha hisobning provider va providerAccountId qiymatlari bilan qayta chaqiring.",
   "error.agent.modelEndpointLoading": "“{model}” modeli hali mavjud emas. {reason} Soʻng qayta urinib koʻring.",
   "error.agent.endpointLoading": "{runner} joriy vazifasi toʻxtagach ushbu nuqtaning oxirgi oʻzgarishini oʻqiydi.",
   "error.agent.endpointWaitsForAgents":
@@ -116,9 +118,15 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "Yangi chat boshlashdan oldin faol bosqich va navbat tugashini kuting.",
   "error.agent.stopBeforeClearContext":
     "Agent ishlamoqda yoki uning navbatida xabarlar kutmoqda. Agentni toʻxtating va kutayotgan xabarlarni oʻchiring yoki uning tugashini kuting. Soʻng yangi chat boshlang.",
+  "error.agent.compactWhileWorking":
+    "Agent ishlamoqda. Kontekstni ixchamlash uchun uning tugashini kuting yoki uni toʻxtating.",
+  "error.agent.stopBeforeCompactContext":
+    "Agent ishlamoqda yoki kontekstini ixchamlamoqda yoki uning navbatida xabarlar kutmoqda. Agentni toʻxtating va kutayotgan xabarlarni oʻchiring yoki uning tugashini kuting. Soʻng kontekstni ixchamlang.",
   "error.agent.waitBeforeCompactContext": "Kontekstni ixchamlashdan oldin faol bosqich va navbat tugashini kuting.",
   "error.agent.waitBeforeDeleteHistory": "Tarixni oʻchirishdan oldin faol bosqich va navbat tugashini kuting.",
   "error.agent.compactContextUnavailable": "Ushbu agent hozir kontekstini ixchamlay olmaydi.",
+  "error.agent.compactProviderUnavailable":
+    "Bu agentning provayderi hozir ishlamayapti. Provayderlarni yangilang, soʻng kontekstni qayta ixchamlang.",
   "error.agent.unknown": "Nomaʼlum agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Agentga Toʻliq kirish berish yoki Kompyuter boshqaruvini yoqishni faqat foydalanuvchi bajara oladi. Foydalanuvchidan buni agent sozlamalarida oʻzgartirishni soʻrang.",

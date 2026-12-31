@@ -407,9 +407,9 @@ export const messages = {
   "error.provider.opencodeThinkingLimit":
     "Dieses Modell braucht zum Nachdenken ein Ausgabelimit über {tokens} Token. Wähle einen geringeren Aufwand oder ein anderes Modell, oder lege in deiner OpenCode-Konfiguration ein größeres Ausgabelimit für dieses Modell fest. Versuche es dann erneut.",
   "error.provider.opencodeOutputLimitEndpoint":
-    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
+    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum endete der Durchgang. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle einen geringeren Aufwand oder ein anderes Modell.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
-    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle ein anderes Modell.",
+    "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum endete der Durchgang. Öffne in den Einstellungen Eigener Anbieter, klicke bei diesem Endpunkt auf Bearbeiten und lege für dieses Modell eine größere Max. Ausgabe fest. Oder wähle ein anderes Modell.",
   "error.provider.opencodeOutputLimitNoLowerEffort":
     "Die Antwort des Modells war dreimal länger als sein Ausgabelimit, darum wurde der Durchgang beendet. Wähle ein anderes Modell und sende deine Nachricht erneut.",
   "error.provider.opencodeContextFull":
@@ -686,6 +686,8 @@ export const messages = {
     "Das Modell hat diesen Chat nicht akzeptiert, da sein gespeicherter Verlauf eine leere Nachricht enthält. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.duplicateToolResult":
     "Das Modell hat diesen Chat nicht akzeptiert, da sein gespeicherter Verlauf zwei Ergebnisse für einen Werkzeugaufruf enthält. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
+  "error.provider.incompleteToolCall":
+    "Das Modell hat diesen Chat nicht akzeptiert, da ein Werkzeugaufruf in seinem gespeicherten Verlauf unvollständig ist. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.codexHistoryItemMissing":
     "Codex konnte diesen Chat nicht fortsetzen, da ein Element in seinem gespeicherten Verlauf fehlt. OpenBot hat eine neue Codex-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut.",
   "error.provider.codexHistoryStepIncomplete":

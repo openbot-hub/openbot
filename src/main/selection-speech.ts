@@ -3,7 +3,11 @@ import {
   cloudSpeechModel,
   type GlobalShortcutStatus,
   IPC_ENDPOINTS,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isSpeechLanguage,
+  type LocalSpeechLanguage,
+  type LocalSpeechModelId,
   type SelectionPopupAction,
   type SelectionSpeechConfiguration,
   type SelectionSpeechControls,
@@ -14,10 +18,9 @@ import {
   SPEECH_MODEL_ID,
   type SpeechAudio,
   type SpeechKeyProvider,
-  type SpeechLanguage,
   VOICE_KEY_PROVIDER_NAMES,
 } from "@openbot/contracts/ipc";
-import { speechLanguageOf } from "@openbot/contracts/speech-language";
+import { localSpeechLanguageOf, speechLanguageOf } from "@openbot/contracts/speech-language";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect, Result } from "effect";
@@ -53,8 +56,9 @@ interface ActiveSelection {
   window: ReaderWindow;
   abort: AbortController;
   started: boolean;
-  localModelReady: boolean;
-  language: SpeechLanguage | null;
+  readyLocalModelId: LocalSpeechModelId | null;
+  text: string | null;
+  language: LocalSpeechLanguage | null;
   controls: SelectionSpeechControls;
   failure: SelectionSpeechNotice;
 }
@@ -115,12 +119,20 @@ export class SelectionSpeech {
     return this.#options.speech.savedKeys();
   }
 
+  #languageFor(text: string, modelId: SelectionSpeechControls["modelId"]): LocalSpeechLanguage | null {
+    const locale = this.#options.locale();
+    const shortLocale = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    return isLocalSpeechModelId(modelId)
+      ? localSpeechLanguageOf(text, isLocalSpeechLanguage(shortLocale) ? shortLocale : "en", modelId)
+      : speechLanguageOf(text, isSpeechLanguage(shortLocale) ? shortLocale : "en");
+  }
+
   configure(config: SelectionSpeechConfiguration | null): GlobalShortcutStatus {
     if (this.#destroyed || !this.#options.available) return "unavailable";
     if (!config) {
       this.#enabled = false;
       this.#shortcutKey = null;
-      this.#options.speech.setKeepLoaded(false);
+      this.#options.speech.setKeepLoaded(null);
       this.#popup?.disable();
       this.stop();
       return this.#shortcut.configure(null);
@@ -128,7 +140,8 @@ export class SelectionSpeech {
     const window = this.#options.getMainWindow();
     if (!window || window.isDestroyed()) return "unavailable";
     this.#controls = config.controls;
-    this.#options.speech.setKeepLoaded(config.keepLoaded && !cloudSpeechModel(this.#currentControls().modelId));
+    const activeModelId = this.#currentControls().modelId;
+    this.#options.speech.setKeepLoaded(config.keepLoaded && isLocalSpeechModelId(activeModelId) ? activeModelId : null);
     if (this.#active) this.#changeControls(this.#active, this.#currentControls());
     if (!this.#followed.has(window)) {
       this.#followed.add(window);
@@ -189,6 +202,7 @@ export class SelectionSpeech {
     const newSound = newModel || chosenSpeechVoice(active.controls) !== chosenSpeechVoice(controls);
     if (!newSound && active.controls.speed === controls.speed) return;
     active.controls = controls;
+    if (newModel && active.text !== null) active.language = this.#languageFor(active.text, controls.modelId);
     if (!active.started) return;
     if (newSound) {
       active.abort.abort();
@@ -226,11 +240,12 @@ export class SelectionSpeech {
         return;
       }
       if (request.language === null) return yield* Effect.fail("unsupported" as const);
-      if (request.localModelReady) return;
+      const localId = isLocalSpeechModelId(modelId) ? modelId : SPEECH_MODEL_ID;
+      if (request.readyLocalModelId === localId) return;
       const status = yield* this.#options.speech
-        .prepareLocalModel(() => this.#options.notify("downloading"))
+        .prepareLocalModel(() => this.#options.notify("downloading"), localId)
         .pipe(Effect.catch(() => Effect.succeed("model" as const)));
-      request.localModelReady = status === "ready";
+      request.readyLocalModelId = status === "ready" ? localId : null;
       if (request.controls.modelId !== modelId) continue;
       if (status !== "ready") return yield* Effect.fail(status);
       return;
@@ -243,8 +258,8 @@ export class SelectionSpeech {
     expected?: SelectionAnchor,
   ) {
     const text = yield* this.#options.read(expected).pipe(Effect.mapError((error) => error.reason));
-    const locale = this.#options.locale();
-    request.language = speechLanguageOf(text, isSpeechLanguage(locale) ? locale : "en");
+    request.text = text;
+    request.language = this.#languageFor(text, request.controls.modelId);
     yield* this.#prepareModel(request);
     return text;
   }).bind(this);
@@ -269,7 +284,8 @@ export class SelectionSpeech {
       window,
       abort: new AbortController(),
       started: false,
-      localModelReady: false,
+      readyLocalModelId: null,
+      text: null,
       language: null,
       controls: this.#currentControls(),
       failure: "failed",
@@ -330,8 +346,9 @@ export class SelectionSpeech {
         .pipe(Effect.mapError((error) => cloudFailure(error.cause, model.provider)));
     }
     if (language === null) return yield* Effect.fail("unsupported" as const);
+    const localId = isLocalSpeechModelId(controls.modelId) ? controls.modelId : SPEECH_MODEL_ID;
     return yield* speech
-      .speakLocal({ text, language, voice: controls.voice, selectionSpeed: controls.speed })
+      .speakLocal({ text, language, voice: controls.voice, modelId: localId, selectionSpeed: controls.speed })
       .pipe(Effect.mapError(() => "failed" as const));
   }).bind(this);
 
@@ -354,7 +371,7 @@ export class SelectionSpeech {
   destroy(): void {
     this.#destroyed = true;
     this.#enabled = false;
-    this.#options.speech.setKeepLoaded(false);
+    this.#options.speech.setKeepLoaded(null);
     this.#popup?.disable();
     this.stop();
     this.#shortcut.destroy();

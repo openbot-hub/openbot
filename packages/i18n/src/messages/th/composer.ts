@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "คุณกำลังแก้ไขข้อความที่อยู่ในคิว บันทึกหรือยกเลิกการแก้ไขเพื่อให้ข้อความทำงาน",
   "composer.queueEdit.cancel": "ยกเลิกการแก้ไข",
+  "composer.queueEdit.discardBody": "คุณกำลังแก้ไขข้อความอื่นที่อยู่ในคิว การเปลี่ยนแปลงที่ยังไม่ได้บันทึกของข้อความนั้นจะหายไป",
   "composer.feedbackFix.body": "กำลังแก้ไขรายงาน #{number} ส่งคำขอ หรือยกเลิกเพื่อเก็บรายงานไว้ตามเดิม",
   "composer.feedbackFix.cancel": "ยกเลิก",
   "composer.providerWait.offlineTitle": "ไม่มีการเชื่อมต่ออินเทอร์เน็ต",

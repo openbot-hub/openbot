@@ -596,6 +596,10 @@ export const messages = {
     "Choisissez entre maintenir la touche en parlant ou appuyer une fois pour démarrer et arrêter.",
   "settings.wisper.mode.hold": "Maintenir pour parler",
   "settings.wisper.mode.toggle": "Appuyer pour basculer",
+  "settings.wisper.inputDevice.title": "Micro",
+  "settings.wisper.inputDevice.description": "Choisissez le micro utilisé par Wisper pour enregistrer.",
+  "settings.wisper.inputDevice.systemDefault": "Par défaut",
+  "settings.wisper.inputDevice.unavailable": "Micro indisponible",
   "settings.wisper.keepMicWarm.title": "Garder le micro prêt",
   "settings.wisper.keepMicWarm.description":
     "Maintient la capture audio active avec une courte mémoire tampon pour ne jamais couper le premier mot.",
@@ -1083,6 +1087,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Impossible de supprimer la clé API. Réessayez.",
   "settings.voice.speech.section": "Réponses parlées",
   "settings.voice.speech.model.description": "Lit les réponses à voix haute sur cet ordinateur, en 31 langues.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voix locale rapide en 14 langues, dont le chinois, le persan et l’arabe.",
+  "settings.voice.speech.model.pokka.description":
+    "Voix locale de meilleure qualité en 24 langues, dont le chinois, le cantonais, le persan et le thaï.",
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",

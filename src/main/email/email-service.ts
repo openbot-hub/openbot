@@ -24,6 +24,7 @@ import type {
   EmailListPage,
   EmailLocateInput,
   EmailLocateResult,
+  EmailMessage,
   EmailMessageLinkInput,
   EmailMessageLinkResult,
   EmailMessageRef,
@@ -65,6 +66,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { redactBeforeSend, redactPostText, registerSecretValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
+import type { FollowUpMail } from "../../backend/follow-ups/store";
 import { startsAsHtmlPage } from "../../backend/mail-text";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
 import { canSignIn, EmailAccountStore } from "./email-account-store";
@@ -108,8 +110,15 @@ import {
   writeDraft,
 } from "./email-drafts";
 import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
-import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
-import { gmailConversationRefs } from "./email-gmail";
+import {
+  type FolderList,
+  folderWithRole,
+  listFolders,
+  namedFolderRole,
+  versionTracksChanges,
+  versionValidity,
+} from "./email-folders";
+import { gmailConversationRefs, gmailLabels } from "./email-gmail";
 import {
   closeImap,
   connectImap,
@@ -158,9 +167,11 @@ import {
   earlierRecipient,
   type InFolder,
   isTextTruncated,
+  type ListedIds,
   type ReadMessage,
   readArrivalMessage,
   readThread,
+  refreshOpenMailbox,
 } from "./email-read";
 import {
   appendSent,
@@ -286,6 +297,30 @@ function foldersToSearch(list: FolderList): EmailFolder[] {
     .slice(0, LOCATE_FOLDER_LIMIT);
 }
 
+const REMOVED_ROLES = ["trash", "junk", "archive"] as const;
+
+function removedFolderRole({ role, name }: EmailFolder) {
+  const known = role ?? namedFolderRole(name);
+  return REMOVED_ROLES.find((removed) => removed === known) ?? null;
+}
+
+function foldersForMovedMail(list: FolderList): EmailFolder[] {
+  const removed = list.folders.filter((folder) => removedFolderRole(folder) !== null);
+  const isRemoved = (path: string) =>
+    removed.some((folder) => path === folder.path || (list.delimiter && path.startsWith(folder.path + list.delimiter)));
+  return list.folders.filter(
+    (folder) => folder.selectable && (folder.role === "inbox" || (folder.role === null && !isRemoved(folder.path))),
+  );
+}
+
+function answersRequest(sent: EmailMessage, request: EmailMessage): boolean {
+  const recipients = [...sent.to, ...sent.cc, ...(sent.bcc ?? [])].flatMap(({ address }) =>
+    address ? [address.toLowerCase()] : [],
+  );
+  const requesters = [request.from, ...(request.replyTo ?? [])].map(({ address }) => address.toLowerCase());
+  return recipients.length === 0 || recipients.some((address) => requesters.includes(address));
+}
+
 function morePageKey(input: EmailListInput): string | null {
   if (input.query !== undefined || input.before === undefined) return null;
   return messageKey(
@@ -389,7 +424,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   });
   const reading = new Map<string, Deferred.Deferred<void>>();
   const morePages = new BoundedCache<MorePage>(MORE_PAGE_CACHE_SIZE);
-  const listedIds = new BoundedCache<string | null>(LISTED_ID_CACHE_SIZE);
+  const listedIds = new BoundedCache<ListedIds>(LISTED_ID_CACHE_SIZE);
   const moreRuns = new Map<string, Deferred.Deferred<void>>();
   const listGenerations = new Map<string, number>();
   const prefetching = new Set<string>();
@@ -601,16 +636,16 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   }
 
   function rememberIds(accountId: string, listed: readonly ListedMessage[]): void {
-    for (const message of listed)
-      listedIds.set(listedKey({ accountId, folderPath: message.folderPath }, message.uid), message.messageId);
+    for (const { folderPath, uid, messageId, parents } of listed)
+      listedIds.set(listedKey({ accountId, folderPath }, uid), { messageId, parents });
   }
 
-  function listedIdsOf(accountId: string, refs: readonly EmailMessageRef[]): string[] | null {
-    const ids: string[] = [];
+  function listedIdsOf(accountId: string, refs: readonly EmailMessageRef[]): ListedIds[] | null {
+    const ids: ListedIds[] = [];
     for (const ref of refs) {
-      const id = listedIds.get(listedKey({ accountId, folderPath: ref.folderPath }, ref.uid));
-      if (id === undefined) return null;
-      if (id !== null) ids.push(id);
+      const known = listedIds.get(listedKey({ accountId, folderPath: ref.folderPath }, ref.uid));
+      if (!known) return null;
+      ids.push(known);
     }
     return ids;
   }
@@ -1200,7 +1235,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const inFolder: InFolder = (folderPath, use) => withSession(accountId, use, folderPath);
     const threadFolders = { sent, drafts: draftsPath, readsDrafts: input.drafts === true };
     const found = yield* readThread(inFolder, access.account, input.refs, threadFolders, messages, {
-      listedIds: listedIdsOf(accountId, input.refs),
+      listed: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
       confirmNoReply: false,
       optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
@@ -2029,7 +2064,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const listed = listedIds.get(
       listedKey({ accountId: input.accountId, folderPath: input.ref.folderPath }, input.ref.uid),
     );
-    if (listed !== undefined) return { messageId: listed } satisfies EmailMessageLinkResult;
+    if (listed) return { messageId: listed.messageId } satisfies EmailMessageLinkResult;
     const messageId = yield* withSession(
       input.accountId,
       (session) => messageIdOf(session, input.ref.folderPath, input.ref.uid),
@@ -2145,40 +2180,105 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return { ok: true } satisfies EmailSendResult;
   });
 
+  const findMovedMail = Effect.fn("EmailService.findMovedMail")(function* (
+    accountId: string,
+    { messageId, labels: arrivalLabels }: FollowUpMail,
+  ) {
+    const { list, gmail } = yield* withSession(accountId, (session) =>
+      Effect.map(folderList(session, accountId, true), (list) => ({ list, gmail: isGmail(session.client) })),
+    );
+    let unreadable: EmailError | null = null;
+    const findIn = (folderPath: string) =>
+      withSession(
+        accountId,
+        (session) =>
+          Effect.andThen(
+            refreshOpenMailbox(session, folderPath, false),
+            session.withMailbox(folderPath, () => exactMatch(session, folderPath, messageId, true)),
+          ),
+        folderPath,
+      ).pipe(
+        Effect.map((found) => found && { folderPath, uid: found.uid }),
+        Effect.catchIf(
+          (error) => LOCATE_FOLDER_ERRORS.has(error.code),
+          (error) =>
+            Effect.sync(() => {
+              unreadable = error;
+              return null;
+            }),
+        ),
+      );
+    for (const role of REMOVED_ROLES) {
+      const folder = folderWithRole(list, role);
+      if (folder && (yield* findIn(folder.path))) return null;
+    }
+    const all = gmail ? folderWithRole(list, "all") : undefined;
+    const copy = all ? yield* findIn(all.path) : null;
+    const labels = copy
+      ? yield* withSession(accountId, (session) => gmailLabels(session, copy), copy.folderPath)
+      : null;
+    const isNewLabel = (path: string) =>
+      arrivalLabels !== undefined && !arrivalLabels.includes(path) && labels?.has(path) === true;
+    for (const folder of foldersForMovedMail(list)) {
+      if (gmail && folder.role === null && !isNewLabel(folder.path)) continue;
+      const found = yield* findIn(folder.path);
+      if (found) return found;
+    }
+    return unreadable ? yield* Effect.fail<EmailError>(unreadable) : null;
+  });
+
   const checkFollowUp = Effect.fn("EmailService.checkFollowUp")(function* (
     input: Parameters<EmailService["checkFollowUp"]>[0],
     verifySender = false,
   ) {
     const { mailboxId, folderPath, uid, messageId } = input;
     const access = yield* requireAccess(mailboxId);
-    const folders = yield* withSession(mailboxId, (session) => knownFolders(session, mailboxId, [folderPath]));
+    const folders = yield* withSession(mailboxId, (session) =>
+      knownFolders(session, mailboxId, [folderPath]).pipe(
+        Effect.catchIf(
+          (error) => error.code === "missing",
+          () => folderList(session, mailboxId, false),
+        ),
+      ),
+    );
     const sent = folderWithRole(folders, "sent")?.path;
     if (!sent || sent === folderPath) return yield* emailError("missing");
     const inFolder: InFolder = (path, use) => withSession(mailboxId, use, path);
-    const thread = yield* readThread(
-      inFolder,
-      access.account,
-      [{ folderPath, uid }],
-      { sent, drafts: knownDraftsFolder(folders, mailboxId), readsDrafts: false },
-      messages,
-      {
-        listedIds: null,
-        empty: () => false,
-        confirmNoReply: true,
-        optionalReplies: null,
-      },
-    );
-    const incoming = thread.reads.find(
-      (read) =>
-        read.message.ref.folderPath === folderPath &&
-        read.message.ref.uid === uid &&
-        read.messageId === messageId &&
-        !read.message.outgoing,
-    );
-    if (!incoming) return { kind: "missing" } as const;
+    const readRequest = Effect.fn("EmailService.readRequest")(function* (ref: EmailMessageRef) {
+      const { reads } = yield* readThread(
+        inFolder,
+        access.account,
+        [ref],
+        { sent, drafts: knownDraftsFolder(folders, mailboxId), readsDrafts: false },
+        messages,
+        {
+          listed: null,
+          empty: () => false,
+          confirmNoReply: true,
+          optionalReplies: null,
+        },
+      );
+      const incoming = reads.find(
+        (read) =>
+          read.message.ref.folderPath === ref.folderPath &&
+          read.message.ref.uid === ref.uid &&
+          read.messageId === messageId,
+      );
+      return incoming ? { reads, incoming } : null;
+    });
+    const saved = hasFolders(folders, [folderPath]) ? yield* readRequest({ folderPath, uid }) : null;
+    const movedTo = saved ? null : yield* findMovedMail(mailboxId, input);
+    const request = saved ?? (movedTo && (yield* readRequest(movedTo)));
+    if (movedTo && !request) return yield* emailError("missing");
+    if (!request || request.incoming.message.outgoing) return { kind: "missing" } as const;
+    const { reads, incoming } = request;
     if (
-      thread.reads.some(
-        (read) => read.message.ref.folderPath === sent && read.message.outgoing && read.at >= incoming.at,
+      reads.some(
+        (read) =>
+          read.message.ref.folderPath === sent &&
+          read.message.outgoing &&
+          read.at >= incoming.at &&
+          answersRequest(read.message, incoming.message),
       )
     )
       return { kind: "answered" } as const;
@@ -2191,6 +2291,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       sender: incoming.message.replyTo?.length ? "" : incoming.message.from.address,
       receivedAt: incoming.message.at,
       truncated: isTextTruncated(incoming),
+      ...(movedTo ? { movedTo } : {}),
       ...((verifySender && (yield* earlierRecipient(inFolder, sent, incoming, access.account))) || { recipients: [] }),
     } as const;
   });

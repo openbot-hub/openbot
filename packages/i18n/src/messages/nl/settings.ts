@@ -573,6 +573,10 @@ export const messages = {
     "Kies of je de toets ingedrukt houdt tijdens het spreken of één keer drukt om te starten en stoppen.",
   "settings.wisper.mode.hold": "Ingedrukt houden",
   "settings.wisper.mode.toggle": "Drukken om te wisselen",
+  "settings.wisper.inputDevice.title": "Microfoon",
+  "settings.wisper.inputDevice.description": "Kies met welke microfoon Wisper opneemt.",
+  "settings.wisper.inputDevice.systemDefault": "Systeemstandaard",
+  "settings.wisper.inputDevice.unavailable": "Microfoon niet beschikbaar",
   "settings.wisper.keepMicWarm.title": "Microfoon opgewarmd houden",
   "settings.wisper.keepMicWarm.description":
     "Houd audio-opname klaar met een korte pre-rollbuffer zodat je eerste woord nooit wordt afgekapt.",
@@ -1051,6 +1055,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Kan de API-sleutel niet verwijderen. Probeer het opnieuw.",
   "settings.voice.speech.section": "Gesproken antwoorden",
   "settings.voice.speech.model.description": "Leest antwoorden voor op deze computer, in 31 talen.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Snelle lokale stem in 14 talen, waaronder Chinees, Perzisch en Arabisch.",
+  "settings.voice.speech.model.pokka.description":
+    "Lokale stem van hogere kwaliteit in 24 talen, waaronder Chinees, Kantonees, Perzisch en Thais.",
   "settings.voice.speech.readReplies.title": "Lees antwoorden voor",
   "settings.voice.speech.readReplies.description":
     "Als je een bericht dicteert, wordt het antwoord voorgelezen. Dicteer opnieuw om het te stoppen.",

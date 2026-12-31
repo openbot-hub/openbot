@@ -560,6 +560,10 @@ export const messages = defineMessages("settings", {
   "settings.wisper.mode.description": "Choose whether to hold the key while speaking or press once to start and stop.",
   "settings.wisper.mode.hold": "Hold to talk",
   "settings.wisper.mode.toggle": "Press to toggle",
+  "settings.wisper.inputDevice.title": "Microphone",
+  "settings.wisper.inputDevice.description": "Choose which microphone Wisper records from.",
+  "settings.wisper.inputDevice.systemDefault": "System default",
+  "settings.wisper.inputDevice.unavailable": "Unavailable microphone",
   "settings.wisper.keepMicWarm.title": "Keep microphone warm",
   "settings.wisper.keepMicWarm.description":
     "Keep audio capture ready with a short pre-roll buffer so your first word is never cut off.",
@@ -1053,6 +1057,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.serverVoice": "Your voice server makes spoken replies.",
   "settings.voice.speech.section": "Spoken replies",
   "settings.voice.speech.model.description": "Reads replies aloud on this computer, in 31 languages.",
+  "settings.voice.speech.model.pokkaMini.description": "Fast local voice in 14 languages, including Chinese.",
+  "settings.voice.speech.model.pokka.description": "Local voice in 24 languages, including Chinese and Thai.",
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",

@@ -5,6 +5,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "你正在編輯一條排隊中的訊息。請儲存或取消編輯，讓它繼續執行。",
   "composer.queueEdit.cancel": "放棄編輯",
+  "composer.queueEdit.discardBody": "你正在編輯另一條排隊中的訊息。你對那條訊息未儲存的更改將會丟失。",
   "composer.feedbackFix.body": "正在更正報告 #{number}。傳送請求，或取消以保持報告不變。",
   "composer.feedbackFix.cancel": "取消",
   "composer.providerWait.offlineTitle": "無網路連線",

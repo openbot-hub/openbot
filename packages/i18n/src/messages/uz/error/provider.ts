@@ -683,6 +683,8 @@ export const messages = {
     "Saqlangan tarixida boʻsh xabar borligi sababli model ushbu chatni qabul qilmadi. OpenBot chat tarixi bilan yangi {provider} seansini boshladi. Qayta urinib koʻring.",
   "error.provider.duplicateToolResult":
     "Saqlangan tarixida bitta vosita chaqiruvi uchun ikkita natija borligi sababli model ushbu chatni qabul qilmadi. OpenBot chat tarixi bilan yangi {provider} seansini boshladi. Qayta urinib koʻring.",
+  "error.provider.incompleteToolCall":
+    "Saqlangan tarixidagi vosita chaqiruvi toʻliq boʻlmagani sababli model ushbu chatni qabul qilmadi. OpenBot chat tarixi bilan yangi {provider} seansini boshladi. Qayta urinib koʻring.",
   "error.provider.codexHistoryItemMissing":
     "Saqlangan tarixidagi band yetishmayotgani sababli Codex ushbu chatni davom ettira olmadi. OpenBot chat tarixi bilan yangi Codex seansini boshladi. Qayta urinib koʻring.",
   "error.provider.codexHistoryStepIncomplete":

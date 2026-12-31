@@ -1530,12 +1530,13 @@ export const TEAM_BOOTSTRAP_CAPABILITIES = capabilitiesWhere((placement) => plac
 export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   STUDIO_HISTORY_CAPABILITY,
   STUDIO_SHARE_CAPABILITY,
-  CHANNEL_THREADS_CAPABILITY,
 ]);
+export const TEAM_THREAD_VIEW_CAPABILITIES: ReadonlySet<string> = new Set<string>([CHANNEL_THREADS_CAPABILITY]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   TEAM_CURRENT_CAPABILITIES.filter(
     (capability) =>
       !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) &&
+      !TEAM_THREAD_VIEW_CAPABILITIES.has(capability) &&
       !TEAM_HOST_ONLY_CAPABILITIES.has(capability) &&
       capability !== MESSAGE_ATTACHMENTS_CAPABILITY,
   ),

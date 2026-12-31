@@ -431,8 +431,10 @@ export const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
   session: ImapSession,
   folderPath: string,
   messageId: string,
+  confirmAbsent = false,
 ) {
   const found = yield* session.call((client) => client.search({ header: { "message-id": messageId } }, { uid: true }));
+  if (found === false && confirmAbsent) return yield* Effect.fail(emailError("server"));
   const uids = [...(found || [])].sort((left, right) => right - left).slice(0, THREAD_LOOKUP_LIMIT);
   const listed = yield* listedOf(session, folderPath, uids);
   return listed.find((message) => message.messageId === messageId) ?? null;
