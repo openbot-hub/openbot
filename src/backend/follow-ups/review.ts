@@ -593,6 +593,12 @@ export function sharesSubject(evidence: string, text: string, minimum = 1) {
   return false;
 }
 
+export function mentionsPlan(title: string, text: string) {
+  const object = planWords(title.slice(title.indexOf(" ") + 1));
+  const names = [...object].filter((word) => word.length > 1 && !/^\p{Script=Hiragana}+$/u.test(word));
+  return sharesSubject(names.join(" "), text);
+}
+
 export function continuesPlan(entries: readonly FollowUpEntry[], text: string, replyTo?: string | null): boolean {
   if (replyTo)
     return entries.some(({ item, previous }) => replyTo === item.messageId || replyTo === previous?.item.messageId);

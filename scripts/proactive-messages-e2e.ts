@@ -531,15 +531,15 @@ try {
     const day = primary ? "2027-01-06" : "2027-01-05";
     const at = (time: string) => Date.parse(`${day}T${time}:00.000Z`);
     const reviews: number[] = [];
-    const answer = (evidence: string, items: ReviewInput["open"] = []): ReviewResult => {
+    const answer = (evidence: string, source: number, items: ReviewInput["open"] = []): ReviewResult => {
       reviews.push(now);
       const [item] = items;
       if (item && evidence === sent)
-        return { items: [], resolved: [{ id: item.id, source: 0, evidence, outcome: "done" }] };
+        return { items: [], resolved: [{ id: item.id, source, evidence, outcome: "done" }] };
       return {
         items: [
           {
-            source: 0,
+            source,
             evidence,
             title: "Send the quote",
             reason: "The client waits for it.",
@@ -559,7 +559,12 @@ try {
       ...options,
       spare: (_id, besideWork) => besideWork === true || !busy,
       chatTexts: () => (working ? [{ sender: current, text: working }] : []),
-      review: (input) => Effect.sync(() => answer(input.sources[0]?.text ?? "", input.open)),
+      review: (input) =>
+        Effect.sync(() => {
+          const source = input.sources.findIndex(({ text }) => text === promise || text === sent);
+          const found = input.sources[source];
+          return found ? answer(found.text, source, input.open) : { items: [], resolved: [] };
+        }),
       assistance: {
         describe: () => ({ model: "test", remainingPercent: null }),
         available: () => true,
@@ -567,7 +572,9 @@ try {
         generate: (request) =>
           Effect.sync(() => {
             assert.ok(request.start());
-            return JSON.stringify(answer(promise));
+            const at = request.prompt.lastIndexOf(promise);
+            const source = at < 0 ? undefined : /"source":(\d+)[^{]*$/u.exec(request.prompt.slice(0, at))?.[1];
+            return JSON.stringify(source ? answer(promise, Number(source)) : { items: [], resolved: [] });
           }),
       },
     });
@@ -576,7 +583,7 @@ try {
       while (now < at(time)) await fire(MINUTE, host);
     };
     const alerts = (member: string) => of(member).filter(({ event }) => event.alert).length;
-    const start = async (member: string) => {
+    const start = async (member: string, earlier: string[] = []) => {
       now = at("08:00");
       reviews.length = 0;
       const { revision, settings } = host.list(member);
@@ -594,6 +601,7 @@ try {
           }),
         );
       }
+      for (const text of earlier) say(member, text, host);
       say(member, promise, host);
       busy = true;
     };
@@ -646,6 +654,38 @@ try {
     assert.equal(alerts(finishing), 0);
     working = null;
     pass(`${kind} gives no alert while it works on a message that finishes the plan`);
+
+    for (const [name, work, alertAt] of [
+      ["change", "Move the quote to tomorrow.", "10:50"],
+      ["chinese", "我需要你把首页的标题改大一点，然后把数据库迁移到新的服务器", "10:30"],
+      ["japanese", "ログインページのデザインを修正してください", "10:30"],
+    ] as const) {
+      const other = `${name}-${day}`;
+      current = other;
+      working = work;
+      await start(other);
+      await until(alertAt === "10:50" ? "10:49" : "10:29");
+      assert.equal(alerts(other), 0, name);
+      await until(alertAt);
+      assert.equal(alerts(other), 1, name);
+      working = null;
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+    }
+    pass(`${kind} alerts later when its work names the plan, and at the usual time for other work in any language`);
+
+    const backlog = `backlog-${day}`;
+    current = backlog;
+    await start(
+      backlog,
+      Array.from({ length: 26 }, (_, index) => `I need a specification for project P-${100 + index}.`),
+    );
+    await until("10:29");
+    assert.equal(host.list(backlog).items.length, 1);
+    await until("11:05");
+    assert.equal(alerts(backlog), 1);
+    pass(`${kind} finds a deadline behind 26 other waiting messages`);
 
     const quiet = `quiet-${day}`;
     await start(quiet);

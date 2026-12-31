@@ -47,6 +47,7 @@ import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
   closesByReference,
+  closingStatements,
   compactMail,
   highPriority,
   mailVersion,
@@ -90,6 +91,7 @@ import {
   freePlaces,
   hasRoom,
   makeRoom,
+  mentionsPlan,
   mergeReview,
   Review,
   type Reviewer,
@@ -360,15 +362,15 @@ export class FollowUps implements RoutineDueSource {
         return settings?.agentId !== agentId || settings.contact;
       },
       chatting: this.#holding(memberId),
-      discussing: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
+      working: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
         const senders = this.#senders(memberId);
-        const object = title.slice(title.indexOf(" ") + 1);
-        return (this.options.chatTexts?.(agentId) ?? []).some(
-          ({ sender, text }) =>
-            senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) &&
-            !separateReferences(evidence, text) &&
-            (closesByReference(text) || sharesSubject(object, text) || sharesSubject(`${title} ${evidence}`, text, 2)),
+        const texts = (this.options.chatTexts?.(agentId) ?? []).flatMap(({ sender, text }) =>
+          senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) && !separateReferences(evidence, text) ? [text] : [],
         );
+        const closes = (text: string) =>
+          closesByReference(text) || closingStatements(text).some((sentence) => mentionsPlan(title, sentence));
+        if (texts.some(closes)) return "closing";
+        return texts.some((text) => mentionsPlan(title, text)) ? "related" : "other";
       },
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
         if (signal.result) return !signal.retryAt && !waitsForChat(signal, state.pending);
@@ -2289,7 +2291,7 @@ export class FollowUps implements RoutineDueSource {
       now,
       sources: selected,
       readsMail: mailPairs(state).some((source) => source.agentId === agentId),
-      besideWork: !first.mail && this.#besideWork(memberId, state, agentId, selected, now),
+      besideWork: !first.mail && this.#besideWork(memberId, state, agentId, inputs, now),
       current: () => !!permitted(),
       open: first.mail
         ? []

@@ -729,9 +729,11 @@ phones show it as a normal reply that opens the chat. If the agent has a running
 the host waits one minute and tries again. It waits for at least half of the time between the due
 reminder and the last useful alert time, and for a longer lead until 30 minutes before that time
 (`workHoldEnd` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
-write in the chat, so a long turn cannot hide a deadline (#46388). The alert keeps waiting when a
-message that the agent works on now, or that waits in the queue, is about the same plan or is a short
-closing note such as "I already sent it": the host reads that message only after its turn. If the model is not
+write in the chat, so a long turn cannot hide a deadline (#46388). The host reads the message that the
+agent works on now only after its turn, so it compares the words of that message and of queued ones
+with the plan first. A clear closing statement, such as "I already sent the quote", holds the alert
+until the turn ends. Any other message that names the plan only delays the alert, at most until ten
+minutes before the last useful time. If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest
@@ -761,7 +763,7 @@ a future event does not start another turn immediately.
 The host waits for a free model slot and gives foreground work priority. A review that waits for the
 agent tries again each minute, and at once when a turn of that agent ends (`turnEnded` in
 `src/backend/follow-ups/service.ts`). In the last hour before a deadline, it runs beside the agent's
-work. The deadline is a time that the local date reader finds in a waiting message, or the time of an
+work. The deadline is a time that the local date reader finds in any waiting message of that agent, or the time of an
 open item with no alert yet, so a correction from an earlier turn is read before the alert. When alerts
 are off, or the primary agent may not contact the person, no check runs beside the work. A message with
 a time that the reader does not find waits for the end of the turn. One of the three background slots always stays
