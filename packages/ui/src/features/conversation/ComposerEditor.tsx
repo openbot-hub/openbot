@@ -537,6 +537,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let lastSkillPickerRequest = 0;
   let lastQuoteRequest = untrack(() => props.quoteRequest?.id ?? 0);
   let savedSelection: EditorSelection | null = null;
+  let selectionOutdated = false;
   let resumesSelection = false;
   let isComposing = false;
   const [compositionRevision, setCompositionRevision] = createSignal(0);
@@ -594,7 +595,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       disabled,
     }) => {
       if (focusRequest < lastFocusRequest) lastFocusRequest = focusRequest;
-      if (!editor || (isComposing && agentId === lastAgentId)) return;
+      if (!editor || (isComposing && agentId === lastAgentId && draftKey === lastDraftKey)) return;
       const focusRequested = focusRequest > lastFocusRequest;
       if (
         hasRenderedOnce &&
@@ -673,7 +674,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
           : null;
       const scrollTop = draftChanged ? 0 : editorChanges ? editor.scrollTop : null;
       if (draftChanged) rememberDraftSelection();
-      else if (value !== lastEmittedValue) resumesSelection = false;
+      else if (value !== lastEmittedValue) {
+        resumesSelection = false;
+        if (!selection) selectionOutdated = true;
+      }
       if (contentChanged) {
         lastAgentId = agentId;
         lastDraftKey = draftKey;
@@ -695,6 +699,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (editorChanges) noteShownContent(serializeEditor(editor));
       if (draftChanged) {
         savedSelection = rememberedDraftSelection(editor, draftKey);
+        selectionOutdated = false;
         resumesSelection = savedSelection !== null;
         if (savedSelection && editor.ownerDocument.activeElement === editor)
           restoreEditorSelection(editor, savedSelection);
@@ -738,11 +743,18 @@ export function ComposerEditor(props: ComposerEditorProps) {
     scheduleCaretScroll();
   }
 
+  function saveSelection(editor: HTMLDivElement) {
+    const selection = readEditorSelection(editor);
+    if (!selection) return;
+    savedSelection = selection;
+    selectionOutdated = false;
+  }
+
   function rememberDraftSelection() {
     const selections = untrack(() => props.draftSelections);
     if (!editor || !lastDraftKey || !selections) return;
     const text = editorText(editor);
-    if (!text) selections.delete(lastDraftKey);
+    if (!text || selectionOutdated) selections.delete(lastDraftKey);
     else if (savedSelection) selections.set(lastDraftKey, { ...savedSelection, text });
   }
 
@@ -836,7 +848,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const document = editor.ownerDocument;
     const view = document.defaultView;
     const selectionChanged = () => {
-      if (editor && document.activeElement === editor) savedSelection = readEditorSelection(editor) ?? savedSelection;
+      if (editor && document.activeElement === editor) saveSelection(editor);
       if (mention()) updateMention();
     };
     document.addEventListener("selectionchange", selectionChanged);
@@ -875,7 +887,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   function takeEditorInput() {
     if (!editor || serializeEditor(editor) === lastShownContent) return;
     emitValue();
-    savedSelection = readEditorSelection(editor) ?? savedSelection;
+    saveSelection(editor);
     updateMention();
   }
 
@@ -910,7 +922,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (caret !== null) restoreEditorSelection(editor, { anchor: caret, focus: caret });
     }
     emitValue();
-    savedSelection = readEditorSelection(editor) ?? savedSelection;
+    saveSelection(editor);
     updateMention();
   }
 
