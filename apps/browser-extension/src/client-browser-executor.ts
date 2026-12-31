@@ -1448,7 +1448,8 @@ async function clickTarget(id: number, target: ClientBrowserTarget, found: Locat
   const guarded = !("x" in target);
   const frame = frameOf(id, target);
   if (found.scrolled) await inPage(id, pageScrollShown, null, frame).catch(quietUnlessLost);
-  let point = "ref" in target || (guarded && found.scrolled) ? await locateSame(id, target, found, false) : found;
+  const byRef = "ref" in target;
+  let point = byRef || found.scrolled ? await locateSame(id, target, found, !byRef) : found;
   for (let attempt = 1; ; attempt += 1) {
     await mouseStep(id, "mouseMoved", point);
     if (guarded) await inPage(id, pageGuardPress, null, frame).catch(quietUnlessLost);

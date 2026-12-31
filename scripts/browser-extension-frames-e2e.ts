@@ -713,6 +713,15 @@ try {
         assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${by}.`);
         assert.match(refs[`${by} scroll`] ?? "", /new snapshot/, `The answer tells of the changed row: ${by}.`);
       }
+      await list.reload();
+      await inList(
+        `list.style = 'height:60px;overflow:auto';
+        const nameRows = () => [...list.children].forEach((row) => (row.ariaLabel = "Delete"));
+        nameRows();
+        list.onscroll = () => { list.onscroll = null; addRows(); nameRows(); };`,
+      );
+      await command({ kind: "click", tabId: id, target: { css: "#list > :nth-child(9)" } });
+      assert.equal(await applied(), "Tag 09;", "New rows with the same label do not take the click of the found row.");
     }
     await list.close();
   }
