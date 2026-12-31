@@ -1,11 +1,12 @@
+import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import type { InstalledSkill } from "@openbot/contracts/ipc";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { CONNECTOR_TITLE_KEYS } from "@/features/servers/model/connectors";
-import { useConnectorRows } from "@/features/servers/model/use-connector-rows";
-import { useMcpServerList } from "@/features/servers/model/use-server-mcp";
+import { useConnectorRowState } from "@/features/servers/model/use-connector-rows";
+import { useMcpServerList, useMcpSignIns } from "@/features/servers/model/use-server-mcp";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -13,6 +14,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { useText } from "@/shared/lib/text";
 import { listMarketplaceAgents, listMarketplaceSkills, MARKETPLACE_PAGE_SIZE } from "../api/marketplace-catalog";
+import { useMarketplaceAppOrder } from "./app-order";
 import {
   agentListing,
   appListings,
@@ -20,18 +22,21 @@ import {
   connectorListing,
   customListing,
   librarySkillListing,
-  type MarketplaceFilter,
+  type MarketplaceKind,
   type MarketplaceListing,
   matchesQuery,
   skillListing,
+  xAppListing,
 } from "./marketplace-listings";
 import type { MobilePlugin } from "./plugin-catalog.generated";
 import { claimedByPlugin, pluginInstalled } from "./plugin-connect";
 import { useMobilePlugins } from "./use-mobile-plugins";
 import { useSkillLibrary } from "./use-skill-library";
+import { appNeedsYou, connectedApps, inFrontOrder } from "./your-apps";
 
 const CATALOG_FRESH_MS = 5 * 60_000;
 const SEARCH_DEBOUNCE_MS = 220;
+const NO_APPS: readonly string[] = [];
 
 function useDebounced(value: string, delay: number): string {
   const [debounced, setDebounced] = useState(value);
@@ -42,51 +47,78 @@ function useDebounced(value: string, delay: number): string {
   return debounced;
 }
 
-function useServerApps(serverId: string, plugins: readonly MobilePlugin[]) {
+function useApps(serverId: string) {
   const { t } = useText();
-  const rows = useConnectorRows(serverId);
-  const { list: mcpServers } = useMcpServerList(serverId);
+  const { session } = useMobileSession();
+  const apiUrl = session?.apiUrl ?? null;
+  const plugins = useMobilePlugins(serverId);
+  const { rows, loading } = useConnectorRowState(serverId);
+  const { list: mcpServers, canManage } = useMcpServerList(serverId);
+  const xAdded = useMobileWorkspaceSelector((workspace) =>
+    workspace.agents.some(
+      (agent) => agent.serverId === serverId && agent.marketplaceSource?.listingId === X_AGENT_LISTING_ID,
+    ),
+  );
   const apps = useMemo(
     (): MarketplaceListing[] => [
       ...rows.flatMap(
         (row) => connectorListing(row, t(CONNECTOR_TITLE_KEYS[row.id]), t(CONNECTOR_TAGLINES[row.id])) ?? [],
       ),
+      xAppListing(xAdded, t("mobile.marketplace.x.title"), t("mobile.marketplace.x.tagline")),
+      ...(apiUrl ? appListings(apiUrl, plugins) : []),
       ...(mcpServers.data ?? [])
         .filter((server) => !plugins.some((plugin) => claimedByPlugin(server, plugin)))
         .map(customListing),
     ],
-    [rows, mcpServers.data, plugins, t],
+    [rows, mcpServers.data, plugins, apiUrl, xAdded, t],
   );
-  return { apps, mcpServers };
+  return { apiUrl, apps, rows, mcpServers, canManage, loading: loading.length > 0 || mcpServers.isLoading };
+}
+
+export function useYourApps(serverId: string) {
+  const { apps: listings, rows, mcpServers, canManage, loading } = useApps(serverId);
+  const signIns = useMcpSignIns(serverId, canManage);
+  const front = useMarketplaceAppOrder((state) => state.order[serverId] ?? NO_APPS);
+  const apps = useMemo(
+    () =>
+      inFrontOrder(
+        connectedApps({ listings, rows, servers: mcpServers.data ?? [], signIns: signIns.data ?? [] }),
+        front,
+      ),
+    [listings, rows, mcpServers.data, signIns.data, front],
+  );
+  return {
+    apps,
+    loading,
+    canManage,
+    needYou: apps.filter(appNeedsYou).length,
+    failed: mcpServers.isError && !mcpServers.data,
+    retrying: mcpServers.isFetching,
+    refetch: mcpServers.refetch,
+  };
 }
 
 export function useMarketplaceCatalog({
   serverId,
-  query,
-  filter,
+  query = "",
+  kind = null,
 }: {
   serverId: string;
-  query: string;
-  filter: MarketplaceFilter;
+  query?: string;
+  kind?: MarketplaceKind | null;
 }) {
-  const { session } = useMobileSession();
-  const plugins = useMobilePlugins(serverId);
-  const { apps: serverApps, mcpServers } = useServerApps(serverId, plugins);
+  const { apiUrl, apps, mcpServers } = useApps(serverId);
   const library = useSkillLibrary(serverId);
-  const apiUrl = session?.apiUrl ?? null;
   const search = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
-  const category = filter.category;
   const listQuery = {
     sort: "installs" as const,
     limit: MARKETPLACE_PAGE_SIZE,
     ...(search ? { query: search } : {}),
-    ...(category ? { category } : {}),
   };
-  const showAgents = filter.kind === null || filter.kind === "agent";
-  const showSkills = filter.kind === null || filter.kind === "skill";
-  const showLibrary = showSkills && category === null;
+  const showAgents = kind === null || kind === "agent";
+  const showSkills = kind === null || kind === "skill";
   const agents = useInfiniteQuery({
-    queryKey: queryKeys.marketplace(apiUrl, "agents", search, category),
+    queryKey: queryKeys.marketplace(apiUrl, "agents", search),
     enabled: apiUrl !== null && showAgents,
     staleTime: CATALOG_FRESH_MS,
     initialPageParam: "",
@@ -95,7 +127,7 @@ export function useMarketplaceCatalog({
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const skills = useInfiniteQuery({
-    queryKey: queryKeys.marketplace(apiUrl, "skills", search, category),
+    queryKey: queryKeys.marketplace(apiUrl, "skills", search),
     enabled: apiUrl !== null && showSkills,
     staleTime: CATALOG_FRESH_MS,
     initialPageParam: "",
@@ -103,20 +135,29 @@ export function useMarketplaceCatalog({
       listMarketplaceSkills(apiUrl ?? "", { ...listQuery, cursor: pageParam || undefined }, signal),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
-  const listings = useMemo(() => {
-    if (!apiUrl) return [];
-    return [
-      ...(agents.data?.pages ?? []).flatMap((page) => page.agents.map((agent) => agentListing(apiUrl, agent))),
-      ...[...serverApps, ...appListings(apiUrl, plugins)].filter((app) => matchesQuery(app, search)),
-      ...(skills.data?.pages ?? []).flatMap((page) => page.skills.map((skill) => skillListing(apiUrl, skill))),
-    ];
-  }, [apiUrl, agents.data, skills.data, search, serverApps, plugins]);
+  const agentListings = useMemo(
+    () =>
+      apiUrl
+        ? (agents.data?.pages ?? []).flatMap((page) =>
+            page.agents.filter((agent) => agent.id !== X_AGENT_LISTING_ID).map((agent) => agentListing(apiUrl, agent)),
+          )
+        : [],
+    [apiUrl, agents.data],
+  );
+  const skillListings = useMemo(
+    () =>
+      apiUrl
+        ? (skills.data?.pages ?? []).flatMap((page) => page.skills.map((skill) => skillListing(apiUrl, skill)))
+        : [],
+    [apiUrl, skills.data],
+  );
+  const matchingApps = useMemo(() => apps.filter((app) => matchesQuery(app, search)), [apps, search]);
   const librarySkills = useMemo(
     () => library.skills.map(librarySkillListing).filter((skill) => matchesQuery(skill, search)),
     [library.skills, search],
   );
   const pending =
-    (showLibrary && library.loading) ||
+    (showSkills && library.loading) ||
     (agents.isPending && agents.fetchStatus !== "idle") ||
     (skills.isPending && skills.fetchStatus !== "idle");
   const { fetchNextPage: moreAgents } = agents;
@@ -124,14 +165,21 @@ export function useMarketplaceCatalog({
   const agentsMore = showAgents && agents.hasNextPage;
   const skillsMore = showSkills && skills.hasNextPage;
   return {
-    listings,
+    agents: agentListings,
+    apps: matchingApps,
+    skills: skillListings,
     librarySkills,
-    library: { failed: showLibrary && library.failed, retrying: library.retrying, refetch: library.refetch },
+    library: { failed: showSkills && library.failed, retrying: library.retrying, refetch: library.refetch },
     search,
     pending,
     failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
     retrying: agents.isFetching || skills.isFetching || mcpServers.isFetching,
-    refetch: () => Promise.all([agents.refetch(), skills.refetch(), mcpServers.isError ? mcpServers.refetch() : null]),
+    refetch: () =>
+      Promise.all([
+        agents.isError ? agents.refetch() : null,
+        skills.isError ? skills.refetch() : null,
+        mcpServers.isError ? mcpServers.refetch() : null,
+      ]),
     hasMore: agentsMore || skillsMore,
     loadingMore: agents.isFetchingNextPage || skills.isFetchingNextPage,
     loadMoreFailed: (showAgents && agents.isFetchNextPageError) || (showSkills && skills.isFetchNextPageError),
@@ -193,7 +241,7 @@ export function useMarketplaceInstalled(serverId: string) {
     const installed = (listing: MarketplaceListing): boolean => {
       if (listing.kind === "agent") return agentFor(listing.id) !== undefined;
       if (listing.kind === "skill") return holdersBySkill.has(listing.id);
-      if (listing.source === "connector") return listing.connected;
+      if (listing.source === "connector" || listing.source === "x") return listing.connected;
       if (listing.source === "custom") return true;
       return pluginIsInstalled(listing.plugin);
     };
@@ -202,4 +250,5 @@ export function useMarketplaceInstalled(serverId: string) {
 }
 
 export type MarketplaceCatalog = ReturnType<typeof useMarketplaceCatalog>;
+export type YourApps = ReturnType<typeof useYourApps>;
 export type MarketplaceInstalled = ReturnType<typeof useMarketplaceInstalled>;
