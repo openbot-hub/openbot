@@ -5789,7 +5789,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #takesSideRequests(run: AgentSummary): boolean {
     const model = checkModel(run, this.agentModels(run));
-    return providerRunsToolless(run.provider) && !(model && this.#sharesAgentEndpointCache(run, model));
+    return model !== null && providerRunsToolless(run.provider) && !this.#sharesAgentEndpointCache(run, model);
   }
 
   #sideRequestsShareEndpointCache(agentId: string, taskId: string | null): boolean {

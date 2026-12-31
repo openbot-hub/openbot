@@ -65,6 +65,7 @@ const BIG = "gpt-6.3-astra";
 const MIDDLE = "gpt-5.6-sol";
 const SMALL = "gpt-6-luna";
 const OPUS = "claude-opus-5-5";
+const NEWER_OPUS = "claude-opus-6";
 const SPARK = "muse-spark";
 const ENDPOINT = "lab/local-model";
 const MODELS: Partial<Record<AgentProvider, string[]>> = {
@@ -228,7 +229,7 @@ const LAB = {
   harness: "pi" as const,
 };
 
-async function startService(finishCheck = false) {
+async function startService(finishCheck = false, claudeModel = OPUS) {
   const providers: AgentProvider[] = ["codex", "claude", ...(finishCheck ? (["pi", "muse"] as const) : [])];
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -251,7 +252,7 @@ async function startService(finishCheck = false) {
   service.on("event", (event) => events.push(event));
   await runCauseEffect(service.initialize());
   await waitFor("the models of both providers", () =>
-    [BIG, OPUS].every((id) => service.listModels().some((model) => model.id === id)),
+    [BIG, claudeModel].every((id) => service.listModels().some((model) => model.id === id)),
   );
   return { database, store, service };
 }
@@ -1099,6 +1100,18 @@ try {
       assert.equal(await sideRequest(name, FINISH_CHECK_MARKER), onSmall, `${name}: the agent's model checks.`);
       assert.equal(await checkedRoutine(`RUN-${name}`, model), onSmall, `${name}: the agent's model checks the run.`);
     }
+
+    MODELS.claude = [NEWER_OPUS];
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService(true, NEWER_OPUS));
+    assert.ok(!service.listModels().some((model) => model.id === OPUS), "The provider lists the old model no more.");
+    await inThread(taskId, `${CHECKED_WORK}-UNLISTED`);
+    assert.equal(await sideRequest("UNLISTED", FINISH_CHECK_MARKER), onSmall);
+    MODELS.claude = [OPUS];
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService(true));
 
     await runCauseEffect(
       service.updateAgent({
