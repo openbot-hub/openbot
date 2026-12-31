@@ -1,10 +1,11 @@
+import type { ConversationHistoryDate } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { Button } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show, untrack } from "solid-js";
-import type { DayMarkerOptions } from "./chat-day-markers";
+import { type DayMarkerOptions, dayDateLabel } from "./chat-day-markers";
 import type { ChatVirtualizer } from "./createChatVirtualizer";
 
 const JUMP_MS = 450;
@@ -17,6 +18,8 @@ const MARKER_BUFFER = 5;
 
 const LABEL_LENGTH = 160;
 
+const UNLOADED_AFTER_PX = 10_000;
+
 const CARD_CLOSE_FALLBACK_MS = 380;
 
 export interface ChatScrollSection {
@@ -25,6 +28,7 @@ export interface ChatScrollSection {
   reply?: string;
   start: number | undefined;
   row?: number;
+  date?: ConversationHistoryDate;
 }
 
 export interface ChatScrollRow {
@@ -41,6 +45,11 @@ export interface ChatScrollQuestion {
 export interface UnloadedHistory {
   count: number;
   oldestAt?: string | undefined;
+}
+
+export interface HistoryDates {
+  older: readonly ConversationHistoryDate[];
+  newer: readonly ConversationHistoryDate[];
 }
 
 export function unloadedHistory(
@@ -80,6 +89,21 @@ export function chatScrollQuestions<Row extends ChatScrollRow>(
   return { questions, labels: next };
 }
 
+function dateSections(
+  dates: readonly ConversationHistoryDate[],
+  start: (index: number) => number,
+  text: Required<Pick<DayMarkerOptions, "t" | "format">>,
+): ChatScrollSection[] {
+  const now = new Date();
+  const sections: ChatScrollSection[] = [];
+  dates.forEach((date, index) => {
+    const label = dayDateLabel(new Date(date.at), now, text);
+    if (sections.at(-1)?.label === label) return;
+    sections.push({ key: `date:${date.messageId}`, label, start: start(index), date });
+  });
+  return sections;
+}
+
 export function chatScrollSections(input: {
   questions: readonly ChatScrollQuestion[];
   rowCount: number;
@@ -87,6 +111,7 @@ export function chatScrollSections(input: {
   itemStart: (index: number) => number | undefined;
   totalSize: number;
   unloaded: UnloadedHistory | undefined;
+  dates?: HistoryDates | undefined;
   text: Required<Pick<DayMarkerOptions, "t" | "format">>;
 }): ChatScrollSection[] {
   const loaded: ChatScrollSection[] = input.questions.map((question) => ({
@@ -98,12 +123,23 @@ export function chatScrollSections(input: {
   }));
   const unloaded = input.unloaded;
   const firstStart = input.itemStart(0) ?? 0;
+  const newer = dateSections(
+    input.dates?.newer ?? [],
+    (index) => firstStart + input.totalSize + UNLOADED_AFTER_PX + index,
+    input.text,
+  );
   if (!unloaded || unloaded.count === 0 || input.rowCount === 0 || input.storedCount === 0) {
     const first = loaded[0];
     if (first && first.start !== undefined) first.start = Math.min(first.start, firstStart);
-    return loaded;
+    return [...loaded, ...newer];
   }
   const heightPerMessage = input.totalSize / input.storedCount;
+  const unloadedHeight = unloaded.count * heightPerMessage;
+  const older = input.dates?.older ?? [];
+  if (older.length > 0) {
+    const start = (index: number) => firstStart - (unloadedHeight * (older.length - index)) / older.length;
+    return [...dateSections(older, start, input.text), ...loaded, ...newer];
+  }
   const { t, format } = input.text;
   const oldest = unloaded.oldestAt ? new Date(unloaded.oldestAt) : undefined;
   const earlier: ChatScrollSection = {
@@ -112,9 +148,9 @@ export function chatScrollSections(input: {
       oldest && !Number.isNaN(oldest.getTime())
         ? t("chat.scrollRail.earlierSince", { date: format.date(oldest, { month: "short", day: "numeric" }) })
         : t("chat.scrollRail.earlier"),
-    start: firstStart - unloaded.count * heightPerMessage,
+    start: firstStart - unloadedHeight,
   };
-  return [earlier, ...loaded];
+  return [earlier, ...loaded, ...newer];
 }
 
 interface CardPlace {
@@ -171,8 +207,10 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
   reply?: (row: Row) => string | undefined;
   storedCount?: () => number;
   unloaded: () => UnloadedHistory | undefined;
+  dates?: () => HistoryDates | undefined;
   virtualizer: Pick<ChatVirtualizer<Element>, "itemStart" | "scrollToIndex" | "getTotalSize">;
   onLoadOlder: () => void;
+  onOpenDate?: (date: ConversationHistoryDate) => void;
   onJump: () => void;
 }): { ref: (element: HTMLElement) => void; props: ChatScrollRailProps } {
   const { t, format } = useText();
@@ -197,6 +235,7 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
         itemStart: options.virtualizer.itemStart,
         totalSize: totalSize(),
         unloaded: options.unloaded(),
+        dates: options.dates?.(),
         text: { t, format },
       });
     },
@@ -206,6 +245,10 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
     const section = sections()[index];
     if (!section) return;
     options.onJump();
+    if (section.date) {
+      options.onOpenDate?.(section.date);
+      return;
+    }
     if (section.row === undefined) {
       options.virtualizer.scrollToIndex(0);
       options.onLoadOlder();

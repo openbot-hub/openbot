@@ -6033,6 +6033,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     const id = workspace.state.selectedId;
                     if (id) await openSelectedMessage(id, messageId);
                   }}
+                  onReadHistoryDates={async (agentId, messageId) =>
+                    (await workspace.runtime.conversationAround?.(agentId, messageId, 1))?.pageInfo.dates
+                  }
                   onTypingChange={setTyping}
                   onAnswerPrompt={view.answerPrompt}
                   onPromptResolutionPresented={(_agentId, turnId, requestId) =>

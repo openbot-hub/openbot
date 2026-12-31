@@ -17,6 +17,7 @@ import type {
   BrowserTab,
   BusyMessageMode,
   ClientAgentModelOption,
+  ConversationHistoryDate,
   ConversationSnapshot,
   CustomAgentSummary,
   CustomProviderRestart,
@@ -304,6 +305,9 @@ export interface ConversationProps {
   onSearchMessages?: ((query: string) => Promise<{ messageIds: string[]; total: number }>) | undefined;
   onSearchThreads?: ((query: string) => Promise<ComposerThreadMessageMatch[]>) | undefined;
   onOpenSearchMessage?: ((messageId: string) => Promise<void>) | undefined;
+  onReadHistoryDates?:
+    | ((agentId: string, messageId: string) => Promise<readonly ConversationHistoryDate[] | undefined>)
+    | undefined;
   onTypingChange: (agentId: string, typing: boolean) => void;
   onAnswerPrompt: PromptAnswer;
   onPromptResolutionPresented?: ((agentId: string, turnId: string, requestId: string | number) => void) | undefined;
