@@ -72,9 +72,15 @@ const endTurn = (turnId, status) => {
         replaced.set(turnId, newerId);
         if (text.includes("report it late")) announced.add(turnId);
       }
-      const sent = text.includes("Send an update") ? "async" : text.includes("Send the answer") ? null : undefined;
-      if (sent !== undefined && holdTurns) {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Still at 12 percent.", phase: "final_answer", delivery: sent };
+      const sent = text.includes("Send an update")
+        ? { phase: "final_answer", delivery: "async" }
+        : text.includes("Send the answer")
+          ? { phase: "final_answer", delivery: null }
+          : text.includes("Send a plain answer")
+            ? { phase: null }
+            : null;
+      if (sent && holdTurns) {
+        const item = { type: "agentMessage", id: "message-" + turnId, text: "Still at 12 percent.", ...sent };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
       }
       return;
@@ -228,6 +234,7 @@ async function restartAfterMessage() {
   await writeFile(controlPath, JSON.stringify({ holdTurns: true }));
   const working = await startHeldTurn("Working", "Send an update and keep watching.");
   const answered = await startHeldTurn("Answered", "Send the answer.");
+  const plain = await startHeldTurn("Plain", "Send a plain answer.");
   await runCauseEffect(app.agents.stop());
   app.database.close();
   await writeFile(controlPath, JSON.stringify({ holdTurns: false }));
@@ -243,7 +250,7 @@ async function restartAfterMessage() {
       stopped: messages.some((message) => message.text === sourceText("status.agent.restartStopped")),
     };
   };
-  return { working: await result(working), answered: await result(answered) };
+  return { working: await result(working), answered: await result(answered), plain: await result(plain) };
 }
 
 try {
@@ -314,6 +321,8 @@ try {
     report.failure = "A message that the agent sent while it worked stopped the request at a restart.";
   else if (afterMessage.answered.delivery !== "interrupted" || !afterMessage.answered.stopped)
     report.failure = "An answered request ran again after a restart.";
+  else if (afterMessage.plain.delivery !== "interrupted" || !afterMessage.plain.stopped)
+    report.failure = "A request with an answer that has no phase ran again after a restart.";
   report.passed = report.failure === null;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);

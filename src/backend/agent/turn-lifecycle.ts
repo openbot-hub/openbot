@@ -4640,7 +4640,9 @@ export class TurnLifecycle {
           ? { ...reported, phase: TEXT_BEFORE_WAKE_ITEM_TYPE }
           : source.provider === "claude"
             ? this.#withSavedNoteId(agentId, threadId, reported)
-            : reported;
+            : source.provider === "codex" && notification.method === "item/completed" && isAnswerWithoutPhase(reported)
+              ? { ...reported, phase: "final_answer" }
+              : reported;
         if (notification.method === "item/completed" && source.provider === "codex") {
           this.#noteToolView(source, threadId, turnId, item);
           this.soundFiles.note(agentId, item);
@@ -10347,6 +10349,10 @@ function runsCommand(item: DynamicRecord): boolean {
 
 function isTextAnswerItem(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
   return item.type === "agentMessage" && item.phase !== "commentary" && hasText(item);
+}
+
+function isAnswerWithoutPhase(item: DynamicRecord): boolean {
+  return item.type === "agentMessage" && !isString(item.phase);
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
