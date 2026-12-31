@@ -36,6 +36,7 @@ export interface MailArrival {
   messageId: string | null;
   at: string;
   automatic: string | null;
+  labels?: readonly string[];
 }
 
 export type MailCheck =
@@ -349,6 +350,7 @@ export function mailSignal(agent: AgentSummary, arrival: MailArrival): FollowUpS
     folderPath: arrival.folderPath,
     uid: arrival.uid,
     messageId: arrival.messageId,
+    ...(arrival.labels ? { labels: arrival.labels } : {}),
   };
   return {
     agentId: agent.id,

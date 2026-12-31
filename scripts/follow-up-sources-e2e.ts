@@ -39,6 +39,8 @@ ImapFlow.prototype.connect = async function () {
   let selected = "";
   Object.assign(this, {
     usable: true,
+    capabilities: new Map(labels ? [["X-GM-EXT-1", true]] : []),
+    noop: async () => {},
     logout: async () => {},
     close: () => {},
     list: async () => [
@@ -47,6 +49,8 @@ ImapFlow.prototype.connect = async function () {
       { path: "Archive", specialUse: "\\Archive", delimiter: "/", flags: new Set() },
       { path: "Archive/2026", delimiter: "/", flags: new Set() },
       { path: "Bin", specialUse: "\\Trash", flags: new Set() },
+      { path: "Deleted Messages", flags: new Set() },
+      { path: "Out/Clients", delimiter: "/", flags: new Set() },
       { path: "Clients", flags: new Set() },
       { path: "Projects", flags: new Set() },
       ...(labels ? [{ path: "All", specialUse: "\\All", flags: new Set() }] : []),
@@ -263,7 +267,7 @@ try {
     movedTo = "Projects";
   };
   assert.deepEqual(await checkAgain(inProjects), { ...pending, movedTo: { folderPath: "Projects", uid: MOVED_UID } });
-  assert.deepEqual(searched, ["Bin", "Archive", "INBOX", "Clients", "Projects"]);
+  assert.deepEqual(searched, ["Bin", "Archive", "INBOX", "Out/Clients", "Clients", "Projects"]);
   assert.equal((await checkAgain(inProjects, { ...mail, folderPath: "Projects", uid: MOVED_UID }))?.kind, "pending");
   assert.deepEqual(searched, []);
   assert.equal((await checkAgain(inProjects, { ...mail, folderPath: "Renamed" }))?.kind, "pending");
@@ -282,7 +286,7 @@ try {
     }),
     null,
   );
-  for (const folder of ["Bin", "Archive", "Archive/2026"])
+  for (const folder of ["Bin", "Archive", "Archive/2026", "Deleted Messages"])
     assert.deepEqual(
       await checkAgain(() => {
         movedTo = folder;
@@ -290,23 +294,27 @@ try {
       { kind: "missing" },
       folder,
     );
-  await checkAgain(() => {
-    inProjects();
-    labels = ["Projects"];
-  });
-  assert.deepEqual(searched, ["Bin", "Archive", "All", "INBOX", "Projects"]);
-  assert.deepEqual(
-    await checkAgain(() => {
-      labels = [];
-    }),
-    { kind: "missing" },
-  );
-  assert.deepEqual(searched, ["Bin", "Archive", "All", "INBOX"]);
+  for (const [arrival, kind] of [
+    [{ labels: ["Clients"] }, "pending"],
+    [{ labels: ["Projects"] }, "missing"],
+    [{}, "missing"],
+  ] as const) {
+    const checked = await checkAgain(
+      () => {
+        inProjects();
+        labels = ["Projects"];
+      },
+      { ...mail, ...arrival },
+    );
+    assert.equal(checked?.kind, kind, JSON.stringify(arrival));
+    assert.deepEqual(searched, ["Bin", "Archive", "All", "INBOX", ...(kind === "pending" ? ["Projects"] : [])]);
+  }
   sent = "answered";
   assert.equal((await checkAgain(inProjects))?.kind, "answered");
   await checkAgain(() => {});
   incoming = true;
   pass("A moved request is found by its Message-ID. Trash and Archive close it, an unreadable folder is a failure");
+  pass("In Gmail, only a label that the email did not have on arrival is a move, so an archive still closes it");
   sent = "unavailable";
   assert.ok(Result.isFailure(await Effect.runPromise(Effect.result(service.checkFollowUp(mail)))));
   sent = "none";

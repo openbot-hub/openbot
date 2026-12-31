@@ -416,7 +416,7 @@ const findMessageUid = Effect.fn("EmailRead.findUid")(function* (
   return [...(found || [])].sort((left, right) => right - left)[0] ?? null;
 });
 
-function refreshOpenMailbox(
+export function refreshOpenMailbox(
   session: ImapSession,
   folderPath: string,
   reopen: boolean,

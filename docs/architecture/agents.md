@@ -909,8 +909,10 @@ by default. Mail cannot close a chat item. A matching reply in Sent closes a mai
 A reply matches only when the From or Reply-To address of the request is in its To, Cc or Bcc, so a
 forward to another person keeps the item open. A Sent copy with no recipients counts as a reply. When
 the request is not in its saved folder, the host finds it by its Message-ID and saves the new place.
-A request in Trash, Junk or Archive, or in a folder inside them, counts as removed. A folder that the
-host cannot read makes the check fail, and the host tries again later (#46474).
+A request in Trash, Junk or Archive, or in a folder inside them, counts as removed. Gmail shows a move
+and an archive in the same way when the email already has the label, so there only a label that the
+email did not have on arrival counts as a move. A folder that the host cannot read makes the check
+fail, and the host tries again later (#46474).
 A closed pull request or a successful set of checks clears a failure. The host checks up to
 five linked pull requests each hour for seven days. It does not send the check results to a
 model. Each failure needs a current check of that same pull request before an alert.
