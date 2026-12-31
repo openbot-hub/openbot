@@ -50,6 +50,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
   watchKeyDown: (code: string) => ShortcutHold | null;
   watchModifierChordState: (talkKey: WisperConfiguration["talkKey"]) => ModifierChordState | null;
   isGlideActive: () => boolean;
+  isPasteKeyHeld: () => boolean;
   getMainWindow: () => WisperMainWindow | null;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
@@ -419,6 +420,7 @@ export class WisperController {
   }
 
   #pollKey(): void {
+    if (this.#options.isPasteKeyHeld()) return;
     const config = this.#config;
     const watcher = this.#holdWatcher;
     if (!config || !watcher) {
