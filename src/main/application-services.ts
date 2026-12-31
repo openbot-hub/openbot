@@ -779,7 +779,7 @@ import {
   removeLegacyWhisperCache,
   VoiceOperationError,
 } from "./voice-model-service";
-import { LocalVoiceNoteReader } from "./voice-note-reader";
+import { LocalVoiceNoteReader, voiceWaveformReader } from "./voice-note-reader";
 import { VoicePreferenceStore } from "./voice-preference-store";
 import { createVoiceServerPreferenceStore, VoiceServerService } from "./voice-server-service";
 import { VoiceSpeechService } from "./voice-speech-service";
@@ -1315,6 +1315,7 @@ async function createMessagingServices({
   const developmentSlackCallbackPort = app.isPackaged ? 0 : Number(process.env.OPENBOT_DEV_SLACK_CALLBACK_PORT ?? 0);
   const whatsappAgent = new WhatsAppAgentRuntime();
   const telegramFiles = new SavedMessagingFiles(join(workspaceData, "telegram", "files"));
+  const waveform = voiceWaveformReader();
   const messaging = new MessagingService({
     locale: () => language.locale,
     threads: service.messaging,
@@ -1344,7 +1345,7 @@ async function createMessagingServices({
     ingress: signalIngress,
     whatsappLoader: async () => {
       const { createWhatsAppBundle } = await import("../backend/messaging/whatsapp/whatsapp-lazy");
-      return createWhatsAppBundle(join(workspaceData, "whatsapp"));
+      return createWhatsAppBundle(join(workspaceData, "whatsapp"), waveform);
     },
     whatsappAgent,
     telegramFiles,
