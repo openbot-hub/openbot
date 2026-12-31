@@ -2715,6 +2715,22 @@ try {
     schedules.en,
     corrected("cs"),
   );
+  await reviewPlans(
+    ["Zítra mám schůzku ve Vídni ve 13:35 a můj vlak přijede do Vídně ve 14:20."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    [
+      "Yarın Ankara'da Ali ve Mehmet ile saat 13:35'te toplantım var.",
+      "Yarın İstanbul'a Ali ve Mehmet ile saat 14:20'de varıyorum.",
+    ],
+    "tr",
+    null,
+    null,
+    false,
+  );
   await reviewPlans([schedules.cs.arrival, "Zítra ve 13:35 v Berlíně nemám schůzku."], "cs", null, null, false);
   await reviewPlans([schedules.cs.arrival, "Zítra ve 13:35 se v Berlíně nemůžu sejít."], "cs", null, null, false);
   await reviewPlans(schedules.cs.another, "cs", schedules.cs, schedules.cs);

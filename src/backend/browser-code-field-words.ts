@@ -21,7 +21,8 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
     authenticatorApp: /\b(?:autentikator|overovaci aplikace|aplikace pro overeni)\b/,
     message: /\b(?:e ?mail\w*|textov\w* zprav\w*|sms)\b/,
     recovery: /obnoveni|zalozni|nouzov/,
-    otherField: /obnoveni|zalozni|nouzov|telefon|slev|kupon|darkov|pozvank|doporuc|kart|psc|\bstat|\bzeme/,
+    otherField:
+      /obnoveni|zalozni|nouzov|telefon|slev|kupon|darkov|pozvank|doporuc|kart|\bpsc\b|\bstat(?:u|em)?\b|\bzeme\b/,
   },
   de: {
     code: /\b(?:sicherheits|bestatigungs|einmal|verifizierungs|authentifizierungs|zugangs)code\b|\btan\b/,

@@ -108,13 +108,17 @@ const indonesianPlan = /\b(?:saya|aku|kami|kita|pukul|besok)\b/iu;
 const indonesianJoin = /,?\s+(?:dan|tetapi|tapi|sedangkan)\s+/u;
 export const uzbekPlan = /\b(?:ertaga|bugun|kecha|soat|poyezdim|samolyotim|uchrashaman|uchrashuvim|yetib)\b/iu;
 const uzbekJoin = /,?\s+(?:va|lekin|ammo|biroq)\s+/u;
+const czechPlan =
+  /(?<![\p{L}\p{N}])(?:zítra|dnes|včera|pozítří|pondělí|úterý|středu|čtvrtek|pátek|sobotu|neděli|vlak|letadlo|schůzk\p{L}*|přijed\p{L}*|přilét\p{L}*|přistan\p{L}*|doraz\p{L}*|sejd\p{L}*|setká\p{L}*|můj|moj[eí]|mám)(?![\p{L}\p{N}])/iu;
+const czechJoin = /,?\s+(?:a(?= (?:mám|můj|já|moj[eí]|se |ve? |\d))|ale)\s+/iu;
 const joinedPlans =
-  /,?\s+(?:and|but|while|a(?= (?:mam|mám|mój|můj|ja|já|moj[aeí]|ve?) )|ale|und|aber|y|pero|et|mais|e|mas|en(?= (?:ik|wij|mijn) )|maar|и|а|но|ve(?!\s+\d)|ama|אבל|لكن|그리고|하지만)\s+|،?\s+و(?=لدي|عندي|أنا|يصل)|\s+ו(?=יש לי|אני|הרכבת)|[、，](?:但[是]?|而|不过|不過)?\s*|(?<=하고|지만)\s+|\s*(?:และ|แต่)\s*/iu;
+  /,?\s+(?:and|but|while|a(?= (?:mam|mój|ja|moj[ae]) )|ale|und|aber|y|pero|et|mais|e|mas|en(?= (?:ik|wij|mijn) )|maar|и|а|но|ve|ama|אבל|لكن|그리고|하지만)\s+|،?\s+و(?=لدي|عندي|أنا|يصل)|\s+ו(?=יש לי|אני|הרכבת)|[、，](?:但[是]?|而|不过|不過)?\s*|(?<=하고|지만)\s+|\s*(?:และ|แต่)\s*/iu;
 const sentenceBreak = /(?<=[.!;؛।])\s+(?!(?:and|but|while)\b|และ|แต่)(?=\S)|(?<=[。！？])\s*(?=\S)|\n+/iu;
 
 function planJoin(text: string) {
   if (indonesianPlan.test(text) && indonesianJoin.test(text)) return indonesianJoin;
   if (uzbekPlan.test(text) && uzbekJoin.test(text)) return uzbekJoin;
+  if (czechPlan.test(text)) return czechJoin;
   return joinedPlans;
 }
 
@@ -209,6 +213,7 @@ function places(text: string) {
     if (!word || calendarDayWord(word) || meeting.test(word) || arrival.test(word)) continue;
     if (preposition === "di" && (!indonesianPlan.test(phrase) || (!center && /^(?:sana|sini|situ)$/u.test(word))))
       continue;
+    if ((preposition === "v" || preposition === "ve") && !czechPlan.test(phrase)) continue;
     if (
       /^(?:the|our|your|their|time|town|home|work|airport|station|office|hotel|city|there|this|that|next|about|les|alle|estación|stazione|stasiun|bandara|kantor|rumah|pukul|jam)$/u.test(
         word,
@@ -225,7 +230,7 @@ function places(text: string) {
       if (stem.length >= 4 && stem !== word) names.push(stem);
     }
     if (preposition === "do" || preposition === "w" || preposition === "v" || preposition === "ve") {
-      const ending = preposition === "do" || center ? /[ay]$/u : /(?:ie|u|ě|e|i)$/u;
+      const ending = preposition === "do" || center ? /[ayěei]$/u : /(?:ie|u|ě|e|i)$/u;
       const stem = word.replace(ending, "");
       if (stem.length >= 3 && stem !== word) names.push(stem);
       if (word === "praze" || word === "prahy") names.push("praha");
