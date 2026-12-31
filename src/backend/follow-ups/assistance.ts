@@ -32,7 +32,7 @@ import {
 } from "./assistance-store";
 import { editEntry, FollowUpChangeError, HOUR, iso, MINUTE } from "./policy";
 import type { FollowUpPost, FollowUpsOptions } from "./service";
-import { awaitsRetry, type ChatRow, PROACTIVE_TURN_PREFIX, reviewSchedule } from "./sources";
+import { awaitsRetry, type ChatRow, currentMail, PROACTIVE_TURN_PREFIX, reviewSchedule } from "./sources";
 import { type FollowUpState, readsMailbox } from "./store";
 
 const CHECK_TRIES = 3;
@@ -677,8 +677,9 @@ export class Assistance {
     const keep =
       failed ||
       (checked.success.kind === "pending" && mailVersion(checked.success, redact) === offer.sources.at(-1)?.hash);
+    const mail = failed ? offer.mail : currentMail(offer.mail, checked.success);
     const offers = latest.offers.flatMap((row) =>
-      row.id !== offer.id ? [row] : keep ? [{ ...row, verifyAt: iso(now + HOUR), unavailable: failed }] : [],
+      row.id !== offer.id ? [row] : keep ? [{ ...row, mail, verifyAt: iso(now + HOUR), unavailable: failed }] : [],
     );
     this.store.write(memberId, {
       ...latest,

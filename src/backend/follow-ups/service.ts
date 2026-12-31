@@ -107,6 +107,7 @@ import {
   chatContext,
   chatRows,
   chatSignal,
+  currentMail,
   deferMailCheck,
   deferSignals,
   enqueue,
@@ -2090,7 +2091,8 @@ export class FollowUps implements RoutineDueSource {
             item: { ...other.item, state: "done", updatedAt: iso(now), pinned: false, snoozedUntil: null },
           },
         ];
-      return [{ ...other, verifyAt: iso(now + HOUR), verificationFailed: failed }];
+      const mail = failed ? other.mail : currentMail(other.mail, checked.success);
+      return [{ ...other, mail, verifyAt: iso(now + HOUR), verificationFailed: failed }];
     });
     this.#save(
       memberId,
@@ -2206,6 +2208,7 @@ export class FollowUps implements RoutineDueSource {
     const keys = new Set(batch.map(signalKey));
     const known = new Set(state.pending.map(signalKey));
     let incoming: Extract<MailCheck, { kind: "pending" }> | null = null;
+    let mailRef = first.mail;
     const inputs: ReviewInput["sources"][number][] = [];
     if (first.mail) {
       const mail = yield* Effect.result(sources.readMail(first.mail, primary || watching));
@@ -2215,9 +2218,10 @@ export class FollowUps implements RoutineDueSource {
       if (Result.isFailure(mail)) return this.#save(memberId, deferSignals(state, keys, this.#now(), "mail"), false);
       if (mail.success.kind === "pending") {
         incoming = mail.success;
+        mailRef = currentMail(first.mail, incoming);
         const source = primary ? compactMail(incoming) : incoming;
         inputs.push({
-          signal: first,
+          signal: { ...first, mail: mailRef },
           text: this.options.redact(source.text).slice(0, 4000),
           truncated: primary && source.truncated === true,
         });
@@ -2310,10 +2314,10 @@ export class FollowUps implements RoutineDueSource {
     };
     if (first.result && !input.open.some((item) => selected.some(({ text }) => concernsItem(item, text))))
       return this.#save(memberId, consume(state, null), false);
-    if (watching && first.mail && incoming) {
+    if (watching && mailRef && incoming) {
       const id = matchingReply(state, first, incoming, this.#now());
       if (id) {
-        const checked = yield* Effect.result(sources.readMail(first.mail, true));
+        const checked = yield* Effect.result(sources.readMail(mailRef, true));
         const latest = permitted();
         if (!latest) return;
         if (Result.isFailure(checked))
@@ -2414,8 +2418,8 @@ export class FollowUps implements RoutineDueSource {
       });
       return this.#save(memberId, deferSignals(latest, keys, this.#now(), "provider"), false);
     }
-    if (first.mail && mailKey && response.success.items.length) {
-      const confirmed = yield* Effect.result(sources.readMail(first.mail));
+    if (mailRef && mailKey && response.success.items.length) {
+      const confirmed = yield* Effect.result(sources.readMail(mailRef));
       latest = permitted();
       if (!latest) return;
       if (Result.isFailure(confirmed))
