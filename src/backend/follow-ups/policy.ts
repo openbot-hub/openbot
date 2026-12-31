@@ -228,7 +228,7 @@ export function reviewBeforeAlert(entries: readonly FollowUpEntry[], state: Aler
 
 interface DeliveryChecks {
   chatting(agentId: string): boolean;
-  working(item: FollowUpEntry["item"]): "closing" | "related" | "other";
+  namedInWork(item: FollowUpEntry["item"]): boolean;
   canChange(entry: FollowUpEntry, signal: FollowUpSignal): boolean;
   lastContact(): string | undefined;
   canContact(agentId: string): boolean;
@@ -331,9 +331,8 @@ export function delivery(state: FollowUpState, now: number, checks: DeliveryChec
       earliest = Math.max(earliest, timing(end));
     }
     if (item.source === "chat" && checks.chatting(item.agentId)) {
-      const work = checks.working(item);
-      const hold = work === "closing" ? Number.POSITIVE_INFINITY : workHoldEnd(entry, state, at, end);
-      const until = work === "related" ? Math.max(hold, lastChance(end, state) - 10 * MINUTE) : hold;
+      const hold = workHoldEnd(entry, state, at, end);
+      const until = checks.namedInWork(item) ? Math.max(hold, lastChance(end, state) - 10 * MINUTE) : hold;
       earliest = Math.max(earliest, Math.min(now + MINUTE, until));
     }
     const send = withinAlertHours(earliest, state);

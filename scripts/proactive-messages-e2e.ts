@@ -572,9 +572,12 @@ try {
         generate: (request) =>
           Effect.sync(() => {
             assert.ok(request.start());
-            const at = request.prompt.lastIndexOf(promise);
+            const found = request.prompt.includes(sent) ? sent : promise;
+            const at = request.prompt.lastIndexOf(found);
             const source = at < 0 ? undefined : /"source":(\d+)[^{]*$/u.exec(request.prompt.slice(0, at))?.[1];
-            return JSON.stringify(source ? answer(promise, Number(source)) : { items: [], resolved: [] });
+            const [open] = host.list(current).items;
+            const items = open ? [{ ...open, id: "t1" }] : [];
+            return JSON.stringify(source ? answer(found, Number(source), items) : { items: [], resolved: [] });
           }),
       },
     });
@@ -641,24 +644,12 @@ try {
     busy = true;
     pass(`${kind} checks a waiting message at the end of a turn, not at the next minute`);
 
-    const finishing = `finishing-${day}`;
-    current = finishing;
-    await start(finishing);
-    busy = false;
-    host.turnEnded("ada");
-    await fire(MINUTE, host);
-    assert.equal(host.list(finishing).items.length, 1);
-    busy = true;
-    working = primary ? sent : "I already sent it.";
-    await until("11:05");
-    assert.equal(alerts(finishing), 0);
-    working = null;
-    pass(`${kind} gives no alert while it works on a message that finishes the plan`);
-
     for (const [name, work, alertAt] of [
       ["change", "Move the quote to tomorrow.", "10:50"],
       ["not-sent", "I did not send the quote yet, please draft it.", "10:50"],
       ["half", "I finished half of the quote.", "10:50"],
+      ["finished", sent, "10:50"],
+      ["other-item", "I sent the logo. Build the landing page.", "10:30"],
       ["chinese", "我需要你把首页的标题改大一点，然后把数据库迁移到新的服务器", "10:30"],
       ["japanese", "ログインページのデザインを修正してください", "10:30"],
     ] as const) {
@@ -705,22 +696,43 @@ try {
     host.turnEnded("ada");
     await fire(MINUTE, host);
 
-    if (primary) continue;
-    const corrected = `corrected-${day}`;
-    await start(corrected);
+    if (!primary) {
+      const corrected = `corrected-${day}`;
+      await start(corrected);
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+      assert.equal(reviews.length, 1);
+      busy = true;
+      say(corrected, sent, host);
+      await until("09:59");
+      assert.equal(reviews.length, 1);
+      assert.equal(host.list(corrected).items[0]?.state, "open");
+      await until("11:05");
+      assert.equal(host.list(corrected).items[0]?.state, "done");
+      assert.equal(alerts(corrected), 0);
+      pass("A message that finishes the plan is read before the deadline while the agent works, so no alert comes");
+    }
+
+    const finishing = `finishing-${day}`;
+    current = finishing;
+    await start(finishing);
     busy = false;
     host.turnEnded("ada");
     await fire(MINUTE, host);
-    assert.equal(reviews.length, 1);
+    assert.equal(host.list(finishing).items.length, 1);
     busy = true;
-    say(corrected, sent, host);
-    await until("09:59");
-    assert.equal(reviews.length, 1);
-    assert.equal(host.list(corrected).items[0]?.state, "open");
+    working = sent;
+    await until("10:48");
+    assert.equal(alerts(finishing), 0);
+    working = null;
+    busy = false;
+    say(finishing, sent, host);
+    host.turnEnded("ada");
     await until("11:05");
-    assert.equal(host.list(corrected).items[0]?.state, "done");
-    assert.equal(alerts(corrected), 0);
-    pass("A message that finishes the plan is read before the deadline while the agent works, so no alert comes");
+    assert.equal(host.list(finishing).items[0]?.state, "done");
+    assert.equal(alerts(finishing), 0);
+    pass(`${kind} holds the alert while a message that can finish the plan runs, and reads it when the turn ends`);
   }
   busy = false;
 

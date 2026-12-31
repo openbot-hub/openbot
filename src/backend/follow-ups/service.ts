@@ -46,8 +46,6 @@ import {
 import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
-  closedObjects,
-  closesByReference,
   compactMail,
   highPriority,
   mailVersion,
@@ -362,15 +360,14 @@ export class FollowUps implements RoutineDueSource {
         return settings?.agentId !== agentId || settings.contact;
       },
       chatting: this.#holding(memberId),
-      working: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
+      namedInWork: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
         const senders = this.#senders(memberId);
-        const texts = (this.options.chatTexts?.(agentId) ?? []).flatMap(({ sender, text }) =>
-          senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) && !separateReferences(evidence, text) ? [text] : [],
+        return (this.options.chatTexts?.(agentId) ?? []).some(
+          ({ sender, text }) =>
+            senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) &&
+            !separateReferences(evidence, text) &&
+            mentionsPlan(title, text),
         );
-        const closes = (text: string) =>
-          closesByReference(text) || closedObjects(text).some((object) => mentionsPlan(title, object));
-        if (texts.some(closes)) return "closing";
-        return texts.some((text) => mentionsPlan(title, text)) ? "related" : "other";
       },
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
         if (signal.result) return !signal.retryAt && !waitsForChat(signal, state.pending);

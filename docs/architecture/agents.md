@@ -731,9 +731,9 @@ reminder and the last useful alert time, and for a longer lead until 30 minutes 
 (`workHoldEnd` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
 write in the chat, so a long turn cannot hide a deadline (#46388). The host reads the message that the
 agent works on now only after its turn, so it compares the words of that message and of queued ones
-with the plan first. A clear closing statement, such as "I already sent the quote", holds the alert
-until the turn ends. Any other message that names the plan only delays the alert, at most until ten
-minutes before the last useful time. If the model is not
+with the plan first. A message that names the plan delays the alert, at most until ten minutes before
+the last useful time, because the turn can finish or change the plan. No wording holds the alert
+longer, so one alert can come for a plan that such a message has just finished. If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest
