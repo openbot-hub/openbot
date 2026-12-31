@@ -37,6 +37,13 @@ export const messages = {
   "mobile.emailCompose.senderReplaced": "Dikirim dari {address}",
   "mobile.emailCompose.senderReplacedHint":
     "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
+  "mobile.emailCompose.notInSent": "Tidak tersimpan di Terkirim",
+  "mobile.emailCompose.notInSentHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Salinannya ada di Arsip.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Draf terakhir yang tersimpan ada di Arsip.",
   "mobile.emailCompose.failed": "Gagal mengirim email.",
   "mobile.emailCompose.saving": "Menyimpan…",
   "mobile.emailCompose.saved": "Draf disimpan",
@@ -107,5 +114,5 @@ export const messages = {
   "mobile.emailCompose.unavailable": "Hubungkan ke server ini untuk menulis email.",
   "mobile.emailCompose.noAccount": "Hubungkan akun email di server ini untuk menulis email.",
   "mobile.emailCompose.notEditable":
-    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki lampiran atau terlalu panjang.",
+    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki format atau lampiran, atau terlalu panjang. Ubah di aplikasi email tempat Anda menulisnya.",
 } as const satisfies PartialTranslation<typeof source>;

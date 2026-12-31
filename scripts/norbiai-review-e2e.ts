@@ -612,7 +612,7 @@ function main(): void {
         {
           id: 203,
           user: { login: "maintainer", type: "User" },
-          author_association: "MEMBER",
+          author_association: "CONTRIBUTOR",
           created_at: "2026-12-18T11:06:00Z",
           body: "missing-guard. The value cannot be null at src/feature/app.ts:1. /norbiai review",
         },
@@ -754,6 +754,20 @@ function main(): void {
     });
     assert(corrected.claudeCalls[0]?.prompt.includes("Enregistrer"));
     assert.equal(corrected.posted().data.status, "pass");
+    const siblingFrench = "packages/i18n/src/messages/fr/other.ts";
+    const crossLocaleRejected = run(notes, {
+      comments: [previous(commit2Sha, [{ ...blocker, file: siblingFrench }])],
+      responses: [resolution({ ...fix, file: CHINESE, line: 3 })],
+      exitCode: 1,
+    });
+    assert.equal(crossLocaleRejected.posted().data.status, "error");
+    const siblingCorrected = run(notes, {
+      comments: [previous(commit2Sha, [{ ...blocker, file: siblingFrench }])],
+      responses: [resolution(fix)],
+    });
+    assert(siblingCorrected.claudeCalls[0]?.prompt.includes("Enregistrer"));
+    assert(!siblingCorrected.claudeCalls[0]?.prompt.includes("測試"));
+    assert.equal(siblingCorrected.posted().data.status, "pass");
     check("resolve-skipped-file", "Showed the text correction for an open finding in a translation.");
 
     const unrelated = commit({
@@ -1032,12 +1046,34 @@ function main(): void {
       assert.deepEqual(result.posted().data.findings, [lateBlocker]);
     }
     const anotherLocation = { ...lateBlocker, file: "src/feature/big-a.txt" };
-    const ambiguous = run(large, {
-      base: sensitive,
-      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) }, rejection],
+    const second = { ...lateBlocker, id: `${lateBlocker.id}-2` };
+    const third = { ...lateBlocker, id: `${lateBlocker.id}-3` };
+    for (const [later, reported] of [
+      [[lateBlocker], [second]],
+      [
+        [lateBlocker, second],
+        [third, second],
+      ],
+    ] as const) {
+      const renamed = run(large, {
+        base: sensitive,
+        responses: [
+          { stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) },
+          { stdout: makeClaudeStream({ ...pass, findings: [...later] }, 1) },
+        ],
+        exitCode: 1,
+      });
+      assert.equal(renamed.posted().data.status, "fail");
+      assert.deepEqual(renamed.posted().data.findings, [anotherLocation, ...reported]);
+    }
+    const secondFix = { ...crossFileFix, id: second.id, file: "src/feature/big-a.txt", line: 1 };
+    const besideFix = run(large, {
+      comments: [previous(sensitive, [blocker, { ...blocker, id: second.id }])],
+      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [blocker], fixed: [secondFix] }, 0) }, rejection],
       exitCode: 1,
     });
-    assert.equal(ambiguous.posted().data.status, "error");
+    assert.equal(besideFix.posted().data.status, "fail");
+    assert.deepEqual(besideFix.posted().data.findings, [blocker, third]);
     const combined = run(large, {
       comments: [previous(sensitive, [blocker])],
       responses: [resolution({ ...crossFileFix, file: "src/feature/big-a.txt", line: 1 }), rejection],
@@ -1045,7 +1081,10 @@ function main(): void {
     });
     assert.equal(combined.posted().data.status, "error");
     assert.deepEqual(combined.deletedCommentIds, []);
-    check("section-findings", "Kept blockers from every section and rejected conflicting results.");
+    check(
+      "section-findings",
+      "Kept blockers from every section, renamed a reused ID and rejected conflicting results.",
+    );
 
     const withIds = (item: JsonObject, count: number) =>
       Array.from({ length: count }, (_, index) => ({ ...item, id: `${item.id}-${index + 1}` }));
@@ -1082,6 +1121,12 @@ function main(): void {
     });
     const wide = run(giant, { base: large });
     assert(wide.claudeCalls.length >= 3);
+    const foundTwice = run(giant, {
+      base: large,
+      responses: wide.claudeCalls.map((_, index) => respond([index ? lateBlocker : anotherLocation])),
+      exitCode: 1,
+    });
+    assert.deepEqual(foundTwice.posted().data.findings, [anotherLocation, second]);
     const chunks = wide.claudeCalls.map(({ prompt }) => {
       const diff = /^(`{3,})diff\n([\s\S]*?)\n\1$/m.exec(prompt);
       assert(diff?.[2] && diff[1]);

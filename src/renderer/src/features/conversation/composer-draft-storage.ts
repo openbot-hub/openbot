@@ -3,9 +3,29 @@ import { type DraftAttachment, isAttachmentSummary } from "@openbot/contracts/ip
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createEffect, onCleanup } from "solid-js";
 import { saveLocalStorageToDisk } from "../../local-storage-save";
-import { EMPTY_DRAFT } from "./composer-draft";
 import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
+
+export const EMPTY_DRAFT: ComposerDraft = {
+  text: "",
+  attachments: [],
+  replyToMessageId: null,
+};
+
+export const QUEUE_EDIT_STORAGE_KEY = "openbot:queue-edit";
+export const THREAD_QUEUE_EDIT_STORAGE_KEY = "openbot:thread-queue-edit";
+
+export function clearStoredQueueEdit(): void {
+  try {
+    window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
+  } catch {}
+}
+
+export function clearStoredThreadQueueEdit(): void {
+  try {
+    window.localStorage.removeItem(THREAD_QUEUE_EDIT_STORAGE_KEY);
+  } catch {}
+}
 
 const COMPOSER_DRAFTS_STORAGE_KEY = "openbot:composer-drafts";
 const WRITE_DELAY_MS = 300;
@@ -13,12 +33,14 @@ const WRITE_DELAY_MS = 300;
 type Drafts = Record<string, ComposerDraft>;
 
 export interface StoredComposerDrafts {
+  accountId: string | null;
   agents: Drafts;
   channels: Drafts;
   threads: Drafts;
 }
 
 interface ComposerDraftOwner {
+  accountId: () => string | null;
   drafts: () => Drafts;
   channelDrafts: () => Drafts;
   threadDrafts: () => Drafts;
@@ -36,24 +58,50 @@ export function readStoredComposerDrafts(keepAttachments = true): StoredComposer
       keepAttachments,
     );
   } catch {
-    return { agents: {}, channels: {}, threads: {} };
+    return { accountId: null, agents: {}, channels: {}, threads: {} };
   }
 }
 
 function decodeStoredDrafts(value: unknown, keepAttachments: boolean): StoredComposerDrafts {
   return isDynamicRecord(value)
     ? {
+        accountId: isString(value.accountId) ? value.accountId : null,
         agents: decodeDrafts(value.agents, keepAttachments),
         channels: decodeDrafts(value.channels),
         threads: decodeThreadDrafts(value.threads),
       }
-    : { agents: {}, channels: {}, threads: {} };
+    : { accountId: null, agents: {}, channels: {}, threads: {} };
 }
 
 export function clearStoredComposerDrafts(): void {
   try {
     window.localStorage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY);
   } catch {}
+}
+
+export function draftsOfAccount<Draft>(
+  drafts: Record<string, Draft>,
+  accountId: string,
+  previousAccountId: string,
+): Record<string, Draft> {
+  const own = accountDraftPrefix(accountId);
+  const previous = accountDraftPrefix(previousAccountId);
+  return Object.fromEntries(
+    Object.entries(drafts).map(([key, draft]) => {
+      if (key.startsWith(own)) return [key.slice(own.length), draft];
+      return [isServerDraftKey(key) ? previous + key : key, draft];
+    }),
+  );
+}
+
+const ACCOUNT_DRAFT_PREFIX = "@account ";
+
+function accountDraftPrefix(accountId: string): string {
+  return `${ACCOUNT_DRAFT_PREFIX}${accountId} `;
+}
+
+export function isServerDraftKey(key: string): boolean {
+  return !key.startsWith(ACCOUNT_DRAFT_PREFIX) && (key.split("\0")[0] ?? key).includes(":");
 }
 
 export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
@@ -82,6 +130,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
       window.localStorage.setItem(
         COMPOSER_DRAFTS_STORAGE_KEY,
         JSON.stringify({
+          accountId: owner.accountId(),
           agents: storableDrafts(agents, true),
           channels: storableDrafts(owner.channelDrafts()),
           threads: storableThreadDrafts(threads),
@@ -93,6 +142,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
   createEffect(
     () =>
       [
+        owner.accountId(),
         owner.drafts(),
         owner.channelDrafts(),
         owner.threadDrafts(),

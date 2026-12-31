@@ -1,10 +1,10 @@
 {
-  "version": "1.4.19",
+  "version": "1.4.20",
   "highlights": [
-    "Open the Dashboard pages that your agents made, ask for changes, comment on a part of a page and publish it, all from your phone.",
-    "Chats open with their messages in place, directly at the first new message, with no flash or jump.",
-    "End a voice conversation hands-free: say \"bye\" or \"hang up\", and the agent says goodbye and ends the call.",
-    "Auto low power mode saves battery at 15% or less. Choose the level and what it reduces in Settings > Low power mode.",
-    "Proactivity can check your Google or Outlook calendar for meetings, and you choose how much it alerts you (update your server first)."
+    "Talk with your agents from Apple Watch: tap Talk on an agent or a channel and speak, and hear the reply on the watch. Keep your iPhone near.",
+    "Dictate to an agent without opening the app: put the new Dictate to Agent shortcut on the Action Button. Dictation shows in the Dynamic Island and on the Lock Screen.",
+    "Voice mode answers sooner and starts to speak with the first words of the reply. You can also turn on Gemini live voice in Settings > Voice.",
+    "Schedule shows a full month: see which agents run on each day, find failed runs, and filter by agent or status.",
+    "The app starts faster, opens saved chats sooner, and no longer freezes on iOS 27 after you use a search field."
   ]
 }

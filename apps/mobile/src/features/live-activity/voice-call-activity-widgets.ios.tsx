@@ -34,7 +34,7 @@ import type {
   VoiceCallActivityProps,
 } from "./voice-call-activity.types";
 
-type VoiceCallLayoutProps = VoiceCallActivityProps & { dir: string };
+type VoiceCallLayoutProps = VoiceCallActivityProps & { dir: string; relevanceScore: number };
 
 function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityEnvironment): LiveActivityLayout {
   "widget";
@@ -118,6 +118,9 @@ function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityE
       </HStack>
     );
   const state = props.muted ? "mic.slash.fill" : "waveform";
+  const compactState = () => (
+    <Image systemName={stale ? "phone.down.fill" : state} color={props.muted ? "#FF9F0A" : props.tint} size={14} />
+  );
   return {
     banner: (
       <HStack spacing={12} modifiers={[padding({ horizontal: 16, vertical: 14 }), activityBackgroundTint("#000000")]}>
@@ -141,11 +144,9 @@ function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityE
       </HStack>
     ),
     compactLeading: <HStack modifiers={[padding({ leading: 4 })]}>{avatar(22)}</HStack>,
-    compactTrailing: (
-      <HStack modifiers={[padding({ trailing: 4 })]}>
-        <Image systemName={stale ? "phone.down.fill" : state} color={props.muted ? "#FF9F0A" : props.tint} size={14} />
-      </HStack>
-    ),
+    narrowCompactLeading: avatar(22),
+    compactTrailing: <HStack modifiers={[padding({ trailing: 4 })]}>{compactState()}</HStack>,
+    narrowCompactTrailing: compactState(),
     minimal: avatar(22),
     expandedLeading: (
       <HStack spacing={10} modifiers={[padding({ leading: 6, top: 4 })]}>
@@ -161,6 +162,7 @@ function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityE
 }
 
 const ACTIVITY_NAME = "VoiceCall";
+const RELEVANCE = 100;
 const AVATAR_PREFIX = "voice-call-";
 const AVATAR_PIXELS = 132;
 const COMMAND = /^voice-call:(mute|unmute|end):(.+)$/u;
@@ -187,14 +189,15 @@ export const voiceCallActivity: VoiceCallActivityLoader = () => {
   if (native) return native;
   const dir = widgetsDirectory ?? "";
   const factory = createLiveActivity<VoiceCallLayoutProps>(ACTIVITY_NAME, voiceCallLayout);
+  const layoutProps = (props: VoiceCallActivityProps) => ({ ...props, dir, relevanceScore: RELEVANCE });
   native = {
     start(props, staleDate) {
       const [existing, ...others] = factory.getInstances().filter((instance) => !endedIds.has(instance.getId()));
       for (const other of others) void endActivity(other);
-      if (existing) void existing.update({ ...props, dir }, staleDate).catch(() => undefined);
-      const activity = existing ?? factory.start({ ...props, dir }, VOICE_CALL_LINK, staleDate);
+      if (existing) void existing.update(layoutProps(props), staleDate).catch(() => undefined);
+      const activity = existing ?? factory.start(layoutProps(props), VOICE_CALL_LINK, staleDate);
       return {
-        update: (next, nextStale) => activity.update({ ...next, dir }, nextStale),
+        update: (next, nextStale) => activity.update(layoutProps(next), nextStale),
         end: () => endActivity(activity),
       };
     },

@@ -1,6 +1,7 @@
 import { type CustomServerPlan, optionalCustomServerPayment } from "@openbot/contracts/custom-server-plans";
 import type { ServerNotificationLevel, TeamRole } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID, SERVER_NOTIFICATION_LEVELS } from "@openbot/contracts/ipc";
+import { readOrganizationName } from "@openbot/contracts/license";
 import {
   type DynamicRecord,
   isBoolean,
@@ -35,6 +36,7 @@ export interface StoredRemoteServer {
   memberId?: string;
   transport?: "webrtc-v2";
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -54,8 +56,16 @@ export interface StoredServerNotifications {
   mutedUntil?: number;
 }
 
+export interface StoredAccountServers {
+  activeServerId: string;
+  servers: StoredRemoteServer[];
+  computerSharing: Record<string, ClientComputerAccess>;
+}
+
 export interface StoredRemoteServers {
   version: 3;
+  accountId: string | null;
+  otherAccounts: Record<string, StoredAccountServers>;
   activeServerId: string;
   servers: StoredRemoteServer[];
   hiddenHostIds: string[];
@@ -77,6 +87,25 @@ function readComputerSharing(value: unknown): Record<string, ClientComputerAcces
   return sharing;
 }
 
+function readOtherAccounts(value: unknown): Record<string, StoredAccountServers> {
+  if (!isDynamicRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([accountId, entry]): [string, StoredAccountServers][] => {
+      if (!isDynamicRecord(entry) || !isString(entry.activeServerId) || !Array.isArray(entry.servers)) return [];
+      return [
+        [
+          accountId,
+          {
+            activeServerId: entry.activeServerId,
+            servers: entry.servers.map(readStoredRemoteServer).filter((server) => server !== null),
+            computerSharing: readComputerSharing(entry.computerSharing),
+          },
+        ],
+      ];
+    }),
+  );
+}
+
 function readComputerId(value: unknown): string | null {
   return isString(value) && /^[A-Za-z0-9-]+$/u.test(value) && value.length <= CLIENT_COMPUTER_LIMITS.computerId
     ? value
@@ -94,6 +123,8 @@ function readComputerName(value: unknown): string | null {
 export function emptyStoredRemoteServers(): StoredRemoteServers {
   return {
     version: 3,
+    accountId: null,
+    otherAccounts: {},
     activeServerId: LOCAL_SERVER_ID,
     servers: [],
     hiddenHostIds: [],
@@ -131,6 +162,8 @@ export function readStoredRemoteServers(value: unknown): StoredRemoteServers | n
   const preservedActive = unreadableServers.some((preserved) => preserved.entry.id === value.activeServerId);
   return {
     version: 3,
+    accountId: isString(value.accountId) ? value.accountId : null,
+    otherAccounts: readOtherAccounts(value.otherAccounts),
     activeServerId: selectable ? value.activeServerId : LOCAL_SERVER_ID,
     servers,
     hiddenHostIds,
@@ -158,6 +191,8 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
   computerSharing: Record<string, ClientComputerAccess>;
   computerId?: string;
   computerName?: string;
+  accountId?: string;
+  otherAccounts?: Record<string, StoredAccountServers>;
 } {
   const readableIds = new Set(state.servers.map((server) => server.id));
   const claims = new Map<string, PreservedRemoteServer>();
@@ -190,6 +225,8 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
     computerSharing: state.computerSharing,
     ...(state.computerId === null ? {} : { computerId: state.computerId }),
     ...(state.computerName === null ? {} : { computerName: state.computerName }),
+    ...(state.accountId === null ? {} : { accountId: state.accountId }),
+    ...(Object.keys(state.otherAccounts).length === 0 ? {} : { otherAccounts: state.otherAccounts }),
   };
 }
 
@@ -232,6 +269,7 @@ function readStoredRemoteServer(value: unknown): StoredRemoteServer | null {
   ) {
     return null;
   }
+  const organization = readOrganizationName(value.organization);
   return {
     id: value.id,
     name: value.name,
@@ -246,6 +284,7 @@ function readStoredRemoteServer(value: unknown): StoredRemoteServer | null {
     ...(value.memberId === undefined ? {} : { memberId: value.memberId }),
     ...(value.transport === undefined ? {} : { transport: value.transport }),
     ...(isPositiveInteger(value.memberLimit) ? { memberLimit: value.memberLimit } : {}),
+    ...(organization === null ? {} : { organization }),
     ...(isBoolean(value.licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit: value.licenseRaisesMemberLimit } : {}),
     ...(isBoolean(value.planRaisesMemberLimit) ? { planRaisesMemberLimit: value.planRaisesMemberLimit } : {}),
     ...(isBoolean(value.hosted) ? { hosted: value.hosted } : {}),

@@ -87,6 +87,8 @@ export const messages = {
     "Model agen “{model}” yang dipilih tidak tersedia karena tidak tercantum di {provider}. Gunakan salah satu nilai yang dicantumkan {provider} untuk model ini: {models}.",
   "error.agent.modelProviderMismatch": "Model yang dipilih bukan milik penyedia itu.",
   "error.agent.modelNotListed": "Model “{model}” tidak tersedia. Model yang tersedia: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Akun terhubung yang dapat menjalankannya: {accounts}. Untuk memakai salah satunya, panggil start_task lagi dengan provider dan providerAccountId akun itu.",
   "error.agent.modelEndpointLoading": "Model “{model}” belum tersedia. {reason} Setelah itu, coba lagi.",
   "error.agent.endpointLoading": "{runner} membaca perubahan terakhir endpoint ini setelah tugasnya saat ini selesai.",
   "error.agent.endpointWaitsForAgents":
@@ -117,9 +119,15 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memulai obrolan baru.",
   "error.agent.stopBeforeClearContext":
     "Agen sedang bekerja, atau ada pesan yang menunggu di antreannya. Hentikan agen dan hapus pesan yang menunggu, atau tunggu hingga agen selesai. Lalu mulai obrolan baru.",
+  "error.agent.compactWhileWorking":
+    "Agen sedang bekerja. Untuk memadatkan konteks, tunggu hingga agen selesai atau hentikan agen.",
+  "error.agent.stopBeforeCompactContext":
+    "Agen sedang bekerja atau memadatkan konteksnya, atau ada pesan yang menunggu di antreannya. Hentikan agen dan hapus pesan yang menunggu, atau tunggu hingga agen selesai. Lalu padatkan konteks.",
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
+  "error.agent.compactProviderUnavailable":
+    "Penyedia agen ini sedang tidak berfungsi. Segarkan daftar penyedia, lalu coba padatkan konteks lagi.",
   "error.agent.unknown": "Agen tidak dikenal: {id}",
   "error.agent.onlyUserWidensSettings":
     "Hanya pengguna yang dapat memberi agen Akses penuh atau mengaktifkan Kendali Komputer. Minta pengguna mengubahnya di pengaturan agen.",
@@ -158,6 +166,8 @@ export const messages = {
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet, lalu kirim pesan untuk melanjutkan.",
   "error.agent.compactionConnectionLostAddress":
     "Koneksi terputus saat agen memadatkan konteksnya sehingga tugas berhenti. Periksa koneksi internet. Pastikan juga nilai {variable} di bagian Variabel dalam pengaturan {provider} adalah alamat API layanan model Anda, yang biasanya berakhiran /v1. Lalu kirim pesan.",
+  "error.agent.offlineRunsAgain":
+    "{provider} tidak dapat membalas karena komputer ini tidak memiliki koneksi internet. Pesan akan dijalankan lagi saat koneksi kembali.",
   "error.agent.compactionLoopStopped":
     "{provider} berkali-kali memadatkan konteks, tetapi konteks tetap terlalu penuh untuk melanjutkan. OpenBot menghentikan giliran ini. Pilih model dengan jendela konteks yang lebih besar. Jika Anda atau agen mengubah waktu pemadatan {provider}, batalkan perubahan itu.",
   "error.agent.compactionLoopFreshSession":
@@ -190,6 +200,8 @@ export const messages = {
     "Program lain masih menggunakan folder agen ini, misalnya program yang dimulai oleh agen. Tutup program itu atau mulai ulang komputer yang menjalankan agen ini, lalu hapus agen lagi.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Agen tidak dihapus, tetapi beberapa filenya mungkin sudah terhapus. Minta administrator komputer yang menjalankan agen ini untuk menghapus sisanya, lalu hapus agen lagi.",
   "error.agent.deletedFolderHeld":
     "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
   "error.agent.deletedFolderRefused":
@@ -248,12 +260,15 @@ export const messages = {
     "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
+  "error.agent.localScriptsViewOnly": "Agen ini hanya mengizinkan skrip lokal melihat nama, avatar, dan statusnya.",
   "error.agent.localScriptsRateLimited":
     "Dalam satu jam terakhir, skrip lokal mengirim {limit} permintaan pesan atau rutinitas ke agen ini. Coba lagi nanti.",
   "error.agent.automationOff": "Agen ini tidak mengizinkan skrip lokal menjalankan rutinitasnya.",
   "error.agent.automationPayloadTooLong": "Panjang data melebihi {limit} karakter.",
   "error.agent.automationRateLimited":
     "Dalam satu jam terakhir, skrip lokal menjalankan rutinitas agen ini {limit} kali. Coba lagi nanti.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Hanya ruang kerja hanya tersedia di macOS untuk penyedia ini. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.workspaceOnlyMacOnly":
     "Untuk penyedia ini, izin Hanya ruang kerja hanya tersedia di macOS. Pilih Akses penuh di pengaturan agen.",
   "error.agent.lowMemory":
@@ -315,6 +330,8 @@ export const messages = {
     "Area tersebut tidak berada dalam satu layar. Gunakan titik desktop di dalam batas satu layar dari list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot tidak memiliki izin Perekaman Layar. Minta pengguna membuka Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar & Audio Sistem, mengaktifkan OpenBot, lalu menutup dan membuka kembali OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "Izinkan Perekaman Layar untuk OpenBot di Pengaturan Sistem. Lalu tutup dan buka kembali OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot belum memiliki izin Perekaman Layar sehingga tidak dapat menampilkan daftar jendela. Untuk mengambil tangkapan layar, panggil capture_screen dengan target screen. Pengguna menyetujui pengambilan gambar terlebih dahulu, lalu macOS dapat meminta izin tersebut.",
   "error.agent.screenCaptureEmptyWindows":
@@ -332,4 +349,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Agen bekerja lagi. Pesan tidak dikirim ulang.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
+  "error.agent.subagentTimedOut": "Waktu subagen habis.",
+  "error.agent.subagentStartFailed": "Gagal memulai thread subagen.",
+  "error.agent.subagentDisconnected": "Penyedia subagen terputus.",
+  "error.agent.subagentFailed": "Subagen gagal.",
 } as const satisfies PartialTranslation<typeof source>;

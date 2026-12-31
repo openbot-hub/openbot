@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
+  type ChannelCommand,
   defaultProviderModel,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -52,6 +54,12 @@ type Mode =
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 mkdirSync(home, { recursive: true });
+
+type ChannelCommandInput = ChannelCommand extends infer Command
+  ? Command extends ChannelCommand
+    ? Omit<Command, "operationId" | "channelId">
+    : never
+  : never;
 
 const { RoutineFailureStreaks } = await import("../src/backend/agent/routine-failure-streak");
 const { AgentService } = await import("../src/backend/agent-service");
@@ -438,6 +446,61 @@ async function routineRunOffersNoRetry(service: Service) {
   await waitFor("the routine run to end", () => service.silent(agentId) === undefined);
 }
 
+async function channelNamesTheSilentService(service: Service) {
+  const name = "case-channel-silent";
+  const agentId = await service.create(name);
+  setMode(name, "silent");
+  const { channels } = service.agents;
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const command = (input: ChannelCommandInput) =>
+    runCauseEffect(channels.command({ ...input, operationId: randomUUID(), channelId }, person));
+  await command({
+    type: "save",
+    draft: { name: "Silent", title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+  });
+  await command({
+    type: "send",
+    text: name,
+    recipientAgentId: agentId,
+    replyToMessageId: null,
+    attachmentDraftIds: [],
+  });
+  const waits = () => channels.page(channelId).waits ?? [];
+  const announced = () =>
+    service.events.filter((event) => event.type === "channels-changed" && event.channelId === channelId).length;
+  await waitFor("the channel turn", () => channels.page(channelId).tasks.some(({ state }) => state === "running"));
+  const early = waits();
+  await waitFor("the text of the silent service", () => waits().length > 0);
+  const before = announced();
+  await waitFor("the event of the silent service", () => announced() > before);
+  const [task] = channels.page(channelId).tasks;
+  assert.ok(task, "The channel has no task.");
+  const shown = waits();
+  const ownChat = service.silent(agentId) ?? null;
+  pass(
+    "A channel names the silent model service of a running task, and the agent's own chat gets no notice (#43602)",
+    early.length === 0 &&
+      ownChat === null &&
+      JSON.stringify(shown) ===
+        JSON.stringify([{ taskId: task.id, agentId, reason: "service-silent", service: "Claude" }]),
+    { early, shown, ownChat },
+  );
+  await command({ type: "stop", taskId: task.id, recipientAgentId: null });
+  await waitFor("the text to go away", () => waits().length === 0);
+  setMode(name, "work-then-silent");
+  await command({
+    type: "send",
+    text: name,
+    recipientAgentId: agentId,
+    replyToMessageId: null,
+    attachmentDraftIds: [],
+  });
+  await waitFor("the text after a tool step", () => waits().some(({ reason }) => reason === "service-silent"));
+  for (const { id, state } of channels.page(channelId).tasks)
+    if (state === "running") await command({ type: "stop", taskId: id, recipientAgentId: null });
+}
+
 async function limitHoldsTheMessage(first: Service) {
   const agentId = await first.create("case-limit");
   const cancelled = await first.create("case-cancel");
@@ -640,6 +703,7 @@ try {
   await runCauseEffect(service.agents.initialize());
   await Promise.all([
     retryRunsTheMessageAgain(service),
+    channelNamesTheSilentService(service),
     runningToolIsNotSilent(service),
     thinkingIsNotSilent(service),
     finishedWorkDoesNotRunAgain(service),

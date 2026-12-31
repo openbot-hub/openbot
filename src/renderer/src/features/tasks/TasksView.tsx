@@ -18,8 +18,9 @@ import type {
 import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed, plainTaskTitle, taskApproval } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Input } from "@openbot/ui";
-import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
+import type { AgentProfile } from "@openbot/ui/data";
 import type { AgentTaskWait } from "@openbot/ui/features/conversation/AgentTasks";
 import type { AttachmentDownloads, AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
@@ -37,17 +38,7 @@ import { TASKS_SIDE_DEFAULT, TASKS_SIDE_MIN, TasksPage, type TasksVoice } from "
 import { currentText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createProjection,
-  createSignal,
-  createStore,
-  flush,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, Show, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
@@ -71,7 +62,7 @@ import {
 } from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
-import { createTurnSteps } from "../conversation/turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
@@ -100,6 +91,7 @@ export interface TasksVoiceControls {
 
 export interface TaskFiles {
   accepted: () => boolean;
+  limit: () => number;
   import: (data: AttachmentDataInput[], serverId: string) => Promise<DraftAttachment[]>;
   discard: (id: string, serverId: string) => Promise<void>;
 }
@@ -119,6 +111,7 @@ interface TasksViewProps {
   onBack?: (() => void) | undefined;
   source: TasksSource;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
   voice?: ((controls: TasksVoiceControls) => TasksVoiceAdapter) | undefined;
   onOpenLink: (url: string) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -128,9 +121,11 @@ interface TasksViewProps {
   approvals: readonly AgentApproval[];
   onRespondApproval: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   mediaApproval?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   taskReadHandler?: AgentTasks["taskReadHandler"] | undefined;
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
+  compactingThread?: ((threadId: string) => boolean) | undefined;
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   ownChatColor?: AvatarColor | undefined;
@@ -276,15 +271,16 @@ export function TasksView(props: TasksViewProps) {
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
+        port.limit(),
       );
       if (current !== generation || (key !== START_FILES && !taskOf(key))) {
         discardFiles(imported, serverId);
         return;
       }
-      const accepted = imported.slice(0, Math.max(0, INPUT_LIMITS.attachments - filesOf(key).length));
+      const accepted = imported.slice(0, Math.max(0, port.limit() - filesOf(key).length));
       discardFiles(imported.slice(accepted.length), serverId);
       if (accepted.length < imported.length)
-        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: port.limit() }));
       if (!accepted.length) return fallback();
       updateDraft(key, { attachments: [...filesOf(key), ...accepted] });
       const references = accepted.map((file) => serializeAttachmentReference(file.name, file.id)).join(" ");
@@ -816,27 +812,30 @@ export function TasksView(props: TasksViewProps) {
       return current && !current.id.startsWith("pending:") ? current : null;
     };
     const owner = () => agentOf(task()?.agentId ?? "");
+    const threadProvider = () => task()?.model?.provider ?? (owner() ?? props.agents[0])?.provider;
     const visibleMessages = createMemo(
       () =>
         state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
     );
-    const convertedMessages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
-    const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+    const messages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
-    const shownMessages = createMemo(() =>
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider),
+    const answerTexts = createTurnAnswers(messages);
+    const shownMessages = createMemo(
+      () =>
+        props.responseStyle === "natural"
+          ? naturalThreadRows(messages(), threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
+          : classicThreadRows(messages(), threadProvider(), false, answerTexts),
+      { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({
       agents: () => props.agents,
       onSelectAgent: () => undefined,
       onOpenLink: (url) => props.onOpenLink(url),
     });
-    const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages, hosted()?.activeTurnId));
+    const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages(), hosted()?.activeTurnId));
     const turnSteps = createTurnSteps({
-      messages: () => messages,
+      messages,
       lines: stepLines,
       activeTurnId: () => hosted()?.activeTurnId,
       shownRows: shownMessages,
@@ -872,6 +871,10 @@ export function TasksView(props: TasksViewProps) {
     const readOnly = () => state.snapshots[task()?.agentId ?? ""]?.readOnly;
     const takesFiles = () => filesAccepted() && !readOnly() && hosted() !== null;
     const chatAction = () => (props.onOpenInChat ? () => void openInChat() : undefined);
+    const compacting = () => {
+      const threadId = hosted()?.threadId;
+      return threadId !== undefined && props.compactingThread?.(threadId) === true;
+    };
     const answerCard = (agent: AgentProfile) => {
       if (wait() !== "answer") return undefined;
       return (
@@ -884,7 +887,7 @@ export function TasksView(props: TasksViewProps) {
       () => {
         const target = input();
         if (!target || !appFocused()) return null;
-        const messageId = latestVisibleAgentMessageId(messages);
+        const messageId = latestVisibleAgentMessageId(messages());
         return messageId ? { messageId, read: props.taskReadHandler?.(target.agentId, target.taskId) } : null;
       },
       (latest) => {
@@ -927,6 +930,8 @@ export function TasksView(props: TasksViewProps) {
               ownChatColor={props.ownChatColor}
               responseStyle={props.responseStyle}
               agents={props.agents}
+              namedAgents={props.namedAgents}
+              canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
               draftAttachments={filesOf(taskId)}
@@ -956,12 +961,14 @@ export function TasksView(props: TasksViewProps) {
               downloads={props.downloads}
               approval={approval()}
               media={props.mediaApproval}
+              wholeApproval={props.wholeApproval}
               approvalCard={props.approvalCard}
               onRespondApproval={async (decision) => {
                 const current = approval();
                 return current ? props.onRespondApproval(current, decision) : false;
               }}
               waitsForAnswer={wait() === "answer"}
+              compacting={compacting()}
               attention={answerCard(agent())}
               stepsAbove={turnSteps.stepsAbove}
               factsAbove={turnSteps.factsAbove}

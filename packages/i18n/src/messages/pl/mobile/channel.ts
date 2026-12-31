@@ -40,9 +40,11 @@ export const messages = {
   "mobile.channel.task.task": "Zadanie",
   "mobile.channel.task.failed": "Niepowodzenie",
   "mobile.channel.task.paused": "Wstrzymane",
-  "mobile.channel.task.resume": "Wznów",
-  "mobile.channel.task.reassign": "Przydziel ponownie",
+  "mobile.channel.task.resume": "Dalej",
+  "mobile.channel.task.reassign": "Przekaż",
   "mobile.channel.task.cancel": "Anuluj zadanie",
+  "mobile.channel.task.confirmRequest":
+    "To anuluje całą prośbę, a nie tylko to zadanie. Agenci, którzy jeszcze nad nią pracują, przerwą pracę i nie będzie można jej kontynuować. Aby zachować pozostałą pracę, kontynuuj to zadanie lub przekaż je innemu agentowi.",
   "mobile.channel.task.assignmentLoop":
     "{names} przekazywali sobie to zadanie zbyt wiele razy. Zatrzymano je, aby uniknąć pętli.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -70,6 +72,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Oczekiwanie – najpierw {holder} używa przeglądarki, potem {name}",
   "mobile.channel.chat.waitLimit": "Oczekiwanie – {name} osiągnął limit użycia",
   "mobile.channel.chat.waitLimitReset": "Oczekiwanie – {name} osiągnął limit użycia do {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} czeka na {service}. Od kilku minut nic stamtąd nie przychodzi. Poczekaj albo zatrzymaj pracę.",
   "mobile.channel.chat.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
   "mobile.channel.chat.waitRestart": "Oczekiwanie – {name} uruchomi się ponownie po zakończeniu bieżących zadań",
@@ -83,6 +87,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Zacznie, gdy skończy się trwające zadanie",
   "mobile.channel.chat.waitReasonFolder": "Najpierw {holder} używa folderu {folder}",
   "mobile.channel.chat.waitReasonBrowser": "Najpierw {holder} używa przeglądarki",
+  "mobile.channel.chat.serviceSilentReason": "{service} od kilku minut nic nie przysyła",
   "mobile.channel.chat.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitReasonStart": "Jeszcze nie zaczyna pracy",
   "mobile.channel.chat.waitReasonRestart": "Uruchomi się ponownie po zakończeniu bieżących zadań",

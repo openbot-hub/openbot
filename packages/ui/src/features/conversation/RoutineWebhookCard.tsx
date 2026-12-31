@@ -32,13 +32,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
       case "error":
         return { kind: "error", text: props.errorText ?? t("routine.card.webhookSaveFailed") };
       case "idle":
-        if (props.secret) return undefined;
-        return {
-          kind: "note",
-          text: props.agentSecret
-            ? t("routine.card.webhookSecretAgentNote", { name: props.agentSecret.agentName })
-            : t("routine.card.webhookSecretNote"),
-        };
+        return undefined;
     }
   };
   const saved = () => !["changed", "saving", "error"].includes(props.state ?? "idle");
@@ -61,7 +55,9 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
           onSecretDismiss={props.onSecretDismiss}
           onRegenerateSecret={props.onRegenerateSecret}
           onUseSenderSecret={props.onUseSenderSecret}
+          onVerifyNotionWebhook={props.onVerifyNotionWebhook}
           agentSecret={props.agentSecret}
+          secretUnreadable={props.secretUnreadable}
         />
         <RoutineWebhookEvents
           eventType={props.eventType}

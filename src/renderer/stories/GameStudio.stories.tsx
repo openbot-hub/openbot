@@ -14,10 +14,13 @@ import {
   type ServerSummary,
   type WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
+import type { StudioAnswer } from "@openbot/contracts/studio-apps";
 import {
   AGENT_FIRST_REQUEST_CAPABILITY,
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
@@ -36,7 +39,7 @@ import { App } from "../src/App";
 import { skipStartupSplash } from "../src/AppView";
 import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
-import { requireFixture, STORY_AGENT_SUMMARIES, STORY_SERVERS, STORY_SNAPSHOTS } from "./fixtures";
+import { requireFixture, STORY_AGENT_SUMMARIES, STORY_SERVERS, STORY_SHARED_SITES, STORY_SNAPSHOTS } from "./fixtures";
 
 const rocketId = "project-1";
 const STARTER_PAGES: Readonly<Record<StudioStarterApp, string>> = {
@@ -115,6 +118,38 @@ function serveStarters({ agent }: ReturnType<typeof createMockOpenBot>["api"]) {
   };
   agent.previewWorkspaceFile = async (input, serverId) =>
     opened.get(input.agentId)?.file ?? previewWorkspaceFile(input, serverId);
+}
+
+const SURVEY_ANSWERS = [
+  { name: "Grandma", trip: "Lake", days: "4", idea: "I bring the cake." },
+  { name: "Tom", trip: "Mountains", days: "5", idea: "Can the dog come too?" },
+  { name: "Ola", trip: "Lake", days: "3", idea: "" },
+];
+
+function surveyAnswers(): StudioAnswer[] {
+  return SURVEY_ANSWERS.map((fields, index) => ({
+    id: `answer-${index}`,
+    at: Date.now() - index * 3_600_000,
+    form: "main",
+    test: false,
+    fields,
+  }));
+}
+
+function createSurveyMock(options?: MockOpenBotOptions) {
+  const mock = createStudioMock(options);
+  const { gameStudio } = mock.api;
+  const { app } = gameStudio;
+  let answers = surveyAnswers();
+  gameStudio.app = async (input, serverId) => {
+    if (input.agentId === rocketId && input.kind === "answers")
+      return { kind: "answers", answers, next: null, total: answers.length, stale: false };
+    if (input.agentId === rocketId && input.kind === "overview")
+      return { kind: "overview", answers: answers.length, canChange: true };
+    if (input.agentId === rocketId && input.kind === "clear-answers") answers = [];
+    return app(input, serverId);
+  };
+  return mock;
 }
 
 function createStudioMock(options?: MockOpenBotOptions) {
@@ -220,13 +255,22 @@ function savedProjects(): MockOpenBotOptions {
     },
     servers: [
       STORY_SERVERS[0],
-      joined(team, [...withoutStudio, STUDIO_HISTORY_CAPABILITY, STUDIO_SHARE_CAPABILITY]),
+      joined(team, [
+        ...withoutStudio,
+        STUDIO_HISTORY_CAPABILITY,
+        STUDIO_SHARE_CAPABILITY,
+        STUDIO_APPS_CAPABILITY,
+        STUDIO_EXPLORE_CAPABILITY,
+      ]),
       joined({ ...team, id: "team-without-studio", name: "Research server" }, withoutStudio),
     ],
   };
 }
 
-function GameStudioInApp(props: { options?: MockOpenBotOptions }) {
+function GameStudioInApp(props: {
+  options?: MockOpenBotOptions | undefined;
+  createMock?: typeof createStudioMock | undefined;
+}) {
   skipStartupSplash();
   const { name, more } = untrack(() => {
     const { t } = currentText();
@@ -260,7 +304,7 @@ function GameStudioInApp(props: { options?: MockOpenBotOptions }) {
   return (
     <OpenBotPlayground
       options={props.options}
-      dependencies={{ createMock: createStudioMock, renderApp: () => <App /> }}
+      dependencies={{ createMock: props.createMock ?? createStudioMock, renderApp: () => <App /> }}
     />
   );
 }
@@ -379,9 +423,46 @@ function projectWithHelpers(finished = false, earlierTurn = false): MockOpenBotO
   };
 }
 
+function sharedProjects(status?: { current: boolean; liveCreditsUsed: number }): MockOpenBotOptions {
+  const [rocket, planning] = STORY_SHARED_SITES;
+  if (!rocket || !planning) return savedProjects();
+  if (status) return { ...savedProjects(), sharedSites: [{ ...rocket, ...status }, planning] };
+  return {
+    ...savedProjects(),
+    hostedSites: [],
+    sharedSites: [planning, { ...rocket, agentId: "project-2" }],
+    sharedSiteLimit: 2,
+  };
+}
+
+export const SharedSite: Story = {
+  name: "Shared site",
+  render: () => <GameStudioInApp options={untrack(() => sharedProjects({ current: true, liveCreditsUsed: 12 }))} />,
+};
+
+export const SharedSiteWithEdits: Story = {
+  name: "Shared site with new edits",
+  render: () => <GameStudioInApp options={untrack(() => sharedProjects({ current: false, liveCreditsUsed: 12 }))} />,
+};
+
+export const SharedSitePaused: Story = {
+  name: "Shared site at its limit",
+  render: () => <GameStudioInApp options={untrack(() => sharedProjects({ current: true, liveCreditsUsed: 100 }))} />,
+};
+
+export const NoFreeSite: Story = {
+  name: "No free site",
+  render: () => <GameStudioInApp options={untrack(() => sharedProjects())} />,
+};
+
 export const HelpersAtWork: Story = {
   name: "Helpers at work",
   render: () => <GameStudioInApp options={untrack(projectWithHelpers)} />,
+};
+
+export const SurveyAnswers: Story = {
+  name: "Survey answers",
+  render: () => <GameStudioInApp options={untrack(savedProjects)} createMock={createSurveyMock} />,
 };
 
 export const HelpersInTwoTurns: Story = {
@@ -392,4 +473,34 @@ export const HelpersInTwoTurns: Story = {
 export const HelpersFinished: Story = {
   name: "Helpers finished",
   render: () => <GameStudioInApp options={untrack(() => projectWithHelpers(true))} />,
+};
+
+function openExploreInApp(options?: MockOpenBotOptions, createMock?: typeof createStudioMock) {
+  const { explore } = untrack(() => ({ explore: currentText().t("app.gameStudio.explore") }));
+  const observer = new MutationObserver(() => {
+    const target = [...document.querySelectorAll<HTMLButtonElement>(".studio-side button, .studio-header button")].find(
+      (button) => button.textContent?.trim() === explore || button.getAttribute("aria-label") === explore,
+    );
+    if (!target) return;
+    observer.disconnect();
+    target.click();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  onCleanup(() => observer.disconnect());
+  return <GameStudioInApp options={options} createMock={createMock} />;
+}
+
+export const ExploreCatalog: Story = {
+  name: "Explore",
+  render: () => openExploreInApp(untrack(savedProjects)),
+};
+
+export const ExploreEmpty: Story = {
+  name: "Explore empty",
+  render: () =>
+    openExploreInApp(untrack(savedProjects), (options) => {
+      const mock = createStudioMock(options);
+      mock.api.gameStudio.exploreList = async () => ({ items: [], nextCursor: null, total: 0 });
+      return mock;
+    }),
 };

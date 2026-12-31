@@ -36,6 +36,7 @@ export interface MailArrival {
   messageId: string | null;
   at: string;
   automatic: string | null;
+  labels?: readonly string[];
 }
 
 export type MailCheck =
@@ -48,6 +49,7 @@ export type MailCheck =
       sentSubject?: string;
       receivedAt?: string;
       truncated?: boolean;
+      movedTo?: { folderPath: string; uid: number };
     }
   | { kind: "answered" | "missing" };
 export type PullCheck = { kind: "closed" | "clear" | "pending" } | { kind: "failed"; sha: string };
@@ -70,6 +72,10 @@ export interface FollowUpSources {
   calendars?(): { id: string; name: string; ready: boolean }[] | null;
   readCalendar?(calendarId: string, from: number, to: number): Effect.Effect<CalendarCheck, unknown>;
   allowsCalendar?(calendarId: string, agentId: string): boolean;
+}
+
+export function currentMail<T extends FollowUpMail | null>(mail: T, check: MailCheck): T {
+  return mail && check.kind === "pending" && check.movedTo ? { ...mail, ...check.movedTo } : mail;
 }
 
 export function mailboxLabels(boxes: readonly FollowUpMailbox[], redact: (text: string) => string) {
@@ -180,6 +186,8 @@ const acknowledgements = new Set([
 ]);
 
 const ANSWERED_TEXT = 500;
+export const PROACTIVE_TURN_PREFIX = "proactive-";
+type ReviewSource = ReviewInput["sources"][number];
 const REPLY_ITEM_TYPES = new Set([undefined, "agentMessage", "final_answer"]);
 const RESULT_ITEM_TYPES = new Set([...REPLY_ITEM_TYPES, AGENT_EXCHANGE_ITEM_TYPE]);
 const WORK_ITEM_TYPES = new Set([
@@ -258,20 +266,64 @@ function isWorkOrNote(message: ConversationMessage) {
   return author === "assistant" && WORK_ITEM_TYPES.has(itemType);
 }
 
+function excerpt(value: string) {
+  const text = value.trim();
+  if (text.length <= ANSWERED_TEXT) return text;
+  const half = ANSWERED_TEXT / 2 - 2;
+  return `${text.slice(0, half)} … ${text.slice(-half)}`;
+}
+
 export function chatContext(
   message: ConversationMessage,
   earlier: readonly ConversationMessage[],
   redact: (text: string) => string,
-): Pick<ReviewInput["sources"][number], "agentMessage" | "continues"> {
+): Pick<ReviewSource, "agentMessage" | "continues"> {
   const previous = earlier.findLast((row) => row.createdAt <= message.createdAt && !isWorkOrNote(row));
   if (!previous || (message.replyToMessageId && message.replyToMessageId !== previous.id)) return {};
   const owner = messageOwner(previous);
   if (owner && owner === messageOwner(message)) return { continues: previous.id };
   if (!isAgentReply(previous)) return {};
-  const text = redact(previous.text).trim();
-  if (text.length <= ANSWERED_TEXT) return { agentMessage: text };
-  const half = ANSWERED_TEXT / 2 - 2;
-  return { agentMessage: `${text.slice(0, half)} … ${text.slice(-half)}` };
+  return { agentMessage: excerpt(redact(previous.text)) };
+}
+
+export interface ChatRow {
+  id: string;
+  from: "user" | "agent" | "answered question" | "automatic suggestion";
+  text: string;
+}
+
+export function chatRows(
+  messages: readonly ConversationMessage[],
+  senders: readonly string[],
+  redact: (text: string) => string,
+): ChatRow[] {
+  let own = true;
+  return messages.flatMap((message): ChatRow[] => {
+    const { id, author, source, senderMember, turnId, text, itemType, questionPrompt, uiBlock } = message;
+    const owner = messageOwner(message);
+    if (author === "user" && source === "user")
+      own = senders.includes(senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+    if (!own) return [];
+    if (turnId?.startsWith(PROACTIVE_TURN_PREFIX))
+      return [{ id, from: "automatic suggestion", text: excerpt(redact(text)) }];
+    const answered = itemType === "question_prompt" && !uiBlock && questionPrompt?.resolution?.status === "answered";
+    const from = owner ? "user" : answered ? "answered question" : isAgentReply(message) ? "agent" : null;
+    return from ? [{ id, from, text: excerpt(redact(text)) }] : [];
+  });
+}
+
+export function agentAnswer(rows: readonly ChatRow[], messageId: string): Pick<ReviewSource, "agentAnswer"> {
+  const start = rows.findIndex(({ id }) => id === messageId);
+  if (start < 0) return {};
+  const later = rows.slice(start + 1);
+  const next = later.findIndex(
+    ({ from, text }) => from === "automatic suggestion" || (from === "user" && canReviewText(text)),
+  );
+  const answers = later.slice(0, next < 0 ? undefined : next);
+  const last = answers.at(-1);
+  if (!last || !answers.some(({ from }) => from === "agent")) return {};
+  const text = answers.length > 1 ? answers.map(({ from, text }) => `${from}: ${text}`).join("\n") : last.text;
+  return { agentAnswer: { id: text.length > ANSWERED_TEXT ? messageId : last.id, text: excerpt(text) } };
 }
 
 export function chatSignal(agent: AgentSummary, message: ConversationMessage): FollowUpSignal {
@@ -298,6 +350,7 @@ export function mailSignal(agent: AgentSummary, arrival: MailArrival): FollowUpS
     folderPath: arrival.folderPath,
     uid: arrival.uid,
     messageId: arrival.messageId,
+    ...(arrival.labels ? { labels: arrival.labels } : {}),
   };
   return {
     agentId: agent.id,
@@ -329,6 +382,7 @@ export function recentSignals(
           (message) =>
             senders.includes(messageOwner(message) ?? "") &&
             canReviewText(message.text) &&
+            message.delivery?.status !== "queued" &&
             Date.parse(message.createdAt) >= now - 7 * DAY,
         )
         .map((message) => chatSignal(agent, message));

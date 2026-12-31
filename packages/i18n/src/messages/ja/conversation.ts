@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",
-  "conversation.header.modelAfterThreads": "サイドスレッドの後",
-  "conversation.header.modelAfterThreadsDetail":
-    "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterWork": "ほかの作業の後",
+  "conversation.header.modelAfterWorkDetail":
+    "サイドスレッドやチャンネルのタスクなど、エージェントのほかの作業が終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterBackground": "バックグラウンド作業の後",
+  "conversation.header.modelAfterBackgroundDetail":
+    "バックグラウンド作業が終わると {next} を使います。それまでは {running} が新しいメッセージに返信します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.header.modelSwitching": "切り替え中…",
   "conversation.sidePanel.label": "サイドパネル",
@@ -177,9 +180,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "キーを押して話す",
   "conversation.voice.holdToTalk": "長押しで話す",
   "conversation.voice.downloading": "準備中 {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex ライブ音声を開始できません",
+  "conversation.voice.liveCodexMissing.title": "GPT ライブ音声を開始できません",
   "conversation.voice.liveCodexMissing.description":
     "このエージェントを実行しているコンピューターに ChatGPT がダウンロードされていません。この会話では OpenBot の音声を使います。",
+  "conversation.voice.geminiFallback.title": "この会話では OpenBot の音声を使います",
+  "conversation.voice.geminiFallback.threads":
+    "このサーバーはスレッドでの Gemini ライブ音声に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
+  "conversation.voice.geminiFallback.unchecked":
+    "このエージェントで Gemini ライブ音声を使えるか確認できませんでした。後でもう一度お試しください。",
   "conversation.voice.spaceKey": "スペースキー",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -199,6 +207,8 @@ export const messages = {
     "最後の言葉はエージェントに届きませんでした。そのチャットのメッセージ欄に残っています。",
   "conversation.voice.notSent": "メッセージを送信できませんでした。もう一度話してください。",
   "conversation.voice.openSettings": "音声設定",
+  "conversation.voice.chooseAccountLink": "別のアカウントを選ぶ",
+  "conversation.voice.signInAgainLink": "もう一度サインイン",
   "conversation.voice.replyFailed": "エージェントが応答できませんでした。理由はチャットに表示されています。",
   "conversation.voice.offline": "サーバーに接続していません。再接続すると会話を続けます。",
   "conversation.speech.label": "{name} が返信を読み上げています",

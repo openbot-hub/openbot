@@ -1,4 +1,5 @@
 import { isKeyOnlyProvider, isKnownAgentProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { providerCliSource } from "@openbot/contracts/cli-version";
 import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
@@ -183,6 +184,7 @@ const WEB_EXTERNAL_DESTINATIONS: Partial<Record<ExternalDestination, string>> = 
   guides: "https://openbot.run/guides",
   discord: "https://discord.openbot.run",
   x: "https://x.com/OpenBot_",
+  "chrome-extension": CHROME_EXTENSION_URL,
 };
 
 export function openWebDestination(destination: ExternalDestination): Promise<void> {
@@ -368,6 +370,7 @@ export interface WebProviderSettingsOptions {
   readStatus: () => Promise<AgentStatus>;
   browser: BrowserViewRuntime;
   agents: () => readonly AgentProfile[];
+  agentsChanged: () => unknown;
 }
 
 export function createWebProviderSettings(options: WebProviderSettingsOptions) {
@@ -511,7 +514,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     if (version === providerUseVersion) setProviderUse({ serverId: id, off });
   }
   createEffect(options.status, hostAccounts.schedule);
-  createEffect(options.agents, hostAccounts.schedule);
+  createEffect(options.agentsChanged, hostAccounts.schedule);
   const connection = createProviderConnection({
     agentStatus: status,
     applyStatus: options.setStatus,
@@ -628,8 +631,13 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
       await request;
       await hostAccounts.refresh();
     };
+    const geminiAccountCode =
+      accountCodeServerId() === id && serverSupportsCapability(options.server(), "antigravity-account-code-sign-in-v1");
     return {
-      connect: async (provider, accountId) => connection.connectAccount(provider, accountId),
+      connect: async (provider, accountId) =>
+        provider === "antigravity" && geminiAccountCode
+          ? connection.connectAccountWithCode(provider, accountId)
+          : connection.connectAccount(provider, accountId),
       cancel: async (provider, accountId) => {
         await accountSignIn(id).cancel(provider);
         if (accountCodeServerId() === id) await accountCode(id).cancel(provider, accountId);
@@ -683,7 +691,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
             connectWithCode: async (provider: AgentProviderId, accountId: string | null) =>
               connection.connectAccountWithCode(provider, accountId),
             pasteCodeSignIn: serverSupportsCapability(options.server(), "providers-v3"),
-            antigravityCodeSignIn: serverSupportsCapability(options.server(), "antigravity-account-code-sign-in-v1"),
+            antigravityCodeSignIn: geminiAccountCode,
           }
         : {}),
       ...(remoteAdminServer(options.server(), PROVIDER_ACCOUNT_KEYS_CAPABILITY)?.id === id

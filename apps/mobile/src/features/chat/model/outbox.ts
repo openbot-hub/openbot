@@ -30,6 +30,7 @@ export interface OutboxMessage {
   state: OutboxState;
   messageId: string | null;
   sentAt?: string;
+  queue?: "waiting" | "left";
   error: string | null;
   returned: boolean;
   stopped: boolean;
@@ -211,7 +212,7 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     !isString(value.text) ||
     !isNullableString(value.replyToMessageId) ||
     !Array.isArray(value.files) ||
-    value.files.length > INPUT_LIMITS.attachments ||
+    value.files.length > INPUT_LIMITS.messageAttachments ||
     !isTimestamp(value.createdAt) ||
     !(value.firstAttemptAt === null || isTimestamp(value.firstAttemptAt)) ||
     !isBoolean(value.repeatSafe) ||

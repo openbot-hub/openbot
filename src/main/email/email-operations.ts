@@ -34,6 +34,8 @@ import type {
   EmailSignatureDefault,
   EmailSignatureInput,
   EmailSignatureResult,
+  EmailSignInInput,
+  EmailSignInResult,
   EmailSuggestInput,
   EmailSuggestResult,
   EmailSyncStatus,
@@ -51,11 +53,13 @@ import type { MailCheck } from "../../backend/follow-ups/sources";
 import type { FollowUpMail } from "../../backend/follow-ups/store";
 import type { SecretStorageCipher } from "../secret-storage-cipher";
 import type { DictationGenerator } from "./email-dictation";
+import type { MailFetch } from "./email-microsoft";
 import type { EmailArrival } from "./email-watcher";
 
 export class EmailError extends Schema.TaggedError<EmailError>()("EmailError", {
   code: Schema.Literals(EMAIL_ERROR_CODES),
   message: Schema.String,
+  reason: Schema.optionalKey(Schema.String),
 }) {}
 
 export interface EmailOperations {
@@ -64,11 +68,12 @@ export interface EmailOperations {
   overview(): Effect.Effect<EmailOverview, EmailError>;
   defaultAccountId(): string | null;
   detect(input: EmailDetectInput): Effect.Effect<EmailDetectResult, EmailError>;
+  startSignIn(input: EmailSignInInput, redirectUrl?: string): Effect.Effect<EmailSignInFlow, EmailError>;
   addAccount(input: EmailAccountInput): Effect.Effect<EmailAccountResult, EmailError>;
   updateAccount(patch: EmailAccountPatch): Effect.Effect<EmailAccountResult, EmailError>;
   removeAccount(ref: EmailAccountRef): Effect.Effect<EmailApplyResult, EmailError>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, EmailError>;
-  thread(input: EmailThreadInput): Effect.Effect<EmailThread, EmailError>;
+  thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, EmailError>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, EmailError>;
   send(input: EmailSendInput): Effect.Effect<EmailSendResult, EmailError>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, EmailError>;
@@ -91,6 +96,13 @@ export interface EmailOperations {
   sentFrom(input: EmailLocateInput): Effect.Effect<EmailSentFromResult, EmailError>;
 }
 
+export interface EmailSignInFlow {
+  pageUrl: string;
+  result(): EmailSignInResult | null;
+  receive(query: URLSearchParams): boolean;
+  cancel: Effect.Effect<void>;
+}
+
 export interface EmailFile {
   name: string;
   type: string;
@@ -109,6 +121,11 @@ interface EmailDraftFiles {
   discard(ids: readonly string[]): Effect.Effect<void>;
 }
 
+interface MicrosoftMailOptions {
+  fetch: MailFetch;
+  servers?: Pick<EmailDetectResult, "imap" | "smtp">;
+}
+
 export interface EmailServiceOptions {
   directory: string;
   cipher: SecretStorageCipher;
@@ -119,17 +136,26 @@ export interface EmailServiceOptions {
   generateText: DictationGenerator;
   drafts: EmailDraftFiles;
   agentIds?: () => readonly string[];
+  microsoft?: MicrosoftMailOptions;
+  sentRetryWaitsMs?: readonly number[];
 }
+
+export type EmailFiledSendResult = EmailSendResult & { sentCopy?: "missing" | "unconfirmed" };
 
 export interface EmailArrivalListener {
   wants(accountId: string): boolean;
   arrived(arrivals: readonly EmailArrival[]): void;
 }
 
-interface EmailArrivalMail {
+export interface EmailArrivalMail {
   ref: EmailMessageRef;
   text: string;
   truncated: boolean;
+}
+
+export interface EmailArrivalDelivery {
+  wanted(arrival: EmailArrival): boolean;
+  deliver(arrival: EmailArrival, mail: EmailArrivalMail): Effect.Effect<void>;
 }
 
 export interface EmailWorkflowSend {
@@ -139,14 +165,27 @@ export interface EmailWorkflowSend {
   subject: string;
   text: string;
   draft: boolean;
+  knownToRecipients: string;
 }
+
+export interface EmailConversationRefs {
+  joined: EmailMessageRef[];
+  unlisted: EmailMessageRef[];
+  separate: EmailMessageRef[];
+}
+
+export type EmailWorkflowSendResult = EmailSendResult | { ok: false; heldForSecret: "draft-saved" | "draft-failed" };
 
 export interface EmailService extends EmailOperations {
   followUpMailboxes(): FollowUpMailbox[] | null;
   checkFollowUp(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, EmailError>;
   setArrivalListener(listener: EmailArrivalListener | null): void;
-  readArrival(arrival: EmailArrival): Effect.Effect<EmailArrivalMail | null, EmailError>;
-  sendFromWorkflow(input: EmailWorkflowSend): Effect.Effect<EmailSendResult, EmailError>;
+  receiveArrivals(arrivals: readonly EmailArrival[], delivery: EmailArrivalDelivery): Effect.Effect<void>;
+  conversationRefs(
+    input: Pick<EmailThreadInput, "accountId" | "refs">,
+  ): Effect.Effect<EmailConversationRefs, EmailError>;
+  sendFromWorkflow(input: EmailWorkflowSend): Effect.Effect<EmailWorkflowSendResult, EmailError>;
+  sendAndFile(input: EmailSendInput): Effect.Effect<EmailFiledSendResult, EmailError>;
   sendsWithoutAsking(agentId: string): Effect.Effect<boolean, EmailError>;
   setSendsWithoutAsking(agentId: string, allowed: boolean): Effect.Effect<void, EmailError>;
   start(): void;

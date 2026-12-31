@@ -1,5 +1,6 @@
 import { parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
+import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { parseBillingPaymentDue, parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
@@ -14,12 +15,17 @@ import {
   parseHostedServerSummary,
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
   type AgentMemoryLimitPreference,
+  type AgentPictureRequest,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -32,6 +38,7 @@ import {
   type AppSetupState,
   type AppThemePalette,
   AUTOMATIC_UPDATE_REFUSALS,
+  type AvatarImageInput,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type CentralAuthIssue,
@@ -54,6 +61,7 @@ import {
   type GeminiLiveStatus,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
+  isAgentAutomationLevel,
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
@@ -67,6 +75,8 @@ import {
   isAppThemePaletteId,
   isAutomationRunsPerHour,
   isAvatarColor,
+  isAvatarHue,
+  isAvatarSeed,
   isBusyMessageMode,
   isChatBackgroundColor,
   isCodexLiveModel,
@@ -112,6 +122,8 @@ import {
   QUIT_GUARDS,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  type SavedAccount,
+  type SavedAccountsState,
   SETUP_AGENT_LIMITS,
   SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
@@ -172,6 +184,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -316,8 +329,12 @@ export function decodeBusyMessageModePreference(value: unknown): BusyMessageMode
 
 export function decodeAgentDefaults(value: unknown): AgentDefaults {
   const defaults = decodeRecord(value, "agent defaults");
-  const decoded = { ...DEFAULT_AGENT_DEFAULTS };
+  const decoded: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   for (const key of AGENT_DEFAULT_KEYS) decoded[key] = requiredBoolean(defaults, key);
+  if (defaults.automationLevel !== undefined) {
+    if (!isAgentAutomationLevel(defaults.automationLevel)) throw new Error("Invalid automation level.");
+    decoded.automationLevel = defaults.automationLevel;
+  }
   if (!isPlanStartAfterMs(defaults.planStartAfterMs)) throw new Error("Invalid plan start time.");
   decoded.planStartAfterMs = defaults.planStartAfterMs;
   if (!isAutomationRunsPerHour(defaults.automationRunsPerHour)) throw new Error("Invalid local script limit.");
@@ -441,6 +458,28 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
     default:
       throw new Error("Invalid account status.");
   }
+}
+
+export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
+  const state = decodeRecord(value, "saved accounts");
+  if (!Array.isArray(state.accounts) || !isBoolean(state.complete)) throw new Error("Invalid saved accounts.");
+  return {
+    accounts: state.accounts.map(decodeSavedAccount),
+    complete: state.complete,
+    adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
+  };
+}
+
+function decodeSavedAccount(value: unknown): SavedAccount {
+  const account = decodeRecord(value, "saved account");
+  if (!isBoolean(account.expired)) throw new Error("Invalid expired.");
+  return {
+    id: requiredString(account, "id"),
+    email: requiredString(account, "email"),
+    name: nullableString(account, "name"),
+    avatarUrl: nullableString(account, "avatarUrl"),
+    expired: account.expired,
+  };
 }
 
 function decodeCentralAuthUser(value: unknown): CentralAuthUser {
@@ -696,6 +735,31 @@ export function decodeNotificationOpenedEvent(value: unknown): NotificationOpene
   };
 }
 
+export function decodeAgentPictureRequest(value: unknown): AgentPictureRequest {
+  const request = decodeRecord(value, "agent picture request");
+  const { avatarSeed, avatarHue, avatarColor, photo } = request;
+  if (
+    !isAvatarSeed(avatarSeed) ||
+    (avatarHue !== null && !isAvatarHue(avatarHue)) ||
+    (avatarColor !== null && !isAvatarColor(avatarColor))
+  )
+    throw new Error("Invalid agent picture request.");
+  return {
+    requestId: requiredString(request, "requestId"),
+    avatarSeed,
+    avatarHue,
+    avatarColor,
+    photo: photo === null ? null : decodeAgentPhoto(photo),
+  };
+}
+
+function decodeAgentPhoto(value: unknown): AvatarImageInput {
+  const photo = decodeRecord(value, "agent photo");
+  const mimeType = requiredString(photo, "mimeType");
+  if (!isAvatarMimeType(mimeType) || !(photo.bytes instanceof Uint8Array)) throw new Error("Invalid agent photo.");
+  return { mimeType, bytes: photo.bytes };
+}
+
 export function decodeFollowUpsOpenedEvent(value: unknown): { serverId: string } {
   return { serverId: requiredString(decodeRecord(value, "opened follow-up notification"), "serverId") };
 }
@@ -719,6 +783,11 @@ export function decodeVoiceModelStatus(value: unknown): VoiceModelStatus {
 export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
   return decodeList(value, "voice model status list", decodeVoiceModelStatus);
 }
+
+export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecoder(
+  isTinyAsrPackId,
+  "tinyasr pack list",
+);
 
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
   const { modelId, language, preferredLanguages } = decodeRecord(value, "voice settings");
@@ -760,6 +829,16 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
+}
+
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
   const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
@@ -785,6 +864,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
   };
 }
@@ -916,6 +996,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 
+export function decodeAccountConfirmed(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid account confirmation.");
+}
+
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
@@ -926,7 +1011,17 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
+export function decodeMicrophoneAllowed(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid microphone access response.");
+}
+
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
+export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(
+  parseHostedSiteSlotPurchaseResult,
+  "hosted site slot purchase response",
+);
 export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
 export const decodeGitHubConnectorRepositories = parsedDecoder(
   parseGitHubConnectorRepositories,

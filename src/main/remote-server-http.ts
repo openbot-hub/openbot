@@ -8,6 +8,7 @@ import {
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import { type TeamCurrentCapability, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { mergeMoreAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   addPromptAnsweringAgents,
@@ -21,6 +22,7 @@ import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import { addPromptTeammateMarks } from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import {
   TEAM_SIDE_ROUTE_RESPONSE_OPTIONS,
@@ -202,12 +204,14 @@ export function decodeRemoteBody<T>(
   if (capabilities?.includes(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(decoded, input);
+  addPromptTeammateMarks(decoded, input);
   if (capabilities?.includes(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)) addUiBlockArchiveThreads(decoded, input);
   if (capabilities?.includes(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(decoded, input);
   if (capabilities?.includes(TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(decoded, input);
   addVoiceRecordings(decoded, input);
+  mergeMoreAttachments(decoded, input);
   addAttachmentDimensions(decoded, input);
   return decoder(decoded);
 }

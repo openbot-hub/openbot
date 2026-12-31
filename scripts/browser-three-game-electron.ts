@@ -305,12 +305,22 @@ void launchFixture(fixtureRoot, async () => {
       published += 1;
       return Effect.fail(new HostedSiteFailure({ cause: new Error("offline") }));
     };
-    const sites = { publish: refuse, replace: refuse, delete: refuse };
+    const sites = {
+      publish: refuse,
+      replace: refuse,
+      delete: refuse,
+      list: refuse,
+      setLiveCreditCap: refuse,
+      buySiteSlots: refuse,
+    };
     const sharing = new StudioGameSharing({
       store: shared,
+      agent: () => undefined,
       sites,
       folder: join(fixtureRoot, "shared"),
+      localSites: true,
       signedIn: () => true,
+      saveAnswers: () => Effect.void,
     });
     const share = () => runCauseEffect(sharing.request({ kind: "share", agentId: game.id }, game));
     assert.equal(await reason(game), "");

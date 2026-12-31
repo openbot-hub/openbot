@@ -12,6 +12,7 @@ import type {
 import type { HostRestartState } from "@openbot/contracts/team-protocol/host-update-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
+import { HostedUpdateAdapter } from "../src/main/hosted-update-adapter";
 import { IdleRestart } from "../src/main/idle-restart";
 import { RequestedUpdate } from "../src/main/requested-update";
 import {
@@ -21,9 +22,10 @@ import {
   takeAutomaticUpdateStart,
   type UnattendedInstallSurroundings,
 } from "../src/main/unattended-update-policy";
+import { readNotInstalledUpdate } from "../src/main/update-install-guard";
 import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 import { checkRestartReadiness, type RestartReadinessInput } from "../src/main/update-readiness";
-import { UpdateOperationFailure } from "../src/main/update-service";
+import { UpdateOperationFailure, UpdateService } from "../src/main/update-service";
 
 const logger = createOpenBotLogger("hosted-update-idle-wait-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/hosted-update-idle-wait-e2e");
@@ -338,6 +340,103 @@ await until("the required install that skips the spread", () => spread.updater.i
 assert.deepEqual(spread.announced, ["waiting", "restarting"]);
 await Effect.runPromise(spread.requested.dispose());
 await Effect.runPromise(control.requested.dispose());
+
+const SERVER = join(OUT, "server");
+const serverPaths = {
+  requests: SERVER,
+  state: join(SERVER, "state"),
+  stagedReady: join(SERVER, "staged.ready"),
+};
+const installRequest = join(SERVER, "update-install");
+const installRecord = join(SERVER, "update-install.json");
+mkdirSync(SERVER, { recursive: true });
+
+function startServer(currentVersion: string, release: string) {
+  const notInstalledUpdate = Effect.runSync(readNotInstalledUpdate(installRecord, currentVersion));
+  const updater = new UpdateService(
+    new HostedUpdateAdapter({
+      currentVersion,
+      arch: "x64",
+      paths: serverPaths,
+      pollIntervalMs: POLL_MS,
+      fetch: async () =>
+        new Response(`version: ${release}\nfiles:\n  - url: OpenBot-${release}-x86_64.AppImage\n    sha512: x\n`),
+    }),
+    {
+      currentVersion,
+      enabled: true,
+      autoDownload: true,
+      platform: "linux",
+      beforeInstall: async () => {
+        assert.ok(existsSync(installRecord), "The try was not saved before the server stopped its work.");
+      },
+      installRecordPath: installRecord,
+      notInstalledUpdate,
+      serverInstaller: true,
+      initialCheckDelayMs: 1,
+    },
+  );
+  const log: string[] = [];
+  const preference: UpdatePreference = {
+    autoDownload: true,
+    allowRemoteUpdates: true,
+    autoInstall: true,
+    earlyAccess: false,
+  };
+  const requested = new RequestedUpdate({
+    updater,
+    describeReadiness: () => checkRestartReadiness(readinessInput(IDLE_STATE)),
+    preference,
+    savePreference: () => Effect.succeed(preference),
+    log: (message) => log.push(message),
+    notInstalledVersion: notInstalledUpdate?.version ?? null,
+    pollMs: POLL_MS,
+    graceMs: 0,
+    automaticSpreadMs: 0,
+  });
+  updater.start();
+  return {
+    requested,
+    log,
+    stage: async () => {
+      const request = join(SERVER, "update-stage");
+      await until("the download request", () => existsSync(request));
+      writeFileSync(serverPaths.stagedReady, release);
+      rmSync(request);
+      await until("the staged release", () => ["ready", "installing"].includes(updater.getStatus().phase));
+    },
+    stop: async () => {
+      await Effect.runPromise(requested.dispose());
+      await Effect.runPromise(updater.stop());
+      rmSync(installRequest, { force: true });
+    },
+  };
+}
+
+const firstTry = startServer("0.98.0", RELEASE);
+await firstTry.stage();
+await until("the automatic install request", () => existsSync(installRequest));
+await firstTry.stop();
+
+const afterFailedTry = startServer("0.98.0", RELEASE);
+await afterFailedTry.stage();
+await new Promise((next) => setTimeout(next, POLLS_PAST_MAXIMUM * POLL_MS));
+assert.equal(existsSync(installRequest), false, "The next start tried the same release again.");
+assert.ok(hasLine(afterFailedTry.log, `The automatic install skips ${RELEASE}`), "The skip was not logged.");
+const offered = afterFailedTry.requested.snapshot();
+assert.deepEqual([offered.phase, offered.availableVersion, offered.errorCode], ["ready", RELEASE, null]);
+await Effect.runPromise(afterFailedTry.requested.start({ id: "owner", name: "Owner" }, "now"));
+await until("the install that a member asked for", () => existsSync(installRequest));
+await afterFailedTry.stop();
+
+const newerRelease = startServer("0.98.0", "0.99.1");
+await newerRelease.stage();
+await until("the automatic install of a newer release", () => existsSync(installRequest));
+await newerRelease.stop();
+
+const installed = startServer("0.99.1", "0.99.1");
+assert.equal(existsSync(installRecord), false, "The record stayed after the release was installed.");
+await installed.stop();
 
 const DESKTOP = join(OUT, "desktop");
 const DESKTOP_IDLE: HostState = { ...spreadState, backgroundWork: false };
@@ -774,6 +873,73 @@ assert.deepEqual(memberApp.updater.silentInstalls, [false]);
 await memberApp.close();
 rmSync(DESKTOP, { recursive: true, force: true });
 
+let hostedReleaseRefusal: AutomaticUpdateRefusal | null = "not_offered";
+let pausedHostedBusy = false;
+const pausedHostedUpdater = new StagedReleaseUpdater();
+const pausedHostedLog: string[] = [];
+const pausedHostedAnnounced: HostRestartState[] = [];
+const pausedHosted = new RequestedUpdate({
+  updater: pausedHostedUpdater,
+  describeReadiness: () =>
+    checkRestartReadiness(
+      readinessInput({
+        agentTurn: pausedHostedBusy,
+        browserView: false,
+        remoteDesktop: false,
+        browserControls: 0,
+        providerIdleWait: false,
+        providerOperation: false,
+        clientInUse: false,
+      }),
+    ),
+  preference: { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, earlyAccess: false },
+  savePreference: () =>
+    Effect.succeed({ autoDownload: true, allowRemoteUpdates: true, autoInstall: false, earlyAccess: false }),
+  log: (line) => {
+    pausedHostedLog.push(line);
+  },
+  announce: (restartState) => pausedHostedAnnounced.push(restartState),
+  pollMs: POLL_MS,
+  graceMs: POLL_MS,
+  automaticSpreadMs: 0,
+  refusalRetryMs: POLL_MS * 2,
+  alwaysAutomatic: true,
+  checkAutomaticRelease: () => Effect.sync(() => hostedReleaseRefusal),
+});
+await until(
+  "the paused hosted release refusal",
+  () =>
+    pausedHostedUpdater.status.automaticRefusal === "not_offered" &&
+    pausedHostedUpdater.status.scheduledRestart?.waitingFor.includes("release-check") === true,
+);
+assert.equal(pausedHostedUpdater.installs, 0, "A hosted server installed a paused release.");
+assert.equal(
+  pausedHostedAnnounced.at(-1),
+  "none",
+  "A refused hosted automatic install kept the restart announcement open.",
+);
+pausedHostedBusy = true;
+await until(
+  "the refused hosted release to see busy work without announcing waiting",
+  () => pausedHostedUpdater.status.scheduledRestart?.waitingFor.includes("agent-turn") === true,
+);
+assert.equal(
+  pausedHostedAnnounced.at(-1),
+  "none",
+  "A refused hosted release re-announced a waiting restart while busy.",
+);
+pausedHostedBusy = false;
+await Effect.runPromise(pausedHosted.start({ id: "member-1", name: "Alice" }, "now"));
+await until(
+  "the member install of a paused hosted release to fail without restarting",
+  () => pausedHosted.snapshot().errorCode === "install_failed" && pausedHosted.snapshot().restart === null,
+);
+assert.equal(pausedHostedUpdater.installs, 0, "A member install restarted the server for a paused release.");
+hostedReleaseRefusal = null;
+await Effect.runPromise(pausedHosted.start({ id: "member-1", name: "Alice" }, "now"));
+await until("the hosted install after unpause", () => pausedHostedUpdater.installs === 1);
+await Effect.runPromise(pausedHosted.dispose());
+
 const report = {
   ok: true,
   desktop: {
@@ -793,7 +959,12 @@ const report = {
   checkedAt: new Date().toISOString(),
   maximumWaitMs: MAXIMUM_WAIT_MS,
   pollMs: POLL_MS,
-  hosted: { installs: hosted.updater.installs, announced: hosted.announced, log: hosted.log },
+  hosted: {
+    installs: hosted.updater.installs,
+    announced: hosted.announced,
+    log: hosted.log,
+    pausedRefusal: { installs: pausedHostedUpdater.installs, log: pausedHostedLog },
+  },
   providerOperation: { installs: provider.updater.installs, log: provider.log },
   turnDuringStage: {
     stages: turnDuringStage.updater.stages,

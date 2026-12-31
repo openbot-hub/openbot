@@ -13,7 +13,11 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
@@ -35,6 +39,7 @@ export function AgentRoutines({
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
+  const webhooksHidden = useMobileWorkspaceSelector((current) => current.webhookRoutinesHidden(agent.serverId));
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   function setActive(routine: RoutineRecord, active: boolean) {
@@ -80,7 +85,7 @@ export function AgentRoutines({
           }
         />
       ))}
-      <SettingsSection>
+      <SettingsSection footer={webhooksHidden ? t("mobile.agent.info.webhooksForAdmins") : undefined}>
         {!routines.length ? (
           <SettingsRow>
             <Typography.Paragraph className="text-grouped-secondary">
@@ -177,17 +182,23 @@ function routineCompleted(routine: RoutineRecord): boolean {
 }
 
 function routineSummary(routine: RoutineRecord, completed: boolean, text: MobileText): string {
-  const { t, format } = text;
+  const { t } = text;
   const schedule = routineSchedule(routine);
   if (!schedule) return t(TRIGGER_TEXT.webhook.title);
-  const city = otherZoneCity(routine.timezone);
+  const parts = routineScheduleParts(schedule, text, otherZoneCity(routine.timezone));
+  if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
+  return parts.join(" · ");
+}
+
+export function routineClockText(time: string, { format }: Pick<MobileText, "format">): string {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+}
+
+export function routineScheduleParts(schedule: RoutineSchedule, text: MobileText, city?: string): string[] {
+  const { t, format } = text;
   const clock = (time: string) => {
-    const [hour = 0, minute = 0] = time.split(":").map(Number);
-    const shown = format.date(Date.UTC(2000, 0, 1, hour, minute), {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    });
+    const shown = routineClockText(time, text);
     return city ? `${shown} · ${t("mobile.server.routines.zoneTime", { city })}` : shown;
   };
   const draft = routineScheduleToDraft(schedule);
@@ -206,8 +217,7 @@ function routineSummary(routine: RoutineRecord, completed: boolean, text: Mobile
   } else if (draft.kind === "daily" || draft.kind === "monthly") {
     parts.push(clock(draft.time));
   }
-  if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
-  return parts.join(" · ");
+  return parts;
 }
 
 function otherZoneCity(timeZone: string): string | undefined {

@@ -1,14 +1,16 @@
-import type {
-  AgentModelId,
-  AgentProviderId,
-  AgentReasoningEffort,
-  BrowserBounds,
-  BrowserTab,
-  MarketplaceSkillDetail,
-  TurnRetryOffer,
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
+  type BrowserBounds,
+  type BrowserTab,
+  LOCAL_SERVER_ID,
+  type MarketplaceSkillDetail,
+  type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+import type { DraftSelection } from "@openbot/ui/features/conversation/ComposerEditor";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
@@ -27,6 +29,8 @@ import {
   appendDraftText,
   appendSkillCreationRequest,
   appendSkillExample,
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
   type QueueEditBackup,
@@ -36,16 +40,22 @@ import {
   type StoredThreadQueueEdit,
   storeThreadQueueEdit,
 } from "./composer-draft";
-import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
+import {
+  draftsOfAccount,
+  isServerDraftKey,
+  type StoredComposerDrafts,
+  writeComposerDraftsOnChange,
+} from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, previewPageOwner } from "./conversation-port";
 import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
-  ConversationTarget,
+  GptLiveVoiceOffer,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import { createPromptSubmissions } from "./prompt-submissions";
@@ -78,6 +88,7 @@ function draftWithoutFix(text: string, fix: FeedbackFix): string {
 interface ConversationResources {
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
+  browserErrors: Map<string, string>;
   browserOpenRequests: Map<
     string,
     {
@@ -94,6 +105,7 @@ interface ConversationResources {
   stopThreadImports: (() => void) | undefined;
   sendingThreadDrafts: Set<string>;
   seenMessageIds: Set<string>;
+  draftSelections: Map<string, DraftSelection>;
   typingIdleTimer: ReturnType<typeof setTimeout> | undefined;
   typingAgentId: string | null;
   voiceRecorder: Pick<MediaRecorder, "state" | "stop"> | undefined;
@@ -136,7 +148,49 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const SEEN_MESSAGE_IDS_LIMIT = 2_000;
+const RESOURCE_MAP_LIMIT = 256;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
+
+class BoundedMap<K, V> extends Map<K, V> {
+  readonly #limit: number;
+
+  constructor(limit: number) {
+    super();
+    this.#limit = limit;
+  }
+
+  override set(key: K, value: V): this {
+    if (this.has(key)) this.delete(key);
+    super.set(key, value);
+    while (this.size > this.#limit) {
+      const oldest = this.keys().next().value;
+      if (oldest === undefined) break;
+      this.delete(oldest);
+    }
+    return this;
+  }
+}
+
+class BoundedSet<T> extends Set<T> {
+  readonly #limit: number;
+
+  constructor(limit: number) {
+    super();
+    this.#limit = limit;
+  }
+
+  override add(value: T): this {
+    if (this.has(value)) this.delete(value);
+    super.add(value);
+    while (this.size > this.#limit) {
+      const oldest = this.values().next().value;
+      if (oldest === undefined) break;
+      this.delete(oldest);
+    }
+    return this;
+  }
+}
 
 function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): boolean {
   return draft.text.trim() !== "" || draft.attachments.length > 0;
@@ -171,6 +225,7 @@ export function createStableConversationState(
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
+  const [editingOriginalText, setEditingOriginalText] = createSignal<string | undefined>(restoredEdit?.originalText);
   const [editingPendingSave, setEditingPendingSave] = createSignal<StoredQueueEdit["pendingSave"] | null>(
     restoredEdit?.pendingSave ?? null,
   );
@@ -229,6 +284,7 @@ export function createStableConversationState(
             deliveryId,
             editId,
             originalAttachmentIds: editingOriginalAttachmentIds(),
+            originalText: editingOriginalText(),
             backup: editingDraftBackup() ?? EMPTY_DRAFT,
             draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
             pendingSave: editingPendingSave() ?? undefined,
@@ -249,6 +305,7 @@ export function createStableConversationState(
           deliveryId,
           editId,
           originalAttachmentIds: editingOriginalAttachmentIds(),
+          originalText: editingOriginalText(),
           backup: editingDraftBackup() ?? EMPTY_DRAFT,
           draft: drafts()[composerDraftKey({ agentId, serverId })] ?? EMPTY_DRAFT,
           pendingSave: editingPendingSave() ?? undefined,
@@ -291,8 +348,10 @@ export function createStableConversationState(
       persist();
     };
   });
+  const [draftsAccountId, setDraftsAccountId] = createSignal(storedDrafts?.accountId ?? null);
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
+      accountId: draftsAccountId,
       drafts,
       channelDrafts,
       threadDrafts,
@@ -310,6 +369,7 @@ export function createStableConversationState(
   const [voiceModelProgress, setVoiceModelProgress] = createSignal<number | null>(null);
   const [voiceElapsedSeconds, setVoiceElapsedSeconds] = createSignal(0);
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
+  const [voiceLivePreview, setVoiceLivePreview] = createSignal(true);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
   const [voiceStopNotice, setVoiceStopNotice] = createSignal<VoiceStop | null>(null);
@@ -342,7 +402,8 @@ export function createStableConversationState(
       return () => clearTimeout(timer);
     },
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
+  const [gptLiveVoiceOffer, setGptLiveVoiceOffer] = createSignal<GptLiveVoiceOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );
@@ -388,15 +449,17 @@ export function createStableConversationState(
     keptVoiceRecordings.changed();
   }
   const resources: ConversationResources = {
-    agentActivityLabels: new Map(),
-    turnRuntimes: new Map(),
+    agentActivityLabels: new BoundedMap(RESOURCE_MAP_LIMIT),
+    turnRuntimes: new BoundedMap(RESOURCE_MAP_LIMIT),
+    browserErrors: new BoundedMap(RESOURCE_MAP_LIMIT),
     browserOpenRequests: new Map(),
-    importTargetAgents: new Map<string, { agentId: string; serverId: string }>(),
+    importTargetAgents: new BoundedMap(RESOURCE_MAP_LIMIT),
     threadImports: new Map<string, ThreadImport>(),
     threadImportView: undefined,
     stopThreadImports: undefined,
     sendingThreadDrafts: new Set<string>(),
-    seenMessageIds: new Set<string>(),
+    seenMessageIds: new BoundedSet<string>(SEEN_MESSAGE_IDS_LIMIT),
+    draftSelections: new BoundedMap(RESOURCE_MAP_LIMIT),
     typingIdleTimer: undefined,
     typingAgentId: null,
     voiceRecorder: undefined,
@@ -416,8 +479,8 @@ export function createStableConversationState(
     voiceLanguageDownloading: false,
     voiceRequestGeneration: 0,
     filePreviewRequestGeneration: 0,
-    runtimeSettingsSaveTails: new Map(),
-    runtimeSettingsAttempts: new Map(),
+    runtimeSettingsSaveTails: new BoundedMap(RESOURCE_MAP_LIMIT),
+    runtimeSettingsAttempts: new BoundedMap(RESOURCE_MAP_LIMIT),
   };
 
   function stopComposerTyping(): void {
@@ -436,9 +499,62 @@ export function createStableConversationState(
     for (const track of resources.voiceStream?.getTracks() ?? []) track.stop();
     resources.voiceMeterStop?.();
     stopComposerTyping();
+    resources.agentActivityLabels.clear();
+    resources.turnRuntimes.clear();
+    resources.browserErrors.clear();
+    resources.browserOpenRequests.clear();
+    resources.importTargetAgents.clear();
+    resources.threadImports.clear();
+    resources.sendingThreadDrafts.clear();
+    resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
+    resources.runtimeSettingsSaveTails.clear();
+    resources.runtimeSettingsAttempts.clear();
   });
 
+  function closeServerQueueEdits(): void {
+    const agentId = editingAgentId();
+    const serverId = editingServerId();
+    if (agentId && serverId && serverId !== LOCAL_SERVER_ID) {
+      const backup = editingDraftBackup() ?? EMPTY_DRAFT;
+      setDrafts((current) => ({ ...current, [composerDraftKey({ agentId, serverId })]: backup }));
+      setEditingAgentId(null);
+      setEditingServerId(null);
+      setEditingEditId(null);
+      setEditingDeliveryId(null);
+      setEditingDraftBackup(null);
+      setEditingOriginalAttachmentIds([]);
+      setEditingOriginalText(undefined);
+      setEditingPendingSave(null);
+      if (persistDrafts) clearStoredQueueEdit();
+    }
+    const threadEdit = threadQueueEdit();
+    if (threadEdit && isServerDraftKey(threadEdit.draftKey)) {
+      setThreadDrafts((current) => ({ ...current, [threadEdit.draftKey]: threadEdit.backup }));
+      setThreadQueueEdit(null);
+      if (persistDrafts) clearStoredThreadQueueEdit();
+    }
+  }
+
+  function openAccountDrafts(accountId: string): void {
+    const previous = draftsAccountId();
+    if (previous === accountId) return;
+    setDraftsAccountId(accountId);
+    if (!previous) return;
+    closeServerQueueEdits();
+    resources.seenMessageIds.clear();
+    resources.draftSelections.clear();
+    resources.agentActivityLabels.clear();
+    resources.turnRuntimes.clear();
+    resources.runtimeSettingsSaveTails.clear();
+    resources.runtimeSettingsAttempts.clear();
+    setDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setChannelDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setThreadDrafts((current) => draftsOfAccount(current, accountId, previous));
+  }
+
   return {
+    openAccountDrafts,
     startSkillCreation(target: { serverId: string; agentId: string }) {
       const key = composerDraftKey(target);
       setDrafts((current) => ({ ...current, [key]: appendSkillCreationRequest(current[key] ?? EMPTY_DRAFT) }));
@@ -544,6 +660,8 @@ export function createStableConversationState(
     setEditingDraftBackup,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
+    editingOriginalText,
+    setEditingOriginalText,
     editingPendingSave,
     setEditingPendingSave,
     persistDrafts,
@@ -569,6 +687,8 @@ export function createStableConversationState(
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceLivePreview,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -578,6 +698,8 @@ export function createStableConversationState(
     setVoiceStopNotice,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    gptLiveVoiceOffer,
+    setGptLiveVoiceOffer,
     browserPipBounds,
     setBrowserPipBounds,
     browserWindowOpen,

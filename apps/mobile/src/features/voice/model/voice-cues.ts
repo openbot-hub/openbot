@@ -2,8 +2,10 @@ import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import voiceEnd from "@/assets/sounds/voice-end.wav";
 import voiceStart from "@/assets/sounds/voice-start.wav";
+import { returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
 import { useVoiceSettings } from "./voice-settings";
+import { watchAudioActive } from "./watch-audio";
 
 const CUE_ASSETS = { start: voiceStart, end: voiceEnd } as const;
 type VoiceCue = keyof typeof CUE_ASSETS;
@@ -87,9 +89,11 @@ function play(audio: CueAudio, player: CuePlayer): boolean {
 
 export async function playVoiceCue(cue: VoiceCue, player: CuePlayer): Promise<boolean> {
   const audio = await cueAudio(cue);
-  return audio ? play(audio, player) : false;
+  if (!audio || !play(audio, player)) return false;
+  returnPhoneAudioSoon();
+  return true;
 }
 
 export function voiceCuesOn(): boolean {
-  return useVoiceSettings.getState().cues;
+  return useVoiceSettings.getState().cues && !watchAudioActive();
 }

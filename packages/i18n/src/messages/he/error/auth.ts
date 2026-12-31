@@ -8,6 +8,7 @@ export const messages = {
     "חומת אש או שרת proxy ברשת הזו חסמו את הגישה של OpenBot אל {host}. יש לבקש ממנהל הרשת לאפשר את {host} ולנסות שוב.",
   "error.auth.signInFirst": "יש להתחבר תחילה ל-OpenBot.",
   "error.auth.signInRequired": "נדרשת התחברות.",
+  "error.auth.accountNotSaved": "OpenBot לא הצליח לשמור את החשבון הזה. יש לנסות להתחבר שוב.",
   "error.auth.chatColorUnavailable": "שירות החשבון עדיין אינו תומך בצבעי צ'אט. יש לנסות שוב מאוחר יותר.",
   "error.auth.accountChangedDuringRegister": "החשבון המחובר השתנה בזמן רישום השרת הזה.",
   "error.auth.hostCredentialUnavailable": "פרטי הגישה של המארח המרוחק אינם זמינים. יש לרשום את המארח שוב.",

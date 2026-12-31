@@ -10,6 +10,7 @@ export const messages = {
     "Um firewall ou proxy desta rede impediu o OpenBot de acessar {host}. Peça ao administrador da rede para permitir {host} e tente novamente.",
   "error.auth.signInFirst": "Faça login no OpenBot primeiro.",
   "error.auth.signInRequired": "É preciso entrar.",
+  "error.auth.accountNotSaved": "O OpenBot não conseguiu salvar esta conta. Tente entrar de novo.",
   "error.auth.chatColorUnavailable":
     "O serviço de contas ainda não oferece suporte a cores de chat. Tente de novo mais tarde.",
   "error.auth.accountChangedDuringRegister": "A conta conectada mudou enquanto este servidor era registrado.",

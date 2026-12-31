@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Yeniden deneyin.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Mikrofon başlatılamadı. Bir arama veya başka bir uygulama mikrofonu kullanıyor olabilir. Sonlandırıp yeniden deneyin.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon başlamadı. Mikrofonu kullanan veya bu telefonun sesini değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.dictation.unavailable": "Dikte şu anda yapılamıyor",
   "mobile.chat.dictation.languageUnsupported": "Ses tanıma, kullandığınız dili desteklemiyor.",
   "mobile.chat.dictation.serviceUnavailable": "Konuşma tanıma kapalı veya bu cihazda kullanılamıyor.",
@@ -16,6 +18,12 @@ export const messages = {
   "mobile.chat.dictation.busy": "Ses tanımayı şu an başka bir uygulama kullanıyor. Yeniden deneyin.",
   "mobile.chat.dictation.failed": "Ses tanıma çalışmadı. Yeniden deneyin.",
   "mobile.chat.dictation.noWords": "Hiçbir kelime tanınmadı. Yeniden deneyin.",
+  "mobile.chat.dictation.cancel": "Dikteyi iptal et",
+  "mobile.chat.dictation.phase.sending": "Gönderiliyor",
+  "mobile.chat.dictation.phase.waiting": "Gönderilmeyi bekliyor",
+  "mobile.chat.dictation.phase.failed": "Gönderilmedi",
+  "mobile.chat.dictation.phase.kept": "Taslak olarak saklandı",
+  "mobile.chat.dictation.phase.empty": "Hiçbir sözcük algılanmadı",
   "mobile.chat.dictation.modelLoadFailed":
     "Konuşma modeli yüklenemedi. Ayarlar > Ses bölümünde modeli kaldırıp yeniden indir.",
   "mobile.chat.dictation.elevenLabsPermission":
@@ -231,6 +239,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Adı daha kısa bir dosya seçin.",
   "mobile.chat.attachment.damaged": "Ek hasarlı. Yeniden seçin.",
   "mobile.chat.attachment.tooLarge": "{name} {limit}'tan daha büyük.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Bu telefonda bir mesajdaki dosyaların toplamı {limit} olabilir. Diğer dosyaları yeni bir mesajla gönderin.",
   "mobile.chat.attachment.cameraPermission": "Fotoğraf çekmek için Ayarlar'dan kameraya erişim izni verin.",
   "mobile.chat.attachment.cameraUnavailable": "Bu cihazda kamera yok.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -275,8 +285,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Mesaj gönderilmedi. Yeniden konuş.",
   "mobile.chat.liveVoice.offline": "Sunucu bağlı değil. Yeniden bağlandığında konuşma devam eder.",
   "mobile.chat.liveVoice.speakFailed": "Yanıt sesli okunamadı.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Hoparlör başlamadı. Bu telefonda ses çalan veya sesi değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.liveVoice.voiceNotReady": "Ayarlar > Ses bölümünden bir yanıt sesi seç.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Yanıt sesi hazır değil",
+  "mobile.chat.liveVoice.languageTitle": "Yanlış dil mi?",
+  "mobile.chat.liveVoice.languageBody":
+    "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
+  "mobile.chat.liveVoice.languageAction": "Dil seç",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Sesli konuşma başlatmak için Ayarlar > Ses bölümünden ses modelini indirin.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -285,6 +301,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "ElevenLabs anahtarında bir izin eksik. Ayarlar > Ses bölümünden kontrol et.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs için ağ bağlantısı gerekir.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "mobile.chat.liveVoice.voiceServerFailed": "Ses sunucunuz yanıtı okuyamadı. Ayarlar > Ses bölümünden kontrol edin.",
   "mobile.chat.liveVoice.gptUnsupported":
     "Bu sunucu GPT Live Voice'u desteklemiyor. Onu çalıştıran bilgisayarda OpenBot'u güncelleyin.",
@@ -427,6 +444,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Tek dosya",
   "mobile.chat.message.text": "Mesaj metni",
+  "mobile.chat.message.showFull": "Mesajın tamamını göster",
   "mobile.chat.message.addReaction": "Tepki ekle",
   "mobile.chat.message.react": "{emoji} ile tepki ver",
   "mobile.chat.message.moreEmoji": "Daha fazla emoji",
@@ -464,7 +482,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Görseller paylaşılamadı",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Birden çok görseli paylaşmak uygulamanın en son sürümünü gerektirir.",
   "mobile.chat.fileGallery.count": { one: "{count} dosya", other: "{count} dosya" },
-  "mobile.chat.fileGallery.seeAll": { one: "{count} dosyayı gör", other: "{count} dosyanın tümünü gör" },
   "mobile.chat.fileGallery.position": "{current} / {total}",
   "mobile.chat.fileGallery.options": "Dosya seçenekleri",
   "mobile.chat.fileGallery.downloadAll": "Tümünü indir",
@@ -568,6 +585,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
   "mobile.chat.outbox.sendNow": "Şimdi gönder",
   "mobile.chat.outbox.cancelSend": "Gönderme",
+  "mobile.chat.outbox.cancelTitle": "Bu mesaj gönderilmesin mi?",
+  "mobile.chat.outbox.cancelBody":
+    "Mesaj ve dosyaları bu telefondan silinir. Ardından onu bekleyen mesajlar gönderilebilir.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Sunucu bu mesajı almış olabilir. Mesaj yalnızca bu telefondan kaldırılır. Ardından onu bekleyen mesajlar gönderilebilir.",
   "mobile.chat.outbox.menuHint": "Bu mesajın seçeneklerini gösterir.",
   "mobile.chat.outbox.unconfirmed":
     "Onaylanmadı. Sohbeti kontrol edin, ardından düzenlemek veya iptal etmek için mesaja basılı tutun.",
@@ -582,6 +604,7 @@ export const messages = {
   "mobile.chat.reply.to": "Yanıtlanan: {text}",
   "mobile.chat.reply.attachment": "Eklenti",
   "mobile.chat.reply.unavailable": "Mesaja ulaşılamıyor",
+  "mobile.chat.reply.showOriginal": "Asıl mesajı göster",
   "mobile.chat.reply.stillWorking": "Hâlâ bunun üzerinde çalışıyor",
   "mobile.chat.question.inputRequired": "Girdi gerekiyor. {question}",
   "mobile.chat.activity.waitingForAnswer": "Cevabınız bekleniyor",
@@ -613,6 +636,23 @@ export const messages = {
   "mobile.chat.approval.skill.editsLost": "{files} içindeki düzenlemelerin kaybolacak.",
   "mobile.chat.approval.skill.keepEdits": "Düzenlemelerimi koru",
   "mobile.chat.approval.skill.remove": "Kaldır",
+  "mobile.chat.approval.workflow.createTitle": "{title} oluşturulsun mu?",
+  "mobile.chat.approval.workflow.changeTitle": "{title} değiştirilsin mi?",
+  "mobile.chat.approval.workflow.create": "İş akışı oluştur",
+  "mobile.chat.approval.workflow.approve": { one: "{count} değişikliği onayla", other: "{count} değişikliği onayla" },
+  "mobile.chat.approval.workflow.added": "Eklendi",
+  "mobile.chat.approval.workflow.changed": "Değişti",
+  "mobile.chat.approval.workflow.removed": "Kaldırıldı",
+  "mobile.chat.approval.workflow.before": "Önce:",
+  "mobile.chat.approval.workflow.after": "Sonra:",
+  "mobile.chat.approval.workflow.name": "Ad",
+  "mobile.chat.approval.workflow.connections": "Bağlantılar",
+  "mobile.chat.approval.workflow.layout": "Adım konumları",
+  "mobile.chat.approval.workflow.showAll": "Tüm değişiklikleri göster",
+  "mobile.chat.approval.workflow.showLess": "Daha az göster",
+  "mobile.chat.approval.workflow.schedule.hourly": "Her saat :{minute}'de",
+  "mobile.chat.approval.workflow.schedule.monthly": "Her ayın {day}. günü {time}",
+  "mobile.chat.approval.workflow.schedule.cron": "Cron {expression}",
   "mobile.chat.approval.retry": "Tekrar dene",
   "mobile.chat.approval.report.bugHeadline": "Bir hata mı buldun? Hadi düzeltelim.",
   "mobile.chat.approval.report.ideaHeadline": "Bir fikrin mi var? Hadi hayata geçirelim.",
@@ -631,6 +671,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Düşünüyor",
   "mobile.chat.activity.starting": "{provider} başlatılıyor…",
   "mobile.chat.activity.waitingForProvider": "{provider} bekleniyor…",
+  "mobile.chat.activity.backgroundWork": "Arka plan işi bekleniyor…",
   "mobile.chat.providerSilent": {
     one: "{provider} {count} dakikadır bir şey göndermedi.",
     other: "{provider} {count} dakikadır bir şey göndermedi.",
@@ -690,6 +731,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "İstekler sona erdi",
   "mobile.chat.queue.providerRestart": "{provider} yeniden başlatılması bekleniyor",
   "mobile.chat.queue.signIn": "{provider} oturumu bekleniyor",
+  "mobile.chat.queue.serverBusy": "Ana makinede boş bellek bekleniyor",
+  "mobile.chat.queue.turnLimit": "Ana makinede boş bir mesaj dizisi bekleniyor",
+  "mobile.chat.queue.agentBusy": "Bu ajanın diğer işi bekleniyor",
+  "mobile.chat.queue.oneTurn": "Ajanın diğer turu bekleniyor",
   "mobile.chat.queue.usageLimit": "Kullanım sınırına ulaşıldı",
   "mobile.chat.queue.usageLimitResets": "Kullanım sınırına ulaşıldı · {time} tarihinde sıfırlanır",
   "mobile.chat.providerSignIn.title": "{provider} oturumu açık değil",
@@ -698,6 +743,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "İşte",
   "mobile.chat.queue.replyState.replied": "Yanıtladı",
   "mobile.chat.queue.replyState.failed": "Tamamlanamadı",
+  "mobile.chat.queue.replyState.interrupted": "Yarıda kesildi",
   "mobile.chat.queue.repliesReadNext": "{name} yanıtları sırada okur.",
   "mobile.chat.queue.repliesWaitForAll": "{name}, tüm ekip arkadaşları bitirdiğinde yanıtları okur.",
   "mobile.chat.queue.repliesHide": "Bu listeyi gizle",
@@ -727,6 +773,8 @@ export const messages = {
   "mobile.chat.queue.keep": "Vazgeç",
   "mobile.chat.queue.editedElsewhere": "Bu mesajı başka bir cihaz düzenliyor.",
   "mobile.chat.queue.waitsForAgent": "Başka bir ajan bekleniyor",
+  "mobile.chat.queue.waitsForReport": "Geçerli rapordan sonra",
+  "mobile.chat.queue.waitsForReportReason": "Ajan şu anda bir rapor okuyor, bu yüzden mesaj kuyrukta bekler.",
   "mobile.chat.queue.waitsForRoutine": "Rutin bekleniyor",
   "mobile.chat.queue.waitsForRoutineReason": "Şu anda bir rutin çalışıyor, bu yüzden mesaj kuyrukta bekler.",
   "mobile.chat.queue.waitsForAgentReason":
@@ -811,10 +859,13 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Bir kez paylaş",
   "mobile.chat.healthRequest.save": "Bir kez kaydet",
   "mobile.chat.healthRequest.alwaysAllow": "Her zaman izin ver",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Bu rutine her zaman izin ver",
   "mobile.chat.healthRequest.decline": "Paylaşma",
   "mobile.chat.healthRequest.declineSave": "Kaydetme",
   "mobile.chat.healthRequest.alwaysAllowedRead": "Uygulamayı kullanırken bu ajan Sağlık verilerini sormadan okur.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Uygulamayı kullanırken bu ajan Sağlık’a sormadan kaydeder.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead": "Bu sohbet açıkken bu rutin Sağlık verilerini sormadan okur.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite": "Bu sohbet açıkken bu rutin Sağlık’a sormadan kaydeder.",
   "mobile.chat.healthRequest.askEveryTime": "Her seferinde sor",
   "mobile.chat.healthRequest.reading": "Sağlık okunuyor…",
   "mobile.chat.healthRequest.loading": "Sağlık isteği yükleniyor…",

@@ -21,6 +21,7 @@ const PLAYBACK_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5];
 
 export interface VideoPlayerProps {
   src: string | undefined;
+  poster?: string | undefined;
   label: string;
   durationSeconds?: number | undefined;
   autoplay?: boolean | undefined;
@@ -117,7 +118,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
     event.preventDefault();
     frame?.hidePopover();
   };
-  onCleanup(() => window.removeEventListener("keydown", onEscape));
+  onCleanup(() => {
+    window.removeEventListener("keydown", onEscape);
+    if (!video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video = undefined;
+  });
 
   return (
     <div
@@ -136,7 +144,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
         });
       }}
     >
-      <Show when={props.src}>
+      <Show
+        when={props.src}
+        fallback={
+          <Show when={props.poster}>
+            {(poster) => <img class="media-generation-poster" src={poster()} alt="" decoding="async" />}
+          </Show>
+        }
+      >
         {(url) => (
           <video
             ref={(element) => {
@@ -146,6 +161,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
             }}
             crossorigin={mediaCrossOrigin(url())}
             src={url()}
+            poster={props.poster}
             playsinline
             preload={props.preload ?? "metadata"}
             autoplay={props.autoplay}

@@ -43,7 +43,7 @@ import {
   type ProactivityActivity,
   switchActivity,
 } from "./activity";
-import { Assistance, acceptsSuggestion } from "./assistance";
+import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
   compactMail,
@@ -58,10 +58,12 @@ import { type AssistanceState, fingerprint, type Reservation, resetAt } from "./
 import { applyCalendar, CALENDAR_WINDOW, checkCalendarsNow, deferCalendar } from "./calendar";
 import { statedTimeWithinSevenDays } from "./date-evidence";
 import {
+  alertNear,
   alertsOn,
   attentionOf,
   changeTimezone,
   DAY,
+  deadlineNear,
   delivery,
   digestSize,
   editEntry,
@@ -87,6 +89,7 @@ import {
   freePlaces,
   hasRoom,
   makeRoom,
+  mentionsPlan,
   mergeReview,
   Review,
   type Reviewer,
@@ -97,11 +100,14 @@ import {
   shownItems,
 } from "./review";
 import {
+  agentAnswer,
   applyPull,
   awaitsRetry,
   canReviewText,
   chatContext,
+  chatRows,
   chatSignal,
+  currentMail,
   deferMailCheck,
   deferSignals,
   enqueue,
@@ -114,6 +120,7 @@ import {
   mailboxLabels,
   mailSignal,
   messageOwner,
+  PROACTIVE_TURN_PREFIX,
   recentSignals,
   recordReview,
   reviewDelay,
@@ -160,8 +167,9 @@ export interface FollowUpsOptions {
   post?(agentId: string, message: ConversationMessage): string | null;
   turn?(agentId: string, ref: ReminderReference, current: () => boolean): Effect.Effect<boolean, unknown>;
   busy?(agentId: string): boolean;
-  spare(agentId: string): boolean;
+  spare(agentId: string, besideWork?: boolean): boolean;
   chatSenders?(agentId: string): readonly (string | undefined)[];
+  chatTexts?(agentId: string): readonly { sender: string | undefined; text: string }[];
   redact(text: string): string;
   arm(): void;
   failed(): void;
@@ -196,12 +204,13 @@ const POST_CONTEXT = 2 * DAY;
 const CONCURRENT_MEMBERS = 2;
 const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
 const LATER_PAGES = 10;
+const CHAT_PAGE = 100;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
 const CONTEXT_MESSAGES = 10;
 type RetriedSources = Record<"sources" | "later", ReviewInput["sources"]>;
 const byteLength = (texts: readonly string[]) => texts.reduce((total, text) => total + Buffer.byteLength(text), 0);
-const withoutAgentMessage = ({ agentMessage: _, ...source }: ReviewInput["sources"][number]) => source;
+const withoutAgentText = ({ agentMessage: _, agentAnswer: __, ...source }: ReviewInput["sources"][number]) => source;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -256,6 +265,7 @@ export class FollowUps implements RoutineDueSource {
   readonly #observers = new Set<ActivityListener>();
   readonly #now: () => number;
   readonly #running = new Set<string>();
+  readonly #turnEndWaits = new Map<string, Map<string, string>>();
   readonly #reviewing = new Set<string>();
 
   constructor(private readonly options: FollowUpsOptions) {
@@ -268,7 +278,9 @@ export class FollowUps implements RoutineDueSource {
       allowed: (id, agentId) => this.#canChat(id, agentId),
       reviewing: (id) => this.#reviewing.has(id),
       holding: (id, agentId) => this.#holding(id)(agentId),
+      waitForTurnEnd: (id, agentId, retryAt) => this.#waitForTurnEnd(id, agentId, retryAt),
       messages: (id, agentId, ids) => this.#messages(id, agentId, ids),
+      chatSince: (id, agent, messageId) => this.#chatSince(id, agent, messageId),
       emit: (id, state, alert, posts) => {
         this.#emit(id, state, alert, posts, alert ? ASSISTANCE_CAPABILITY : undefined);
         if (alert || posts.length)
@@ -349,6 +361,15 @@ export class FollowUps implements RoutineDueSource {
         return settings?.agentId !== agentId || settings.contact;
       },
       chatting: this.#holding(memberId),
+      namedInWork: ({ agentId, title, evidence }: FollowUpEntry["item"]) => {
+        const senders = this.#senders(memberId);
+        return (this.options.chatTexts?.(agentId) ?? []).some(
+          ({ sender, text }) =>
+            senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) &&
+            !separateReferences(evidence, text) &&
+            mentionsPlan(title, text),
+        );
+      },
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
         if (signal.result) return !signal.retryAt && !waitsForChat(signal, state.pending);
         if (awaitsRetry(signal)) return false;
@@ -405,7 +426,36 @@ export class FollowUps implements RoutineDueSource {
     return (
       this.#canChat(memberId, agentId) &&
       this.options.sources?.soleViewer?.(memberId, agentId) === true &&
-      this.options.busy?.(agentId) !== true
+      this.options.busy?.(agentId) !== true &&
+      !this.#chatting(memberId)(agentId)
+    );
+  }
+
+  #waitForTurnEnd(memberId: string, agentId: string, retryAt: string): void {
+    const waits = this.#turnEndWaits.get(agentId) ?? new Map<string, string>();
+    waits.set(memberId, retryAt);
+    this.#turnEndWaits.set(agentId, waits);
+  }
+
+  #besideWork(
+    memberId: string,
+    state: FollowUpState,
+    agentId: string,
+    sources: ReviewInput["sources"],
+    now: number,
+  ): boolean {
+    if (!alertsOn(state) || !this.#deliveryChecks(memberId, state).canContact(agentId)) return false;
+    const { timezone } = state.settings;
+    return (
+      state.items.some(
+        (entry) => entry.item.agentId === agentId && entry.item.source === "chat" && alertNear(entry, state, now),
+      ) ||
+      sources.some(({ signal, text }) => {
+        if (signal.result) return false;
+        const time = statedTimeWithinSevenDays(text, localTime(Date.parse(signal.at), timezone).slice(0, 10));
+        const due = time && followUpInstant(time, timezone);
+        return !!due && deadlineNear(Date.parse(due), state, now);
+      })
     );
   }
 
@@ -486,9 +536,11 @@ export class FollowUps implements RoutineDueSource {
       if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
         const all = [...sources, ...later];
         if (later.length > LATER_MESSAGES || byteLength(all.map(({ text }) => text)) > REVIEW_BYTES) return null;
-        const context = all.map(({ text, agentMessage = "" }) => text + agentMessage);
+        const context = all.map(
+          ({ text, agentMessage = "", agentAnswer }) => text + agentMessage + (agentAnswer?.text ?? ""),
+        );
         if (byteLength(context) <= REVIEW_BYTES) return { sources, later };
-        return { sources: sources.map(withoutAgentMessage), later: later.map(withoutAgentMessage) };
+        return { sources: sources.map(withoutAgentText), later: later.map(withoutAgentText) };
       }
       anchor = { type: "before", cursor: pageInfo.olderCursor };
     }
@@ -502,6 +554,24 @@ export class FollowUps implements RoutineDueSource {
     const anchor: ConversationPageAnchor = { type: "before", cursor };
     const page = database.readConversationPage(id, threadId, anchor, CONTEXT_MESSAGES, { history: "cursor" });
     return chatContext(message, page.messages, redact);
+  }
+
+  #chatSince(memberId: string, { id, threadId }: AgentSummary, messageId: string) {
+    const { database, redact } = this.options;
+    let messages: ConversationMessage[] = [];
+    let anchor: ConversationPageAnchor = { type: "latest" };
+    for (let page = 0; threadId && page < LATER_PAGES; page++) {
+      const read = database.readConversationPage(id, threadId, anchor, CHAT_PAGE, { history: "cursor" });
+      messages = [...read.messages, ...messages];
+      const start = messages.findIndex((message) => message.id === messageId);
+      if (start >= 0) {
+        messages = messages.slice(start);
+        break;
+      }
+      if (!read.pageInfo.olderCursor) break;
+      anchor = { type: "before", cursor: read.pageInfo.olderCursor };
+    }
+    return chatRows(messages, this.#senders(memberId), redact);
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -1358,6 +1428,7 @@ export class FollowUps implements RoutineDueSource {
     replyTo?: string | null,
   ): string | null {
     let guidance: string | null = null;
+    let postedDrafts: string | null = null;
     this.#background(() => {
       const memberId = senderId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
       const agent = this.options.agent(agentId);
@@ -1372,9 +1443,9 @@ export class FollowUps implements RoutineDueSource {
       if (!stored && this.options.sources.canStart?.(memberId) === false) return;
       const state = stored ?? initialState(this.options.timezone?.());
       if (!state.settings.enabled || (state.settings.agentIds && !state.settings.agentIds.includes(agentId))) return;
-      guidance =
-        this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo) ??
-        this.#postContext(memberId, state, agentId, threadId, text, replyTo);
+      const answer = this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo);
+      if (!answer && !replyTo) postedDrafts = this.#assistance.postedDrafts(memberId, state, agentId, threadId, text);
+      guidance = answer ?? this.#postContext(memberId, state, agentId, threadId, text, replyTo);
       if (guidance || !canReviewText(text)) return;
       if (highPriority(text)) guidance = this.#proactivityNote(memberId, state, agent, text);
       const providerKey = reviewProviderKey(agent);
@@ -1439,7 +1510,7 @@ export class FollowUps implements RoutineDueSource {
         .filter(Boolean)
         .join(" ");
     });
-    return guidance;
+    return [postedDrafts, guidance].filter((note) => note !== null).join("\n") || null;
   }
 
   completed(agentId: string, messages: readonly ConversationMessage[]): void {
@@ -1486,6 +1557,23 @@ export class FollowUps implements RoutineDueSource {
           (primary && !smart.settings.contact ? normal : reviewBeforeAlert(open, state, now, normal));
         const queued = enqueue(state, inputs, now, { delay, priority });
         if (queued !== state) this.#save(memberId, queued);
+      }
+    });
+  }
+
+  turnEnded(agentId: string): void {
+    const waits = this.#turnEndWaits.get(agentId);
+    if (!waits || this.options.busy?.(agentId)) return;
+    this.#turnEndWaits.delete(agentId);
+    this.#background(() => {
+      for (const [memberId, retryAt] of waits) {
+        const state = this.options.sources?.active(memberId) ? this.#stored(memberId) : null;
+        if (!state?.settings.enabled) continue;
+        const pending = state.pending.map((signal) =>
+          signal.agentId === agentId && signal.retryAt === retryAt ? { ...signal, retryAt: undefined } : signal,
+        );
+        const reviewAt = reviewSchedule(pending, iso(this.#now())).next;
+        this.#save(memberId, { ...state, pending, reviewAt }, false);
       }
     });
   }
@@ -1889,7 +1977,7 @@ export class FollowUps implements RoutineDueSource {
             .map((item) => {
               if (results.has(item.id)) {
                 if (!item.draft || shown.length > 1) return item.reason;
-                const message = `${item.reason}\n\n> ${item.draft.replaceAll("\n", "\n> ")}`;
+                const message = withQuotedDraft(item.reason, item.draft);
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);
@@ -1908,7 +1996,7 @@ export class FollowUps implements RoutineDueSource {
           : "";
       const body = this.options.redact(text).trim();
       if (!body || (local && (body.length > 700 || !safeOfferText(body))) || !allowed()) continue;
-      const turnId = `proactive-${randomUUID()}`;
+      const turnId = `${PROACTIVE_TURN_PREFIX}${randomUUID()}`;
       const at = iso(this.#now());
       const threadId = post(agentId, {
         id: turnId,
@@ -2003,7 +2091,8 @@ export class FollowUps implements RoutineDueSource {
             item: { ...other.item, state: "done", updatedAt: iso(now), pinned: false, snoozedUntil: null },
           },
         ];
-      return [{ ...other, verifyAt: iso(now + HOUR), verificationFailed: failed }];
+      const mail = failed ? other.mail : currentMail(other.mail, checked.success);
+      return [{ ...other, mail, verifyAt: iso(now + HOUR), verificationFailed: failed }];
     });
     this.#save(
       memberId,
@@ -2119,6 +2208,7 @@ export class FollowUps implements RoutineDueSource {
     const keys = new Set(batch.map(signalKey));
     const known = new Set(state.pending.map(signalKey));
     let incoming: Extract<MailCheck, { kind: "pending" }> | null = null;
+    let mailRef = first.mail;
     const inputs: ReviewInput["sources"][number][] = [];
     if (first.mail) {
       const mail = yield* Effect.result(sources.readMail(first.mail, primary || watching));
@@ -2128,9 +2218,10 @@ export class FollowUps implements RoutineDueSource {
       if (Result.isFailure(mail)) return this.#save(memberId, deferSignals(state, keys, this.#now(), "mail"), false);
       if (mail.success.kind === "pending") {
         incoming = mail.success;
+        mailRef = currentMail(first.mail, incoming);
         const source = primary ? compactMail(incoming) : incoming;
         inputs.push({
-          signal: first,
+          signal: { ...first, mail: mailRef },
           text: this.options.redact(source.text).slice(0, 4000),
           truncated: primary && source.truncated === true,
         });
@@ -2138,6 +2229,8 @@ export class FollowUps implements RoutineDueSource {
     } else {
       const messages = read(batch.map((signal) => signal.messageId));
       const ordered = new Map(messages.map((message) => [message.id, message]));
+      const oldest = !first.result && batch.find((signal) => ordered.has(signal.messageId));
+      const chat = oldest ? this.#chatSince(memberId, agent, oldest.messageId) : [];
       for (const signal of batch) {
         const message = ordered.get(signal.messageId);
         if (!message) continue;
@@ -2147,7 +2240,7 @@ export class FollowUps implements RoutineDueSource {
           signal,
           text: text.slice(0, 1800),
           truncated: text.length > 1800,
-          ...(first.result ? {} : this.#chatContext(agent, message)),
+          ...(first.result ? {} : { ...this.#chatContext(agent, message), ...agentAnswer(chat, message.id) }),
         });
       }
     }
@@ -2199,6 +2292,7 @@ export class FollowUps implements RoutineDueSource {
       now,
       sources: selected,
       readsMail: mailPairs(state).some((source) => source.agentId === agentId),
+      besideWork: !first.mail && this.#besideWork(memberId, state, agentId, inputs, now),
       current: () => !!permitted(),
       open: first.mail
         ? []
@@ -2220,10 +2314,10 @@ export class FollowUps implements RoutineDueSource {
     };
     if (first.result && !input.open.some((item) => selected.some(({ text }) => concernsItem(item, text))))
       return this.#save(memberId, consume(state, null), false);
-    if (watching && first.mail && incoming) {
+    if (watching && mailRef && incoming) {
       const id = matchingReply(state, first, incoming, this.#now());
       if (id) {
-        const checked = yield* Effect.result(sources.readMail(first.mail, true));
+        const checked = yield* Effect.result(sources.readMail(mailRef, true));
         const latest = permitted();
         if (!latest) return;
         if (Result.isFailure(checked))
@@ -2289,8 +2383,11 @@ export class FollowUps implements RoutineDueSource {
       const checked = result ? recordReview(state, first, now, items !== state.items) : state;
       return this.#save(memberId, consume({ ...checked, items }, null), false);
     }
-    if (!this.options.spare(agentId))
-      return this.#save(memberId, deferSignals(state, keys, this.#now(), "capacity"), false);
+    if (!this.options.spare(agentId, input.besideWork)) {
+      const time = this.#now();
+      this.#save(memberId, deferSignals(state, keys, time, "capacity"), false);
+      return this.#waitForTurnEnd(memberId, agentId, iso(time + MINUTE));
+    }
     const { day, reviews } = reviewActivity(state, now);
     this.#save(memberId, { ...state, day, reviews: reviews + 1, reviewAt: iso(now + HOUR) }, false);
     const { response, hold, checkModel } = yield* this.#review(memberId, input);
@@ -2321,8 +2418,8 @@ export class FollowUps implements RoutineDueSource {
       });
       return this.#save(memberId, deferSignals(latest, keys, this.#now(), "provider"), false);
     }
-    if (first.mail && mailKey && response.success.items.length) {
-      const confirmed = yield* Effect.result(sources.readMail(first.mail));
+    if (mailRef && mailKey && response.success.items.length) {
+      const confirmed = yield* Effect.result(sources.readMail(mailRef));
       latest = permitted();
       if (!latest) return;
       if (Result.isFailure(confirmed))

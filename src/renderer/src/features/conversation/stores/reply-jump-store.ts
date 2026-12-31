@@ -1,7 +1,7 @@
 import type { AgentMessage } from "@openbot/ui/data";
 import { preferredMessageScrollBehavior } from "@openbot/ui/features/conversation/MessageNavigation";
 import type { VirtualItem } from "@tanstack/virtual-core";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 import type { ConversationProps } from "../conversation-types";
 
 const ROW_WAIT_FRAMES = 30;
@@ -15,6 +15,7 @@ export interface ReplyJumpStoreDeps {
   scrollElement: () => HTMLDivElement | undefined;
   timelineIndexById: () => ReadonlyMap<VirtualItem["key"], number>;
   scrollToIndex: (index: number) => void;
+  openFoldedReport: (messageId: string) => void;
   setStickToLatest: (value: boolean) => void;
 }
 
@@ -25,15 +26,26 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
   const [loadingReplyId, setLoadingReplyId] = createSignal<string | null>(null);
   const [unavailableReplyId, setUnavailableReplyId] = createSignal<string | null>(null);
   let jumping = false;
+  let returnVisibilityFrame: number | undefined;
+
+  const cancelReturnVisibility = () => {
+    if (returnVisibilityFrame !== undefined) {
+      cancelAnimationFrame(returnVisibilityFrame);
+      returnVisibilityFrame = undefined;
+    }
+  };
 
   createEffect(
     () => deps.props.agent?.id,
     () => {
+      cancelReturnVisibility();
       setReturnReplyId(null);
       setLoadingReplyId(null);
       setUnavailableReplyId(null);
     },
   );
+
+  onCleanup(cancelReturnVisibility);
 
   function messageElement(id: string): HTMLElement | undefined {
     const escaped = CSS.escape(id);
@@ -101,6 +113,11 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     });
   }
 
+  function openFoldedReport(id: string): void {
+    deps.openFoldedReport(id);
+    flush();
+  }
+
   const isOpen = (agentId: string | undefined) => deps.props.agent?.id === agentId;
 
   async function reveal(
@@ -109,6 +126,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     agentId: string | undefined,
   ): Promise<HTMLElement | undefined> {
     deps.setStickToLatest(false);
+    openFoldedReport(id);
     let row = await findRow(id);
     if (!isOpen(agentId)) return undefined;
     if (!row && deps.props.onOpenSearchMessage) {
@@ -116,6 +134,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
       try {
         await deps.props.onOpenSearchMessage(id);
         await nextFrame();
+        openFoldedReport(id);
         row = await findRow(id);
       } finally {
         setLoadingReplyId(null);
@@ -177,7 +196,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     } finally {
       jumping = false;
     }
-    updateReturnVisibility();
+    checkReturnVisibility();
   }
 
   async function returnToReply(): Promise<void> {
@@ -201,8 +220,8 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     if (replyId) focusQuote(replyId);
   }
 
-  function updateReturnVisibility(): void {
-    const replyId = returnReplyId();
+  function checkReturnVisibility(): void {
+    const replyId = untrack(returnReplyId);
     const element = deps.scrollElement();
     if (!replyId || jumping || !element) return;
     const row = rowElement(replyId);
@@ -212,6 +231,15 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     if (rowBounds.bottom > bounds.top + ROW_SEEN_INSET_PX && rowBounds.top < bounds.bottom - ROW_SEEN_INSET_PX) {
       setReturnReplyId(null);
     }
+  }
+
+  function updateReturnVisibility(): void {
+    if (!untrack(returnReplyId) || jumping) return;
+    if (returnVisibilityFrame !== undefined) return;
+    returnVisibilityFrame = requestAnimationFrame(() => {
+      returnVisibilityFrame = undefined;
+      checkReturnVisibility();
+    });
   }
 
   function referenceState(reply: AgentMessage | undefined, referenced: AgentMessage | undefined) {
