@@ -17,6 +17,7 @@ const CODE_PROMPT_SENDS_IDS = new Map([
 ]);
 const LATE_READ_PROMPTS = new Set(["old step", "old answer", "open answer", "fast reply on an old CLI"]);
 const LATE_CHUNK_MS = 1_300;
+const RECOVERY_MS = 2_000;
 const readingLate = new Map<string, string>();
 const SUBAGENT_CHAT_ID = "bfd7243b-548d-4f0d-846e-391aaf46b57d";
 const sessionCwds = new Map<string, string>();
@@ -244,6 +245,20 @@ serveFakeAcpAgent(
         }
         if (text.startsWith("more")) {
           open.set(sessionId, request);
+          return;
+        }
+        if (text.startsWith("then ")) {
+          open.set(sessionId, request);
+          peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
+          if (text === "then answer") peer.say(sessionId, "The answer to the message.");
+          peer.say(sessionId, "\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n");
+          if (text === "then recover")
+            setTimeout(() => {
+              open.delete(sessionId);
+              runReadCommand(peer, sessionId, "recovered");
+              peer.say(sessionId, "It works again.");
+              answer(peer, request);
+            }, RECOVERY_MS);
           return;
         }
         peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });

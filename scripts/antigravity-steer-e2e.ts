@@ -65,6 +65,7 @@ interface Report {
   afterTurn?: { refused: string; prompts: number };
   waitingOnUser?: { refused: string; prompts: number; reply: string; status: string | null };
   processExit?: { unread: string[]; duringAnswer: string[]; read: string[] };
+  failedRun?: Record<string, { status: string | null; error: string | null; unread: string[]; cancels: number }>;
   refusedByCli?: { refused: string; cliRefusals: number; reply: string; status: string | null };
   oldCli?: { refused: string; prompts: number; status: string | null };
   heldWork?: { status: string | null; releasable: boolean | undefined; closedSessions: number; daemonRuns: boolean };
@@ -312,7 +313,41 @@ async function steersUnreadAtExit(name: string, prompt: string, text: string): P
   return unread;
 }
 
+async function failedRunAfterSteer(text: string) {
+  const { client, log } = await open(`failed-run-${text.replaceAll(" ", "-")}`, {});
+  client.start();
+  const thread = await startThread(client, { cwd: root });
+  const unread: string[] = [];
+  let error: string | null = null;
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    if (method === "error") error = getString(params, "message");
+    const turn = method === "turn/completed" ? getRecord(params, "turn") : null;
+    if (isRecord(turn) && Array.isArray(turn.unreadSteers)) unread.push(...turn.unreadSteers.map(String));
+  });
+  const turn = await startTurn(client, thread, log, "work");
+  assert.equal(await steer(client, thread, turn.id, text), turn.id);
+  const { status } = await turn.done;
+  const cancels = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "cancel").length;
+  const next = await (await startTurn(client, thread, log, "hello")).done;
+  assert.equal(next.status, "completed", "The chat must work after the failed turn.");
+  return { status, error, unread, cancels };
+}
+
 try {
+  const [failed, answered, recovered] = await Promise.all([
+    failedRunAfterSteer("then fail"),
+    failedRunAfterSteer("then answer"),
+    failedRunAfterSteer("then recover"),
+  ]);
+  report.failedRun = { failed, answered, recovered };
+  assert.equal(failed.status, "failed", "A failed request must end the turn when the CLI leaves the prompt open.");
+  assert.match(failed.error ?? "", /invalid argument/iu, "The turn must name the failure.");
+  assert.deepEqual(failed.unread, ["delivery-then fail"], "The unread message must run again.");
+  assert.equal(failed.cancels, 1, "The CLI must get one cancel for the open prompt.");
+  assert.equal(answered.status, "failed");
+  assert.deepEqual(answered.unread, [], "A message that Gemini answered must not run again.");
+  assert.equal(recovered.cancels, 0, "A CLI that continues after a failure text must keep its turn.");
   const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
     steersUnreadAtExit("exit-unread", "work", "more context"),
     steersUnreadAtExit("exit-during-answer", "long report", "shorter"),
