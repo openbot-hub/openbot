@@ -149,6 +149,32 @@ function addLicenseSeats(database: DatabaseSync, ownerId: string, emails: readon
   for (const [index, email] of emails.entries()) insert.run(ownerId, index + 1, email, Date.now());
 }
 
+function addTransferOffer(
+  database: DatabaseSync,
+  offer: { readonly fromUserId: string; readonly toEmail: string; readonly toUserId?: string; readonly status: string },
+) {
+  database
+    .prepare(
+      `INSERT INTO remote_owner_transfers(transfer_id, host_id, from_user_id, to_email, to_user_id, status, created_at,
+         expires_at, updated_at)
+       VALUES (?1, ?1, ?2, ?3, ?4, ?5, 1, ?6, 1)`,
+    )
+    .run(
+      `${offer.status}-${offer.toEmail}`,
+      offer.fromUserId,
+      offer.toEmail,
+      offer.toUserId ?? null,
+      offer.status,
+      Date.now() + DELAY_MS,
+    );
+}
+
+function transferOffers(database: DatabaseSync, toEmail: string) {
+  return database
+    .prepare("SELECT status, from_user_id, to_user_id FROM remote_owner_transfers WHERE to_email = ? ORDER BY status")
+    .all(toEmail);
+}
+
 function licenseSeats(database: DatabaseSync) {
   return database.prepare("SELECT owner_user_id, seat, email FROM license_seats ORDER BY owner_user_id, seat").all();
 }
@@ -499,6 +525,13 @@ try {
     addLicenseSeats(database, leaver.userId, [emails.leaver, emails.stayer]);
     addLicenseSeats(database, stayer.userId, [emails.stayer, emails.leaver, "other@rows.example.com"]);
     const seatsBefore = licenseSeats(database);
+    for (const toEmail of [emails.leaver, emails.stayer]) {
+      const toUserId = toEmail === emails.leaver ? leaver.userId : stayer.userId;
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "pending" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "declined" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, toUserId, status: "accepted" });
+    }
+    const stayerOffers = transferOffers(database, emails.stayer);
     const before = accountRowCounts(database, leaver.userId);
     const creditsBefore = referralCredits(database, leaver.userId);
     const run = await tick(await dueDeletion(leaver.token));
@@ -518,6 +551,24 @@ try {
             seatsBefore.filter((seat) => seat.owner_user_id === stayer.userId && seat.email !== emails.leaver),
           ),
       { seatsBefore, seatsAfter },
+    );
+    const clearedOffers = transferOffers(database, `deleted-${leaver.userId}@deleted.openbot.invalid`);
+    check(
+      "a deletion replaces the email in the server transfer offers to the account, cancels the open one and keeps the accepted one",
+      transferOffers(database, emails.leaver).length === 0 &&
+        JSON.stringify(clearedOffers) ===
+          JSON.stringify([
+            { status: "accepted", from_user_id: inviter.userId, to_user_id: leaver.userId },
+            { status: "cancelled", from_user_id: inviter.userId, to_user_id: null },
+            { status: "declined", from_user_id: inviter.userId, to_user_id: null },
+          ]),
+      clearedOffers,
+    );
+    check(
+      "a deletion keeps the server transfer offers to another account",
+      stayerOffers.length === 3 &&
+        JSON.stringify(transferOffers(database, emails.stayer)) === JSON.stringify(stayerOffers),
+      stayerOffers,
     );
     check(
       "a deletion keeps the same rows of another account",
