@@ -567,6 +567,8 @@ import type { HostModelVisibilityCalls } from "../settings/provider-model-visibi
 import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache";
 import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
+import { type AppSettingLinkId, type AppSettingOpener, appSettingLinkTarget } from "../settings/setting-link-targets";
+import { spotlightSettingsRow } from "../settings/settings-row-reveal";
 import { createSettingsShortcut } from "../settings/settings-shortcut";
 import { createOpenAnswerDrafts, createOpenRequests } from "../sidebar/open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
@@ -596,7 +598,7 @@ import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/w
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { createWrappedController } from "../wrapped/wrapped-controller";
-import type { WebAccountSettingsTab } from "./WebAccountSettings";
+import type { WebAccountSettingsTab, WebSettingRowRequest } from "./WebAccountSettings";
 import { WebAgentSettings } from "./WebAgentSettings";
 import { WebChannel } from "./WebChannel";
 import { WebConnectComputer } from "./WebConnectComputer";
@@ -725,7 +727,7 @@ type WebWorkspaceProps = {
 
 const WebAccountSettings = lazy(() => import("./WebAccountSettings"));
 
-const WEB_PREFERENCE_SETTINGS: ReadonlySet<string> = new Set([
+const WEB_PREFERENCE_SETTINGS: ReadonlySet<AppSettingLinkId> = new Set<AppSettingLinkId>([
   "general.send-shortcut",
   "general.sort-chats",
   "general.agent-steps",
@@ -734,15 +736,17 @@ const WEB_PREFERENCE_SETTINGS: ReadonlySet<string> = new Set([
   "general.analytics",
   "appearance.theme",
   "appearance.language",
-  "appearance.interface-size",
-  "appearance.interface-font",
-  "appearance.code-font",
   "appearance.chat-color",
   "appearance.bubble-style",
   "appearance.chat-background",
   "appearance.chat-backdrop",
+  "notifications.rules",
   "notifications.task-sound",
   "notifications.action-sounds",
+  "voice.codex-live",
+  "voice.gemini-live",
+  "voice.preferred-languages",
+  "voice.talk-key",
 ]);
 
 export function WebWorkspace(props: WebWorkspaceProps) {
@@ -1336,23 +1340,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let keyboardFocusNonce = 0;
   const [followUpsFocusRequest, setFollowUpsFocusRequest] = createSignal<number | null>(null);
   let followUpsFocusNonce = 0;
-  const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
-  let liveVoiceFocusNonce = 0;
-  const [accountTabFocusRequest, setAccountTabFocusRequest] = createSignal<{
-    tab: WebAccountSettingsTab;
-    nonce: number;
-  } | null>(null);
-  let accountTabFocusNonce = 0;
+  const [accountRowRequest, setAccountRowRequest] = createSignal<WebSettingRowRequest | null>(null);
+  let accountRowNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
-    setLiveVoiceFocusRequest(null);
-    setAccountTabFocusRequest(null);
+    setAccountRowRequest(null);
   });
-  function openAccountSettingsTab(tab: WebAccountSettingsTab): void {
-    setAccountTabFocusRequest({ tab, nonce: ++accountTabFocusNonce });
+  function openAccountSettingsRow(row: Omit<WebSettingRowRequest, "nonce">): void {
+    setAccountRowRequest({ ...row, nonce: ++accountRowNonce });
     openAccountSettings();
   }
   function openNotificationSettings(serverId: string): void {
@@ -2197,6 +2195,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return hostId ? chatLinkCopy(hostId, agentTemplateShareOrigin(window.location.origin)) : undefined;
   });
   const [billingOpen, setBillingOpen] = createSignal(false);
+  const [billingRowRequest, setBillingRowRequest] = createSignal<Omit<WebSettingRowRequest, "tab" | "nonce"> | null>(
+    null,
+  );
+  createEffect(
+    () => (billingOpen() ? billingRowRequest() : null),
+    (request) => {
+      if (request) return spotlightSettingsRow(document.body, request, request.suggestedBy);
+    },
+  );
+  createEffect(billingOpen, (open) => {
+    if (!open) setBillingRowRequest(null);
+  });
   const [licenseStart, setLicenseStart] = createSignal<{ order: PricingOrder | null } | null>(null);
   const billingCalls = createWebBillingCalls(props.accountFetch);
   const billing = createBillingStore(() => billingCalls, billingOpen);
@@ -4284,32 +4294,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       openAccountSettings();
     },
   });
-  const openLiveVoiceSettings = () => {
-    setLiveVoiceFocusRequest(++liveVoiceFocusNonce);
-    openAccountSettings();
-  };
-  const webSettingOpener = (id: string) => {
-    if (
-      id === "voice.codex-live" ||
-      id === "voice.gemini-live" ||
-      id === "voice.preferred-languages" ||
-      id === "voice.talk-key"
-    )
-      return openLiveVoiceSettings;
-    if (id === "keyboard.shortcuts") return openKeyboardSettings;
+  const webSettingOpener: AppSettingOpener = (id, suggestedBy) => {
+    const anchor = appSettingLinkTarget(id, undefined).row;
+    const openRow = (tab: WebAccountSettingsTab) => () => openAccountSettingsRow({ tab, anchor, suggestedBy });
+    if (id === "keyboard.shortcuts") return openRow("keyboard");
     if (id === "profile.account" || id === "profile.sessions" || id === "profile.delete-account")
-      return () => openAccountSettingsTab("profile");
-    if (id === "referral.invite") return () => openAccountSettingsTab("referral");
+      return openRow("profile");
+    if (id === "referral.invite") return openRow("referral");
     if (id === "billing.plans" || id === "billing.license" || id === "billing.credits")
-      return () => setBillingOpen(true);
-    if (id === "notifications.rules") {
-      const serverId = server()?.id;
-      return serverId ? () => openNotificationSettings(serverId) : () => openAccountSettingsTab("preferences");
-    }
-    if (WEB_PREFERENCE_SETTINGS.has(id)) return () => openAccountSettingsTab("preferences");
+      return () => {
+        setBillingRowRequest({ anchor, suggestedBy });
+        setBillingOpen(true);
+      };
+    if (WEB_PREFERENCE_SETTINGS.has(id)) return openRow("preferences");
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
-    return () => followUps.search()?.open();
+    return () => {
+      const search = followUps.search();
+      if (!search) return;
+      search.open();
+      openRow("proactivity")();
+    };
   };
   const railPage = (): PageRailPage | null => {
     const current = page();
@@ -5322,8 +5327,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         notificationFocusRequest={notificationFocusRequest()}
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
-                        liveVoiceFocusRequest={liveVoiceFocusRequest()}
-                        tabFocusRequest={accountTabFocusRequest()}
+                        rowRequest={accountRowRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}

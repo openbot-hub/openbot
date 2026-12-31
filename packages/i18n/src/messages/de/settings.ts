@@ -539,8 +539,9 @@ export const messages = {
   "settings.glide.model.description":
     "Glide verwendet ein Modell auf dem aktiven Server. Du brauchst keinen Chat-Agenten.",
   "settings.glide.model.automatic": "Automatisch",
-  "settings.glide.fastMode.title": "Schnellmodus",
-  "settings.glide.fastMode.description": "Das Modell antwortet früher und verbraucht mehr Nutzung deines Plans.",
+  "settings.glide.speed.title": "Geschwindigkeit",
+  "settings.glide.speed.description":
+    "Eine höhere Geschwindigkeit antwortet früher und verbraucht mehr Nutzung deines Plans.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Diktiere Text per Kurzbefehl in jede App auf diesem Computer.",
   "settings.wisper.enable.title": "Wisper aktivieren",

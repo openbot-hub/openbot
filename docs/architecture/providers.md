@@ -2784,6 +2784,12 @@ A plan can serve models that the first account's does not, so the account check 
 account's entry, with the models an admin turned off left out, and then these. `updateAgent` accepts a model
 of the agent's account. A failed list keeps the last one. `provider-accounts-v1` does not carry it;
 `provider-account-models-v1` does, so the web client, a joined desktop and mobile show these models for the account.
+An added Claude account can also list fewer models than the catalogue, for example with a gateway of its own (#46630).
+`accountListsComplete` marks a provider whose account lists are complete. `missingAccountModels` then gives the
+catalogue's models that the account does not list, and the row carries them as `missingModels`: the pickers and the backup
+models leave them out, `updateAgent` refuses a new choice of one, and an account pool uses an account that has the model.
+An agent keeps a model that it has already. A list that was not read, a gateway list that is still awaited, and a
+model that the catalogue got more than one minute after the account's last read hide nothing.
 For a model that the catalogue also lists, the row carries the account's speeds as `modelSpeeds`
 (`provider-account-speeds-v1` on a joined server), because a plan can have Ultrafast when the first
 account's plan does not (#7775). The speed menu uses them for the agent's account, also in an account pool.

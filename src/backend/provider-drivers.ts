@@ -776,6 +776,7 @@ interface ProviderModelCatalog {
   readonly relistWhileRunning?: true;
   readonly listFixedAtStart?: true;
   readonly accountListsFollowCli?: true;
+  readonly accountListsComplete?: true;
   readonly listFollowsProgram?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
@@ -1153,6 +1154,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       modelFields: serviceTierFields,
       relistWhileRunning: true,
       accountListsFollowCli: true,
+      accountListsComplete: true,
       listFollowsProgram: true,
     },
     resolveCli: resolveClaudeCli,
@@ -1302,7 +1304,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             ...openCodeWindowsDirectCommandsEnv(cli.executable, processEnv),
             ...openCodeAgentDefaultsEnv(
               context.providerStateDirectory,
-              { ...process.env, ...agentEnvironment },
+              processEnv,
               cli.version,
               confinement ? "confined" : "provider-asks",
             ),

@@ -526,8 +526,9 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide, etkin sunucudaki bir modeli kullanır. Sohbet aracısına gerek yoktur.",
   "settings.glide.model.automatic": "Otomatik",
-  "settings.glide.fastMode.title": "Hızlı mod",
-  "settings.glide.fastMode.description": "Model daha erken yanıt verir ve planınızın kullanımından daha fazla harcar.",
+  "settings.glide.speed.title": "Hız",
+  "settings.glide.speed.description":
+    "Daha yüksek hız daha erken yanıt verir ve planınızın kullanımından daha fazla harcar.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Bu bilgisayardaki herhangi bir uygulamaya kısayolla sesli metin dikte edin.",
   "settings.wisper.enable.title": "Wisper'ı etkinleştir",

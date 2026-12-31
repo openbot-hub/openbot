@@ -522,8 +522,9 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide menggunakan model di server aktif. Anda tidak memerlukan agen chat.",
   "settings.glide.model.automatic": "Otomatis",
-  "settings.glide.fastMode.title": "Mode cepat",
-  "settings.glide.fastMode.description": "Model membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
+  "settings.glide.speed.title": "Kecepatan",
+  "settings.glide.speed.description":
+    "Kecepatan yang lebih tinggi membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dikte teks ke aplikasi mana pun di komputer ini dengan pintasan.",
   "settings.wisper.enable.title": "Aktifkan Wisper",

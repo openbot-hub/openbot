@@ -1,5 +1,6 @@
 import type { SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { type SpotlightOptions, spotlight } from "../../spotlight";
 
 export type AgentSettingsPage = "permissions" | "folders" | "backup-models" | "advanced";
 
@@ -123,29 +124,8 @@ const LABELS =
   ".settings-link-text, .settings-link-section-title, .agent-settings-runtime-label, .settings-field > span, strong";
 const ROWS =
   ".settings-link, .agent-settings-notifications, .agent-settings-runtime-row, .agent-settings-switch-row, .settings-link-section, .settings-field";
-const REVEAL_FLASH = "agent-settings-reveal-flash";
-const flashEnds = new WeakMap<HTMLElement, AbortController>();
 
-function flashRevealedRow(target: HTMLElement): void {
-  flashEnds.get(target)?.abort();
-  const flashEnd = new AbortController();
-  flashEnds.set(target, flashEnd);
-  void target.offsetWidth;
-  target.setAttribute("data-search-match", "");
-  target.addEventListener(
-    "animationend",
-    (event) => {
-      if (event.target !== target || event.animationName !== REVEAL_FLASH) return;
-      flashEnd.abort();
-      flashEnds.delete(target);
-      target.removeAttribute("data-search-match");
-    },
-    { signal: flashEnd.signal },
-  );
-}
-
-export function revealSettingRow(root: HTMLElement, labels: readonly string[]): boolean {
-  for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
+export function revealSettingRow(root: HTMLElement, labels: readonly string[], mark: SpotlightOptions): boolean {
   const found = [...root.querySelectorAll<HTMLElement>(LABELS)].find((element) =>
     labels.includes(element.textContent?.trim() ?? ""),
   );
@@ -154,8 +134,8 @@ export function revealSettingRow(root: HTMLElement, labels: readonly string[]): 
   const target = row.matches(".settings-link-section")
     ? (row.querySelector<HTMLElement>(".settings-link-group") ?? row)
     : row;
-  flashRevealedRow(target);
   target.scrollIntoView({ block: "center" });
+  spotlight(target, mark);
   const control = target.matches("button")
     ? target
     : target.querySelector<HTMLElement>("button:not(:disabled), input, select");

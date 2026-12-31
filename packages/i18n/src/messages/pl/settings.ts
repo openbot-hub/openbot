@@ -570,8 +570,9 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide korzysta z modelu na aktywnym serwerze. Nie potrzebujesz agenta czatu.",
   "settings.glide.model.automatic": "Automatyczny",
-  "settings.glide.fastMode.title": "Tryb szybki",
-  "settings.glide.fastMode.description": "Model odpowiada wcześniej i zużywa więcej limitu Twojego planu.",
+  "settings.glide.speed.title": "Szybkość",
+  "settings.glide.speed.description":
+    "Większa szybkość daje wcześniejsze odpowiedzi i zużywa więcej limitu Twojego planu.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dyktuj tekst w dowolnej aplikacji na tym komputerze za pomocą skrótu.",
   "settings.wisper.enable.title": "Włącz Wisper",

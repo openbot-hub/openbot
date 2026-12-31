@@ -363,8 +363,10 @@ temporary thread for up to eight steps with the same `taskId`. Accounts do not s
 
 Automatic selection prefers available Claude, Codex and Gemini models in that order. The host can
 try one other provider after an eligible failure, such as a usage limit, before it streams a
-preview. An explicit model choice keeps the same provider. Fast mode applies only to Codex models
-that support that tier.
+preview. An explicit model choice keeps the same provider. The speed applies only to Codex models
+that support that tier. Ultrafast applies only to a model that the user chose and that has the tier.
+Otherwise Glide runs at Fast. The client sends `ultrafast` only to a host with `glide-speed-v1`,
+because an older host refuses the unknown field.
 
 `ScreenProviderHealth` gives preference to other providers during these delays.
 

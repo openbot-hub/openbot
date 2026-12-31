@@ -250,6 +250,7 @@ export function serverSupportsCapability(
       capability === "plugin-catalog-v1" ||
       capability === "outlook-mcp-v1" ||
       capability === "search-console-mcp-v1" ||
+      capability === "glide-speed-v1" ||
       capability === "agent-waits-v1" ||
       capability === "agent-queue-task-v1" ||
       capability === "background-processes-v1" ||

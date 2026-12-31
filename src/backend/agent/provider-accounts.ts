@@ -214,6 +214,8 @@ export class ProviderAccounts {
   readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
   readonly #agentListedGenerations = new Map<string, number>();
   readonly #checkedModels = new Map<string, AgentModelOption[]>();
+  readonly #modelsListedAt = new Map<string, number>();
+  readonly #waitsForLateList = new Set<string>();
   readonly #checkedCliVersions = new Map<string, string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
@@ -306,6 +308,7 @@ export class ProviderAccounts {
     defaultMessage: string | null,
     defaultRefusal: string | null = null,
     sharedModels?: ReadonlyMap<string, Readonly<AgentModelOption>>,
+    missingModels?: (accountId: string) => string[],
   ): ProviderAccountStatus[] | undefined {
     if (!this.#support(provider)) return undefined;
     const signedOut = this.#host.defaultSignedOut(provider);
@@ -322,6 +325,7 @@ export class ProviderAccounts {
       ...this.#listed(provider).map((account) => {
         const state = this.#states.get(account.id);
         const models = this.#models.get(account.id);
+        const missing = missingModels?.(account.id) ?? [];
         return {
           id: account.id,
           label: account.label,
@@ -332,6 +336,7 @@ export class ProviderAccounts {
             : (state?.message ?? null),
           ...(this.#usesKeyLogin(account) ? { usesApiKey: true } : {}),
           ...(models ? accountModelFields(models, sharedModels) : {}),
+          ...(missing.length ? { missingModels: missing } : {}),
         };
       }),
     ];
@@ -345,6 +350,17 @@ export class ProviderAccounts {
 
   models(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] {
     return this.listedModels(provider, accountId) ?? [];
+  }
+
+  completeList(
+    provider: AgentProviderId,
+    accountId: string | undefined,
+  ): { ids: ReadonlySet<string>; listedAt: number } | null {
+    if (!requireProviderDriver(provider).catalog?.accountListsComplete) return null;
+    const account = this.account(provider, accountId);
+    const models = account && !this.#waitsForLateList.has(account.id) ? this.#models.get(account.id) : undefined;
+    if (!account || !models?.length) return null;
+    return { ids: new Set(models.map((model) => model.id)), listedAt: this.#modelsListedAt.get(account.id) ?? 0 };
   }
 
   modelsRevision(): number {
@@ -1518,6 +1534,7 @@ export class ProviderAccounts {
           const listed = yield* this.#host.readModels(client);
           const models = accountListsFollowCli(provider) && !listed?.length ? null : listed;
           if (!models) this.#checkedCliVersions.delete(account.id);
+          if (client.lateModelsWaitMs?.()) this.#waitsForLateList.add(account.id);
           yield* this.#storeModels(account, models);
         }),
       ({ client }, exit) =>
@@ -1530,6 +1547,7 @@ export class ProviderAccounts {
   #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
     this.#checkedModels.set(account.id, models);
+    this.#modelsListedAt.set(account.id, Date.now());
     const known = this.#models.get(account.id);
     const shown = this.agentListedModels(account.id) ? combinedModels([known, models]) : models;
     if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
@@ -1553,6 +1571,7 @@ export class ProviderAccounts {
           this.#host.stopClient(client).pipe(
             Effect.andThen(
               Effect.sync(() => {
+                if (this.#waitsForLateList.delete(account.id)) this.#host.changed(account.provider);
                 if (this.#modelRechecks.get(account.id) === fiber) this.#modelRechecks.delete(account.id);
               }),
             ),
@@ -1645,6 +1664,7 @@ export class ProviderAccounts {
     const models = yield* this.#checkPermits.withPermit(this.#host.readModels(client));
     if (!mayRead(client)) return true;
     if (!models?.length) return false;
+    this.#modelsListedAt.set(accountId, Date.now());
     if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
     this.#checkedModels.set(accountId, models);
     this.#modelsRevision += 1;
@@ -1994,6 +2014,8 @@ export class ProviderAccounts {
     this.#agentListedGenerations.delete(accountId);
     this.#plans.delete(accountId);
     this.#checkedModels.delete(accountId);
+    this.#modelsListedAt.delete(accountId);
+    this.#waitsForLateList.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 

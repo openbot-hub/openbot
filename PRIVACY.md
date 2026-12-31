@@ -3245,7 +3245,7 @@ for Glide. With the automatic choice, Glide uses Claude, Codex or Gemini on that
 of them fails, OpenBot can send the same request and picture to another available one. If you
 choose a model, OpenBot uses only the provider of that model. It does not need a chat agent. The server records usage separately for Glide.
 OpenBot can prepare an empty session on the Codex or Claude account. A preparation request to a
-joined server identifies Glide and can include the model and Fast mode setting. It
+joined server identifies Glide and can include the model and speed setting. It
 contains no chat agent ID, request text, audio or picture.
 You can type a request or turn on only the microphone. OpenBot can show its pointer,
 check that it heard you and change the size or color of a reply without a model request.
@@ -3439,8 +3439,10 @@ query, and no other part of the chat, to one of the web search services that it 
 Exa, Firecrawl, Parallel, Tavily or TinyFish. OpenCode 2 asks before its first search; OpenBot gives
 the answer "allow" for it, so that an agent in a Slack, Discord, Telegram or WhatsApp chat can search
 too. OpenBot does not give this answer when OpenCode already has an answer that you gave, or when
-your global OpenCode configuration file or the project's `opencode.json` sets `websearch`. Set
-`"websearch": false` in one of them to stop web search.
+your global OpenCode configuration file or the project's `opencode.json` sets `websearch`. There is
+one exception: when that answer or your global file names Perplexity or OpenCode's own web search,
+and OpenCode has no key or sign-in for it, OpenBot gives the answer "allow", so the query goes to
+one of the other services. Set `"websearch": false` in one of the files to stop web search.
 
 An OpenCode Go key is optional and unlocks the paid catalog. OpenBot encrypts it with the operating
 system's secret storage, writes it to a file that only your user account can read, and passes it

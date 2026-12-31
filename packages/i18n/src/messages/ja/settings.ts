@@ -513,8 +513,8 @@ export const messages = {
   "settings.glide.model.description":
     "Glide はアクティブなサーバー上のモデルを使用します。チャットエージェントは不要です。",
   "settings.glide.model.automatic": "自動",
-  "settings.glide.fastMode.title": "高速モード",
-  "settings.glide.fastMode.description": "モデルは早く返答し、プランの使用量をより多く使います。",
+  "settings.glide.speed.title": "速度",
+  "settings.glide.speed.description": "速度を上げると早く返答し、プランの使用量をより多く使います。",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "ショートカットでこのコンピュータ上のどのアプリにも音声入力できます。",
   "settings.wisper.enable.title": "Wisperを有効にする",

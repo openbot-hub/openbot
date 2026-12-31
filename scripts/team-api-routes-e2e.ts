@@ -974,6 +974,7 @@ import { ROUTINE_THREAD_TURN_CAPABILITY } from "@openbot/contracts/team-protocol
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   GLIDE_CAPABILITY,
+  GLIDE_SPEED_CAPABILITY,
   SCREEN_ASSISTANT_CANCEL_ROUTE,
   SCREEN_ASSISTANT_EDIT_LIMIT,
   SCREEN_ASSISTANT_IMAGE_LIMIT,
@@ -2055,6 +2056,7 @@ const ARGON_MODEL: AgentModelOption = {
   supportedReasoningEfforts: ["low", "high"],
   listing: "new",
 };
+const MISSING_MODEL = "gemini-4-neon";
 const SHARED_MODEL_SPEED: AccountModelSpeed = {
   id: "gemini-shared",
   fastServiceTier: "priority",
@@ -2107,7 +2109,7 @@ function accountModelsStatus(): AgentStatus {
         accounts: [
           { ...account("default"), usesApiKey: true },
           { ...account(ULTRA_ACCOUNT, [ARGON_MODEL]), modelSpeeds: [SHARED_MODEL_SPEED] },
-          account(FREE_ACCOUNT, []),
+          { ...account(FREE_ACCOUNT, []), missingModels: [MISSING_MODEL] },
         ],
         ...(antigravityPool ? { accountPool: antigravityPool } : {}),
       },
@@ -9307,10 +9309,18 @@ try {
     const admin = await call("POST", PROVIDER_ACCOUNT_MODELS_ROUTES.list, { token: adaToken, json: {}, ...v9 });
     const { provider: _provider, listing: _listing, ...argonOnWire } = ARGON_MODEL;
     check(
-      "an admin reads the models of the second account only, without the provider and the listing",
+      "an admin reads the own models and the missing models of the added accounts, without the provider and the listing",
       admin.status === 200 &&
         isDeepStrictEqual(admin.body, {
-          providers: [{ provider: "antigravity", accounts: [{ accountId: ULTRA_ACCOUNT, models: [argonOnWire] }] }],
+          providers: [
+            {
+              provider: "antigravity",
+              accounts: [
+                { accountId: ULTRA_ACCOUNT, models: [argonOnWire] },
+                { accountId: FREE_ACCOUNT, models: [], missingModels: [MISSING_MODEL] },
+              ],
+            },
+          ],
         }),
       summary(admin),
     );
@@ -9334,16 +9344,31 @@ try {
     );
     const { listing: _clientListing, ...argonOnClient } = ARGON_MODEL;
     check(
-      "the client puts the models on the second account and leaves the others as they are",
+      "the client puts the models and the missing models on their account and leaves the others as they are",
       isDeepStrictEqual(
-        merged.providers[0]?.accounts.map((account) => [account.id, account.models ?? null]),
+        merged.providers[0]?.accounts.map((account) => [
+          account.id,
+          account.models ?? null,
+          account.missingModels ?? null,
+        ]),
         [
-          ["default", null],
-          [ULTRA_ACCOUNT, [argonOnClient]],
-          [FREE_ACCOUNT, null],
+          ["default", null, null],
+          [ULTRA_ACCOUNT, [argonOnClient], null],
+          [FREE_ACCOUNT, null, [MISSING_MODEL]],
         ],
       ),
       merged,
+    );
+    const released = await call("POST", PROVIDER_ACCOUNTS_ROUTES.list, {
+      token: adaToken,
+      json: {},
+      capabilities: [PROVIDER_ACCOUNTS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+    });
+    check(
+      "the released account list has no missing models",
+      released.status === 200 && !JSON.stringify(released.body).includes("missingModels"),
+      summary(released),
     );
   }
 
@@ -25039,7 +25064,7 @@ try {
         isDeepStrictEqual(linkedRun.linkedFailure, linkedFailureRun("routine-ada", "agent-grace").linkedFailure) &&
         unlinkedRun?.status === "succeeded" &&
         !("linkedFailure" in unlinkedRun) &&
-        list(field(compatibility.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY) &&
         !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY),
       [summary(linked), summary(older)],
     );
@@ -26551,6 +26576,27 @@ try {
           isDeepStrictEqual(callsOf("prepareScreenAssistant").at(-1), [preferences]) &&
           isDeepStrictEqual(callsOf("screenAssistantStep").at(-1), [json]),
         [summary(prewarm), summary(step)],
+      );
+      const ultrafast = { ...preferences, ultrafast: true };
+      const fastStep = { ...json, ...ultrafast };
+      const fastPrepare = await call("POST", SCREEN_ASSISTANT_PREPARE_ROUTE, { ...admin, json: ultrafast });
+      const fastAnswer = await call("POST", SCREEN_ASSISTANT_ROUTE, {
+        ...admin,
+        json: stepCodec.request({ requestId: "ultrafast-1", step: fastStep }),
+      });
+      const invalidSpeed = await call("POST", SCREEN_ASSISTANT_PREPARE_ROUTE, {
+        ...admin,
+        json: { ...preferences, ultrafast: "yes" },
+      });
+      check(
+        "the host advertises the Glide speed, passes Ultrafast to the model and refuses an invalid speed",
+        list(field(compatibility.body, "capabilities")).includes(GLIDE_SPEED_CAPABILITY) &&
+          fastPrepare.status === 200 &&
+          fastAnswer.status === 200 &&
+          invalidSpeed.status === 400 &&
+          isDeepStrictEqual(callsOf("prepareScreenAssistant").at(-1), [ultrafast]) &&
+          isDeepStrictEqual(callsOf("screenAssistantStep").at(-1), [fastStep]),
+        [summary(fastPrepare), summary(fastAnswer), summary(invalidSpeed)],
       );
     } finally {
       agents.push(...savedAgents);

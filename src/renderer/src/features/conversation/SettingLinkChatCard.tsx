@@ -20,7 +20,8 @@ import {
   UserRound,
   Volume2,
 } from "@openbot/ui";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
+import { agentTint } from "@openbot/ui/features/agents/agent-tint";
 import {
   AGENT_SETTING_LINK_ROWS,
   AGENT_SETTINGS_PAGE_TITLE,
@@ -94,7 +95,7 @@ const AGENT_SETTING_ICONS: Record<AgentSettingLinkId, typeof Settings> = {
 
 export interface SettingLinkChatCardProps {
   settingId: SettingLinkId;
-  agent: { id: string; name: string } | null;
+  agent: AgentProfile | null;
   onOpenAgentSetting: (agentId: string, settingId: AgentSettingLinkId) => void;
   appSettingOpener?: ConversationProps["appSettingOpener"];
 }
@@ -187,7 +188,7 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
       return { title: "", path: [], icon: Settings, open: undefined, note: undefined };
     const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
     const tab = navItem(target.tab);
-    const open = props.appSettingOpener?.(settingId);
+    const open = props.appSettingOpener?.(settingId, props.agent ? { color: agentTint(props.agent) } : undefined);
     if (settingId === "proactivity.enabled") {
       const state = view.props.server?.state;
       const tooOld = !open && (state === "online" || state === "incompatible");
@@ -236,11 +237,10 @@ export function useThreadSettingLinkCard() {
   return (message: AgentMessage) => {
     const marker = message.actionMarker;
     if (marker?.kind !== "setting-link") return undefined;
-    const agent = props.agent;
     return (
       <SettingLinkChatCard
         settingId={marker.settingId}
-        agent={channel || !agent ? null : { id: agent.id, name: agent.name }}
+        agent={channel ? null : (props.agent ?? null)}
         onOpenAgentSetting={openAgentSettingRow}
         appSettingOpener={props.appSettingOpener}
       />
