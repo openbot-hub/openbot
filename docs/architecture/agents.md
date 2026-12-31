@@ -3198,7 +3198,8 @@ when Antigravity leaves a prompt open after a failed request (see below).
 When a model request of Antigravity fails while a steer prompt is open, the CLI (1.5.31 to 1.6.7) writes the error
 text but does not answer that prompt (antigravity-cli#2794). OpenBot waits 5 seconds after the text
 (`ACP_FAILED_RUN_QUIET_MS`). When nothing follows, and no tool, question or background command is open, it cancels the
-prompt and ends the turn with that error. A message that the model did not read runs again as its own turn. The CLI
+prompt and ends the turn with that error. A cancel also stops subagents, and the CLI does not report their end. So a turn
+that started one, or that follows a failed turn that did, keeps the old wait: the CLI continues when the subagent ends. A message that the model did not read runs again as its own turn. The CLI
 keeps its copy, so the model can see that message twice. `scripts/antigravity-steer-e2e.ts` checks this.
 
 When OpenBot runs a turn again by itself (a refused

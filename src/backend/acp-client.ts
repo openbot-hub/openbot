@@ -897,6 +897,7 @@ interface AcpThread {
   ownWork: Map<string, AcpOwnWorkItem>;
   ownWorkWatch: symbol | null;
   wakesAfterCommands: boolean;
+  subagentsMayRun: boolean;
   showsCommandWait: boolean;
   leftOutMcpServers: Map<McpServer, string>;
   slowStartMcpServers: ReadonlyMap<string, ResolvedMcpServer>;
@@ -3968,6 +3969,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               ownWork: new Map(),
               ownWorkWatch: null,
               wakesAfterCommands: false,
+              subagentsMayRun: false,
               showsCommandWait: false,
               leftOutMcpServers: new Map(),
               slowStartMcpServers: new Map(),
@@ -5849,6 +5851,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (turn.runFailure === null || Date.now() - turn.runFailure.at < ACP_FAILED_RUN_QUIET_MS) continue;
       if (turn.stoppedAtUsageLimit || turn.toolItems.size > 0 || turn.waitingOnUser > 0) continue;
       if (turn.openbotToolCalls > 0 || (thread.workHold?.commands.size ?? 0) > 0) continue;
+      if (thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0) continue;
+      if ((this.#selfWakes.get(thread)?.left ?? 0) > 0) continue;
       return null;
     }
   });
@@ -9440,6 +9444,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
     thread.activeTurn = null;
     if (this.#threads.get(thread.id) !== thread) return;
+    thread.subagentsMayRun =
+      status === "failed" &&
+      !turn.stopped &&
+      !turn.abandoned &&
+      (thread.subagentsMayRun || this.#selfWakesStarted(turn) > 0);
     const earlier = this.#selfWakes.get(thread);
     const kept = earlier && Date.now() < earlier.until ? earlier : null;
     const keptWakes = Math.max(0, (kept?.left ?? 0) - endedCommandWake);

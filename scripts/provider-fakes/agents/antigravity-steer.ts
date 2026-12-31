@@ -17,7 +17,9 @@ const CODE_PROMPT_SENDS_IDS = new Map([
 ]);
 const LATE_READ_PROMPTS = new Set(["old step", "old answer", "open answer", "fast reply on an old CLI"]);
 const LATE_CHUNK_MS = 1_300;
+const FAILURE = "\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n";
 const RECOVERY_MS = 2_000;
+const HELPER_MS = 8_000;
 const WAKE_MS = 5_000;
 const waking = new Set<string>();
 const readingLate = new Map<string, string>();
@@ -141,18 +143,33 @@ function finishLateRead(peer: AcpPeer, request: AcpRequest, sessionId: string, w
   );
 }
 
+function startHelper(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: "tool-helper",
+    title: "Run invoke_subagent",
+    kind: "other",
+    status: "completed",
+    rawInput: { Prompt: "Read.", Role: "Reader", TypeName: "self" },
+  });
+}
+
 function failRun(peer: AcpPeer, request: AcpRequest, sessionId: string, text: string): void {
   open.set(sessionId, request);
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
   if (text === "then answer") peer.say(sessionId, "The answer to the message.");
-  peer.say(sessionId, "\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n");
-  if (text !== "then recover") return;
-  setTimeout(() => {
-    open.delete(sessionId);
-    runReadCommand(peer, sessionId, "recovered");
-    peer.say(sessionId, "It works again.");
-    answer(peer, request);
-  }, RECOVERY_MS);
+  if (text === "then start a helper") startHelper(peer, sessionId);
+  peer.say(sessionId, FAILURE);
+  if (text === "then fail" || text === "then answer") return;
+  setTimeout(
+    () => {
+      open.delete(sessionId);
+      runReadCommand(peer, sessionId, "recovered");
+      peer.say(sessionId, "It works again.");
+      answer(peer, request);
+    },
+    text === "then recover" ? RECOVERY_MS : HELPER_MS,
+  );
 }
 
 function wakeLater(peer: AcpPeer, sessionId: string): void {
@@ -408,6 +425,12 @@ serveFakeAcpAgent(
       }
       if (waking.delete(sessionId)) {
         failRun(peer, request, sessionId, text);
+        return;
+      }
+      if (text === "fail with a helper") {
+        startHelper(peer, sessionId);
+        peer.say(sessionId, FAILURE);
+        answer(peer, request);
         return;
       }
       if (text === "build in the background") {

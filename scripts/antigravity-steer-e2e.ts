@@ -336,8 +336,8 @@ async function wakeTurn(client: AgentClient, thread: string, log: string): Promi
   return { id, done };
 }
 
-async function failedRunAfterSteer(text: string, wake = false) {
-  const { client, log } = await open(`failed-run-${wake ? "wake" : text.replaceAll(" ", "-")}`, {});
+async function failedRunAfterSteer(text: string, before: "wake" | "helper" | null = null) {
+  const { client, log } = await open(`failed-run-${before ?? text.replaceAll(" ", "-")}`, {});
   client.start();
   const thread = await startThread(client, { cwd: root });
   const unread: string[] = [];
@@ -348,7 +348,9 @@ async function failedRunAfterSteer(text: string, wake = false) {
     const turn = method === "turn/completed" ? getRecord(params, "turn") : null;
     if (isRecord(turn) && Array.isArray(turn.unreadSteers)) unread.push(...turn.unreadSteers.map(String));
   });
-  const turn = wake ? await wakeTurn(client, thread, log) : await startTurn(client, thread, log, "work");
+  if (before === "helper")
+    assert.equal((await (await startTurn(client, thread, log, "fail with a helper")).done).status, "failed");
+  const turn = before === "wake" ? await wakeTurn(client, thread, log) : await startTurn(client, thread, log, "work");
   assert.equal(await steer(client, thread, turn.id, text), turn.id);
   const { status, reply } = await turn.done;
   const cancels = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "cancel").length;
@@ -358,13 +360,15 @@ async function failedRunAfterSteer(text: string, wake = false) {
 }
 
 try {
-  const [failed, answered, recovered, woken] = await Promise.all([
+  const [failed, answered, recovered, woken, helper, earlierHelper] = await Promise.all([
     failedRunAfterSteer("then fail"),
     failedRunAfterSteer("then answer"),
     failedRunAfterSteer("then recover"),
-    failedRunAfterSteer("then fail", true),
+    failedRunAfterSteer("then fail", "wake"),
+    failedRunAfterSteer("then start a helper"),
+    failedRunAfterSteer("then wait for the helper", "helper"),
   ]);
-  report.failedRun = { failed, answered, recovered, woken };
+  report.failedRun = { failed, answered, recovered, woken, helper, earlierHelper };
   assert.equal(failed.status, "failed", "A failed request must end the turn when the CLI leaves the prompt open.");
   assert.match(failed.error ?? "", /invalid argument/iu, "The turn must name the failure.");
   assert.deepEqual(failed.unread, ["delivery-then fail"], "The unread message must run again.");
@@ -375,6 +379,8 @@ try {
   assert.match(woken.error ?? "", /invalid argument/iu);
   assert.deepEqual(woken.unread, ["delivery-then fail"]);
   assert.equal(woken.reply, "", "The raw failure text must not show as a reply.");
+  assert.equal(helper.cancels, 0, "A failed request must not stop a subagent that this turn started.");
+  assert.equal(earlierHelper.cancels, 0, "A failed request must not stop a subagent of an earlier failed turn.");
   assert.equal(recovered.cancels, 0, "A CLI that continues after a failure text must keep its turn.");
   const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
     steersUnreadAtExit("exit-unread", "work", "more context"),
