@@ -9445,6 +9445,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#threads.get(thread.id) !== thread) return;
     const subagentsEnded =
       status === "completed" &&
+      turn.lastPrompt !== null &&
       thread.openPrompts === 0 &&
       this.#agentIsSince(this.#flavor.promptOutlastsSelfWakesSince);
     thread.subagentsMayRun =
