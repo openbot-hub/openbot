@@ -518,7 +518,7 @@ export function createConversationViewScope(props: ConversationProps) {
       const result = await save;
       if (result?.saved === true) return "saved";
     }
-    return sendCardReplyNow(reply, target);
+    return sendCardReplyNow(messageId, reply, target);
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;

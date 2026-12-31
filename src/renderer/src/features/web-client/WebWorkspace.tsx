@@ -591,6 +591,7 @@ import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/w
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { createWrappedController } from "../wrapped/wrapped-controller";
+import type { WebAccountSettingsTab } from "./WebAccountSettings";
 import { WebAgentSettings } from "./WebAgentSettings";
 import { WebChannel } from "./WebChannel";
 import { WebConnectComputer } from "./WebConnectComputer";
@@ -716,6 +717,26 @@ type WebWorkspaceProps = {
 };
 
 const WebAccountSettings = lazy(() => import("./WebAccountSettings"));
+
+const WEB_PREFERENCE_SETTINGS: ReadonlySet<string> = new Set([
+  "general.send-shortcut",
+  "general.sort-chats",
+  "general.agent-steps",
+  "general.acp-notes",
+  "general.compact-message-actions",
+  "general.analytics",
+  "appearance.theme",
+  "appearance.language",
+  "appearance.interface-size",
+  "appearance.interface-font",
+  "appearance.code-font",
+  "appearance.chat-color",
+  "appearance.bubble-style",
+  "appearance.chat-background",
+  "appearance.chat-backdrop",
+  "notifications.task-sound",
+  "notifications.action-sounds",
+]);
 
 export function WebWorkspace(props: WebWorkspaceProps) {
   const creditModels = createCreditModels(() => readCreditCatalog(props.accountFetch));
@@ -1307,13 +1328,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let followUpsFocusNonce = 0;
   const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
   let liveVoiceFocusNonce = 0;
+  const [accountTabFocusRequest, setAccountTabFocusRequest] = createSignal<{
+    tab: WebAccountSettingsTab;
+    nonce: number;
+  } | null>(null);
+  let accountTabFocusNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
     setLiveVoiceFocusRequest(null);
+    setAccountTabFocusRequest(null);
   });
+  function openAccountSettingsTab(tab: WebAccountSettingsTab): void {
+    setAccountTabFocusRequest({ tab, nonce: ++accountTabFocusNonce });
+    openAccountSettings();
+  }
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
     openAccountSettings();
@@ -3784,7 +3815,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       canManage: deletesAnyAgentMessage(agent.id),
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      agent: { id: agent.id, threadId: agent.threadId, updatedAt: agent.updatedAt ?? agent.time },
       tasks: current.tasks,
       tabs: current.tabs,
       approvals: workspace.state.approvals,
@@ -4107,6 +4138,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     showAgents();
     setCreating(true);
   }
+  const openKeyboardSettings = () => {
+    setKeyboardFocusRequest(++keyboardFocusNonce);
+    openAccountSettings();
+  };
   createSettingsShortcut(openAccountSettings);
   useWorkspaceShortcuts({
     canCreateAgent: createSupported,
@@ -4116,10 +4151,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       else if (layout.sidebarClosed()) layout.expandSidebar();
       else closeSidebar();
     },
-    showShortcuts: () => {
-      setKeyboardFocusRequest(++keyboardFocusNonce);
-      openAccountSettings();
-    },
+    showShortcuts: openKeyboardSettings,
   });
   createNeighborAgentShortcuts({
     order: () =>
@@ -4205,7 +4237,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openAccountSettings();
   };
   const webSettingOpener = (id: string) => {
-    if (id === "voice.codex-live") return openLiveVoiceSettings;
+    if (
+      id === "voice.codex-live" ||
+      id === "voice.gemini-live" ||
+      id === "voice.preferred-languages" ||
+      id === "voice.talk-key"
+    )
+      return openLiveVoiceSettings;
+    if (id === "keyboard.shortcuts") return openKeyboardSettings;
+    if (id === "profile.account" || id === "profile.sessions" || id === "profile.delete-account")
+      return () => openAccountSettingsTab("profile");
+    if (id === "referral.invite") return () => openAccountSettingsTab("referral");
+    if (id === "billing.plans" || id === "billing.license" || id === "billing.credits")
+      return () => setBillingOpen(true);
+    if (id === "notifications.rules") {
+      const serverId = server()?.id;
+      return serverId ? () => openNotificationSettings(serverId) : () => openAccountSettingsTab("preferences");
+    }
+    if (WEB_PREFERENCE_SETTINGS.has(id)) return () => openAccountSettingsTab("preferences");
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
     return () => followUps.search()?.open();
@@ -5222,6 +5271,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
                         liveVoiceFocusRequest={liveVoiceFocusRequest()}
+                        tabFocusRequest={accountTabFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}

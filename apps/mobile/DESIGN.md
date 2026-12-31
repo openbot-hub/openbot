@@ -484,8 +484,10 @@ Use `src/shared/components/sheet-scroll-view.tsx` as the root scroll container. 
   Keep scrolling enabled. Do not use content measurements or keyboard visibility to decide
   whether scrolling is available. The native scroll view handles content that fits.
 - With an iOS native header, it reads `HeaderShownContext` from `expo-router/react-navigation`
-  and uses automatic content inset adjustment when the header overlays the content. UIKit owns
-  the clearance under the header and its relationship to the native scroll edge. Do not replace
+  and uses `contentInsetAdjustmentBehavior="always"` when the header overlays the content. UIKit owns
+  the clearance under the header and its relationship to the native scroll edge. Do not use
+  `automatic`: it can drop the clearance when the content is shorter than the sheet, and the first
+  row then goes under the title. With `always`, the side insets are a margin of the scroll view. Do not replace
   this with a padding view or add another safe-area wrapper. A non-overlay header uses `never`
   because navigation already places the content below it.
 - Under an overlaid iOS native header, a fixed `SheetScrollEdgeEffect` covers the measured

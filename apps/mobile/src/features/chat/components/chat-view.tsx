@@ -1260,14 +1260,17 @@ export function ChatView({
     if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
   };
   const keepWorking = useCallback(() => latestKeepWorking.current(), []);
-  const latestCardReply = useRef<(text: string) => boolean>(() => false);
-  latestCardReply.current = (text) => {
+  const latestCardReply = useRef<(text: string, replyToMessageId: string) => boolean>(() => false);
+  latestCardReply.current = (text, replyToMessageId) => {
     const pending = sendsToQueue || awaitingTurn || outboxMessages.some((message) => message.state !== "sent");
     if (!writable || pending || !mounted.current || !stillShown(target.id)) return false;
-    deliver(text, null, []);
+    deliver(text, replyToMessageId, []);
     return true;
   };
-  const sendCardReply = useCallback((text: string) => latestCardReply.current(text), []);
+  const sendCardReply = useCallback(
+    (text: string, replyToMessageId: string) => latestCardReply.current(text, replyToMessageId),
+    [],
+  );
   const cancelReply = useCallback(() => setReplyTarget(null), []);
   const respondToApproval = useCallback(
     (approval: PendingApproval, decision: ApprovalDecision, scope?: ApprovalScope) =>

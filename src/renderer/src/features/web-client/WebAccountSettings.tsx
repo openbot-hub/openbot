@@ -91,7 +91,7 @@ import {
 import type { WebNotificationSettings } from "./web-notification-settings";
 
 const TABS = ["profile", "preferences", "proactivity", "keyboard", "referral"] as const;
-type WebAccountSettingsTab = (typeof TABS)[number];
+export type WebAccountSettingsTab = (typeof TABS)[number];
 
 const TAB_ITEMS = {
   profile: {
@@ -146,6 +146,7 @@ export interface WebAccountSettingsProps {
   keyboardFocusRequest?: number | null | undefined;
   followUpsFocusRequest?: number | null | undefined;
   liveVoiceFocusRequest?: number | null | undefined;
+  tabFocusRequest?: { tab: WebAccountSettingsTab; nonce: number } | null | undefined;
   extensionSignInReloadKey?: unknown;
   server: ServerSummary | undefined;
   usage: UsagePort;
@@ -228,6 +229,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     const request = openFocusRequest();
     return request && !focusOnRules(request.serverId) ? request : null;
   };
+  createEffect(
+    () => (props.open ? props.tabFocusRequest : null),
+    (request) => {
+      if (request) setActiveTab(request.tab);
+    },
+  );
   createEffect(
     () => (props.open ? props.notificationFocusRequest : null),
     (request) => {

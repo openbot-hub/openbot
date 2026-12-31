@@ -1060,6 +1060,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Server suara Anda membuat balasan lisan.",
   "settings.voice.speech.section": "Balasan lisan",
   "settings.voice.speech.model.description": "Membacakan balasan di komputer ini dalam 31 bahasa.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Suara lokal cepat dalam 14 bahasa, termasuk Mandarin, Persia, dan Arab.",
+  "settings.voice.speech.model.pokka.description":
+    "Suara lokal berkualitas lebih tinggi dalam 24 bahasa, termasuk Mandarin, Kanton, Persia, dan Thai.",
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",
