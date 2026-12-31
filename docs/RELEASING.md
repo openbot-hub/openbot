@@ -223,7 +223,8 @@ copy shows "Install failed" with Restart, from the install record `update-instal
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
 or a newer version, installs it. After the second failed install of the same version, the copy shows
-Download in place of Restart, and Download opens the download page.
+Download in place of Restart, and Download opens the download page. On macOS, an update that Squirrel
+cannot prepare before OpenBot closes counts as a failed install until OpenBot closes.
 
 An automatic update installs silently, so nobody can answer a message. The messages about a failed
 uninstall and about free space then close by themselves. When the update stops because a program in
