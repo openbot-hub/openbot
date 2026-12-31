@@ -454,14 +454,14 @@ const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): rea
 
 const ANTIGRAVITY_SHARED_PROCESS_VARIABLE = "OPENBOT_GEMINI_SHARED_PROCESS";
 const ANTIGRAVITY_SHARED_PROCESS_SINCE = "1.6.1";
-const SWITCHED_OFF = new Set(["0", "false", "no", "off"]);
+const SWITCHED_ON = new Set(["1", "true", "yes", "on"]);
 
 function antigravitySharesProcess(version: string, context: ProviderClientContext): boolean {
   const variables = { ...process.env, ...context.providerEnvironment?.("antigravity") };
   const setting = variables[ANTIGRAVITY_SHARED_PROCESS_VARIABLE]?.trim().toLowerCase() ?? "";
   return (
     process.platform !== "win32" &&
-    !SWITCHED_OFF.has(setting) &&
+    SWITCHED_ON.has(setting) &&
     isVersion(version) &&
     compareReleases(version, ANTIGRAVITY_SHARED_PROCESS_SINCE) >= 0
   );

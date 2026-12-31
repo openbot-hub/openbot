@@ -2445,13 +2445,20 @@ and so does a chat whose folder does not exist.
 
 #### One process for the Gemini chats
 
-On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client share its main process
+Each Gemini chat has its own process. v0.98.0 shared one process by default, and reopened chats lost OpenBot's tools
+(#46393). In one process, the CLI keeps the name of an MCP server only for the first chat. A later or reopened chat has
+a new token, so the CLI names its server `openbot_<hash>` (checked with 1.6.1, 1.6.5 and 1.6.6). The instructions and
+the earlier calls of the chat still say `openbot`, and the CLI refuses the call with "tool tool_call is not enabled for
+server openbot". `callsBridgeTool` also knows only the name `openbot`. Do not share by default again before the names
+stay the same, also for the user's MCP servers and for chats with different tool lists.
+
+`OPENBOT_GEMINI_SHARED_PROCESS=1` in the Environment section of the Gemini page turns the shared process on, with this
+fault. On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client then share its main process
 (`antigravitySharesProcess`, `sharesSessionProcess`). Each account and each agent with an own process has its own
 client, so they do not share with others. Up to 1.4.4, the CLI kept about 100 MB for each closed chat, so each chat
 had its own process (#3944). With 1.6.5 on Linux, 15 idle chats use about 310 MB in one process and 1,890 MB in 16
 processes. 15 chats that work at the same time use 395 MB and 2,350 MB. A turn then starts about 10 ms later, and the
-answer streams at the same speed. `OPENBOT_GEMINI_SHARED_PROCESS=0` in the Environment section of the Gemini page
-gives each chat its own process again. Windows was not measured and keeps one process for each chat.
+answer streams at the same speed. Windows was not measured and always has one process for each chat.
 
 - While the CLI connects a chat to its MCP servers, it starts no turn in the other chats, for up to 10 s when a server
   does not answer. A turn that already runs continues. So a chat shares only when each of its MCP servers connected in
