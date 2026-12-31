@@ -1553,7 +1553,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   async #compactionContextParts(threadId: string, config: ThreadConfig): Promise<string[]> {
-    const lastRead = this.#turnContext.instructionsFile(threadId);
+    const lastRead = this.#turnContext.lastInstructionsFile(threadId);
     const cliReads = config.workspaceOnly ? [] : agentProviderDescriptor("claude").workspaceInstructionFiles;
     const latest =
       lastRead === undefined ? null : await Effect.runPromise(latestInstructionsFile(config.cwd, cliReads, lastRead));

@@ -230,15 +230,16 @@ export class TurnContext {
     if (file) file.delivered = restored;
   }
 
-  instructionsFile(threadId: string): InstructionsFileText | null | undefined {
-    return this.#instructionsFiles.get(threadId)?.current;
+  lastInstructionsFile(threadId: string): InstructionsFileText | null | undefined {
+    const file = this.#instructionsFiles.get(threadId);
+    return file?.delivered === undefined ? file?.current : file.delivered;
   }
 
   restoreAfterCompaction(threadId: string, latest: InstructionsFileText | null): string {
     const file = this.#instructionsFiles.get(threadId);
     const sent = readInstructionsFile(latest);
-    const known = sent ?? file?.current ?? null;
-    if (file) this.#instructionsFiles.set(threadId, { current: sent, delivered: sent });
+    const known = sent ?? this.lastInstructionsFile(threadId);
+    if (file) file.delivered = sent;
     if (this.#compacted.delete(threadId)) this.#reminded.add(threadId);
     else this.#restored.set(threadId, sent);
     return [

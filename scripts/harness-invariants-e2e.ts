@@ -418,6 +418,9 @@ const CASES: readonly CheckCase[] = [
       context.set(threadId, { instructionsFile: after }, true);
       assert.equal(context.take(threadId, {}).join("\n").includes("New rule"), false);
 
+      context.restoreAfterCompaction(threadId, before);
+      assert.ok(context.take(threadId, {}).join("\n").includes("New rule"));
+
       assert.match(context.restoreAfterCompaction(threadId, null), /Its earlier text no longer applies/);
       assert.equal(context.restoreAfterCompaction(threadId, null).includes("openbot_agent_instructions"), false);
     },
