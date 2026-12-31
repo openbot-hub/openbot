@@ -12,11 +12,17 @@ const OWN_TURN_MS = 3_000;
 const OWN_COMMAND_MS = Number(process.env.FAKE_OWN_COMMAND_MS ?? OWN_TURN_MS);
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
+const ROUTINE_TASK = process.env.FAKE_ROUTINE_TASK ?? "";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
 const CHILD_METHOD = "opencode/session/child_update";
 const CROWD = 30;
 const CROWD_ENDED = 27;
 const NL = "\n";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${VERSION}${NL}`);
+  process.exit(0);
+}
 
 interface Session {
   id: string;
@@ -362,7 +368,8 @@ serveFakeAcpAgent({
     session.listens = true;
     logEntry({ event: "prompt", session: session.id });
     const turn = `msg_${session.prompts}`;
-    const prompt = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
+    const sent = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
+    const prompt = ROUTINE_TASK === "" ? sent : sent.includes(ROUTINE_TASK) ? "background shell" : "ping";
     session.tagged = prompt.includes("tagged");
     session.hidesTurn = prompt.includes("unknown state");
     session.history.push({

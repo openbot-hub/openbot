@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { MEMBER_LICENSED_CAPABILITY } from "@openbot/contracts/team-protocol/member-licensed-v1";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
@@ -25,12 +26,15 @@ import { setImmediate as nextTurn, setTimeout as sleep } from "node:timers/promi
 import { isDeepStrictEqual } from "node:util";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
+import { decodeCustomWidgetSnapshot } from "@openbot/contracts/custom-widgets";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
 import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
+import type { StudioExploreHostInput, StudioExploreHostResult } from "@openbot/contracts/studio-explore";
 import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type BuyHostedSiteSlotsInput,
   AGENT_TEMPLATE_LIMITS,
   type AccountUsageLimit,
   AGENT_MEMORY_APP_URLS,
@@ -218,6 +222,11 @@ import {
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_FOLDERS_CAPABILITY, AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
+import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
+  AGENT_HOST_SETTINGS_CAPABILITY,
+  AGENT_HOST_SETTINGS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY, AGENT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/agent-import-v1";
 import {
   AGENT_IMPORT_V2_CAPABILITY,
@@ -417,6 +426,11 @@ import {
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_CODEC, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { HOSTED_SITES_ROUTES } from "@openbot/contracts/team-protocol/hosted-sites-v1";
+import {
+  STUDIO_EXPLORE_CODEC,
+  STUDIO_EXPLORE_ROUTE,
+} from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   CACHE_EXPIRY_COMPACTION_CAPABILITY,
@@ -893,6 +907,16 @@ import {
   REMOTE_CHAT_CONTENT_ROUTES,
 } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import {
+  ROUTINE_CALENDAR_DAY_PARTS,
+  ROUTINE_CALENDAR_OVERVIEW_LIMITS,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
+import {
+  decodeRoutineCalendarPage,
+  ROUTINE_CALENDAR_PAGE_CODECS,
+  ROUTINE_CALENDAR_PAGE_ROUTE,
+  ROUTINE_CALENDAR_PAGES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
+import {
   decodeRoutineCalendarResponse,
   ROUTINE_CALENDAR_CAPABILITY,
   ROUTINE_CALENDAR_ROUTES,
@@ -1065,6 +1089,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -2527,6 +2552,8 @@ const capabilitiesWithout = (removed: string) =>
 
 const agentFailure = (operation: string, cause: Error) => Effect.fail(new AgentLifecycleFailed({ operation, cause }));
 
+const siteSlotPurchases: BuyHostedSiteSlotsInput[] = [];
+
 const fakeAgents: TeamApiAgents = {
   runningTurnSteps: () => runningTurns,
   on: (_event, listener) => {
@@ -3061,6 +3088,7 @@ const fakeAgents: TeamApiAgents = {
                             detail: PROMPT_DETAIL_E2E_TEXT,
                             isSecret: false,
                             options: null,
+                            maxChoices: 2,
                           },
                         ],
                         resolution: null,
@@ -3167,7 +3195,7 @@ const fakeAgents: TeamApiAgents = {
     if (input.taskId === "task-busy")
       return agentFailure(
         "compact task context",
-        new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext")),
+        new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext")),
       );
     return Effect.void;
   },
@@ -3630,14 +3658,16 @@ const mailbox: TeamApiMailbox = {
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"
-        ? { path: attachmentPath, mimeType: "text/plain", name: "report one.txt" }
+        ? { path: attachmentPath, mimeType: "text/plain", name: "$report's one.txt" }
         : id === "att-picture"
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
             : id === "att-video" || id === "att-video-no-picture"
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
-              : null,
+              : id === "att-asar"
+                ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+                : null,
     ),
 };
 
@@ -4342,6 +4372,20 @@ const geminiApi = createServer((request, response) => {
     const body: Json = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
     geminiTokenRequests.push({ path: request.url, key: typeof key === "string" ? key : undefined, body });
     response.setHeader("content-type", "application/json");
+    if (key === "no-languages-key" && JSON.stringify(body).includes("languageCodes")) {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message:
+              "Invalid JSON payload received. Unknown name \"languageCodes\" at 'auth_token.bidi_generate_content_setup.input_audio_transcription': Cannot find field.",
+            status: "INVALID_ARGUMENT",
+          },
+        }),
+      );
+      return;
+    }
     if (key === "rejected-key") {
       response.statusCode = 400;
       response.end(
@@ -4360,6 +4404,7 @@ assert.ok(geminiApiAddress && typeof geminiApiAddress !== "string", "The fake Ge
 let geminiKey: string | null = null;
 let geminiStopped: (() => void) | null = null;
 let geminiSendGate: Promise<void> | null = null;
+let geminiSendRefused = false;
 let geminiSendsStarted = 0;
 const geminiSends: {
   agentId: string;
@@ -4391,6 +4436,11 @@ const geminiVoice = new GeminiLiveVoice({
     }).pipe(
       Effect.andThen(Effect.promise(() => geminiSendGate ?? Promise.resolve())),
       Effect.andThen(
+        Effect.suspend(() =>
+          geminiSendRefused ? Effect.fail({ cause: new Error(sourceText("error.team.requestFailed")) }) : Effect.void,
+        ),
+      ),
+      Effect.andThen(
         Effect.sync(() => {
           geminiSends.push({ agentId, relayed, senderId: sender?.id ?? null, privileged, taskId });
           return `gemini-delivery-${geminiSends.length}`;
@@ -4401,6 +4451,7 @@ const geminiVoice = new GeminiLiveVoice({
   inFinishCheck: (deliveryId) => geminiInFinishCheck.has(deliveryId),
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
+  textsBeforeAnswer: () => [],
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
   waitingApprovals: () => geminiWaitingApprovals,
   emit: (event, memberId) => {
@@ -4990,6 +5041,16 @@ try {
     customWidgets: customWidgetStore,
     store,
     agents: fakeAgents,
+    hostedSites: {
+      listServerSites: () => Effect.die("This check does not list the hosted sites."),
+      deleteServerSite: () => Effect.die("This check does not delete a hosted site."),
+      setServerLiveCreditCap: () => Effect.die("This check does not set a live credit limit."),
+      buySiteSlots: (input) =>
+        Effect.sync(() => {
+          siteSlotPurchases.push(input);
+          return { addedSlots: input.slots, extraSlots: input.slots, creditsCharged: input.slots * 5 };
+        }),
+    },
     openbotMcp: {
       manage: (input, includeLinkIssues) =>
         Effect.sync(() => {
@@ -5119,6 +5180,19 @@ try {
               else if (input.taskLimit !== undefined) target.taskLimit = input.taskLimit;
               if (input.allowNewChat === null) delete target.allowNewChat;
               else if (input.allowNewChat !== undefined) target.allowNewChat = input.allowNewChat;
+              if (input.automationLevel === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.automationLevel !== undefined) {
+                target.allowAutomation = input.automationLevel === "full";
+                target.automationLevel = input.automationLevel;
+              } else if (input.allowAutomation === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.allowAutomation !== undefined) {
+                target.allowAutomation = input.allowAutomation;
+                target.automationLevel = input.allowAutomation ? "full" : "off";
+              }
               if (input.quickAcknowledgement === null) delete target.quickAcknowledgement;
               else if (input.quickAcknowledgement !== undefined)
                 target.quickAcknowledgement = input.quickAcknowledgement;
@@ -5170,8 +5244,19 @@ try {
               record("updateAgent", input);
               const target = agents.find((item) => item.id === input.agentId);
               if (!target) throw new Error("Agent not found.");
-              if (input.allowAutomation === null) delete target.allowAutomation;
-              else if (input.allowAutomation !== undefined) target.allowAutomation = input.allowAutomation;
+              if (input.automationLevel === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.automationLevel !== undefined) {
+                target.allowAutomation = input.automationLevel === "full";
+                target.automationLevel = input.automationLevel;
+              } else if (input.allowAutomation === null) {
+                delete target.allowAutomation;
+                delete target.automationLevel;
+              } else if (input.allowAutomation !== undefined) {
+                target.allowAutomation = input.allowAutomation;
+                target.automationLevel = input.allowAutomation ? "full" : "off";
+              }
               if (input.busyMessageMode === null) delete target.busyMessageMode;
               else if (input.busyMessageMode !== undefined) target.busyMessageMode = input.busyMessageMode;
               return target;
@@ -11180,6 +11265,92 @@ try {
   }
 
   {
+    const hostWithoutLevel = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_HOST_SETTINGS_CAPABILITY];
+    const hostWithLevel = [...hostWithoutLevel, AGENT_AUTOMATION_LEVEL_CAPABILITY];
+    const defaultsWithoutLevel = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_DEFAULTS_CAPABILITY];
+    const defaultsWithLevel = [...defaultsWithoutLevel, AGENT_AUTOMATION_LEVEL_CAPABILITY];
+    await checkAdvertised(
+      "the host advertises agent-automation-level-v1 to a protocol 10 peer only",
+      AGENT_AUTOMATION_LEVEL_CAPABILITY,
+      10,
+    );
+    const oldHostRead = await call("POST", AGENT_HOST_SETTINGS_ROUTES.settings, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities: hostWithoutLevel,
+    });
+    const oldHostUpdate = await call("POST", AGENT_HOST_SETTINGS_ROUTES.update, {
+      token: adaToken,
+      json: { agentId: "agent-ada", automationLevel: "view" },
+      capabilities: hostWithoutLevel,
+    });
+    const oldDefaultsUpdate = await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "view" },
+      capabilities: defaultsWithoutLevel,
+    });
+    const oldDefaultsChoice = await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "view" },
+      capabilities: defaultsWithoutLevel,
+    });
+    check(
+      "peers without agent-automation-level-v1 omit automationLevel and get 400 when setting view-only",
+      oldHostRead.status === 200 &&
+        field(oldHostRead.body, "automationLevel") === undefined &&
+        errorIs(oldHostUpdate, 400, sourceText("error.team.agentSettingsUnsupported")) &&
+        errorIs(oldDefaultsUpdate, 400, sourceText("error.team.agentSettingsUnsupported")) &&
+        errorIs(oldDefaultsChoice, 400, sourceText("error.team.agentSettingsUnsupported")),
+      [summary(oldHostRead), summary(oldHostUpdate), summary(oldDefaultsUpdate), summary(oldDefaultsChoice)],
+    );
+    const setHostView = await call("POST", AGENT_HOST_SETTINGS_ROUTES.update, {
+      token: adaToken,
+      json: { agentId: "agent-ada", automationLevel: "view", allowAutomation: false },
+      capabilities: hostWithLevel,
+      protocol: 10,
+    });
+    const setDefaultsView = await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "view", allowAutomation: false },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    const setChoiceView = await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "view" },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    const adaOwn = (body: Json | undefined) =>
+      list(field(body, "agents")).find((agent) => field(agent, "agentId") === "agent-ada");
+    check(
+      "peers with agent-automation-level-v1 read and write the view-only level on host settings and defaults",
+      setHostView.status === 200 &&
+        field(setHostView.body, "allowAutomation") === false &&
+        field(setHostView.body, "automationLevel") === "view" &&
+        setDefaultsView.status === 200 &&
+        field(setDefaultsView.body, "defaults", "allowAutomation") === false &&
+        field(setDefaultsView.body, "defaults", "automationLevel") === "view" &&
+        setChoiceView.status === 200 &&
+        field(adaOwn(setChoiceView.body), "allowAutomation") === false &&
+        field(adaOwn(setChoiceView.body), "automationLevel") === "view",
+      [summary(setHostView), summary(setDefaultsView), summary(setChoiceView)],
+    );
+    await call("POST", AGENT_DEFAULTS_ROUTES.choice, {
+      token: adaToken,
+      json: { agentIds: ["agent-ada"], setting: "allowAutomation", choice: "default" },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+    await call("POST", AGENT_DEFAULTS_ROUTES.update, {
+      token: adaToken,
+      json: { automationLevel: "off", allowAutomation: false },
+      capabilities: defaultsWithLevel,
+      protocol: 10,
+    });
+  }
+
+  {
     const fastCapabilities = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_FAST_MODE_CAPABILITY];
     await checkAdvertised(
       "the host advertises agent-fast-mode-v1 to a protocol 9 peer only",
@@ -11721,7 +11892,7 @@ try {
     });
     check(
       "a refused compaction gets 409 with the host's sentence",
-      errorIs(busy, 409, sourceText("error.agent.waitBeforeCompactContext")),
+      errorIs(busy, 409, sourceText("error.agent.stopBeforeCompactContext")),
       summary(busy),
     );
     const missing = await call("POST", CONTEXT_COMPACT_ROUTES.compact, {
@@ -13086,6 +13257,18 @@ try {
       "a client copies the question detail back after the frozen codec decodes the page",
       frozenDetail === undefined && restoredDetail === PROMPT_DETAIL_E2E_TEXT,
       { frozenDetail: frozenDetail ?? null, restoredDetail: restoredDetail ?? null },
+    );
+
+    const restoredLimit = field(pageQuestion(parseJson(JSON.stringify(decoded))), "maxChoices");
+    const frozenPage = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", detailPagePath, 200, withDetail.body);
+    check(
+      "the choice limit of a question goes with its detail, and a released client drops it",
+      field(pageQuestion(withDetail.body), "maxChoices") === 2 &&
+        restoredLimit === 2 &&
+        field(pageQuestion(withoutDetail.body), "maxChoices") === undefined &&
+        field(pageQuestion(parseJson(JSON.stringify(frozenPage))), "maxChoices") === undefined &&
+        field(pageQuestion(parseJson(JSON.stringify(frozenPage))), "question") === "Did the install work?",
+      [summary(withDetail), summary(withoutDetail)],
     );
 
     const promptEvent = {
@@ -16102,6 +16285,47 @@ try {
         summary(onlyMineOff),
       ],
     );
+    const later = Date.now() + 60 * 60_000;
+    const serverMute = (body: Json) =>
+      list(field(body, "exceptions")).find((entry) => field(entry, "scope") === "server");
+    const paused = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: later, phoneOff: true, updatedAt: 500 },
+    });
+    const silent = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "all"), mute: { until: later, silent: true } },
+    });
+    const olderDefaults = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, awayAfterSeconds: 30, updatedAt: 501 },
+    });
+    const olderLevel = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later } },
+    });
+    const olderMute = await rulesCall(NOTIFICATION_RULES_ROUTES.exception, bobToken, {
+      exception: { ...exception("server", "server", "needs-me"), mute: { until: later + 1 } },
+    });
+    const wrongPause = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, pausedUntil: "later", updatedAt: 502 },
+    });
+    const resumed = await rulesCall(NOTIFICATION_RULES_ROUTES.defaults, bobToken, {
+      defaults: { ...defaults, phoneOff: false, updatedAt: 503 },
+    });
+    check(
+      "A pause and Never are saved, a client that does not send the new fields keeps them, its own mute stays an older mute, and a client that sends them ends them",
+      field(paused.body, "pauses") === true &&
+        field(paused.body, "defaults", "pausedUntil") === later &&
+        field(paused.body, "defaults", "phoneOff") === true &&
+        isDeepStrictEqual(field(serverMute(silent.body) ?? null, "mute"), { until: later, silent: true }) &&
+        field(olderDefaults.body, "defaults", "awayAfterSeconds") === 30 &&
+        field(olderDefaults.body, "defaults", "pausedUntil") === later &&
+        field(olderDefaults.body, "defaults", "phoneOff") === true &&
+        field(serverMute(olderLevel.body) ?? null, "level") === "needs-me" &&
+        isDeepStrictEqual(field(serverMute(olderLevel.body) ?? null, "mute"), { until: later, silent: true }) &&
+        isDeepStrictEqual(field(serverMute(olderMute.body) ?? null, "mute"), { until: later + 1 }) &&
+        wrongPause.status === 400 &&
+        field(resumed.body, "defaults", "pausedUntil") === undefined &&
+        field(resumed.body, "defaults", "phoneOff") === undefined,
+      [paused, silent, olderDefaults, olderLevel, olderMute, wrongPause, resumed].map(summary),
+    );
     const options = { protocol: TEAM_PROTOCOL_V10, capabilities: [FOLLOW_UPS_CAPABILITY] };
     const compat = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const old = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
@@ -17876,6 +18100,11 @@ try {
     const wrongKind = await post({ kind: "publish", agentId: "agent-ada" });
     const unknownGame = await post({ kind: "share", agentId: "agent-that-is-gone" });
     const older = await post({ kind: "share", agentId: "agent-ada" }, { capabilities: [] });
+    fakeAgents.studioShare = (input) => {
+      asked.push(input);
+      return Effect.succeed({ ...link, kind: "shared", expiresAt: 0 });
+    };
+    const openEnd = await post({ kind: "status", agentId: "agent-ada" });
     accessLevels = { revision: 9, everyone: { "agent-ada": "view" }, roles: [] };
     const viewer = await post({ kind: "share", agentId: "agent-ada" });
     const viewerStatus = await post({ kind: "status", agentId: "agent-ada" });
@@ -17894,8 +18123,152 @@ try {
         isDeepStrictEqual(asked, [
           { kind: "share", agentId: "agent-ada" },
           { kind: "stop", agentId: "agent-ada" },
+          { kind: "status", agentId: "agent-ada" },
         ]),
       [shared, stopped, wrongKind, unknownGame, older, viewer, viewerStatus].map(summary),
+    );
+    const farEnd = isDynamicRecord(openEnd.body) ? openEnd.body.expiresAt : null;
+    check(
+      "a site with no end reaches a client as a date far from now, because an earlier release reads 0 as an ended link",
+      typeof farEnd === "number" && farEnd > Date.now() + 300 * 86_400_000,
+      openEnd.body,
+    );
+  }
+
+  {
+    const setup = {
+      token: bobToken,
+      protocol: TEAM_PROTOCOL_V10,
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES),
+    };
+    const asked: StudioExploreHostInput[] = [];
+    const agentId = "agent-ada";
+    const url = "https://duck-hop.openbot.site/";
+    const siteOf = (id: string) => ({ agentId: id, url, current: true, public: true, live: true, liveCreditCap: 10 });
+    const results: Record<StudioExploreHostInput["kind"], StudioExploreHostResult> = {
+      status: { kind: "unlisted", live: true, liveCreditCap: 10, liveCreditsUsed: 4 },
+      statuses: { kind: "statuses", items: [siteOf(agentId), siteOf("agent-oc")] },
+      publish: {
+        kind: "published",
+        appId: "app-1",
+        url,
+        title: "Duck Hop",
+        description: "Hop over the ponds.",
+        category: "games",
+        coverUrl: null,
+        coverAspectRatio: 1.333,
+        allowsRemix: true,
+        remixes: 0,
+        featured: false,
+        expiresAt: 1_800_000_000_000,
+        current: true,
+        updatedAt: "2026-12-29T10:00:00.000Z",
+      },
+      unpublish: { kind: "unlisted" },
+      liveBudget: { kind: "liveBudget", liveCreditCap: 50, liveCreditsUsed: 4 },
+      buySiteSlot: { kind: "slotAdded", addedSlots: 1, extraSlots: 1, creditsCharged: 5 },
+    };
+    fakeAgents.studioExplore = (input) => {
+      asked.push(input);
+      return Effect.succeed(results[input.kind]);
+    };
+    const publish = {
+      kind: "publish",
+      agentId,
+      description: "Hop over the ponds.",
+      category: "games",
+      allowsRemix: true,
+    } as const;
+    const open: StudioExploreHostInput[] = [{ kind: "status", agentId }, publish, { kind: "unpublish", agentId }];
+    const paid: StudioExploreHostInput[] = [
+      { kind: "liveBudget", agentId, liveCreditCap: 50 },
+      { kind: "buySiteSlot", agentId, slots: 1, requestId: "5b1f0f52-4f0a-4f38-9d86-2b8f6a2f7c11" },
+    ];
+    const post = (json: StudioExploreHostInput | Record<string, unknown>, options: Partial<typeof setup> = {}) =>
+      call("POST", STUDIO_EXPLORE_ROUTE, { ...setup, ...options, json: { ...json } });
+    accessLevels = { revision: 14, everyone: { [agentId]: "chat", "agent-oc": "none" }, roles: [] };
+    const allowed: Awaited<ReturnType<typeof post>>[] = [];
+    for (const input of open) allowed.push(await post(input));
+    const statuses = await post({ kind: "statuses", agentId });
+    const reached = asked.splice(0);
+    const otherStatuses = [];
+    for (const [step, level] of (["none", "view"] as const).entries()) {
+      accessLevels = { revision: 15 + step, everyone: { [agentId]: level, "agent-oc": "chat" }, roles: [] };
+      otherStatuses.push(await post({ kind: "statuses", agentId }));
+    }
+    const otherReached = asked.splice(0);
+    accessLevels = { revision: 17, everyone: { [agentId]: "chat", "agent-oc": "none" }, roles: [] };
+    const memberPaid = [];
+    for (const input of paid) memberPaid.push(await post(input));
+    const wrongKind = await post({ kind: "report", agentId });
+    const wrongCap = await post({ kind: "liveBudget", agentId, liveCreditCap: -1 }, { token: adaToken });
+    const wrongSlot = await post({ kind: "buySiteSlot", agentId, slots: 1 }, { token: adaToken });
+    const unknownApp = await post({ ...publish, agentId: "agent-that-is-gone" });
+    const hiddenApp = await post({ ...publish, agentId: "agent-oc" });
+    accessLevels = { revision: 18, everyone: { [agentId]: "view" }, roles: [] };
+    const viewer = await post(publish);
+    const refusedReached = asked.splice(0);
+    accessLevels = { revision: 19, everyone: {}, roles: [] };
+    const adminPaid: Awaited<ReturnType<typeof post>>[] = [];
+    for (const input of paid) adminPaid.push(await post(input, { token: adaToken }));
+    const adminReached = asked.splice(0);
+    delete fakeAgents.studioExplore;
+    check(
+      "a member who can chat with an app publishes it in Explore, removes it and reads its status, and the list of shared sites leaves out an agent that the member cannot see",
+      open.every(
+        (input, index) =>
+          allowed[index]?.status === 200 &&
+          isDeepStrictEqual(allowed[index]?.body, results[input.kind]) &&
+          STUDIO_EXPLORE_CODEC.response(200, allowed[index]?.body) !== undefined,
+      ) &&
+        isDeepStrictEqual(statuses.body, { kind: "statuses", items: [siteOf(agentId)] }) &&
+        isDeepStrictEqual(reached, [...open, { kind: "statuses", agentId }]),
+      [...allowed, statuses].map(summary),
+    );
+    check(
+      "a member who asks for the list of shared sites with an agent that they cannot see or can only view gets the sites of the agents that they can chat with",
+      otherStatuses.every(
+        (response) =>
+          response.status === 200 &&
+          isDeepStrictEqual(response.body, { kind: "statuses", items: [siteOf("agent-oc")] }),
+      ) && otherReached.length === 2,
+      otherStatuses.map(summary),
+    );
+    check(
+      "a member cannot set the credit limit of a site or buy a site slot (403), an admin can do both, and a wrong kind, a wrong limit, a view-only member, and an unknown or hidden app are refused before the host is asked",
+      memberPaid.every((response) => response.status === 403) &&
+        wrongKind.status === 400 &&
+        wrongCap.status === 400 &&
+        wrongSlot.status === 400 &&
+        unknownApp.status === 404 &&
+        hiddenApp.status === 404 &&
+        viewer.status === 403 &&
+        refusedReached.length === 0 &&
+        paid.every((input, index) => isDeepStrictEqual(adminPaid[index]?.body, results[input.kind])) &&
+        isDeepStrictEqual(adminReached, paid),
+      [...memberPaid, wrongKind, wrongCap, wrongSlot, unknownApp, hiddenApp, viewer, ...adminPaid].map(summary),
+    );
+
+    const purchase = { slots: 1, requestId: "5b1f0f52-4f0a-4f38-9d86-2b8f6a2f7c11" };
+    const buy = (json: Record<string, unknown>, token = adaToken) =>
+      call("POST", HOSTED_SITES_ROUTES.buySlots, { ...setup, token, json });
+    const memberSlot = await buy(purchase, bobToken);
+    const unnamed = await buy({ slots: 1 });
+    const misnamed = await buy({ slots: 1, requestId: "again" });
+    const refusedPurchases = siteSlotPurchases.splice(0);
+    const slot = await buy(purchase);
+    const slotRetry = await buy(purchase);
+    check(
+      "a site slot purchase keeps the request ID of the client on a retry, and a purchase of a member or with no valid request ID is refused before the host is asked",
+      memberSlot.status === 403 &&
+        unnamed.status === 400 &&
+        misnamed.status === 400 &&
+        refusedPurchases.length === 0 &&
+        slot.status === 200 &&
+        isDeepStrictEqual(slot.body, { addedSlots: 1, extraSlots: 1, creditsCharged: 5 }) &&
+        isDeepStrictEqual(slotRetry.body, slot.body) &&
+        isDeepStrictEqual(siteSlotPurchases.splice(0), [purchase, purchase]),
+      [memberSlot, unnamed, misnamed, slot, slotRetry].map(summary),
     );
   }
 
@@ -22298,13 +22671,17 @@ try {
     const { list, update } = WHATSAPP_FAILURE_NOTICES_ROUTES;
     const v10 = { capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const admin = { ...v10, token: adaToken };
+    const adminUz = {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY],
+    };
     const notices = { privateGroups: true, language: "pt" };
     const input = { workspaceId: WHATSAPP_NUMBER, failureNotices: notices };
     const listCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(list);
     const updateCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(update);
     assert(listCodec && updateCodec);
-    const read = async () => {
-      const reply = await call("POST", list, { ...admin, json: {} });
+    const read = async (caller = admin) => {
+      const reply = await call("POST", list, { ...caller, json: {} });
       assert.equal(reply.status, 200);
       return decodeHostWhatsAppFailureNotices(listCodec.response(reply.status, reply.body));
     };
@@ -22319,6 +22696,8 @@ try {
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -22341,16 +22720,25 @@ try {
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageUz"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    for (const language of ["id", "system"]) {
+    const uzWithoutCapability = await call("POST", update, {
+      ...admin,
+      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "uz" } }),
+    });
+    assert.equal(uzWithoutCapability.status, 400);
+    for (const language of ["id", "uz", "system"]) {
+      const caller = language === "uz" ? adminUz : admin;
       const changeLanguage = await call("POST", update, {
-        ...admin,
+        ...caller,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
       });
       assert.equal(changeLanguage.status, 200);
-      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+      assert.deepEqual((await read(caller)).numbers[0]?.failureNotices, { ...notices, language });
+      if (language === "uz")
+        assert.deepEqual((await read(admin)).numbers[0]?.failureNotices, { ...notices, language: "system" });
     }
     const restored = await call("POST", update, {
       ...admin,
@@ -26653,7 +27041,68 @@ try {
         !JSON.stringify(started.body).includes("gemini-test-key"),
       [summary(started), tokenRequest?.path, field(tokenRequest?.body, "uses")],
     );
-    const sessionId = String(field(started.body, "sessionId"));
+    const setupOf = (response: { body: Json }) => {
+      const setup: Json = JSON.parse(String(field(response.body, "setup") ?? "null"));
+      return {
+        transcription: field(setup, "setup", "inputAudioTranscription"),
+        instructions: String(field(setup, "setup", "systemInstruction", "parts", 0, "text")),
+      };
+    };
+    const startWith = (languages: Json) =>
+      call("POST", route.start, { token: bobToken, ...v10, json: { ...start, languages } });
+    const russian = await startWith(["ru", "no", "zh", "en"]);
+    const russianRequest = geminiTokenRequests.at(-1);
+    const welsh = await startWith(["cy", "en"]);
+    const taiwan = await startWith(["zh-Hant", "en"]);
+    const hongKong = await startWith(["yue", "zh-Hant"]);
+    const empty = await startWith([]);
+    const requestsBeforeWrong = geminiTokenRequests.length;
+    const wrong = await Promise.all(
+      [["Russian"], ["zh-TW"], ["ru", 1], "ru", Array.from({ length: 10 }, () => "zh-Hant")].map(startWith),
+    );
+    const requestsAfterWrong = geminiTokenRequests.length;
+    geminiKey = "no-languages-key";
+    const refused = await startWith(["ru"]);
+    const requestsAfterRefused = geminiTokenRequests.length;
+    geminiKey = "gemini-test-key";
+    check(
+      "Gemini gets the languages of the member in its instructions and as the tags that Google lists, only the instructions when one is not listed, and nothing for a client that sends none (#40031)",
+      isDeepStrictEqual(setupOf(started).transcription, {}) &&
+        !setupOf(started).instructions.includes("The user's languages") &&
+        setupOf(empty).instructions === setupOf(started).instructions &&
+        isDeepStrictEqual(setupOf(empty).transcription, {}) &&
+        isDeepStrictEqual(setupOf(russian).transcription, {
+          languageCodes: ["ru-RU", "nb-NO", "cmn-Hans-CN", "en-US"],
+        }) &&
+        setupOf(russian).instructions.includes("most used first: Russian, Norwegian, Chinese, English.") &&
+        isDeepStrictEqual(
+          field(russianRequest?.body, "bidiGenerateContentSetup", "inputAudioTranscription"),
+          setupOf(russian).transcription,
+        ) &&
+        isDeepStrictEqual(setupOf(welsh).transcription, {}) &&
+        setupOf(welsh).instructions.includes("most used first: Welsh, English."),
+      [setupOf(russian), setupOf(welsh)],
+    );
+    check(
+      "Traditional Chinese keeps its script and Cantonese its own tag, and neither gets the Simplified Mandarin tag (#40031)",
+      isDeepStrictEqual(setupOf(taiwan).transcription, { languageCodes: ["zh-Hant", "en-US"] }) &&
+        setupOf(taiwan).instructions.includes("most used first: Traditional Chinese, English.") &&
+        isDeepStrictEqual(setupOf(hongKong).transcription, { languageCodes: ["yue-Hant-HK", "zh-Hant"] }) &&
+        setupOf(hongKong).instructions.includes("most used first: Cantonese, Traditional Chinese."),
+      [setupOf(taiwan), setupOf(hongKong)],
+    );
+    check(
+      "a wrong Gemini language list gets 400, and a call starts without tags when Google refuses them (#40031)",
+      wrong.every((response) => response.status === 400) &&
+        requestsAfterWrong === requestsBeforeWrong &&
+        refused.status === 200 &&
+        requestsAfterRefused === requestsAfterWrong + 2 &&
+        isDeepStrictEqual(setupOf(refused).transcription, {}) &&
+        setupOf(refused).instructions.includes("most used first: Russian."),
+      [wrong.map(summary), summary(refused), requestsAfterRefused - requestsAfterWrong],
+    );
+    const startedAgain = await call("POST", route.start, { token: bobToken, ...v10, json: start });
+    const sessionId = String(field(startedAgain.body, "sessionId"));
     const heard = [
       { role: "user", text: "  What is on my list?  " },
       { role: "assistant", text: "Let me ask." },
@@ -26676,6 +27125,7 @@ try {
                 { role: "user", text: "What is on my list?" },
                 { role: "assistant", text: "Let me ask." },
               ],
+              repeats: null,
             },
             senderId: bobId,
             privileged: false,
@@ -26774,6 +27224,122 @@ try {
         bobSocket.events.some((event) => event.kind === "answer" && event.sessionId === threadSessionId),
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: threadSessionId } });
+    }
+    {
+      const unheardStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });
+      const unheardSessionId = String(field(unheardStart.body, "sessionId"));
+      const sendsBefore = geminiSends.length;
+      const askUnheard = (callId: string, request: string, spoken?: string) =>
+        call("POST", route.ask, {
+          token: bobToken,
+          ...v10,
+          json: {
+            sessionId: unheardSessionId,
+            callId,
+            request,
+            heard: spoken ? [{ role: "user", text: spoken }] : [],
+          },
+        });
+      const texts = () =>
+        bobSocket.events.flatMap((event) =>
+          event.kind === "answer" && event.sessionId === unheardSessionId ? [[event.callId, event.text]] : [],
+        );
+      const answerLast = async (text: string, count: number) => {
+        geminiReplies.set(`gemini-delivery-${geminiSends.length}`, { success: true, text });
+        geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+        await bobSocket.until(() => texts().length >= count);
+      };
+      await askUnheard("unheard-1", "Book a seat and a taxi", "Book a seat and a taxi.");
+      await answerLast("Which seat do you want?", 1);
+      const invented = await askUnheard("unheard-2", "Take the window seat");
+      await askUnheard("unheard-3", "The window seat, please");
+      await bobSocket.until(() => texts().length >= 3);
+      const sentInvented = geminiSends.length - sendsBefore - 1;
+      await askUnheard("unheard-4", "a taxi");
+      await answerLast("Booked.", 4);
+      await askUnheard("unheard-5", "Take the aisle seat", "The aisle seat.");
+      check(
+        "Gemini live voice does not send a request that the member did not say, and asks once to repeat it (#39769)",
+        invented.status === 200 &&
+          sentInvented === 0 &&
+          isDeepStrictEqual(texts(), [
+            ["unheard-1", "Which seat do you want?"],
+            ["unheard-2", "I did not hear that from you. Please say it again."],
+            ["unheard-3", GEMINI_LIVE_ANSWERED_MARK],
+            ["unheard-4", "Booked."],
+          ]) &&
+          isDeepStrictEqual(
+            geminiSends.slice(sendsBefore).map(({ relayed }) => relayed.shown),
+            ["Book a seat and a taxi.", "a taxi", "The aisle seat."],
+          ),
+        [summary(invented), texts(), geminiSends.slice(sendsBefore)],
+      );
+      const splitBefore = geminiSends.length;
+      await askUnheard("split-1", "Call Ann", "Call Ann and email Tom.");
+      await askUnheard("split-2", "Email Tom");
+      await askUnheard("split-3", "Print the plan");
+      await askUnheard("split-4", "Open the shop", "Print the plan and open the shop.");
+      await askUnheard("split-5", "Open shop", "Open shop.");
+      check(
+        "Gemini live voice marks the rest of a sent sentence and words that came late, not a new request (#36862)",
+        isDeepStrictEqual(
+          geminiSends.slice(splitBefore).map(({ relayed }) => relayed.repeats),
+          [null, "sent-part", null, "late-words", null],
+        ),
+        geminiSends.slice(splitBefore),
+      );
+      await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: unheardSessionId } });
+
+      const earlyPeer = { ...v10, capabilities: [...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY] };
+      const earlyStart = await call("POST", route.start, { token: bobToken, ...earlyPeer, json: start });
+      const earlySessionId = String(field(earlyStart.body, "sessionId"));
+      const askEarly = (callId: string, request: string, spoken: readonly string[] = []) =>
+        call("POST", route.ask, {
+          token: bobToken,
+          ...earlyPeer,
+          json: {
+            sessionId: earlySessionId,
+            callId,
+            request,
+            heard: spoken.map((text) => ({ role: "user", text })),
+          },
+        });
+      const earlyTexts = () =>
+        bobSocket.events.flatMap((event) =>
+          event.kind === "answer" && event.sessionId === earlySessionId ? [[event.callId, event.text]] : [],
+        );
+      const earlyBefore = geminiSends.length;
+      await askEarly("early-1", "Book a seat", ["Book a seat."]);
+      const earlyDelivery = `gemini-delivery-${geminiSends.length}`;
+      geminiInFinishCheck.add(earlyDelivery);
+      geminiReplies.set(earlyDelivery, { success: true, text: "Which seat do you want?" });
+      geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+      await bobSocket.until(() => earlyTexts().length >= 1);
+      await askEarly("early-2", "Take the window seat");
+      await bobSocket.until(() => earlyTexts().length >= 2);
+      check(
+        "Gemini live voice does not send a made-up answer while the host still checks the turn (#39769)",
+        geminiSends.length === earlyBefore + 1 &&
+          isDeepStrictEqual(earlyTexts(), [
+            ["early-1", "Which seat do you want?"],
+            ["early-2", "I did not hear that from you. Please say it again."],
+          ]),
+        [earlyTexts(), geminiSends.slice(earlyBefore)],
+      );
+      await askEarly("early-3", "Take the aisle seat", ["Take the aisle seat."]);
+      geminiSendRefused = true;
+      const refusedAsk = await askEarly("early-4", "Print the plan");
+      geminiSendRefused = false;
+      await askEarly("early-5", "Open the shop", ["Print the plan.", "Open the shop."]);
+      check(
+        "words of a Gemini live voice request that did not reach the agent are not marked as sent (#36862)",
+        refusedAsk.status === 409 &&
+          geminiSends.length === earlyBefore + 3 &&
+          geminiSends.at(-1)?.relayed.repeats === null,
+        [summary(refusedAsk), geminiSends.slice(earlyBefore)],
+      );
+      geminiInFinishCheck.delete(earlyDelivery);
+      await call("POST", route.stop, { token: bobToken, ...earlyPeer, json: { sessionId: earlySessionId } });
     }
     {
       const raceStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });
@@ -27198,12 +27764,19 @@ try {
     );
     const download = await call("GET", TEAM_API_ROUTES.attachment("att-1"), { token: bobToken });
     check(
-      "an attachment download gives the bytes, the MIME type and an encoded file name",
+      "an attachment download gives the bytes, the MIME type and the encoded name that the user sees, not the name on the disk",
       download.status === 200 &&
         download.text === attachmentBytes &&
         download.headers.get("content-type") === "text/plain" &&
-        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''report%20one.txt",
+        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%27s%20one.txt",
       { status: download.status, headers: Object.fromEntries(download.headers) },
+    );
+    const archive = await call("GET", TEAM_API_ROUTES.attachment("att-asar"), { token: bobToken });
+    check(
+      "an .asar download has a name that a desktop client can write",
+      archive.status === 200 &&
+        archive.headers.get("content-disposition") === "attachment; filename*=UTF-8''app.asar_",
+      { status: archive.status, headers: Object.fromEntries(archive.headers) },
     );
     const ranged = await call("GET", attachmentRangePath("att-1", { start: 11, length: 5 }), { token: bobToken });
     check(
@@ -30451,6 +31024,164 @@ try {
     const releasedChannelRoutines = channelRoutineRecords;
     const [template] = releasedChannelRoutines;
     assert.ok(template, "The fake host has no channel routine.");
+    const onOverview = {
+      ...onCalendar,
+      capabilities: [ROUTINE_CALENDAR_PAGES_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+    };
+    const pageCodec = ROUTINE_CALENDAR_PAGE_CODECS.get(ROUTINE_CALENDAR_PAGE_ROUTE);
+    assert.ok(pageCodec, "No routine-calendar-pages-v1 codec.");
+    const overview = (kind: string, token: string, filter: Record<string, Json> = {}, asked = future) =>
+      call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+        token,
+        ...onOverview,
+        json: { ...range(start, start + day), kind: "day", timeZone: "UTC", overview: { kind, ...asked, ...filter } },
+      });
+    const pageOf = (reply: Reply) => decodeRoutineCalendarPage(pageCodec.response(reply.status, reply.body));
+    const monthOf = (reply: Reply) => {
+      const found = pageOf(reply).overview;
+      assert.ok(found?.kind === "month", "The host sent no routine month.");
+      return found;
+    };
+    const agentCountsOf = (reply: Reply) => {
+      const found = pageOf(reply).overview;
+      assert.ok(found?.kind === "agents", "The host sent no routine counts.");
+      return found.agents;
+    };
+    const overviewUnsupported = await call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+      token: adaToken,
+      ...onCalendar,
+      json: { ...future, kind: "week", overview: { kind: "month", ...future } },
+    });
+    const badOverviews = [
+      await overview("year", adaToken),
+      await overview("month", adaToken, {}, range(start, start + 60 * day)),
+      await overview("month", adaToken, { statuses: ["late"] }),
+      await overview("day", adaToken),
+      await overview("day", adaToken, { cursor: "bad" }, range(start, start + day)),
+    ];
+    const recordsOnly = await call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+      token: owner.sessionToken,
+      ...onOverview,
+      json: { ...future, kind: "records" },
+    });
+    check(
+      "a routine overview needs routine-calendar-pages-v1, a bad kind, range, status or cursor gets 400, and a page without an overview request keeps the released answer",
+      errorIs(overviewUnsupported, 400, sourceText("error.team.routineCalendarUnsupported")) &&
+        badOverviews.every((reply) => reply.status === 400) &&
+        pageOf(recordsOnly).overview === undefined &&
+        isDeepStrictEqual(byId(pageOf(recordsOnly).routines), byId(decoded.routines)),
+      [summary(overviewUnsupported), ...badOverviews.map(summary), summary(recordsOnly)],
+    );
+
+    const oftenCount = 2 * ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage + 5;
+    channelRoutineRecords = [
+      ...releasedChannelRoutines,
+      ...Array.from({ length: oftenCount }, (_, index): ChannelRoutine => {
+        const id = `channel-routine-often-${index}`;
+        return {
+          ...template,
+          id,
+          name: `Often ${index}`,
+          trigger: {
+            ...template.trigger,
+            id: `trigger-${id}`,
+            routineId: id,
+            schedule: { kind: "interval", amount: 3, unit: "minutes", anchorAt: new Date(start).toISOString() },
+          },
+        };
+      }),
+    ];
+    const monthReply = await overview("month", owner.sessionToken);
+    const listedReply = await overview("month", owner.sessionToken, { frequent: false });
+    const failedReply = await overview("month", owner.sessionToken, { statuses: ["failed"] });
+    const adaReply = await overview("month", owner.sessionToken, { agentIds: ["agent-ada"] });
+    const nobodyReply = await overview("month", owner.sessionToken, { agentIds: ["agent-nobody"] });
+    const wholeMonth = monthOf(monthReply);
+    const listedMonth = monthOf(listedReply);
+    const oftenRunsADay = oftenCount * 480;
+    const releasedPerDay = (at: number) =>
+      decoded.runs.filter((run) => Date.parse(run.at) >= at && Date.parse(run.at) < at + day).length;
+    check(
+      "the routine month counts each local day like the released calendar, also with hundreds of runs an hour, stays small, and follows the frequent, status and agent filters",
+      wholeMonth.days.length === 3 &&
+        wholeMonth.total === decoded.routines.length + oftenCount &&
+        wholeMonth.days.every(({ count }, index) => count === releasedPerDay(start + index * day) + oftenRunsADay) &&
+        listedMonth.days.every(({ count }) => count < oftenRunsADay) &&
+        JSON.stringify(monthReply.body).length < 4_096 &&
+        monthOf(failedReply).days.every(({ count }) => count === 0) &&
+        monthOf(adaReply).total > 0 &&
+        monthOf(nobodyReply).total === 0,
+      [summary(monthReply), wholeMonth.days, listedMonth.days, summary(adaReply), summary(nobodyReply)],
+    );
+
+    const dayOf = async (filter: Record<string, Json>) => {
+      const found = pageOf(await overview("day", owner.sessionToken, filter, range(start, start + day))).overview;
+      assert.ok(found?.kind === "day", "The host sent no routine day.");
+      return found;
+    };
+    const firstDay = await dayOf({});
+    const shownItems = new Set<string>();
+    let dayRuns = 0;
+    let largestPage = 0;
+    const partSizes: Record<string, number> = {};
+    for (const part of ROUTINE_CALENDAR_DAY_PARTS) {
+      let size = 0;
+      for (let cursor: string | null | undefined; cursor !== null; ) {
+        const page = await dayOf({ part, ...(cursor ? { cursor } : {}) });
+        const ids = [...page.runs.map(({ id }) => id), ...page.frequent.map(({ routineId }) => routineId)];
+        for (const id of ids) {
+          assert.ok(!shownItems.has(id), "A routine day shows an item again.");
+          shownItems.add(id);
+        }
+        size += ids.length;
+        largestPage = Math.max(largestPage, ids.length);
+        dayRuns += page.runs.length + page.frequent.reduce((sum, item) => sum + item.count, 0);
+        cursor = page.next;
+      }
+      partSizes[part] = size;
+    }
+    const wrongPart = await overview(
+      "day",
+      owner.sessionToken,
+      { part: "completed", cursor: (await dayOf({ part: "frequent" })).next },
+      range(start, start + day),
+    );
+    const agentCounts = agentCountsOf(await overview("agents", owner.sessionToken));
+    check(
+      "a routine day starts with a small reply of the first items and the size of each part; the pages of its parts show each item one time and agree with the totals and the month; a cursor of another part gets 400; and the agent counts include channel routines",
+      firstDay.next === null &&
+        firstDay.frequent.length === ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstFrequent &&
+        firstDay.runs.length > 0 &&
+        firstDay.runs.length <=
+          ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstPlanned + ROUTINE_CALENDAR_OVERVIEW_LIMITS.firstCompleted &&
+        firstDay.parts.frequent >= oftenCount &&
+        JSON.stringify(firstDay).length < 16_384 &&
+        isDeepStrictEqual(partSizes, { ...firstDay.parts }) &&
+        largestPage === ROUTINE_CALENDAR_OVERVIEW_LIMITS.dayPage &&
+        dayRuns === firstDay.count &&
+        firstDay.count === wholeMonth.days[0]?.count &&
+        wrongPart.status === 400 &&
+        agentCounts.some(({ agentId, count }) => agentId === "agent-ada" && count > oftenCount),
+      [firstDay, partSizes, largestPage, dayRuns, summary(wrongPart), agentCounts],
+    );
+
+    accessLevels = { revision: 42, everyone: { "agent-ada": "none" }, roles: [] };
+    const blockedMonth = monthOf(await overview("month", bobToken));
+    const blockedAda = monthOf(await overview("month", bobToken, { agentIds: ["agent-ada"] }));
+    const blockedCounts = agentCountsOf(await overview("agents", bobToken));
+    accessLevels = { revision: 43, everyone: {}, roles: [] };
+    check(
+      "a member without access to an agent gets no count, mark or filter result of that agent",
+      blockedMonth.total === blockedRoutines.length &&
+        blockedAda.total === 0 &&
+        blockedMonth.days.every(({ owners }) =>
+          owners.every((item) => item.kind !== "agent" || item.agentId !== "agent-ada"),
+        ) &&
+        !blockedCounts.some(({ agentId }) => agentId === "agent-ada"),
+      [blockedMonth, blockedAda, blockedCounts],
+    );
+    channelRoutineRecords = releasedChannelRoutines;
+
     channelRoutineRecords = [
       ...releasedChannelRoutines,
       ...Array.from({ length: 12 }, (_, index): ChannelRoutine => {
@@ -32794,9 +33525,10 @@ try {
       args: Parameters<typeof runCustomWidgetTool>[1],
       ownerIds: readonly string[],
       routineTurn = false,
+      widgetStore = customWidgetStore,
     ) => {
       const response = await Effect.runPromise(
-        runCustomWidgetTool(customWidgetStore, args, {
+        runCustomWidgetTool(widgetStore, args, {
           agentId: "agent-ada",
           threadId: "thread-ada",
           ownerIds,
@@ -33441,6 +34173,121 @@ try {
         JSON.stringify(missingFamily.result).includes("design.families") &&
         customWidgetStore.snapshot(() => true).widgets.every((widget) => widget.name !== "Broken"),
       [refused, refusedPreview, notPicture, missingFamily],
+    );
+
+    const pictureDesign = (small: string, medium: string) => ({
+      ...weatherDesign,
+      families: {
+        ...weatherDesign.families,
+        small: { type: "picture", picture: small },
+        medium: { type: "picture", picture: medium },
+      },
+    });
+    const addMoon = await tool(
+      { action: "update", widgetId: designId, design: pictureDesign("moon", "moon"), pictures: { moon: skyPath } },
+      [bobId],
+    );
+    const twoPictures = customWidgetStore.find(designId);
+    const thirdPicture = { widgetId: designId, design: pictureDesign("moon", "sun"), pictures: { sun: skyPath } };
+    const previewThird = await tool({ action: "preview", ...thirdPicture }, [bobId]);
+    const addThird = await tool({ action: "update", ...thirdPicture }, [bobId]);
+    const afterThird = customWidgetStore.find(designId);
+    const replaceMoon = await tool(
+      { action: "update", widgetId: designId, design: pictureDesign("moon", "moon"), pictures: { moon: skyPath } },
+      [bobId],
+    );
+    const swapMoon = await tool(
+      { action: "update", widgetId: designId, design: pictureDesign("sun", "sun"), pictures: { sun: skyPath } },
+      [bobId],
+    );
+    check(
+      "a widget counts the pictures that it keeps, reports a third in preview, refuses it in update, and still takes a replaced or swapped picture",
+      addMoon.success &&
+        previewThird.success &&
+        previewThird.images === 2 &&
+        JSON.stringify(field(previewThird.result, "problems")).includes("sky, moon, sun") &&
+        !addThird.success &&
+        JSON.stringify(addThird.result).includes("sky, moon, sun") &&
+        isDeepStrictEqual(afterThird, twoPictures) &&
+        replaceMoon.success &&
+        swapMoon.success,
+      [addMoon, previewThird, addThird, replaceMoon, swapMoon],
+    );
+
+    const crowdedRoot = join(root, "crowded-widgets");
+    const crowdedPath = join(crowdedRoot, CUSTOM_WIDGETS_FILE);
+    const crowdedKeys = ["rain", "wind", "moon", "sky"];
+    const crowdedFolder = join(crowdedRoot, "custom-widgets", designId);
+    mkdirSync(crowdedFolder, { recursive: true });
+    for (const key of crowdedKeys) writeFileSync(join(crowdedFolder, `${key}.png`), skyBytes);
+    const crowdedPictures = crowdedKeys.map((key) => ({
+      key,
+      type: "image/png",
+      bytes: skyBytes.byteLength,
+      hash: skyHash,
+    }));
+    const crowdedStored = customWidgetStore
+      .all()
+      .map((widget) =>
+        widget.id === designId
+          ? {
+              ...widget,
+              body: { layout: "design", design: { ...pictureDesign("moon", "wind"), pictures: crowdedPictures } },
+            }
+          : widget,
+      );
+    writeFileSync(crowdedPath, JSON.stringify({ version: 1, revision: 9, widgets: crowdedStored }));
+    const loadCrowded = async () => {
+      const loaded = new CustomWidgetStore(crowdedPath);
+      await Effect.runPromise(loaded.initialize());
+      return loaded;
+    };
+    const crowded = await loadCrowded();
+    const sentCrowded = decodeCustomWidgetSnapshot(JSON.parse(JSON.stringify(crowded.phoneSnapshot(() => true))));
+    const sentDesign = sentCrowded.widgets.find((widget) => widget.id === designId)?.body;
+    const crowdedList = await tool({ action: "list" }, [bobId], false, crowded);
+    const crowdedPreview = await tool({ action: "preview", widgetId: designId }, [bobId], false, crowded);
+    const crowdedValues = await tool(
+      { action: "values", widgetId: designId, values: { temp: "20°" } },
+      [bobId],
+      false,
+      crowded,
+    );
+    await Effect.runPromiseExit(crowded.update(designId, { name: "Crowded" }));
+    const reloaded = await loadCrowded();
+    const keptCrowded = reloaded.find(designId);
+    check(
+      "a widget that was saved with more than two pictures stays complete on the host after a restart, and the phone gets all widgets with two of its pictures, the background first",
+      crowdedStored.length > 1 &&
+        sentCrowded.widgets.length === crowdedStored.length &&
+        sentDesign?.layout === "design" &&
+        isDeepStrictEqual(
+          sentDesign.design.pictures?.map((picture) => picture.key),
+          ["sky", "moon"],
+        ) &&
+        reloaded.all().length === crowdedStored.length &&
+        keptCrowded?.name === "Crowded" &&
+        keptCrowded.body.layout === "design" &&
+        isDeepStrictEqual(keptCrowded.body.design.pictures, crowdedPictures) &&
+        crowdedKeys.every((key) => existsSync(join(crowdedFolder, `${key}.png`))) &&
+        readdirSync(crowdedRoot).every((name) => !name.includes(".corrupt-")),
+      [sentCrowded.widgets.length, crowdedStored.length, sentDesign, keptCrowded, readdirSync(crowdedRoot)],
+    );
+
+    const listedCrowded = list(field(crowdedList.result, "widgets")).find(
+      (widget) => field(widget, "widgetId") === designId,
+    );
+    check(
+      "the agent of a widget with more than two pictures lists them all, sees it with the problem in preview, and still changes its values",
+      isDeepStrictEqual(
+        list(field(listedCrowded, "design", "pictures")).map((picture) => field(picture, "key")),
+        crowdedKeys,
+      ) &&
+        crowdedPreview.success &&
+        crowdedPreview.images === 2 &&
+        JSON.stringify(field(crowdedPreview.result, "problems")).includes("at most 2 pictures") &&
+        crowdedValues.success,
+      [crowdedList, crowdedPreview, crowdedValues],
     );
 
     const plainDesign = {
@@ -34676,6 +35523,45 @@ try {
         list(threadsAfter.body).length === 0 &&
         logged.slice(loggedBefore).every((line) => !line.includes("Team API request failed")),
       { toDisabled: summary(toDisabled), threadsAfter: summary(threadsAfter) },
+    );
+  }
+  {
+    const licensedEvent = eventOfType("member-licensed-changed");
+    const { socket, events, until } = await openDecodedSocket([MEMBER_LICENSED_CAPABILITY], licensedEvent);
+    const old = await openDecodedSocket([], licensedEvent);
+    const declared = await until(() => events.length >= 1);
+    const directory = (licensed: boolean) =>
+      store.listMembers().map((member) => ({
+        membershipId: member.id,
+        email: member.email ?? (member.username.includes("@") ? member.username : `${member.username}@example.com`),
+        name: member.name,
+        avatarUrl: member.avatarUrl ?? null,
+        ...(licensed && member.id === bobId ? { licensed: true as const } : {}),
+        role: member.role,
+        status: member.disabled ? ("revoked" as const) : ("active" as const),
+        createdAt: Date.parse(member.createdAt),
+      }));
+    await Effect.runPromise(store.syncRemoteDirectory(serverId, directory(true)));
+    server.refreshPresence();
+    const given = await until(() => events.length >= 2);
+    server.refreshPresence();
+    await Effect.runPromise(store.syncRemoteDirectory(serverId, directory(false)));
+    server.refreshPresence();
+    const taken = await until(() => events.length >= 3);
+    socket.close();
+    old.socket.close();
+    check(
+      "a socket that declares member-licensed-v1 gets the members with a licensed account, and one event for each change; a socket without it gets none",
+      declared &&
+        given &&
+        taken &&
+        isDeepStrictEqual(events, [
+          { type: "member-licensed-changed", memberIds: [] },
+          { type: "member-licensed-changed", memberIds: [bobId] },
+          { type: "member-licensed-changed", memberIds: [] },
+        ]) &&
+        old.events.length === 0,
+      { events, old: old.events },
     );
   }
   check(

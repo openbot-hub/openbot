@@ -65,6 +65,7 @@ import {
   WebContentsView,
   type WebContentsWillRedirectEventParams,
   webContents,
+  webFrameMain,
 } from "electron";
 import { getDomain } from "tldts";
 import { writeJsonFileAtomically } from "./atomic-json-file";
@@ -282,6 +283,7 @@ export interface BrowserSiteVisit {
 type CaptureFormat = "compact" | "png";
 
 const RECENT_PRESS_MS = 60_000;
+const CARD_COVER_WAIT_MS = 10_000;
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
@@ -537,6 +539,8 @@ function newDocumentWaitMs(error: BrowserOperationError, sinceTypedMs: number): 
   return Math.min(NEW_DOCUMENT_WAIT_MS, Math.max(0, SUBMIT_BUTTON_WAIT_MS - sinceTypedMs));
 }
 
+const SCREENSHOT_TIMED_OUT = "Browser screenshot timed out.";
+const APP_DRAWING_CHECK_AFTER_MS = 5_000;
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -880,6 +884,7 @@ export class BrowserHost {
     { document: number; clears: number; errorsSinceNote: number }
   >();
   readonly #quitShortcut: (input: Input) => boolean;
+  readonly #appStoppedDrawing: Effect.Effect<boolean>;
   readonly #siteMemories: (agentId: string, hostname: string) => BrowserSiteMemory[];
   readonly #userBrowsing: BrowserUserBrowsing | null;
   readonly #hideFromWindowSwitchers: (window: BaseWindow) => void;
@@ -1013,6 +1018,7 @@ export class BrowserHost {
       computerOnline?: (memberId: string) => boolean;
       computerName?: (memberId: string) => string | null;
       quitShortcut?: (input: Input) => boolean;
+      appStoppedDrawing?: Effect.Effect<boolean>;
       pagePreload?: string;
       serviceWorkerPreload?: string;
       tabSleep?: {
@@ -1073,6 +1079,7 @@ export class BrowserHost {
     this.#computerOnline = options.computerOnline ?? (() => true);
     this.#computerName = options.computerName ?? (() => null);
     this.#quitShortcut = options.quitShortcut ?? (() => false);
+    this.#appStoppedDrawing = options.appStoppedDrawing ?? Effect.succeed(false);
     this.#siteMemories = options.siteMemories ?? (() => []);
     this.#userBrowsing = options.userBrowsing ?? null;
     this.#hideFromWindowSwitchers = options.hideFromWindowSwitchers ?? (() => {});
@@ -3058,7 +3065,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     if (!tab?.pageStopped || tab.secret || tab.filledCard || tab.pendingRestore || tab.contents.isDestroyed()) return;
     if (this.#takeoverTabIds.has(tabId) || this.#userControlTabIds.has(tabId) || !tab.contents.isCrashed()) return;
-    tab.pendingRestore = () => reloadCrashedPage(tab);
+    tab.pendingRestore = reloadCrashedPage;
     tab.diagnostics.add({
       kind: "load",
       level: "error",
@@ -3477,9 +3484,57 @@ export class BrowserHost {
     return this.#tabWatched(tab) || this.#takeoverTabIds.has(tab.id) || this.#userControlTabIds.has(tab.id);
   }
 
+  #cardUncovered(tab: BrowserHostTab): boolean {
+    return tab.filledCard === true && tab.cardMask !== "applied";
+  }
+
+  #protectionRunning(tab: BrowserHostTab): boolean {
+    return tab.secret?.running === true || tab.cardMask === "applying";
+  }
+
+  readonly #coverFilledCard = Effect.fn("BrowserHost.coverFilledCard")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+  ) {
+    const documents = tab.documents;
+    const cover = (tab.cardCover ?? 0) + 1;
+    tab.cardCover = cover;
+    tab.cardMask = "applying";
+    this.#invalidateViews(tab);
+    const covered = yield* tab.engine.watchCardFrames();
+    if (tab.cardCover !== cover || tab.documents !== documents || !tab.filledCard) return;
+    tab.cardMask = covered ? "applied" : undefined;
+    this.#emitChanged();
+  });
+
+  readonly #requireCoveredCard = Effect.fn("BrowserHost.requireCoveredCard")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+  ) {
+    if (tab.filledCard && tab.cardMask === undefined) yield* this.#coverFilledCard(tab);
+    if (tab.cardMask === "applying")
+      yield* Effect.callback<void>((resume) => {
+        const stopListening = this.onChanged(() => {
+          if (!tab.closing && tab.cardMask === "applying") return;
+          stopListening();
+          resume(Effect.void);
+        });
+        return Effect.sync(stopListening);
+      }).pipe(Effect.timeoutOption(CARD_COVER_WAIT_MS));
+    yield* browserSync(() =>
+      this.#cardUncovered(tab)
+        ? this.#requireNoFilledCard(tab, "Browser view")
+        : this.#requireNoShownSecret(tab, "Browser view"),
+    );
+  });
+
   #requireNoFilledCard(tab: BrowserHostTab, action: string): void {
     if (tab.filledCard)
       throw new Error(`${action} is unavailable while the page shows a filled card. Use snapshots until it navigates.`);
+    this.#requireNoShownSecret(tab, action);
+  }
+
+  #requireNoShownSecret(tab: BrowserHostTab, action: string): void {
     if (tab.secretShown)
       throw new Error(
         `${action} is unavailable while the page can show a password or code that OpenBot typed. Use snapshots until it navigates.`,
@@ -4069,6 +4124,27 @@ export class BrowserHost {
     );
   }).bind(this);
 
+  readonly #boundScreenshot = Effect.fn("BrowserHost.boundScreenshot")(function* <A>(
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    capture: Effect.Effect<A, BrowserOperationError>,
+    keepQueueBlocked: KeepQueueBlocked,
+  ): Effect.fn.Return<A, BrowserOperationError> {
+    const appStopped = yield* Effect.forkChild(
+      Effect.sleep(APP_DRAWING_CHECK_AFTER_MS).pipe(Effect.andThen(this.#appStoppedDrawing)),
+    );
+    return yield* boundEngineOperation(tab, capture, 10_000, SCREENSHOT_TIMED_OUT, keepQueueBlocked).pipe(
+      Effect.catch((failure) =>
+        Effect.gen(function* () {
+          const timedOut = failure.cause instanceof Error && failure.cause.message.startsWith(SCREENSHOT_TIMED_OUT);
+          if (!timedOut || !(yield* Fiber.join(appStopped))) return yield* failure;
+          return yield* browserFailure(new Error(sourceText("error.backend.browserAppNotDrawing")));
+        }),
+      ),
+      Effect.ensuring(Fiber.interrupt(appStopped)),
+    );
+  });
+
   readonly screenshot = Effect.fn("BrowserHost.screenshot")(function* (
     this: BrowserHost,
     tabId: string,
@@ -4081,11 +4157,9 @@ export class BrowserHost {
         yield* browserSync(() =>
           this.#requireNoKeptPassword(tab, "Browser screenshot", target ? CAPTCHA_SCREENSHOT_HINT : ""),
         );
-        const image = yield* boundEngineOperation(
+        const image = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(target, Date.now() + 10_000, true)),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image, format));
@@ -4102,11 +4176,9 @@ export class BrowserHost {
     return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
-        const captured = yield* boundEngineOperation(
+        const captured = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         if (!captured) {
@@ -4244,7 +4316,7 @@ export class BrowserHost {
       yield* this.#reloadShownSecret(tab).pipe(Effect.ignore);
     if (tab.secret?.submitted)
       return yield* browserFailure(new Error(sourceText("error.backend.browserViewProtected")));
-    yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser view"));
+    yield* this.#requireCoveredCard(tab);
     let generation = tab.captureGeneration;
     let invalidated = false;
     let stopped = false;
@@ -4256,7 +4328,7 @@ export class BrowserHost {
     const showsPage = (streamGeneration: number) =>
       streamGeneration === generation &&
       !tab.secret?.submitted &&
-      !tab.filledCard &&
+      !this.#cardUncovered(tab) &&
       !tab.secretShown &&
       tab.captureGeneration === streamGeneration;
     const cursorChanged = (_event: unknown, type: string) => {
@@ -4270,7 +4342,7 @@ export class BrowserHost {
     let shownDialogId: string | null | undefined;
     const reportDialog = () => {
       const open = dialogEngine.dialog;
-      const dialog = open && !tab.secret?.submitted && !tab.filledCard && !tab.secretShown ? open : undefined;
+      const dialog = open && !tab.secret?.submitted && !this.#cardUncovered(tab) && !tab.secretShown ? open : undefined;
       if ((dialog?.id ?? null) === shownDialogId) return;
       shownDialogId = dialog?.id ?? null;
       onDialog?.(dialog ? { id: dialog.id, type: dialog.type, message: dialog.message } : null);
@@ -4298,7 +4370,9 @@ export class BrowserHost {
           ...(onPageCopy
             ? {
                 onPageCopy: (text: string) => {
-                  if (showsPage(streamGeneration)) onPageCopy(text);
+                  if (!showsPage(streamGeneration)) return;
+                  if (tab.filledCard && tab.engine.scrubText(text) !== text) return;
+                  onPageCopy(text);
                 },
               }
             : {}),
@@ -4319,7 +4393,7 @@ export class BrowserHost {
     const pauseUntilProtectionEnds = (previous: () => Effect.Effect<void>) => {
       const protectionEnded = Deferred.makeUnsafe<void>();
       const stopListening = this.onChanged(() => {
-        if (tabGone() || !tab.secret?.running) Deferred.doneUnsafe(protectionEnded, Effect.void);
+        if (tabGone() || !this.#protectionRunning(tab)) Deferred.doneUnsafe(protectionEnded, Effect.void);
       });
       const release = () => {
         stopListening();
@@ -4329,12 +4403,17 @@ export class BrowserHost {
       };
       resume = protectionEnded;
       paused = Effect.runFork(
-        Effect.gen(function* () {
+        Effect.gen({ self: this }, function* () {
           yield* previous();
-          yield* Deferred.await(protectionEnded);
+          if (tab.cardMask !== "applied" || tab.secret?.submitted) yield* Deferred.await(protectionEnded);
           stopListening();
           if (stopped) return;
-          if (tabGone() || tab.secret?.submitted || tab.filledCard || tab.secretShown) return endForAuthentication();
+          if (this.#protectionRunning(tab)) {
+            release();
+            return invalidate();
+          }
+          if (tabGone() || tab.secret?.submitted || this.#cardUncovered(tab) || tab.secretShown)
+            return endForAuthentication();
           const streamGeneration = tab.captureGeneration;
           generation = streamGeneration;
           stopStream = yield* openStream(streamGeneration);
@@ -4349,7 +4428,9 @@ export class BrowserHost {
     };
     const invalidate = () => {
       if (paused) return;
-      if (!stopStream || stopped || !tab.secret?.submitted || tab.filledCard) return endForAuthentication();
+      const covering = tab.cardMask === "applying";
+      const pauses = covering || (!this.#cardUncovered(tab) && (tab.secret?.submitted || tab.filledCard));
+      if (!stopStream || stopped || !pauses) return endForAuthentication();
       pauseUntilProtectionEnds(stopStream);
     };
     tab.viewInvalidations.add(invalidate);
@@ -4439,7 +4520,8 @@ export class BrowserHost {
     const tab = yield* this.#requireTab(tabId);
     if (tab.secret?.submitted)
       return yield* browserFailure(new Error(sourceText("error.backend.browserInputProtected")));
-    return yield* tab.engine.viewportSelectionText(max);
+    const text = yield* tab.engine.viewportSelectionText(max);
+    return tab.filledCard && text !== null && tab.engine.scrubText(text) !== text ? "" : text;
   }).bind(this);
 
   readonly #toolHandlers: BrowserToolHandlers = {
@@ -4555,11 +4637,9 @@ export class BrowserHost {
                     }
                     return;
                   }
-                  const image = yield* boundEngineOperation(
+                  const image = yield* this.#boundScreenshot(
                     tab,
                     this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(undefined, undefined, true)),
-                    10_000,
-                    "Browser screenshot timed out.",
                     keepQueueBlocked,
                   );
                   imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image, "compact"));
@@ -4764,7 +4844,7 @@ export class BrowserHost {
                 ),
           currentUrl: () => {
             const tab = this.#tabs.get(tabId);
-            return tab ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
+            return tab && !tab.contents.isDestroyed() ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
           },
         });
         const crashKept = run.status === "page_crashed" && this.#tabs.get(tabId)?.pendingRestore === undefined;
@@ -4805,7 +4885,7 @@ export class BrowserHost {
               ...boundedScriptValue(result.value),
               ...(result.error === undefined ? {} : { error: redactText(result.error) }),
               ...(snapshotError === undefined ? {} : { snapshotError }),
-              ...(tab ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
+              ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
               ...(snapshot ? { snapshot } : {}),
             }),
             success: result.status === "completed",
@@ -5072,50 +5152,67 @@ export class BrowserHost {
             return yield* browserFailure(new Error("Card fill needs an HTTPS page. Use request_takeover."));
           const frames = new Set<string>();
           let servedByWorker = false;
-          result = yield* current.engine.fillCard(
-            args.targets,
-            card,
-            {
-              checkOrigin: (origin, frameServedByWorker) => {
-                if (this.#agentCodeReaches(current, [origin, topOrigin])) throw new Error(AGENT_CODE_CARD_FILL);
-                this.#requireIsolatedFromConnectedTabs(current, topOrigin);
-                if (origin !== topOrigin) this.#requireIsolatedFromConnectedTabs(current, origin);
-                frames.add(origin);
-                servedByWorker ||= frameServedByWorker;
+          let cover: number | undefined;
+          result = yield* current.engine
+            .fillCard(
+              args.targets,
+              card,
+              {
+                checkOrigin: (origin, frameServedByWorker) => {
+                  if (this.#agentCodeReaches(current, [origin, topOrigin])) throw new Error(AGENT_CODE_CARD_FILL);
+                  this.#requireIsolatedFromConnectedTabs(current, topOrigin);
+                  if (origin !== topOrigin) this.#requireIsolatedFromConnectedTabs(current, origin);
+                  frames.add(origin);
+                  servedByWorker ||= frameServedByWorker;
+                },
+                allowFill: (numberField) =>
+                  Effect.gen({ self: this }, function* () {
+                    if (yield* this.#agentCodeCanRead(current, [...frames], servedByWorker))
+                      return yield* browserFailure(new Error(AGENT_CODE_CARD_FILL));
+                    const fill: BrowserCardFill = {
+                      cardId: args.cardId,
+                      page: topOrigin,
+                      frames: [...frames],
+                      amountCents: args.payment ? Math.ceil(args.payment.amountUsd * 100 - 1e-6) : null,
+                      item: args.payment?.item.trim() ?? "",
+                    };
+                    const charge = { payment: cardFillKey(fill), numberField };
+                    const alreadyCharged =
+                      fill.amountCents !== null &&
+                      current.chargedCardFill?.payment === charge.payment &&
+                      current.chargedCardFill.numberField === numberField;
+                    if (!(yield* vault.allow(fill, alreadyCharged))) {
+                      outcome.approval = fill;
+                      return false;
+                    }
+                    current.chargedCardFill = charge;
+                    if (!alreadyCharged) vault.charged?.(fill);
+                    yield* this.#recorder.endBeforeSecret(args.tabId);
+                    return true;
+                  }),
+                onFill: () => {
+                  markDispatched();
+                  current.filledCard = true;
+                  current.cardMask = "applying";
+                  cover = (current.cardCover ?? 0) + 1;
+                  current.cardCover = cover;
+                  this.#invalidateViews(current);
+                },
+                onMasked: () => {
+                  if (current.filledCard && current.cardCover === cover) current.cardMask = "applied";
+                },
               },
-              allowFill: (numberField) =>
-                Effect.gen({ self: this }, function* () {
-                  if (yield* this.#agentCodeCanRead(current, [...frames], servedByWorker))
-                    return yield* browserFailure(new Error(AGENT_CODE_CARD_FILL));
-                  const fill: BrowserCardFill = {
-                    cardId: args.cardId,
-                    page: topOrigin,
-                    frames: [...frames],
-                    amountCents: args.payment ? Math.ceil(args.payment.amountUsd * 100 - 1e-6) : null,
-                    item: args.payment?.item.trim() ?? "",
-                  };
-                  const charge = { payment: cardFillKey(fill), numberField };
-                  const alreadyCharged =
-                    fill.amountCents !== null &&
-                    current.chargedCardFill?.payment === charge.payment &&
-                    current.chargedCardFill.numberField === numberField;
-                  if (!(yield* vault.allow(fill, alreadyCharged))) {
-                    outcome.approval = fill;
-                    return false;
-                  }
-                  current.chargedCardFill = charge;
-                  if (!alreadyCharged) vault.charged?.(fill);
-                  yield* this.#recorder.endBeforeSecret(args.tabId);
-                  return true;
+              deadline,
+            )
+            .pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (cover === undefined || current.cardCover !== cover) return;
+                  if (current.cardMask === "applying") current.cardMask = undefined;
+                  this.#emitChanged();
                 }),
-              onFill: () => {
-                markDispatched();
-                current.filledCard = true;
-                this.#invalidateViews(current);
-              },
-            },
-            deadline,
-          );
+              ),
+            );
           if (outcome.approval)
             return yield* browserFailure(new OwnerApprovalWait("The card fill waits for the owner's approval."));
         }),
@@ -6321,8 +6418,12 @@ export class BrowserHost {
       });
     });
     let documentGeneration = 0;
-    contents.on("did-frame-navigate", (_event, url, _code, _status, isMainFrame) => {
+    contents.on("did-frame-navigate", (_event, url, _code, _status, isMainFrame, processId, routingId) => {
       if (!isMainFrame && tab.contents === contents) this.#notePageLoaded(tab, urlOrigin(url));
+      if (!isMainFrame && tab.contents === contents && tab.filledCard) {
+        const origin = webFrameMain.fromId(processId, routingId)?.origin ?? urlOrigin(url);
+        if (origin && tab.engine.masksCardIn(origin)) void runCauseEffect(this.#coverFilledCard(tab));
+      }
       const generation = ++documentGeneration;
       this.#thawSameOrigin(tab);
       if (!tab.engine.hasUploadDocuments()) {
@@ -6498,7 +6599,7 @@ export class BrowserHost {
         level: "error",
         message: this.#crashText(tab, reload ? BROWSER_PAGE_CRASH_RELOADED : BROWSER_PAGE_CRASH_KEPT),
       });
-      if (reload) tab.pendingRestore = () => reloadCrashedPage(tab);
+      if (reload) tab.pendingRestore = reloadCrashedPage;
       this.#emitChanged();
     });
     let focusedBeforeCommit: WebContents | null = null;
@@ -6554,6 +6655,8 @@ export class BrowserHost {
       tab.chargedCardFill = undefined;
       if (tab.filledCard) {
         tab.filledCard = false;
+        tab.cardMask = undefined;
+        tab.cardCover = (tab.cardCover ?? 0) + 1;
         contents.navigationHistory.clear();
       }
       if (tab.secret?.submitted) {
@@ -7560,6 +7663,7 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserJsonValue, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     const markScripted = () => {
+      if (tab.contents.isDestroyed()) return;
       for (const origin of new Set([urlOrigin(currentTabUrl(tab)), frameOrigins(tab.contents)[0]])) {
         if (!origin) continue;
         markScriptedOrigin(tab, origin);
@@ -7849,6 +7953,8 @@ function showsCurrentPage(tab: BrowserHostTab, page: BrowserPreviewPage): boolea
 }
 const CRASH_RELOAD_TIMEOUT_MS = 30_000;
 
+const CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS = 10_000;
+
 const POPUP_ENVIRONMENT_TIMEOUT_MS = 10_000;
 
 const SAVED_PAGE_BLANK_TIMEOUT_MS = 10_000;
@@ -7864,13 +7970,22 @@ const STOPPED_PAGE_ERROR =
 
 const VIEW_START_CHECK_MS = 3_000;
 
-const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (tab: BrowserHostTab) {
+const reloadCrashedPage = Effect.fn("BrowserHost.reloadCrashedPage")(function* (
+  tab: BrowserHostTab,
+  keepQueueBlocked: KeepQueueBlocked,
+) {
   const url = currentTabUrl(tab);
   yield* browserCall(() => tab.contents.loadURL(url && url !== "about:blank" ? url : tab.requestedUrl)).pipe(
     Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS),
     Effect.ignore,
   );
-  yield* tab.engine.setEnvironment(tab.environment);
+  yield* boundEngineOperation(
+    tab,
+    tab.engine.setEnvironment(tab.environment),
+    CRASH_RELOAD_ENVIRONMENT_TIMEOUT_MS,
+    "Browser environment change timed out.",
+    keepQueueBlocked,
+  );
 });
 
 const loadSavedPage = Effect.fn("BrowserHost.loadSavedPage")(function* (

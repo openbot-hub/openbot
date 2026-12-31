@@ -416,6 +416,8 @@ export const messages = {
   "error.provider.stepsWithoutAnswer": "{provider} 執行了一些步驟，但沒有給出回答。重試之前，請先問問助手做了什麼。",
   "error.provider.routineNoReport":
     "{provider} 執行了一些步驟，但沒有傳送報告。再次執行該自動化任務之前，請開啟這次執行，檢視智慧體做了什麼。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} 做了一些工作，但沒有為此步驟寫出回答。再次執行該步驟之前，請開啟智慧體的聊天，檢視它做了什麼。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，沒有給出回答。請重新發送訊息。",
   "error.provider.channelNoAnswer":
     "{provider} 結束本輪對話時沒有給出回答。請在頻道中點選「繼續」再次執行任務，或點選「重新分配」將它交給其他成員。",
@@ -495,6 +497,7 @@ export const messages = {
     "Cursor 無法使用你的登入資訊連線到其伺服器。請檢查網路連線，然後重新登入 Cursor。",
   "error.provider.copilotAccountRefused":
     "GitHub 不允許此帳戶使用 Copilot CLI。重新登入無法解決。請讓你的 GitHub 組織管理員開啟 Copilot CLI 策略，或檢查你的 Copilot 方案。",
+  "error.provider.cursorCommandNoResult": "Cursor 沒有返回此命令的結果。該命令可能沒有執行。",
   "error.provider.cursorNoModels":
     "Cursor 沒有傳送模型清單。請選擇「連線」，重新登入 Cursor。如果此訊息仍然存在，請確認你的 Cursor 方案包含模型。",
   "error.provider.geminiNoModels":
@@ -595,6 +598,8 @@ export const messages = {
     "已儲存的歷史記錄中有一條空訊息，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
   "error.provider.duplicateToolResult":
     "已儲存的歷史記錄中，同一次工具呼叫有兩個結果，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
+  "error.provider.incompleteToolCall":
+    "已儲存的歷史記錄中，有一次工具呼叫不完整，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
   "error.provider.codexHistoryItemMissing":
     "Codex 儲存的歷史記錄中缺少一項內容，因此無法繼續此聊天。OpenBot 已帶著聊天記錄開啟新的 Codex 會話，請重試。",
   "error.provider.codexHistoryStepIncomplete":

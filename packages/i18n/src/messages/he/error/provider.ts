@@ -447,6 +447,8 @@ export const messages = {
     "{provider} ביצע כמה צעדים אבל לא ענה. יש לשאול את הסוכן מה הוא עשה לפני שמנסים שוב.",
   "error.provider.routineNoReport":
     "{provider} ביצע כמה צעדים אבל לא שלח דוח. פתחו את ההרצה כדי לראות מה הסוכן עשה לפני שמריצים שוב את השגרה.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} ביצע חלק מהעבודה אבל לא כתב תשובה לשלב הזה. פתחו את הצ'אט של הסוכן כדי לראות מה הוא עשה לפני שמריצים שוב את השלב.",
   "error.provider.acpRefusedNoReason": "{provider} עצר בלי תשובה. יש לשלוח את ההודעה שוב.",
   "error.provider.channelNoAnswer":
     "{provider} סיים את התור בלי תשובה. בערוץ, יש ללחוץ על המשך כדי להריץ את המשימה שוב, או על הקצאה מחדש כדי לתת אותה לחבר אחר.",
@@ -530,6 +532,7 @@ export const messages = {
     "Cursor לא הצליח להתחבר לשרת שלו עם פרטי ההתחברות שלך. יש לבדוק את החיבור לאינטרנט ואז להתחבר שוב ל-Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub לא מאפשר לחשבון הזה להשתמש ב-Copilot CLI. התחברות מחדש לא תעזור. יש לבקש ממנהל הארגון שלך ב-GitHub להפעיל את המדיניות של Copilot CLI, או לבדוק את תוכנית Copilot שלך.",
+  "error.provider.cursorCommandNoResult": "Cursor לא החזיר תוצאה לפקודה הזו. ייתכן שהיא לא הופעלה.",
   "error.provider.cursorNoModels":
     'Cursor לא שלח את רשימת המודלים שלו. בחרו "חיבור" כדי להתחבר שוב ל-Cursor. אם ההודעה הזו נשארת, בדקו שהתוכנית שלכם ב-Cursor כוללת מודלים.',
   "error.provider.geminiNoModels":
@@ -634,6 +637,8 @@ export const messages = {
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש הודעה ריקה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.duplicateToolResult":
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש שתי תוצאות לקריאה אחת לכלי. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.incompleteToolCall":
+    "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש קריאה לא שלמה לכלי. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexHistoryItemMissing":
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי פריט בהיסטוריה השמורה שלו חסר. OpenBot התחיל סשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexHistoryStepIncomplete":

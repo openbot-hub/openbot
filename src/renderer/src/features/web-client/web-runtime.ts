@@ -141,6 +141,11 @@ import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/ow
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import {
+  isStudioExploreHostResult,
+  type StudioExploreHostInput,
+  type StudioExploreHostResult,
+} from "@openbot/contracts/studio-explore";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -293,7 +298,10 @@ import {
   MODEL_VISIBILITY_CAPABILITY,
   MODEL_VISIBILITY_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-v1";
-import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_RULES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/notification-rules-v1";
 import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_CAPABILITY,
@@ -327,6 +335,7 @@ import {
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY, STUDIO_EXPLORE_ROUTE } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -607,6 +616,7 @@ export interface WebWorkspaceRuntime {
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
+  studioExplore(input: StudioExploreHostInput): Promise<StudioExploreHostResult>;
   studioApp(input: StudioAppInput): Promise<StudioAppResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
@@ -2279,6 +2289,13 @@ export function createWebWorkspaceRuntime(
       if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
+    async studioExplore(input) {
+      if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "publish" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_EXPLORE_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioExploreHostResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
     async studioApp(input) {
       if (!connectedCompatibility) throw new Error(currentText().t("webClient.error.hostNotConnected"));
       if (!capabilities.includes(STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
@@ -2384,13 +2401,19 @@ export function createWebWorkspaceRuntime(
     },
     async notificationRulesSettings(hostId) {
       if (hostId !== lockedHostId) return backgroundHosts().notificationRulesSettings(hostId);
-      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return { agents: [], channels: [], rules: null };
+      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY))
+        return { agents: [], channels: [], rules: null, onlyMyAgents: false };
       const [rules, agents, list] = await Promise.all([
         runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause))),
         syncedRead((state) => state.agents()) ?? readAgents(),
         readChannelList().catch((): ChannelSummary[] => []),
       ]);
-      return { agents, channels: list, rules };
+      return {
+        agents,
+        channels: list,
+        rules,
+        onlyMyAgents: capabilities.includes(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),
+      };
     },
     async setNotificationDefaults(hostId, input) {
       if (hostId !== lockedHostId) return backgroundHosts().setNotificationDefaults(hostId, input);

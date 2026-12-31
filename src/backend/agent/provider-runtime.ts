@@ -96,6 +96,7 @@ import {
   devinMcpServerName,
   grokMcpServerName,
   type McpServerDrop,
+  type McpSessionChat,
   providerMcpServerName,
 } from "./../mcp-provider-shapes";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
@@ -130,11 +131,13 @@ import {
   KIMI_ENV,
   type ProviderClientContext,
   requireProviderDriver,
+  runnerClientContext,
   savedCustomAgents,
 } from "./../provider-drivers";
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
+import type { RunnerLaunch } from "../runners/runner-service";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { reportsWindowsFileBlock } from "./../windows-file-block";
 import { stopProcessTree } from "../windows-process-tree";
@@ -177,6 +180,7 @@ import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAcc
 import {
   type CodexMcpFailureKind,
   codexMcpFailureKind,
+  codexMcpFailureText,
   createAcpRequestEchoReader,
   isAcpHandlerDiagnostic,
   isGlogBelowErrorDiagnostic,
@@ -485,6 +489,7 @@ export type AgentClientFactory = (
 ) => AgentClient;
 
 interface OwnProcess {
+  readonly runnerId?: string;
   readonly confinement?: ProcessConfinement;
   readonly account?: StoredProviderAccount;
   readonly withholdsGitHub?: true;
@@ -578,6 +583,7 @@ export interface ProviderHooks {
 
 export interface ProviderPort {
   isReady(): boolean;
+  isBlocked(): boolean;
   clientForAgent(agent: AgentSummary): AgentClient | null;
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined;
 }
@@ -669,6 +675,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
   readonly #reportedMcpFailures = new Set<string>();
+  readonly #unboundComputerUseFailures = new Map<string, AgentProvider>();
+  readonly #reportComputerUseFailure: ((provider: AgentProvider, chat: McpSessionChat | null) => void) | undefined;
   readonly #lastUsage = new Map<AgentProvider, AccountUsage["limits"][number]>();
   readonly #poolInUse = new Map<AgentProvider, string | null>();
   readonly #resetCredits = new WeakMap<AgentClient, number | null>();
@@ -791,6 +799,7 @@ export class ProviderRuntime implements ProviderPort {
     recordCodexMcpStart?: (config: McpServerConfig) => void;
     reportRefusedMcpToolList?: (server: string, text: string) => void;
     mcpAwaitsSignIn?: (config: McpServerConfig) => boolean;
+    reportComputerUseFailure?: (provider: AgentProvider, chat: McpSessionChat | null) => void;
     accounts?: ProviderAccountStore;
     idleRelease?: ProviderIdleRelease;
   }) {
@@ -800,6 +809,13 @@ export class ProviderRuntime implements ProviderPort {
     this.#installedChosen = new Set(options.installedCliProviders);
     this.#saveInstalledChoice = options.saveInstalledCliChoice ?? (() => Effect.void);
     this.#conversation = options.conversation;
+    this.#reportComputerUseFailure = options.reportComputerUseFailure;
+    this.#conversation.onThreadBound((threadId) => {
+      const provider = this.#unboundComputerUseFailures.get(threadId);
+      if (!provider) return;
+      this.#unboundComputerUseFailures.delete(threadId);
+      this.#reportComputerUseFailure?.(provider, this.#boundChat(threadId));
+    });
     this.#hooks = options.hooks;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -1114,6 +1130,13 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.off", { provider: agentProviderName(provider) }));
   }
 
+  #requireCliUsed(provider: AgentProvider): void {
+    const runsAnother = BUILT_IN_PROVIDER_DRIVERS.some(
+      (driver) => driver.cliProvider === provider && !this.#off.has(driver.id),
+    );
+    if (!runsAnother) this.requireProviderOn(provider);
+  }
+
   readonly setProviderOn = Effect.fn("ProviderRuntime.setProviderOn")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -1193,12 +1216,18 @@ export class ProviderRuntime implements ProviderPort {
     {
       preferInstalled = true,
       wake = false,
+      requireOn = true,
       agentEnd,
-    }: { preferInstalled?: boolean; wake?: boolean; agentEnd?: Deferred.Deferred<void> | undefined } = {},
+    }: {
+      preferInstalled?: boolean;
+      wake?: boolean;
+      requireOn?: boolean;
+      agentEnd?: Deferred.Deferred<void> | undefined;
+    } = {},
   ) {
     const ended = () => agentEnd !== undefined && Deferred.isDoneUnsafe(agentEnd);
     return yield* Effect.gen({ self: this }, function* () {
-      yield* providerStep(() => this.requireProviderOn(provider));
+      if (requireOn) yield* providerStep(() => this.requireProviderOn(provider));
       if (provider === "acp" && savedCustomAgents(this.#credentials).length === 0) {
         return yield* new ProviderOperationFailed({
           cause: new CodexCliError(sourceText("error.provider.customAgentNone"), "missing"),
@@ -1374,7 +1403,12 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   readonly #releaseIdleProviders = Effect.fn("ProviderRuntime.releaseIdleProviders")(function* (this: ProviderRuntime) {
-    if (this.#hooks.isStopping() || this.#status.phase !== "ready") return;
+    if (this.#hooks.isStopping()) return;
+    if (this.isReady()) yield* this.#releaseIdleShared();
+    if (this.isReady() || this.isBlocked()) yield* this.#releaseIdleConfined();
+  }, Effect.uninterruptible);
+
+  readonly #releaseIdleShared = Effect.fn("ProviderRuntime.releaseIdleShared")(function* (this: ProviderRuntime) {
     if (this.#customAgentsReloadPending && !this.#hooks.isProviderBusy("acp")) yield* this.reloadCustomAgents();
     for (const provider of [...this.#environmentReloadPending]) {
       if (this.#hooks.isProviderBusy(provider)) this.#showEndpointWait(provider);
@@ -1399,18 +1433,25 @@ export class ProviderRuntime implements ProviderPort {
       const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
-      if (now - lastUsed < limit) continue;
+      if (now - lastUsed < limit && client.outgrewProcess?.() !== true) continue;
       if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
     }
+  });
+
+  readonly #releaseIdleConfined = Effect.fn("ProviderRuntime.releaseIdleConfined")(function* (this: ProviderRuntime) {
+    const now = Date.now();
     for (const [key, confined] of this.#confined) {
       if (confined.client.canReleaseProcess?.() === false) {
         confined.lastUsed = now;
         continue;
       }
       if (this.#confinedBusy(confined)) confined.lastUsed = now;
-      if (now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease))
+      if (
+        now - confined.lastUsed < assignedProviderIdleReleaseMs(confined.client.provider, this.#idleRelease) &&
+        (confined.lastUsed === now || confined.client.outgrewProcess?.() !== true)
+      )
         continue;
       logger.info("Stopped an idle Workspace only provider process.", {
         provider: confined.client.provider,
@@ -1419,7 +1460,7 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#stopConfined(key, confined);
     }
     yield* this.#evictExcessIdleConfined(null);
-  }, Effect.uninterruptible);
+  });
 
   #unassignedProviderIdleReleaseMs(): number {
     return this.#idleRelease?.unassignedAfterMs ?? PROVIDER_UNASSIGNED_RELEASE_MS;
@@ -3310,7 +3351,7 @@ export class ProviderRuntime implements ProviderPort {
               env: { ...cliPathEnvironment(cli), ...signIn.env, ...this.#signInVariables(provider) },
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
-              refusal: signIn.refusal,
+              signInLog: signIn.signInLog,
               folder: signIn.folder,
               ...(fresh
                 ? {
@@ -4145,7 +4186,7 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#hooks.onClientStopped(client);
     }
     yield* Effect.forEach(
-      [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
+      [...this.#confined].filter(([, confined]) => confined.client.provider === provider && !confined.client.onRunner),
       ([key, confined]) => this.#stopConfined(key, confined),
       { concurrency: "unbounded", discard: true },
     );
@@ -4299,8 +4340,10 @@ export class ProviderRuntime implements ProviderPort {
     const waitingSince = Date.now();
     while (true) {
       yield* this.#awaitIdleForUpdate(provider, signal, onWait, waitingSince);
-      const status = yield* this.#runProviderConnectionCommand(provider, () =>
-        this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+      const status = yield* this.#runProviderConnectionCommand(
+        provider,
+        () => this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
+        false,
       );
       if (status) return status;
     }
@@ -4348,6 +4391,8 @@ export class ProviderRuntime implements ProviderPort {
     keepsWorkingCopy: boolean,
     waitingSince: number,
   ) {
+    yield* providerStep(() => this.#requireCliUsed(provider));
+    const off = this.#off.has(provider);
     yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -4369,7 +4414,7 @@ export class ProviderRuntime implements ProviderPort {
           throw new Error(sourceText("error.provider.cliSigningIn", { provider: agentProviderName(provider) }));
         if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) return false;
         this.#updatesWhenIdle.delete(provider);
-        this.#setProviderConnectionState(provider, false);
+        if (!off) this.#setProviderConnectionState(provider, false);
         this.#replacingCli.add(provider);
         this.#hooks.onProviderHeld?.(provider);
         recordRestartActivity();
@@ -4382,7 +4427,7 @@ export class ProviderRuntime implements ProviderPort {
           installed = true;
           forgetWindowsLookups();
           this.#bundledExecutables[provider] = executable;
-          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false });
+          const cli = yield* this.#resolveProviderCli(provider, { preferInstalled: false, requireOn: !off });
           if (cli.source !== "managed" || cli.executable !== executable)
             return yield* new ProviderOperationFailed({
               cause: new Error(
@@ -4391,7 +4436,7 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             });
-          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
+          if (!off) yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
           this.cancelProviderRestart(provider);
           this.#environmentReloadPending.delete(provider);
           this.#environmentReloadWaitsSince.delete(provider);
@@ -4428,7 +4473,7 @@ export class ProviderRuntime implements ProviderPort {
                     }),
                 { cause },
               );
-              if (!keepsCurrent || keptRuns)
+              if (!off && (!keepsCurrent || keptRuns))
                 this.#setProviderConnectionFailure(
                   provider,
                   failure,
@@ -4556,6 +4601,7 @@ export class ProviderRuntime implements ProviderPort {
 
   historyClientForAgent(agent: AgentSummary): AgentClient | null {
     const provider = agent.provider;
+    if (agent.runnerId) return this.#confined.get(ownProcessKey(agent))?.client ?? null;
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId);
     if (!account) return this.clientFor(provider);
     const confined = this.#confined.get(ownProcessKey(agent));
@@ -4564,7 +4610,7 @@ export class ProviderRuntime implements ProviderPort {
 
   runsOnOwnProcess(agent: AgentSummary): boolean {
     const key = ownProcessKey(agent);
-    return this.#confined.has(key) || this.#confinedStarts.has(key);
+    return Boolean(agent.runnerId) || this.#confined.has(key) || this.#confinedStarts.has(key);
   }
 
   restartPending(provider: AgentProvider): boolean {
@@ -4635,7 +4681,7 @@ export class ProviderRuntime implements ProviderPort {
 
   agentClientRunning(agent: AgentSummary): boolean {
     const provider = agent.provider;
-    if (!this.#clients.has(provider)) return false;
+    if (!agent.runnerId && !this.#clients.has(provider)) return false;
     const own = this.#ownProcessFor(agent);
     const current = this.#confined.get(ownProcessKey(agent));
     return own === null || current?.keys.settings === this.#ownProcessKeys(provider, own).settings;
@@ -4653,9 +4699,17 @@ export class ProviderRuntime implements ProviderPort {
     return this.#environmentReloadPending.has(provider);
   }
 
+  runnerCli(provider: AgentProvider): AgentCliInfo | null {
+    const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+    return state === "available" ? (this.#cli.get(provider) ?? null) : null;
+  }
+
   runningExecutables(): string[] {
     const shared = Array.from(this.#clients.keys()).flatMap((provider) => this.#cli.get(provider)?.executable ?? []);
-    return [...shared, ...Array.from(this.#confined.values(), (confined) => confined.executable)];
+    return [
+      ...shared,
+      ...[...this.#confined.values()].flatMap(({ client, executable }) => (client.onRunner ? [] : [executable])),
+    ];
   }
 
   readonly ensureAgentClient = Effect.fn("ProviderRuntime.ensureAgentClient")(function* (
@@ -4664,7 +4718,52 @@ export class ProviderRuntime implements ProviderPort {
     otherWorkRuns: () => boolean = () => this.#hooks.isAgentBusy(agent.id),
   ) {
     const provider = agent.provider;
-    const processKey = ownProcessKey(agent);
+    if (!agent.runnerId) yield* this.#readySharedClient(agent);
+    const key = ownProcessKey(agent);
+    for (;;) {
+      yield* this.#awaitConfinedStart(key);
+      if (provider === "acp" && this.#removingCustomRuntime)
+        return yield* new ProviderOperationFailed({
+          cause: new Error(sourceText("error.provider.registryRemoveBusy")),
+        });
+      yield* checkAgentFolders(agent);
+      this.#gitHubWithheld.set(key, this.#shouldWithholdGitHub(agent));
+      const own = this.#ownProcessFor(agent);
+      const current = this.#confined.get(key);
+      const keys = own ? this.#ownProcessKeys(provider, own) : null;
+      if (
+        current &&
+        keys &&
+        current.keys.settings === keys.settings &&
+        (current.keys.process === keys.process || otherWorkRuns()) &&
+        !(yield* this.#mustReplace(current.client)) &&
+        !this.#confinedHoldsRetiredMcpServers(agent.id, current.client)
+      ) {
+        current.lastUsed = Date.now();
+        return current.client;
+      }
+      if (current) {
+        yield* this.#stopConfined(key, current);
+        continue;
+      }
+      if (!own || !keys) return yield* providerStep(() => this.requireReadyClient(provider));
+      if (this.#confinedStarts.has(key)) continue;
+      const completion = Deferred.makeUnsafe<AgentClient, ProviderOperationFailed>();
+      this.#confinedStarts.set(key, completion);
+      const exit = yield* Effect.exit(
+        own.runnerId ? this.#startOnRunner(agent, own.runnerId, keys) : this.#startConfined(agent, own, keys),
+      );
+      yield* Deferred.done(completion, exit);
+      if (this.#confinedStarts.get(key) === completion) this.#confinedStarts.delete(key);
+      return yield* exit;
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #readySharedClient = Effect.fn("ProviderRuntime.readySharedClient")(function* (
+    this: ProviderRuntime,
+    agent: AgentSummary,
+  ) {
+    const provider = agent.provider;
     const shared = this.#clients.get(provider);
     if (
       shared &&
@@ -4687,42 +4786,7 @@ export class ProviderRuntime implements ProviderPort {
           message: this.#hooks.signedOutText?.(agent) ?? this.#ownSignedOutMessage(provider),
         }),
       });
-    for (;;) {
-      yield* this.#awaitConfinedStart(processKey);
-      if (provider === "acp" && this.#removingCustomRuntime)
-        return yield* new ProviderOperationFailed({
-          cause: new Error(sourceText("error.provider.registryRemoveBusy")),
-        });
-      yield* checkAgentFolders(agent);
-      this.#gitHubWithheld.set(processKey, this.#shouldWithholdGitHub(agent));
-      const own = this.#ownProcessFor(agent);
-      const current = this.#confined.get(processKey);
-      const keys = own ? this.#ownProcessKeys(provider, own) : null;
-      if (
-        current &&
-        keys &&
-        current.keys.settings === keys.settings &&
-        (current.keys.process === keys.process || otherWorkRuns()) &&
-        !(yield* this.#mustReplace(current.client)) &&
-        !this.#confinedHoldsRetiredMcpServers(agent.id, current.client)
-      ) {
-        current.lastUsed = Date.now();
-        return current.client;
-      }
-      if (current) {
-        yield* this.#stopConfined(processKey, current);
-        continue;
-      }
-      if (!own || !keys) return yield* providerStep(() => this.requireReadyClient(provider));
-      if (this.#confinedStarts.has(processKey)) continue;
-      const completion = Deferred.makeUnsafe<AgentClient, ProviderOperationFailed>();
-      this.#confinedStarts.set(processKey, completion);
-      const exit = yield* Effect.exit(this.#startConfined(agent, own, keys));
-      yield* Deferred.done(completion, exit);
-      if (this.#confinedStarts.get(processKey) === completion) this.#confinedStarts.delete(processKey);
-      return yield* exit;
-    }
-  }, Effect.uninterruptible).bind(this);
+  }, Effect.uninterruptible);
 
   #mustReplace(client: AgentClient): Effect.Effect<boolean> {
     return client.replaceForNextTurn?.(this.#conversation.clientThreads(client)) ?? Effect.succeed(false);
@@ -4766,6 +4830,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #ownProcessFor(agent: AgentSummary): OwnProcess | null {
     const provider = agent.provider;
+    if (agent.runnerId) return { runnerId: agent.runnerId };
     const confined =
       workspaceAccessEnforced(agent) && agentProviderDescriptor(provider).workspaceEnforcement === "confined-process";
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null;
@@ -4786,6 +4851,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #ownProcessKeys(provider: AgentProvider, own: OwnProcess): OwnProcessKeys {
+    if (own.runnerId) return { process: own.runnerId, settings: JSON.stringify([provider, own.runnerId]) };
     const cli = this.#cli.get(provider);
     return {
       process: JSON.stringify([cli?.executable ?? null, cli?.version ?? null, this.#activations.get(provider) ?? 0]),
@@ -4899,8 +4965,44 @@ export class ProviderRuntime implements ProviderPort {
     return client;
   }, Effect.uninterruptible);
 
+  readonly #startOnRunner = Effect.fn("ProviderRuntime.startOnRunner")(function* (
+    this: ProviderRuntime,
+    agent: AgentSummary,
+    runnerId: string,
+    keys: OwnProcessKeys,
+  ) {
+    const { provider } = agent;
+    const runners = this.#credentials.runners;
+    if (!runners) return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.runner.removed")) });
+    const disposals = this.#disposals;
+    const launch = yield* runners.launch(runnerId, provider, agent).pipe(toProviderOperationFailed);
+    const { client } = yield* this.#authenticateClient(provider, launch.cli, {
+      startTimeoutMs: this.#longStartWaitMs(provider),
+      agentId: agent.id,
+      runner: launch,
+    });
+    if (disposals !== this.#disposals || this.#hooks.isStopping()) {
+      yield* client.stop().pipe(Effect.ignore);
+      return yield* new ProviderOperationFailed({
+        cause: new Error(
+          sourceText("error.provider.stoppedBeforeAgentProcess", { provider: agentProviderName(provider) }),
+        ),
+      });
+    }
+    this.#confined.set(ownProcessKey(agent), {
+      agentId: agent.id,
+      client,
+      keys,
+      executable: launch.cli.executable,
+      accountId: runAccountOf(agent).accountId,
+      lastUsed: Date.now(),
+    });
+    logger.info("Started an agent process on a runner.", { provider, agentId: agent.id });
+    return client;
+  }, Effect.uninterruptible);
+
   #canEvictConfined(key: string, confined: ConfinedClient, now: number): boolean {
-    if (this.#confinedStarts.has(key)) return false;
+    if (confined.client.onRunner || this.#confinedStarts.has(key)) return false;
     if (confined.client.canReleaseProcess?.() === false) return false;
     if (this.#confinedBusy(confined)) return false;
     return now - confined.lastUsed >= MIN_CONFINED_IDLE_EVICTION_MS;
@@ -4949,7 +5051,9 @@ export class ProviderRuntime implements ProviderPort {
   #handleConfinedExit(client: AgentClient, error: Error, lowMemoryStop: string | null): boolean {
     const entry = [...this.#confined].find(([, confined]) => confined.client === client);
     if (!entry) return false;
-    const [key, { agentId }] = entry;
+    const [key, confined] = entry;
+    const { agentId } = confined;
+    const lostNoWork = client.onRunner === true && !this.#confinedBusy(confined);
     this.#confined.delete(key);
     if (this.#hooks.isStopping()) return true;
     Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
@@ -4959,7 +5063,8 @@ export class ProviderRuntime implements ProviderPort {
         .onAgentClientLost(agentId, client, lowMemoryStop, (agent) => ownProcessKey(agent) === key)
         .pipe(Effect.forkIn(this.#scope)),
     );
-    this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
+    if (!lostNoWork)
+      this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
     return true;
   }
 
@@ -5413,7 +5518,9 @@ export class ProviderRuntime implements ProviderPort {
         yield* client.stop().pipe(Effect.ignore);
         yield* this.#hooks.onClientStopped(client);
         yield* Effect.forEach(
-          [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
+          [...this.#confined].filter(
+            ([, confined]) => confined.client.provider === provider && !confined.client.onRunner,
+          ),
           ([key, confined]) => this.#stopConfined(key, confined),
           { concurrency: "unbounded", discard: true },
         );
@@ -5432,6 +5539,15 @@ export class ProviderRuntime implements ProviderPort {
       });
     }
   });
+
+  noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
+    const cli = this.#cli.get(provider);
+    if (cli?.source !== "managed") return;
+    if (exit && KILLED.test(exit.message) && this.#hooks.lowMemoryStopText?.(provider, exit)) return;
+    if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
+    noteManagedStartFailure(cli.executable);
+    this.#setStatus({});
+  }
 
   #startError(provider: AgentProvider, error: unknown): unknown {
     return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
@@ -5488,17 +5604,23 @@ export class ProviderRuntime implements ProviderPort {
         accountEnvironment,
         agentId,
         interruptibleStart,
+        runner,
       }: {
         confinement?: ProcessConfinement;
         startTimeoutMs?: number;
         accountEnvironment?: Readonly<Record<string, string>>;
         agentId?: string;
         interruptibleStart?: boolean;
+        runner?: RunnerLaunch;
       } = {},
     ) {
       const driver = requireProviderDriver(provider);
-      const credentials = agentId === undefined ? this.#credentials : agentEnvironmentFor(this.#credentials, agentId);
-      if (provider === "codex") yield* refreshCodexProxyExceptions(cli);
+      const credentials = runner
+        ? runnerClientContext(this.#credentials, runner)
+        : agentId === undefined
+          ? this.#credentials
+          : agentEnvironmentFor(this.#credentials, agentId);
+      if (provider === "codex" && !runner) yield* refreshCodexProxyExceptions(cli);
       let transferred = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>
@@ -6791,13 +6913,29 @@ export class ProviderRuntime implements ProviderPort {
     });
     if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && (client.provider === "codex" || key === config.name))
       this.#reportGitHubToolsFailure(client.provider);
-    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) this.#reportComputerUseFailure(client.provider);
+    if (config?.id === COMPUTER_USE_MCP_SERVER_ID) {
+      const chat = getRecord(params, "chat");
+      const agentId = getString(chat, "agentId");
+      const chatThreadId = getString(chat, "threadId");
+      if (threadId && !this.#conversation.agentForThread(threadId)) {
+        this.#unboundComputerUseFailures.set(threadId, client.provider);
+        const [oldest] = this.#unboundComputerUseFailures.keys();
+        if (oldest !== undefined && this.#unboundComputerUseFailures.size > REPORTED_MCP_FAILURES_LIMIT)
+          this.#unboundComputerUseFailures.delete(oldest);
+      } else {
+        this.#reportComputerUseFailure?.(
+          client.provider,
+          agentId && chatThreadId ? { agentId, threadId: chatThreadId } : this.#boundChat(threadId),
+        );
+      }
+    }
     if (!config || !server) return;
-    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexMcpFailureKind(message) : undefined);
     const signIn =
       getString(params, "failureReason") === "reauthenticationRequired" ||
       isMcpSignInDiagnostic(message) ||
       this.#mcpAwaitsSignIn?.(config) === true;
+    const codexKind = signIn ? "sign_in" : codexMcpFailureKind(message);
+    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexKind : undefined);
     this.#reportMcpServerFailure(client.provider, server, message, signIn, signIn ? null : conversation);
   }
 
@@ -6819,7 +6957,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#logUnshownOutput(client.provider, exit);
     const detailed = this.#withExitDetail(exit);
     const lowMemoryStop =
-      KILLED.test(exit.message) && KILLED.test(detailed.message)
+      !client.onRunner && KILLED.test(exit.message) && KILLED.test(detailed.message)
         ? (this.#hooks.lowMemoryStopText?.(client.provider, exit) ?? null)
         : null;
     if (lowMemoryStop !== null) {
@@ -7512,8 +7650,8 @@ export class ProviderRuntime implements ProviderPort {
     signIn = isMcpSignInDiagnostic(message),
     conversation: string | null = null,
   ): void {
-    const failureKind = provider === "codex" ? codexMcpFailureKind : mcpProviderFailureKind;
-    const kind = signIn ? "sign_in" : failureKind(message);
+    const codex = provider === "codex";
+    const kind = signIn ? "sign_in" : codex ? codexMcpFailureKind(message) : mcpProviderFailureKind(message);
     const key = mcpFailureReportKey(provider, server, kind, conversation);
     if (this.#reportedMcpFailures.has(key)) return;
     this.#reportedMcpFailures.add(key);
@@ -7521,7 +7659,9 @@ export class ProviderRuntime implements ProviderPort {
       const [oldest] = this.#reportedMcpFailures;
       if (oldest !== undefined) this.#reportedMcpFailures.delete(oldest);
     }
-    const text = sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
+    const text = codex
+      ? codexMcpFailureText(kind, server)
+      : sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
     if (kind === "sign_in" && this.#reportMcpSignIn) this.#reportMcpSignIn(provider, server, text);
     else if (kind === "refused_list" && this.#reportRefusedMcpToolList) this.#reportRefusedMcpToolList(server, text);
     else this.#emitError("mcp_server_not_started", text);
@@ -7537,14 +7677,11 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  #reportComputerUseFailure(provider: AgentProvider): void {
-    const key = [provider, COMPUTER_USE_MCP_SERVER_ID].join("\u0000");
-    if (this.#reportedMcpFailures.has(key)) return;
-    this.#reportedMcpFailures.add(key);
-    this.#emitError(
-      `${provider}_computer_use_not_started`,
-      sourceText("error.backend.computerUseNotStarted", { provider: agentProviderName(provider) }),
-    );
+  #boundChat(externalThreadId: string | null | undefined): McpSessionChat | null {
+    const agentId = externalThreadId ? this.#conversation.agentForThread(externalThreadId) : undefined;
+    return externalThreadId && agentId && this.#conversation.isChatSession(externalThreadId)
+      ? { agentId, threadId: this.#conversation.publicThreadId(agentId, externalThreadId) }
+      : null;
   }
 
   #recordProviderError(provider: AgentProvider, error: unknown): void {

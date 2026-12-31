@@ -63,6 +63,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
@@ -401,6 +402,30 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    name: "TurnContext gives the latest instruction file after a compaction and does not send it again in the next turn",
+    run: () => {
+      const context = new TurnContext();
+      const threadId = "thread-instructions";
+      const before = { fileName: "AGENTS.md", text: "Old rule", truncated: false } as const;
+      const after = { ...before, text: "New rule" };
+      context.set(threadId, { instructionsFile: before }, false);
+      context.take(threadId, {});
+
+      const restored = context.restoreAfterCompaction(threadId, after);
+      assert.ok(restored.includes("New rule"));
+      assert.equal(restored.includes("Old rule"), false);
+      context.noteCompaction(threadId);
+      context.set(threadId, { instructionsFile: after }, true);
+      assert.equal(context.take(threadId, {}).join("\n").includes("New rule"), false);
+
+      context.restoreAfterCompaction(threadId, before);
+      assert.ok(context.take(threadId, {}).join("\n").includes("New rule"));
+
+      assert.match(context.restoreAfterCompaction(threadId, null), /Its earlier text no longer applies/);
+      assert.equal(context.restoreAfterCompaction(threadId, null).includes("openbot_agent_instructions"), false);
+    },
+  },
+  {
     name: "memoryContextUpdate returns null when delivered is non-null and essential memories are unchanged even if storedCount increases",
     run: () => {
       const delivered = sampleMemories();
@@ -687,7 +712,12 @@ const CASES: readonly CheckCase[] = [
           const qualified = `${namespace.name}.${tool.name}`;
           const catalogEntry = catalogByName.get(qualified);
           if (!catalogEntry) continue;
-          assert.equal(tool.description, catalogEntry.description);
+          assert.equal(
+            tool.description,
+            qualified === "openbot.list_api_keys"
+              ? `${catalogEntry.description} ${MISSING_KEY_FOLDER_RULE}`
+              : catalogEntry.description,
+          );
           for (const essay of toolGuidance(namespace.name, tool.name)) {
             assert.equal(tool.description.includes(essay), false);
           }
@@ -821,6 +851,11 @@ const CASES: readonly CheckCase[] = [
         );
         assert.ok(instructions.includes(`ask via ${askTool} to align on goals/direction before starting.`));
         assert.ok(instructions.includes("Act with smart defaults on clear reversible steps."));
+        assert.ok(
+          instructions.includes(
+            "Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested.",
+          ),
+        );
       }
 
       const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");

@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Черновики",
   "email.place.sent": "Отправленные",
   "email.place.archive": "Архив",
+  "email.place.junk": "Спам",
   "email.place.folder": "Папка",
   "email.place.tag": "Метка",
 
@@ -208,6 +209,7 @@ export const messages = {
   "email.compose.removeRecipient": "Удалить {address}",
   "email.compose.invalidRecipient": "{address} — неверный адрес электронной почты",
   "email.compose.replyAll": "Ответить всем",
+  "email.compose.replyOnly": "Ответить только: {name}",
   "email.compose.attach": "Прикрепить файлы",
   "email.compose.subject": "Тема",
   "email.compose.message": "Сообщение",

@@ -65,7 +65,12 @@ import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCl
 import { signInCodexAccountWithAppServer } from "./codex-account-login";
 import { lightModelId } from "./model-choice";
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
-import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
+import {
+  isProviderTimeout,
+  ProviderProcessFailed,
+  waitForSignInProcess,
+  waitForSuccessfulProcess,
+} from "./provider-status";
 import { PacedUsageReads, USAGE_ASKED_READ_INTERVAL_MS, UsageReadGate } from "./usage-read-gate";
 
 const logger = createOpenBotLogger("provider-accounts");
@@ -413,6 +418,7 @@ export class ProviderAccounts {
       this.#codeSignIns.add(account.id);
     }
     this.#setState(provider, account.id, { state: "connecting", message: null, refusedLogin: null });
+    let signInSaved = false;
     const signIn = Effect.scoped(
       Effect.gen({ self: this }, function* () {
         if (code && codeSignIn) {
@@ -455,7 +461,7 @@ export class ProviderAccounts {
             },
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
-            refusal: command.refusal,
+            signInLog: command.signInLog,
             folder: command.folder,
             ...(added ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
@@ -513,6 +519,11 @@ export class ProviderAccounts {
         );
       }),
     ).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          signInSaved = true;
+        }),
+      ),
       Effect.andThen(this.#check(account, true, addedFromBrowserAccount)),
       Effect.andThen(this.#host.signedIn(provider, account.id)),
       Effect.onError((cause) =>
@@ -526,6 +537,10 @@ export class ProviderAccounts {
                 if (refusedRow.id === account.id) yield* this.#deleteSignIn(account);
                 yield* this.#keepRefusedAdd(refusedRow, message);
                 if (refusedRow.id === account.id) return;
+              }
+              if (added && signInSaved && provider === "antigravity" && isUnansweredCheck(Cause.squash(cause))) {
+                this.#keepFailedCheck(account, message);
+                return;
               }
               if (added) {
                 yield* this.#signOut(account).pipe(Effect.ignore);
@@ -1072,13 +1087,7 @@ export class ProviderAccounts {
               this.#setSignedOut(account, this.#signedOutMessage(account));
               return;
             }
-            this.#checkedCliVersions.delete(account.id);
-            this.#setState(provider, account.id, {
-              state: "error",
-              message: this.#message(provider, error),
-              checkFailed: true,
-            });
-            this.#noteFailedCheck(account);
+            this.#keepFailedCheck(account, this.#message(provider, error));
           }),
         ),
         Effect.ensuring(Effect.sync(() => this.#checks.delete(account.id))),
@@ -1149,6 +1158,12 @@ export class ProviderAccounts {
 
   #waitsAfterFailedCheck(account: StoredProviderAccount): boolean {
     return this.#usageFailures.has(account.id) && !this.#planless(account);
+  }
+
+  #keepFailedCheck(account: StoredProviderAccount, message: string): void {
+    this.#checkedCliVersions.delete(account.id);
+    this.#setState(account.provider, account.id, { state: "error", message, checkFailed: true });
+    this.#noteFailedCheck(account);
   }
 
   #noteFailedCheck(account: StoredProviderAccount): void {
@@ -2044,6 +2059,10 @@ function combinedModels(lists: readonly (AgentModelOption[] | undefined)[]): Age
 function homeSupport(provider: AgentProviderId): ProviderHomeAccountSupport | undefined {
   const support = ProviderAccounts.support(provider);
   return isKeyAccountSupport(support) ? undefined : support;
+}
+
+function isUnansweredCheck(error: unknown): boolean {
+  return isProviderTimeout(error instanceof ProviderAccountFailed ? error.cause : error);
 }
 
 function isSignInError(error: unknown): boolean {

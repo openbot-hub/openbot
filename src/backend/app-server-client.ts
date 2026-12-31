@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { agentProviderName, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
+import { agentProviderName } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -35,9 +35,7 @@ import { sessionScriptOutputs } from "./codex-script-outputs";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
-import { mcpStdioEnvironment } from "./mcp-probe";
 import { type CodexMcpRelaySpec, MCP_RECONNECT_HEADER } from "./mcp-provider-shapes";
-import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import { codexHomeDirectory, type SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
@@ -143,6 +141,10 @@ const THREAD_CLOSING_LIMIT = 64;
 const CODEX_STOP_GRACE_MS = 10_000;
 const NEWEST_TURN_PAGE_SIZE = 5;
 const CODEX_STEER_GRACE_MS = 1_000;
+const HOME_SESSION_CHECK_MS = 1_000;
+const RUNNER_SESSION_CHECK_MS = 10_000;
+
+const SILENT_CODEX_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "reasoning", "contextCompaction"]);
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
 const CODEX_MCP_RELOAD_TIMEOUT_MS = 5_000;
 const CODEX_MCP_STATUS_TIMEOUT_MS = 5_000;
@@ -196,7 +198,7 @@ interface CommandContinuation {
   moving?: {
     interrupted: Deferred.Deferred<DynamicRecord | null>;
     ready: Deferred.Deferred<void>;
-    polled: string[];
+    polled: readonly string[];
   };
   deliveries?: SteerInFlight[];
 }
@@ -309,6 +311,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly imageInput = (): boolean => true;
   readonly modelAddressVariable?: string;
   readonly cliVersion?: string;
+  readonly onRunner: boolean;
+  readonly commandPlatform: NodeJS.Platform;
+  readonly runnerId: string | undefined;
   readonly #turnContext: TurnContext;
   readonly #executable: string;
   readonly #requestTimeoutMs: number;
@@ -338,12 +343,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #threadEfforts = new Map<string, { model: string | null; effort: string }>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
   readonly #steers = new Map<string, SteerInFlight[]>();
+  readonly #unansweredSteers = new Map<string, SteerInFlight[]>();
   readonly #hearingModels = new Set<string>();
   readonly #turnModels = new Map<string, string>();
   readonly #userInputs = new Map<string, Set<string>>();
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, { deferred: Deferred.Deferred<void>; resumes: boolean }>();
-  readonly #failedMcpServers = new Map<string, Set<string>>();
+  readonly #failedMcpServers = new Map<string, Map<string, string>>();
   readonly #mcpReloadRetries = new Map<string, McpRetry>();
   readonly #closedMcpServers = new Map<string, Map<string, McpRetry>>();
   readonly #primedMcpThreads = new Set<string>();
@@ -385,6 +391,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ) {
     super();
     this.#launchProcess = launchProcess;
+    this.onRunner = launchProcess?.remote === true;
+    this.commandPlatform = launchProcess?.platform ?? process.platform;
+    this.runnerId = launchProcess?.runnerId;
     this.#windowsProxyExceptions = windowsProxyExceptions;
     if (cliVersion) this.cliVersion = cliVersion;
     this.#turnContext = turnContext;
@@ -745,7 +754,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (!primed) return;
-    const failed = [...(this.#failedMcpServers.get(threadId) ?? [])];
+    const failed = [...(this.#failedMcpServers.get(threadId)?.keys() ?? [])];
     const servers = failed.filter((name) => !this.#closedMcpServerWaits(threadId, name));
     if (servers.length === 0) return;
     const retry = this.#mcpReloadRetries.get(threadId);
@@ -846,15 +855,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         getString(params, "failureReason") === "reauthenticationRequired" ||
         isMcpSignInDiagnostic(getString(params, "error") ?? "");
       this.#noteMcpStartup(threadId, name, needsSignIn ? "sign-in" : "failed");
-      this.#addFailedMcpServer(threadId, name);
+      const error = getString(params, "error") ?? "";
+      this.#addFailedMcpServer(threadId, name, needsSignIn ? sourceText("error.backend.mcpSignInRequired") : error);
       return;
     }
     if (status === "ready") this.#removeFailedMcpServer(threadId, name);
   }
 
-  #addFailedMcpServer(threadId: string, name: string): void {
-    const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
-    failed.add(name);
+  mcpStartError(threadId: string, serverKey: string): string | null {
+    return this.#failedMcpServers.get(threadId)?.get(serverKey) || null;
+  }
+
+  #addFailedMcpServer(threadId: string, name: string, error: string): void {
+    const failed = this.#failedMcpServers.get(threadId) ?? new Map<string, string>();
+    failed.set(name, error);
     this.#failedMcpServers.set(threadId, failed);
   }
 
@@ -877,14 +891,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const { item } = params;
     const threadId = getString(params, "threadId");
     const name = getString(item, "server");
-    if (item.type !== "mcpToolCall" || !threadId || !name || name === COMPUTER_USE_MCP_SERVER_NAME) return;
+    if (item.type !== "mcpToolCall" || !threadId || !name) return;
     if (item.status === "completed" || isRecord(item.result)) {
       this.#closedMcpServers.get(threadId)?.delete(name);
       this.#removeFailedMcpServer(threadId, name);
       return;
     }
     if (!codexMcpConnectionClosed(item)) return;
-    this.#addFailedMcpServer(threadId, name);
+    this.#addFailedMcpServer(threadId, name, "");
     if (this.#closedMcpServerWaits(threadId, name)) return;
     const closed = this.#closedMcpServers.get(threadId) ?? new Map<string, McpRetry>();
     closed.set(name, nextMcpRetry(closed.get(name)));
@@ -1276,38 +1290,52 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     Effect.orElseSucceed(() => []),
   );
 
-  readonly #sessionTargets = Effect.fn("CodexAppServer.sessionTargets")(
-    function* (
-      this: CodexAppServerClient,
-      threadId: string,
-      turnId: string,
-      candidates: ReadonlyMap<string, string>,
-      reason: "stop" | "stall" | "steer",
-      listed?: readonly unknown[],
-    ) {
-      const [path, terminals] = yield* Effect.all(
-        [
-          this.#sessionPath(threadId),
-          listed
-            ? Effect.succeed({ data: listed })
-            : this.#send("thread/backgroundTerminals/list", { threadId, limit: 100 }, decodeBackgroundTerminals, 1_000),
-        ],
-        { concurrency: "unbounded" },
-      );
-      if (path === null) return [];
-      return yield* sessionWaitTargets(
-        this.homeDirectory(),
-        path,
-        threadId,
-        turnId,
-        terminals.data,
-        candidates,
-        reason,
-      );
-    },
-    Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed([]) }),
-    Effect.orElseSucceed(() => []),
-  );
+  readonly #sessionTargets = (
+    threadId: string,
+    turnId: string,
+    candidates: ReadonlyMap<string, string>,
+    reason: "stop" | "stall" | "steer",
+    listed?: readonly unknown[],
+  ) =>
+    this.#waitingSessions(threadId, turnId, candidates, reason, listed).pipe(
+      Effect.timeoutOrElse({
+        duration: this.onRunner ? RUNNER_SESSION_CHECK_MS : HOME_SESSION_CHECK_MS,
+        orElse: () => Effect.succeed([]),
+      }),
+      Effect.orElseSucceed((): readonly string[] => []),
+    );
+
+  readonly #waitingSessions = Effect.fn("CodexAppServer.waitingSessions")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    turnId: string,
+    candidates: ReadonlyMap<string, string>,
+    reason: "stop" | "stall" | "steer",
+    listed?: readonly unknown[],
+  ) {
+    const child = this.#process;
+    const timeoutMs = this.onRunner ? RUNNER_SESSION_CHECK_MS : HOME_SESSION_CHECK_MS;
+    const [read, terminals] = yield* Effect.all(
+      [
+        this.#send("thread/read", { threadId, includeTurns: false }, decodeRecordResponse, timeoutMs),
+        listed
+          ? Effect.succeed({ data: listed })
+          : this.#send(
+              "thread/backgroundTerminals/list",
+              { threadId, limit: 100 },
+              decodeBackgroundTerminals,
+              timeoutMs,
+            ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const thread = getRecord(read, "thread");
+    const path = getString(thread, "path");
+    if (!path || getString(thread, "id") !== threadId) return [];
+    if (child?.sessionWaits)
+      return yield* child.sessionWaits({ path, threadId, turnId, reason, terminals: terminals.data, candidates });
+    return yield* sessionWaitTargets(this.homeDirectory(), path, threadId, turnId, terminals.data, candidates, reason);
+  });
 
   readonly request = Effect.fn("CodexAppServer.request")(function* <T>(
     this: CodexAppServerClient,
@@ -1435,8 +1463,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (!rawRelays || !config || !servers) return { params, relays: null };
     const entries = Object.entries(rawRelays);
     if (entries.length === 0) return { params, relays: null };
-    const confined = params.sandbox !== "danger-full-access" || params.workspaceOnly === true;
-    const defaultCwd = getString(params, "cwd") ?? process.cwd();
     const closers: Effect.Effect<void>[] = [];
     const close = Effect.suspend(() =>
       Effect.forEach(closers.splice(0), (end) => end, { concurrency: "unbounded", discard: true }),
@@ -1454,34 +1480,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
             existingHeaders && isString(existingHeaders[MCP_RECONNECT_HEADER])
               ? { [MCP_RECONNECT_HEADER]: existingHeaders[MCP_RECONNECT_HEADER] }
               : {};
-          const {
-            command: _command,
-            args: _args,
-            env: _env,
-            cwd: _cwd,
-            url: _url,
-            http_headers: _headers,
-            ...preserved
-          } = existing;
-          if (spec.kind === "stdio") {
-            if (confined || name === COMPUTER_USE_MCP_SERVER_NAME) return;
-            const relay = yield* Effect.uninterruptible(
-              startStdioMcpRelay({
-                command: spec.command,
-                args: spec.args,
-                env: mcpStdioEnvironment(spec.env),
-                cwd: spec.cwd ?? defaultCwd,
-                launchProcess: this.#launchProcess,
-                advertisePageTool: true,
-              }).pipe(Effect.tap((started) => Effect.sync(() => closers.push(started.close().pipe(Effect.ignore))))),
-            );
-            updates.set(name, {
-              ...preserved,
-              url: relay.url,
-              http_headers: { ...reconnect, Authorization: `Bearer ${relay.token}` },
-            });
-            return;
-          }
+          const { url: _url, http_headers: _headers, ...preserved } = existing;
           const headers = Object.entries(spec.headers).map(([header, value]) => ({ name: header, value }));
           const relay = yield* Effect.uninterruptible(
             startMcpToolFilterRelay({ type: "http", name, url: spec.url, headers }, undefined, {
@@ -1736,6 +1735,25 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       clock.commands.messageAccepted();
       if (steer.input) this.#scheduleCommandWake(clock);
     }
+    this.#reportUnreadSteer(steer);
+  }
+
+  #steersLostAtExit(): SteerInFlight[] {
+    const unanswered = [...this.#unansweredSteers].flatMap(([turnKey, steers]) =>
+      this.#interruptedTurns.has(turnKey) ? [] : steers.map((steer) => ({ ...steer, turnEnd: "unread" as const })),
+    );
+    const unread = [...this.#steers].flatMap(([turnKey, steers]) => {
+      const turnEnd = this.#interruptedTurns.has(turnKey) ? ("stopped" as const) : ("unread" as const);
+      return steers.filter((steer) => steer.accepted).map((steer) => ({ ...steer, turnEnd }));
+    });
+    return [...unanswered, ...unread];
+  }
+
+  #noteSteerTaken(turnKey: string, steers: readonly SteerInFlight[]): void {
+    this.#unansweredSteers.set(turnKey, [...(this.#unansweredSteers.get(turnKey) ?? []), ...steers]);
+  }
+
+  #reportUnreadSteer(steer: SteerInFlight): void {
     if (steer.turnEnd === "running") return;
     const params = { threadId: steer.threadId, turnId: steer.turnId };
     this.emit(
@@ -1928,7 +1946,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #takeSteer(method: string, params: unknown, turnKey: string | null): void {
     if ((method !== "item/started" && method !== "item/completed") || turnKey === null || !isRecord(params)) return;
     const item = params.item;
-    if (!isRecord(item) || item.type !== "userMessage" || !isString(item.id)) return;
+    if (!isRecord(item)) return;
+    if (item.type === "agentMessage" || (method === "item/started" && !SILENT_CODEX_ITEMS.has(item.type)))
+      this.#unansweredSteers.delete(turnKey);
+    if (item.type !== "userMessage" || !isString(item.id)) return;
     const inputs = this.#userInputs.get(turnKey) ?? new Set<string>();
     if (inputs.has(item.id)) return;
     inputs.add(item.id);
@@ -1944,19 +1965,21 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (!steers) return;
     const continuation = isString(params.threadId) ? this.#continuations.get(params.threadId) : undefined;
     if (continuation?.deliveries) {
+      this.#noteSteerTaken(turnKey, continuation.deliveries);
       for (const delivery of continuation.deliveries) this.#dropSteer(delivery);
       delete continuation.deliveries;
       return;
     }
     const matched = steers.findIndex((steer) => steer.text === text);
     const taken = matched >= 0 ? matched : inputs.size > 1 ? 0 : -1;
-    if (taken >= 0) steers.splice(taken, 1);
+    if (taken >= 0) this.#noteSteerTaken(turnKey, steers.splice(taken, 1));
   }
 
   #withUnreadSteers(params: unknown, turnKey: string | null): unknown {
     if (turnKey === null) return params;
     const steers = this.#steers.get(turnKey) ?? [];
     this.#steers.delete(turnKey);
+    this.#unansweredSteers.delete(turnKey);
     this.#userInputs.delete(turnKey);
     this.#hostNotes.delete(turnKey);
     const stopped = this.#interruptedTurns.has(turnKey);
@@ -2026,11 +2049,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (method !== "turn/start") return params;
     if (isString(params.model)) this.#turnModels.set(params.threadId, params.model);
     const blocks = this.#turnContext.take(params.threadId, params, false, this.#pictureAccess());
+    if (isString(params.clientUserMessageId) && this.#launchProcess?.continuesPrompt?.(params.clientUserMessageId))
+      this.#turnContext.resend(params.threadId);
     const input = this.#heardInput(isString(params.model) ? params.model : undefined, params.input);
     const {
       openBotApiReference: _reference,
       openBotLocalTime: _localTime,
       openBotSharedComputers: _sharedComputers,
+      openBotBigFiles: _bigFiles,
       openBotStopNote: _stopNote,
       openBotNoPersonWaits: _noPersonWaits,
       userLanguageSample: _languageSample,
@@ -2067,13 +2093,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#unsandboxedTurns.add(turnKey);
       this.#noteSandboxFolders(params.threadId, params, sentAt);
       if (
-        process.platform === "linux" &&
+        this.commandPlatform === "linux" &&
         isString(params.cwd) &&
         isRecord(params.sandboxPolicy) &&
         params.sandboxPolicy.type === "workspaceWrite"
       ) {
         this.#linuxSandboxTurns.add(turnKey);
-        this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
+        if (!this.onRunner) this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
       }
     } else if (method === "turn/steer") {
       if (Array.isArray(params.input)) this.#turnContext.noteSteer(params.threadId, params.input);
@@ -2600,6 +2626,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const probes: Fiber.Fiber<void>[] = [];
     const asleep = now - check.at - CODEX_STALL_CHECK_MS;
     check.at = now;
+    if (this.#outputDelayed()) for (const clock of this.#turnClocks.values()) clock.lastActivityAt = now;
     for (const [key, clock] of this.#turnClocks) {
       if (asleep > CODEX_STALL_CHECK_MS) clock.lastActivityAt = Math.min(now, clock.lastActivityAt + asleep);
       const silentFor = now - clock.lastActivityAt;
@@ -2778,6 +2805,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#turnModels.clear();
     this.#hostRequests.clear();
     this.#steers.clear();
+    this.#unansweredSteers.clear();
     this.#userInputs.clear();
     this.#hostNotes.clear();
     this.#failedMcpServers.clear();
@@ -2807,14 +2835,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
   }
 
+  #outputDelayed(): boolean {
+    return this.#launchProcess?.outputDelayed?.() === true;
+  }
+
   #checkAnswering(child: StreamedProcess | null, timeoutMs: number): void {
     if (this.#probing || !child || this.#process !== child || timeoutMs < this.#requestTimeoutMs) return;
+    if (this.#outputDelayed()) return;
     this.#probing = true;
     Effect.runFork(
       this.request("config/read", { includeLayers: false }, decodeRecordResponse).pipe(
         Effect.catch((failure) =>
           Effect.sync(() => {
             if (this.#process !== child || !(failure.cause instanceof RequestTimeoutError)) return;
+            if (this.#outputDelayed()) return;
             this.#fail(new Error(sourceText("error.provider.codexUnresponsive")), child);
           }),
         ),
@@ -2829,6 +2863,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #fail(error: Error, child: StreamedProcess): void {
     if (this.#process !== child) return;
+    const lostSteers = this.#stopping ? [] : this.#steersLostAtExit();
     this.#cancelToolRequests();
     this.#process = null;
     this.#resendOpenTurns();
@@ -2846,7 +2881,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         discard: true,
       }),
     );
-    if (!this.#stopping) this.emit("exit", error);
+    if (this.#stopping) return;
+    for (const steer of lostSteers) this.#reportUnreadSteer(steer);
+    this.emit("exit", error);
   }
 }
 
@@ -2900,7 +2937,7 @@ function endCodexProcess(child: StreamedProcess): Effect.Effect<void> {
   return Effect.suspend(() => (stopUnspawned(child) ? Effect.void : endProcessTree(child).pipe(Effect.orDie)));
 }
 
-function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+export function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
   for (const key of Object.keys(env)) if (key.toUpperCase() === CODEX_APP_SANDBOX_ENV) delete env[key];
   return env;
@@ -2961,27 +2998,11 @@ function applyLoadedMcpRelays(params: DynamicRecord, loaded: Readonly<Record<str
 }
 
 function parseCodexMcpRelaySpec(value: unknown): CodexMcpRelaySpec | null {
-  if (!isRecord(value)) return null;
-  if (value.kind === "stdio" && isString(value.command) && Array.isArray(value.args) && isRecord(value.env)) {
-    const args = value.args.filter(isString);
-    const env = Object.fromEntries(
-      Object.entries(value.env).filter((entry): entry is [string, string] => isString(entry[1])),
-    );
-    return {
-      kind: "stdio",
-      command: value.command,
-      args,
-      env,
-      ...(isString(value.cwd) ? { cwd: value.cwd } : {}),
-    };
-  }
-  if (value.kind === "http" && isString(value.url) && isRecord(value.headers)) {
-    const headers = Object.fromEntries(
-      Object.entries(value.headers).filter((entry): entry is [string, string] => isString(entry[1])),
-    );
-    return { kind: "http", url: value.url, headers };
-  }
-  return null;
+  if (!isRecord(value) || !isString(value.url) || !isRecord(value.headers)) return null;
+  const headers = Object.fromEntries(
+    Object.entries(value.headers).filter((entry): entry is [string, string] => isString(entry[1])),
+  );
+  return { url: value.url, headers };
 }
 
 function withoutTurnContextParams(params: unknown): DynamicRecord {

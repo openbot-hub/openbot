@@ -167,6 +167,7 @@ import {
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import { decodeChatRunner as decodeChosenRunner } from "@openbot/contracts/team-protocol/runner-choices-v1";
 import { decodeUsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -282,11 +283,14 @@ import {
   decodeHostedServerLatency,
   decodeHostedServerList,
   decodeHostedSiteList,
+  decodeHostedSiteSlotPurchaseResult,
+  decodeHostedSiteSummary,
   decodeHumanCheckPassed,
   decodeInstalledFonts,
   decodeLicenseReminderClaim,
   decodeLicenseState,
   decodeLinkAccountStatus,
+  decodeMicrophoneAllowed,
   decodeMobileConnectedDevices,
   decodeMobileConnectLink,
   decodeMobileConnectTicket,
@@ -318,8 +322,10 @@ import {
   decodeSpeechAudio,
   decodeSpeechDetected,
   decodeSpeechModelStatus,
+  decodeSpeechModelStatuses,
   decodeSpeechSettings,
   decodeTelemetryPreference,
+  decodeTinyAsrPacks,
   decodeTurnProbability,
   decodeUnreadableCustomProviders,
   decodeUnsentVoiceWords,
@@ -447,6 +453,9 @@ import {
   decodeSaveGameApp,
   decodeStudioApp,
   decodeStudioCapture,
+  decodeStudioExploreHost,
+  decodeStudioExploreList,
+  decodeStudioExploreRecordRemix,
   decodeStudioHistory,
   decodeStudioShare,
 } from "./game-studio-decoding";
@@ -475,6 +484,15 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import {
+  decodeChatRunner,
+  decodeRunnerLookList,
+  decodeRunnerSshAdded,
+  decodeRunnerSshHosts,
+  decodeRunnerSshProgress,
+  decodeRunnerSshRoutes,
+  decodeRunnerSummaries,
+} from "./runner-decoding";
 import {
   decodeMicrophoneAccess,
   decodeScreenAskImage,
@@ -537,6 +555,7 @@ import {
 } from "./team-decoding";
 import { decodeTerminalExit, decodeTerminalOutput, decodeTerminalSnapshot } from "./terminal-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
+import { decodeWisperFnKeyDown, decodeWisperPasteResult, decodeWisperStateEvent } from "./wisper-decoding";
 import {
   decodeWorkflowBuilderSession,
   decodeWorkflowDetail,
@@ -1023,6 +1042,7 @@ const openbotApi: OpenBotDesktopApi = {
     openExternal: decodeVoid,
     getSentMessageStats: decodeSentMessageStats,
     fileWindowsWork: decodeFileWindowsWork,
+    microphoneAllowed: decodeMicrophoneAllowed,
     openUrl: decodeVoid,
     saveLocalStorage: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
@@ -1086,6 +1106,14 @@ const openbotApi: OpenBotDesktopApi = {
     reading: decodeSelectionSpeech,
     finish: decodeVoid,
   }),
+  wisper: bridgeGroup(IPC_ENDPOINTS.wisper, {
+    configure: decodeGlobalShortcutStatus,
+    fnKeyDown: decodeWisperFnKeyDown,
+    overlayReady: decodeVoid,
+    state: decodeWisperStateEvent,
+    paste: decodeWisperPasteResult,
+    dismissed: decodeVoid,
+  }),
   screenAsk: bridgeGroup(IPC_ENDPOINTS.screenAsk, {
     configure: decodeScreenShortcuts,
     previewShortcut: decodeGlobalShortcutStatus,
@@ -1110,6 +1138,8 @@ const openbotApi: OpenBotDesktopApi = {
     showChat: decodeVoid,
     openMainChat: decodeVoid,
     focusChat: decodeScreenChat,
+    openVoiceSettings: decodeVoid,
+    focusVoiceSettings: decodeVoid,
     watch: decodeScreenAskTarget,
     publishReplies: decodeVoid,
     replies: decodeScreenAskReplies,
@@ -1136,6 +1166,9 @@ const openbotApi: OpenBotDesktopApi = {
     history: decodeStudioHistory,
     share: decodeStudioShare,
     app: decodeStudioApp,
+    exploreList: decodeStudioExploreList,
+    exploreRecordRemix: decodeStudioExploreRecordRemix,
+    exploreHost: decodeStudioExploreHost,
     capture: decodeStudioCapture,
     engine: decodeGameEngineStatus,
     build: decodeVoid,
@@ -1179,6 +1212,7 @@ const openbotApi: OpenBotDesktopApi = {
     hasScreenRecordingAccess: decodeScreenRecordingAccess,
     reopenPermissionPane: decodeVoid,
     openPermissionPane: decodeComputerUseState,
+    resetPermission: decodeComputerUseState,
     setPermissionGuideVisible: decodeVoid,
     closePermissionHelp: decodeVoid,
     getPermissionApp: decodeComputerUsePermissionApp,
@@ -1321,9 +1355,12 @@ const openbotApi: OpenBotDesktopApi = {
     downloadModel: decodeVoiceModelStatus,
     cancelModelDownload: decodeVoiceModelStatus,
     removeModel: decodeVoiceModelStatus,
+    getTinyAsrPacks: decodeTinyAsrPacks,
+    removeTinyAsrPack: decodeTinyAsrPacks,
     getSettings: decodeVoiceSettingsState,
     setSettings: decodeVoiceSettings,
     prepareModel: decodeVoiceModelStatus,
+    ensureDefaultModel: decodeVoid,
     predictTurnEnd: decodeTurnProbability,
     detectSpeech: decodeSpeechDetected,
     transcribe: decodeVoiceTranscriptionResult,
@@ -1338,6 +1375,7 @@ const openbotApi: OpenBotDesktopApi = {
     getSpeechSettings: decodeSpeechSettings,
     setSpeechSettings: decodeSpeechSettings,
     getSpeechModelStatus: decodeSpeechModelStatus,
+    getSpeechModelStatuses: decodeSpeechModelStatuses,
     setSpeechApiKey: decodeSpeechModelStatus,
     downloadSpeechModel: decodeSpeechModelStatus,
     cancelSpeechModelDownload: decodeSpeechModelStatus,
@@ -1347,6 +1385,7 @@ const openbotApi: OpenBotDesktopApi = {
     prepareAgent: decodeVoid,
     keepRecording: decodeAttachment,
     speechModelStatus: decodeSpeechModelStatus,
+    localSpeechModelStatus: decodeSpeechModelStatus,
     getServer: decodeVoiceServerSettings,
     probeServer: decodeVoiceServerProbe,
     setServer: decodeVoiceServerSettings,
@@ -1425,6 +1464,8 @@ const openbotApi: OpenBotDesktopApi = {
   hostedSites: bridgeGroup(IPC_ENDPOINTS.hostedSites, {
     list: decodeHostedSiteList,
     delete: decodeVoid,
+    setLiveCreditCap: decodeHostedSiteSummary,
+    buySiteSlots: decodeHostedSiteSlotPurchaseResult,
   }),
   githubConnector: bridgeGroup(IPC_ENDPOINTS.githubConnector, {
     status: decodeGitHubConnectorStatus,
@@ -1451,6 +1492,22 @@ const openbotApi: OpenBotDesktopApi = {
     cancel: decodeLinkAccountStatus,
     disconnect: decodeLinkAccountStatus,
     changed: decodeLinkAccountStatus,
+  }),
+  runners: bridgeGroup(IPC_ENDPOINTS.runners, {
+    list: decodeRunnerSummaries,
+    readChat: decodeChatRunner,
+    choose: decodeChosenRunner,
+    looks: decodeRunnerLookList,
+    saveLook: decodeRunnerLookList,
+    add: decodeVoid,
+    remove: decodeVoid,
+    changed: decodeVoid,
+    sshHosts: decodeRunnerSshHosts,
+    sshRoutes: decodeRunnerSshRoutes,
+    retrySsh: decodeVoid,
+    addOverSsh: decodeRunnerSshAdded,
+    cancelAddOverSsh: decodeVoid,
+    sshProgress: decodeRunnerSshProgress,
   }),
   nearWallet: bridgeGroup(IPC_ENDPOINTS.nearWallet, {
     status: decodeNearWalletStatus,
@@ -1549,6 +1606,8 @@ const openbotApi: OpenBotDesktopApi = {
     claimReminder: decodeLicenseReminderClaim,
     openCheckout: decodeVoid,
     setUsers: decodeLicenseState,
+    changeSeat: decodeLicenseState,
+    renameOrganization: decodeLicenseState,
     changePlan: decodeLicenseState,
     setRenewal: decodeLicenseState,
   }),
@@ -1575,6 +1634,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   localServers: bridgeGroup(IPC_ENDPOINTS.localServers, {
     recoveryAvailable: decodeServerRecoveryAvailable,
+    leftDefault: decodeServerRecoveryAvailable,
     restoreDefault: decodeVoid,
     discardDefault: decodeVoid,
     create: decodeServer,

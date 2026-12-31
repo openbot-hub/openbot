@@ -1032,6 +1032,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+The reload then sets the page environment with a limit of 10 seconds. A page that crashes again or does not
+answer gives no reply to that CDP command, and without the limit the tab queue stayed blocked.
 A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
 refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
@@ -1369,6 +1371,14 @@ asks the agent to wait for the result. The agent can request takeover again for 
 needs a person.
 A browser HTTP sign-in prompt and a `sign-in-blocked` request go directly to the user.
 
+A message from the user that joins the turn releases the agent while a takeover or secret card waits
+(`releaseTakeoversForUserMessage`). A message that stays in the queue does not, until the user steers it. A message that
+comes before the card shows releases the agent when it shows, so a refusal still reaches the agent. The call returns `waiting` with a note to answer the message first, so the agent
+reads the message at once. The card stays open, also after later messages (`keptAfterMessage`), and its result arrives as the
+user's next message. Only the user, a Stop of that turn or the one-hour limit closes it. A routine run, a channel and a
+connected chat app keep the wait, because they cannot take a late answer from the user's message.
+`scripts/browser-takeover-deadline-e2e.ts` checks this.
+
 `openbot_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
 secret-request metadata. The attention registry creates a fresh request ID and owns the pending
 response. The secret travels through a dedicated typed IPC endpoint or the optional
@@ -1510,3 +1520,22 @@ allow" there saves the limits on the card and then accepts the approval, which a
 the owner can answer the approval, so only the owner sees "Always allow". An admin can set the limits
 in the Vault, where an admin can also show, change and delete the card. The phone shows the plain
 approval, and sets the limits in the Vault item form.
+
+### The live view after a card fill
+
+The user's live view and takeover stay open after a fill, so a person can answer a CAPTCHA or a bank check
+(3-D Secure). `browser-card-mask.ts` covers the card in the page itself. The agent's screenshots, snapshot
+images, recordings and evaluation, and the tab preview, stay refused until a main-frame navigation.
+
+- The host puts the mask on each target field before it types. A filled field shows dots until the document
+  goes, also when the page changes its type or style. The desktop app's own browser shows the same dots.
+- The mask runs in the automation world of each frame whose origin got the number or the security code. No
+  other frame, such as the frame of the bank, gets the card. It also covers text and fields in which the page
+  repeats the full number or the security code, before the page paints them.
+- The live view pauses during the fill and when a card frame loads a new document. It starts again when each
+  card frame has the mask. If the mask cannot start, the view stays refused, and a new view tries again.
+  The view also stays refused when the card is in a sandboxed frame with no origin of its own.
+- A covered value cannot be copied, cut or dragged, and the view does not send it to the viewer's clipboard.
+- The mask cannot see a number that the page draws on a canvas, in a picture or in a closed shadow root.
+
+`bun scripts/browser-card-smoke.ts` (phase `covered-view`) compares each view picture with dots.

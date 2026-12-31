@@ -252,7 +252,7 @@ const Conversation = createSimpleContext({
       setAgentChatOpenRevision,
       appendUiError,
       analyticsAgentProperties,
-      agentSetupOpen,
+      agentSetupPage,
       explicitlyOpenedAgentChatId,
       uiErrors,
       setUiErrors,
@@ -707,6 +707,7 @@ const Conversation = createSimpleContext({
       }
       const pending = queue.values();
       let timer: number | null = null;
+      let startTimer: ReturnType<typeof setTimeout> | undefined;
       let active = true;
       function schedulePage(): void {
         if (!active) return;
@@ -737,9 +738,13 @@ const Conversation = createSimpleContext({
           schedulePage();
         }
       }
-      schedulePage();
+      startTimer = setTimeout(() => {
+        startTimer = undefined;
+        schedulePage();
+      }, 1500);
       return () => {
         active = false;
+        clearTimeout(startTimer);
         if (timer !== null) window.cancelIdleCallback(timer);
       };
     });
@@ -915,7 +920,7 @@ const Conversation = createSimpleContext({
 
     function isAgentChatOpen(agentId: string): boolean {
       return (
-        !agentSetupOpen() &&
+        !agentSetupPage() &&
         !activeDirectMemberId() &&
         !channels.state.selectedId &&
         !windowPage.conversationCovered() &&

@@ -467,6 +467,8 @@ export const messages = {
     "{provider}이(가) 몇 가지 단계를 실행했지만 답변하지 않았어요. 다시 시도하기 전에 에이전트에게 무엇을 했는지 물어보세요.",
   "error.provider.routineNoReport":
     "{provider}이(가) 몇 가지 단계를 실행했지만 보고서를 보내지 않았어요. 루틴을 다시 실행하기 전에 이 실행을 열어 에이전트가 무엇을 했는지 확인하세요.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider}이(가) 작업을 했지만 이 단계의 답변을 쓰지 않았어요. 단계를 다시 실행하기 전에 에이전트의 채팅을 열어 무엇을 했는지 확인하세요.",
   "error.provider.acpRefusedNoReason": "{provider}이(가) 답변 없이 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.channelNoAnswer":
     "{provider}이(가) 답변 없이 턴을 끝냈어요. 채널에서 '계속'을 눌러 작업을 다시 실행하거나, '다시 배정'을 눌러 다른 멤버에게 넘겨 주세요.",
@@ -552,6 +554,8 @@ export const messages = {
     "Cursor가 로그인 정보로 서버에 연결하지 못했어요. 인터넷 연결을 확인한 다음 Cursor에 다시 로그인하세요.",
   "error.provider.copilotAccountRefused":
     "GitHub에서 이 계정의 Copilot CLI 사용을 허용하지 않아요. 다시 로그인해도 해결되지 않아요. GitHub 조직 관리자에게 Copilot CLI 정책을 켜 달라고 요청하거나 Copilot 플랜을 확인하세요.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor가 이 명령의 결과를 보내지 않았습니다. 명령이 실행되지 않았을 수 있습니다.",
   "error.provider.cursorNoModels":
     "Cursor가 모델 목록을 보내지 않았습니다. '연결'을 선택해 Cursor에 다시 로그인하세요. 이 메시지가 계속 표시되면 Cursor 요금제에 모델이 포함되어 있는지 확인하세요.",
   "error.provider.geminiNoModels":
@@ -659,6 +663,8 @@ export const messages = {
     "저장된 기록에 빈 메시지가 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.duplicateToolResult":
     "저장된 기록에 한 도구 호출의 결과가 두 개 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.incompleteToolCall":
+    "저장된 기록에 불완전한 도구 호출이 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexHistoryItemMissing":
     "저장된 기록의 항목이 없어서 Codex가 이 채팅을 계속할 수 없었어요. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexHistoryStepIncomplete":

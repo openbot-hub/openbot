@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.choiceLimit": { other: "{count} 個まで選択できます。" },
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
@@ -160,6 +161,8 @@ export const messages = {
   "status.agent.addFolders": "{agent} が {folders} 内のファイルを変更できるようにします。",
   "status.agent.newAgentFolders": "エージェント {agent} を作成し、{folders} 内のファイルを変更できるようにします。",
   "status.agent.feedbackSending": "フィードバックを OpenBot チームに送信しています…",
+  "status.agent.workflowCreate": "ワークフロー {title} を一覧のステップで作成します。",
+  "status.agent.workflowChange": "ワークフロー {title} を一覧のとおりに変更します。",
   "status.agent.workflowDelete":
     "ワークフロー {title} を実行履歴とバージョンごと削除します。実行中のステップは停止します。",
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",
@@ -202,6 +205,10 @@ export const messages = {
   "status.agent.meetStepOpen": "会議を開いています。",
   "status.agent.meetStepName": "ゲスト名 {guest} を入力しています。",
   "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
+  "status.agent.meetRefused":
+    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
+  "status.agent.meetRecorded":
+    "Google Meet がこの通話を録画または文字起こししているため、エージェントは参加できません。主催者に録画または文字起こしの停止を依頼してから、「Reconnect」を選択してください。",
   "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
   "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",

@@ -567,6 +567,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "يمكن لجهات الاتصال والمجموعات هذه إسناد أعمال إلى وكلائك.",
   "connector.whatsapp.sendersEmpty": "أنت فقط تستطيع الكتابة. أضف جهة اتصال أو مجموعة.",
   "connector.whatsapp.sendersLimit": "يمكن لرقم واحد أن يسمح بما يصل إلى {count} من جهات الاتصال والمجموعات.",
+  "connector.whatsapp.sendersPaused": "هذا الرقم متوقف مؤقتًا. لإضافة مجموعة، انقر على «{action}» أولًا.",
   "connector.whatsapp.senderGroup": "مجموعة",
   "connector.whatsapp.removeSender": "إزالة",
   "connector.whatsapp.senderAccess": "صلاحية {name}",
@@ -574,6 +575,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "للقراءة فقط",
   "connector.whatsapp.senderMentions": "الإشارات فقط",
   "connector.whatsapp.senderEveryMessage": "كل رسالة",
+  "connector.whatsapp.everyMessageDetail":
+    "يقرأ الوكيل كل رسالة ويرد على الطلبات. لا يرد على التحيات والشكر والمحادثات بين الأشخاص. اذكر الرقم لتحصل على رد دائمًا.",
   "connector.whatsapp.addContact": "إضافة جهة اتصال",
   "connector.whatsapp.addGroup": "إضافة مجموعة",
   "connector.whatsapp.contactTitle": "إضافة جهة اتصال",

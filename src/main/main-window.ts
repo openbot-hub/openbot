@@ -64,6 +64,7 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
+import { keepX11WindowOffTaskbar } from "./linux-x11-activation";
 import { isMacDockHidden, keepDockWhileWindowShows, showMacDock, startMacDockWithoutWindow } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
@@ -967,6 +968,14 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+function separateLinuxOverlay(window: BrowserWindow, label: string): void {
+  if (process.platform !== "linux") return;
+  window.setTitle(`${app.name} — ${label}`);
+  window.on("page-title-updated", (event) => event.preventDefault());
+  if (usesX11Windows()) window.on("show", () => keepX11WindowOffTaskbar(window));
+  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -998,11 +1007,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTrans
   });
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
-  keepOverlayOnAllHyprlandWorkspaces(
-    window,
-    process.env,
-    `${app.name} — ${translate("settings.tab.dynamicIsland.title")}`,
-  );
+  separateLinuxOverlay(window, translate("settings.tab.dynamicIsland.title"));
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1045,7 +1050,7 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env, `${app.name} — ${label}`);
+  separateLinuxOverlay(window, label);
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1064,6 +1069,18 @@ export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTra
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
   showPanelWithoutAnimation(window);
+  window.webContents.setZoomFactor(1);
+  return window;
+}
+
+export function createWisperWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "speech", translate("settings.tab.wisper.title"));
+  window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  keepPanelStationary(window);
+  showPanelWithoutAnimation(window);
+  window.setMovable(false);
+  window.setIgnoreMouseEvents(true);
   window.webContents.setZoomFactor(1);
   return window;
 }
@@ -1118,8 +1135,8 @@ export function createComputerUseHighlightWindow(bounds: Rectangle): BrowserWind
   return window;
 }
 
-const HELP_WIDTH = 356;
-const HELP_HEIGHT = 164;
+const HELP_WIDTH = 368;
+const HELP_HEIGHT = 196;
 const SETTINGS_LIST_LEFT = 243;
 const SETTINGS_LIST_RIGHT = 20;
 const SETTINGS_LIST_TOP = { "screen-recording": 112, accessibility: 88 };
@@ -1480,6 +1497,11 @@ export async function bringBackMainWindow(window: BrowserWindow): Promise<void> 
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl("selection-speech");
+  return window.loadURL(url.toString());
+}
+
+export function loadWisperRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("wisper");
   return window.loadURL(url.toString());
 }
 

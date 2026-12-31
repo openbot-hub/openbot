@@ -22,6 +22,7 @@ import {
 } from "@openbot/ui";
 import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { isWisperAvailable } from "../wisper/WisperHost";
 
 export type SettingsTab =
   | "general"
@@ -36,6 +37,7 @@ export type SettingsTab =
   | "read-aloud"
   | "computer-use"
   | "glide"
+  | "wisper"
   | "profile"
   | "billing"
   | "referral"
@@ -173,8 +175,15 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     descriptionKey: "settings.tab.notifications.description",
     icon: Bell,
     rows: [
-      { titleKey: "settings.notifications.whatYouHear" },
-      { titleKey: "settings.desktopNotifications.title", descriptionKey: "settings.desktopNotifications.description" },
+      {
+        titleKey: "settings.notificationRules.notifyAbout",
+        descriptionKey: "settings.notificationRules.notifyAboutDetail",
+        searchKeys: ["settings.desktopNotifications.title", "settings.notificationRules.exceptions"],
+      },
+      {
+        titleKey: "settings.notificationRules.phoneTitle",
+        descriptionKey: "settings.notificationRules.phoneSend",
+      },
       { titleKey: "settings.notificationPreview.title", descriptionKey: "settings.notificationPreview.description" },
       { titleKey: "settings.testNotification.title", descriptionKey: "settings.testNotification.description" },
       { titleKey: "settings.taskSound.title", descriptionKey: "settings.taskSound.description" },
@@ -205,6 +214,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.voice.speech.codexLive.title",
         descriptionKey: "settings.voice.speech.codexLive.description",
+        searchKeys: ["settings.voice.live.signIn"],
       },
       { titleKey: "settings.voice.geminiLive.title", descriptionKey: "settings.voice.geminiLive.description" },
     ],
@@ -372,11 +382,42 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.glide.start.input.description",
       },
       { titleKey: "settings.glide.start.screen.title", descriptionKey: "settings.glide.start.screen.description" },
+      { titleKey: "settings.glide.voice.title", descriptionKey: "settings.glide.voice.description" },
       { titleKey: "settings.glide.replySize.title", descriptionKey: "settings.glide.replySize.description" },
       { titleKey: "settings.glide.replyColor.title", descriptionKey: "settings.glide.replyColor.description" },
       { titleKey: "settings.glide.model.title", descriptionKey: "settings.glide.model.description" },
       { titleKey: "settings.glide.fastMode.title", descriptionKey: "settings.glide.fastMode.description" },
       { titleKey: "settings.glide.speakReplies.title", descriptionKey: "settings.glide.speakReplies.description" },
+    ],
+  },
+  {
+    value: "wisper",
+    titleKey: "settings.tab.wisper.title",
+    descriptionKey: "settings.tab.wisper.description",
+    icon: Mic,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.wisper.enable.description" },
+      { titleKey: "settings.wisper.talkKey.title", descriptionKey: "settings.wisper.talkKey.description" },
+      { titleKey: "settings.wisper.mode.title", descriptionKey: "settings.wisper.mode.description" },
+      { titleKey: "settings.wisper.inputDevice.title", descriptionKey: "settings.wisper.inputDevice.description" },
+      { titleKey: "settings.wisper.keepMicWarm.title", descriptionKey: "settings.wisper.keepMicWarm.description" },
+      {
+        titleKey: "settings.wisper.permissions.title",
+        descriptionKey: "settings.wisper.permissions.description",
+        macOS: true,
+      },
+      { titleKey: "settings.wisper.model.title", descriptionKey: "settings.wisper.model.description" },
+      { titleKey: "settings.voice.languages.title", descriptionKey: "settings.voice.languages.description" },
+      { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
+      { titleKey: "settings.wisper.overlayStyle.title", descriptionKey: "settings.wisper.overlayStyle.description" },
+      { titleKey: "settings.wisper.idleBehavior.title", descriptionKey: "settings.wisper.idleBehavior.description" },
+      { titleKey: "settings.wisper.doneHold.title", descriptionKey: "settings.wisper.doneHold.description" },
+      { titleKey: "settings.wisper.pressEnter.title", descriptionKey: "settings.wisper.pressEnter.description" },
+      {
+        titleKey: "settings.wisper.keepInClipboard.title",
+        descriptionKey: "settings.wisper.keepInClipboard.description",
+      },
     ],
   },
   {
@@ -418,6 +459,7 @@ export function settingsTabShown(
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   if (tab === "glide") return !window.chatWindow && modeShortcut.available();
+  if (tab === "wisper") return window.platform !== undefined && !window.chatWindow && isWisperAvailable();
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
 }

@@ -2,6 +2,7 @@ import type { BillingPlanId } from "./billing";
 import type { CustomServerPlan } from "./custom-server-plans";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
+import type { NotificationRuleLevel } from "./ipc-notification-rules";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { ClientComputerEvent } from "./team-protocol/client-computer-v1";
 import type { GeminiLiveVoiceEvent } from "./team-protocol/gemini-live-voice-v1";
@@ -53,13 +54,17 @@ export interface ServerCompatibility {
 export type ServerNotificationLevel = "all" | "needs-me" | "nothing";
 export const SERVER_NOTIFICATION_LEVELS: readonly ServerNotificationLevel[] = ["all", "needs-me", "nothing"];
 
-export const SERVER_MUTE_DURATIONS_MS: readonly number[] = [
-  15 * 60_000,
-  60 * 60_000,
-  3 * 60 * 60_000,
-  8 * 60 * 60_000,
-  24 * 60 * 60_000,
-];
+export const SHORTEST_SERVER_MUTE_MS = 60_000;
+export const LONGEST_SERVER_MUTE_MS = 48 * 60 * 60_000;
+
+export function isServerMuteDuration(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= SHORTEST_SERVER_MUTE_MS &&
+    value <= LONGEST_SERVER_MUTE_MS
+  );
+}
 
 export interface SetServerMutedInput {
   serverId: string;
@@ -77,10 +82,18 @@ export interface SetServerNotificationLevelInput {
   level: ServerNotificationLevel;
 }
 
+export interface ServerNotificationChoice {
+  own: Exclude<NotificationRuleLevel, "default"> | null;
+  fallback: Exclude<NotificationRuleLevel, "default">;
+  pause: { until: number | null } | null;
+}
+
 export interface ServerSummary {
   notificationsMuted: boolean;
   notificationsMutedUntil: number | null;
   notificationLevel: ServerNotificationLevel;
+  notificationChoice?: ServerNotificationChoice;
+  everythingPausedUntil?: number;
   id: string;
   name: string;
   kind: "local" | "remote";
@@ -94,6 +107,7 @@ export interface ServerSummary {
   username?: string;
   active: boolean;
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -103,6 +117,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;
   compatibility?: ServerCompatibility | null;
@@ -201,6 +216,8 @@ export interface TeamMemberSummary {
   role: TeamRole;
   createdAt: string;
   disabled: boolean;
+  licensed?: boolean;
+  guest?: boolean;
 }
 
 export interface TeamPresenceMember extends TeamMemberSummary {
@@ -383,6 +400,8 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
     isTimestamp(value.createdAt) &&
     isBoolean(value.disabled) &&
+    (value.licensed === undefined || isBoolean(value.licensed)) &&
+    (value.guest === undefined || isBoolean(value.guest)) &&
     isBoolean(value.online) &&
     (value.typingAgentId === null || isIdentifier(value.typingAgentId))
   );

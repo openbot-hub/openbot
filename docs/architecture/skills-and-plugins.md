@@ -233,7 +233,12 @@ and not encrypted. A failed save leaves the form open. The agent gets only the n
 reads the file in its own command. Only the server owner or an admin can answer. The
 value is registered for log redaction when it is saved and at startup, and the stored block keeps no
 secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats. For a key
+deletes its folder. The path is on the OpenBot server.
+The commands of an agent can run in a container or on another computer, for example with the Docker or
+SSH terminal of Hermes, and OpenBot cannot see that. `MISSING_KEY_FOLDER_RULE` tells the agent what to
+say then. It is in the tool guidance. Hermes gets the tools directly, without the guidance, so `withCatalogTools`
+adds it to the description of `list_api_keys` there. It is not in the catalog description, because
+`tool_search` indexes each word of that text (#45938). The form is refused in Slack, Discord and Telegram chats. For a key
 that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
 entered a value (#38487).
 
@@ -254,13 +259,21 @@ password. In a channel task, `save_api_key` saves only a value that the request 
 as a whole token of 8 or more characters, when this computer's user wrote that request
 (`ChannelService.localRequestHolds`, #6369), and only under a name that the agent has no key for
 yet: the agent also reads the lead's and the other members' words there. Otherwise, it tells the
-agent to call `request_api_key`, whose form works in a channel and can replace a key. They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
+agent to call `request_api_key`, whose form works in a channel. For a key that the agent has
+already, the form opens only with `replace: true`; without it, the answer is `already_saved` with the path
+and `MISSING_KEY_FOLDER_RULE`, because the same path stays out of reach after a second save (#45938). They return no secret. `save_api_key` replaces a Vault key with the same name and deletes
 the calling agent's own key with that name, because the agent's own key wins in `list_api_keys`.
 Another agent's own key with that name stays and still wins for that agent. The value is in the provider's
 transcript because the agent sent it; OpenBot keeps no tool arguments in its trace. An agent cannot
 delete a Vault key: for a name that only the Vault has, `remove_api_key` fails and tells the agent
-that the user deletes it in Server settings > Vault. When it deletes the agent's own key and the Vault
-has a key with that name for the agent, the agent then reads the Vault key, and the answer says this.
+that the user deletes it in Server settings > Vault. When the agent has its own key and the Vault has a
+key with that name for all agents, `list_api_keys` and the result of `request_api_key` say this in `note`
+and tell the agent to ask the user which key to remove. The message for a form that the user answers late
+has no `note`. `remove_api_key` then deletes nothing until `confirm` has the word that its refusal gives
+(#46224). The failure text of `save_api_key` also gives the word, because the user replaced the own key
+there. Do not put this word in the schema, the description or the note: agents then send it in the first
+call and do not ask. After it deletes the own key, the agent
+reads the Vault key, and the answer says this.
 
 `password-vault-router.ts` joins metadata from every manager and prefixes Bitwarden ids with
 `bitwarden:` and Proton Pass ids with `proton:`. Existing 1Password ids stay unchanged. The

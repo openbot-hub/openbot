@@ -14,6 +14,7 @@ import {
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useVoiceServer } from "@/features/voice/model/voice-server";
 import { useVoiceSettings } from "@/features/voice/model/voice-settings";
+import { useWatchAudio } from "@/features/voice/model/watch-audio";
 import { haptics } from "@/shared/lib/haptics";
 import { phoneLanguages } from "@/shared/lib/phone-languages";
 import { isIOS } from "@/shared/lib/platform";
@@ -480,16 +481,20 @@ export function useVoiceDictation({
   onDraft,
   endsOnPause = false,
   background = false,
+  retriesFirstStart = false,
   readRetryDraft,
 }: {
   enabled: boolean;
   onDraft: (text: string, settled?: boolean) => void;
   endsOnPause?: boolean;
   background?: boolean;
+  retriesFirstStart?: boolean;
   readRetryDraft?: () => string;
 }): VoiceDictation {
   const active = useActiveRecognition();
-  const engine = active === "system" && background && isIOS && speechCaptureAvailable() ? "speech" : active;
+  const watch = useWatchAudio();
+  const capturesSpeech = watch ? modelCaptureAvailable() : background && isIOS && speechCaptureAvailable();
+  const engine = active === "system" && capturesSpeech ? "speech" : active;
   const system = useSystemDictation({ enabled: enabled && engine === "system", onDraft, background, endsOnPause });
   const model = useModelDictation({
     engine: engine === "system" ? null : engine,
@@ -497,6 +502,7 @@ export function useVoiceDictation({
     onDraft,
     endsOnPause,
     background,
+    retriesFirstStart,
     speechLocale: speechCaptureLocale,
     readRetryDraft,
   });

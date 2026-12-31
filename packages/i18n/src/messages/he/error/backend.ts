@@ -82,6 +82,8 @@ export const messages = {
     "הדחיסה אינה מקטינה את הצ'אט הזה: אחרי שתי דחיסות הוא עדיין תופס {percent}% מחלון ההקשר של המודל, ולכן OpenBot מפסיק לדחוס אותו. כלים והנחיות תופסים את רוב החלון. יש לכבות את שרתי ה-MCP או את השליטה במחשב שהסוכן הזה לא צריך, או לבחור מודל עם חלון גדול יותר. אחר כך יש להתחיל צ'אט חדש.",
   "error.backend.contextCompactionStopped":
     "שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. כל ניסיון שולח את כל הצ'אט למודל וצורך ממגבלת התוכנית שלך. יש לבחור Compact now כדי לנסות שוב, או להתחיל צ'אט חדש.",
+  "error.backend.contextCompactionStoppedLocal":
+    "שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. יש לבחור Compact now כדי לנסות שוב, או להתחיל צ'אט חדש.",
   "error.backend.contextCompactionRetrying":
     "הספק לא הצליח לדחוס את הצ'אט הזה ומנסה שוב. הודעות חדשות בצ'אט הזה ממתינות עד שהדחיסה תסתיים. אם היא לא תסתיים בקרוב, OpenBot יעצור אותה וישלח את ההודעות שלך.",
   "error.backend.contextCompactionFailed": "דחיסת הצ'אט הזה נכשלה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
@@ -462,6 +464,16 @@ export const messages = {
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת סירב לגישה. יש לפתוח אותו בחנות, אפליקציות, ולהתחבר שוב או לבדוק את המפתח שלו. ייתכן שהחשבון שלך לא יכול להשתמש בשרת הזה.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא הצליח לחדש את ההתחברות. אם האזהרה חוזרת, יש לפתוח את השרת בחנות, אפליקציות, לבחור התנתקות ולהתחבר שוב.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי הכתובת שלו לא החזירה תשובה שמישה. יש לפתוח את השרת בחנות, אפליקציות, ולבדוק את הכתובת שלו.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן הכלים שלו לא זמינים. {provider} ינסה שוב בהודעה מאוחרת יותר. אם האזהרה חוזרת, ייתכן שסוכן עם ספק אחר יכול להשתמש בשרת.",
+  "error.backend.mcpServerLastStartFailed":
+    "הבדיקה הצליחה, אבל ההפעלה האחרונה על ידי {provider} נכשלה. יש לשלוח הודעה חדשה כדי לנסות שוב. הסיבה הייתה: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -484,6 +496,10 @@ export const messages = {
     "{provider} לא הצליח לקבל את כלי GitHub, כי GitHub לא ענה. יש לפתוח את GitHub בחנות, אפליקציות, ולחבר אותו שוב אם הוא מבקש. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.computerUseNotStarted":
     "{provider} לא הצליח להפעיל שליטה במחשב, ולכן סוכנים לא יכולים להשתמש באפליקציות אחרות כרגע. יש להתחיל צ׳אט חדש כדי לנסות שוב. אם זה נכשל שוב, יש להפעיל מחדש את OpenBot ולבדוק את ההגדרה בהגדרות, שליטה במחשב.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "שליטה במחשב לא הופעלה עבור {agent} בצ׳אט הראשי, ולכן הסוכן הזה לא יכול להשתמש שם באפליקציות אחרות. יש להתחיל איתו צ׳אט חדש כדי לנסות שוב. אם זה נכשל שוב, יש להפעיל מחדש את OpenBot ולבדוק בהגדרות, שליטה במחשב.",
+  "error.backend.computerUseNotStartedInThread":
+    "שליטה במחשב לא הופעלה עבור {agent} ב״{thread}״, ולכן הסוכן הזה לא יכול להשתמש שם באפליקציות אחרות. יש להתחיל צ׳אט או שרשור חדש כדי לנסות שוב. אם זה נכשל שוב, יש להפעיל מחדש את OpenBot ולבדוק בהגדרות, שליטה במחשב.",
   "error.backend.codexAutoReviewRequired":
     "מדיניות Codex של הארגון מחייבת בדיקה אוטומטית. המערכת של Codex מאשרת או דוחה את הפעולות של הסוכן הזה, ולכן OpenBot לא מבקש אישור מראש.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -492,7 +508,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot לא הצליח לחדש עכשיו את ההתחברות לשרת ה-MCP הזה. ההתחברות נשמרת, והבקשה הבאה תנסה שוב. אם השגיאה נמשכת, המשתמש יכול להתנתק מהשרת ב-OpenBot ולהתחבר שוב.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot עם Google יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
+    "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
   "error.backend.mcpServerUnreachable": "OpenBot לא הצליח להגיע אל השרת. יש לבדוק את ה-URL ואת הרשת.",
   "error.backend.mcpServerUnreachableAt":
     "המחשב שמריץ את OpenBot לא הצליח להתחבר אל {host}. יש לוודא שחומת אש, VPN, שרת proxy או מסנן DNS במחשב הזה לא חוסמים את הכתובת הזו.",
@@ -583,6 +599,11 @@ export const messages = {
   "error.backend.promptInactive": "ההנחיה הזו אינה פעילה עוד.",
   "error.backend.promptAnswerMismatch": "תשובה להנחיה אינה תואמת לשאלה פעילה.",
   "error.backend.promptChoiceOnly": "השאלה הזו מקבלת רק את האפשרויות שברשימה. יש לענות באחת מהן.",
+  "error.backend.promptTooManyChoices": {
+    one: "השאלה הזו מקבלת אפשרות אחת בלבד. יש להסיר את האחרות ולשלוח שוב את התשובה.",
+    two: "השאלה הזו מקבלת עד שתי אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+    other: "השאלה הזו מקבלת עד {count} אפשרויות. יש להסיר חלק מהן ולשלוח שוב את התשובה.",
+  },
   "error.backend.uiBlockAnswerInvalid": "התשובה הזו אינה מתאימה לבלוק של הסוכן.",
   "error.backend.uiBlockActionNotAllowed": "רק בעל השרת או מנהל יכולים לבחור בפעולה הזו.",
   "error.backend.approvalInactive": "האישור הזה אינו פעיל עוד.",
@@ -668,6 +689,8 @@ export const messages = {
     "הדף העביר את המוקד לפני שכל הטקסט הוקלד. רק החלק הראשון של הטקסט נמצא בשדה. יש לצלם snapshot חדש ולבדוק את השדה לפני הקלדה נוספת.",
   "error.backend.browserScreenshotViewportCut":
     "צילום המסך לא הצליח להציג את כל אזור התצוגה המדומה, כי גודל תצוגת הדפדפן השתנה במהלך הצילום. צלם את המסך שוב.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot הפסיק לצייר את החלונות שלו, ולכן הדפדפן לא יכול לצלם את המסך. OpenBot מנסה לתקן זאת כשהמחשב לא נעול ונמצא בשימוש. נסה שוב בעוד דקה. אם החלון של OpenBot עדיין קפוא, צא מ-OpenBot ופתח אותו מחדש.",
   "error.backend.browserTypingSubmitSkipped":
     "הטקסט נמצא בשדה, אבל הדף העביר את המוקד, ולכן Enter לא נשלח. אין להקליד את הטקסט שוב. יש לצלם snapshot חדש.",
   "error.backend.browserTypingTargetHidden":

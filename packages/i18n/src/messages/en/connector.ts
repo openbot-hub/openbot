@@ -538,6 +538,7 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.sendersDescription": "These contacts and groups can give work to your agents.",
   "connector.whatsapp.sendersEmpty": "Only you can write. Add a contact or a group.",
   "connector.whatsapp.sendersLimit": "A number can allow up to {count} contacts and groups.",
+  "connector.whatsapp.sendersPaused": "This number is paused. To add a group, click “{action}” first.",
   "connector.whatsapp.senderGroup": "Group",
   "connector.whatsapp.removeSender": "Remove",
   "connector.whatsapp.senderAccess": "Access for {name}",
@@ -545,6 +546,8 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.senderReadOnly": "Read only",
   "connector.whatsapp.senderMentions": "Mentions only",
   "connector.whatsapp.senderEveryMessage": "Every message",
+  "connector.whatsapp.everyMessageDetail":
+    "The agent reads each message and answers requests. Greetings, thanks and chat between people get no answer. Mention the number to always get an answer.",
   "connector.whatsapp.addContact": "Add contact",
   "connector.whatsapp.addGroup": "Add group",
   "connector.whatsapp.contactTitle": "Add a contact",

@@ -13,6 +13,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot 載入時間比平時長",
   "webClient.slowLoad.body": "請檢查網路連線，然後重新載入頁面。",
   "webClient.slowLoad.reload": "重新載入",
+  "webClient.oldBrowser.title": "此瀏覽器版本過舊，無法使用 OpenBot",
+  "webClient.oldBrowser.body":
+    "請更新瀏覽器或裝置系統，然後重新開啟此頁面。如果沒有可用更新，請在較新的裝置上使用 OpenBot。",
   "webClient.login.failed": "登入沒有成功。",
   "webClient.login.requestFailed": "帳號請求未成功。",
   "webClient.login.sessionFailed": "無法檢查此會話。",
@@ -55,7 +58,9 @@ export const messages = {
     "此伺服器尚未設定語音識別。伺服器所有者或管理員可以在 伺服器設定 → 助手 → 語音識別 中選擇模型。",
   "webClient.voice.notUnderstood":
     "OpenBot 沒能聽懂這段錄音。請再說一次。如果反覆出現，該伺服器的所有者或管理員可以在 伺服器設定 → 助手 → 語音識別 中選擇其他模型。",
-  "webClient.voice.liveTimedOut": "Codex 即時語音未能及時啟動。檢查網路連線後重試。",
+  "webClient.voice.liveTimedOut": "GPT 即時語音未能及時啟動。檢查網路連線後重試。",
+  "webClient.voice.liveUnavailable":
+    "OpenAI 無法啟動即時語音。原因可能是此伺服器的 ChatGPT 帳號，也可能是 OpenAI 一方的問題。請稍後重試，或在此伺服器上改用其他 ChatGPT 帳號。",
   "webClient.settings.preferences.title": "偏好",
   "webClient.settings.preferences.description": "選擇 OpenBot 在此瀏覽器中的語言和聲音。",
   "webClient.error.checkConversation": "請先檢查對話，再重新發送。",

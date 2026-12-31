@@ -59,6 +59,7 @@ import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel"
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import type { JSX } from "@solidjs/web";
 import type { TeammateThreads } from "../../awaiting-replies";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
@@ -68,6 +69,7 @@ import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
+import type { SaveLiveLanguage } from "./stores/codex-live-conversation-store";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface RoutinePreset {
@@ -93,6 +95,15 @@ export interface AgentSettingsRequest {
 export interface ConversationTarget {
   agentId: string;
   serverId: string;
+}
+
+export interface VoiceLanguageOffer extends ConversationTarget {
+  saveLive?: SaveLiveLanguage;
+}
+
+export interface GptLiveVoiceOffer extends ConversationTarget {
+  startsCall: boolean;
+  serverSignIn: boolean;
 }
 
 export interface VoiceLiveTranscript extends ConversationTarget {
@@ -136,6 +147,7 @@ export interface ConversationChannelSource {
     onOpenSettings: () => void;
     onOpenChat?: (() => void) | undefined;
     selected?: boolean | undefined;
+    waitsFor?: SidebarWaitReason | undefined;
   }) => JSX.Element;
   SettingsPane: (props: ConversationChannelSettingsPaneProps) => JSX.Element;
   AboveComposer: () => JSX.Element;
@@ -147,6 +159,11 @@ export interface ConversationChannelSettingsPaneProps {
   maxWidth: () => number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
+}
+
+export interface QueueEditDiscard {
+  valid: () => boolean;
+  discard: () => void;
 }
 
 export interface ConversationProps {
@@ -390,6 +407,14 @@ export interface ConversationMessagePins {
   subscribe: (agentId: string, changed: () => void) => () => void;
 }
 
+type DeliverToThread = (text: string, attachmentDraftIds: string[]) => Promise<string | null>;
+
+export type StartThread = (
+  text: string,
+  attachmentDraftIds: string[],
+  onStarted: (taskId: string, deliver: DeliverToThread) => void,
+) => Promise<boolean>;
+
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
@@ -409,6 +434,7 @@ export interface ConversationThreads {
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onStart?: StartThread | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

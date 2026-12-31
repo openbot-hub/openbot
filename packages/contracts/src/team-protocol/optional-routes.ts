@@ -219,6 +219,8 @@ import { ROUTINE_RESULTS_CODECS } from "./routine-results-v1";
 import { ROUTINE_RUN_COMMAND_CODECS } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CODECS } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
+import { RUNNER_CHOICES_CODECS } from "./runner-choices-v1";
+import { RUNNER_CODECS } from "./runner-v1";
 import { SCREEN_ASSISTANT_CODECS } from "./screen-assistant-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
 import { SERVER_RECAP_CODECS } from "./server-recap-v1";
@@ -240,6 +242,7 @@ import { STORAGE_CHANNEL_CODECS } from "./storage-channel-v1";
 import { STORAGE_DISK_CODECS } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
 import { STUDIO_APPS_CODEC, STUDIO_APPS_ROUTE } from "./studio-apps-v1";
+import { STUDIO_EXPLORE_CODEC, STUDIO_EXPLORE_ROUTE } from "./studio-explore-v1";
 import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1";
 import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
@@ -379,6 +382,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...WORKSPACE_DIRECTORY_CODECS,
   [STUDIO_HISTORY_ROUTE, STUDIO_HISTORY_CODEC],
   [STUDIO_SHARE_ROUTE, STUDIO_SHARE_CODEC],
+  [STUDIO_EXPLORE_ROUTE, STUDIO_EXPLORE_CODEC],
   [STUDIO_APPS_ROUTE, STUDIO_APPS_CODEC],
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
@@ -535,6 +539,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...VOICE_TRANSCRIPTION_CODECS,
   ...CLIENT_BROWSER_CODECS,
   ...CLIENT_COMPUTER_CODECS,
+  ...RUNNER_CODECS,
+  ...RUNNER_CHOICES_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,
   ...CRM_CODECS,

@@ -177,7 +177,8 @@ island or the dock shows, OpenBot runs a short KWin script that puts only these 
 rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
 always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
 
-On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+On XWayland, the island and the dock are windows of their own. Each time one of them shows, OpenBot asks the desktop to
+keep it off the taskbar. If a taskbar still shows them, a window rule can use their titles, such as "OpenBot — Agent dock".
 
 On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
 such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
@@ -271,12 +272,11 @@ below, and keep the folder where it is until then.
 
 ## Facebook shows "App inactive" when you connect Meta Ads
 
-Facebook cannot give your account access through that sign-in app. A new password or a
-reinstallation of OpenBot will not change the app status. Check the
-[Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
+Older versions of OpenBot use a sign-in app or permissions that Facebook does not accept for every account.
+Update OpenBot, and the server if you connect from a joined server. Then connect Meta Ads again.
 
-If your organization has its own approved Meta app, ask its administrator to check the
-[sign-in app and callback address](architecture/integrations.md#add-an-application).
+If you see "Feature unavailable", Meta possibly has not turned on this feature for your ad account.
+Check the [Meta Ads issue](https://github.com/openbot-hub/openbot/issues/13492) for updates.
 Do not post a sign-in link, code or access token in the issue.
 
 ## Use a site where you already signed in to Chrome

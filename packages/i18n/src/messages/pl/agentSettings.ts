@@ -189,6 +189,7 @@ export const messages = {
   "agentSettings.avatar.style": "Styl awatara",
   "agentSettings.avatar.stylePlush": "Pluszowy",
   "agentSettings.avatar.styleFlat": "Płaski",
+  "agentSettings.avatar.styleGlow": "Blask",
   "agentSettings.avatar.shapes": "Kształty awatara",
   "agentSettings.avatar.shapeOption": "Kształt {number}",
   "agentSettings.avatar.eyes": "Oczy",
@@ -313,6 +314,14 @@ export const messages = {
   "agentSettings.automation.title": "Lokalne skrypty",
   "agentSettings.automation.description":
     "Pozwól skryptom na hoście wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać prośby o zatwierdzenie",
+  "agentSettings.automation.levelOff": "Wyłączone",
+  "agentSettings.automation.levelView": "Tylko podgląd",
+  "agentSettings.automation.levelFull": "Pełny",
+  "agentSettings.automation.noteOff": "Lokalne skrypty nie widzą tego agenta ani nim nie sterują.",
+  "agentSettings.automation.noteView":
+    "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
+  "agentSettings.automation.noteFull":
+    "Lokalne skrypty mogą odczytywać stan i awatar, wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać zatwierdzenia.",
   "agentSettings.agentNewChat.title": "Agent rozpoczyna nowe czaty",
   "agentSettings.agentNewChat.description":
     "Agent może rozpocząć nowy czat, gdy jego czat staje się długi. Najpierw zapisuje notatki. Inni agenci też mogą rozpocząć nowy czat za niego.",

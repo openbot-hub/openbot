@@ -83,6 +83,8 @@ export const messages = defineMessages("error.backend", {
     "Compaction does not make this chat smaller: after two compactions it still uses {percent}% of the model's context window, so OpenBot stops compacting it. Tools and instructions use most of the window. Turn off the MCP servers or computer use that this agent does not need, or select a model with a larger window. Then start a new chat.",
   "error.backend.contextCompactionStopped":
     "Two compactions of this chat failed in a row, so OpenBot stops compacting it automatically. Each try sends the whole chat to the model and uses your plan limit. Select Compact now to try again, or start a new chat.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Two compactions of this chat failed in a row, so OpenBot stops compacting it automatically. Select Compact now to try again, or start a new chat.",
   "error.backend.contextCompactionRetrying":
     "The provider could not compact this chat and tries again. New messages in this chat wait until the compaction ends. If it does not end soon, OpenBot stops it and sends your messages.",
   "error.backend.contextCompactionFailed":
@@ -484,6 +486,16 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not reach the MCP server {name}. Open {name} in Marketplace, Apps, and make sure that its address is correct and that the server is running. Then start a new chat to try again.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} reached the MCP server {name}, but got no list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date. Wait a minute, then send a new message.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} could not start the MCP server {name}, because the server refused access. Open it in Marketplace, Apps, and sign in again or check its key. Your account possibly cannot use this server.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} could not start the MCP server {name}, because OpenBot could not renew the sign-in. If this warning comes back, open the server in Marketplace, Apps, choose Sign out, and sign in again.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} could not start the MCP server {name}, because its address did not give a usable answer. Open the server in Marketplace, Apps, and check its address.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} could not start the MCP server {name}, so its tools are not available. {provider} tries again with a later message. If this warning comes back, an agent with another provider can possibly use the server.",
+  "error.backend.mcpServerLastStartFailed":
+    "The test passed, but the last start by {provider} failed. Send a new message to try again. The reason was: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} cannot use the MCP server {name}, because it does not accept an answer of the server. A new chat does not help. Agents with other providers can possibly use it.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -506,6 +518,10 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not get the GitHub tools, because GitHub did not answer. Open GitHub in Marketplace, Apps, and connect it again if it asks you to. Then start a new chat to try again.",
   "error.backend.computerUseNotStarted":
     "{provider} could not start Computer Use, so agents cannot use other apps now. Start a new chat to try again. If it fails again, restart OpenBot and check the setup in Settings, Computer Use.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Computer Use did not start for {agent} in the main chat, so this agent cannot use other apps there. Start a new chat with this agent to try again. If it fails again, restart OpenBot and check Settings, Computer Use.",
+  "error.backend.computerUseNotStartedInThread":
+    "Computer Use did not start for {agent} in “{thread}”, so this agent cannot use other apps there. Start a new chat or thread to try again. If it fails again, restart OpenBot and check Settings, Computer Use.",
   "error.backend.mcpAppReconnect":
     "{name} on ChatGPT asks you to sign in again. Reconnect {name} on ChatGPT, then ask the agent again.",
   "error.backend.mcpAppNeedsAccess":
@@ -543,7 +559,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.googleItemsWithheld":
     "Google withheld one or more items from this result because of a data protection rule, and no approval released them. This does not mean that nothing matched. Tell the user that items are missing. Do not try again unless the user asks. In an OpenBot chat, Google can ask the user for approval, but it can still withhold items because of a rule of their organization. The user can open the items in the Google app.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "The MCP server needs more access for this request than the OpenBot Google sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
+    "The MCP server needs more access for this request than the OpenBot sign-in can give. The sign-in is kept for the other tools, and a new sign-in cannot give this access. The user can do this action in the app itself, for example on its web page, or save their own sign-in app for this server in OpenBot.",
   "error.backend.mcpCallNoAnswer":
     "The server did not answer in {seconds} seconds. The action may already have run. Check the result before you call the tool again.",
   "error.backend.mcpApprovalUnavailable":
@@ -641,6 +657,10 @@ export const messages = defineMessages("error.backend", {
   "error.backend.promptInactive": "This prompt is no longer active.",
   "error.backend.promptAnswerMismatch": "A prompt answer does not match an active question.",
   "error.backend.promptChoiceOnly": "This question accepts only its listed choices. Answer with one of them.",
+  "error.backend.promptTooManyChoices": {
+    one: "This question accepts only {count} choice. Remove the others, then send your answer again.",
+    other: "This question accepts up to {count} choices. Remove some, then send your answer again.",
+  },
   "error.backend.uiBlockAnswerInvalid": "This answer does not fit the agent's block.",
   "error.backend.uiBlockActionNotAllowed": "Only the server owner or an admin can choose this action.",
   "error.backend.approvalInactive": "This approval is no longer active.",
@@ -733,6 +753,8 @@ export const messages = defineMessages("error.backend", {
     "The page moved focus away before all the text was typed. Only the first part of the text is in the field. Take a fresh snapshot and check the field before you type again.",
   "error.backend.browserScreenshotViewportCut":
     "The screenshot could not show the whole emulated viewport, because the browser view changed size during the capture. Take the screenshot again.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot stopped drawing its windows, so the browser cannot take a screenshot. OpenBot tries to repair this when the computer is unlocked and in use. Try again in a minute. If the OpenBot window is still frozen then, quit OpenBot and open it again.",
   "error.backend.browserTypingSubmitSkipped":
     "The text is in the field, but the page moved focus away, so Enter was not sent. Do not type the text again. Take a fresh snapshot.",
   "error.backend.browserTypingTargetHidden":

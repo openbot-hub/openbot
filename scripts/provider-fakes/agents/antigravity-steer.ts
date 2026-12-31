@@ -6,6 +6,7 @@ const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake"
 const open = new Map<string, AcpRequest>();
 const waiting = new Set<string>();
 const explaining = new Set<string>();
+const reporting = new Set<string>();
 const coding = new Map<string, string>();
 const CODE_PROMPT_SENDS_IDS = new Map([
   ["code", false],
@@ -14,6 +15,14 @@ const CODE_PROMPT_SENDS_IDS = new Map([
   ["code during a command", true],
   ["code while a subagent works", true],
 ]);
+const LATE_READ_PROMPTS = new Set(["old step", "old answer", "open answer", "fast reply on an old CLI"]);
+const LATE_CHUNK_MS = 1_300;
+const FAILURE = "\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n";
+const RECOVERY_MS = 2_000;
+const HELPER_MS = 8_000;
+const WAKE_MS = 5_000;
+const waking = new Set<string>();
+const readingLate = new Map<string, string>();
 const SUBAGENT_CHAT_ID = "bfd7243b-548d-4f0d-846e-391aaf46b57d";
 const sessionCwds = new Map<string, string>();
 const STARTED_AT = new Date().toISOString();
@@ -78,6 +87,115 @@ function finishCodeAfterSteer(peer: AcpPeer, request: AcpRequest, sessionId: str
   }, 200);
 }
 
+function runReadCommand(peer: AcpPeer, sessionId: string, call: string): void {
+  const toolCallId = `tool-late-${call}`;
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "ls",
+    kind: "execute",
+    status: "in_progress",
+  });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function finishFastReply(peer: AcpPeer, request: AcpRequest, sessionId: string): void {
+  sayStep(peer, sessionId, "The first request is done.", undefined);
+  peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+  sayStep(peer, sessionId, "\n\nIt is slow because", undefined);
+  setTimeout(() => {
+    sayStep(peer, sessionId, " the disk is full.", undefined);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used: 110, size: 1000 });
+    runReadCommand(peer, sessionId, "new");
+    sayStep(peer, sessionId, "All done.", undefined);
+    peer.update(sessionId, { sessionUpdate: "usage_update", used: 120, size: 1000 });
+    answer(peer, request);
+  }, LATE_CHUNK_MS);
+}
+
+function finishLateRead(peer: AcpPeer, request: AcpRequest, sessionId: string, work: string): void {
+  if (work === "fast reply on an old CLI") {
+    setTimeout(() => finishFastReply(peer, request, sessionId), 200);
+    return;
+  }
+  const open = work === "open answer";
+  if (open) peer.update(sessionId, { sessionUpdate: "usage_update", used: 90, size: 1000 });
+  setTimeout(
+    () => {
+      if (open) sayStep(peer, sessionId, " is done.", "step-5");
+      else
+        sayStep(
+          peer,
+          sessionId,
+          work === "old step" ? "I read the next file." : "The first request is done.",
+          "step-5",
+        );
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+      if (work === "old step") runReadCommand(peer, sessionId, "old");
+      sayStep(peer, sessionId, "\n\nIt is slow because the disk is full.", "step-8");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 110, size: 1000 });
+      runReadCommand(peer, sessionId, "new");
+      sayStep(peer, sessionId, "\n\nAll done.", "step-10");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 120, size: 1000 });
+      answer(peer, request);
+    },
+    open ? LATE_CHUNK_MS : 200,
+  );
+}
+
+function startHelper(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: "tool-helper",
+    title: "Run invoke_subagent",
+    kind: "other",
+    status: "completed",
+    rawInput: { Prompt: "Read.", Role: "Reader", TypeName: "self" },
+  });
+}
+
+function failRun(peer: AcpPeer, request: AcpRequest, sessionId: string, text: string): void {
+  waking.delete(sessionId);
+  open.set(sessionId, request);
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
+  if (text === "then answer") peer.say(sessionId, "The answer to the message.");
+  if (text === "then start a helper") startHelper(peer, sessionId);
+  peer.say(sessionId, FAILURE);
+  if (text === "then fail" || text === "then answer") return;
+  setTimeout(
+    () => {
+      open.delete(sessionId);
+      runReadCommand(peer, sessionId, "recovered");
+      peer.say(sessionId, "It works again.");
+      answer(peer, request);
+    },
+    text === "then recover" ? RECOVERY_MS : HELPER_MS,
+  );
+}
+
+function wakeLater(peer: AcpPeer, sessionId: string): void {
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId: "tool-build",
+    title: "npm run build",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { CommandLine: "npm run build" },
+  });
+  setTimeout(() => {
+    waking.add(sessionId);
+    logEntry({ event: "build-ended", sessionId });
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-build", status: "completed" });
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: "tool-1",
+      title: "cat build.log",
+      kind: "read",
+      status: "in_progress",
+    });
+  }, WAKE_MS);
+}
+
 function answer(peer: AcpPeer, request: AcpRequest): void {
   replies += 1;
   peer.reply(request, {
@@ -124,6 +242,7 @@ serveFakeAcpAgent(
         });
         return;
       }
+      if (previous && reporting.has(sessionId)) return;
       if (previous) {
         open.delete(sessionId);
         answer(peer, previous);
@@ -131,6 +250,12 @@ serveFakeAcpAgent(
         if (code !== undefined) {
           coding.delete(sessionId);
           finishCodeAfterSteer(peer, request, sessionId, code);
+          return;
+        }
+        const lateRead = readingLate.get(sessionId);
+        if (lateRead !== undefined) {
+          readingLate.delete(sessionId);
+          finishLateRead(peer, request, sessionId, lateRead);
           return;
         }
         peer.update(sessionId, { sessionUpdate: "user_message_chunk", content: { type: "text", text } });
@@ -179,6 +304,10 @@ serveFakeAcpAgent(
           open.set(sessionId, request);
           return;
         }
+        if (text.startsWith("then ")) {
+          failRun(peer, request, sessionId, text);
+          return;
+        }
         peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed" });
         peer.say(sessionId, `steered: ${text}`);
         answer(peer, request);
@@ -201,6 +330,13 @@ serveFakeAcpAgent(
         sayStep(peer, sessionId, "def a():\n", codeSendsIds ? "step-1" : undefined);
         return;
       }
+      if (LATE_READ_PROMPTS.has(text)) {
+        open.set(sessionId, request);
+        readingLate.set(sessionId, text);
+        runReadCommand(peer, sessionId, "first");
+        if (text === "open answer") sayStep(peer, sessionId, "The first request", "step-5");
+        return;
+      }
       if (text === "report after a subagent") {
         sayStep(peer, sessionId, "The", "step-1");
         runSubagentCommand(peer, sessionId, "first-word");
@@ -209,6 +345,12 @@ serveFakeAcpAgent(
         runSubagentCommand(peer, sessionId, "after-reply");
         sayStep(peer, sessionId, "The helper is done.", "step-3");
         answer(peer, request);
+        return;
+      }
+      if (text === "long report") {
+        open.set(sessionId, request);
+        reporting.add(sessionId);
+        setInterval(() => peer.say(sessionId, "The report goes on. "), 100);
         return;
       }
       if (text === "explain") {
@@ -280,6 +422,22 @@ serveFakeAcpAgent(
           rawInput: { CommandLine: "npm run dev", IsDaemon: true },
         });
         peer.say(sessionId, "The dev server runs.");
+        answer(peer, request);
+        return;
+      }
+      if (waking.delete(sessionId)) {
+        failRun(peer, request, sessionId, text);
+        return;
+      }
+      if (text === "fail with a helper") {
+        startHelper(peer, sessionId);
+        peer.say(sessionId, FAILURE);
+        answer(peer, request);
+        return;
+      }
+      if (text === "build in the background") {
+        wakeLater(peer, sessionId);
+        peer.say(sessionId, "The build runs.");
         answer(peer, request);
         return;
       }

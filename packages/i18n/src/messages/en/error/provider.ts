@@ -460,6 +460,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} did some steps but did not answer. Ask the agent what it did before you try again.",
   "error.provider.routineNoReport":
     "{provider} did some steps but sent no report. Open the run to see what the agent did before you run the routine again.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} did some work but wrote no answer for this step. Open the agent's chat to see what it did before you run the step again.",
   "error.provider.acpRefusedNoReason": "{provider} stopped without an answer. Send the message again.",
   "error.provider.channelNoAnswer":
     "{provider} ended the turn with no answer. In the channel, click Continue to run the task again, or Reassign to give it to another member.",
@@ -545,6 +547,7 @@ export const messages = defineMessages("error.provider", {
     "Cursor could not connect to its server with your sign-in. Check your internet connection, then sign in to Cursor again.",
   "error.provider.copilotAccountRefused":
     "GitHub does not let this account use the Copilot CLI. Signing in again does not help. Ask the administrator of your GitHub organization to turn on the Copilot CLI policy, or check your Copilot plan.",
+  "error.provider.cursorCommandNoResult": "Cursor returned no result for this command. It may not have run.",
   "error.provider.cursorNoModels":
     "Cursor did not send its list of models. Select Connect to sign in to Cursor again. If this message stays, check that your Cursor plan includes models.",
   "error.provider.geminiNoModels":
@@ -650,6 +653,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat, because its saved history has an empty message. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.duplicateToolResult":
     "The model did not accept this chat, because its saved history has two results for one tool call. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.incompleteToolCall":
+    "The model did not accept this chat, because a tool call in its saved history is not complete. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexHistoryItemMissing":
     "Codex could not continue this chat, because an item in its saved history is missing. OpenBot started a new Codex session with the chat history. Try again.",
   "error.provider.codexHistoryStepIncomplete":

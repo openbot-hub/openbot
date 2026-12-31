@@ -473,6 +473,8 @@ export const messages = {
     "{provider} voerde enkele stappen uit, maar gaf geen antwoord. Vraag de agent wat hij deed voordat je het opnieuw probeert.",
   "error.provider.routineNoReport":
     "{provider} voerde enkele stappen uit, maar stuurde geen rapport. Open de run om te zien wat de agent deed voordat je de routine opnieuw start.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} heeft iets gedaan, maar schreef geen antwoord voor deze stap. Open de chat van de agent om te zien wat die deed voordat je de stap opnieuw uitvoert.",
   "error.provider.acpRefusedNoReason": "{provider} stopte zonder antwoord. Stuur het bericht opnieuw.",
   "error.provider.channelNoAnswer":
     "{provider} beëindigde de beurt zonder antwoord. Klik in het kanaal op Doorgaan om de taak opnieuw uit te voeren, of op Opnieuw toewijzen om hem aan een ander lid te geven.",
@@ -559,6 +561,8 @@ export const messages = {
     "Cursor kon met je aanmelding geen verbinding maken met zijn server. Controleer je internetverbinding en log daarna opnieuw in bij Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub staat niet toe dat dit account de Copilot CLI gebruikt. Opnieuw inloggen helpt niet. Vraag de beheerder van je GitHub-organisatie om het Copilot CLI-beleid aan te zetten, of controleer je Copilot-abonnement.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor heeft geen resultaat voor deze opdracht gegeven. Mogelijk is de opdracht niet uitgevoerd.",
   "error.provider.cursorNoModels":
     "Cursor heeft zijn lijst met modellen niet gestuurd. Kies 'Verbinden' om opnieuw aan te melden bij Cursor. Blijft dit bericht staan, controleer dan of je Cursor-abonnement modellen bevat.",
   "error.provider.geminiNoModels":
@@ -665,6 +669,8 @@ export const messages = {
     "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis een leeg bericht bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.duplicateToolResult":
     "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis twee resultaten voor één toolaanroep bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.incompleteToolCall":
+    "Het model heeft deze chat niet geaccepteerd, omdat een toolaanroep in de opgeslagen geschiedenis onvolledig is. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexHistoryItemMissing":
     "Codex kon deze chat niet voortzetten, omdat een item in de opgeslagen geschiedenis ontbreekt. OpenBot heeft een nieuwe Codex-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexHistoryStepIncomplete":

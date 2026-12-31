@@ -89,6 +89,8 @@ export const messages = {
     "圧縮してもこのチャットは小さくなりません。2回圧縮しても、モデルのコンテキストウィンドウの{percent}%を使っているため、OpenBotは自動圧縮を止めます。ウィンドウの大部分はツールと指示が使っています。このエージェントに不要なMCPサーバーやコンピューター操作をオフにするか、より大きなウィンドウのモデルを選んでください。その後、新しいチャットを開始してください。",
   "error.backend.contextCompactionStopped":
     "このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。試行のたびにチャット全体がモデルに送信され、プランの上限を消費します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
+  "error.backend.contextCompactionStoppedLocal":
+    "このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
   "error.backend.contextCompactionRetrying":
     "プロバイダーはこのチャットを圧縮できず、再試行しています。圧縮が終わるまで、このチャットの新しいメッセージは待機します。すぐに終わらない場合、OpenBot は圧縮を停止してメッセージを送信します。",
   "error.backend.contextCompactionFailed":
@@ -515,6 +517,16 @@ export const messages = {
     "{provider} は MCP サーバー {name} に接続できませんでした。マーケットプレイス、アプリで {name} を開き、アドレスが正しいことと、サーバーが動作していることを確認してください。その後、新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} は MCP サーバー {name} に接続しましたが、使用できるツールの一覧を取得できませんでした。サーバーを実行するアプリが開いていて、準備ができており、最新であることを確認してください。1 分待ってから、新しいメッセージを送信してください。",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "サーバーがアクセスを拒否したため、{provider} は MCP サーバー {name} を起動できませんでした。マーケットプレイス、アプリで開き、もう一度サインインするか、キーを確認してください。お使いのアカウントでは使えない可能性があります。",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "OpenBot がサインインを更新できなかったため、{provider} は MCP サーバー {name} を起動できませんでした。この警告がまた出る場合は、マーケットプレイス、アプリでサーバーを開き、「サインアウト」を選んでから、もう一度サインインしてください。",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "アドレスから使える応答がなかったため、{provider} は MCP サーバー {name} を起動できませんでした。マーケットプレイス、アプリでサーバーを開き、アドレスを確認してください。",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} は MCP サーバー {name} を起動できなかったため、そのツールは使えません。{provider} は後のメッセージで再試行します。この警告がまた出る場合、他のプロバイダーのエージェントなら使える可能性があります。",
+  "error.backend.mcpServerLastStartFailed":
+    "テストは成功しましたが、{provider} による前回の起動は失敗しました。もう一度試すには、新しいメッセージを送信してください。理由: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} はサーバーの応答を受け付けないため、MCP サーバー {name} を使えません。新しいチャットを始めても解決しません。他のプロバイダーのエージェントなら使える可能性があります。",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -537,6 +549,10 @@ export const messages = {
     "GitHub が応答しなかったため、{provider} は GitHub のツールを取得できませんでした。マーケットプレイス、アプリで GitHub を開き、求められた場合はもう一度接続してください。その後、新しいチャットを開始して、もう一度お試しください。",
   "error.backend.computerUseNotStarted":
     "{provider} が Computer Use を開始できなかったため、エージェントは今ほかのアプリを使えません。新しいチャットを開始してもう一度試してください。再び失敗した場合は、OpenBot を再起動し、設定、Computer Use でセットアップを確認してください。",
+  "error.backend.computerUseNotStartedInMainChat":
+    "{agent} のメインチャットで Computer Use を開始できなかったため、このエージェントはそこでほかのアプリを使えません。このエージェントと新しいチャットを開始して、もう一度試してください。再び失敗した場合は、OpenBot を再起動し、設定、Computer Use を確認してください。",
+  "error.backend.computerUseNotStartedInThread":
+    "「{thread}」で {agent} の Computer Use を開始できなかったため、このエージェントはそこでほかのアプリを使えません。新しいチャットまたはスレッドを開始して、もう一度試してください。再び失敗した場合は、OpenBot を再起動し、設定、Computer Use を確認してください。",
   "error.backend.codexAutoReviewRequired":
     "組織の Codex ポリシーでは、自動レビューが必須です。このエージェントの操作は Codex が承認または拒否するため、OpenBot は事前に確認しません。",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -546,7 +562,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot は今この MCP サーバーのサインインを更新できませんでした。サインインは保持され、次のリクエストで再試行します。このエラーが続く場合、ユーザーは OpenBot でこのサーバーからサインアウトし、もう一度サインインできます。",
   "error.backend.mcpOAuthScopeUnavailable":
-    "このリクエストには、OpenBot の Google サインインで付与できる範囲を超えるアクセスが MCP サーバーに必要です。サインインはほかのツールのために維持されます。新しくサインインしても、このアクセスは付与できません。ユーザーはこの操作をアプリ自体（たとえばその Web ページ）で行うか、OpenBot でこのサーバー用の独自のサインインアプリを保存できます。",
+    "このリクエストには、OpenBot のサインインで付与できる範囲を超えるアクセスが MCP サーバーに必要です。サインインはほかのツールのために維持されます。新しくサインインしても、このアクセスは付与できません。ユーザーはこの操作をアプリ自体（たとえばその Web ページ）で行うか、OpenBot でこのサーバー用の独自のサインインアプリを保存できます。",
   "error.backend.mcpServerUnreachable":
     "OpenBot はサーバーに接続できませんでした。URL とネットワークを確認してください。",
   "error.backend.mcpServerUnreachableAt":
@@ -645,6 +661,9 @@ export const messages = {
   "error.backend.promptAnswerMismatch": "回答が有効な質問と一致しません。",
   "error.backend.promptChoiceOnly":
     "この質問には、表示されている選択肢でのみ回答できます。いずれか1つで回答してください。",
+  "error.backend.promptTooManyChoices": {
+    other: "この質問で選択できるのは {count} 個までです。選択を減らしてから、もう一度送信してください。",
+  },
   "error.backend.approvalInactive": "この承認はもう有効ではありません。",
   "error.backend.feedbackNeedsPhone":
     "このレポートを送信できるのは OpenBot のスマートフォンアプリだけです。スマートフォンのバージョンとサポートログを追加するためです。スマートフォンでこのチャットを開いてください。そこでもこのメッセージが表示される場合は、スマートフォンアプリを更新してください。",
@@ -729,6 +748,8 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot がウィンドウを描画しなくなったため、ブラウザーでスクリーンショットを撮れません。コンピューターのロックが解除され、使用中のときに、OpenBot が修復を試みます。1 分後にもう一度試してください。それでも OpenBot のウィンドウが固まったままの場合は、OpenBot を終了して開き直してください。",
   "error.backend.browserTypingValueRefused":
     "フィールドはテキストを受け付けず、値は変わっていません。{format} の形式を使ってください。",
   "error.backend.browserTypingReadOnly": "フィールドは読み取り専用で、値は変わっていません。",

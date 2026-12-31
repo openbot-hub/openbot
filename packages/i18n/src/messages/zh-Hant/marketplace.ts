@@ -1514,7 +1514,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "本月哪些交易缺少收據或備註？",
   "marketplace.plugin.metaAds.tagline": "Facebook 和 Instagram 廣告活動",
   "marketplace.plugin.metaAds.description":
-    "如果 Facebook 顯示「App inactive」，則你的帳戶無法通過此登入應用連線。請詢問你的伺服器管理員，你的組織是否有獲得批准的 Meta 應用。獲得存取權限後，助手可以讀取廣告活動、廣告組和廣告的結果，並起草你所管理的廣告帳戶中廣告活動的修改。",
+    "助手可以讀取廣告活動、廣告組和廣告的結果，並起草你所管理的廣告帳戶中廣告活動的修改。",
   "marketplace.plugin.metaAds.app": "透過 Meta 的 MCP 伺服器，用瀏覽器登入後檢視廣告活動報告並管理廣告活動。",
   "marketplace.plugin.metaAds.prompt.performance": "我的廣告活動上週表現如何？顯示花費、結果和單次結果成本。",
   "marketplace.plugin.metaAds.prompt.underperform": "本月哪些廣告組的單次結果成本最高？",

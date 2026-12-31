@@ -171,18 +171,23 @@ export class LaneModels {
     return this.#ownChoice(agent, key) !== null;
   }
 
-  runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    return this.runAgentOn(agent, key === null ? null : this.choice(key), key);
+  runAgent(agent: AgentSummary, key: string | null, movesToBackup = true): AgentSummary {
+    return this.runAgentOn(agent, key === null ? null : this.choice(key), key, movesToBackup);
   }
 
-  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null, key: string | null): AgentSummary {
+  runAgentOn(
+    agent: AgentSummary,
+    choice: AgentBackupModelChoice | null,
+    key: string | null,
+    movesToBackup = true,
+  ): AgentSummary {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
     const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
     const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
     const backup =
-      agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
+      movesToBackup && agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? this.#backup(agent, target)
         : undefined;
     const chosen = backup ?? { ...own, ...target };
@@ -195,10 +200,12 @@ export class LaneModels {
     this.#lastRuns.set(lastRunKey(agent, key), { model: copyRoutineModel(run), own: run !== agent });
   }
 
-  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null): AgentSummary {
+  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null, movesToBackup = true): AgentSummary {
     const last =
       this.#lastRuns.get(lastRunKey(agent, key))?.model ?? (threadId ? this.#sessionModel(agent, key, threadId) : null);
-    return last ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort) : this.runAgent(agent, key);
+    return last
+      ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort)
+      : this.runAgent(agent, key, movesToBackup);
   }
 
   turnFailsOver(agent: AgentSummary, key: string): boolean | null {

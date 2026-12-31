@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.97.0",
+  "version": "0.98.1",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -40,7 +40,7 @@
       "@cloudflare/workers-types": "5.20261023.1",
       "@fontsource-variable/inter": "5.3.0",
       "@kobalte/core": "2.0.0-alpha.0",
-      "@norbert_bodziony/bloub": "0.9.0",
+      "@norbert_bodziony/bloub": "0.10.0",
       "@openpanel/web": "1.4.2",
       "@solidjs/signals": "2.0.3",
       "@solidjs/testing-library": "1.0.0-rc.2",
@@ -150,6 +150,7 @@
     "mobile:android:build:local": "bun run --cwd apps/mobile android:build:local",
     "mobile:android:release:play": "bun run --cwd apps/mobile android:release:play",
     "mobile:ios": "bun run --cwd apps/mobile ios",
+    "mobile:simulator:slim": "bun scripts/mobile-simulator-slim.ts",
     "mobile:ios:rocketsim": "bun run --cwd apps/mobile ios:rocketsim",
     "mobile:ios:build:local": "bun run --cwd apps/mobile ios:build:local",
     "mobile:ios:release:testflight": "bun run --cwd apps/mobile ios:release:testflight",
@@ -315,6 +316,7 @@
     "test:versioned-json-stores": "bun scripts/versioned-json-stores-e2e.ts",
     "test:acp-instructions-once": "bun scripts/acp-instructions-once-e2e.ts && bun scripts/opencode-instructions-undo-e2e.ts",
     "test:antigravity-steer": "bun scripts/antigravity-steer-e2e.ts",
+    "test:antigravity-shared-process": "bun scripts/antigravity-shared-process-e2e.ts",
     "test:opencode-steer": "bun scripts/opencode-steer-e2e.ts && bun scripts/opencode-late-steer-e2e.ts",
     "test:custom-agent-steer": "bun scripts/custom-agent-steer-e2e.ts",
     "test:pi-steer": "bun scripts/pi-steer-e2e.ts && bun run test:pi-custom-endpoints-subagent",
@@ -541,6 +543,7 @@
     "test:live-activity-send-window": "bun scripts/live-activity-send-window-e2e.ts",
     "test:watch-crypto-interop": "bun scripts/watch-crypto-interop-e2e.ts",
     "test:wear-crypto-interop": "bun scripts/wear-crypto-interop-e2e.ts",
+    "test:watch-voice-codec": "bun scripts/watch-voice-codec-e2e.ts",
     "test:signal-revoked-session": "bun scripts/signal-revoked-session-e2e.ts",
     "test:conversation-ownership": "bun scripts/conversation-ownership-e2e.ts",
     "test:conversation-search-worker": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/conversation-search-worker-e2e.ts",
@@ -627,6 +630,7 @@
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
     "test:payment-reminder": "bun apps/auth-api/scripts/payment-reminder-e2e.ts",
     "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts",
+    "test:studio-apps": "bun apps/auth-api/scripts/studio-apps-e2e.ts",
     "test:credit-media": "bun apps/auth-api/scripts/credit-media-e2e.ts",
     "test:google-apps-credits": "bun apps/auth-api/scripts/google-apps-credits-e2e.ts",
     "test:uploaded-content": "node apps/auth-api/scripts/uploaded-content-e2e.ts",
@@ -703,6 +707,7 @@
     "test:session-truth-shadow": "bun apps/auth-api/scripts/session-truth-shadow-e2e.ts --no-build",
     "test:analytics-region-default": "bun scripts/analytics-region-default-e2e.ts",
     "test:client-computer": "bun scripts/client-computer-e2e.ts",
+    "test:runner": "bun scripts/runner-e2e.ts && bun scripts/runner-runs-e2e.ts && bun scripts/runner-agents-e2e.ts && bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/runner-ssh-e2e.ts",
     "test:client-computer-use": "bun scripts/client-computer-use-e2e.ts",
     "test:smtp-stall": "bun apps/auth-api/scripts/smtp-stall-e2e.ts",
     "test:vies-check": "bun apps/auth-api/scripts/vies-check-e2e.ts",
@@ -718,6 +723,8 @@
     "cua-driver:doctor": "bun scripts/cua-driver-doctor.ts",
     "skills:review": "bun scripts/review-marketplace.ts skill",
     "marketplace:seed:local": "bun scripts/publish-production-catalog.ts --local --apply",
+    "studio-explore:seed:local": "bun scripts/publish-studio-explore-catalog.ts --local --apply",
+    "studio-explore:publish:production": "bun scripts/publish-studio-explore-catalog.ts",
     "marketplace:build": "bun scripts/build-production-catalog.ts",
     "marketplace:build:plugins": "bun scripts/build-plugin-catalog.ts",
     "marketplace:publish:production": "bun scripts/publish-production-catalog.ts",
@@ -774,7 +781,7 @@
     "electron-updater": "6.8.11",
     "koffi": "3.3.5",
     "solid-js": "2.0.3",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
@@ -873,6 +880,7 @@
     "zod": "catalog:"
   },
   "patchedDependencies": {
+    "@norbert_bodziony/bloub@0.10.0": "patches/@norbert_bodziony%2Fbloub@0.10.0.patch",
     "@kobalte/core@2.0.0-alpha.0": "patches/@kobalte%2Fcore@2.0.0-alpha.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",
@@ -924,28 +932,28 @@
     "proxy-addr": "2.0.8",
     "cross-spawn": "7.1.2",
     "@cloudflare/vite-plugin": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "@react-native/dev-middleware": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "app-builder-lib": {
       "tar": "8.1.6"
     },
     "metro": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "miniflare": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "node-gyp": {
       "tar": "8.1.6"
     },
     "react-devtools-core": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "react-native": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     }
   }
 }

@@ -12,6 +12,7 @@ export const messages = {
   "status.agent.mcpToolApproval": "Gunakan aplikasi {app}: {tool}",
   "status.agent.elicitationMoreOptions":
     "Pilihan lain: {options}. Untuk memilih salah satunya, ketik pilihan itu sebagai jawaban.",
+  "status.agent.choiceLimit": { other: "Pilih maksimal {count}." },
   "status.agent.mcpConsentAllowOnce": "Izinkan sekali",
   "status.agent.mcpConsentAllowOnceDetail": "Izinkan permintaan {name} ini.",
   "status.agent.mcpConsentAllowAlways": "Selalu izinkan",
@@ -190,6 +191,8 @@ export const messages = {
   "status.agent.newAgentFolders": "Buat agen {agent} dan izinkan agen mengubah file di {folders}.",
   "status.agent.feedbackPreparing": "Menyiapkan masukan Anda…",
   "status.agent.feedbackSending": "Mengirim masukan Anda ke tim OpenBot…",
+  "status.agent.workflowCreate": "Buat alur kerja {title} dengan langkah yang tercantum.",
+  "status.agent.workflowChange": "Ubah alur kerja {title} sesuai daftar.",
   "status.agent.workflowDelete":
     "Hapus alur kerja {title} beserta riwayat pelaksanaan dan versinya. Langkah yang masih berjalan akan berhenti.",
   "status.agent.deleteAgents": "Hapus {agents} beserta obrolan dan filenya. Tindakan ini tidak dapat dibatalkan.",
@@ -278,6 +281,10 @@ export const messages = {
   "status.agent.meetGap": "Sebagian ucapan gagal ditranskripsikan.",
   "status.agent.meetGuestBlocked":
     "Google Meet tidak mengizinkan {guest} meminta untuk bergabung. Google dapat memblokir tamu yang dianggap otomatis.",
+  "status.agent.meetRefused":
+    "Google Meet menolak tamu tanpa memberikan alasan. Pilih Hubungkan kembali untuk mencoba lagi.",
+  "status.agent.meetRecorded":
+    "Google Meet sedang merekam atau mentranskripsikan panggilan ini, sehingga agen tidak dapat bergabung. Minta penyelenggara menghentikan rekaman atau transkripsi, lalu pilih Hubungkan kembali.",
   "status.agent.meetAdmitTimeout": "Tidak ada yang mengizinkan {guest} masuk dalam 3 menit.",
   "status.agent.meetModel": "Model transkripsi Google Meet — {modelId}",
   "status.agent.meetModelFallback":
@@ -302,6 +309,8 @@ export const messages = {
   "status.agent.meetSwitching": "Beralih ke {target}…",
   "status.agent.meetUpdating": "Saya akan menggunakan koreksi Anda…",
   "status.agent.meetCancelled": "Saya telah membatalkan permintaan itu.",
+  "status.agent.meetMentionNeeded":
+    "Saya sudah menjawab beberapa pesan berturut-turut. Untuk jawaban berikutnya, awali pesan Anda dengan @{name}.",
   "status.agent.meetReviewing": "Membaca catatan rapat…",
   "status.agent.meetThinking": "Saya sedang menyiapkan jawaban untuk pertanyaan Anda…",
   "status.agent.meetSending": "Mengirim balasan ke Meet…",

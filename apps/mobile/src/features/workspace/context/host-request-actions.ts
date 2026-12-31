@@ -105,6 +105,7 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -224,6 +225,7 @@ import {
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/host-member-update-v1";
@@ -299,6 +301,12 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import type {
+  RoutineCalendarFilter,
+  RoutineCalendarOverview,
+  RoutineCalendarOverviewKind,
+  RoutineCalendarOverviewRequest,
+} from "@openbot/contracts/team-protocol/routine-calendar-overview-v1";
 import {
   type CalendarPageKind,
   decodeRoutineCalendarPage,
@@ -306,7 +314,6 @@ import {
   ROUTINE_CALENDAR_PAGES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import {
-  compactRoutineCalendar,
   decodeCompactRoutineCalendar,
   ROUTINE_CALENDAR_CAPABILITY,
   ROUTINE_CALENDAR_ROUTES,
@@ -372,6 +379,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
@@ -409,10 +417,25 @@ import {
 } from "@openbot/team-client/remote-peer";
 import {
   buildRoutineCalendar,
+  type CalendarRange,
+  type CalendarRow,
+  calendarRunHistory,
   type RoutineCalendarSource,
   readCalendarRecords,
   splitHostRoutineCalendar,
+  visitRoutineCalendar,
 } from "@openbot/team-client/routine-calendar";
+import {
+  calendarWeeks,
+  type OlderHostFilter,
+  olderHostDay,
+  olderHostMonth,
+} from "@openbot/team-client/routine-calendar-older-host";
+import {
+  parseCalendarDayCursor,
+  routineCalendarDay,
+  routineCalendarMonth,
+} from "@openbot/team-client/routine-calendar-overview";
 import {
   createOnceAgentRoutine,
   isOnceSchedule,
@@ -608,6 +631,7 @@ import {
   applyInstanceTransfer,
   archiveAgentMemory,
   archiveAgentThreads,
+  askGeminiLiveVoice,
   branchAgentThread,
   clearAgentContext,
   deleteAgentThread,
@@ -615,6 +639,7 @@ import {
   discardAttachmentDraft,
   discardInstanceTransfer,
   downloadInstanceTransfer,
+  getGeminiLiveVoiceStatus,
   instanceTransferSizeRefusal,
   listAgentTasks,
   listAgentThreadBranches,
@@ -644,7 +669,9 @@ import {
   stageInstanceTransferInParts,
   stageInstanceTransferWithoutMessages,
   startAgentTask,
+  startGeminiLiveVoice,
   startLiveVoice,
+  stopGeminiLiveVoice,
   stopLiveVoice,
   stopRoutineRun,
   type TeamApiRequest,
@@ -655,7 +682,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createEmailHost } from "@/features/email/api/email-host";
-import { createProviderAdmin, decodeAgentStatus } from "@/features/servers/model/provider-admin";
+import { createProviderAdmin, decodeAgentStatus, readHostDefaultModel } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -906,7 +933,9 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    canGiveLiveVoiceLanguages: (serverId) => has(serverId, LIVE_VOICE_LANGUAGES_CAPABILITY),
     hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
+    canUseGeminiLive: (serverId) => has(serverId, GEMINI_LIVE_VOICE_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
     attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),
     attachmentSupport: (serverId) => {
@@ -1001,6 +1030,7 @@ export function createHostRequestActions({
     input: RoutineCalendarInput,
     kind: CalendarPageKind,
     cursor?: string | null,
+    overview?: RoutineCalendarOverviewRequest & { timeZone?: string },
   ) =>
     sharedRoutineReads(queryScope, serverId, teamApi(serverId), false)(
       "POST",
@@ -1011,6 +1041,7 @@ export function createHostRequestActions({
         kind,
         ...(kind === "week" || kind === "day" ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
         ...(cursor ? { cursor } : {}),
+        ...calendarOverviewBody(overview),
       },
     );
   const hostRoutineCalendar = (
@@ -1034,6 +1065,77 @@ export function createHostRequestActions({
       input,
       upcomingRunLimit,
     );
+  const calendarOverview = async <Kind extends RoutineCalendarOverviewKind>(
+    serverId: string,
+    kind: CalendarPageKind,
+    input: RoutineCalendarInput,
+    request: RoutineCalendarOverviewRequest & { kind: Kind; timeZone?: string },
+  ) => {
+    if (!has(serverId, ROUTINE_CALENDAR_PAGES_CAPABILITY)) return { overview: null, firstPage: null };
+    const firstPage = await calendarPage(serverId, input, kind, null, request);
+    return { overview: overviewOfKind(firstPage.overview, request.kind), firstPage };
+  };
+  const ownersOfAgents = async (serverId: string, agentIds: readonly string[] | undefined) => {
+    if (!agentIds) return { owners: undefined, keeps: null };
+    const agents = new Set(agentIds);
+    const channels = has(serverId, CHANNEL_CHATS_CAPABILITY)
+      ? await sharedRoutineReads(queryScope, serverId, teamApi(serverId))(
+          "GET",
+          CHANNEL_ROUTES.list,
+          decodeChannelSummaries,
+        )
+      : [];
+    const channelIds = new Set(
+      channels
+        .filter(({ archived, members }) => !archived && members.some(({ agentId }) => agents.has(agentId)))
+        .map(({ id }) => id),
+    );
+    return {
+      owners: [
+        ...[...agents].map((agentId): RoutineCalendarOwner => ({ kind: "agent", agentId })),
+        ...[...channelIds].map((channelId): RoutineCalendarOwner => ({ kind: "channel", channelId })),
+      ],
+      keeps: (owner: RoutineCalendarOwner) =>
+        owner.kind === "agent" ? agents.has(owner.agentId) : channelIds.has(owner.channelId),
+    };
+  };
+  const olderHostFilter = async (serverId: string, filter: RoutineCalendarFilter): Promise<OlderHostFilter> => {
+    const { keeps } = await ownersOfAgents(serverId, filter.agentIds);
+    return { ...calendarFilter(filter), keeps };
+  };
+  const visitOlderHostCalendar = async (
+    serverId: string,
+    range: CalendarRange,
+    now: Date,
+    agentIds: readonly string[] | undefined,
+    visit: (row: CalendarRow) => void,
+  ) => {
+    const reads = sharedRoutineReads(queryScope, serverId, teamApi(serverId));
+    const { owners, keeps } = await ownersOfAgents(serverId, agentIds);
+    const input = { from: range.from.toISOString(), to: range.to.toISOString() };
+    const pastEnd = Math.max(range.from.getTime() + 1, Math.min(range.to.getTime(), now.getTime()));
+    const past = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
+      ? await hostRoutineCalendar({ from: input.from, to: new Date(pastEnd).toISOString() }, serverId)
+      : null;
+    if (past) {
+      const history = calendarRunHistory(past.runs);
+      for (const routine of past.routines)
+        if (!keeps || keeps(routine.owner)) visit({ routine, history: history.get(routine.id) ?? [] });
+      return;
+    }
+    await runTeamRequest(
+      visitRoutineCalendar(
+        range,
+        now,
+        routineCalendarSource(reads, has(serverId, CHANNEL_CHATS_CAPABILITY), onceRoutines(serverId), owners),
+        (row) => {
+          visit(row);
+          return true;
+        },
+        OLDER_HOST_CALENDAR_REQUESTS,
+      ),
+    );
+  };
   const routineResultsAdmin = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_RESULTS_CAPABILITY, "mobile.agent.record.resultDestinationUnsupported");
   const checkScriptsAdmin = (serverId: string) =>
@@ -1083,6 +1185,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, HOST_AGENT_LIMIT_CAPABILITY, "mobile.server.settings.agentLimitUnsupported");
   const signalHomeAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_SIGNAL_HOME_CAPABILITY, "mobile.server.settings.signalHomeUnsupported");
+  const geminiLiveApi = (serverId: string) =>
+    capabilityApi(serverId, GEMINI_LIVE_VOICE_CAPABILITY, "error.team.geminiLiveVoiceUnsupported");
   const voiceModelAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_VOICE_MODEL_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
   const voiceLanguageAdmin = (serverId: string) =>
@@ -1437,6 +1541,7 @@ export function createHostRequestActions({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
             noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
+            noticeLanguageUz: has(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
           })),
         ),
       );
@@ -1491,7 +1596,13 @@ export function createHostRequestActions({
     setWhatsAppFailureNotices: async (input, serverId) =>
       runTeamRequest(
         whatsappConnectorSetFailureNotices(
-          capabilityApi(serverId, WHATSAPP_FAILURE_NOTICES_CAPABILITY, "mobile.server.connectors.unsupported"),
+          capabilityApi(
+            serverId,
+            input.failureNotices.language === "uz"
+              ? WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY
+              : WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+            "mobile.server.connectors.unsupported",
+          ),
           input,
         ),
       ),
@@ -1756,6 +1867,7 @@ export function createHostRequestActions({
     testAgentRoutine: async (agentId, routineId, serverId) => {
       await request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), ignoreResponse, undefined, serverId);
     },
+    loadHostDefaultModel: (serverId) => readHostDefaultModel(teamApi(serverId), capabilities.get(serverId) ?? []),
     loadAgentStatus: (serverId) =>
       request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus, undefined, serverId),
     loadAgentModels: async (serverId) => {
@@ -1880,19 +1992,60 @@ export function createHostRequestActions({
       const range = preview === "widget" ? { ...input, from: new Date(Date.now() + 1000).toISOString() } : input;
       return builtRoutineCalendar(range, serverId, owners, upcomingRunLimit);
     },
-    loadCompactRoutineCalendar: async (input, serverId, day) => {
+    loadRoutineMonth: async ({ from, to, timeZone, ...filter }, serverId) => {
       await whenConnected(serverId);
-      if (has(serverId, ROUTINE_CALENDAR_PAGES_CAPABILITY)) {
-        const page = await calendarPage(serverId, input, day ? "day" : "week", day?.cursor);
-        return { ...compactRoutineCalendar(page), days: page.days, total: page.total, next: page.next };
-      }
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const fromHost = has(serverId, ROUTINE_CALENDAR_CAPABILITY)
-        ? await hostRoutineCalendar(input, serverId, undefined, timeZone)
-        : null;
-      return (
-        fromHost ?? compactRoutineCalendar(await builtRoutineCalendar(input, serverId, undefined, undefined, timeZone))
+      const range = { from: new Date(from), to: new Date(to) };
+      const { overview, firstPage } = await calendarOverview(
+        serverId,
+        "week",
+        calendarWeeks(range, timeZone)[0] ?? { from, to },
+        { ...filter, kind: "month", from, to, timeZone },
       );
+      if (overview) return overview;
+      if (firstPage)
+        return olderHostMonth(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          timeZone,
+          await olderHostFilter(serverId, filter),
+          firstPage,
+        );
+      const now = new Date();
+      const month = routineCalendarMonth(range, now, timeZone, calendarFilter(filter));
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, month.add);
+      return month.result();
+    },
+    loadRoutineDay: async ({ from, to, part, cursor, ...filter }, serverId) => {
+      await whenConnected(serverId);
+      const range = { from: new Date(from), to: new Date(to) };
+      const { overview, firstPage } = await calendarOverview(
+        serverId,
+        "day",
+        { from, to },
+        { ...filter, kind: "day", from, to, ...(part ? { part } : {}), ...(cursor ? { cursor } : {}) },
+      );
+      if (overview) return overview;
+      const start = cursor ? parseCalendarDayCursor(cursor) : null;
+      if (firstPage)
+        return olderHostDay(
+          (kind, input) => calendarPage(serverId, input, kind),
+          range,
+          await olderHostFilter(serverId, filter),
+          part ?? null,
+          start,
+          firstPage,
+        );
+      const now = new Date(start?.asOf ?? Date.now());
+      const day = routineCalendarDay(range, now, calendarFilter(filter));
+      await visitOlderHostCalendar(serverId, range, now, filter.agentIds, day.add);
+      return day.result(part ?? null, start);
+    },
+    loadRoutineAgentCounts: async (serverId) => {
+      await whenConnected(serverId);
+      const now = Date.now();
+      const range = { from: new Date(now).toISOString(), to: new Date(now + 1).toISOString() };
+      const { overview } = await calendarOverview(serverId, "drawer", range, { kind: "agents", ...range });
+      return overview?.agents ?? null;
     },
     loadHostAnalytics: (input, serverId) =>
       runTeamRequest(readHostAnalytics(teamApi(serverId), capabilities.get(serverId) ?? [], input)),
@@ -2177,6 +2330,8 @@ export function createHostRequestActions({
         : null,
     updateAgentHostSettings: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_HOST_SETTINGS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_HOST_SETTINGS_ROUTES.update, decodeAgentHostSettings, { ...input }, serverId);
     },
     loadAgentBackupModels: async (agentId, serverId) =>
@@ -2301,10 +2456,14 @@ export function createHostRequestActions({
         : null,
     updateAgentDefaults: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_DEFAULTS_ROUTES.update, decodeAgentDefaultsOverview, { ...input }, serverId);
     },
     setAgentDefaultChoice: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.choice === "view")
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request(
         "POST",
         AGENT_DEFAULTS_ROUTES.choice,
@@ -2452,6 +2611,11 @@ export function createHostRequestActions({
           sessionId,
         ),
       ),
+    loadGeminiLiveStatus: async (serverId) => runTeamRequest(getGeminiLiveVoiceStatus(geminiLiveApi(serverId))),
+    startGeminiLive: async (input, serverId) => runTeamRequest(startGeminiLiveVoice(geminiLiveApi(serverId), input)),
+    askGeminiLive: async (input, serverId) => runTeamRequest(askGeminiLiveVoice(geminiLiveApi(serverId), input)),
+    stopGeminiLive: async (sessionId, serverId) =>
+      runTeamRequest(stopGeminiLiveVoice(geminiLiveApi(serverId), sessionId)),
     compactContext: async (agentId, serverId, taskId) => {
       requireCapability(capabilities, serverId, CONTEXT_COMPACT_CAPABILITY, "mobile.agent.compact.unsupported");
       if (taskId === undefined)
@@ -2750,6 +2914,25 @@ export function createHostRequestActions({
 }
 
 const OLDER_HOST_CALENDAR_REQUESTS = 4;
+
+function overviewOfKind<Kind extends RoutineCalendarOverviewKind>(
+  overview: RoutineCalendarOverview | undefined,
+  kind: Kind,
+): Extract<RoutineCalendarOverview, { kind: Kind }> | null {
+  const isKind = (value: RoutineCalendarOverview): value is Extract<RoutineCalendarOverview, { kind: Kind }> =>
+    value.kind === kind;
+  return overview && isKind(overview) ? overview : null;
+}
+
+function calendarOverviewBody(request: (RoutineCalendarOverviewRequest & { timeZone?: string }) | undefined) {
+  if (!request) return {};
+  const { timeZone, ...overview } = request;
+  return { ...(timeZone ? { timeZone } : {}), overview: { ...overview } };
+}
+
+function calendarFilter({ statuses, frequent = true }: RoutineCalendarFilter) {
+  return { statuses: statuses ? new Set(statuses) : null, frequent };
+}
 
 function hostCalendarRange(input: RoutineCalendarInput): { from: string; to: string } {
   const from = Date.parse(input.from);

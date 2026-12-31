@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot braucht länger als üblich",
   "webClient.slowLoad.body": "Prüfe deine Internetverbindung und lade die Seite dann neu.",
   "webClient.slowLoad.reload": "Neu laden",
+  "webClient.oldBrowser.title": "Dieser Browser ist zu alt für OpenBot",
+  "webClient.oldBrowser.body":
+    "Aktualisiere deinen Browser oder dein Gerät und öffne diese Seite dann erneut. Wenn es kein Update gibt, nutze OpenBot auf einem neueren Gerät.",
   "webClient.login.failed": "Anmeldung fehlgeschlagen.",
   "webClient.login.requestFailed": "Die Kontoanfrage ist fehlgeschlagen.",
   "webClient.login.sessionFailed": "Diese Sitzung konnte nicht geprüft werden.",
@@ -60,7 +63,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot konnte diese Aufnahme nicht verstehen. Sprich noch einmal. Wenn das öfter passiert, kann der Eigentümer oder ein Admin dieses Servers unter Servereinstellungen → Agenten → Spracherkennung ein anderes Modell auswählen.",
   "webClient.voice.liveTimedOut":
-    "Codex-Live-Sprache ist nicht rechtzeitig gestartet. Prüfe die Internetverbindung und versuche es erneut.",
+    "GPT-Live-Sprache ist nicht rechtzeitig gestartet. Prüfe die Internetverbindung und versuche es erneut.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI konnte die Live-Sprache nicht starten. Die Ursache kann das ChatGPT-Konto dieses Servers oder ein Problem bei OpenAI sein. Versuche es später erneut, oder verwende auf diesem Server ein anderes ChatGPT-Konto.",
   "webClient.settings.preferences.title": "Einstellungen",
   "webClient.settings.preferences.description": "Wähle die Sprache und Töne von OpenBot in diesem Browser.",
   "webClient.error.checkConversation": "Prüfe die Unterhaltung, bevor du erneut sendest.",

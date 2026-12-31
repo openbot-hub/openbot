@@ -468,7 +468,7 @@ and restart recovery use the explicit execution thread. These internal execution
 create extra navigation entries. The per-agent drain scheduler remains the authority for work.
 
 `ChannelService` selects the owners of a request. A selected recipient has priority, followed by the
-task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
+member whose words a reply quotes, the task attached to a reply, a reply to a member message that has no task, a clear follow-up to the sole
 open task or to the open root tasks that several members own for one request, and a channel with one
 available member. These selections use no model. Other requests use
 the lead's provider, model, and reasoning setting in a separate session with no work tools. The
@@ -527,7 +527,9 @@ parser does not change. A routine run reads its text in the same way. A request 
 member does not continue the task of the message it replies to. A reply that names one member does not
 move a task that another member works on (`workForRecipient`): the named member gets the message in its own
 open part of that task, or in a new task, and the other member goes on. A stopped or failed task, and
-a task that waits for a retry or for a usage limit, moves to the named member. "continue" (or "resume", "go on",
+a task that waits for a retry or for a usage limit, moves to the named member. A reply that names nobody and quotes the
+words of a member names that member (`answerAuthor`), also when another member owns the task now. It goes to the owner
+of the task when the quoted member cannot take work, or when the quoted message gives work to a member. "continue" (or "resume", "go on",
 "keep going") continues each stopped root task of the newest request that has one. A failed root
 task continues only when no root task is stopped. When the message has a recipient, that member's
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
@@ -890,8 +892,16 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   channels. `readChannelThreadPages` reads all of them.
 - A client without the capability never gets a thread as a channel. The host puts the agent contexts of
   the threads in `ChannelSummary.threads` of the parent, so the client shows their approvals and questions
-  in the channel. A change of a thread also sends the sync row of its channel to these clients. The phone app, the watch and the browser extension have no thread view, so the capability
-  is in `TEAM_COMPUTER_ONLY_CAPABILITIES`.
+  in the channel. A change of a thread also sends the sync row of its channel to these clients. The
+  watch and the browser extension have no thread view, so the capability is in
+  `TEAM_THREAD_VIEW_CAPABILITIES`: only the web client, the desktop and the phone app offer it.
+- The phone app reads the threads from the `channel-threads.v1` sync collection, so a busy host sends
+  only the rows that change. A host without the collection answers `sync-unavailable`, and the phone
+  then reads the pages of `/v1/channel-threads/list`, at most once each 3 seconds. The host marks all
+  threads of a channel only when its members or its archived state change. `MobileChannelStore` adds
+  the unread count, the running tasks and the agent contexts of the threads to `ChannelState.channels`,
+  so the home list, the badge, the watch and CarPlay show work in a thread as work in its channel.
+  `channelView` gives the channel or the thread without this sum.
 - An instance transfer does not carry the threads. The export says so for each channel that has some.
 
 `bun run test:channel-threads` checks the store, the service and the old-client view.
@@ -1130,8 +1140,10 @@ channel then shows the approvals and browser steps of those threads, and the age
 not. An older host gives no threads: the channel shows the approvals of the members that run one of
 its tasks, as before. A member with a request in the channel shows as waiting there, with the reason
 of the request. The agent's own chat does not show a turn of another thread (the activity keeps the
-`threadId` of its events); for a channel thread, a card under the chat names the channel and opens it. Its home row says that it waits
-in that channel in place of its last message (`useWaitingChannel`).
+`threadId` of its events); for a channel thread, a card under the chat names the channel and opens it. The phone home
+shows such a request under the channel in "Needs you" (`useChannelRequests`), with the agent and the thread
+on each item, as the desktop sidebar does. The agent's own row does not wait for it: it shows as working
+and opens the agent's chat (`useActivityOutsideChannels`).
 The channel header always has the browser button. It opens the browser of the member that asks for
 a browser step, else of the lead, else of the first member. In a channel with more than one member,
 the agent in the browser header is a glass button with a menu that switches to the browser of any
@@ -1366,6 +1378,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
   session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
   (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  A work note that the same rule (`isQuietAnswer`) makes quiet does not go into the "Working on it…" post:
+  the post keeps the earlier text and its Stop, and the next normal note shows again (#46481).
   Some models write a note about their own silence in place of the token, such as "I ended the turn with
   no text, as instructed." In a direct chat on a personal number, where the answer shows as a message from
   the owner, an answer is also quiet when it is only one short line of a known form: such a note, an

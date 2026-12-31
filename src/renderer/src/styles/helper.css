@@ -4,6 +4,7 @@
 @import "./app-shell.css";
 @import "@openbot/ui/features/sidebar/sidebar-working-badge.css";
 @import "@openbot/ui/features/sidebar/sidebar-felt-badges.css";
+@import "@openbot/ui/features/sidebar/sidebar-glow-badges.css";
 @import "@openbot/ui/features/agent-dock/agent-dock.css";
 @import "../features/agent-dock/agent-dock.css";
 @import "@openbot/ui/styles/scroll-edges.css";
@@ -18,6 +19,7 @@
 @import "../features/screen-ask/screen-ask.css";
 @import "../features/screen-ask/screen-assistant.css";
 @import "../features/speech/selection-speech.css";
+@import "../features/wisper/wisper.css";
 @import "@openbot/ui/features/settings/keyboard-shortcuts.css";
 @import "@openbot/ui/styles/reference-chip.css";
 @import "@openbot/ui/skill-preview.css";

@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "בדיקת GitHub נכשלה בקומיט האחרון.",
   "status.agent.followUpsMeetingReason": "עם {people}",
   "status.agent.mcpToolApproval": "שימוש באפליקציה {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "יש לבחור אפשרות אחת בלבד.",
+    two: "אפשר לבחור עד שתי אפשרויות.",
+    other: "אפשר לבחור עד {count} אפשרויות.",
+  },
   "status.agent.mcpConsentAllowOnce": "אישור פעם אחת",
   "status.agent.mcpConsentAllowOnceDetail": "אישור הבקשה הזו של {name}.",
   "status.agent.mcpConsentAllowAlways": "אישור תמיד",
@@ -147,6 +152,8 @@ export const messages = {
   "status.agent.addFolders": "לאפשר ל-{agent} לשנות קבצים ב-{folders}.",
   "status.agent.newAgentFolders": "ליצור את הסוכן {agent} ולאפשר לו לשנות קבצים ב-{folders}.",
   "status.agent.feedbackSending": "שולח את המשוב שלך לצוות OpenBot…",
+  "status.agent.workflowCreate": "יצירת תהליך העבודה {title} עם השלבים שברשימה.",
+  "status.agent.workflowChange": "שינוי תהליך העבודה {title} לפי הרשימה.",
   "status.agent.workflowDelete": "מחיקת תהליך העבודה {title} יחד עם ההרצות והגרסאות שלו. השלבים הפתוחים שלו ייעצרו.",
   "status.agent.deleteAgents": "מחיקת {agents} יחד עם הצ'אטים והקבצים שלהם. לא ניתן לבטל פעולה זו.",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -184,6 +191,9 @@ export const messages = {
   "status.agent.meetStepOpen": "פותח את הפגישה.",
   "status.agent.meetStepName": "מזין את שם האורח {guest}.",
   "status.agent.meetStepRequest": "מבקש גישה ל-Google Meet בשם {guest}.",
+  "status.agent.meetRefused": "Google Meet דחה את האורח ולא ציין סיבה. יש לבחור ב-“Reconnect” כדי לנסות שוב.",
+  "status.agent.meetRecorded":
+    "Google Meet מקליט או מתמלל את השיחה הזו, ולכן הסוכן לא יכול להצטרף. יש לבקש מהמארח להפסיק את ההקלטה או התמלול, ואז לבחור ב-“Reconnect”.",
   "status.agent.meetNotStarted": "שיחת Google Meet לא התחילה. אפשר לנסות שוב בעוד כמה דקות.",
   "status.agent.meetStoppedAt": "Google Meet נעצר בשלב הזה: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet נעצר בזמן ש-{guest} המתין להצטרף.",

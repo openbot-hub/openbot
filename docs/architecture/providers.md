@@ -5,15 +5,15 @@ To add a provider, or to see how a provider signs in on a joined server, read
 
 ## Built-in tool discovery
 
-`agent/tool-catalog.ts` exposes eleven direct tools and three discovery tools to every adapter.
+`agent/tool-catalog.ts` exposes eight direct tools and three discovery tools to every adapter.
 Claude uses its native question tool instead of `ask_user`. The direct tools are `ask_user`,
-`attach_files_to_response`, `list_agents`, `send_message`, `search_memories`, `remember`,
-`forget_memory`, `react_to_user_message`, `request_api_key`, `routine_no_update`, and
-`routine_report_failure`. `generate_image` and `generate_video` are direct tools too: as a
-deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
-`acknowledge_request`, the plan card of **Show the plan before long tasks**, is direct and always loaded for
-Claude: as a deferred tool, agents started long work without it (#37741). Every agent sees it, so its
-description says to call it only when the instructions say that the setting is on.
+`attach_files_to_response`, `start_task`, `message_task`, `search_memories`, `remember`,
+`react_to_user_message`, and `routine_no_update`. OpenCode agents, also a custom agent that runs OpenCode,
+get `list_agents` and `send_message` as direct tools too: OpenCode refuses a call in `execute` to a tool
+that is not listed before OpenBot sees it, and suggests `message_task` for `send_message` (#46617).
+`generate_image`, `generate_video` and `acknowledge_request`, the plan card of **Show the plan before long
+tasks**, are behind `tool_call` since #44696. Before that they were direct: Claude did not find
+`generate_video` and made a video with ffmpeg, and agents started long work without the plan card (#37741).
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
@@ -163,6 +163,10 @@ The history import uses the same kinds. It leaves out an update that the chat al
 in the thinking group of an older chat. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts` tests this
 with a stand-in CLI, and with `--gateway` for another API address.
 
+Anthropic returns only a summary of an update, and that summary sometimes starts with "Claude writes:".
+`claudeUpdateText` removes this label from the live progress message and from an imported update. The import also ignores
+the label when it compares texts, because an older release stored it.
+
 The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
 OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
 `openbot.show_message` tool for text that the user must read before a card (`claude-show-message.ts`).
@@ -194,6 +198,16 @@ finds that reply by the same separator. A follow-up that is only a silent marker
 `[[no-update]]`) is left out of that reply, because this marker on the last line would keep a chat app from posting
 the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
+
+Gemini (Antigravity) sends no event when it reads a message that joined the turn, but it sends one `usage_update` for
+each model response. A message that arrives while no tool holds the turn and the last response has not ended is read by
+the response after the one in progress (`#responseInProgress` in `acp-client.ts`). The notes of the response in progress
+get the id `<turn>:before:<messages>:assistant:<n>`, with the same `<messages>` as above, so the Classic style does not
+take them for the reply. The mark ends at the next tool call, or at the first new text or thought after the
+`usage_update`. When the response in progress ended with no tool call, its text is the answer to the earlier request and
+stays a reply of its own. A CLI before 1.5.28 sends no message ids, so OpenBot cannot know where a text ends: its notes get
+no mark, and the Classic style shows the first note. Released clients read the end of the id and show the first note, as before. Other ACP agents
+and Codex do not get this mark.
 
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
@@ -680,13 +694,18 @@ writes the skill (`agent/skill-learning.ts`, after the Hermes skill review): the
 pitfalls on their steps, general rules only, in the user's language. It reads the lesson, the
 redacted reviewed chat and its work steps, and for an update the current description and
 instructions; it keeps every part that the chat does not show is wrong. It answers
-`{description, instructions}` as JSON, at most 500 and 12,000 characters. Main's
+`{description, instructions}` as JSON, at most 500 and 12,000 characters. For a current text of more
+than 10,000 characters it answers `{edits: [{oldText, newText}]}` instead, as the skill patches of
+Hermes and OpenClaw do, and the description stays. The host applies the edits only when the
+words of each `oldText` occur exactly once and no two edits overlap; else it saves nothing. Spaces and
+line breaks can differ, because small models join wrapped lines. A text of more than
+100,000 characters gets no writer. Main's
 `localSkillLearner` saves it in the local library: a new skill gets a YAML-safe `SKILL.md`, and an
 update keeps the other files and frontmatter keys of the current revision, at that revision. The new
 revision is installed for the agent only; when the install fails, the revision is withdrawn. The
 chat then shows a "Created skill" or "Revised skill" line with the review's turn id, and a later
 review reads it as an earlier skill line, so it does not save the same lesson again. The review
-does not rewrite a skill whose text the redaction changes. When that is the case, when no
+does not change a skill whose text the redaction changes. When that is the case, when no
 profile-client slot is free, or when the writer, the save or the install fails, the review shows
 the question instead, so the lesson is not lost.
 
@@ -702,7 +721,8 @@ memory-changes line, also when the review changed no memory. Clients that do not
 show it as the agent's message, and it counts as unread. The provider history does not have it, so
 `deliveryPromptInput` puts it, with the skill-writing rules, before the user's first message after
 it (`agent/skill-suggestion.ts`). When the user agrees, the agent saves the skill with
-`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note. When a clear of the context comes between
+`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note, unless it is a reply to the question
+(`replyToMessageId`): then the note belongs to that question, whatever came after it. When a clear of the context comes between
 the reviewed chat and the user's answer, as when the clear started the review, the provider no
 longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
 part first within 24,000 characters, and its tool steps.
@@ -721,12 +741,14 @@ from another window, returns at once; a press after the skill line saves nothing
 above is not added after a suggestion that a later skill line already saved. When the host saves
 nothing (the message is gone, no model, the writer or the save fails, or a joined host does not serve
 `skill-learning-v1`), the call returns `saved: false`, and the card sends a short yes as the user's
-message, which the note turns into the save. The yes goes to the chat of the press, also when the
+message, which the note turns into the save. The yes is a reply to the question, so typed messages,
+routine runs and other questions in between do not matter. A host without this rule still gives the
+agent the question as the referenced message. The yes goes to the chat of the press, also when the
 user opened another chat while the host wrote. On a joined server and in the web client, Save sends
 `POST /v1/skill-suggestions/save` to the host, which runs the same save. The card is busy from the press, and done
 when a skill line for the same skill follows (created for a new skill; revised or installed with the
-same id for an update). After a user message that saved nothing, the card has no action, because a
-later message gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+same id for an update). A new skill with another name counts only after
+the first answer to the question, or after a reply to it; a reply to another question does not count. Dismiss and undo use the local dismissals of Marketplace suggestions.
 
 ### Skill fixes while the agent works
 
@@ -769,15 +791,19 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes. On a Mac desktop only critical memory pressure does this (`src/main/desktop-memory.ts`), not a
-  macOS memory warning, which can last for hours. There, the next message of a Claude chat also tells the
-  agent which background work stopped (`lostBackgroundWorkNote`).
+  10 minutes. On a Mac or Windows desktop only critical memory pressure does this
+  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows, critical
+  is less than 400 MiB of free memory, and it ends at 1000 MiB, or after 30 seconds above 400 MiB. On both,
+  the next message of a Claude chat also tells the agent which background work stopped
+  (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
   with no turn and no held work, the next prompt to that session starts with a note
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
-  says not to ask the teammates for their status because of the notice (#40339).
+  says not to ask the teammates for their status because of the notice (#40339), and not to mention the
+  note or the notice in the reply (#45838). It says why the notice is wrong, so that an agent does not
+  confirm the restart when the user asks about it.
 - An ACP client keeps up to 4 idle sessions open for 15 minutes (`ACP_IDLE_SESSION_LIMIT`,
   `ACP_SESSION_IDLE_RELEASE_MS`). An OpenCode chat with Computer Use has its own process, so the
   OpenCode client counts these chats apart and keeps the last 3 open for the same 15 minutes
@@ -885,7 +911,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   progress and the background commands stay. OpenBot does not repeat the failed call, because it can
   have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
   before it tries again. A passed server test does not wait. An error that a running server relays
-  with the same words does not count. Computer Use does not start a reload (#29907).
+  with the same words does not count (#29907). The same applies to the Computer Use process of a chat
+  (#46562).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
@@ -926,6 +953,11 @@ The process launcher closes the readers in the process that owns them. An earlie
 still applies. If a command expires or is cancelled before the launcher is ready, OpenBot removes
 it from the queue. The direct fallback cannot start it later. `bun run test:process-launcher` checks
 both launch paths and the last Pi response when another process holds the pipes open.
+
+While the process launcher has programs, OpenBot asks it for an answer every 10 s. After six checks
+with no answer, OpenBot stops these programs and that launcher, and the next program starts in a new
+one. Each message from the launcher counts as an answer. A late check starts the count again, so
+sleep or a stall of the main process does not look like a silent launcher.
 
 ### Work that a restart stops
 
@@ -1290,7 +1322,12 @@ damage that keeps the fingerprint, or that occurs after the start, passes it. Wh
 fails `--version` or the initialize step (not a timeout), `noteManagedStartFailure` records it, and the next
 `repairDamagedCopies` compares the files with their hashes, one time for each failure. When they
 differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
-This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
+A chat that has its own process (Gemini) can crash while the main connection works. `DrainScheduler` then calls
+`noteChatStartCrash` at the first crash, which records the failure and sends a status event, so the repair can
+end before the message starts again. A longer download lets that message fail, and the next one works. A stop at
+low memory and a Windows file block are not recorded.
+
+The repair also applies while an older installed CLI runs in its place. It does not apply when the user chose the
 installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
 downloaded. The pinned Codex has no hash for each file, so a failed `--version` shows its damage. When no
 release that can replace the copy is known, OpenBot looks for one first and keeps the repair attempt for
@@ -1356,9 +1393,11 @@ worktree's pin still runs is not removed; a collection that fails, as it does on
 binary, never stops startup.
 
 A provider that is off in this profile runs no CLI, so the manager does not stamp its versions. Pi
-counts as in use while a key-only provider that runs on it is on. Its
-provider page in Settings offers Delete (#3321), which removes every version of that CLI and
-this profile's partial downloads of it, and leaves accounts and sign-ins alone. On a provider that
+counts as in use while a key-only provider that runs on it is on. `ProviderRuntime.updateProviderCli`
+uses the same rule: it installs Pi for that provider also when Pi is off, starts the key-only providers
+that are on again, and does not start Pi. When all of them are off, it refuses the install. The
+provider page in Settings of a provider that is off offers Delete (#3321), which removes every
+version of that CLI and this profile's partial downloads of it, and leaves accounts and sign-ins alone. On a provider that
 is on and runs the CLI that OpenBot downloaded, Delete first turns the provider off. An agent that
 uses the provider stops it, as it stops the switch. It is refused while
 the provider is on, while its download runs, and for a provider with an explicit CLI path. The same
@@ -1566,6 +1605,13 @@ connect, then continues without it and does not connect again while the settings
 gives the directory a new token and resumes the session once. The earlier tokens stay valid until the
 last session of the directory closes.
 
+Antigravity waits 5 s for the servers of a session, then opens it without them and gives no error. A
+sent tool list is thus no proof that the CLI has it. From 1.5.31, the bridge adds one empty page to each
+list, and the request for that page shows that the list arrived (`mcpListLimit.confirmsSince`). A session
+that opened after more than 5 s, and in which a server did not ask for that page within 5 s of the first
+request of the CLI, opens again once in a new process. When the `openbot` server is still missing, the
+message fails with a notice (#45872). `scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
+
 OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
 Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
 one server that does not answer holds each agent for 30 s in turn (#19831). A session opens only after
@@ -1654,6 +1700,14 @@ one time in the same turn.
 The session keeps the user's message and the tool results, so the note repeats neither. OpenBot cannot
 set the model of a session that OpenCode opened for a subagent: when the agent continues such a
 subagent, the agent gets the error as the subagent's result.
+
+Linux refuses to start a process when one variable has 131,072 bytes or more (`spawn E2BIG`), and many
+models of custom endpoints make `OPENCODE_CONFIG_CONTENT` that large (#43900). Above 120,000 bytes,
+`openCodeConfigEnv` puts the config in `OPENCODE_CONFIG_CONTENT_PART_<n>` variables, and
+`OPENCODE_CONFIG_CONTENT` holds only their `{env:…}` references. OpenCode 1 and 2 insert such a value as raw
+text before they read the JSON, so the config keeps its place in the order. They do not look for references
+in the inserted text, so a reference that the user typed stays in `OPENCODE_CONFIG_CONTENT`. A `{file:…}`
+reference cannot hold the parts: OpenCode escapes the file text as a JSON string.
 
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
@@ -2397,6 +2451,44 @@ searched the whole disk (#40499). So `antigravityProcessFolder` starts the proce
 folder. The shared process, private prompts, the browser sign-in and the sign-out start in `discoveryFolder`,
 and so does a chat whose folder does not exist.
 
+#### One process for the Gemini chats
+
+Each Gemini chat has its own process. v0.98.0 shared one process by default, and reopened chats lost OpenBot's tools
+(#46393). In one process, the CLI keeps the name of an MCP server only for the first chat. A later or reopened chat has
+a new token, so the CLI names its server `openbot_<hash>` (checked with 1.6.1, 1.6.5 and 1.6.6). The instructions and
+the earlier calls of the chat still say `openbot`, and the CLI refuses the call with "tool tool_call is not enabled for
+server openbot". `callsBridgeTool` also knows only the name `openbot`. Do not share by default again before the names
+stay the same, also for the user's MCP servers and for chats with different tool lists.
+
+`OPENBOT_GEMINI_SHARED_PROCESS=1` in the Environment section of the Gemini page turns the shared process on, with this
+fault. On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client then share its main process
+(`antigravitySharesProcess`, `sharesSessionProcess`). Each account and each agent with an own process has its own
+client, so they do not share with others. Up to 1.4.4, the CLI kept about 100 MB for each closed chat, so each chat
+had its own process (#3944). With 1.6.5 on Linux, 15 idle chats use about 310 MB in one process and 1,890 MB in 16
+processes. 15 chats that work at the same time use 395 MB and 2,350 MB. A turn then starts about 10 ms later, and the
+answer streams at the same speed. Windows was not measured and always has one process for each chat.
+
+- While the CLI connects a chat to its MCP servers, it starts no turn in the other chats, for up to 10 s when a server
+  does not answer. A turn that already runs continues. So a chat shares only when each of its MCP servers connected in
+  less than 1 s before (`#noteMcpStart`). A new or slow server gives the chat its own process.
+- The CLI keeps an MCP server that it started until its process ends. So a chat with a server in the user's
+  `mcp_config.json`, or with a stdio server that OpenBot does not relay (**Workspace only**), has its own process.
+- After a Stop, the next message closes the chat with `session/close` and opens it again in the same process. When the
+  CLI does not close it in 5 s, OpenBot ends the process, because stopped work must not continue.
+- The CLI keeps about 1 MB for each closed chat. After 200 closed chats, `outgrewProcess` lets `ProviderRuntime` stop
+  the process when no Gemini turn runs. The next message starts a new one.
+- A crash of the process ends the turns of all its chats.
+- One log file then has the errors of all chats, with no chat ID. `antigravityLastPromptLog` gives a log only when one
+  chat failed, so a chat never shows the error of another chat. OpenBot reads the last 256 KB, so a longer log counts
+  as a log of more than one chat. It reads only the log of the process that the chat uses now (by PID), because a
+  chat can move from the shared process to its own.
+- When the process cannot refresh the sign-in because of the network, only the new chat fails and Gemini stays signed in.
+  The process then starts again when no turn runs.
+- A resume in the same process without an MCP server removes the server (checked with 1.6.1 and 1.6.5). CLI 1.5.4 and
+  1.5.6 kept it (#7966), but they do not share a process.
+
+`bun run test:antigravity-shared-process` checks this. Add `--agy=<path>` to check a real CLI too, with no sign-in.
+
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs
 `Failed to resolve GeminiDir ... must be an absolute path ... falling back to default`, and on
@@ -2610,21 +2702,28 @@ its local page without `useWebSocket=false`, so that tab is black, and OpenBot c
 address. 1.6.2 keeps the parameter, and that tab then shows the welcome page after a failure. A good
 sign-in still completes. When the setup fails, only the first tab shows the reason, and
 the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed out" (#36017). So
-during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
-and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
+during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInLog`)
+and acts on the last `[auth-login] attempt=N done` line with `outcome=error` or `outcome=success`. `failure_kind` gives a
 refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
 login (`token_exchange`, `user_status`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
 or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.4) gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
 
+`outcome=success` means that the token file is saved. The CLI then reads the experiments list before it answers
+`authenticate`, and holds the answer when Google does not answer `loadCodeAssist`, `fetchAvailableModels` or
+`listExperiments` (checked with 1.5.30, 1.6.1, 1.6.3 and 1.6.6, #29998). So 15 s after OpenBot reads that line, it stops
+the sign-in process and continues as after a good answer: the normal account check then decides the state.
+A new session waits for the same list. When the check of a new account gets no answer before the long start limit, also
+after a code sign-in, the account stays in the list with the error (`checkFailed`), and a later check connects it.
+
 When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
 (#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
 reason, also after OpenBot starts again: the accounts file keeps it (`refusedSignIn`) until the account signs
 in. The next refused new account updates that row and is not kept, so refused tries do not add more rows, and
 an agent on that row keeps its account ID. The row does not count as an added account (`hasAddedAccounts`):
-if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure, and
-Cancel, removes a new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure
+and Cancel remove a new account, but a check with no answer does not. `scripts/antigravity-accounts-e2e.ts` checks these cases.
 
 CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
 "Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
@@ -3579,6 +3678,15 @@ model turn on each read. The registry install result of `acp-registry-v1` has no
 the summary check accepts a summary without it. An older build drops `usagePrompt` from `custom-agents.json`
 the next time it saves the file. An instance transfer does not carry it, because the import never
 saves a custom agent.
+
+A custom agent can refuse the HTTP MCP servers of `session/new`, for example the Doubao CLI, which
+reports `mcpCapabilities: {}` and takes only stdio (#16513). When the refusal says so, OpenBot
+opens the session again with the same servers as stdio entries. Each entry runs
+`resources/agent-runtime/mcp-http-forwarder.mjs` with the managed Bun, and the script sends each message to
+the HTTP server. The first refusal downloads Bun when it is missing, and waits up to 60 s. Without Bun, or
+when the agent refuses the stdio entries too, the session opens with no servers and the user gets a note.
+Bun starts in its own folder (`--cwd`), so a `bunfig.toml` or `.env` of the workspace does not change the
+script. OpenBot offers stdio at once only after a session opened with it. `bun run test:acp-refused-mcp` checks this.
 
 ### Local detection and endpoint edit
 

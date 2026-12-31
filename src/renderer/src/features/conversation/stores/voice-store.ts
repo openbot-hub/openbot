@@ -34,6 +34,7 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
+import { openDictationMicrophone } from "../microphone-start";
 import {
   microphoneName,
   noSpeechText,
@@ -530,7 +531,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       }
       deps.setVoicePhase("requesting");
       deps.setVoiceModelProgress(null);
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await openDictationMicrophone(conversationRuntime(deps.props).microphoneAllowed);
       releaseMicrophone = () => {
         for (const track of stream.getTracks()) track.stop();
         if (resources.voiceStream !== stream) return;
@@ -622,7 +623,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       pcmCapture = undefined;
       releaseMicrophone?.();
       if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
-      if (resources.voiceRequestGeneration !== generation) return;
+      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
       deps.setVoicePhase("idle");
       fail(voiceCaptureError(error));
     }

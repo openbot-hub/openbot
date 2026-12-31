@@ -989,8 +989,7 @@ textarea {
   isolation: isolate;
 }
 
-.app-frame-edge-layout .conversation-header,
-.app-frame-edge-layout .first-agent-setup-header {
+.app-frame-edge-layout .conversation-header {
   border-bottom: 0;
   background: transparent;
 }
@@ -2742,6 +2741,21 @@ textarea {
 .agent-context-submenu {
   max-height: min(520px, calc(100vh - 16px));
   overflow-y: auto;
+}
+
+.sidebar-folder-path {
+  display: flex;
+}
+
+.sidebar-folder-path > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.sidebar-folder-path > span:first-child {
+  flex-shrink: 100000;
 }
 
 .composer-mention-avatar > img {

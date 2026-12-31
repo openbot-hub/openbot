@@ -19,7 +19,6 @@ const DROPPED_ELEMENTS = [
   "embed",
   "applet",
   "portal",
-  "form",
   "input",
   "button",
   "textarea",
@@ -60,6 +59,10 @@ const CSS_REMOTE_URL = /(?:url\(|@import)\s*['"]?\s*(?:https?:)?\/\//iu;
 const SAFE_LINK = /^\s*(?:https?|mailto):/iu;
 const DATA_PICTURE = /^\s*data:image\/(?:png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/iu;
 const CID_URL = /^\s*cid:/iu;
+const DARK_SCHEME_QUERY = /\(\s*prefers-color-scheme\s*:\s*dark\s*\)/giu;
+const LIGHT_SCHEME_QUERY = /\(\s*prefers-color-scheme\s*:\s*light\s*\)/giu;
+const NEVER_MATCHES = "(max-width:0px)";
+const ALWAYS_MATCHES = "(min-width:0px)";
 
 export function emailContentIdKey(value: string): string {
   return decodeURIComponentSafely(value).trim().replace(/^<|>$/gu, "").trim().toLowerCase();
@@ -68,6 +71,17 @@ export function emailContentIdKey(value: string): string {
 function remoteSource(value: string): string {
   const trimmed = value.trim();
   return trimmed.startsWith("//") ? `https:${trimmed}` : trimmed.replace(/^http:/iu, "https:");
+}
+
+function firstPictureAddress(element: Element | null | undefined): string {
+  return /^[\s,]*([^\s,](?:\S*[^\s,])?)/u.exec(element?.getAttribute("srcset") ?? "")?.[1] ?? "";
+}
+
+function keepPictureAddress(picture: Element): void {
+  if (picture.getAttribute("src")?.trim()) return;
+  const address =
+    firstPictureAddress(picture) || firstPictureAddress(picture.closest("picture")?.querySelector("source[srcset]"));
+  if (address) picture.setAttribute("src", address);
 }
 
 function cleanPicture(element: Element, showRemote: boolean): boolean {
@@ -90,7 +104,8 @@ function cleanAttributes(element: Element, tag: string): boolean {
   let remote = false;
   for (const attribute of [...element.attributes]) {
     const name = attribute.name.toLowerCase();
-    if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name)) element.removeAttribute(attribute.name);
+    if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name) || (name === "name" && tag === "img"))
+      element.removeAttribute(attribute.name);
     else if (name === "style" && CSS_REMOTE_URL.test(attribute.value)) remote = true;
     else if (name === "background" && REMOTE_URL.test(attribute.value)) remote = true;
     else if ((name === "href" || (name === "src" && tag !== "img")) && !SAFE_LINK.test(attribute.value))
@@ -99,22 +114,37 @@ function cleanAttributes(element: Element, tag: string): boolean {
   return remote;
 }
 
+function lightSchemeQueries(css: string): string {
+  return css.replace(DARK_SCHEME_QUERY, NEVER_MATCHES).replace(LIGHT_SCHEME_QUERY, ALWAYS_MATCHES);
+}
+
+function useLightScheme(style: Element) {
+  style.textContent = lightSchemeQueries(style.textContent ?? "");
+  const media = style.getAttribute("media");
+  if (media) style.setAttribute("media", lightSchemeQueries(media));
+}
+
 export function cleanEmailHtml(source: string, showRemote: boolean): EmailHtmlContent {
   const parsed = new DOMParser().parseFromString(source, "text/html");
+  for (const picture of parsed.querySelectorAll("img")) keepPictureAddress(picture);
   for (const node of parsed.querySelectorAll(DROPPED_ELEMENTS)) node.remove();
+  for (const form of parsed.querySelectorAll("form")) form.replaceWith(...form.childNodes);
   let remote = false;
   for (const element of parsed.querySelectorAll("*")) {
     const tag = element.tagName.toLowerCase();
     if (cleanAttributes(element, tag)) remote = true;
     if (tag === "img" && cleanPicture(element, showRemote)) remote = true;
-    if (tag === "style" && CSS_REMOTE_URL.test(element.textContent ?? "")) remote = true;
+    if (tag === "style") {
+      if (CSS_REMOTE_URL.test(element.textContent ?? "")) remote = true;
+      useLightScheme(element);
+    }
   }
   const styles = [...parsed.head.querySelectorAll("style")].map((style) => style.outerHTML).join("");
   return { html: styles + parsed.body.innerHTML, remote };
 }
 
 const BASE_STYLE = [
-  ":root{color-scheme:light only}",
+  ":root:root,:root:root *{color-scheme:light only!important}",
   "html{overflow:auto hidden}",
   "body{display:flow-root;margin:0;padding:12px 16px;background:#ffffff;color:#1f2328;font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;overflow-wrap:break-word}",
   ":root:root,:root:root>body{height:auto!important;min-height:0!important;max-height:none!important}",

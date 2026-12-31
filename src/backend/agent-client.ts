@@ -99,8 +99,13 @@ export interface ScriptOutput {
   picture: boolean;
 }
 
+export const LOCAL_MODEL_COMPACTION_TIMEOUT_MS = 30 * 60_000;
+
 export interface AgentClient {
   readonly provider: AgentProvider;
+  readonly onRunner?: boolean;
+  readonly commandPlatform?: NodeJS.Platform;
+  readonly runnerId?: string | undefined;
   readonly cliVersion?: string;
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   readonly compactsOnDemand?: boolean;
@@ -142,6 +147,7 @@ export interface AgentClient {
   readonly structuredOutput?: boolean;
   readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
+  readonly outgrewProcess?: () => boolean;
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
@@ -204,6 +210,7 @@ export interface AgentClient {
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   leftOutMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<CodexLeftOutTools | null>;
+  mcpStartError?(externalThreadId: string, serverKey: string): string | null;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   startsWorkspaceSandbox?(): Effect.Effect<boolean>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;

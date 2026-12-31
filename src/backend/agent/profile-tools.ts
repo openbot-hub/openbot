@@ -56,7 +56,7 @@ const profileFields = {
     .describe(`${AVATAR_HUES.join("/")} or null.`),
 };
 
-const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+export const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
 
 export const createAgentToolSchema = z
   .object({
@@ -172,13 +172,8 @@ export const updateAgentsToolSchema = z
 
 export const readAgentToolSchema = z
   .object({
-    agentId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(INPUT_LIMITS.identifier)
-      .describe("From list_agents; omit for self.")
-      .optional(),
+    agentId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Or self").optional(),
+    path: z.string().optional(),
   })
   .strict();
 

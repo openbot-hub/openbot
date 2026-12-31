@@ -280,39 +280,71 @@ export const messages = {
   "mobile.server.role.memberLabel": "Membro",
   "mobile.server.unavailable": "Questo server non è più raggiungibile.",
   "mobile.server.openUpdates": "Apri Aggiornamenti",
-  "mobile.server.routines.timeZone": "Orari nel fuso {zone}",
-  "mobile.server.routines.todayTitle": "Oggi, {day}",
   "mobile.server.routines.view": "Visualizzazione",
-  "mobile.server.routines.viewDay": "Giorno",
   "mobile.server.routines.viewWeek": "Settimana",
-  "mobile.server.routines.more": {
-    one: "{count} in più",
-    other: "{count} in più",
-  },
-  "mobile.server.routines.showAll": {
-    one: "Mostra l’esecuzione del {day}",
-    other: "Mostra tutte le {count} esecuzioni del {day}",
-  },
   "mobile.server.routines.previousWeek": "Settimana scorsa",
   "mobile.server.routines.nextWeek": "Settimana prossima",
   "mobile.server.routines.today": "Oggi",
-  "mobile.server.routines.range": "{start} – {end}",
   "mobile.server.routines.dayLabel": {
     one: "{day}: {count} esecuzione",
     other: "{day}: {count} esecuzioni",
   },
   "mobile.server.routines.dayEmpty": "Nessuna esecuzione per questo giorno.",
-  "mobile.server.routines.upcoming": "In programma",
-  "mobile.server.routines.upcomingEmpty": "Nessuna esecuzione in programma.",
   "mobile.server.routines.empty": "Non ci sono routine pianificate.",
   "mobile.server.routines.loading": "Caricamento routine in corso…",
   "mobile.server.routines.loadFailed": "Non è stato possibile caricare le routine.",
   "mobile.server.routines.offline": "Connettiti a questo server per vedere le sue routine.",
+  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
+  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.viewMonth": "Mese",
+  "mobile.server.routines.previousMonth": "Mese precedente",
+  "mobile.server.routines.nextMonth": "Mese successivo",
+  "mobile.server.routines.chooseMonth": "Scegli il mese",
+  "mobile.server.routines.pickerMonth": "Mese",
+  "mobile.server.routines.pickerYear": "Anno",
+  "mobile.server.routines.showMonth": "Mostra mese",
+  "mobile.server.routines.showWeek": "Mostra settimana",
+  "mobile.server.routines.filter": "Filtro",
+  "mobile.server.routines.filterOn": { one: "Filtro, {count} attivo", other: "Filtro, {count} attivi" },
+  "mobile.server.routines.filterRemove": "Rimuovi filtro: {name}",
+  "mobile.server.routines.filterReset": "Reimposta",
+  "mobile.server.routines.filterResetAll": "Reimposta filtri",
+  "mobile.server.routines.agent": "Agente",
+  "mobile.server.routines.all": "Tutti",
+  "mobile.server.routines.agentCount": { one: "{count} agente", other: "{count} agenti" },
+  "mobile.server.routines.noMatches": "Nessuna esecuzione corrisponde ai filtri.",
+  "mobile.server.routines.frequentRoutines": "Routine frequenti",
+  "mobile.server.routines.frequentDetail": "Più di 3 esecuzioni al giorno",
+  "mobile.server.routines.frequentHidden": "Frequenti nascoste",
+  "mobile.server.routines.statusTitle": "Stato",
+  "mobile.server.routines.runCount": { one: "{count} esecuzione", other: "{count} esecuzioni" },
+  "mobile.server.routines.withRoutines": "Con routine",
+  "mobile.server.routines.withoutRoutines": "Nessuna routine",
   "mobile.server.routines.todayAt": "Oggi alle ore {time}",
   "mobile.server.routines.tomorrowAt": "Domani alle ore {time}",
   "mobile.server.routines.dayAt": "{day} alle ore {time}",
-  "mobile.server.routines.entryMeta": "{when} · {owner} · {status}",
-  "mobile.server.routines.entryMetaShort": "{when} · {status}",
+  "mobile.server.routines.more": {
+    one: "{count} in più",
+    other: "{count} in più",
+  },
+  "mobile.server.routines.needsAttention": "Richiede attenzione",
+  "mobile.server.routines.upNext": "In arrivo",
+  "mobile.server.routines.planned": "Pianificate",
+  "mobile.server.routines.failedAt": "Fallita alle {time}",
+  "mobile.server.routines.failedOf": {
+    one: "{failed} esecuzione su {count} fallita",
+    other: "{failed} esecuzioni su {count} fallite",
+  },
+  "mobile.server.routines.now": "Ora",
+  "mobile.server.routines.inMinutes": { one: "Tra {count} min", other: "Tra {count} min" },
+  "mobile.server.routines.inHours": { one: "Tra {count} h", other: "Tra {count} h" },
+  "mobile.server.routines.inHoursMinutes": "Tra {hours} h {minutes} min",
+  "mobile.server.routines.completedTitle": "Completate",
+  "mobile.server.routines.frequentTitle": "Frequenti",
+  "mobile.server.routines.filterNeedsUpdate":
+    "Questo server ha troppe esecuzioni per i filtri. Aggiorna OpenBot sull’host.",
+  "mobile.server.routines.partialDay":
+    "Questo server ha più esecuzioni di quante la sua versione possa elencare qui. Aggiorna OpenBot sull’host per vederle tutte.",
   "mobile.server.routines.status.active": "Attiva",
   "mobile.server.routines.status.paused": "Sospesa",
   "mobile.server.routines.status.failed": "Fallita",
@@ -474,6 +506,16 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} di {limit} membri",
   },
+  "mobile.server.members.licensed": "Licenza OpenBot",
+  "mobile.server.organization.access":
+    "Questo server appartiene a {name}. Solo le persone con una licenza possono entrare.",
+  "mobile.server.organization.emailHint":
+    "Solo il proprietario o un admin dell’organizzazione può invitare una persona senza licenza. Riceve una licenza libera.",
+  "mobile.server.organization.linkHint":
+    "Con un link possono entrare solo le persone che hanno già una licenza. Per dare una licenza a una persona, invitala via email.",
+  "mobile.server.organization.guest": "Ospite",
+  "mobile.server.organization.noLicense": "Nessuna licenza",
+  "mobile.server.members.licensedCredits": { one: "{amount} credito al mese", other: "{amount} crediti al mese" },
   "mobile.server.members.loadFailedTitle": "Impossibile caricare i membri",
   "mobile.server.members.empty": "Non ci sono membri.",
   "mobile.server.members.loading": "Caricamento membri in corso…",
@@ -1167,6 +1209,41 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "È l’ultima chat, quindi il Telegram Orchestrator e le sue conversazioni vengono eliminati da OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Chi può scrivere",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Chi risponde",
+  "mobile.server.connectors.whatsapp.addSender": "Aggiungi una persona o un gruppo",
+  "mobile.server.connectors.whatsapp.onlyYou": "Solo tu",
+  "mobile.server.connectors.whatsapp.requestsNote": "Approva solo se la persona ti ha dato lo stesso codice.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Altre persone",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Nessuna risposta",
+  "mobile.server.connectors.whatsapp.otherCode": "Ricevono un codice",
+  "mobile.server.connectors.whatsapp.replies": "Risposte",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Lo riceve solo la tua chat «Messaggio a te stesso».",
+  "mobile.server.connectors.whatsapp.statusReactions": "Reagisci con 👀 e ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Invia gli errori dei gruppi solo a me",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Solo tu puoi scrivere.",
+  "mobile.server.connectors.whatsapp.note": "Tu scrivi nella chat «Messaggio a te stesso».",
+  "mobile.server.connectors.whatsapp.replyDetail": "Gli agenti rispondono a questa persona.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Risponde quando qualcuno menziona il numero o gli risponde.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Cerca persone e gruppi",
+  "mobile.server.connectors.whatsapp.senderGone": "Questa persona o questo gruppo non è più nell’elenco.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Nessuna persona o gruppo ha questo nome.",
+  "mobile.server.connectors.whatsapp.numberGone": "Questo numero non è più collegato.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Quando le altre persone ricevono un codice, le loro chat dirette ricevono anche il tuo testo per «Assegnata a un collega» e un breve messaggio quando una richiesta si interrompe o termina senza risposta.",
+  "mobile.server.connectors.whatsapp.accessReply": "Può dare compiti",
+  "mobile.server.connectors.whatsapp.accessMentions": "Solo menzioni",
+  "mobile.server.connectors.whatsapp.accessEvery": "Ogni messaggio",
+  "mobile.server.connectors.whatsapp.accessRead": "Sola lettura",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "L'agente legge ogni messaggio di questo gruppo e risponde alle richieste.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "Gli agenti possono leggere questa chat e OpenBot non vi scrive mai.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} chat", other: "{count} chat" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} persona vuole scrivere",
+    other: "{count} persone vogliono scrivere",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Collega un numero WhatsApp a questo server. Il WhatsApp Orchestrator interpella l'agente giusto e risponde.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1175,10 +1252,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Numeri",
   "mobile.server.connectors.whatsapp.linkNumber": "Collega un numero",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "La tua chat «Messaggio a te stesso» e le persone che autorizzi raggiungono OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "La tua chat «Messaggio a te stesso» e le persone che autorizzi raggiungono OpenBot. Le altre ricevono un codice da darti.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp ha rimosso questo server dai dispositivi collegati. Collega di nuovo il numero.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1190,27 +1263,13 @@ export const messages = {
   "mobile.server.connectors.whatsapp.retryAt":
     "WhatsApp ha chiesto a OpenBot di aspettare. Nuovo tentativo alle {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Ricollega",
-  "mobile.server.connectors.whatsapp.ownNumber": "Numero personale",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Possono scrivere solo la tua chat «Messaggio a te stesso» e le persone che autorizzi. Le altre non ricevono risposta. Quando è disattivato, OpenBot risponde alle persone sconosciute con un codice.",
   "mobile.server.connectors.whatsapp.workingMessage": "Messaggio «Ci sto lavorando…»",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot lo invia mentre l’agente lavora, poi lo sostituisce con la risposta. Una richiesta che attende una richiesta precedente riceve anche un messaggio di attesa. Solo la tua chat «Messaggio a te stesso» riceve questi messaggi, non le altre chat e i gruppi. Se «Numero personale» è disattivato, una chat diretta riceve comunque il tuo testo per «Assegnata a un collega» e un breve messaggio quando una richiesta si interrompe o termina senza risposta. Disattiva per inviare solo la risposta.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Reazioni di stato",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot reagisce con 👀 quando arriva un messaggio e con ✅ quando la risposta è pronta. Disattiva per non inviare reazioni.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Invia in privato gli avvisi di errore dei gruppi",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot invia l’avviso, il nome del gruppo e l’ora a «Messaggio a te stesso». Il gruppo non riceve né l’avviso né la reazione ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Lingua dell’avviso",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Questo agente riceve i messaggi per OpenBot da tutti i tuoi numeri collegati. Risponde da solo a quelli brevi, passa il resto all'agente giusto e risponde su WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Aggiungi il WhatsApp Orchestrator, altrimenti WhatsApp non riceve risposta.",
   "mobile.server.connectors.whatsapp.addAgent": "Aggiungi il WhatsApp Orchestrator",
-  "mobile.server.connectors.whatsapp.note":
-    "Sul tuo numero personale, scrivi nella chat «Messaggio a te stesso». Le persone che autorizzi scrivono al numero.",
   "mobile.server.connectors.whatsapp.linkTitle": "Collega WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Seleziona il numero, poi collega questo server da WhatsApp sul telefono.",
@@ -1260,23 +1319,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "È l'ultimo numero, quindi il WhatsApp Orchestrator e le sue conversazioni vengono eliminati da OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Resta collegato",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Chi può scrivere a {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Questi contatti e gruppi possono affidare lavoro ai tuoi agenti.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Solo tu puoi scrivere. Aggiungi un contatto o un gruppo.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un numero può autorizzare al massimo {count} contatti e gruppi.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Questo numero è in pausa. Per aggiungere un gruppo, attiva prima “{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "Gruppo",
   "mobile.server.connectors.whatsapp.removeSender": "Rimuovi",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Sola lettura",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Imposta sola lettura",
-  "mobile.server.connectors.whatsapp.allowWork": "Consenti di dare compiti",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Sola lettura: gli agenti possono leggere questa chat e OpenBot non vi scrive mai.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Ogni messaggio",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Rispondi a ogni messaggio",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Rispondi solo alle menzioni",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Ogni messaggio: l'agente legge ogni messaggio di questo gruppo e risponde solo quando un messaggio è per lui.",
   "mobile.server.connectors.whatsapp.addContact": "Aggiungi contatto",
   "mobile.server.connectors.whatsapp.addGroup": "Aggiungi gruppo",
   "mobile.server.connectors.whatsapp.contactTitle": "Aggiungi un contatto",
@@ -1295,10 +1342,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Questo numero non è in nessun gruppo.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Nessun gruppo ha questo nome.",
   "mobile.server.connectors.whatsapp.groupAdded": "Aggiunto",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Richieste per {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Queste persone hanno scritto al numero e hanno ricevuto un codice. Approva una persona solo se ti ha dato lo stesso codice. Se rifiuti una richiesta, la persona può scrivere di nuovo per ricevere un nuovo codice.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Nessuna richiesta.",
   "mobile.server.connectors.whatsapp.requestDetail": "Codice {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Approva",
   "mobile.server.connectors.whatsapp.deny": "Rifiuta",
@@ -1827,7 +1870,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} di {limit}", other: "{count} di {limit}" },
   "mobile.server.sites.usage": { one: "{used} di {count} sito", other: "{used} di {count} siti" },
   "mobile.server.sites.expiryNote":
-    "I siti scadono 30 giorni dopo la pubblicazione. Chiedi a un agente di pubblicare o aggiornare un sito.",
+    "I siti restano online finché non li elimini. Chiedi a un agente di pubblicare o aggiornare un sito.",
   "mobile.server.sites.empty": "Questo server non ha ancora un sito ospitato. Chiedi a un agente di pubblicarne uno.",
   "mobile.server.sites.loading": "Caricamento dei siti…",
   "mobile.server.sites.loadFailed": "Impossibile caricare i siti ospitati.",

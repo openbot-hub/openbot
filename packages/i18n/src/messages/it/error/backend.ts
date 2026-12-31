@@ -89,6 +89,8 @@ export const messages = {
     "La compattazione non riduce questa chat: dopo due compattazioni usa ancora il {percent}% della finestra di contesto del modello, quindi OpenBot smette di compattarla. Strumenti e istruzioni usano la maggior parte della finestra. Disattiva i server MCP o l'uso del computer che questo agente non usa, oppure scegli un modello con una finestra più grande. Poi avvia una nuova chat.",
   "error.backend.contextCompactionStopped":
     "Due compattazioni di fila di questa chat non sono riuscite, quindi OpenBot smette di compattarla automaticamente. Ogni tentativo invia l'intera chat al modello e consuma il limite del tuo piano. Seleziona «Compatta ora» per riprovare, oppure avvia una nuova chat.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Due compattazioni di fila di questa chat non sono riuscite, quindi OpenBot smette di compattarla automaticamente. Seleziona «Compatta ora» per riprovare, oppure avvia una nuova chat.",
   "error.backend.contextCompactionRetrying":
     "Il provider non è riuscito a compattare questa chat e riprova. I nuovi messaggi di questa chat attendono la fine della compattazione. Se non termina presto, OpenBot la interrompe e invia i tuoi messaggi.",
   "error.backend.contextCompactionFailed":
@@ -511,6 +513,16 @@ export const messages = {
     "{provider} non è riuscito a raggiungere il server MCP {name}. Apri {name} in Marketplace, App, e verifica che l’indirizzo sia corretto e che il server sia attivo. Poi avvia una nuova chat per riprovare.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} ha raggiunto il server MCP {name}, ma non ha ricevuto un elenco di strumenti utilizzabile. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata. Attendi un minuto, poi invia un nuovo messaggio.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché il server ha negato l’accesso. Aprilo in Marketplace, App, e accedi di nuovo o controlla la chiave. Forse il tuo account non può usarlo.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché OpenBot non ha potuto rinnovare l’accesso. Se l’avviso torna, apri il server in Marketplace, App, scegli Esci dall’account e accedi di nuovo.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché il suo indirizzo non ha dato una risposta utilizzabile. Apri il server in Marketplace, App, e controlla l’indirizzo.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name}, quindi i suoi strumenti non sono disponibili. {provider} riproverà con un altro messaggio. Se l’avviso torna, forse un agente con un altro provider può usarlo.",
+  "error.backend.mcpServerLastStartFailed":
+    "Il test è riuscito, ma l’ultimo avvio da parte di {provider} non è riuscito. Invia un nuovo messaggio per riprovare. Il motivo era: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} non può usare il server MCP {name}, perché non accetta una risposta del server. Una nuova chat non aiuta. Gli agenti con altri provider possono forse usarlo.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":
@@ -533,6 +545,10 @@ export const messages = {
     "{provider} non è riuscito a ottenere gli strumenti di GitHub, perché GitHub non ha risposto. Apri GitHub in Marketplace, App, e collegalo di nuovo se te lo chiede. Poi avvia una nuova chat per riprovare.",
   "error.backend.computerUseNotStarted":
     "{provider} non è riuscito ad avviare il Controllo PC, quindi gli agenti ora non possono usare altre app. Avvia una nuova chat per riprovare. Se non funziona di nuovo, riavvia OpenBot e controlla la configurazione in Impostazioni, Controllo PC.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Il Controllo PC non è partito per {agent} nella chat principale, quindi questo agente non può usare altre app lì. Avvia una nuova chat con lui per riprovare. Se non funziona di nuovo, riavvia OpenBot e controlla Impostazioni, Controllo PC.",
+  "error.backend.computerUseNotStartedInThread":
+    "Il Controllo PC non è partito per {agent} in «{thread}», quindi questo agente non può usare altre app lì. Avvia una nuova chat o un nuovo thread per riprovare. Se non funziona di nuovo, riavvia OpenBot e controlla Impostazioni, Controllo PC.",
   "error.backend.codexAutoReviewRequired":
     "La policy Codex della tua organizzazione richiede la revisione automatica. Codex approva o rifiuta le azioni di questo agente, quindi OpenBot non ti chiede conferma prima.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -542,7 +558,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot non è riuscito a rinnovare ora l'accesso a questo server MCP. L'accesso resta salvato e la prossima richiesta riproverà. Se l'errore continua, l'utente può disconnettersi dal server in OpenBot e accedere di nuovo.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Il server MCP ha bisogno di più accesso per questa richiesta di quanto l’accesso Google di OpenBot possa dare. L’accesso resta valido per gli altri strumenti, e un nuovo accesso non può dare questo permesso. L’utente può fare questa azione nell’app stessa, per esempio sulla sua pagina web, oppure salvare in OpenBot una propria app di accesso per questo server.",
+    "Il server MCP ha bisogno di più accesso per questa richiesta di quanto l’accesso di OpenBot possa dare. L’accesso resta valido per gli altri strumenti, e un nuovo accesso non può dare questo permesso. L’utente può fare questa azione nell’app stessa, per esempio sulla sua pagina web, oppure salvare in OpenBot una propria app di accesso per questo server.",
   "error.backend.mcpServerUnreachable":
     "OpenBot non è riuscito a raggiungere il server. Controlla l’URL e la tua rete.",
   "error.backend.mcpServerUnreachableAt":
@@ -642,6 +658,11 @@ export const messages = {
   "error.backend.promptInactive": "Il prompt non è più attivo.",
   "error.backend.promptAnswerMismatch": "La risposta a un prompt non corrisponde a una domanda attiva.",
   "error.backend.promptChoiceOnly": "Questa domanda accetta solo le opzioni elencate. Rispondi con una di queste.",
+  "error.backend.promptTooManyChoices": {
+    one: "Questa domanda accetta solo {count} opzione. Rimuovi le altre, poi invia di nuovo la risposta.",
+    many: "Questa domanda accetta al massimo {count} opzioni. Rimuovine alcune, poi invia di nuovo la risposta.",
+    other: "Questa domanda accetta al massimo {count} opzioni. Rimuovine alcune, poi invia di nuovo la risposta.",
+  },
   "error.backend.approvalInactive": "L’approvazione non è più attiva.",
   "error.backend.feedbackNeedsPhone":
     "Solo l'app OpenBot del telefono può inviare questa segnalazione, perché aggiunge la versione e il log di assistenza del telefono. Apri questa chat sul telefono. Se vedi questo messaggio lì, aggiorna l'app del telefono.",
@@ -727,6 +748,8 @@ export const messages = {
   "error.backend.browserInputProtected": "L’input del browser è protetto durante l’autenticazione.",
   "error.backend.browserScreenshotViewportCut":
     "Lo screenshot non ha potuto mostrare tutta l’area di visualizzazione emulata, perché la vista del browser ha cambiato dimensione durante l’acquisizione. Fai di nuovo lo screenshot.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot ha smesso di disegnare le sue finestre, quindi il browser non può acquisire uno screenshot. OpenBot prova a risolvere il problema quando il computer è sbloccato e in uso. Riprova tra un minuto. Se la finestra di OpenBot è ancora bloccata, esci da OpenBot e riaprilo.",
   "error.backend.browserTypingValueRefused":
     "Il campo non ha accettato il testo e ha mantenuto il suo valore. Usa il formato {format}.",
   "error.backend.browserTypingReadOnly": "Il campo è di sola lettura e ha mantenuto il suo valore.",

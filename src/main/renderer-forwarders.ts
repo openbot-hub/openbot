@@ -121,6 +121,7 @@ export interface RendererForwarderDependencies {
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
     RemoteServerManager,
+    | "localServerGone"
     | "activeServerId"
     | "list"
     | "request"
@@ -894,7 +895,7 @@ export function createRendererForwarders({
   }
 
   function forwardWorkflowNotice(notice: WorkflowNotice): void {
-    if (!desktopNotificationsEnabled()) return;
+    if (getRemoteServerManager()?.localServerGone || !desktopNotificationsEnabled()) return;
     const rules = ownNotificationRules();
     const target = {
       kind: notice.kind === "output" ? ("workflow" as const) : notice.kind,
@@ -1012,6 +1013,10 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.speechModelStatus, status);
   }
 
+  function forwardLocalSpeechModelStatus(status: SpeechModelStatus): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.localSpeechModelStatus, status);
+  }
+
   function forwardVoiceServerSettings(settings: VoiceServerSettings | null): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.serverSettings, settings);
   }
@@ -1044,6 +1049,14 @@ export function createRendererForwarders({
 
   function forwardNearWalletStatus(status: import("@openbot/contracts/ipc").NearWalletStatus): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.nearWallet.changed, status);
+  }
+
+  function forwardRunnersChanged(): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.changed);
+  }
+
+  function forwardRunnerSshProgress(progress: import("@openbot/contracts/ipc").RunnerSshProgress): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.sshProgress, progress);
   }
 
   function forwardOnePasswordConnectorStatus(
@@ -1183,12 +1196,15 @@ export function createRendererForwarders({
     forwardVoiceLiveEvent,
     forwardGeminiLiveEvent,
     forwardSpeechModelStatus,
+    forwardLocalSpeechModelStatus,
     forwardGameEngineStatus,
     forwardVoiceServerSettings,
     forwardProviderRuntimeStatus,
     forwardGitHubConnectorStatus,
     forwardLinkAccountStatus,
     forwardNearWalletStatus,
+    forwardRunnersChanged,
+    forwardRunnerSshProgress,
     forwardOnePasswordConnectorStatus,
     forwardBitwardenConnectorStatus,
     forwardPasswordManagerStatus,

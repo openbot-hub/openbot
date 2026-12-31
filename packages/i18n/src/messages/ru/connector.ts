@@ -549,6 +549,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Эти контакты и группы могут поручать работу вашим агентам.",
   "connector.whatsapp.sendersEmpty": "Писать можете только вы. Добавьте контакт или группу.",
   "connector.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "connector.whatsapp.sendersPaused": "Этот номер на паузе. Чтобы добавить группу, сначала нажмите «{action}».",
   "connector.whatsapp.senderGroup": "Группа",
   "connector.whatsapp.removeSender": "Удалить",
   "connector.whatsapp.senderAccess": "Доступ: {name}",
@@ -556,6 +557,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Только чтение",
   "connector.whatsapp.senderMentions": "Только упоминания",
   "connector.whatsapp.senderEveryMessage": "Каждое сообщение",
+  "connector.whatsapp.everyMessageDetail":
+    "Агент читает каждое сообщение и отвечает на просьбы. Приветствия, благодарности и разговоры между людьми остаются без ответа. Упомяните номер, чтобы всегда получать ответ.",
   "connector.whatsapp.addContact": "Добавить контакт",
   "connector.whatsapp.addGroup": "Добавить группу",
   "connector.whatsapp.contactTitle": "Добавить контакт",

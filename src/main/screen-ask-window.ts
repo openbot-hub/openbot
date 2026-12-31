@@ -843,7 +843,7 @@ export class ScreenAskWindowController {
 
   #wantsStandby(): boolean {
     return (
-      process.platform === "darwin" &&
+      (process.platform === "darwin" || process.platform === "win32") &&
       this.available &&
       !this.#standbyFailed &&
       !this.#waiting &&
@@ -1415,6 +1415,14 @@ export class ScreenAskWindowController {
     const main = this.#options.getMainWindow();
     const target = this.#selection?.target;
     if (!target || !main || !sendToRenderer(main, IPC_ENDPOINTS.screenAsk.focusChat, target)) {
+      throw new Error(sourceText("error.backend.windowTemporarilyUnavailable"));
+    }
+    this.#options.presentMainWindow(main);
+  }
+
+  openVoiceSettings(): void {
+    const main = this.#options.getMainWindow();
+    if (!main || !sendToRenderer(main, IPC_ENDPOINTS.screenAsk.focusVoiceSettings)) {
       throw new Error(sourceText("error.backend.windowTemporarilyUnavailable"));
     }
     this.#options.presentMainWindow(main);

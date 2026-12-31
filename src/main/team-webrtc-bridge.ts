@@ -182,6 +182,7 @@ type BridgeCommand =
       type:
         | "disconnect"
         | "disconnect-peer"
+        | "confirm-sign-in"
         | "renew-host-signal"
         | "close"
         | "open-egress"
@@ -312,6 +313,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     peerId: string,
   ) {
     if (this.#port) yield* this.#command({ type: "disconnect-peer", peerId });
+  }).bind(this);
+
+  readonly confirmSignIn = Effect.fn("TeamWebRtcBridge.confirmSignIn")(function* (
+    this: TeamWebRtcBridge,
+    peerId: string,
+  ) {
+    if (this.#port) yield* this.#command({ type: "confirm-sign-in", peerId });
   }).bind(this);
 
   readonly send = Effect.fn("TeamWebRtcBridge.send")(function* (

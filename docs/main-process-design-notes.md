@@ -113,7 +113,11 @@ There is no configuration for a developer or for a packaged build:
   document only when its `issuer` is the named sign-in server and each of its addresses is on the
   origin of that server. The MCP server writes the document, so without the second rule it could send
   the client secret or the refresh token to another server. Sign-in, renewal, sign-out and the sign-in
-  offer use the same rule.
+  offer use the same rule. When the issuer has a path, OpenBot reads
+  `/.well-known/oauth-authorization-server<path>` first. Meta Ads needs this on some hosted servers,
+  where Facebook answers with an HTML page (#45131). `OTHER_ISSUER_ORIGINS` pins the two other origins
+  that Meta uses, `graph.facebook.com` for the token and `mcp.facebook.com` for the registration. Add
+  an origin there only when the provider owns it.
 - A second press of Sign in does not end the first sign-in (#10323). Both pages stay open, and the
   user finishes whichever page they see. Each attempt keeps its own `state`, PKCE verifier and
   client: the client that its page named, also when the other attempt registered another client

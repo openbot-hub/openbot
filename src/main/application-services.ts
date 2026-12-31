@@ -13,6 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
+import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -64,6 +65,7 @@ import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
+import { POKKA_MINI_MODEL_DIRECTORY, POKKA_MODEL_DIRECTORY } from "@openbot/contracts/pokka-models";
 import { isValidSemver } from "@openbot/contracts/release-version";
 import {
   LOMASUB_OPEN_MODEL_DIRECTORY,
@@ -76,6 +78,7 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { isStudioExploreApp, type StudioExploreApp } from "@openbot/contracts/studio-explore";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
@@ -123,6 +126,7 @@ import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
 import { allRunAnswers, routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
+import { workspaceExcludedFolders } from "../backend/agent/workspace-sandbox";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
@@ -136,6 +140,7 @@ import { TRANSFERS_FOLDER } from "../backend/attachment-files";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
+import { claudeMachineSignIn } from "../backend/claude-client";
 import { agentLaunchPath, type LoginPathCaller } from "../backend/cli";
 import { createConversationSearch } from "../backend/conversation-search";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
@@ -180,6 +185,10 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { toRunnerFailure } from "../backend/runners/runner-failure";
+import { RunnerHost } from "../backend/runners/runner-process-host";
+import { RunnerService } from "../backend/runners/runner-service";
+import { RUNNERS_FILE, RunnerStore } from "../backend/runners/runner-store";
 import { SharedFolderGuard } from "../backend/shared-folder-guard";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
@@ -333,7 +342,12 @@ import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
-import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
+import {
+  applicationBundlePath,
+  applicationIconName,
+  isMacOs27OrLater,
+  resetMacPermission,
+} from "./computer-use-permission-app";
 import type { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 import {
   COMPUTER_USE_ACTION_MAX_AGE_MS,
@@ -387,9 +401,8 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailArrivalDelivery, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
-import type { EmailArrival } from "./email/email-watcher";
 import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
@@ -440,7 +453,7 @@ import {
 } from "./hosted-server-bootstrap";
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
-import { HostedSiteDesktopService } from "./hosted-site-service";
+import { HOSTED_SITE_ACTIVATE_TIMEOUT_MS, HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
@@ -501,8 +514,9 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
-import type { MacScreen } from "./mac-screen-wake";
+import { type MacScreen, wakeMacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
+import { MacWindowRepair } from "./mac-window-repair";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
@@ -518,6 +532,7 @@ import {
   createDynamicIslandWindow,
   createScreenAskWindow,
   createSelectionSpeechWindow,
+  createWisperWindow,
   describeWindowState,
   loadAgentDockRenderer,
   loadBrowserDockRenderer,
@@ -527,6 +542,7 @@ import {
   loadScreenAskRenderer,
   loadScreenInkRenderer,
   loadSelectionSpeechRenderer,
+  loadWisperRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
@@ -640,6 +656,16 @@ import { createRetentionPolicyStore, type RetentionSetting, retentionSetting } f
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
+import { RunnerDoor } from "./runner-door";
+import {
+  createRunnerChoices,
+  type RunnerChoices,
+  runnerComputers,
+  runnerInstallScript,
+  runnerSshServers,
+} from "./runner-services";
+import { RUNNER_SSH_FILE, RunnerSsh } from "./runner-ssh/runner-ssh";
+import { readHostKeys } from "./runner-ssh/ssh-host-keys";
 import type { SavedAccounts } from "./saved-accounts";
 import type { ScreenAskFailure, ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
@@ -670,7 +696,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
-import { holdShortcut, watchTalkKey } from "./shortcut-key-state";
+import { holdShortcut, watchKeyDown, watchModifierChordState, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -762,8 +788,10 @@ import { WatchWidgetPushFailure, WatchWidgetPushService } from "./watch-widget-p
 import { hostWebhookDomain, WEBHOOK_DOMAIN_PREFERENCE_FILE } from "./webhook-domain";
 import { WEBHOOK_EVENT_FILES_DIRECTORY, webhookEventFiles } from "./webhook-event-files";
 import { WebhookRelay } from "./webhook-relay";
+import { captureWindowsDisplay } from "./windows-display-capture";
 import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
+import type { WisperController } from "./wisper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
@@ -861,6 +889,7 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  macWindowRepair: 8.4,
   mainStallStack: 8.5,
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -881,6 +910,7 @@ const TEARDOWN_ORDER = {
   agentDock: 20.5,
   screenAsk: 20.6,
   selectionSpeech: 20.7,
+  wisper: 20.72,
   agentTerminals: 20.75,
   machineAlerts: 21,
   themePalettes: 22,
@@ -933,6 +963,8 @@ const TEARDOWN_ORDER = {
   githubConnector: 107,
   linkAccount: 107.5,
   nearWallet: 107.6,
+  runnerHost: 107.65,
+  runnerSsh: 110.1,
   openbotMcp: 107.75,
   automation: 108,
   agentAvatarRenderer: 108.5,
@@ -980,6 +1012,7 @@ export interface ApplicationServiceContext {
   forwardVoiceModelStatus: (status: VoiceModelStatus) => void;
   forwardVoiceStreamTranscript: (transcript: VoiceStreamTranscript) => void;
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
+  forwardLocalSpeechModelStatus: (status: SpeechModelStatus) => void;
   forwardGameEngineStatus: (status: GameEngineStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
@@ -1016,6 +1049,10 @@ export interface ApplicationServices extends RemoteSessionServices {
   githubConnector: GitHubConnectorService;
   linkAccount: LinkAccountService;
   nearWallet: NearWalletService;
+  runnerChoices: RunnerChoices | null;
+  runnerSsh: RunnerSsh | null;
+  onRunnersChanged: (listener: () => void) => () => void;
+  runnerChanged: (runnerId: string) => void;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
   passwordManagers: PasswordManagersService;
@@ -1141,6 +1178,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   agentDock: AgentDockWindowController | null;
   screenAsk: ScreenAskWindowController | null;
   selectionSpeech: SelectionSpeech | null;
+  wisper: WisperController | null;
   overlayWorkAreas: OverlayWorkAreas | null;
   agentTerminals: AgentTerminals;
   cuaDriver: CuaDriverRuntime;
@@ -1472,6 +1510,7 @@ export async function createApplicationServices({
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardSpeechModelStatus,
+  forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
@@ -1770,10 +1809,14 @@ export async function createApplicationServices({
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
-      displayImage: (display) => {
-        const pixels = captureMacDisplay(display.id);
-        return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
-      },
+      displayPixels: (display) => captureMacDisplay(display.id),
+    }),
+    ...(process.platform === "win32" && {
+      liveImage: (display, fullRes) =>
+        Effect.sync(() =>
+          captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds), fullRes ? Infinity : 1440),
+        ),
+      displayPixels: (display) => captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds)),
     }),
     ...(process.platform === "linux" &&
       inWaylandSession() && {
@@ -1789,7 +1832,10 @@ export async function createApplicationServices({
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
-        onShortcutRecording: (recording) => selectionSpeech?.setShortcutSuspended(recording),
+        onShortcutRecording: (recording) => {
+          selectionSpeech?.setShortcutSuspended(recording);
+          wisper?.setSuspended(recording);
+        },
         screen,
         ...desktopShortcuts,
         hasScreenAccess,
@@ -2623,18 +2669,60 @@ export async function createApplicationServices({
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
   });
+  const exploreAuth = localServerChild ? localServerMarketplace : centralAuth;
+  const exploreServerHeaders = (): Record<string, string> => {
+    if (localServerChild) return {};
+    const hostId = teamStore.getIdentity()?.serverId;
+    const credential = hostId ? centralAuth.hostSiteCredential(hostId) : null;
+    return credential
+      ? { [HOSTED_SITE_HOST_ID_HEADER]: credential.hostId, [HOSTED_SITE_HOST_TOKEN_HEADER]: credential.machineToken }
+      : {};
+  };
+  const decodeExploreApp = (value: unknown): StudioExploreApp => {
+    if (isStudioExploreApp(value)) return value;
+    throw new Error("The App Studio explore response is invalid.");
+  };
   const gameSharing = new StudioGameSharing({
     store: sharedGames,
     agent: (agentId) => store.get(agentId),
     sites: hostedSites,
     folder: join(workspaceData, SHARED_GAME_FOLDER),
     localSites: !app.isPackaged,
-    signedIn: () => centralAuth.hasSession(),
+    signedIn: () => (localServerChild ? localServerMarketplace.signedIn() : centralAuth.hasSession()),
     saveAnswers: (agentId, answers) => store.studioAppData.addAnswers(agentId, answers),
+    exploreApi: {
+      publish: (input) =>
+        exploreAuth.requestAuthorized(
+          "/v1/studio/explore/apps",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...exploreServerHeaders() },
+            body: JSON.stringify(input),
+          },
+          decodeExploreApp,
+          HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
+        ),
+      find: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          { method: "GET", headers: exploreServerHeaders() },
+          decodeExploreApp,
+        ),
+      unpublish: (appOrSiteId) =>
+        exploreAuth.requestAuthorized(
+          `/v1/studio/explore/apps/${encodeURIComponent(appOrSiteId)}`,
+          {
+            method: "DELETE",
+            headers: exploreServerHeaders(),
+          },
+          () => undefined,
+        ),
+    },
   });
-  centralAuth.on("changed", gameSharing.resumeDeletes);
+  centralAuth.on("changed", gameSharing.signInChanged);
+  localServerMarketplace.onSignedIn(gameSharing.signInChanged);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
-    centralAuth.off("changed", gameSharing.resumeDeletes);
+    centralAuth.off("changed", gameSharing.signInChanged);
     return Effect.runPromise(gameSharing.stop());
   });
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
@@ -2686,7 +2774,7 @@ export async function createApplicationServices({
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
   const computerMemory =
-    hostMemory === null && process.platform === "darwin"
+    hostMemory === null && (process.platform === "darwin" || process.platform === "win32")
       ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
       : null;
   if (computerMemory) {
@@ -2713,6 +2801,10 @@ export async function createApplicationServices({
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
   const activeMemory = hostMemory ?? computerMemory;
+  const macWindowRepair = new MacWindowRepair({ window: () => windows.getMainWindow() });
+  macWindowRepair.start();
+  teardown.push(TEARDOWN_ORDER.macWindowRepair, "the Mac window repair", () => macWindowRepair.dispose());
+  const browserPagePreload = join(__dirname, "../preload/browserPage.cjs");
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (activeMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => activeMemory?.level() === "critical",
@@ -2739,7 +2831,8 @@ export async function createApplicationServices({
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => (mainWindow ? windows.handleQuitShortcut(mainWindow, input) : false),
-    pagePreload: join(__dirname, "../preload/browserPage.cjs"),
+    appStoppedDrawing: macWindowRepair.stoppedDrawing,
+    pagePreload: browserPagePreload,
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>
       agentMemoryOn(agentId)
@@ -2798,7 +2891,7 @@ export async function createApplicationServices({
   if (detachedBrowserWindow) {
     teardown.push(TEARDOWN_ORDER.detachedBrowserWindow, "the browser window", () => detachedBrowserWindow.destroy());
   }
-  const localSignIn = new LocalSignInWindows();
+  const localSignIn = new LocalSignInWindows(browserPagePreload);
   teardown.push(TEARDOWN_ORDER.localSignIn, "the local sign-in window", () => Effect.runPromise(localSignIn.discard()));
   const browserDock =
     mainWindow && desktop
@@ -3323,9 +3416,15 @@ export async function createApplicationServices({
   };
   const macScreen: MacScreen = {
     locked: screenLocked,
-    wake: () => {
-      execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
-    },
+    wake: () =>
+      wakeMacScreen({
+        locked: screenLocked,
+        turnOnDisplay: () => {
+          execFile("/usr/bin/caffeinate", ["-u", "-t", "5"], () => undefined).unref();
+        },
+        hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+        pointer: () => screen.getCursorScreenPoint(),
+      }),
   };
   const computerUseDisplayAwake = new ComputerUseDisplayAwake({
     turnRunning: () => service.earliestRunningTurnStartedAt() !== null || remoteComputerUse.active(),
@@ -3412,6 +3511,8 @@ export async function createApplicationServices({
           return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
         },
         revealPath: (path) => shell.showItemInFolder(path),
+        macos27: () => isMacOs27OrLater(process.platform, process.getSystemVersion()),
+        resetPermission: resetMacPermission,
       })
     : null;
   if (computerUsePermissionHelp) {
@@ -3507,6 +3608,77 @@ export async function createApplicationServices({
     storage: storageUsage,
     agents: () => service.listAgents(),
   });
+  const openbotRoot = dirname(store.sharedRoot);
+  const runnerStore = new RunnerStore(join(app.getPath("userData"), RUNNERS_FILE));
+  await runCauseEffect(runnerStore.initialize());
+  let runnerServers: RemoteServerManager | null = null;
+  const runnerServerListeners = new Set<() => void>();
+  const runnerServersChanged = () => {
+    for (const listener of runnerServerListeners) listener();
+  };
+  const runnerSsh = desktop
+    ? new RunnerSsh({
+        path: join(app.getPath("userData"), RUNNER_SSH_FILE),
+        cipher: safeStorageCipher("error.app.secretStorageUnavailable"),
+        homeId: () => runnerStore.homeId,
+        ...runnerSshServers(() => runnerServers),
+        createClaim: () =>
+          hostedServers.createServerClaim().pipe(
+            Effect.map(({ claim }) => claim),
+            toRunnerFailure,
+          ),
+        installScript: () => runnerInstallScript,
+      })
+    : null;
+  if (runnerSsh) {
+    await runCauseEffect(runnerSsh.initialize());
+    runnerSsh.onChanged(runnerServersChanged);
+    const wakeRunnerSsh = () => runnerSsh.wake();
+    powerMonitor.on("resume", wakeRunnerSsh);
+    teardown.push(TEARDOWN_ORDER.runnerSsh, "the SSH connections to runners", () => {
+      powerMonitor.off("resume", wakeRunnerSsh);
+      return Effect.runPromise(runnerSsh.dispose());
+    });
+  }
+  const runners = new RunnerService({
+    store: runnerStore,
+    computers: runnerComputers({
+      servers: () => runnerServers,
+      ssh: () => runnerSsh,
+      onChanged: (listener) => {
+        runnerServerListeners.add(listener);
+        return () => runnerServerListeners.delete(listener);
+      },
+    }),
+    openbotRoot,
+    userDataPath: app.getPath("userData"),
+    excludedFolders: () => store.list().flatMap(workspaceExcludedFolders),
+    homeName: () => runnerServers?.computerName() ?? hostname(),
+  });
+  Effect.runFork(runners.clearRecovery);
+  const runnerHost = new RunnerHost({
+    root: join(openbotRoot, "Runner"),
+    enabled: (homeId) => runnerStore.isUsedBy(homeId),
+    cli: (provider) =>
+      service.ensureRunnerProvider(provider).pipe(
+        Effect.map(() => service.runnerCli(provider)),
+        Effect.orElseSucceed(() => null),
+      ),
+    environment: (provider) => {
+      const key = provider === "claude" ? providerCredentials.get(provider) : null;
+      const { SSL_CERT_FILE: certificates, ...agentEnvironment } = serverEnvironment;
+      return {
+        ...agentEnvironment,
+        ...(certificates && provider !== "codex" ? { SSL_CERT_FILE: certificates } : {}),
+        ...(key ? { ANTHROPIC_API_KEY: key } : {}),
+        ...providerEnvironmentSetting.resolve(provider),
+      };
+    },
+    claudeSignIn: claudeMachineSignIn,
+  });
+  teardown.push(TEARDOWN_ORDER.runnerHost, "the agent processes of home computers", () =>
+    Effect.runPromise(runnerHost.dispose()),
+  );
   let hostedStorageGb: number | null = null;
   const gameStudio = createGameStudioHost(
     Boolean(hostedServer || serverModeEnvironment || localServerChild),
@@ -3521,6 +3693,7 @@ export async function createApplicationServices({
   if (!runsAsServer) configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
+    runners,
     restartStops: {
       file: join(app.getPath("userData"), RESTART_STOPS_FILE),
       leftPrograms: () => hostMemory?.leftPrograms() ?? [],
@@ -3703,6 +3876,7 @@ export async function createApplicationServices({
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
+      mcpForwarder: () => providerRuntimes.mcpForwarder(join(agentRuntimeDirectory, "mcp-http-forwarder.mjs")),
       mcpOAuth,
       mcpOAuthProxySettings,
       appVersion: app.getVersion(),
@@ -3710,6 +3884,7 @@ export async function createApplicationServices({
       providerStateDirectory: join(app.getPath("userData"), "provider-state"),
       ...(process.platform === "win32" ? { providerTempDirectory } : {}),
       ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
+      runners,
       serverEnvironment,
       agentEnvironment: (inherited, gitConfig, agentId) => ({
         ...agentDisplayEnvironment(process.platform),
@@ -3837,7 +4012,7 @@ export async function createApplicationServices({
       }),
     tables,
   });
-  providerRuntimes.setRunningExecutables(() => service.runningExecutables());
+  providerRuntimes.setRunningExecutables(() => [...service.runningExecutables(), ...runnerHost.runningExecutables()]);
   tellAgentOfStoppedProgram = ({ name, folder, ports }) => {
     const program = { name, ports, stoppedAt: new Date().toISOString() };
     Effect.runFork(
@@ -4322,38 +4497,26 @@ export async function createApplicationServices({
     agentIds: () => service.listAgents().map((agent) => agent.id),
     microsoft: { fetch: sessionFetch },
   });
-  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
-    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
-    const mail = yield* email.readArrival(arrival).pipe(
-      Effect.tap((found) =>
-        found
-          ? Effect.void
-          : Effect.sync(() => logger.warn("OpenBot could not find a new email on the mail server for the workflows.")),
-      ),
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
-          return null;
-        }),
-      ),
-    );
-    if (!mail || !workflowsOpen) return;
-    yield* workflowRuntime
-      .receiveEmail(arrival, mail)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
-          ),
-        ),
-      );
-  });
+  const emailArrivalDelivery: EmailArrivalDelivery = {
+    wanted: (arrival) => workflowsOpen && workflowRuntime.matchesEmail(arrival),
+    deliver: (arrival, mail) =>
+      workflowsOpen
+        ? workflowRuntime.receiveEmail(arrival, mail).pipe(
+            Effect.catch((failure) =>
+              Effect.sync(() =>
+                logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+              ),
+            ),
+            Effect.asVoid,
+          )
+        : Effect.void,
+  };
   email.setArrivalListener({
     wants: (accountId) =>
       (workflowsOpen && workflowRuntime.wantsEmail(accountId)) || service.followUps.wantsMail(accountId),
     arrived: (arrivals) => {
       service.followUps.arrived(arrivals);
-      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+      Effect.runFork(email.receiveArrivals(arrivals, emailArrivalDelivery));
     },
   });
   emailHandle = email;
@@ -5247,7 +5410,23 @@ export async function createApplicationServices({
   let liveActivityOverSocket: (push: LiveActivityRelayPush) => Effect.Effect<HostLiveActivityResult | null> = () =>
     Effect.succeed(null);
   const geminiLive = geminiLiveHost(service, geminiLiveKeys);
+  const runnerChoices = desktop ? createRunnerChoices({ runners, agents: service }) : null;
+  const runnerDoor = new RunnerDoor({
+    host: runnerHost,
+    store: runnerStore,
+    ownerId: () => teamStore.getOwnerMemberId(),
+    hostKeys: () => readHostKeys(),
+  });
+  await runnerDoor
+    .restore()
+    .catch((error: unknown) =>
+      logger.warn("The SSH door for home computers did not open.", { error: toLogValue(error) }),
+    );
+  teardown.push(TEARDOWN_ORDER.runnerHost, "the SSH door for home computers", () => runnerDoor.close());
   const host = new HostService({
+    runner: runnerHost,
+    runnerDoors: runnerDoor,
+    ...(runnerChoices ? { runnerChoices } : {}),
     defaultServerDeleted,
     watchRelay,
     pluginCatalogLoaded: () => pluginCatalog.loaded(),
@@ -6059,6 +6238,8 @@ export async function createApplicationServices({
           defaultServerDeleted,
           getLocalHostId: () => teamStore.getIdentity()?.serverId ?? null,
           removedLocalHostId: defaultServer?.removedHostId ?? null,
+          leftHost: (accountId) => teamStore.leftHost(accountId) ?? defaultServer?.leftHost(accountId) ?? null,
+          localServerShared: () => teamStore.sharedWithAnotherAccount,
           isOwnerSignedOutHere: (serverId) => teamStore.isInactiveHost(serverId),
           hostedServers: {
             unavailable: (serverId, wake) => hostedServers.unavailableHost(serverId, wake),
@@ -6100,6 +6281,12 @@ export async function createApplicationServices({
       )
     : null;
   let liveConnection: AccountLiveConnection | null = null;
+  runnerServers = remoteServers;
+  remoteServers?.on("changed", () => {
+    runnerSsh?.serversChanged();
+    runnerServersChanged();
+  });
+  runnerSsh?.serversChanged();
   if (desktop && remoteServers) {
     teamWebRtcBridge.on("accountServersChanged", () => void Effect.runPromise(remoteServers.invalidateDirectory()));
     const connection = desktop.createAccountLiveConnection({
@@ -6355,7 +6542,10 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      read: () => ({
+        agents: service.workingAgents(),
+        quitWarningAgentIds: service.quitWarningAgents().map((agent) => agent.id),
+      }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -6477,6 +6667,11 @@ export async function createApplicationServices({
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
     defaultLanguages: () => [voiceLocale()],
+    autoInstall: {
+      enabled: () => !runsAsServer && voiceServerPreferences.get().server?.routes.dictation !== true,
+      suppressedPath: join(userDataPath, "tinyasr-auto-install-disabled"),
+      beforeStart: () => language.whenSettled(),
+    },
     modelFetch: voiceModelFetch,
   });
   voiceReady.resolve(voice);
@@ -6490,7 +6685,7 @@ export async function createApplicationServices({
     logger.warn("Could not remove the old voice model files.", toLogValue(error)),
   );
   const stopVoiceLanguage = language.subscribe(() => {
-    void Effect.runPromise(voice.refreshDefaultModelStatus());
+    void Effect.runPromise(voice.refreshDefaultModelStatus({ autoInstall: true }));
   });
   teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => {
     stopVoiceLanguage();
@@ -6500,7 +6695,11 @@ export async function createApplicationServices({
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      "supertonic-3": voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+      "pokka-mini": voiceModelDirectory(POKKA_MINI_MODEL_DIRECTORY),
+      pokka: voiceModelDirectory(POKKA_MODEL_DIRECTORY),
+    },
     preferences: speechPreferences,
     spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -6508,6 +6707,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
   speech.on("modelStatus", forwardSpeechModelStatus);
+  speech.on("localModelStatus", forwardLocalSpeechModelStatus);
   const selectionSpeech: SelectionSpeech | null = desktop
     ? new desktop.SelectionSpeech({
         ...desktopShortcuts,
@@ -6586,6 +6786,29 @@ export async function createApplicationServices({
   if (selectionSpeech) {
     teardown.push(TEARDOWN_ORDER.selectionSpeech, "selection speech", () => selectionSpeech.destroy());
   }
+  const wisper: WisperController | null = desktop
+    ? new desktop.WisperController({
+        ...desktopShortcuts,
+        available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
+        screen,
+        watchTalkKey,
+        watchKeyDown,
+        watchModifierChordState,
+        isGlideActive: () => screenAsk?.glideRendererId !== undefined,
+        getMainWindow: windows.getMainWindow,
+        createWindow: (bounds) => createWisperWindow(bounds, language.translate),
+        loadWindow: loadWisperRenderer,
+        pasteText: (input) =>
+          desktop.pasteIntoActiveApp({
+            ...input,
+            clipboard,
+            hasAccessibility: () => systemPreferences.isTrustedAccessibilityClient(false),
+          }),
+      })
+    : null;
+  if (wisper) {
+    teardown.push(TEARDOWN_ORDER.wisper, "wisper", () => wisper.destroy());
+  }
   const voiceServer = new VoiceServerService({ preferences: voiceServerPreferences, apiKeys: voiceServerKeys });
   voiceServer.on("settings", forwardVoiceServerSettings);
   if (app.isPackaged && updateMetadataAvailable && !isValidSemver(currentVersion)) {
@@ -6611,9 +6834,10 @@ export async function createApplicationServices({
       updaterEnabled = false;
     }
   }
-  const installRecordPath = recordsInstallAttempts(process.platform)
-    ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
-    : null;
+  const installRecordPath =
+    hostedInstaller || recordsInstallAttempts(process.platform)
+      ? join(app.getPath("userData"), UPDATE_INSTALL_RECORD_FILE)
+      : null;
   const notInstalledUpdate = installRecordPath
     ? Effect.runSync(readNotInstalledUpdate(installRecordPath, app.getVersion()))
     : null;
@@ -6659,8 +6883,14 @@ export async function createApplicationServices({
       ? {
           installRecordPath,
           notInstalledUpdate,
-          openDownloadPage: () =>
-            externalLinks.open(DOWNLOAD_URL).pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+          ...(hostedInstaller
+            ? { serverInstaller: true }
+            : {
+                openDownloadPage: () =>
+                  externalLinks
+                    .open(DOWNLOAD_URL)
+                    .pipe(Effect.mapError((cause) => new UpdateOperationFailure({ cause }))),
+              }),
         }
       : {}),
     appImagePath,
@@ -6704,7 +6934,7 @@ export async function createApplicationServices({
       agentWork: [
         ...agentServiceWork,
         ...(workflowRuntime.working() ? ["routine-run"] : []),
-        ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
+        ...((localServers && localServers.workingAgents().length > 0) || runnerHost.busy ? ["agent-turn"] : []),
       ],
       hostBlockers: host.describeRestartBlockers(),
       activeBrowserControls: browser.getControlState().sessions.length,
@@ -6838,6 +7068,7 @@ export async function createApplicationServices({
   }
   const hostInUse = () =>
     service.hasActiveWork().length > 0 ||
+    runnerHost.busy ||
     (messaging.hasLiveConnection() && !signalIngress.queueReady()) ||
     host.describeRestartBlockers().some((reason) => reason !== "browser-view") ||
     clientInUse();
@@ -7010,6 +7241,10 @@ export async function createApplicationServices({
     githubConnector,
     linkAccount,
     nearWallet,
+    runnerChoices,
+    runnerSsh,
+    onRunnersChanged: (listener) => runners.onChanged(listener),
+    runnerChanged: (runnerId) => runners.runnerChanged(runnerId),
     onePasswordConnector,
     bitwardenConnector,
     passwordManagers,
@@ -7135,6 +7370,7 @@ export async function createApplicationServices({
     agentDock,
     screenAsk,
     selectionSpeech,
+    wisper,
     overlayWorkAreas,
     agentTerminals,
     cuaDriver,

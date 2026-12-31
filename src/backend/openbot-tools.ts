@@ -281,9 +281,18 @@ export const requestApiKeyToolSchema = z.strictObject({
   title: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
   placeholder: uiLabelSchema.optional().describe("Hint, e.g. sk-… (never real key)."),
   submit: uiLabelSchema.optional(),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a saved key: true only if the user wants to change it or who can use it, or the service refused it. Never because its path cannot be read.",
+    ),
 });
 
-export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
+export const removeApiKeyToolSchema = z.strictObject({
+  name: z.string().regex(API_KEY_NAME_PATTERN),
+  confirm: z.string().optional(),
+});
 
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
@@ -405,7 +414,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "replace_site",
-    description: "Replace an owned static site on explicit request (keeps URL, resets 30-day expiry).",
+    description: "Replace an owned static site on explicit request (keeps URL).",
     shape: {
       siteId: z.string().min(1).max(INPUT_LIMITS.identifier),
       sourcePath: z.string().min(1).max(INPUT_LIMITS.path),
@@ -575,7 +584,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_agents",
-    description: "List local agents with id, name, title, description, status, queues, and waits. Read-only.",
+    description: "List local agents: id, name, title, description, status, queues, waits. Read-only.",
     shape: {},
   },
   {
@@ -610,7 +619,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_agent",
     description:
-      "Read one local agent's config (omit agentId for self): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. Read-only.",
+      "Read an agent's config (or yours): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. path: its file/folder. Read-only.",
     shape: readAgentToolSchema.shape,
   },
   {
@@ -911,7 +920,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "request_api_key",
     description:
-      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
+      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, {"status":"already_saved","path","next"} (no form), or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
     shape: requestApiKeyToolSchema.shape,
   },
   {
@@ -976,7 +985,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "show_setting",
     description:
-      "Find an OpenBot/agent setting by keywords, then call again with one id to show a card that opens it (only user changes it).",
+      "Find OpenBot features, settings, or setup (desktop/web/server/phone); call again with id for a card (user only).",
     shape: {
       setting: z.string().min(1).max(200).describe("Setting id or feature keywords."),
     },

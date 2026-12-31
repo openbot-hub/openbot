@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -162,7 +163,10 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
+const { RunnerService } = await import("../src/backend/runners/runner-service");
+const { RunnerStore } = await import("../src/backend/runners/runner-store");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
+const runner = { id: "fixture-runner", name: "Fixture runner", connection: null, online: false, supported: true };
 const events: AgentEvent[] = [];
 const drainLog: string[] = [];
 const closeDrainLog = teeLogLines(["drain-scheduler"], (line) => drainLog.push(line));
@@ -178,11 +182,22 @@ async function startHost(data = userData): Promise<Host> {
   await runCauseEffect(agentStore.initialize());
   await runCauseEffect(mailbox.initialize());
   await runCauseEffect(team.initialize());
+  const runnerStore = new RunnerStore(join(data, "openbot-runners-v1.json"));
+  await runCauseEffect(runnerStore.initialize());
+  const runners = new RunnerService({
+    store: runnerStore,
+    computers: { list: () => [runner], request: unused },
+    openbotRoot: join(home, "OpenBot"),
+    userDataPath: data,
+    excludedFolders: () => [],
+    homeName: () => "Fixture home",
+  });
   if (!team.getIdentity()) await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
   const agents = new AgentService({
     store: agentStore,
     mailbox,
     browser: agentBrowser,
+    runners,
     requestTimeoutMs: 5_000,
     sidebarLayout: sidebar,
     preferredProvider: "codex",
@@ -190,6 +205,7 @@ async function startHost(data = userData): Promise<Host> {
     bundledExecutables: { codex: null, antigravity: executable },
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
+      runners,
       launchProcess: ({ command, args, cwd, env }) => {
         assert.ok(command === executable || command === codexExecutable, "Only isolated provider fixtures can run.");
         return spawn(process.execPath, [command, ...args], { cwd, env, stdio: "pipe", windowsHide: true });
@@ -266,6 +282,8 @@ const report: {
   after?: string;
   promptCount?: number;
   threadedPatchStatus?: number;
+  runnerPatchStatus?: number;
+  runnerRetryAfter?: string;
   threadedAfter?: string[];
   threadedPostAfter?: string[];
   threadedPromptCounts?: number[];
@@ -471,9 +489,11 @@ try {
   };
 
   const threadedLabels = ["Thread One", "Thread Two"];
-  const checkThreaded = async (method: "PATCH" | "POST") => {
-    const threaded = await create(`Threaded${method}`);
-    const labels = method === "PATCH" ? threadedLabels : ["Thread POST"];
+  const checkThreaded = async (method: "PATCH" | "POST", onRunner = false) => {
+    const threaded = await create(onRunner ? "ThreadedRunner" : `Threaded${method}`);
+    const labels = onRunner ? ["Thread runner"] : method === "PATCH" ? threadedLabels : ["Thread POST"];
+    if (onRunner)
+      await runCauseEffect(agents.chooseRunner({ agentId: threaded.id, taskId: null, runnerId: runner.id }));
     const routineStore = new AgentRoutineStore(current().database);
     const nextDay = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     agents.holdRoutines();
@@ -514,6 +534,23 @@ try {
     }
     assert.equal(threadIds.size, labels.length);
     assert.deepEqual(mailbox.laneQueuedIds(threaded.id, null), []);
+    if (onRunner) {
+      const [id] = deliveryIds;
+      assert.ok(id);
+      assert.equal(agents.deliveryStartWait(id)?.provider, agentProviderName("codex"));
+      assert.ok(drainLog.some((line) => line.includes(threaded.id) && line.includes(runner.name)));
+      const response = await patch(threaded.id, token);
+      report.runnerPatchStatus = response.status;
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      assert.equal(agentStore.get(threaded.id)?.provider, "antigravity");
+      report.runnerRetryAfter = await waitFor("the switched delivery to try Antigravity", () => {
+        const wait = agents.deliveryStartWait(id);
+        return wait?.provider === agentProviderName("antigravity") ? (wait.retryAt ?? undefined) : undefined;
+      });
+      assert.deepEqual(mailbox.queuedDeliveryIds(threaded.id), [id]);
+      assert.deepEqual(new Set(agents.listTasks(threaded.id).tasks.map((task) => task.threadId)), threadIds);
+      return;
+    }
     if (method === "PATCH") {
       const unrelated = await queueUserWork(threaded.id);
       const refused = await patch(threaded.id, token);
@@ -547,6 +584,7 @@ try {
   };
   await scenario(() => checkThreaded("PATCH"));
   await scenario(() => checkThreaded("POST"));
+  await scenario(() => checkThreaded("PATCH", true));
 
   await scenario(async () => {
     const local = await create("LocalSwitch");

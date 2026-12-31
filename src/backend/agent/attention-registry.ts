@@ -164,6 +164,7 @@ import {
   detachedPromptResult,
   dynamicPromptResult,
   editedPreviewQuestions,
+  exceededChoiceLimit,
   expiredPromptResult,
   healthAnswered,
   healthCardOpenNote,
@@ -199,6 +200,7 @@ import {
   skippedLateAnswerText,
   skippedQuestionsText,
   spokenTurnPromptNote,
+  TAKEOVER_RELEASED_BY_MESSAGE,
   type TakeoverPageChange,
   type TakeoverWaitNotes,
   teammateAnswerNote,
@@ -259,6 +261,7 @@ interface PendingPrompt {
   autoAnswer?: AutoAnswer;
   detach?: { target: LateAnswerTarget; timer?: ReturnType<typeof setTimeout> };
   expiry?: ReturnType<typeof setTimeout>;
+  waitingCalls?: Set<RequestId>;
   detached?: LateAnswerTarget;
   detachedAt?: number;
   heldForOwner?: true;
@@ -1074,6 +1077,8 @@ interface PendingBrowserTakeover {
   releaseAt: number;
   detached?: true;
   released?: LateAnswerTarget;
+  shown?: true;
+  keptAfterMessage?: true;
   releasedExpiry?: ReturnType<typeof setTimeout>;
   subagent?: true;
 }
@@ -1176,6 +1181,7 @@ export interface AttentionRegistryOptions {
   ): Effect.Effect<void>;
   messagingThread?(threadId: string): boolean;
   messagingRequestTurn?(agentId: string, turnId: string): boolean;
+  channelRoutineTurn?(turnId: string): boolean;
   approvalChatThread?(agentId: string, threadId: string): string;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
@@ -1244,6 +1250,7 @@ export class AttentionRegistry {
   readonly #beforeFileChangeAccepted: NonNullable<AttentionRegistryOptions["beforeFileChangeAccepted"]>;
   readonly #messagingThread: (threadId: string) => boolean;
   readonly #messagingRequestTurn: (agentId: string, turnId: string) => boolean;
+  readonly #channelRoutineTurn: (turnId: string) => boolean;
   readonly #approvalChatThread: (agentId: string, threadId: string) => string;
   readonly #emit: (event: AgentEvent) => void;
   readonly #emitError: (code: string, error: unknown, agentId?: string) => void;
@@ -1278,6 +1285,7 @@ export class AttentionRegistry {
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #continuedAppSignIns = new Set<string>();
+  readonly #expiredAppSignIns = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
   readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
@@ -1307,6 +1315,7 @@ export class AttentionRegistry {
     this.#beforeFileChangeAccepted = options.beforeFileChangeAccepted ?? (() => Effect.void);
     this.#messagingThread = options.messagingThread ?? (() => false);
     this.#messagingRequestTurn = options.messagingRequestTurn ?? (() => false);
+    this.#channelRoutineTurn = options.channelRoutineTurn ?? (() => false);
     this.#approvalChatThread = options.approvalChatThread ?? ((_agentId, threadId) => threadId);
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -1818,6 +1827,12 @@ export class AttentionRegistry {
       const typedTarget = typedText ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
       if (typedOutsideChoices && !typedTarget)
         throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
+      const choiceLimit =
+        mcpAnswers === null || pending.detached
+          ? null
+          : exceededChoiceLimit(pending.params, pending.questions, mcpAnswers);
+      if (choiceLimit !== null)
+        throw new UnlistedPromptAnswer(sourceText("error.backend.promptTooManyChoices", { count: choiceLimit }));
       const uiBlockResponse = pending.uiBlock ? uiBlockAnswer(pending.uiBlock.spec, answers, responder) : null;
       const preview = uiBlockResponse ? edit.preview : undefined;
       this.#routines.markRunningForTurn(getString(pending.params, "turnId"));
@@ -1864,7 +1879,7 @@ export class AttentionRegistry {
                         };
       const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
       if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
-      if (!pending.detached) pending.client.respond(pending.id, result);
+      if (!pending.detached) this.#answerCalls(pending, result);
       const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
       if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
       this.#prompts.delete(input.requestId);
@@ -2387,14 +2402,16 @@ export class AttentionRegistry {
       pending.request.secret = { ...pending.request.secret, requiresReload: true };
     else delete pending.request.secret;
     if (!(yield* this.#beginTakeover(input.requestId, pending))) return;
-    this.#emit({ type: "browser-takeover-requested", request: pending.request });
+    if (stoppedLoginId !== undefined) {
+      pending.savedLoginStopped = true;
+      pending.secureInputWaitNote = savedLoginStoppedNote(
+        stoppedLoginId,
+        pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN,
+      );
+    }
+    this.#showTakeoverCard(input.requestId, pending);
     this.#emitRuntimeSnapshot();
     if (stoppedLoginId === undefined) return;
-    pending.savedLoginStopped = true;
-    pending.secureInputWaitNote = savedLoginStoppedNote(
-      stoppedLoginId,
-      pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN,
-    );
     if (!pending.subagent && this.#takeoverAnswerTarget(pending.request))
       this.#detachBrowserTakeover(input.requestId, pending);
   }, Effect.uninterruptible);
@@ -2941,6 +2958,7 @@ export class AttentionRegistry {
         if (pending.params.turnId === turnId) return this.#releasedResult(pending, takeWaitNotes(pending));
         const call = takeoverCall();
         delete pending.released;
+        delete pending.keptAfterMessage;
         clearTimeout(pending.releasedExpiry);
         pending.client = client;
         pending.providerRequestId = request.id;
@@ -3059,7 +3077,7 @@ export class AttentionRegistry {
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else {
             this.#routines.markNeedsAttention(turnId);
-            this.#emit({ type: "browser-takeover-requested", request: takeover });
+            this.#showTakeoverCard(requestId, pending);
           }
         }
       } else {
@@ -3107,7 +3125,18 @@ export class AttentionRegistry {
     );
   }
 
-  #releaseBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover): void {
+  #showTakeoverCard(requestId: RequestId, pending: PendingBrowserTakeover): void {
+    pending.shown = true;
+    this.#emit({ type: "browser-takeover-requested", request: pending.request });
+    if (pending.keptAfterMessage)
+      this.#releaseBrowserTakeover(requestId, pending, { message: TAKEOVER_RELEASED_BY_MESSAGE });
+  }
+
+  #releaseBrowserTakeover(
+    requestId: RequestId,
+    pending: PendingBrowserTakeover,
+    notes: Pick<TakeoverWaitNotes, "message"> = {},
+  ): void {
     if (this.#takeovers.get(requestId) !== pending || pending.detached || pending.released) return;
     const answerCall = pending.resolve;
     if (!this.#keepForLateAnswer(pending)) {
@@ -3116,7 +3145,7 @@ export class AttentionRegistry {
       return;
     }
     this.#keepReleasedCard(requestId, pending);
-    answerCall(this.#releasedResult(pending, takeWaitNotes(pending)));
+    answerCall(this.#releasedResult(pending, { ...takeWaitNotes(pending), ...notes }));
   }
 
   #keepReleasedCard(requestId: RequestId, pending: PendingBrowserTakeover): void {
@@ -4130,6 +4159,34 @@ export class AttentionRegistry {
     return key && `${owner.turnId}\u0000${owner.agentId}\u0000${key}`;
   }
 
+  #answerCalls(pending: PendingPrompt, result: unknown): void {
+    for (const id of pending.waitingCalls ?? [pending.id]) pending.client.respond(id, result);
+  }
+
+  #openAppSignIn(client: PromptClient, appSignIn: string): PendingPrompt | undefined {
+    return [...this.#prompts.values()].find(
+      (pending) => pending.client === client && pending.waitingCalls && this.#appSignIn(pending) === appSignIn,
+    );
+  }
+
+  #leaveSharedCard(client: AgentClient, requestId: RequestId): RequestId | null {
+    for (const [cardId, pending] of this.#prompts) {
+      if (pending.client !== client || !pending.waitingCalls?.has(requestId)) continue;
+      if (pending.waitingCalls.size === 1) return cardId;
+      pending.waitingCalls.delete(requestId);
+      return null;
+    }
+    return requestId;
+  }
+
+  #runsUnattended(turnId: string): boolean {
+    return (
+      this.#routines.runsTurn(turnId) ||
+      Boolean(this.#routines.workflowStepOfTurn?.(turnId)) ||
+      this.#channelRoutineTurn(turnId)
+    );
+  }
+
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
     const owner = this.#requestOwner(request.params, client);
     const appSignIn = owner && this.#appSignIn(owner);
@@ -4156,6 +4213,15 @@ export class AttentionRegistry {
       if (reconnect) this.#emitError("mcp_safety_handoff", reconnect, agentId);
       return;
     }
+    if (appSignIn && this.#expiredAppSignIns.has(appSignIn)) {
+      client.respond(request.id, expiredPromptResult("mcp-elicitation"));
+      return;
+    }
+    const openSignIn = appSignIn && this.#openAppSignIn(client, appSignIn);
+    if (openSignIn) {
+      openSignIn.waitingCalls?.add(request.id);
+      return;
+    }
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
     this.#expireDetachedInChat(agentId, publicThreadId, turnId);
@@ -4169,8 +4235,10 @@ export class AttentionRegistry {
       turnId,
       messageId,
       questions,
+      ...(appSignIn ? { waitingCalls: new Set([request.id]) } : {}),
     };
-    if (!questions.some((question) => question.isSecret) && !codexAsksItself(params))
+    const waitsForUser = codexAsksItself(params) && !(appSignIn && this.#runsUnattended(turnId));
+    if (!questions.some((question) => question.isSecret) && !waitsForUser)
       pending.expiry = setTimeout(() => this.#expireUnanswered(request.id, pending), this.#userAnswerLimitMs);
     this.#publishPrompt(pending);
   }
@@ -4179,8 +4247,8 @@ export class AttentionRegistry {
     for (const allowance of this.#requestAllowances) {
       if (allowance.startsWith(`${turnId}\u0000`)) this.#requestAllowances.delete(allowance);
     }
-    for (const signIn of this.#continuedAppSignIns) {
-      if (signIn.startsWith(`${turnId}\u0000`)) this.#continuedAppSignIns.delete(signIn);
+    for (const signIns of [this.#continuedAppSignIns, this.#expiredAppSignIns]) {
+      for (const signIn of signIns) if (signIn.startsWith(`${turnId}\u0000`)) signIns.delete(signIn);
     }
     for (const [tabId, check] of this.#loginChecks) {
       if (check.turnId === turnId) this.#loginChecks.delete(tabId);
@@ -4274,6 +4342,18 @@ export class AttentionRegistry {
     if (changed) this.#emitRuntimeSnapshot();
   }
 
+  releaseTakeoversForUserMessage(agentId: string, publicThreadId: string, turnId: string): void {
+    if (this.#routines.runsTurn(turnId) || !this.#lateAnswerTarget(agentId, publicThreadId)) return;
+    for (const [requestId, pending] of this.#takeovers) {
+      const { request } = pending;
+      if (request.agentId !== agentId || request.threadId !== publicThreadId || request.turnId !== turnId) continue;
+      if (pending.detached || pending.released) continue;
+      pending.keptAfterMessage = true;
+      if (pending.shown && !pending.submitting)
+        this.#releaseBrowserTakeover(requestId, pending, { message: TAKEOVER_RELEASED_BY_MESSAGE });
+    }
+  }
+
   closeDetachedForUserMessage(agentId: string, publicThreadId: string, privileged = true, spoken = false): void {
     this.#routineQuestionsSince.delete(closedQuestionKey(agentId, publicThreadId));
     this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken);
@@ -4282,7 +4362,7 @@ export class AttentionRegistry {
 
   cancelReleasedTakeovers(agentId: string, publicThreadId: string): void {
     for (const [requestId, pending] of this.#takeovers) {
-      if (!pending.released || pending.submitting) continue;
+      if (!pending.released || pending.keptAfterMessage || pending.submitting) continue;
       if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
     }
@@ -4479,8 +4559,10 @@ export class AttentionRegistry {
     ]);
   }
 
-  cancelRequest(client: AgentClient, requestId: RequestId, providerStoppedWaiting = false): void {
+  cancelRequest(client: AgentClient, callId: RequestId, providerStoppedWaiting = false): void {
     let changed = false;
+    const requestId = this.#leaveSharedCard(client, callId);
+    if (requestId === null) return;
     const prompt = this.#prompts.get(requestId);
     if (prompt?.client === client && !prompt.detached) {
       const staysOpen =
@@ -4619,6 +4701,8 @@ export class AttentionRegistry {
 
   #expireUnanswered(requestId: RequestId, pending: PendingPrompt): void {
     if (this.#prompts.get(requestId) !== pending || pending.saving || pending.detached) return;
+    const appSignIn = this.#appSignIn(pending);
+    if (appSignIn) this.#expiredAppSignIns.add(appSignIn);
     this.#routines.markRunningForTurn(pending.turnId);
     this.#expirePrompt(requestId, pending);
     this.#emitRuntimeSnapshot();
@@ -4654,7 +4738,7 @@ export class AttentionRegistry {
     this.#emitInputResolved("prompt", requestId, pending.agentId);
     if (pending.client.running && !pending.detached) {
       try {
-        pending.client.respond(pending.id, result);
+        this.#answerCalls(pending, result);
       } catch (error) {
         logger.warn("Unable to answer a closed prompt", { error: toLogValue(error) });
       }

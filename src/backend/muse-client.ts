@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { readFile, realpath } from "node:fs/promises";
-import { toNamespacedPath } from "node:path";
+import { access, readFile, realpath } from "node:fs/promises";
+import { resolve, toNamespacedPath } from "node:path";
 import {
   type Connection,
   MspError,
@@ -42,6 +42,7 @@ import {
   type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  mcpSessionChat,
   providerMcpServerName,
   sessionMcpScope,
   sessionMcpServers,
@@ -58,6 +59,7 @@ import {
   sameMcpServerConfigList,
   type WatchedMcpEnvironment,
   watchedMcpEnvironment,
+  withJsonForms,
 } from "./mcp-redaction";
 import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
@@ -599,7 +601,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       environment: watchedMcpEnvironment(configs),
       secretsSize: secrets.size,
       mcpValuesSize: this.#mcpValues.size,
-      secretValues: withJsonForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      secretValues: maskedForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
       secretTextMask: null,
       modelTextStreamMask: null,
     };
@@ -627,7 +629,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     if (cache.modelTextStreamMask) return cache.modelTextStreamMask;
     const shown = mcpShownServerOrigins(cache.configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    const values = withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
+    const values = maskedForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
     const mask = modelTextMask(values);
     cache.modelTextStreamMask = {
       holdBack: buildPrefixHoldBack(values),
@@ -734,13 +736,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     cwd: string,
     relays: AppRelays,
   ) {
+    const folder = app.cwd || cwd;
+    yield* providerCall(() => access(folder));
     const direct = cliSpawnTarget(app.command, app.args);
     const target = yield* providerSync(() => this.#options.confine?.(direct) ?? null);
     const { LANG, TMPDIR } = this.#options.env ?? process.env;
     const relay = yield* startStdioMcpRelay({
       command: target?.command ?? app.command,
       args: target?.args ?? app.args,
-      cwd,
+      cwd: folder,
       advertisePageTool: true,
       env: mcpStdioEnvironment({
         ...(LANG ? { LANG } : {}),
@@ -756,14 +760,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     return { type: "http" as const, name: app.name, url: relay.url, headers };
   });
 
-  readonly #filterApp = Effect.fn("MuseAgentClient.filterApp")(function* (
+  readonly #relayApp = Effect.fn("MuseAgentClient.relayApp")(function* (
     this: MuseAgentClient,
     app: AcpMcpServer,
-    accepts: McpToolFilter["accepts"],
+    accepts: McpToolFilter["accepts"] | undefined,
     cwd: string,
     relays: AppRelays,
   ) {
     const target = "type" in app ? app : yield* this.#relayStdioApp(app, cwd, relays);
+    if (!accepts) return target;
     const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(
       Effect.tap(({ close }) => Effect.sync(() => relays.unshift(close))),
       Effect.uninterruptible,
@@ -771,7 +776,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     return relay.server;
   });
 
-  readonly #filterApps = Effect.fn("MuseAgentClient.filterApps")(function* (
+  readonly #relayApps = Effect.fn("MuseAgentClient.relayApps")(function* (
     this: MuseAgentClient,
     apps: readonly AcpMcpServer[],
     filters: readonly McpToolFilter[],
@@ -780,10 +785,10 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   ) {
     const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
     const failed = new Set<string>();
-    const filtered = yield* Effect.forEach(apps, (app) => {
+    const relayed = yield* Effect.forEach(apps, (app) => {
       const accepts = acceptsOf.get(app.name);
-      if (!accepts) return Effect.succeed([app]);
-      return this.#filterApp(app, accepts, cwd, relays).pipe(
+      if (!accepts && ("type" in app || app.cwd === undefined)) return Effect.succeed([app]);
+      return this.#relayApp(app, accepts, cwd, relays).pipe(
         Effect.map((server) => [server]),
         Effect.catch((error) =>
           Effect.sync(() => {
@@ -796,7 +801,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         ),
       );
     });
-    return { apps: filtered.flat(), failed };
+    return { apps: relayed.flat(), failed };
   });
 
   readonly #openThread = Effect.fn("MuseAgentClient.openThread")(function* (
@@ -835,17 +840,25 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const appRelays: AppRelays = [];
     const setup = Effect.gen({ self: this }, function* () {
-      const resolved = yield* usableMcpServers(
+      const usable = yield* usableMcpServers(
         sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
       ).pipe(toProviderClientOperationError);
+      const resolved = usable.map((server) =>
+        server.workingDirectory ? { ...server, workingDirectory: resolve(cwd, server.workingDirectory) } : server,
+      );
       for (const secret of mcpSecretValues(resolved.map((server) => server.config))) this.#mcpValues.add(secret);
       const allServerNames = resolved.map((server) => providerMcpServerName(server.config.name));
-      const offered = acpMcpServers(resolved, allServerNames);
+      const offered = acpMcpServers(
+        resolved,
+        allServerNames,
+        undefined,
+        this.#options.confine ? "confined" : "working-directory",
+      );
       const handoff = yield* this.#schemaChecks.handoff(resolved, offered, allServerNames);
-      const { apps, failed } = yield* this.#filterApps(handoff.servers, handoff.filters, cwd, appRelays);
+      const { apps, failed } = yield* this.#relayApps(handoff.servers, handoff.filters, cwd, appRelays);
       const failedNames = new Set(
         resolved.flatMap(({ config }) => (failed.has(acpMcpServerName(config, allServerNames)) ? [config.name] : [])),
       );
@@ -856,9 +869,11 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       }
       this.#options.reportMcpDrops?.(
         this.provider,
-        handoff.dropped.map((drop) =>
-          failedNames.has(drop.name) ? { name: drop.name, reason: "failed_to_start", detail: "" } : drop,
-        ),
+        [
+          ...handoff.dropped.filter((drop) => !failedNames.has(drop.name)),
+          ...[...failedNames].map((name) => ({ name, reason: "failed_to_start" as const, detail: "" })),
+        ],
+        mcpSessionChat(sessionMcpScope(params)),
       );
       const mcpServers = Object.fromEntries(
         [
@@ -1575,8 +1590,8 @@ function isModelText(item: MuseItem, field: string): boolean {
   return item.kind === "reasoning" && (field === "text" || field.startsWith("summary"));
 }
 
-function withJsonForms(values: readonly string[]): string[] {
-  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]).filter((value) => value.length >= 4);
+function maskedForms(values: readonly string[]): string[] {
+  return withJsonForms(values).filter((value) => value.length >= 4);
 }
 
 function buildPrefixHoldBack(values: readonly string[]): PrefixHoldBack {

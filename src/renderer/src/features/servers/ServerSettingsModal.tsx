@@ -26,6 +26,8 @@ import "@openbot/ui/features/servers/server-links.css";
 import "@openbot/ui/features/import/agent-import.css";
 import "@openbot/ui/features/transfer/instance-transfer.css";
 import "@openbot/ui/features/settings/settings-hosted-sites.css";
+import "@openbot/ui/features/game-studio/site-modal.css";
+import "@openbot/ui/features/game-studio/studio-explore-cover.css";
 import "@openbot/ui/features/settings/github-connector.css";
 import "@openbot/ui/features/settings/onepassword-connector.css";
 import "./server-mcp.css";
@@ -59,6 +61,7 @@ import {
   RefreshCw,
   Settings,
   SettingsSection,
+  Share2,
   ShieldCheck,
   Smile,
   Sparkles,
@@ -79,9 +82,11 @@ import {
 import { SettingsHostedSitesTab } from "@openbot/ui/features/settings/SettingsHostedSitesTab";
 import {
   createSettingsHostedSitesStore,
+  type HostedSiteApps,
   type HostedSiteDeleteResult,
 } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -90,6 +95,7 @@ import type { CrmHost } from "../crm/crm-port";
 import { serverHasEmailMultiAccount } from "../email/email-access";
 import type { EmailHost } from "../email/email-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
+import { createRetentionDraft } from "../files/server-retention";
 import { hostedPlanStorageGb } from "../files/storage-usage";
 import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
@@ -147,6 +153,7 @@ import {
   type ServerSharedInstructionsOptions,
   ServerSharedInstructionsSetting,
 } from "./ServerSharedInstructionsSetting";
+import { createServerSharingSection, type ServerRunnerCalls } from "./ServerSharingSection";
 import type { ServerSignalHomeOptions } from "./ServerSignalHomeSetting";
 import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerSkillLimitOptions } from "./ServerSkillLimitSetting";
@@ -234,6 +241,7 @@ export interface ServerSettingsModalProps {
   routineFeed?: ServerRoutineFeedOptions | undefined;
   browserProfiles?: ServerBrowserProfilesOptions | undefined;
   computerAccess?: ServerComputerAccessOptions | undefined;
+  runner?: ServerRunnerCalls | undefined;
   vault?: ServerVaultOptions | undefined;
   crm?: CrmHost | undefined;
   email?: EmailHost | undefined;
@@ -250,7 +258,9 @@ export interface ServerSettingsModalProps {
 }
 
 export interface ServerHostedSitesOptions {
-  api: Pick<HostedSitesDesktopApi, "list" | "delete">;
+  api: Pick<HostedSitesDesktopApi, "list" | "delete"> &
+    Partial<Pick<HostedSitesDesktopApi, "setLiveCreditCap" | "buySiteSlots">>;
+  apps?: HostedSiteApps | undefined;
   onOpenSite: (url: string) => void;
   trackDelete?: () => (result: HostedSiteDeleteResult) => void;
   onSeePlans?: (() => void) | undefined;
@@ -274,6 +284,7 @@ export type ServerSettingsSection =
   | "updates"
   | "import"
   | "transfer"
+  | "sharing"
   | "routines"
   | "browser-profiles"
   | "experimental";
@@ -296,6 +307,7 @@ const sections = {
   updates: { title: "server.settings.updatesTitle", description: "server.settings.updatesDescription" },
   import: { title: "server.settings.importTitle", description: "server.settings.importDescription" },
   transfer: { title: "server.settings.transferTitle", description: "server.settings.transferDescription" },
+  sharing: { title: "server.settings.sharingTitle", description: "server.settings.sharingDescription" },
   routines: { title: "server.settings.routinesTitle", description: "server.settings.routinesDescription" },
   "browser-profiles": { title: "browser.profiles.title", description: "browser.profiles.subtitle" },
   experimental: {
@@ -345,6 +357,7 @@ const SECTION_ROWS: Partial<Record<ServerSettingsSection, readonly AppTextKey[]>
   providers: ["provider.settings.accounts", "provider.account.add"],
   storage: ["settings.backgroundProcesses.title"],
   "google-apps": ["settings.googleApps.limit.title", "settings.googleApps.balance.title"],
+  sharing: ["server.settings.sharingAddComputer", "server.settings.experimentalTitle"],
   experimental: [
     "server.settings.appStudio",
     "server.settings.experimentalCrm",
@@ -372,6 +385,7 @@ const NAV_SECTIONS: ReadonlyArray<{ value: ServerSettingsSection; icon: typeof S
   { value: "desktop", icon: Monitor, group: "server.settings.group.server" },
   { value: "import", icon: Download, group: "server.settings.group.server" },
   { value: "transfer", icon: ArrowLeftRight, group: "server.settings.group.server" },
+  { value: "sharing", icon: Share2, group: "server.settings.group.server" },
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
@@ -581,9 +595,12 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   };
   const general = createServerGeneralSection(host);
   const roles = createServerRolesSection(host, () => section() === "roles" || section() === "members");
+  const sharing = createServerSharingSection(host, () => section() === "sharing");
   const audit = createServerAuditSection(host, () => section() === "audit");
   const agents = createServerAgentsSection(host, () => section() === "agents");
   const memory = createServerMemorySection(host);
+  const retentionDraft = createRetentionDraft();
+  useUnsavedEdits(retentionDraft.held);
 
   const sectionSupported = (value: ServerSettingsSection): boolean => {
     switch (value) {
@@ -620,6 +637,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return Boolean(props.agentImport);
       case "transfer":
         return Boolean(props.instanceTransfer);
+      case "sharing":
+        return sharing.available();
       case "routines":
         return Boolean(props.routineFeed);
       case "browser-profiles":
@@ -706,6 +725,9 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       get hostedSitesApi() {
         return props.hostedSites?.api;
       },
+      get apps() {
+        return props.hostedSites?.apps;
+      },
       get trackDelete() {
         return props.hostedSites?.trackDelete;
       },
@@ -753,7 +775,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         ownerTransfer.resetForServer();
         roles.resetForServer();
         audit.resetForServer();
+        sharing.resetForServer();
         agents.resetForServer();
+        hostedSites.resetForServer();
+        retentionDraft.clear();
       }
       if (!editing) general.syncFromServer(name, logoUrl);
     },
@@ -770,6 +795,13 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     () => (section() === "audit" && !audit.available()) || (section() === "openbot-mcp" && !mcpAvailable()),
     (gone) => {
       if (gone) setSection("members");
+    },
+  );
+
+  createEffect(
+    () => section() === "sharing" && !sharing.available(),
+    (gone) => {
+      if (gone) setSection("general");
     },
   );
 
@@ -1080,6 +1112,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 serverId={props.server.id}
                 storageGb={hostedPlanStorageGb(props.server)}
                 members={props.members}
+                retentionDraft={retentionDraft}
                 {...storage()}
               />
             </Tabs.Content>
@@ -1219,6 +1252,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <ServerBrowserProfilesPanel {...browserProfiles()} menuMount={modalElement()} />
             </Tabs.Content>
           )}
+        </Show>
+        <Show when={sharing.available()}>
+          <Tabs.Content value="sharing" class="settings-modal-tab-panel server-settings-panel" data-tab="sharing">
+            <sharing.Panel />
+          </Tabs.Content>
         </Show>
         <Show when={experimentalAvailable()}>
           <Tabs.Content

@@ -119,8 +119,8 @@ export const messages = {
   "server.add.use.work": "Beruflich",
   "server.add.license.people": "Personen bei der Arbeit",
   "server.add.license.minimum": {
-    one: "{count} Person nutzt deine Server bereits, daher kannst du nicht weniger wählen.",
-    other: "{count} Personen nutzen deine Server bereits, daher kannst du nicht weniger wählen.",
+    one: "{count} Lizenz ist bereits zugewiesen, daher kannst du nicht weniger wählen.",
+    other: "{count} Lizenzen sind bereits zugewiesen, daher kannst du nicht weniger wählen.",
   },
   "server.add.license.bundle": "Paket −{percent}%",
   "server.add.license.included": "Inklusive {license}",
@@ -151,6 +151,8 @@ export const messages = {
     "OpenBot stoppt den Server und verschiebt seine Agenten, Chats und Dateien in den Papierkorb.",
   "server.local.deleteDefaultDescription":
     "OpenBot startet neu. Nach 30 Tagen verschiebt es die Datenbank, Chats und Agentenordner in den Papierkorb des Systems. Geteilte Dateien, Downloads und andere Server bleiben erhalten.",
+  "server.local.deleteSharedDescription":
+    "OpenBot startet neu und entfernt diesen Server aus deinem Konto. Ein anderes Konto auf diesem Computer nutzt ihn weiter. Deshalb bleiben Agenten, Chats und Dateien auf diesem Computer.",
   "server.local.pairingHost": "Mobile Connect verwendet {name}.",
   "server.local.pairingUnavailable":
     "Wähle zum Koppeln einen eigenen Server aus oder melde dich auf deinem Telefon an.",
@@ -159,6 +161,10 @@ export const messages = {
   "server.local.restore": "Wiederherstellen",
   "server.local.restoreDescription":
     "OpenBot stellt die lokalen Dateien wieder her und startet neu. Möglicherweise musst du Mitglieder erneut einladen.",
+  "server.local.leftDescription":
+    "Ein anderes Konto auf diesem Computer nutzt die Agenten, Chats und Dateien dieses Servers weiter. Du kannst den Server wieder zu deinem Konto hinzufügen.",
+  "server.local.rejoinDescription":
+    "OpenBot zeigt diesen Server wieder in deinem Konto an und startet neu. Möglicherweise musst du Mitglieder erneut einladen.",
   "server.local.discard": "In den Papierkorb",
   "server.local.discardDescription":
     "OpenBot verschiebt die Dateien jetzt in den Papierkorb des Systems. Du kannst diesen Server dann in OpenBot nicht mehr wiederherstellen.",
@@ -226,14 +232,13 @@ export const messages = {
   "server.hosted.tryAgain": "Wiederholen",
   "server.role.admin": "Administrator",
   "server.role.member": "Mitglied",
-  "server.mute.for15Minutes": "Für 15 Minuten",
-  "server.mute.for1Hour": "Für 1 Stunde",
-  "server.mute.for3Hours": "Für 3 Stunden",
-  "server.mute.for8Hours": "Für 8 Stunden",
-  "server.mute.for24Hours": "Für 24 Stunden",
-  "server.mute.untilTurnedOn": "Bis ich sie wieder einschalte",
-  "server.mute.muted": "Stummgeschaltet",
-  "server.mute.mutedUntil": "Stummgeschaltet bis {time}",
+  "server.pause.pause": "Pausieren",
+  "server.pause.for1Hour": "1 Stunde pausieren",
+  "server.pause.untilTomorrow": "Bis morgen pausieren",
+  "server.pause.resume": "Fortsetzen",
+  "server.pause.resumeNow": "Jetzt fortsetzen",
+  "server.pause.paused": "Pausiert",
+  "server.pause.pausedUntil": "Pausiert bis {time}",
   "server.notificationLevel.all": "Alle Aktivitäten",
   "server.notificationLevel.needsMe": "Nur wenn ich gebraucht werde",
   "server.notificationLevel.nothing": "Nichts",
@@ -260,8 +265,6 @@ export const messages = {
   "server.rail.thisComputer": "auf diesem Computer",
   "server.rail.notificationsMuted": "Benachrichtigungen stummgeschaltet",
   "server.rail.actions": "Serveraktionen",
-  "server.rail.unmute": "Stummschaltung aufheben",
-  "server.rail.mute": "Server stummschalten",
   "server.rail.notificationSettings": "Benachrichtigungseinstellungen",
   "server.rail.settings": "Servereinstellungen",
   "server.rail.remove": "Server entfernen",
@@ -662,6 +665,21 @@ export const messages = {
   "server.invite.description":
     "Einmalige Einladungen laufen nach 24 Stunden ab. Ein dauerhafter Link läuft nie ab und funktioniert für jeden, der ihn hat.",
   "server.invite.method": "Einladungsmethode",
+  "server.organization.owner": "Dieser Server gehört zu {name}",
+  "server.organization.access": "Nur Personen mit einer Lizenz können beitreten.",
+  "server.organization.inviteDescription":
+    "Einmal-Einladungen laufen nach 24 Stunden ab. Ein dauerhafter Link läuft nie ab.",
+  "server.organization.emailHint":
+    "Nur der Eigentümer oder ein Administrator der Organisation kann eine Person ohne Lizenz einladen. Sie erhält eine freie Lizenz.",
+  "server.organization.linkHint":
+    "Über einen Link können nur Personen beitreten, die schon eine Lizenz haben. Um jemandem eine Lizenz zu geben, lade die Person per E-Mail ein.",
+  "server.organization.guest": "Gast",
+  "server.organization.guestLicense": "Lizenz von einer anderen Organisation",
+  "server.organization.noLicense": "Keine Lizenz",
+  "server.organization.unlicensed":
+    "Personen ohne Lizenz behalten ihren Zugriff. Gib ihnen eine Lizenz unter „Abrechnung“ in den Einstellungen.",
+  "server.organization.unlicensedAdmin":
+    "Personen ohne Lizenz behalten ihren Zugriff. Ein Administrator der Organisation kann ihnen eine Lizenz geben.",
   "server.invite.email": "E-Mail",
   "server.invite.link": "Einladungslink",
   "server.invite.permaLink": "Dauerlink",
@@ -690,13 +708,16 @@ export const messages = {
     other:
       "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif unter „Abrechnung“.",
   },
+  "server.invite.fullLicense": {
+    one: "Dieser Server hat die maximale Anzahl von {count} Mitglied. Um mehr Personen einzuladen, hole dir weitere Lizenzen unter Einstellungen > Abrechnung. Dein Server kann dann eine Person pro Lizenz haben.",
+    other:
+      "Dieser Server hat die maximale Anzahl von {count} Mitgliedern. Um mehr Personen einzuladen, hole dir weitere Lizenzen unter Einstellungen > Abrechnung. Dein Server kann dann eine Person pro Lizenz haben.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
     other:
       "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
   },
-  "server.invite.planFullLicense":
-    "Deine Lizenz hat keinen freien Nutzer, daher fügt eine neue Person deiner Lizenz auch 1 Nutzer hinzu.",
   "server.invite.qrLabel": "Einladungs-QR-Code",
   "server.invite.qrDescription": "Scanne diesen Code in OpenBot Mobile, um diesem Server beizutreten.",
   "server.invite.accepted": "Einladung angenommen",
@@ -986,4 +1007,52 @@ export const messages = {
   "server.settings.computerName": "Computername",
   "server.settings.computerNameDescription":
     "Agenten verwenden diesen Namen für diesen Computer. Alle Server, mit denen du ihn teilst, sehen denselben Namen. Lass das Feld leer, um den Systemnamen zu verwenden.",
+  "server.install.sshAddress": "SSH-Adresse",
+  "server.install.sshPlaceholder": "root@203.0.113.7",
+  "server.install.sshHint":
+    "OpenBot installiert sich mit deinem SSH-Schlüssel auf einem Linux-Server. Oder führe dort diesen Befehl aus:",
+  "server.install.sshInstall": "Über SSH installieren",
+  "server.install.sshFailed": "OpenBot konnte sich nicht über SSH installieren.",
+  "server.install.sshChecking": "Server wird geprüft …",
+  "server.install.sshInstalling": "OpenBot wird installiert …",
+  "server.install.sshWaiting": "Warten, bis sich der Server verbindet …",
+  "server.install.sshConnecting": "Verbinden über SSH …",
+  "server.settings.runnerSshConnected": "Verbunden mit {address}",
+  "server.settings.runnerSshConnecting": "Verbinden mit {address} …",
+  "server.settings.runnerSshConnect": "Verbinden",
+  "server.settings.sharingTitle": "Freigabe",
+  "server.settings.sharingDescription": "Führe Agenten auf deinen anderen Computern aus.",
+  "server.settings.sharingExperimental":
+    "Agenten auf einem anderen Computer auszuführen ist eine experimentelle Funktion. Sie kann sich ändern, und Teile davon können fehlschlagen.",
+  "server.settings.sharingAddComputer": "Computer hinzufügen",
+  "server.settings.sharingHosts": "Aus deinen SSH-Einstellungen",
+  "server.settings.sharingComputers": "Deine Computer",
+  "server.settings.sharingHost": "IP-Adresse oder SSH-Name",
+  "server.settings.sharingPort": "Port",
+  "server.settings.sharingUser": "Benutzername",
+  "server.settings.sharingSshHint": "OpenBot meldet sich mit deinem SSH-Schlüssel an und sucht dort nach OpenBot.",
+  "server.settings.sharingAdded": "{name} ist verbunden.",
+  "server.settings.sharingFailed": "OpenBot konnte keine SSH-Verbindung herstellen.",
+  "server.settings.sharingNotInstalled": "OpenBot ist auf {address} nicht installiert.",
+  "server.settings.sharingInstall": "OpenBot installieren",
+  "server.settings.sharingSignedOut": "OpenBot ist auf {address}, aber nicht bei deinem Konto angemeldet.",
+  "server.settings.sharingSignIn": "Anmelden",
+  "server.settings.sharingEditComputer": "{name} bearbeiten",
+  "server.settings.sharingIconOption": "Symbol {number}",
+  "server.settings.sharingLookFailed": "Der Computer konnte nicht gespeichert werden.",
+  "server.settings.sharingUnknownHost":
+    "Dies ist die erste Verbindung zu {address}. Der SSH-Schlüssel ist {fingerprint}. Fahre nur fort, wenn das dein Computer ist.",
+  "server.settings.sharingChangedHost":
+    "Der SSH-Schlüssel von {address} ist nicht der, den dieser Computer kennt. Nach einer Neuinstallation ist das normal. Wenn du ihn nicht neu installiert hast, fahre nicht fort. Der neue Schlüssel ist {fingerprint}.",
+  "server.settings.sharingTrust": "Vertrauen und verbinden",
+  "server.settings.sharingFromAccount": "Aus deinem Konto",
+  "server.settings.sharingRemoveTitle": "{name} entfernen?",
+  "server.settings.sharingRemoveDescription":
+    "Agenten, die dort laufen, nutzen wieder diesen Computer. Die von OpenBot kopierten Dateien bleiben auf {name}. Du kannst ihn wieder hinzufügen.",
+  "server.settings.sharingOverSsh": "Über SSH verbunden",
+  "server.settings.sharingDirect": "Direkte Verbindung",
+  "server.settings.sharingRelayed": "Über das OpenBot-Relay verbunden",
+  "server.settings.sharingMapSsh": "SSH",
+  "server.settings.sharingMapDirect": "Direkt",
+  "server.settings.sharingMapRelay": "Relay",
 } as const satisfies PartialTranslation<typeof source>;

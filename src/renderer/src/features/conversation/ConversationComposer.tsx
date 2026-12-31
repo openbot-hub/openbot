@@ -20,6 +20,7 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   localVoiceModelBytes,
+  type QueueDelivery,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
@@ -191,6 +192,9 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voiceLivePreview,
@@ -200,6 +204,7 @@ export function ConversationComposer() {
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
+    offersGptLiveCall,
     voiceConversationOpen,
     mainVoiceConversationOpen,
     toggleVoiceConversation,
@@ -232,6 +237,10 @@ export function ConversationComposer() {
     },
     { lazy: true },
   );
+  const languageNoticeText = (kind: "dictation" | "live") =>
+    kind === "live"
+      ? t("composer.voice.liveLanguageNotice")
+      : t("composer.voice.languageNotice", { size: format.fileSize(localVoiceModelBytes("tinyasr")) });
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const voiceStatusText = () => {
@@ -260,11 +269,13 @@ export function ConversationComposer() {
     };
   };
   const callVoice = (): ComposerSendVoice | undefined => {
-    if (!(props.agent || channel) || !voiceConversationAvailable() || voicePhase() === "recording") return undefined;
+    if (!(props.agent || channel) || voicePhase() === "recording") return undefined;
+    if (!voiceConversationAvailable() && !offersGptLiveCall()) return undefined;
     return mainVoiceConversationOpen() ? "end" : "start";
   };
   const callBlocked = () =>
     callVoice() === "start" && (!agentReady() || Boolean(providerUpdateRequired()) || sharedVoicePhase() !== "idle");
+  const gptLiveCallBlocked = () => callVoice() !== "start" || callBlocked();
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
   const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
   const composerAttachmentRow = () =>
@@ -339,6 +350,8 @@ export function ConversationComposer() {
     const start = startNewMainChat();
     return props.agent && start ? { agent: props.agent, start, working: Boolean(props.activeTurnId) } : undefined;
   };
+  const compactBusy = () =>
+    props.activeTurnId ? "working" : props.queue?.deliveries.some(isOpenDelivery) ? "queued" : undefined;
   const newChatMenuItem = () => {
     const action = newChat();
     return action && { ...action, disabled: context()?.compaction?.status === "running" };
@@ -986,12 +999,10 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
           <ComposerStackCard when={voiceLanguageNotice()}>
-            {() => (
+            {(kind) => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("tinyasr")),
-                })}
+                body={languageNoticeText(kind())}
                 action={
                   <VoiceLanguageChoice
                     disabled={false}
@@ -1000,6 +1011,28 @@ export function ConversationComposer() {
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={gptLiveVoiceNotice()}>
+            {(offer) => (
+              <ComposerNotice
+                tone="info"
+                body={t(offer().serverSignIn ? "composer.voice.gptLiveNotice.server" : "composer.voice.gptLiveNotice")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={offer().startsCall && gptLiveCallBlocked()}
+                    onClick={() => void turnOnGptLiveVoice()}
+                  >
+                    {t("composer.voice.gptLiveNotice.action")}
+                  </Button>
+                }
+                onDismiss={() => {
+                  dismissGptLiveVoiceNotice();
                   setComposerFocusRequest((current) => current + 1);
                 }}
               />
@@ -1139,6 +1172,8 @@ export function ConversationComposer() {
           <div class="composer-input-label">
             <ComposerEditor
               agentId={props.agent?.id}
+              draftKey={currentChatConversationKey()}
+              draftSelections={controller.resources.draftSelections}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={Boolean(channel) && (props.mentionAgents ?? props.agents).length > 1}
               skills={installedSkills()}
@@ -1235,7 +1270,12 @@ export function ConversationComposer() {
             <div class="composer-primary-actions">
               <Show when={contextUsageView(context())}>
                 {(usage) => (
-                  <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
+                  <ContextUsageMeter
+                    newChat={newChat()}
+                    compact={props.onCompactAgentContext}
+                    busy={compactBusy()}
+                    usage={usage()}
+                  />
                 )}
               </Show>
               <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
@@ -1282,14 +1322,12 @@ export function ConversationComposer() {
   }
 }
 
+function isOpenDelivery({ status }: QueueDelivery): boolean {
+  return status === "queued" || status === "starting" || status === "running";
+}
+
 function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undefined): OpenWaitItem[] {
-  const pending = new Set(
-    queue?.deliveries
-      .filter(
-        (delivery) => delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running",
-      )
-      .map((delivery) => delivery.id),
-  );
+  const pending = new Set(queue?.deliveries.filter(isOpenDelivery).map((delivery) => delivery.id));
   return waits.map((wait) => ({
     id: wait.id,
     note: wait.note,

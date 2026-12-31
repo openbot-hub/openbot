@@ -34,12 +34,14 @@ import {
   mcpServerNotForAgent,
   mcpServersFromGateway,
   mcpToolCallResponse,
+  searchSignIns,
 } from "../src/backend/agent/mcp-tools";
 import {
   type MissingChatTools,
   type MissingChatToolsNote,
   namesMissingTool,
 } from "../src/backend/agent/missing-chat-tools";
+import { namesInSearch } from "../src/backend/agent/tool-catalog";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpFormAnswer } from "../src/backend/mcp-approval-relay";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
@@ -49,6 +51,7 @@ import type { StdioMcpForms } from "../src/backend/mcp-stdio-forms";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
 import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
@@ -905,6 +908,35 @@ try {
   assert.equal(signIn.result.status, "needs_sign_in");
   assert.deepEqual(signIn.signInCards, [row("calendar")?.id]);
   assert.deepEqual(signIn.added, [row("calendar")?.id], "a new server names the person who added it");
+
+  const calendarRow = row("calendar");
+  assert.ok(calendarRow);
+  const foundInSearch = async (searched: string, name: string, url: string) => {
+    const params: DynamicToolCallParams = {
+      threadId: "chat-a",
+      turnId: "turn-a",
+      callId: "search",
+      namespace: "openbot",
+      tool: "tool_search",
+      arguments: { query: searched },
+    };
+    if (!namesInSearch(params, [name]).includes(name)) return [];
+    return runCauseEffect(searchSignIns(tools, [{ ...calendarRow, name, url }]));
+  };
+  const [otherService] = await foundInSearch("connect OpenAI Dot", "Dot", calendarRow.url);
+  assert.equal(otherService?.status, "check_service");
+  assert.match(
+    otherService.next,
+    /^A match by name is not a match of the service\. The saved Dot belongs to 127\.0\.0\.1:/,
+  );
+  const [sameName] = await foundInSearch(
+    "localhost events",
+    "Localhost",
+    calendarRow.url.replace("127.0.0.1", "localhost"),
+  );
+  assert.equal(sameName?.status, "check_service");
+  assert.match(sameName.next, /^The saved Localhost is localhost:/);
+  assert.deepEqual(await foundInSearch("calendar events", "Dot", calendarRow.url), []);
 
   const taskSignIn = await call(
     "a task that the agent started asks for the Sign in card and names the main chat",

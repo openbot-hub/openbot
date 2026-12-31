@@ -73,6 +73,8 @@ export const messages = {
     "所选的助手模型“{model}”不可用：{provider} 未列出该模型。请使用 {provider} 为该模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所选模型不属于该提供商。",
   "error.agent.modelNotListed": "模型“{model}”不可用。可用的模型：{models}。",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} 可以运行该模型的已连接账户：{accounts}。要使用其中一个，请用它的 provider 和 providerAccountId 再次调用 start_task。",
   "error.agent.modelEndpointLoading": "模型“{model}”暂时不可用。{reason}之后请重试。",
   "error.agent.endpointLoading": "{runner} 会在当前任务结束后读取该端点的最新更改。",
   "error.agent.endpointWaitsForAgents":
@@ -98,9 +100,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "请等当前轮次和队列完成后，再开始新对话。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再开始新对话。",
+  "error.agent.compactWhileWorking": "助手正在工作。要压缩上下文，请等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或压缩上下文，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再压缩上下文。",
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
+  "error.agent.compactProviderUnavailable": "该助手的提供方目前无法使用。请刷新服务商，然后再次压缩上下文。",
   "error.agent.unknown": "未知智能体：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有用户可以给助手“完全访问”权限或开启 Computer Use。请让用户在助手设置中更改。",
@@ -216,6 +222,7 @@ export const messages = {
     "{detail}\n\n没有备用模型接手：目前没有可用的备用模型。请在智能体设置中查看“备用模型”。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
+  "error.agent.localScriptsViewOnly": "该助手仅允许本地脚本查看名称、头像和状态。",
   "error.agent.localScriptsRateLimited":
     "过去一小时内，本地脚本已向该助手发送 {limit} 条消息或自动化任务请求。请稍后再试。",
   "error.agent.automationOff": "该智能体不允许本地脚本运行它的自动化任务。",
