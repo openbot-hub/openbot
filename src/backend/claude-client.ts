@@ -2407,12 +2407,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     stderr: ClaudeStderrTail,
   ) {
     const userSetup = this.#userSetup();
-    const signInSettings: Settings = userSetup
-      ? {}
-      : withoutReplacedGateway(
-          claudeSignInSettings(yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"))),
-          this.#agentEnvironment?.(),
-        );
+    const file = userSetup ? undefined : yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const signInSettings: Settings = file
+      ? withoutReplacedGateway(claudeSignInSettings(file), this.#agentEnvironment?.())
+      : {};
     const stateDirectory = this.#stateDirectory;
     const settingsFile =
       Object.keys(signInSettings).length > 0 && stateDirectory
@@ -2441,8 +2439,59 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       persistSession: false,
       env: withClaudeClientLabels({ ...claudeEnvironment(this.#cli), ...this.#environment(this.#onApiKey) }),
     };
-    return options;
+    return {
+      options,
+      discoverySettings: settingsFile && file?.availableModels === undefined ? signInSettings : undefined,
+    };
   });
+
+  // A compact Claude list can resolve both "default" and "opus" to the same pin.
+  // Ask the same CLI for its unpinned Opus once, without changing any turn settings.
+  readonly #otherOpus = Effect.fn("ClaudeAgentClient.otherOpus")(function* (
+    this: ClaudeAgentClient,
+    options: Options,
+    settings: Settings | undefined,
+    listed: ReadonlyMap<string, ModelInfo>,
+    current: ClaudeQuery,
+  ) {
+    const pin = settings?.env?.ANTHROPIC_DEFAULT_OPUS_MODEL;
+    const directory = this.#stateDirectory;
+    if (!directory || !pin || !/^claude-opus-\d+(?:-\d+)*$/u.test(pin) || !listed.has(pin)) return;
+    if ([...listed.keys()].some((id) => id.startsWith("claude-opus-") && id !== pin)) return;
+    if (
+      options.env?.ANTHROPIC_DEFAULT_OPUS_MODEL ||
+      options.env?.ANTHROPIC_BASE_URL ||
+      settings?.env?.ANTHROPIC_BASE_URL
+    )
+      return;
+    const initialization = yield* providerCall(() => current.initializationResult?.());
+    if (
+      !isDynamicRecord(initialization) ||
+      !isDynamicRecord(initialization.account) ||
+      initialization.account.apiProvider !== "firstParty"
+    )
+      return;
+    const env = { ...settings?.env };
+    delete env.ANTHROPIC_DEFAULT_OPUS_MODEL;
+    const file = yield* Effect.acquireRelease(
+      writeClaudeFlagSettings(directory, `probe-${randomUUID()}`, { ...settings, env }),
+      removeClaudeQueryFile,
+    );
+    const input = new AsyncMessageQueue();
+    const probe = yield* Effect.acquireRelease(
+      providerSync(() => this.#createQuery({ prompt: input, options: { ...options, settings: file.path } })),
+      (started) =>
+        Effect.sync(() => {
+          input.close();
+          started.close();
+        }),
+    );
+    const models = yield* providerCall(() => probe.supportedModels());
+    return models.find(
+      ({ resolvedModel }) =>
+        resolvedModel && /^claude-opus-\d+(?:-\d+)*$/u.test(resolvedModel) && resolvedModel !== pin,
+    );
+  }, Effect.scoped);
 
   readonly #unlistedPlanOpus = Effect.fn("ClaudeAgentClient.unlistedPlanOpus")(function* (
     this: ClaudeAgentClient,
@@ -2516,7 +2565,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     Scope.Scope
   > {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
-    const options = yield* this.#probeOptionsEffect(stderr);
+    const { options, discoverySettings } = yield* this.#probeOptionsEffect(stderr);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* Effect.acquireRelease(
       providerSync(() =>
@@ -2548,6 +2597,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (!listed || models.has(listed)) continue;
         models.set(listed, model);
       }
+      const other = yield* this.#otherOpus(options, discoverySettings, models, claudeQuery).pipe(
+        Effect.timeout(Math.min(timeoutMs ?? 2000, 2000)),
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (other?.resolvedModel) models.set(other.resolvedModel, { ...other, value: other.resolvedModel });
       for (const model of yield* this.#unlistedPlanOpus(claudeQuery, [...models.keys()], options.env))
         models.set(model.value, model);
       const effortCapabilities = new Map<string, ClaudeEffortCapability>();
@@ -2607,7 +2661,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly startsWorkspaceSandbox = Effect.fn("ClaudeAgentClient.startsWorkspaceSandbox")(
     function* (this: ClaudeAgentClient): Effect.fn.Return<boolean, ProviderClientOperationError, Scope.Scope> {
       const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
-      const options = yield* this.#probeOptionsEffect(stderr);
+      const { options } = yield* this.#probeOptionsEffect(stderr);
       const sandbox = yield* claudeWorkspaceSandbox([]);
       const settingSources = claudeSettingSources({ workspaceOnly: true }, this.#userSetup());
       const input = new AsyncMessageQueue();
@@ -2638,7 +2692,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     timeoutMs: number,
   ): Effect.fn.Return<AccountRateLimitsReadResult, ProviderClientOperationError, Scope.Scope> {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
-    const options = yield* this.#probeOptionsEffect(stderr);
+    const { options } = yield* this.#probeOptionsEffect(stderr);
     const log = yield* openClaudeUsageLog(this.#stateDirectory);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* providerSync(() =>

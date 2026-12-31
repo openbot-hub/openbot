@@ -142,7 +142,11 @@ process.stdin.on("data", (chunk) => {
       afterToolCall();
     } else if (message.type === "control_request") {
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...served().answer, ...served().answers?.[VERSION]?.[folder === ${JSON.stringify(claudeHome)} ? "own" : "added"] } } });
+      const current = served();
+      const env = current.unpinned && readJson(option("--settings")).env;
+      const answer = current.unpinned && env?.DISABLE_TELEMETRY === "1" && !env.ANTHROPIC_DEFAULT_OPUS_MODEL
+        ? current.unpinned : current.answer;
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...answer, ...served().answers?.[VERSION]?.[folder === ${JSON.stringify(claudeHome)} ? "own" : "added"] } } });
     } else if (message.type === "user") {
       fs.appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ text: JSON.stringify(message.message), key: key === undefined ? "absent" : key === ${JSON.stringify(KEY)} ? "saved" : "other", model, account: folder === ${JSON.stringify(claudeHome)} ? "own" : "added", process: process.pid }) + NL);
       const answer = () => {
@@ -332,6 +336,7 @@ async function openService(
     providerAccounts: accounts,
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
+      providerStateDirectory: join(userData, "provider-state"),
       apiKey: (provider) => (provider === "claude" ? key : null),
       accountKeys: { get: () => null, set: () => Effect.void },
       providerEnvironment: (provider) => (provider === "claude" ? variables : {}),
@@ -1284,6 +1289,36 @@ async function listsModels(label: string, service: Service, expected: readonly s
   const wanted = expected.toSorted().join();
   await waitFor(label, () => claudeModels(service).join() === wanted).catch(() => {});
   pass(label, claudeModels(service).join() === wanted, claudeModels(service));
+}
+
+async function pinnedOpus() {
+  writeSignIn("rt-pinned-opus");
+  const account = { ...FIRST_PARTY_ACCOUNT, subscriptionType: "Claude Team" };
+  const answer = (id: string) => ({
+    account,
+    models: [{ ...servedModels([id])[0], value: "opus" }, ...servedModels([SONNET])],
+  });
+  writeFileSync(servedFile, JSON.stringify({ answer: answer(OLDER_OPUS), unpinned: answer(OPUS) }));
+  const settings = join(claudeHome, "settings.json");
+  const file = { env: { DISABLE_TELEMETRY: "1", ANTHROPIC_DEFAULT_OPUS_MODEL: OLDER_OPUS } };
+  writeFileSync(settings, JSON.stringify(file));
+  let service = await openService("pinned-opus", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    await listsModels("A pinned alias keeps both reported Opus versions", service, [OLDER_OPUS, OPUS, SONNET]);
+    await service.create("Explicit", "PINNED-EXPLICIT", OPUS);
+    const sent = turnsWith("PINNED-EXPLICIT").map((turn) => turn.model);
+    pass("The other version runs by ID even when opus is pinned", sent.join() === OPUS, sent);
+    assert.equal(readFileSync(settings, "utf8"), JSON.stringify(file));
+    await service.close();
+    writeFileSync(settings, JSON.stringify({ ...file, availableModels: [OLDER_OPUS, SONNET] }));
+    service = await openService("restricted-opus", null);
+    await runCauseEffect(service.agents.initialize());
+    await listsModels("A model allowlist prevents expanding the pinned list", service, [OLDER_OPUS, SONNET]);
+  } finally {
+    await service.close();
+    await rm(settings, { force: true });
+  }
 }
 
 async function opusOnProPlan() {
@@ -2413,6 +2448,7 @@ try {
   await refusedTokenSetting();
   await refusedSettingsFile();
   await otherRefusals();
+  await pinnedOpus();
   await opusOnProPlan();
   await plansWithTheirOwnList();
   await addedAccountModels();
