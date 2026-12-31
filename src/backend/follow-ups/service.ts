@@ -46,8 +46,8 @@ import {
 import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
+  closedObjects,
   closesByReference,
-  closingStatements,
   compactMail,
   highPriority,
   mailVersion,
@@ -368,7 +368,7 @@ export class FollowUps implements RoutineDueSource {
           senders.includes(sender ?? SIGNED_OUT_CHANNEL_MEMBER_ID) && !separateReferences(evidence, text) ? [text] : [],
         );
         const closes = (text: string) =>
-          closesByReference(text) || closingStatements(text).some((sentence) => mentionsPlan(title, sentence));
+          closesByReference(text) || closedObjects(text).some((object) => mentionsPlan(title, object));
         if (texts.some(closes)) return "closing";
         return texts.some((text) => mentionsPlan(title, text)) ? "related" : "other";
       },

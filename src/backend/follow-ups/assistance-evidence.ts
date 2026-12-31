@@ -513,14 +513,20 @@ const closingNote =
   /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:never ?mind\b|(?:cancel|forget|scratch) (?:it|that|this)\b|(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|did|done|finished|handled|paid|signed|submitted|completed) (?:it|that|this)\b|(?:it|that|this)(?:['’]s| is| was| has been) (?:already |now )?(?:sent|done|finished|handled|paid|signed|submitted|completed|cancell?ed)\b)(?:[\s,.!]+(?:already|now|today|yesterday|thanks|thank you))*[\s.!]*$/iu;
 
 const closingStatement =
-  /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|did|done|finished|handled|paid|signed|submitted|completed|delivered|cancell?ed|shared|posted)\b/iu;
+  /^\s*(?:(?:ok|okay|actually|sorry|thanks|thank you)[\s,.!]+)*(?:I|we)(?:['’]ve| have)? (?:already |just )?(?:sent|finished|handled|paid|signed|submitted|completed|delivered|cancell?ed)(?: off)? (?:(?:the|my|our|your|this|that) )?(\S+(?: \S+)?)/iu;
+const unfinished = /\b(?:half|parts?|partly|most|mostly|almost|nearly|some|first|draft|version|but|except|only)\b/iu;
 
 export function closesByReference(text: string) {
   return closingNote.test(text);
 }
 
-export function closingStatements(text: string) {
-  return text.split(/(?<=[.!?])\s+|\n+/u).filter((sentence) => closingStatement.test(sentence));
+export function closedObjects(text: string) {
+  return text.split(/(?<=[.!?])\s+|\n+/u).flatMap((sentence) => {
+    const object = closingStatement.exec(sentence)?.[1];
+    return object && !rejected.test(sentence) && !unfinished.test(sentence) && !sentence.trim().endsWith("?")
+      ? [object]
+      : [];
+  });
 }
 
 export function withdrawsApproval(text: string) {

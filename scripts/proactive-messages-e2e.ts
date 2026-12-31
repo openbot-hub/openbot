@@ -657,6 +657,8 @@ try {
 
     for (const [name, work, alertAt] of [
       ["change", "Move the quote to tomorrow.", "10:50"],
+      ["not-sent", "I did not send the quote yet, please draft it.", "10:50"],
+      ["half", "I finished half of the quote.", "10:50"],
       ["chinese", "我需要你把首页的标题改大一点，然后把数据库迁移到新的服务器", "10:30"],
       ["japanese", "ログインページのデザインを修正してください", "10:30"],
     ] as const) {
