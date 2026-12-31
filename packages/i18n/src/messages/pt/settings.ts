@@ -1029,7 +1029,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "O Bark reconhece só inglês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "O Parakeet Unified reconhece só inglês. A opção automática usa o Parakeet TDT ({automaticSize}). O tailandês usa o TinyASR ({thaiSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
+    "O Parakeet Unified reconhece só inglês. A opção automática usa o Parakeet Ultra ({automaticSize}). O tailandês usa o TinyASR ({thaiSize}). O chinês e o cantonês usam o Qwen3-ASR ({chineseSize}), que detecta sozinho o idioma. Os outros idiomas usam o Whisper large-v3 turbo ({size}). Ambos só mostram o texto depois que você para.",
   "settings.voice.language.automatic": "Automático",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1192,6 +1192,34 @@ export const messages = {
     "Mais rápido. Download pequeno por idioma, em 65 idiomas. Detecta o idioma falado sozinho, ou você pode escolher um.",
   "settings.voice.model.parakeetUltra.description":
     "Menos erros que o Parakeet TDT, nos mesmos 25 idiomas europeus. Detecta sozinho o idioma falado.",
+  "settings.voice.model.parakeetUltraNudge.title": "Mais precisão com o Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description":
+    "Menos erros de ditado em inglês e em 24 idiomas europeus ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "Já está neste computador. Menos erros de ditado em inglês e em 24 idiomas europeus.",
+  "settings.voice.model.upgrade.newerTitle": "Atualizar para {name}",
+  "settings.voice.model.upgrade.newerDescription": "Menos erros nos mesmos 25 idiomas europeus ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Já está neste computador. Menos erros nos mesmos 25 idiomas europeus.",
+  "settings.voice.model.upgrade.betterTitle": "Mais precisão com {name}",
+  "settings.voice.model.upgrade.betterDescription": "Muito menos erros de ditado para os seus idiomas ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Já está neste computador. Muito menos erros de ditado para os seus idiomas.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Mudar para {name} para os seus idiomas",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "O modelo atual não oferece suporte a todos os seus idiomas ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "Já está neste computador. Oferece suporte a todos os seus idiomas.",
+  "settings.voice.model.upgrade.retiredTitle": "Mudar do modelo descontinuado para {name}",
+  "settings.voice.model.upgrade.retiredDescription":
+    "O modelo atual foi descontinuado. {name} comete menos erros ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "Já está neste computador. O modelo atual foi descontinuado.",
+  "settings.voice.autoUpdate.title": "Atualizações automáticas de modelos",
+  "settings.voice.autoUpdate.description":
+    "Baixar e atualizar automaticamente os modelos de reconhecimento de fala e pacotes de idiomas recomendados quando você usa a configuração padrão.",
+  "settings.voice.speech.autoUpdate.title": "Atualizações automáticas de modelos",
+  "settings.voice.speech.autoUpdate.description":
+    "Baixar e atualizar automaticamente o modelo recomendado de voz de resposta quando você usa a configuração padrão.",
   "settings.voice.model.qwen.description":
     "Mais lento. 30 idiomas, também chinês misturado com inglês. Detecta sozinho o idioma falado.",
   "settings.voice.model.senseVoice.description": "Rápido. Chinês, cantonês, japonês, coreano e inglês.",

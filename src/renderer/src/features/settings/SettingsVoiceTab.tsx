@@ -22,6 +22,7 @@ import {
   VOICE_TURN_PAUSE_LIMITS,
   VOICE_TURN_PAUSES,
   type VoiceModelId,
+  voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
 import { serverAddressHost, shortVoiceServerModel } from "@openbot/contracts/voice-server";
 import {
@@ -62,7 +63,7 @@ import { ChoiceSegments, type ModelState, VoiceModelCard, VoiceModelSheet } from
 import { type ModelDownload, ModelDownloadToasts, VoiceKeyRow } from "./VoiceModelRow";
 import { VoiceServerDialog } from "./VoiceServerDialog";
 import { type ModelKind, SPEAK_MODELS, SPEECH_VOICE_OPTIONS } from "./voice-model-catalog";
-import { useVoiceLanguageState } from "./voice-settings-shared";
+import { useVoiceLanguageState, VoiceModelUpgradeBanner } from "./voice-settings-shared";
 
 type LiveVoiceChoice = CodexLiveVoice | "automatic";
 
@@ -217,6 +218,11 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     languageLocked,
     chooseLanguage,
     tinyAsrControls,
+    suggestedUpgrade,
+    suggestedUpgradeReady,
+    applySuggestedUpgrade,
+    dismissSuggestedUpgrade,
+    autoUpdateEnabled,
   } = useVoiceLanguageState(() => props.store);
   const serverSpeaks = () => server()?.routes.speech === true;
   const serverSpeakNote = () => {
@@ -227,6 +233,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   };
 
   const speech = () => props.store.state.speech;
+  const speechAutoUpdateEnabled = () => {
+    const saved = speech().settings;
+    return saved ? voiceAutoUpdateEnabled(saved) : true;
+  };
   const geminiLiveKeyKnown = () => Boolean(speech().settings?.geminiLive) && props.store.state.geminiLiveKey !== null;
   const elevenLabsKeySaved = () => props.store.state.statuses[ELEVENLABS_VOICE_MODEL_ID]?.phase === "ready";
   const cloudProvider = (): DictationKeyProvider | undefined => {
@@ -357,6 +367,18 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
 
   return (
     <>
+      <Show when={suggestedUpgrade()}>
+        {(upgrade) => (
+          <VoiceModelUpgradeBanner
+            upgrade={upgrade()}
+            ready={suggestedUpgradeReady()}
+            disabled={!settings()}
+            class="voice-upgrade-banner-top"
+            onSwitch={() => applySuggestedUpgrade(upgrade())}
+            onDismiss={() => dismissSuggestedUpgrade(upgrade())}
+          />
+        )}
+      </Show>
       <div class="voice-model-cards">
         <div data-settings-row="settings.voice.recognition.title">
           <VoiceModelCard
@@ -446,6 +468,16 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
             mount={props.selectMount}
             onChoose={chooseLanguage}
           />
+          <Show when={!serverDictates()}>
+            <SwitchField
+              data-settings-row="settings.voice.autoUpdate.title"
+              checked={autoUpdateEnabled()}
+              disabled={!settings()}
+              onChange={(checked) => props.store.setAutoUpdateModel(checked)}
+              label={t("settings.voice.autoUpdate.title")}
+              description={t("settings.voice.autoUpdate.description")}
+            />
+          </Show>
           <Show when={cloudProvider()} keyed>
             {(provider) => (
               <VoiceKeyRow
@@ -496,6 +528,16 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               {speech().listening ? t("settings.voice.speech.voice.stop") : t("settings.voice.speech.voice.listen")}
             </Button>
           </SpeechSettingsRows>
+          <Show when={!serverSpeaks()}>
+            <SwitchField
+              data-settings-row="settings.voice.speech.autoUpdate.title"
+              checked={speechAutoUpdateEnabled()}
+              disabled={!speech().settings}
+              onChange={(checked) => props.store.setSpeechAutoUpdateModel(checked)}
+              label={t("settings.voice.speech.autoUpdate.title")}
+              description={t("settings.voice.speech.autoUpdate.description")}
+            />
+          </Show>
           <Show when={speechCloud()?.provider} keyed>
             {(provider) => (
               <VoiceKeyRow

@@ -1002,7 +1002,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). תאית משתמשת ב-TinyASR ({thaiSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
+    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet Ultra ({automaticSize}). תאית משתמשת ב-TinyASR ({thaiSize}). סינית וקנטונזית משתמשות ב-Qwen3-ASR ({chineseSize}), שמזהה בעצמו את השפה. שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}). שניהם מציגים את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1186,6 +1186,28 @@ export const messages = {
     "המהיר ביותר. הורדה קטנה לכל שפה, ב-65 שפות. מזהה את השפה המדוברת בעצמו, או שאפשר לבחור שפה.",
   "settings.voice.model.parakeetUltra.description":
     "פחות שגיאות מ-Parakeet TDT, באותן 25 שפות אירופיות. מזהה בעצמו את השפה המדוברת.",
+  "settings.voice.model.parakeetUltraNudge.title": "דיוק גבוה יותר עם Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description": "פחות שגיאות הכתבה באנגלית וב-24 שפות אירופיות ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "כבר נמצא במחשב הזה. פחות שגיאות הכתבה באנגלית וב-24 שפות אירופיות.",
+  "settings.voice.model.upgrade.newerTitle": "עדכון אל {name}",
+  "settings.voice.model.upgrade.newerDescription": "פחות שגיאות באותן 25 שפות אירופיות ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription": "כבר נמצא במחשב הזה. פחות שגיאות באותן 25 שפות אירופיות.",
+  "settings.voice.model.upgrade.betterTitle": "דיוק טוב יותר עם {name}",
+  "settings.voice.model.upgrade.betterDescription": "הרבה פחות שגיאות הכתבה בשפות שלך ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription": "כבר נמצא במחשב הזה. הרבה פחות שגיאות הכתבה בשפות שלך.",
+  "settings.voice.model.upgrade.unsupportedTitle": "מעבר אל {name} עבור השפות שלך",
+  "settings.voice.model.upgrade.unsupportedDescription": "המודל הנוכחי אינו תומך בכל השפות שלך ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "כבר נמצא במחשב הזה. תומך בכל השפות שלך.",
+  "settings.voice.model.upgrade.retiredTitle": "מעבר מהמודל שהוצא משימוש אל {name}",
+  "settings.voice.model.upgrade.retiredDescription": "המודל הנוכחי הוצא משימוש. ל-{name} יש פחות שגיאות ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "כבר נמצא במחשב הזה. המודל הנוכחי הוצא משימוש.",
+  "settings.voice.autoUpdate.title": "עדכון אוטומטי של מודלים",
+  "settings.voice.autoUpdate.description":
+    "הורדה ועדכון אוטומטיים של מודלי זיהוי דיבור וחבילות שפה מומלצים בעת שימוש בהגדרות ברירת המחדל.",
+  "settings.voice.speech.autoUpdate.title": "עדכון אוטומטי של מודלים",
+  "settings.voice.speech.autoUpdate.description":
+    "הורדה ועדכון אוטומטיים של המודל המומלץ לקול תשובה בעת שימוש בהגדרות ברירת המחדל.",
   "settings.voice.model.qwen.description": "איטי יותר. 30 שפות, גם סינית מעורבת באנגלית. מזהה בעצמו את השפה המדוברת.",
   "settings.voice.model.senseVoice.description": "מהיר. סינית, קנטונזית, יפנית, קוריאנית ואנגלית.",
   "settings.voice.model.zipformerThai.description": "מהיר. תאית בלבד. הורדה קטנה.",

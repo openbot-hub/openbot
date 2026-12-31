@@ -4,7 +4,7 @@ import { appendFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { agentProviderName, type ProviderAccountState } from "@openbot/contracts/ipc";
+import { type AgentEvent, agentProviderName, type ProviderAccountState } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
@@ -341,6 +341,79 @@ export async function checkProviderAccountReload(): Promise<void> {
     await rm(join(refusedUsage.home(codexSecondary), "usage-refused"));
     results.push({ name: "a background check whose usage read fails keeps the account connected", passed: true });
     await stop(runtime);
+    runtime = undefined;
+
+    const pushing = await loadAccounts();
+    const pushRuntime = createRuntime(pushing);
+    runtime = pushRuntime;
+    let pushSkewMs = 0;
+    Date.now = () => realNow() + pushSkewMs;
+    await runCauseEffect(pushRuntime.start());
+    await waitForAccounts(pushRuntime, "connected");
+    const claudeAccount = pushing.list("claude")[0];
+    assert.ok(claudeAccount);
+    const claudeRows = async () =>
+      (await runCauseEffect(pushRuntime.usage())).limits
+        .filter((limit) => limit.id === "claude")
+        .sort((left, right) => Number(left.accountId !== undefined) - Number(right.accountId !== undefined))
+        .map((limit) => [limit.accountId ?? "default", limit.primary?.usedPercent, limit.secondary?.usedPercent]);
+    const ownClient = await runCauseEffect(pushRuntime.ensureAgentClient({ ...agent, provider: "claude" }));
+    const addedAgent = { ...agent, provider: "claude", providerAccountId: claudeAccount.id } as const;
+    const addedClient = await runCauseEffect(pushRuntime.ensureAgentClient(addedAgent));
+    const replyLimits = (session: number, weekly: number) => {
+      const resetsAt = (minutes: number) => Math.floor((Date.now() + minutes * MINUTE) / 1_000);
+      const primary = { usedPercent: session, windowDurationMins: 300, resetsAt: resetsAt(120) };
+      const secondary = { usedPercent: weekly, windowDurationMins: 10_080, resetsAt: resetsAt(4 * 24 * 60) };
+      return { rateLimits: { limitId: "claude", primary, secondary } };
+    };
+    assert.deepEqual(await claudeRows(), [], "A setup-token account has no usage before its first reply.");
+    const pushedAccounts: Array<string | undefined> = [];
+    const notePushed = (event: AgentEvent) => {
+      if (event.type === "usage-changed") pushedAccounts.push(...event.usage.limits.map((limit) => limit.accountId));
+    };
+    changes.on("status", notePushed);
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(33, 59));
+    assert.deepEqual(pushedAccounts, [claudeAccount.id], "The clients hear about the added account only.");
+    changes.off("status", notePushed);
+    assert.deepEqual(await claudeRows(), [[claudeAccount.id, 33, 59]], "A reply gives its limits to its own account.");
+    pushRuntime.applyPushedUsage(ownClient, replyLimits(20, 40));
+    const bothAccounts = [
+      ["default", 20, 40],
+      [claudeAccount.id, 33, 59],
+    ];
+    assert.deepEqual(await claudeRows(), bothAccounts);
+    pushSkewMs += 5 * MINUTE;
+    assert.deepEqual(await claudeRows(), bothAccounts, "A later read with no plan usage keeps the limits of a reply.");
+    assert.deepEqual(await claudeRows(), bothAccounts);
+    pushSkewMs += 3 * 60 * MINUTE;
+    assert.deepEqual([await claudeRows(), await claudeRows()], [[], []], "Limits whose window reset do not stay.");
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(4, 60));
+    assert.deepEqual(await claudeRows(), [[claudeAccount.id, 4, 60]], "The next reply gives new limits.");
+    pushSkewMs += 3 * 60 * MINUTE;
+    claudeUsageRefused = true;
+    const failedRow = [claudeAccount.id, undefined, undefined];
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "A read that fails shows the failure.");
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(8, 61));
+    assert.deepEqual((await claudeRows()).at(-1), [claudeAccount.id, 8, 61], "A reply shows during a failed read.");
+    pushSkewMs += 121 * MINUTE;
+    assert.deepEqual((await claudeRows()).at(-1), failedRow, "The failure shows again after the window reset.");
+    claudeUsageRefused = false;
+    claudeUsageResetsAt = Date.now() + 60 * MINUTE;
+    pushRuntime.recheckAfterWake();
+    assert.deepEqual(
+      (await claudeRows()).at(-1),
+      [claudeAccount.id, 20, undefined],
+      "A real reading replaces a reply.",
+    );
+    claudeUsageResetsAt = null;
+    pushRuntime.applyPushedUsage(addedClient, replyLimits(12, 62));
+    pushSkewMs += 5 * MINUTE;
+    const changedSignIn = [await claudeRows(), await claudeRows()].map((rows) => rows.at(-1));
+    const changedLimits = [claudeAccount.id, 12, 62];
+    assert.deepEqual(changedSignIn, [changedLimits, changedLimits], "A sign-in that becomes a token keeps its limits.");
+    results.push({ name: "limits in a Claude reply show on the added account that sent it", passed: true });
+    Date.now = realNow;
+    await stop(pushRuntime);
     runtime = undefined;
 
     const sleeping = await loadAccounts();

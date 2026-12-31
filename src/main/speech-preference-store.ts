@@ -60,6 +60,7 @@ export class SpeechPreferenceStore {
                 turnPauseMs: isVoiceTurnPause(parsed.turnPauseMs)
                   ? parsed.turnPauseMs
                   : DEFAULT_SPEECH_SETTINGS.turnPauseMs,
+                ...(parsed.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
               }
             : null,
         ),
@@ -89,6 +90,7 @@ export class SpeechPreferenceStore {
       geminiLive: input.geminiLive,
       smartTurn: input.smartTurn,
       turnPauseMs: input.turnPauseMs,
+      ...(input.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
     };
     yield* this.#writes.withPermit(
       Effect.uninterruptible(

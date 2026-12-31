@@ -1091,7 +1091,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet Ultra ({automaticSize}). وتستخدم التايلاندية TinyASR ({thaiSize}). وتستخدم الصينية والكانتونية Qwen3-ASR ({chineseSize})، الذي يتعرّف على اللغة بنفسه. وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size}). ولا يُظهر كلاهما النص إلا بعد أن تتوقف.",
   "settings.voice.language.automatic": "تلقائي",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1276,6 +1276,29 @@ export const messages = {
     "الأسرع. تنزيل صغير لكل لغة، عبر 65 لغة. يكتشف اللغة المنطوقة تلقائيًا، أو يمكنك تحديد لغة.",
   "settings.voice.model.parakeetUltra.description":
     "أخطاء أقل من Parakeet TDT، في اللغات الأوروبية الـ25 نفسها. يتعرّف على اللغة المنطوقة بنفسه.",
+  "settings.voice.model.parakeetUltraNudge.title": "دقّة أعلى مع Parakeet Ultra",
+  "settings.voice.model.parakeetUltraNudge.description": "أخطاء إملاء أقل في الإنجليزية و24 لغة أوروبية ({size}).",
+  "settings.voice.model.parakeetUltraNudge.readyDescription":
+    "موجود بالفعل على هذا الحاسوب. أخطاء إملاء أقل في الإنجليزية و24 لغة أوروبية.",
+  "settings.voice.model.upgrade.newerTitle": "التحديث إلى {name}",
+  "settings.voice.model.upgrade.newerDescription": "أخطاء أقل في اللغات الأوروبية الـ25 نفسها ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "موجود بالفعل على هذا الحاسوب. أخطاء أقل في اللغات الأوروبية الـ25 نفسها.",
+  "settings.voice.model.upgrade.betterTitle": "دقّة أفضل مع {name}",
+  "settings.voice.model.upgrade.betterDescription": "أخطاء إملاء أقل بكثير للغاتك ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription": "موجود بالفعل على هذا الحاسوب. أخطاء إملاء أقل بكثير للغاتك.",
+  "settings.voice.model.upgrade.unsupportedTitle": "التبديل إلى {name} من أجل لغاتك",
+  "settings.voice.model.upgrade.unsupportedDescription": "لا يدعم النموذج الحالي كل لغاتك ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "موجود بالفعل على هذا الحاسوب. يدعم كل لغاتك.",
+  "settings.voice.model.upgrade.retiredTitle": "التبديل من النموذج المتقاعد إلى {name}",
+  "settings.voice.model.upgrade.retiredDescription": "تم إيقاف النموذج الحالي. لدى {name} أخطاء أقل ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "موجود بالفعل على هذا الحاسوب. تم إيقاف النموذج الحالي.",
+  "settings.voice.autoUpdate.title": "التحديث التلقائي للنماذج",
+  "settings.voice.autoUpdate.description":
+    "تنزيل وتحديث نماذج التعرّف على الكلام وحزم اللغات الموصى بها تلقائياً عند استخدام الإعداد الافتراضي.",
+  "settings.voice.speech.autoUpdate.title": "التحديث التلقائي للنماذج",
+  "settings.voice.speech.autoUpdate.description":
+    "تنزيل وتحديث نموذج صوت الرد الموصى به تلقائياً عند استخدام الإعداد الافتراضي.",
   "settings.voice.model.qwen.description":
     "أبطأ. 30 لغة، ومنها الصينية الممزوجة بالإنجليزية. يتعرّف على اللغة المنطوقة بنفسه.",
   "settings.voice.model.senseVoice.description": "سريع. الصينية والكانتونية واليابانية والكورية والإنجليزية.",

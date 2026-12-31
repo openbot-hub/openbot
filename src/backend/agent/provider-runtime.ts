@@ -5266,6 +5266,12 @@ export class ProviderRuntime implements ProviderPort {
 
   applyPushedUsage(source: AgentClient, params: unknown): void {
     const provider = source.provider;
+    const account = provider === "claude" ? this.#clientAccount(source) : null;
+    if (account) {
+      const accountPushed = pushedUsageLimit(provider, params);
+      if (accountPushed) this.#providerAccounts?.applyPushedUsage(account, source, accountPushed);
+      return;
+    }
     if (this.#clients.get(provider) !== source || this.#codexRoutesToOpenai.get(source)?.routesToOpenai === false)
       return;
     const pushed = pushedUsageLimit(provider, params);
