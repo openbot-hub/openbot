@@ -944,6 +944,11 @@ still applies. If a command expires or is cancelled before the launcher is ready
 it from the queue. The direct fallback cannot start it later. `bun run test:process-launcher` checks
 both launch paths and the last Pi response when another process holds the pipes open.
 
+While the process launcher has programs, OpenBot asks it for an answer every 10 s. After six checks
+with no answer, OpenBot stops these programs and that launcher, and the next program starts in a new
+one. Each message from the launcher counts as an answer. A late check starts the count again, so
+sleep or a stall of the main process does not look like a silent launcher.
+
 ### Work that a restart stops
 
 A stop of OpenBot ends the background work of each provider. `RestartStops`
