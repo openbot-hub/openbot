@@ -361,6 +361,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         onOpenSettings={props.onOpenSettings}
         onOpenChat={props.onOpenChat}
         selected={props.selected}
+        waitsFor={props.waitsFor}
       />
     ),
     SettingsPane: (props) => (

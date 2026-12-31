@@ -30,8 +30,11 @@ async function askTeammates(sessionId: string, requests: readonly (readonly [str
   if (!server?.url) return;
   for (const [recipient, text] of requests)
     await mcpRequest(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+      },
     });
 }
 
@@ -45,8 +48,11 @@ async function answerTwice(sessionId: string, text: string, finish: () => void):
   if (!server?.url) return;
   const answer = (result: string) =>
     mcpRequest(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+      },
     });
   await answer(FIRST_RESULT);
   whenReleased(() => void answer(SECOND_RESULT).then(finish));

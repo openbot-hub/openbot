@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Je bewerkt een bericht in de wachtrij. Sla de wijziging op of annuleer hem om het bericht te laten uitvoeren.",
   "composer.queueEdit.cancel": "Bewerking annuleren",
+  "composer.queueEdit.discardBody":
+    "Je bewerkt een ander bericht in de wachtrij. Je niet-opgeslagen wijzigingen aan dat bericht gaan verloren.",
   "composer.feedbackFix.body":
     "Melding #{number} wordt gecorrigeerd. Verstuur het verzoek, of annuleer om de melding te laten zoals hij is.",
   "composer.feedbackFix.cancel": "Annuleren",

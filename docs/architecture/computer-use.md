@@ -1354,12 +1354,15 @@ the driver stops waiting, but it cannot cancel the launch: the app can be open a
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
 twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
 after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
-started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
-both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+started stays open. The driver reads only the first line of the helper, and expects the process ID there
+(#46284, drivers 0.73.7 to 0.90.0). If that line is different or missing, the driver says `the standard-user
+launch helper exited with code 0x0 without a result`, also when the app is open, and `kill_app` then refuses
+that app. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+these three driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
 prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
 and `retryable: false`. When the tap changed a bare
 `.exe` name to another target, it sends the first call again only when the driver started nothing
-(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+(`launchStartedNothing`), so not after these messages. Other launch errors do not change. The text
 starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
 on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
 reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
@@ -1655,6 +1658,14 @@ answers stays the same. A Mac that asks for a password stays locked: the call th
 connection (another agent) during the wake waits for the same wake. Later calls under the same hold
 do not wait again. `scripts/computer-use-display-wake-e2e.ts` drives the real tap with a fake
 daemon and a fake lock state for these cases.
+
+A screen saver also marks the session as locked, also when the Mac needs no password, and `caffeinate -u`
+does not end it (trycua/cua#5482). Driver 0.87.0 still sent a desktop `hover`, which ended it. From 0.88.0 the
+driver checks the lock before each input and state read, so nothing ended the screen saver (#46584). So
+`wakeMacScreen` also posts one small `MouseMoved` pair to the HID event tap: some points to the side and back.
+It posts only when the session is locked and OpenBot has the Accessibility permission, with no prompt, click or
+key. A Mac that asks for a password then shows its password field and stays locked. Control Computer uses the
+same wake. An unlocked Mac gets no pointer move.
 
 Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 `CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
@@ -1954,6 +1965,13 @@ resuming a thread with Computer Use, OpenBot registers `computer_use` in the Cod
 configuration through `config/batchWrite`. The new entry contains only a placeholder command
 (`openbot-mcp`) and `enabled = false`. The write uses the user layer's version, and an existing entry is left unchanged.
 OpenBot does not save the driver socket, environment, or credentials in that entry.
+
+All Codex chats of an account share this file, and Codex merges it again with the settings of each
+open chat before a model request. An entry with both a `command` and a `url` stops the chat with
+"failed to load workspace requirements: invalid data". So the form of an entry depends only on the
+saved type of the server, never on the agent: a local server is always a `command`, and Codex starts
+it without OpenBot's paging relay. The form still changes when the user changes the saved type. A
+chat does not carry OpenBot's turned-off entries of servers that it does not use.
 
 The thread configuration enables the running driver and supplies its current command, arguments,
 and environment. It also carries the saved per-tool settings, including `set_value.approval_mode`.

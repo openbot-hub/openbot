@@ -3,6 +3,7 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("composer", {
   "composer.queueEdit.body": "You are editing a queued message. Save or cancel the edit to let it run.",
   "composer.queueEdit.cancel": "Cancel edit",
+  "composer.queueEdit.discardBody": "You are editing another queued message. Your unsaved changes to it will be lost.",
   "composer.feedbackFix.body": "Correcting report #{number}. Send the request, or cancel to keep the report as it is.",
   "composer.feedbackFix.cancel": "Cancel",
   "composer.providerWait.offlineTitle": "No internet connection",

@@ -627,6 +627,7 @@ const {
   forwardVoiceLiveEvent,
   forwardGeminiLiveEvent,
   forwardSpeechModelStatus,
+  forwardLocalSpeechModelStatus,
   forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardProviderRuntimeStatus,
@@ -1047,6 +1048,7 @@ async function registerIpcHandlers(
     crm,
     email,
     routineResults,
+    analytics,
   }: ApplicationServices,
   ipcHandlersModule?: Promise<typeof import("./ipc/all-ipc-handlers")> | null,
 ): Promise<void> {
@@ -1236,6 +1238,7 @@ async function registerIpcHandlers(
         process.platform === "darwin" && systemPreferences.getMediaAccessStatus("screen") === "granted",
       openExternal: (url) => shell.openExternal(url),
       permissionHelp: computerUsePermissionHelp,
+      onPermissionReset: (report) => analytics.handlePermissionReset(report),
     }),
     ...macAutomationIpcHandlers({ platform: process.platform }),
     ...backgroundProcessIpcHandlers({
@@ -2071,6 +2074,7 @@ if (!hasSingleInstanceLock) {
         forwardVoiceModelStatus,
         forwardVoiceStreamTranscript,
         forwardSpeechModelStatus,
+        forwardLocalSpeechModelStatus,
         forwardGameEngineStatus,
         forwardVoiceServerSettings,
         forwardWorkflowNotice,
@@ -2273,6 +2277,8 @@ if (!hasSingleInstanceLock) {
         onRequest: (report) => built.analytics.handleGlideRequest(report),
       });
       if (stopGlideAnalytics) teardown.push(0, "glide analytics listener", stopGlideAnalytics);
+      const stopWisperAnalytics = built.wisper?.onSession((report) => built.analytics.handleWisperSession(report));
+      if (stopWisperAnalytics) teardown.push(0, "wisper analytics listener", stopWisperAnalytics);
       host.on("changed", onHostChanged);
       if (!runsAsServer) {
         service.on("liveVoice", forwardVoiceLiveEvent);

@@ -572,6 +572,10 @@ export const messages = {
     "Wähle, ob du die Taste beim Sprechen gedrückt hältst oder einmal zum Starten und Stoppen drückst.",
   "settings.wisper.mode.hold": "Gedrückt halten",
   "settings.wisper.mode.toggle": "Einmal drücken",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wähle, über welches Mikrofon Wisper aufnimmt.",
+  "settings.wisper.inputDevice.systemDefault": "Systemstandard",
+  "settings.wisper.inputDevice.unavailable": "Nicht verfügbares Mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofon warm halten",
   "settings.wisper.keepMicWarm.description":
     "Hält die Audioaufnahme mit kurzem Vorpuffer bereit, damit dein erstes Wort nie abgeschnitten wird.",
@@ -1068,6 +1072,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Der API-Schlüssel konnte nicht entfernt werden. Versuche es erneut.",
   "settings.voice.speech.section": "Gesprochene Antworten",
   "settings.voice.speech.model.description": "Liest Antworten auf diesem Computer vor, in 31 Sprachen.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Schnelle lokale Stimme in 14 Sprachen, darunter Chinesisch, Persisch und Arabisch.",
+  "settings.voice.speech.model.pokka.description":
+    "Hochwertigere lokale Stimme in 24 Sprachen, darunter Chinesisch, Kantonesisch, Persisch und Thailändisch.",
   "settings.voice.speech.readReplies.title": "Antworten vorlesen",
   "settings.voice.speech.readReplies.description":
     "Wenn du eine Nachricht diktierst, wird die Antwort vorgelesen. Diktiere erneut, um sie zu stoppen.",

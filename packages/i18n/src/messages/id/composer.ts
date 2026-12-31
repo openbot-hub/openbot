@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Anda sedang mengedit pesan dalam antrean. Simpan atau batalkan pengeditan agar pesan dapat diproses.",
   "composer.queueEdit.cancel": "Batalkan edit",
+  "composer.queueEdit.discardBody":
+    "Anda sedang mengedit pesan lain dalam antrean. Perubahan yang belum disimpan pada pesan itu akan hilang.",
   "composer.feedbackFix.body":
     "Mengoreksi laporan #{number}. Kirim permintaan atau batalkan agar laporan tetap seperti semula.",
   "composer.feedbackFix.cancel": "Batal",

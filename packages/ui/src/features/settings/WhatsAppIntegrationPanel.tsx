@@ -589,6 +589,11 @@ function SendersSection(props: {
                 <ItemDescription>
                   {sender().kind === "group" ? t("connector.whatsapp.senderGroup") : phoneNumber(sender().id)}
                 </ItemDescription>
+                <Show when={sender().kind === "group" && sender().everyMessage && !sender().readOnly}>
+                  <ItemDescription class="whatsapp-every-message">
+                    {t("connector.whatsapp.everyMessageDetail")}
+                  </ItemDescription>
+                </Show>
               </ItemContent>
               <ItemActions>
                 <Show when={sender().readOnly !== undefined}>

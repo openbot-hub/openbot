@@ -91,6 +91,10 @@ extraResources:
     to: licenses/Telegram-TinyASR-LICENSE
   - from: build/licenses/Supertone-Supertonic-3-LICENSE
     to: licenses/Supertone-Supertonic-3-LICENSE
+  - from: build/licenses/Pokka-LICENSE
+    to: licenses/Pokka-LICENSE
+  - from: build/licenses/Pokka-THIRD-PARTY-NOTICES
+    to: licenses/Pokka-THIRD-PARTY-NOTICES
   - from: build/licenses/Godot-LICENSE
     to: licenses/Godot-LICENSE
 directories:

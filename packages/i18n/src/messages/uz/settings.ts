@@ -574,6 +574,10 @@ export const messages = {
     "Gapirayotganda tugmani bosib turish yoki boshlash va toʻxtatish uchun bir marta bosishni tanlang.",
   "settings.wisper.mode.hold": "Gapirish uchun bosib turish",
   "settings.wisper.mode.toggle": "Yoqish-oʻchirish uchun bosish",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wisper qaysi mikrofondan yozishini tanlang.",
+  "settings.wisper.inputDevice.systemDefault": "Tizim standarti",
+  "settings.wisper.inputDevice.unavailable": "Mavjud boʻlmagan mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofonni tayyor tutish",
   "settings.wisper.keepMicWarm.description":
     "Birinchi soʻzingiz kesilib qolmasligi uchun qisqa oldindan yozuv buferi bilan ovoz yozishni tayyor holda saqlash.",
@@ -1086,6 +1090,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Ovozli javoblarni ovoz serveringiz yaratadi.",
   "settings.voice.speech.section": "Ovozli javoblar",
   "settings.voice.speech.model.description": "Javoblarni ushbu kompyuterda 31 tilda ovoz chiqarib oʻqiydi.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Xitoy, fors va arab tillarini oʻz ichiga olgan 14 tilda tezkor mahalliy ovoz.",
+  "settings.voice.speech.model.pokka.description":
+    "Xitoy, kanton, fors va tay tillarini oʻz ichiga olgan 24 tilda yuqori sifatli mahalliy ovoz.",
   "settings.voice.speech.readReplies.title": "Javoblarni ovoz chiqarib oʻqish",
   "settings.voice.speech.readReplies.description":
     "Xabarni ovoz bilan kiritganingizda javob ovoz chiqarib oʻqiladi. Toʻxtatish uchun yana ovozli kiritishni boshlang.",

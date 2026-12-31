@@ -49,6 +49,15 @@ const threadRows = Effect.fn("EmailGmail.thread")(function* (
   );
 });
 
+export const gmailLabels = Effect.fn("EmailGmail.labels")(function* (session: ImapSession, ref: EmailMessageRef) {
+  return yield* session.withMailbox(ref.folderPath, () =>
+    session.call(async (client) => {
+      const [message] = await client.fetchAll([ref.uid], { uid: true, labels: true }, { uid: true });
+      return message?.labels ?? null;
+    }),
+  );
+});
+
 export const gmailConversationRefs = Effect.fn("EmailGmail.conversationRefs")(function* (
   session: ImapSession,
   list: FolderList,

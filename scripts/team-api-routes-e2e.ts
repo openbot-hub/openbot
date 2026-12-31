@@ -3195,7 +3195,7 @@ const fakeAgents: TeamApiAgents = {
     if (input.taskId === "task-busy")
       return agentFailure(
         "compact task context",
-        new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext")),
+        new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext")),
       );
     return Effect.void;
   },
@@ -3658,14 +3658,16 @@ const mailbox: TeamApiMailbox = {
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"
-        ? { path: attachmentPath, mimeType: "text/plain", name: "report one.txt" }
+        ? { path: attachmentPath, mimeType: "text/plain", name: "$report's one.txt" }
         : id === "att-picture"
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
             : id === "att-video" || id === "att-video-no-picture"
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
-              : null,
+              : id === "att-asar"
+                ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+                : null,
     ),
 };
 
@@ -11890,7 +11892,7 @@ try {
     });
     check(
       "a refused compaction gets 409 with the host's sentence",
-      errorIs(busy, 409, sourceText("error.agent.waitBeforeCompactContext")),
+      errorIs(busy, 409, sourceText("error.agent.stopBeforeCompactContext")),
       summary(busy),
     );
     const missing = await call("POST", CONTEXT_COMPACT_ROUTES.compact, {
@@ -27721,12 +27723,19 @@ try {
     );
     const download = await call("GET", TEAM_API_ROUTES.attachment("att-1"), { token: bobToken });
     check(
-      "an attachment download gives the bytes, the MIME type and an encoded file name",
+      "an attachment download gives the bytes, the MIME type and the encoded name that the user sees, not the name on the disk",
       download.status === 200 &&
         download.text === attachmentBytes &&
         download.headers.get("content-type") === "text/plain" &&
-        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''report%20one.txt",
+        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%27s%20one.txt",
       { status: download.status, headers: Object.fromEntries(download.headers) },
+    );
+    const archive = await call("GET", TEAM_API_ROUTES.attachment("att-asar"), { token: bobToken });
+    check(
+      "an .asar download has a name that a desktop client can write",
+      archive.status === 200 &&
+        archive.headers.get("content-disposition") === "attachment; filename*=UTF-8''app.asar_",
+      { status: archive.status, headers: Object.fromEntries(archive.headers) },
     );
     const ranged = await call("GET", attachmentRangePath("att-1", { start: 11, length: 5 }), { token: bobToken });
     check(

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PokkaFailure, synthesizeWithPokka } from "./pokka-native";
 import type { VoiceSpeechFailure, VoiceSpeechRequest, VoiceSpeechResponse } from "./voice-speech-protocol";
 
 const DENOISING_STEPS = 8;
@@ -178,6 +179,27 @@ function modelSpeed(language: string) {
 }
 
 async function speak(request: VoiceSpeechRequest): Promise<{ pcm: Uint8Array; sampleRate: number }> {
+  if (request.engine === "pokka") {
+    try {
+      const audio = synthesizeWithPokka({
+        libraryPath: request.addonPath,
+        modelDirectory: request.modelDirectory,
+        text: request.text,
+        language: request.language,
+        voiceId: request.voiceId ?? request.language,
+        variety: request.variety,
+        loadOnly: request.loadOnly,
+      });
+      if (request.loadOnly) return { pcm: new Uint8Array(0), sampleRate: 0 };
+      return {
+        pcm: toPcm(audio.samples, audio.sampleRate, request),
+        sampleRate: audio.sampleRate,
+      };
+    } catch (error) {
+      if (error instanceof PokkaFailure) throw new HostFailure(error.category);
+      throw new HostFailure("inference-failed");
+    }
+  }
   const { addon, tts } = await ttsFor(request);
   if (request.loadOnly) return { pcm: new Uint8Array(0), sampleRate: 0 };
   const fast = request.startOfVoiceReply || request.selectionSpeed === 2;
@@ -207,6 +229,8 @@ function isRequest(value: unknown): value is VoiceSpeechRequest {
     value !== null &&
     "id" in value &&
     typeof value.id === "number" &&
+    "engine" in value &&
+    (value.engine === "supertonic" || value.engine === "pokka") &&
     "addonPath" in value &&
     typeof value.addonPath === "string" &&
     "modelDirectory" in value &&
@@ -217,6 +241,8 @@ function isRequest(value: unknown): value is VoiceSpeechRequest {
     typeof value.language === "string" &&
     "speakerId" in value &&
     typeof value.speakerId === "number" &&
+    (!("voiceId" in value) || typeof value.voiceId === "string") &&
+    (!("variety" in value) || typeof value.variety === "string") &&
     "loadOnly" in value &&
     typeof value.loadOnly === "boolean" &&
     (!("startOfVoiceReply" in value) || typeof value.startOfVoiceReply === "boolean") &&

@@ -653,6 +653,8 @@ export const messages = defineMessages("error.provider", {
     "The model did not accept this chat, because its saved history has an empty message. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.duplicateToolResult":
     "The model did not accept this chat, because its saved history has two results for one tool call. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.incompleteToolCall":
+    "The model did not accept this chat, because a tool call in its saved history is not complete. OpenBot started a new {provider} session with the chat history. Try again.",
   "error.provider.codexHistoryItemMissing":
     "Codex could not continue this chat, because an item in its saved history is missing. OpenBot started a new Codex session with the chat history. Try again.",
   "error.provider.codexHistoryStepIncomplete":

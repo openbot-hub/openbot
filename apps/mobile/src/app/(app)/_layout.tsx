@@ -116,6 +116,8 @@ const WORKSPACE_PAGES = new Set([
   "server-library",
   "server-dashboard",
   "server-marketplace/index",
+  "server-marketplace/apps",
+  "server-marketplace/category",
   "remote-desktop/[serverId]",
   "browser/[agentId]",
 ]);
@@ -645,6 +647,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="dashboard-publish" options={formSheet([0.85])} />
         <Stack.Screen name="dashboard-icon" options={formSheet([0.6])} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/apps" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/category" options={largeTitlePage} />
         <Stack.Screen name="share" options={formSheet([0.85])} />
         <Stack.Screen name="plan-limits" options={formSheet([0.85])} />
         <Stack.Screen name="message-actions" options={formSheet([0.6])} />

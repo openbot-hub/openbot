@@ -209,6 +209,7 @@ import {
   GLIDE_USAGE_ID,
   type HostSharedInstructions,
   isAgentAnswer,
+  isAgentReport,
   isContextResetMarker,
   isCustomProviderHarness,
   isProviderEnvironmentProvider,
@@ -1702,11 +1703,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       busy: (id) => !!this.#conversation.workingSnapshot(id)?.activeTurnId || !!this.#mailbox.nextQueued(id),
       chatSenders: (agentId) => this.#mailbox.mainChatSenders(agentId),
-      spare: (id) =>
+      chatTexts: (agentId) => this.#mailbox.mainChatTexts(agentId),
+      spare: (id, besideWork) =>
         !this.#stopping &&
         this.#profileClients.hasSpare() &&
-        !this.#conversation.workingSnapshot(id)?.activeTurnId &&
-        !this.#mailbox.nextQueued(id),
+        (besideWork === true ||
+          (!this.#conversation.workingSnapshot(id)?.activeTurnId && !this.#mailbox.nextQueued(id))),
       redact: (text) => this.#mcp.redact(text),
       arm: () => this.#routineTimer.arm(),
       failed: () => logger.warn("Could not check follow-ups."),
@@ -2361,6 +2363,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       messagingThread: (threadId) => this.messaging.store.linkForThread(threadId) !== null,
       messagingRequestTurn: (agentId, turnId) => this.#mailbox.answersMessagingRequest(agentId, turnId),
+      channelRoutineTurn: (turnId) => {
+        const context = this.#mailbox.findDeliveryByTurn(turnId);
+        return context !== null && this.channels.runsRoutine(context.delivery.id);
+      },
       approvalChatThread: (agentId, threadId) =>
         this.messaging.store.linkForThread(threadId) ? (this.#store.get(agentId)?.threadId ?? threadId) : threadId,
       emit: (event) => {
@@ -3612,6 +3618,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
         restoreHandoff: (externalThreadId, sent, note) => this.#threads.restoreHandoff(externalThreadId, sent, note),
+        contextRemoved: (externalThreadId) => {
+          this.channels.contextRemoved(externalThreadId);
+          this.messaging.contextCompacted(externalThreadId);
+          this.#browser.contextCompacted?.(externalThreadId);
+        },
         forgetKeptToolPromises: (agentId, externalThreadId) => {
           Effect.runFork(
             this.#threads
@@ -3629,18 +3640,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         modelTextMask: () => this.#mcp.modelTextMask(),
         ...(options.finishCheck === true
           ? {
-              checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
-              checkRoutineReport: (agentId: string, input: RoutineReportCheckInput) =>
-                this.#checkRoutineReport(agentId, input),
-              skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
+              checkFinish: (agentId: string, taskId: string | null, input: FinishCheckInput) =>
+                this.#checkFinish(agentId, taskId, input),
+              checkRoutineReport: (agentId: string, taskId: string | null, input: RoutineReportCheckInput) =>
+                this.#checkRoutineReport(agentId, taskId, input),
+              skipsFinishCheck: (agentId: string, taskId: string | null) =>
+                this.#sideRequestsShareEndpointCache(agentId, taskId),
               repeatsSpokenPart: (deliveryId: string) =>
                 this.#liveVoiceRelayed.get(deliveryId)?.repeats === "sent-part",
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
               activeRoutines: (agentId: string) => this.#routines.workingRoutines(agentId),
-              checkRoutineRest: (agentId: string, input: RoutineRestCheckInput) =>
-                this.#checkRoutineRest(agentId, input),
-              checkUnclearMessage: (agentId: string, input: UnclearMessageCheckInput) =>
-                this.#checkUnclearMessage(agentId, input),
+              checkRoutineRest: (agentId: string, taskId: string | null, input: RoutineRestCheckInput) =>
+                this.#checkRoutineRest(agentId, taskId, input),
+              checkUnclearMessage: (agentId: string, taskId: string | null, input: UnclearMessageCheckInput) =>
+                this.#checkUnclearMessage(agentId, taskId, input),
             }
           : {}),
         awaitsChannelResult: (agentId, taskId, turnIds) =>
@@ -4050,6 +4063,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         namedAccountModels: (provider, accountId) => this.#namedAccountModels(provider, accountId),
         poolModel: (provider, model) => this.poolModel(provider, model),
         poolsAccount: (provider, accountId) => this.#providers.poolsAccount(provider, accountId),
+        offeredAccount: (choice) => this.#offeredAccount(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
@@ -4748,7 +4762,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#mailbox.taskBusy(agentId, taskId) ||
           this.#mailbox.queuedTaskMessages(agentId, taskId).length > 0,
         deleteThread: ({ agentId, taskId }, expired) =>
-          this.deleteTask({ agentId, taskId }, { keepFiles: true, onlyWhile: expired }),
+          this.deleteTask({ agentId, taskId }, { keepFiles: true, onlyWhile: expired, providerHistory: "keep" }),
         archiveMemory: (agentId, memoryId) => this.#memories.archive({ agentId, memoryId }),
         deleteMemory: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
         expireMessages: (input) => this.#messageDeletion.expire(input),
@@ -5617,7 +5631,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, toLifecycleFailed("ask side question")).bind(this);
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(
-    function* (this: AgentService, agentId: string, input: FinishCheckInput) {
+    function* (this: AgentService, agentId: string, taskId: string | null, input: FinishCheckInput) {
       const agent = this.#store.get(agentId);
       if (!agent) return null;
       const file = yield* promptInstructionsFile(agent.workspacePath, []);
@@ -5627,7 +5641,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? { agentInstructions: this.#mcp.redactModelText(file.text), agentInstructionsTruncated: file.truncated }
           : {}),
       });
-      const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
+      const answer = yield* this.#backgroundJson(agentId, taskId, "finish-check", prompt, () => true);
       if (!answer) return null;
       const result = yield* decodeFinishCheckResult(answer.json);
       const source = stepSource(result);
@@ -5650,9 +5664,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkRoutineRest = Effect.fn("AgentService.checkRoutineRest")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: RoutineRestCheckInput,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "finish-check", routineRestCheckPrompt(input), () => true);
+    const answer = yield* this.#backgroundJson(
+      agentId,
+      taskId,
+      "finish-check",
+      routineRestCheckPrompt(input),
+      () => true,
+    );
     if (!answer) return false;
     const result = yield* decodeRoutineRestCheckResult(answer.json);
     const doesRest = routineDoesRest(result);
@@ -5663,9 +5684,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkUnclearMessage = Effect.fn("AgentService.checkUnclearMessage")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: UnclearMessageCheckInput,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "finish-check", unclearMessageCheckPrompt(input), () => true);
+    const answer = yield* this.#backgroundJson(
+      agentId,
+      taskId,
+      "finish-check",
+      unclearMessageCheckPrompt(input),
+      () => true,
+    );
     if (!answer) return null;
     const result = yield* decodeUnclearMessageCheckResult(answer.json);
     logger.info("A message check answered.", { agentId, hasMistake: result.hasMistake, model: answer.modelId });
@@ -5675,10 +5703,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #checkRoutineReport = Effect.fn("AgentService.checkRoutineReport")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     input: RoutineReportCheckInput,
   ) {
     const answer = yield* this.#backgroundJson(
       agentId,
+      taskId,
       "routine-report-check",
       routineReportCheckPrompt(input),
       () => true,
@@ -5712,7 +5742,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     taskId: string,
     request: string,
   ) {
-    const answer = yield* this.#backgroundJson(agentId, "thread-title", threadTitlePrompt(request), () =>
+    const answer = yield* this.#backgroundJson(agentId, taskId, "thread-title", threadTitlePrompt(request), () =>
       this.#tasks.isNaming(taskId),
     );
     if (!answer) return null;
@@ -5723,11 +5753,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #backgroundJson = Effect.fn("AgentService.backgroundJson")(function* (
     this: AgentService,
     agentId: string,
+    taskId: string | null,
     kind: "finish-check" | "routine-report-check" | "thread-title",
     prompt: string,
     stillWanted: () => boolean,
   ) {
-    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const agent = this.#sideRequestAgent(agentId, taskId);
     if (!agent || this.#stopping) return null;
     yield* this.#providers.ensureProvider(agent.provider);
     const models = this.agentModels(agent);
@@ -5751,8 +5782,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return model.id === agent.model && this.#endpoints.isEndpointModel(model.id, model.provider);
   }
 
-  #sideRequestsShareEndpointCache(agentId: string): boolean {
+  #sideRequestAgent(agentId: string, taskId: string | null): AgentSummary | undefined {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const lane = this.#laneOfTask(taskId);
+    const run = agent && lane ? lane.models.lastRunAgent(agent, lane.key, lane.threadId) : agent;
+    return run && this.#takesSideRequests(run) ? run : agent;
+  }
+
+  #takesSideRequests(run: AgentSummary): boolean {
+    const model = checkModel(run, this.agentModels(run));
+    return model !== null && providerRunsToolless(run.provider) && !this.#sharesAgentEndpointCache(run, model);
+  }
+
+  #sideRequestsShareEndpointCache(agentId: string, taskId: string | null): boolean {
+    const agent = this.#sideRequestAgent(agentId, taskId);
     const model = agent && checkModel(agent, this.agentModels(agent));
     return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
   }
@@ -9206,7 +9249,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const externalThreadId = yield* lifecycleStep("compact agent context", () => {
       const externalSessionId = this.#mainChatSessionToCompact(agentId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
-        throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+        throw new ContextCompactRefusedError(this.#compactRefusal(this.#store.get(agentId)));
       return externalSessionId;
     });
     const start = yield* this.#compaction.request(agentId, externalThreadId);
@@ -9223,7 +9266,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.hasUnfinishedDeliveryOutsideTasks(agentId, this.#tasks.oneTurnAtATime(agentId)) ||
       this.#threads.mainContextBusy(agent)
     )
-      throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
+      throw new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext"));
     const session = agent.threadId ? this.#store.database.activeProviderSession(agent.threadId, agent.provider) : null;
     if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
     return session.externalSessionId;
@@ -9239,7 +9282,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const { agentId, threadId, externalSessionId } = this.#taskSessionToCompact(input);
       this.#conversation.bindThread(externalSessionId, agentId, threadId);
       if (!this.#compaction.reserve(agentId, externalSessionId, true))
-        throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+        throw new ContextCompactRefusedError(this.#compactRefusal(this.#agentOnThread(agentId, threadId)));
       return externalSessionId;
     });
     const start = yield* this.#compaction.request(input.agentId, externalThreadId);
@@ -9257,9 +9300,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.taskBusy(agent.id, task.taskId) ||
       (session && this.#compaction.heldThreads(agent.id).includes(session.externalSessionId))
     )
-      throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
+      throw new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext"));
     if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
     return { agentId: agent.id, threadId: task.threadId, externalSessionId: session.externalSessionId };
+  }
+
+  #compactRefusal(agent: AgentSummary | undefined): string {
+    return sourceText(
+      agent && this.#mayCompactOnRequest(agent) && !this.#providers.clientForAgent(agent)
+        ? "error.agent.compactProviderUnavailable"
+        : "error.agent.compactContextUnavailable",
+    );
   }
 
   readonly #startStoppedClientToCompact = Effect.fn("AgentService.startStoppedClientToCompact")(function* (
@@ -12055,7 +12106,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteTask = Effect.fn("AgentService.deleteTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
-    options: MessageRemovalOptions & { onlyWhile?: () => boolean } = {},
+    options: MessageRemovalOptions & { onlyWhile?: () => boolean; providerHistory?: ProviderHistoryChoice } = {},
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const requireAllowed = () => {
       if (options.onlyWhile?.() === false) throw new Error(sourceText("error.backend.threadStillRunning"));
@@ -12092,11 +12143,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.backend.threadStillRunning"));
     });
     yield* this.#forgetExecutionThread(task.threadId);
-    yield* lifecycleStep("delete task", () => {
+    const sessions = yield* lifecycleStep("delete task", () => {
       if (this.#mailbox.taskBusy(task.agentId, task.taskId))
         throw new Error(sourceText("error.backend.threadStillRunning"));
+      const recorded = this.#store.database.listProviderSessions(task.threadId);
       this.#tasks.delete(task);
+      return recorded.filter((session) => session.provider !== "codex");
     });
+    if (options.providerHistory !== "keep" && sessions.length > 0)
+      yield* this.#removal
+        .deleteChatHistory([{ agentId: task.agentId, sessions }])
+        .pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
     this.#messagePins.messagesDeleted(task.agentId);
     this.#browser.unshareThread(task.threadId);
     this.#drain.scheduleDrain(task.agentId);
@@ -12720,6 +12777,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
       return yield* notSteered("recipient-queues");
     }
+    if (
+      explain &&
+      !answersQuestion &&
+      this.#agentTurnRefusesComputer(agent.id, steerTurnId, task?.taskId ?? null, deliveryId)
+    ) {
+      yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
+      yield* this.#moveBeforeQueuedReports(agent.id, deliveryId);
+      return yield* notSteered("recipient-queues");
+    }
     const steer = this.#steerSentMessage(
       agent,
       snapshot.threadId ?? agent.threadId,
@@ -12934,14 +13000,48 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #agentTurnRefusesComputer(agentId: string, turnId: string, taskId: string | null, deliveryId: string): boolean {
+    const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    if (messageId === undefined || !this.#sharesComputer(this.#mailbox.senderMember(messageId)?.id)) return false;
+    return this.#turnDeliveries(agentId, turnId, taskId).some(
+      ({ delivery }) =>
+        isAgentReport(delivery) || (delivery.sender.kind === "agent" && delivery.sender.agentId !== agentId),
+    );
+  }
+
+  #moveBeforeQueuedReports(agentId: string, deliveryId: string): Effect.Effect<void> {
+    const lane = this.#mailbox.laneIdForDelivery(deliveryId);
+    const order = this.#mailbox.queuedDeliveryIds(agentId);
+    const from = order.indexOf(deliveryId);
+    let to = from;
+    for (let index = from - 1; index >= 0; index -= 1) {
+      const id = order[index];
+      if (id === undefined || this.#mailbox.laneIdForDelivery(id) !== lane) continue;
+      const delivery = this.#mailbox.getDelivery(id)?.delivery;
+      if (!delivery || !isAgentReport(delivery)) break;
+      to = index;
+    }
+    if (to === from) return Effect.void;
+    order.splice(to, 0, ...order.splice(from, 1));
+    return this.#mailbox
+      .reorderQueue(agentId, order)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not move a message before the waiting reports.", { agentId, error: failure.cause }),
+          ),
+        ),
+      );
+  }
+
   #personTurn(agentId: string, turnId: string, taskId: string | null): boolean {
     const deliveries = this.#turnDeliveries(agentId, turnId, taskId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(
-        ({ delivery }) =>
-          delivery.sender.kind === "user" && this.#sentByOwner(this.#mailbox.senderMember(delivery.messageId)?.id),
-      )
+      deliveries.every(({ delivery }) => {
+        const memberId = this.#mailbox.senderMember(delivery.messageId)?.id;
+        return delivery.sender.kind === "user" && (this.#sentByOwner(memberId) || this.#sharesComputer(memberId));
+      })
     );
   }
 
@@ -13775,6 +13875,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return memberId === undefined ? [] : (this.#clientComputer?.computers(memberId) ?? []);
   }
 
+  #sharesComputer(memberId: string | undefined): boolean {
+    return this.#sharedComputers(memberId).length > 0;
+  }
+
   #senderRole(memberId: string | undefined): TeamRole | null {
     return memberId === undefined ? null : (this.#personRole?.(memberId) ?? null);
   }
@@ -14060,7 +14164,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#skipStartedWelcome(event.agentId, event.threadId, event.turnId);
       this.#steerAfterTurnStart(event.agentId, event.threadId);
     }
-    if (event.type === "turn-completed") this.#sessionSettings?.turnCompleted(event.agentId);
+    if (event.type === "turn-completed") {
+      this.#sessionSettings?.turnCompleted(event.agentId);
+      if (!event.continues) this.followUps.turnEnded(event.agentId);
+    }
     const channelTurnChanged =
       (event.type === "turn-started" || event.type === "turn-completed") &&
       this.#conversation.channelForThread(event.threadId) !== null;

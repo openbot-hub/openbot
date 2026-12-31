@@ -343,7 +343,9 @@ owner or admin changes a Slack node (`route-workflows.ts`).
   an administrator armed verification for that routine within the last 5 minutes via
   `POST /v1/admin/events/routines/notion-verify` (gated on `events-v1` and advertised to clients via the
   optional `notionVerify: true` field on `POST /v1/admin/events/status`, because protocol 10 capability
-  lists are at their 256-name limit). When armed, the host
+  lists are at their 256-name limit). Notion signs the real handshake with the token that it delivers, so
+  Signal relays it as a signed request. While verification is armed, the host accepts such a body when its
+  signature matches the token in it. When armed, the host
   registers the token for redaction, saves it encrypted as the routine's signing secret, stops accepting
   further handshakes, and returns the token on admin polls until verification is cancelled, the secret
   changes, or 5 minutes pass after capture. Signed Notion

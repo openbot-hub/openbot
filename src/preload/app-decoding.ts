@@ -184,6 +184,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -783,6 +784,11 @@ export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
   return decodeList(value, "voice model status list", decodeVoiceModelStatus);
 }
 
+export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecoder(
+  isTinyAsrPackId,
+  "tinyasr pack list",
+);
+
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
   const { modelId, language, preferredLanguages } = decodeRecord(value, "voice settings");
   if (!isVoiceModelId(modelId) || !isVoiceLanguage(language)) throw new Error("Invalid voice settings.");
@@ -821,6 +827,10 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
     throw new Error("Invalid speech model status.");
   }
   return { modelId, phase, progress, message: nullableString(status, "message") };
+}
+
+export function decodeSpeechModelStatuses(value: unknown): SpeechModelStatus[] {
+  return decodeList(value, "speech model status list", decodeSpeechModelStatus);
 }
 
 export function decodeTurnProbability(value: unknown): number | null {
