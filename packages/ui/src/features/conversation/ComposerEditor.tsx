@@ -526,6 +526,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let lastReferences: EditorTagSources["references"] | undefined;
   let lastTokenText: EditorTagSources["text"] | undefined;
   let lastEmittedValue = "";
+  let lastShownContent = "";
+  let outsideEdits: MutationObserver | undefined;
   let lastFocusRequest = 0;
   let lastSkillPickerRequest = 0;
   let lastQuoteRequest = untrack(() => props.quoteRequest?.id ?? 0);
@@ -682,6 +684,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         if (mcpChanged) syncMcpTokens(editor, mcpServers, text.t);
         if (referencesChanged) syncReferenceTokens(editor, references, text.t);
       }
+      if (editorChanges) noteShownContent(serializeEditor(editor));
       if (selection) {
         restoreEditorSelection(editor, selection);
         scheduleCaretScroll();
@@ -799,9 +802,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     document.addEventListener("selectionchange", selectionChanged);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleCaretScroll);
     observer?.observe(editor);
+    outsideEdits = new MutationObserver(takeOutsideEdit);
+    outsideEdits.observe(editor, { characterData: true, childList: true, subtree: true });
     return () => {
       document.removeEventListener("selectionchange", selectionChanged);
       observer?.disconnect();
+      outsideEdits?.disconnect();
       if (caretFrame !== undefined) view?.cancelAnimationFrame(caretFrame);
     };
   });
@@ -817,15 +823,34 @@ export function ComposerEditor(props: ComposerEditorProps) {
     };
   }
 
+  function noteShownContent(content: string) {
+    lastShownContent = content;
+    outsideEdits?.takeRecords();
+  }
+
+  function takeOutsideEdit() {
+    if (!props.disabled && !isComposing) takeEditorInput();
+  }
+
+  function takeEditorInput() {
+    if (!editor || serializeEditor(editor) === lastShownContent) return;
+    emitValue();
+    savedCaret = readEditorSelection(editor)?.focus ?? savedCaret;
+    updateMention();
+  }
+
   function emitValue() {
     if (!editor) return;
     let value = serializeEditor(editor);
+    let shownContent = value;
     if (value.length > INPUT_LIMITS.messageText) {
       value = truncateComposerValue(value, INPUT_LIMITS.messageText);
       setAttachmentTooltip(null);
       renderEditorValue(editor, value, tagSources(), attachmentTokenActions);
       placeCaretAtEnd(editor);
+      shownContent = serializeEditor(editor);
     }
+    noteShownContent(shownContent);
     lastEmittedValue = value;
     props.onValueChange(value);
     scheduleCaretScroll();
@@ -1357,9 +1382,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         onFocus={ensureEditorSelection}
         onInput={() => {
           if (isEditCommandRunning()) return;
-          emitValue();
-          if (editor) savedCaret = readEditorSelection(editor)?.focus ?? savedCaret;
-          updateMention();
+          takeEditorInput();
         }}
         onClick={handleEditorClick}
         onKeyDown={handleKeyDown}
