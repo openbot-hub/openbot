@@ -353,4 +353,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Vlákno podagenta se nepodařilo spustit.",
   "error.agent.subagentDisconnected": "Poskytovatel podagenta se odpojil.",
   "error.agent.subagentFailed": "Podagent selhal.",
+  "error.agent.subagentNoAnswer": "Podagent skončil bez odpovědi. Část práce už mohl udělat.",
 } as const satisfies PartialTranslation<typeof source>;

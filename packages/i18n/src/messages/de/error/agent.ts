@@ -367,4 +367,6 @@ export const messages = {
   "error.agent.subagentStartFailed": "Der Subagent-Thread konnte nicht gestartet werden.",
   "error.agent.subagentDisconnected": "Die Verbindung zum Subagent-Anbieter wurde getrennt.",
   "error.agent.subagentFailed": "Der Subagent ist fehlgeschlagen.",
+  "error.agent.subagentNoAnswer":
+    "Der Subagent hat ohne Antwort aufgehört. Einen Teil der Arbeit hat er vielleicht schon erledigt.",
 } as const satisfies PartialTranslation<typeof source>;

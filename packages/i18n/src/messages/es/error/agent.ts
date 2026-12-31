@@ -346,4 +346,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "No se pudo iniciar el hilo del subagente.",
   "error.agent.subagentDisconnected": "Se desconectó el proveedor del subagente.",
   "error.agent.subagentFailed": "El subagente falló.",
+  "error.agent.subagentNoAnswer": "El subagente terminó sin respuesta. Es posible que ya haya hecho parte del trabajo.",
 } as const satisfies PartialTranslation<typeof source>;

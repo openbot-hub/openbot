@@ -337,4 +337,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Не удалось запустить ветку субагента.",
   "error.agent.subagentDisconnected": "Провайдер субагента отключился.",
   "error.agent.subagentFailed": "Ошибка субагента.",
+  "error.agent.subagentNoAnswer": "Субагент завершил работу без ответа. Возможно, часть работы уже сделана.",
 } as const satisfies PartialTranslation<typeof source>;

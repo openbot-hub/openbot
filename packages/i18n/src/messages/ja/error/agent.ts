@@ -354,4 +354,6 @@ export const messages = {
   "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
   "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
   "error.agent.subagentFailed": "サブエージェントに失敗しました。",
+  "error.agent.subagentNoAnswer":
+    "サブエージェントが回答なしで終了しました。作業の一部はすでに完了している可能性があります。",
 } as const satisfies PartialTranslation<typeof source>;

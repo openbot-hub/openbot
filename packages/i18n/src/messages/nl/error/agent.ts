@@ -361,4 +361,6 @@ export const messages = {
   "error.agent.subagentStartFailed": "De subagent-thread kon niet worden gestart.",
   "error.agent.subagentDisconnected": "De provider van de subagent is verbroken.",
   "error.agent.subagentFailed": "De subagent is mislukt.",
+  "error.agent.subagentNoAnswer":
+    "De subagent is gestopt zonder antwoord. Een deel van het werk is misschien al gedaan.",
 } as const satisfies PartialTranslation<typeof source>;

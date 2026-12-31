@@ -353,4 +353,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
   "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
   "error.agent.subagentFailed": "Il subagente non è riuscito.",
+  "error.agent.subagentNoAnswer": "Il subagente è terminato senza risposta. Potrebbe aver già svolto parte del lavoro.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -301,4 +301,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "子助手线程启动失败。",
   "error.agent.subagentDisconnected": "子助手提供方已断开连接。",
   "error.agent.subagentFailed": "子助手执行失败。",
+  "error.agent.subagentNoAnswer": "子助手结束时没有给出回答。它可能已经完成了部分工作。",
 } as const satisfies PartialTranslation<typeof source>;

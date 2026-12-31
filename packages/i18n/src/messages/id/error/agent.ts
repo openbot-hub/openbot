@@ -353,4 +353,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Gagal memulai thread subagen.",
   "error.agent.subagentDisconnected": "Penyedia subagen terputus.",
   "error.agent.subagentFailed": "Subagen gagal.",
+  "error.agent.subagentNoAnswer": "Subagen berakhir tanpa jawaban. Sebagian pekerjaan mungkin sudah dilakukan.",
 } as const satisfies PartialTranslation<typeof source>;

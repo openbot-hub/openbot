@@ -325,4 +325,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
   "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
   "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
+  "error.agent.subagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. ربما أنجز جزءًا من العمل بالفعل.",
 } as const satisfies PartialTranslation<typeof source>;

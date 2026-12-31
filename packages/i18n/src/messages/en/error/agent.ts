@@ -343,4 +343,5 @@ export const messages = defineMessages("error.agent", {
   "error.agent.subagentStartFailed": "Subagent thread failed to start.",
   "error.agent.subagentDisconnected": "Subagent provider disconnected.",
   "error.agent.subagentFailed": "Subagent failed.",
+  "error.agent.subagentNoAnswer": "The subagent ended without an answer. It may have done some of the work already.",
 });

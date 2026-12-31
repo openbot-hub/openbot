@@ -305,4 +305,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
   "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
   "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
+  "error.agent.subagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ งานบางส่วนอาจทำเสร็จไปแล้ว",
 } as const satisfies PartialTranslation<typeof source>;

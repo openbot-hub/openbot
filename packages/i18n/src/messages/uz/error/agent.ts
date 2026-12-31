@@ -358,4 +358,6 @@ export const messages = {
   "error.agent.subagentStartFailed": "Yordamchi agent tarmogʻini boshlab boʻlmadi.",
   "error.agent.subagentDisconnected": "Yordamchi agent provayderi uzilib qoldi.",
   "error.agent.subagentFailed": "Yordamchi agent bajarilmadi.",
+  "error.agent.subagentNoAnswer":
+    "Yordamchi agent javobsiz yakunladi. Ishning bir qismi allaqachon bajarilgan boʻlishi mumkin.",
 } as const satisfies PartialTranslation<typeof source>;

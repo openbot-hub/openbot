@@ -341,4 +341,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "하위 에이전트 스레드를 시작하지 못했어요.",
   "error.agent.subagentDisconnected": "하위 에이전트 제공자 연결이 끊어졌어요.",
   "error.agent.subagentFailed": "하위 에이전트가 실패했어요.",
+  "error.agent.subagentNoAnswer": "하위 에이전트가 답변 없이 끝났어요. 작업 일부는 이미 했을 수 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

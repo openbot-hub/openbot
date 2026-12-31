@@ -324,4 +324,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "הפעלת השרשור של תת-הסוכן נכשלה.",
   "error.agent.subagentDisconnected": "הספק של תת-הסוכן התנתק.",
   "error.agent.subagentFailed": "תת-הסוכן נכשל.",
+  "error.agent.subagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. ייתכן שחלק מהעבודה כבר בוצע.",
 } as const satisfies PartialTranslation<typeof source>;

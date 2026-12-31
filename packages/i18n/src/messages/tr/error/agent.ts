@@ -332,4 +332,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Alt ajan dizisi başlatılamadı.",
   "error.agent.subagentDisconnected": "Alt ajan sağlayıcısının bağlantısı kesildi.",
   "error.agent.subagentFailed": "Alt ajan başarısız oldu.",
+  "error.agent.subagentNoAnswer": "Alt ajan yanıt vermeden bitti. İşin bir kısmını zaten yapmış olabilir.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -336,4 +336,5 @@ export const messages = {
   "error.agent.subagentStartFailed": "Nie udało się uruchomić wątku subagenta.",
   "error.agent.subagentDisconnected": "Dostawca subagenta rozłączył się.",
   "error.agent.subagentFailed": "Subagent zakończył się błędem.",
+  "error.agent.subagentNoAnswer": "Subagent zakończył pracę bez odpowiedzi. Część pracy mogła już zostać wykonana.",
 } as const satisfies PartialTranslation<typeof source>;
