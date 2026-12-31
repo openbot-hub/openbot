@@ -32,12 +32,14 @@ export interface SshComputer {
 }
 
 export const probeComputer = Effect.fn("RunnerSsh.probe")(function* (launch: SshLaunch, target: SshTarget) {
-  const { output, errors } = yield* runSsh({ launch, target, command: ["sh", "-s"], input: PROBE });
+  const { code, output, errors } = yield* runSsh({ launch, target, command: ["sh", "-s"], input: PROBE });
   const found = output
     .split("\n")
     .find((line) => line.startsWith(PROBE_MARK))
     ?.trim()
     .split(" ");
+  if (!found && code !== null && code !== SSH_ERROR_CODE)
+    return { system: "other", admin: "none", installed: false, signedIn: null } satisfies SshComputer;
   const [, system, admin, openbot, signed] = found ?? [];
   if (!isOneOf(["linux", "other"] as const, system) || !isOneOf(["root", "sudo", "none"] as const, admin))
     return yield* sshStopped(target, errors);

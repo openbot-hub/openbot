@@ -26,6 +26,7 @@ import { runnerComputers, runnerSshServers } from "../src/main/runner-services";
 import { RunnerSsh } from "../src/main/runner-ssh/runner-ssh";
 import { parseSshAddress, type SshLaunch, sshAddress } from "../src/main/runner-ssh/ssh-command";
 import { readSshHosts } from "../src/main/runner-ssh/ssh-hosts";
+import { SshTunnel } from "../src/main/runner-ssh/ssh-tunnel";
 import { freePort } from "./free-port";
 import {
   check,
@@ -49,7 +50,9 @@ const NONCE = "a".repeat(32);
 const FORCED = `#!/bin/sh
 case "$SSH_ORIGINAL_COMMAND" in
   "cat || findstr x") exec cat ;;
-  "sh -s") cat >/dev/null; echo "openbot-probe $(command cat "$STATE/probe")" ;;
+  "sh -s") cat >/dev/null
+    if [ -f "$STATE/windows" ]; then echo "'sh' is not recognized as an internal or external command," >&2; exit 1; fi
+    echo "openbot-probe $(command cat "$STATE/probe")" ;;
   *"bash -s"*) printf '%s\\n' "$SSH_ORIGINAL_COMMAND" > "$STATE/install-command"; cat > "$STATE/install-input"
     if [ -f "$STATE/install-fails" ]; then echo "The disk is full." >&2; exit 1; fi
     echo "Downloading OpenBot 9.9.9..."; touch "$STATE/installed" ;;
@@ -905,6 +908,50 @@ async function slowComputer({ ssh, sshd }: World): Promise<void> {
   check("a computer that answers slowly connects", problem === "" && Date.now() - at > 6_500, problem);
 }
 
+async function slowFailures(): Promise<void> {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const target = parseSshAddress("root@203.0.113.7");
+  if (!target) throw new Error("The address is not valid.");
+  const launch: SshLaunch = () => {
+    starts.push(Date.now());
+    const child = spawn("sleep", ["5.2"]);
+    child.once("close", () => ends.push(Date.now()));
+    return child;
+  };
+  const tunnel = new SshTunnel({
+    target,
+    homeId: "home-a",
+    launch,
+    launchOnlyFor: () => Effect.succeed(launch),
+    door: () => ({ port: 1, token: "token", hostKeys: [] }),
+    doorRefused: () => Effect.succeed(false),
+    changed: () => undefined,
+  });
+  tunnel.start();
+  await until(() => starts.length === 4, 25_000);
+  await run(tunnel.stop());
+  const waits = ends.slice(0, 3).map((end, index) => (starts[index + 1] ?? 0) - end);
+  check("a computer that fails slowly is tried less and less", (waits[2] ?? 0) >= 450, waits);
+}
+
+async function windowsComputer({ ssh, sshd, state }: World): Promise<void> {
+  writeFileSync(sshd.file("windows"), "");
+  check("a Windows computer with OpenBot is added", (await addedTo(ssh, { install: false })) === RUNNER_ID);
+  await run(ssh.disconnect(RUNNER_ID));
+  state.registered = false;
+  check(
+    "a Windows computer with no OpenBot is only reported",
+    (await addedTo(ssh, { install: false })) === "notInstalled",
+  );
+  const system = await problemOf(ssh.add({ address: "vps", install: true, trust: null }));
+  check(
+    "OpenBot does not install itself on Windows",
+    system.includes("Linux with systemd") && state.claims === 0,
+    system,
+  );
+}
+
 async function changes({ ssh, sshd, link }: World): Promise<void> {
   const noise = setInterval(() => ssh.serversChanged(), 1);
   for (let round = 0; round < 4; round += 1) await run(connecting(ssh, "vps"));
@@ -1000,6 +1047,8 @@ const scenarios = {
   otherAccount,
   existingServer,
   slowComputer,
+  slowFailures,
+  windowsComputer,
 };
 const chosen = process.argv[2];
 await Promise.all(

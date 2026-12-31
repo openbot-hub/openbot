@@ -162,6 +162,7 @@ export class SshTunnel {
   #askedForKeys = false;
   #wake = Deferred.makeUnsafe<void>();
   readonly #inFlight = { reads: 0, requests: 0, uploadBytes: 0 };
+  #openedAt: number | null = null;
   #heardAt = 0;
   #helloMs = 0;
 
@@ -313,7 +314,7 @@ export class SshTunnel {
 
   readonly #keepOpen = Effect.fn("SshTunnel.keepOpen")(function* (this: SshTunnel) {
     for (let wait = RETRY_FIRST_MS; ; wait = Math.min(wait * 2, RETRY_MAX_MS)) {
-      const startedAt = Date.now();
+      this.#openedAt = null;
       const renewedBefore = this.#renewed;
       this.#renewed = false;
       const failure = yield* this.#once().pipe(Effect.as(null), Effect.catch(Effect.succeed), Effect.scoped);
@@ -329,7 +330,8 @@ export class SshTunnel {
         wait = RETRY_FIRST_MS / 2;
         continue;
       }
-      if (Date.now() - startedAt >= STABLE_MS || (this.#renewed && !renewedBefore)) wait = RETRY_FIRST_MS;
+      const wasStable = this.#openedAt !== null && Date.now() - this.#openedAt >= STABLE_MS;
+      if (wasStable || (this.#renewed && !renewedBefore)) wait = RETRY_FIRST_MS;
       const woken = yield* Effect.raceFirst(
         Effect.sleep(wait * (0.5 + Math.random() / 2)).pipe(Effect.as(false)),
         this.#woken().pipe(Effect.as(true)),
@@ -425,6 +427,7 @@ export class SshTunnel {
         Effect.sync(() => {
           const provenAt = Date.now();
           opened = true;
+          this.#openedAt = provenAt;
           this.#askedForKeys = false;
           this.#open = { port, door, challenge, provenAt, lost };
           this.#heardAt = provenAt;

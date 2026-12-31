@@ -751,7 +751,6 @@ async function removedComputer(): Promise<void> {
   const agent = await createAgent(agents, "Ada");
   const isAdded = async () => (await runCauseEffect(runners.states())).find(({ id }) => id === RUNNER_ID)?.added;
   check("a runner of the account is in the list", (await isAdded()) === true);
-  await runCauseEffect(agents.chooseRunner({ agentId: agent.id, taskId: null, runnerId: RUNNER_ID }));
   await choose(agents, agent.id, null, RUNNER_ID);
   await send(agents, agent.id, "STEP:slow-removed");
   await waitFor("the work on the runner", () => world.starts("slow-removed").length === 1);
@@ -821,12 +820,7 @@ async function signedOutChannel(): Promise<void> {
   const world = await newWorld("agents-channel");
   const first = await world.openHome();
   const agent = await createAgent(first.agents, "Ada");
-  await waitFor("the agent to have no work", () =>
-    runCauseEffect(first.agents.chooseRunner({ agentId: agent.id, taskId: null, runnerId: RUNNER_ID })).then(
-      () => true,
-      () => false,
-    ),
-  );
+  await choose(first.agents, agent.id, null, RUNNER_ID);
   const channelId = randomUUID();
   const command = (input: Parameters<typeof first.agents.channels.command>[0]) =>
     runCauseEffect(first.agents.channels.command(input, PERSON));

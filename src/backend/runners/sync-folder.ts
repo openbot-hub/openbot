@@ -21,7 +21,7 @@ import { Effect, Semaphore } from "effect";
 import { yieldToEventLoop } from "../effect-boundary";
 import { sha256File } from "../file-hash";
 import { sharedFolderPlace } from "../shared-folder-guard";
-import { type RunnerFailure, runnerIO, runnerRefused, toRunnerFailure } from "./runner-failure";
+import { openFileRefused, type RunnerFailure, runnerIO, runnerRefused, toRunnerFailure } from "./runner-failure";
 import { LARGE_FILE_BYTES } from "./sync-plan";
 
 const LEFT_OUT_FOLDERS: ReadonlySet<string> = new Set([
@@ -169,7 +169,7 @@ export class SyncFolder implements SyncSide {
           const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
           const { size } = await handle.stat();
           return { data: buffer.subarray(0, bytesRead), end: bytesRead === 0 || offset + bytesRead >= size };
-        }),
+        }).pipe(Effect.mapError(openFileRefused)),
       (handle) => runnerIO(() => handle.close()).pipe(Effect.ignore),
     );
   }).bind(this);
@@ -194,9 +194,9 @@ export class SyncFolder implements SyncSide {
         runnerIO(async () => {
           await handle.write(data, 0, data.length, offset);
           if (finish) await handle.sync();
-        }),
+        }).pipe(Effect.mapError(openFileRefused)),
       (handle) => runnerIO(() => handle.close()).pipe(Effect.ignore),
-    );
+    ).pipe(Effect.tapError(() => runnerIO(() => rm(temporary, { force: true })).pipe(Effect.ignore)));
     if (!finish) return true;
     return yield* Effect.gen({ self: this }, function* () {
       const received = yield* this.#hashOf(temporary);
@@ -316,7 +316,7 @@ export class SyncFolder implements SyncSide {
   }
 
   #hashOf(path: string): Effect.Effect<string, RunnerFailure> {
-    return sha256File(path).pipe(toRunnerFailure);
+    return sha256File(path).pipe(toRunnerFailure, Effect.mapError(openFileRefused));
   }
 
   #modeOf(target: string): Effect.Effect<number> {

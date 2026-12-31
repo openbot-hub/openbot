@@ -19,6 +19,11 @@ export function isFileError(cause: unknown): boolean {
   return cause instanceof Error && "syscall" in cause && "path" in cause;
 }
 
+export function openFileRefused(failure: RunnerFailure): RunnerFailure {
+  const { cause } = failure;
+  return cause instanceof Error && "syscall" in cause && !isFileError(cause) ? runnerRefused(cause.message) : failure;
+}
+
 export class RunnerRefused extends Error {}
 
 export class RunnerClosed extends RunnerRefused {}

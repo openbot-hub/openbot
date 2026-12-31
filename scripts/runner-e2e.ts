@@ -304,6 +304,10 @@ async function files(): Promise<void> {
     modes: false,
   });
   const linuxSide = new SyncFolder({ root: linuxRoot, recovery: join(world.root, "kept-2") });
+  mkdirSync(join(linuxRoot, "Agents", "disk"), { recursive: true });
+  const disk = await run(Effect.flip(linuxSide.read("Agents/disk", 0)));
+  check("an error of the disk with no path concerns one file", disk.cause instanceof RunnerRefused, disk.cause);
+  rmSync(join(linuxRoot, "Agents", "disk"), { recursive: true });
   const windowsSync = new FolderSync({ home: windowsHome, recordsDirectory: join(world.root, "windows-records") });
   const syncWindows = () =>
     run(
@@ -1127,7 +1131,8 @@ async function looks(): Promise<void> {
 
 async function bigFiles(): Promise<void> {
   const { homeRoot, runnerRoot } = world;
-  const { store, service } = await world.home(newLink());
+  const link = newLink();
+  const { store, service } = await world.home(link);
   const cleo = { id: "agent-cleo", workspacePath: join(homeRoot, "Agents", "agent-cleo"), runnerId: RUNNER_ID };
   const away = join(runnerRoot, store.homeId);
   const [here, there] = [cleo.workspacePath, join(away, "Agents", "agent-cleo")];
@@ -1193,8 +1198,23 @@ async function bigFiles(): Promise<void> {
     !existsSync(join(here, "clip.bin")) && !existsSync(marker(join(there, "clip.bin"))),
   );
   const shared = join(homeRoot, "Shared", "archive.zip");
+  let copies = 0;
+  link.before = async (path, body) => {
+    if (
+      path === RUNNER_ROUTES.writeFile &&
+      isDynamicRecord(body) &&
+      body.path === "Shared/archive.zip" &&
+      body.offset === 0
+    )
+      copies += 1;
+  };
   await Promise.all([1, 2].map(() => run(service.fetchAgentFiles(cleo, RUNNER_ID, shared))));
-  check("two requests for one shared file bring it one time", text(join(away, "Shared", "archive.zip")) === big("z"));
+  link.before = null;
+  check(
+    "two requests for one shared file bring it one time",
+    copies === 1 && text(join(away, "Shared", "archive.zip")) === big("z"),
+    copies,
+  );
   writeFileSync(film, big("n"));
   await sync();
   check("a change to a fetched file comes home", text(join(here, "media", "film.mp4")) === big("n"));

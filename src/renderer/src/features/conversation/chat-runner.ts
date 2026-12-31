@@ -46,8 +46,12 @@ export function createChatRunner(input: () => RunnerChat | undefined): () => Run
   const chat = createMemo(input, { equals: sameChat });
   let refresh = (): void => undefined;
 
-  createEffect(chat, (shown) => {
+  createEffect(chat, (shown, before) => {
     setState(null);
+    if (shown?.calls !== before?.calls || shown?.serverId !== before?.serverId) {
+      setRunners([]);
+      setLooks([]);
+    }
     if (!shown) return;
     const { calls, serverId, agentId, taskId } = shown;
     let current = true;
